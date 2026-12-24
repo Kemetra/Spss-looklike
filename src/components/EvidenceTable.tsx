@@ -21,6 +21,14 @@ export const EvidenceTable: React.FC<{
 }> = ({ table, defaultFullPrecision = false, onInspectSource }) => {
   const { t } = useI18n();
   const [fullPrecision, setFullPrecision] = useState(defaultFullPrecision);
+  const [filterQuery, setFilterQuery] = useState("");
+
+  const q = filterQuery.trim().toLowerCase();
+  const visibleRows = q
+    ? table.rows.filter((row) =>
+        row.some((c) => (c.isNa ? "na" : c.raw.toLowerCase()).includes(q)),
+      )
+    : table.rows;
 
   return (
     <div className="stack">
@@ -28,7 +36,9 @@ export const EvidenceTable: React.FC<{
         <div className="row-wrap" style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
           <span className="mono">{table.relativePath}</span>
           <span>·</span>
-          <span className="tabular">{table.totalRows} rows</span>
+          <span className="tabular">
+            {q ? `${visibleRows.length} / ${table.rows.length} rows` : `${table.totalRows} rows`}
+          </span>
           {table.estimatorSummary && (
             <>
               <span>·</span>
@@ -47,6 +57,15 @@ export const EvidenceTable: React.FC<{
           )}
         </div>
         <div className="row-wrap">
+          <input
+            type="search"
+            className="input"
+            style={{ width: 170, paddingBlock: 4, fontSize: "var(--text-xs)" }}
+            aria-label={t.results.filterRows}
+            placeholder={t.results.filterRows}
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+          />
           <button
             type="button"
             className="btn btn-sm"
@@ -92,7 +111,7 @@ export const EvidenceTable: React.FC<{
             </tr>
           </thead>
           <tbody>
-            {table.rows.map((row, rIdx) => (
+            {visibleRows.map((row, rIdx) => (
               <tr key={rIdx}>
                 {row.map((cell, cIdx) => {
                   const isNumericCol = cell.numeric !== null && cell.numeric !== undefined;
@@ -112,6 +131,13 @@ export const EvidenceTable: React.FC<{
                 })}
               </tr>
             ))}
+            {visibleRows.length === 0 && (
+              <tr>
+                <td colSpan={table.headers.length} className="sheet-meta" style={{ textAlign: "center", padding: 14 }}>
+                  No rows match &ldquo;{filterQuery}&rdquo;.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

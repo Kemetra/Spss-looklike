@@ -9,7 +9,9 @@ use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use thesis_studio_core::models::{ComparisonSpec, RunRequest};
+use thesis_studio_core::models::{
+    ComparisonSpec, ExplainerRequest, ManifestGenerationRequest, RunRequest,
+};
 use thesis_studio_core::AppService;
 
 fn env_or(key: &str, default: &str) -> String {
@@ -194,6 +196,68 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         .map_err(|e| e.to_string()),
         "get_host_telemetry" => {
             serde_json::to_value(svc.get_host_telemetry()).map_err(|e| e.to_string())
+        }
+        "export_academic_bundle" => serde_json::to_value(
+            svc.export_academic_bundle(
+                &req_s("workspaceId")?,
+                &req_s("destDir")?,
+                &s("locale").unwrap_or_else(|| "en".into()),
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "preview_printable_html" => svc
+            .preview_printable_html(
+                &req_s("workspaceId")?,
+                &s("locale").unwrap_or_else(|| "en".into()),
+                &s("reportState").unwrap_or_else(|| "draft".into()),
+            )
+            .map(Value::String)
+            .map_err(|e| e.to_string()),
+        "scan_directory_for_onboarding" => serde_json::to_value(
+            svc.scan_directory_for_onboarding(&req_s("rootPath")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "generate_study_manifest" => {
+            let req: ManifestGenerationRequest =
+                serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
+                    .map_err(|e| e.to_string())?;
+            serde_json::to_value(
+                svc.generate_study_manifest(req)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
+        "audit_workspace_environment" => serde_json::to_value(
+            svc.audit_workspace_environment(&req_s("workspaceId")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "get_lineage_graph" => serde_json::to_value(
+            svc.get_lineage_graph(&req_s("workspaceId")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "search_workspace_evidence" => serde_json::to_value(
+            svc.search_workspace_evidence(
+                &req_s("workspaceId")?,
+                &s("query").unwrap_or_default(),
+                s("entityFilter").as_deref(),
+                s("statusFilter").as_deref(),
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "generate_advisory_explanation" => {
+            let req: ExplainerRequest =
+                serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
+                    .map_err(|e| e.to_string())?;
+            serde_json::to_value(
+                svc.generate_advisory_explanation(req)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
         }
         other => Err(format!("Unknown bridge command: {other}")),
     };

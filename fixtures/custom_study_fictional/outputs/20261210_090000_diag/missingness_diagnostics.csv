@@ -1,0 +1,5 @@
+variable,missing_pct,mean_val,sd_val,note
+SLEEP_Q,1.8,4.92,1.14,low_missingness
+BURNOUT,2.5,51.40,14.80,low_missingness
+SHIFT_HRS,6.4,10.80,2.35,review_missingness_above_5pct
+SUPERVISOR_ID,NA,NA,NA,identifier_excluded_from_numeric_stats

@@ -112,3 +112,89 @@ describe("ConfirmDialog", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("EvidenceTable filtering", () => {
+  const filterTable: ParsedTable = {
+    artifactId: "art:2",
+    relativePath: "outputs/demo/coefs.csv",
+    sha256: "abcdef0123456789abcdef",
+    schemaKind: "coefficients",
+    sensitivity: "aggregate_non_sensitive",
+    headers: ["term_id", "estimate", "warning"],
+    rows: [
+      [
+        { raw: "LSQ_TIME", numeric: null, isNa: false },
+        { raw: "0.2841", numeric: 0.2841, isNa: false },
+        { raw: "none", numeric: null, isNa: false },
+      ],
+      [
+        { raw: "CONTROL_AGE", numeric: null, isNa: false },
+        { raw: "NA", numeric: null, isNa: true },
+        { raw: "missing_in_spec", numeric: null, isNa: false },
+      ],
+    ],
+    totalRows: 2,
+    truncated: false,
+    warnings: [],
+    malformedRows: 0,
+  };
+
+  it("narrows visible rows read-only, keeps NA chips, and restores all rows when cleared", () => {
+    render(
+      <I18nProvider>
+        <EvidenceTable table={filterTable} />
+      </I18nProvider>,
+    );
+    const input = screen.getByPlaceholderText(/Filter rows/i);
+    fireEvent.change(input, { target: { value: "CONTROL_AGE" } });
+    expect(screen.getByText("1 / 2 rows")).toBeInTheDocument();
+    expect(screen.queryByText("LSQ_TIME")).not.toBeInTheDocument();
+    expect(screen.getAllByText("NA").length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.change(input, { target: { value: "" } });
+    expect(screen.getByText("LSQ_TIME")).toBeInTheDocument();
+    expect(screen.getByText("2 rows")).toBeInTheDocument();
+  });
+});
+
+describe("ChartFrame exports & toggle", () => {
+  it("renders SVG and PNG export buttons in chart mode and toggles cleanly to table view", async () => {
+    const { ChartFrame } = await import("./charts/ChartFrame");
+    const sampleTable: ParsedTable = {
+      artifactId: "art:3",
+      relativePath: "outputs/demo/diag.csv",
+      sha256: "1234567890abcdef",
+      schemaKind: "diagnostics",
+      sensitivity: "aggregate_non_sensitive",
+      headers: ["variable", "missing_pct"],
+      rows: [
+        [
+          { raw: "SLEEP_Q", numeric: null, isNa: false },
+          { raw: "1.8", numeric: 1.8, isNa: false },
+        ],
+      ],
+      totalRows: 1,
+      truncated: false,
+      warnings: [],
+      malformedRows: 0,
+    };
+    render(
+      <I18nProvider>
+        <ChartFrame
+          title="Demo Diagnostic"
+          subtitle="Test subtitle"
+          sourcePath="outputs/demo/diag.csv"
+          option={{ xAxis: { type: "category", data: ["SLEEP_Q"] }, yAxis: { type: "value" }, series: [{ type: "bar", data: [1.8] }] }}
+          table={sampleTable}
+          caveat="Test caveat"
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("button", { name: /Export SVG/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Export PNG/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Table View/i }));
+    expect(screen.getByText("SLEEP_Q")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Export SVG/i })).not.toBeInTheDocument();
+  });
+});

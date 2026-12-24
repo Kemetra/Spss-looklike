@@ -9,6 +9,8 @@ import subprocess
 import sys
 import time
 import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -47,10 +49,12 @@ def main() -> int:
 
     v38_copy = SANDBOX / "v38_fictional"
     ew_copy = SANDBOX / "eduwell_fictional"
+    custom_copy = SANDBOX / "custom_study_fictional"
     exports_dir = SANDBOX / "exports"
     relocated_dir = SANDBOX / "relocated"
     shutil.copytree(REPO / "fixtures" / "v38_fictional", v38_copy)
     shutil.copytree(REPO / "fixtures" / "eduwell_fictional", ew_copy)
+    shutil.copytree(REPO / "fixtures" / "custom_study_fictional", custom_copy)
     exports_dir.mkdir(parents=True, exist_ok=True)
 
     db_path = SANDBOX / "thesis_studio_e2e.sqlite"
@@ -66,7 +70,7 @@ def main() -> int:
     env["THESIS_STUDIO_BRIDGE_PORT"] = str(BRIDGE_PORT)
     env["THESIS_STUDIO_DB_PATH"] = str(db_path)
     env["THESIS_STUDIO_DEMO_FIXTURES"] = (
-        f"Demo: V38 Fictional={v38_copy};Demo: EduWell-2026={ew_copy}"
+        f"Demo: V38 Fictional={v38_copy};Demo: EduWell-2026={ew_copy};Demo: Custom R Study={custom_copy}"
     )
 
     bridge_proc = subprocess.Popen([str(bridge_bin)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -104,6 +108,14 @@ def main() -> int:
             report["timings_ms"]["open_v38_overview"] = round((time.time() - t_step) * 1000)
             report["overflow"]["1366x840_overview"] = has_horiz_overflow(page)
             page.screenshot(path=str(SHOTS / "01_research_overview_en.png"), full_page=True)
+
+            # V2.2 Quick Evidence Search check
+            search_box = page.get_by_label("Quick Evidence Search")
+            search_box.fill("Heywood")
+            page.locator(".search-hit").first.wait_for(timeout=5000)
+            assert "Heywood" in page.locator(".search-results").inner_text()
+            search_box.fill("")
+            report["checks"]["quick_evidence_search"] = True
 
             # Verify Stage 06 blocked gate
             page.get_by_role("button", name="Analysis & Monitor").click()
@@ -181,7 +193,13 @@ def main() -> int:
             page.get_by_text("Out of Tolerance").first.wait_for(timeout=6000)
             page.get_by_text("Within Tolerance").first.wait_for(timeout=6000)
             assert page.get_by_role("button", name="Export Comparison Record (Markdown)").is_visible()
+            page.get_by_text("Comparison Sensitivity & Parity Chart").wait_for(timeout=5000)
+            assert page.get_by_role("button", name="Export SVG").first.is_visible()
+            assert page.get_by_role("button", name="Export PNG (3×)").first.is_visible()
+            page.wait_for_timeout(400)
             report["checks"]["comparison_seq_par_drift_detected"] = True
+            report["checks"]["comparison_sensitivity_chart"] = True
+            page.screenshot(path=str(SHOTS / "15_comparison_sensitivity_chart.png"), full_page=True)
 
             page.get_by_role("button", name="Preset: R OLS vs SmartPLS").click()
             page.get_by_role("button", name="Reconcile Sources").click()
@@ -190,9 +208,15 @@ def main() -> int:
             report["checks"]["comparison_smartpls_incompatible"] = True
             page.screenshot(path=str(SHOTS / "07_comparison_studio.png"), full_page=True)
 
-            # 5. Evidence & Reports: Bidirectional Lineage (H1 downstream + artifact upstream), Passport diff, Report, Archive Export/Import
+            # 5. Evidence & Reports: Visual Lineage Graph + Bidirectional Lineage + Passport diff + Report + Academic Bundle + Advisory Explainer + Archive
             page.get_by_role("button", name="Evidence & Reports").click()
             page.get_by_text("Bidirectional Evidence Lineage Explorer").wait_for(timeout=6000)
+            page.get_by_text("Visual Lineage Graph").wait_for(timeout=6000)
+            assert page.locator(".lineage-canvas svg").count() >= 1
+            page.wait_for_timeout(400)
+            report["checks"]["visual_lineage_graph_rendered"] = True
+            page.screenshot(path=str(SHOTS / "14_lineage_graph_visual.png"), full_page=True)
+
             page.get_by_text("stage_06").first.wait_for(timeout=5000)
             # Switch root type to artifact (stage06_seq) and verify reverse trace reaches H1
             page.locator("#lin-type").select_option("artifact")
@@ -221,6 +245,46 @@ def main() -> int:
             report["checks"]["report_exported"] = True
             page.screenshot(path=str(SHOTS / "09_report_preview.png"), full_page=True)
 
+            # V2.1 Academic Bundle Export (AR DOCX + HTML/PDF + MD + CSV) + strict XML validation
+            page.get_by_label("Export language").select_option("ar")
+            page.get_by_role("button", name="Export Academic Bundle (DOCX + HTML/PDF + MD + CSV)").click()
+            page.get_by_text("Academic bundle exported (AR)").wait_for(timeout=8000)
+            docx_files = list(exports_dir.glob("thesis_studio_apa7_ar_*.docx"))
+            html_files = list(exports_dir.glob("thesis_studio_printable_ar_*.html"))
+            assert len(docx_files) == 1 and len(html_files) == 1, f"Expected AR DOCX/HTML, found {docx_files}, {html_files}"
+            with zipfile.ZipFile(docx_files[0], "r") as zf:
+                names = set(zf.namelist())
+                required_xml = {
+                    "[Content_Types].xml",
+                    "_rels/.rels",
+                    "word/_rels/document.xml.rels",
+                    "word/styles.xml",
+                    "word/document.xml",
+                }
+                assert required_xml.issubset(names), f"Missing DOCX entries: {required_xml - names}"
+                for entry in required_xml:
+                    data = zf.read(entry)
+                    ET.fromstring(data)
+                    assert b"RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT" not in data
+            report["checks"]["academic_bundle_docx_xml_valid"] = True
+
+            # Printable preview modal open & close
+            page.get_by_role("button", name="Printable Preview (PDF)").click()
+            page.get_by_role("dialog", name="Printable APA 7 Report Preview").wait_for(timeout=5000)
+            page.get_by_role("dialog", name="Printable APA 7 Report Preview").get_by_role("button", name="Close").click()
+            report["checks"]["printable_preview_modal"] = True
+
+            # V3 Advisory Explainer (AR draft + save annotation)
+            page.get_by_role("tab", name="Advisory Explainer").click()
+            page.locator("#exp-locale").select_option("ar")
+            page.get_by_role("button", name="Generate Explanation & Draft").click()
+            page.get_by_text("راجع مقابل مخرجات R").first.wait_for(timeout=6000)
+            page.get_by_role("button", name="Save Draft as Human Annotation").click()
+            page.get_by_text("Saved draft paragraph as a separate human-authored annotation.").wait_for(timeout=6000)
+            page.wait_for_timeout(300)
+            report["checks"]["advisory_explainer_ar_verified"] = True
+            page.screenshot(path=str(SHOTS / "16_academic_export_and_explainer_ar.png"), full_page=True)
+
             page.get_by_role("tab", name="Portable Archive").click()
             zip_out = exports_dir / "v38_fictional_bundle.zip"
             page.get_by_placeholder("Destination .zip path").fill(str(zip_out))
@@ -231,6 +295,16 @@ def main() -> int:
             page.get_by_role("button", name="Validate & Import Archive (.zip)").click()
             page.get_by_text("source_data_unavailable").first.wait_for(timeout=5000)
             report["checks"]["archive_export_and_relocated_import"] = True
+
+            # V2.1 Environment Doctor in Settings
+            page.get_by_role("button", name="Settings").click()
+            page.get_by_text("R & renv.lock Environment Doctor (Read-Only)").wait_for(timeout=6000)
+            page.get_by_text("4.6.2").first.wait_for(timeout=6000)
+            page.get_by_text("lavaan").first.wait_for(timeout=6000)
+            page.get_by_text("renv::restore(prompt = TRUE)").first.wait_for(timeout=6000)
+            page.wait_for_timeout(300)
+            report["checks"]["env_doctor_renv_verified"] = True
+            page.screenshot(path=str(SHOTS / "13_env_doctor_settings.png"), full_page=True)
 
             # Keyboard-only navigation across primary nav tabs
             research_nav = page.get_by_role("button", name="Research", exact=True)
@@ -287,11 +361,36 @@ def main() -> int:
             report["checks"]["eduwell_catalog_no_v38_leak"] = True
             page.screenshot(path=str(SHOTS / "12_eduwell_catalog.png"), full_page=True)
 
+            # 8. Generic Adapter (custom_study_fictional) + Diagnostics chart + Manifest Wizard scan
+            page.get_by_role("button", name="Research", exact=True).click()
+            page.get_by_role("button", name="Demo: Custom R Study").click()
+            page.get_by_text("FRZ-CUSTOM-2026-12").wait_for(timeout=10000)
+            assert page.get_by_text("CH1").first.is_visible()
+            assert page.get_by_text("FRZ-SYNTH-2026-12-01").count() == 0
+            page.get_by_role("button", name="Results & Compare").click()
+            page.get_by_text("missingness_diagnostics.csv").first.click()
+            page.get_by_text("Missingness & Diagnostic Profile").wait_for(timeout=6000)
+            report["checks"]["custom_study_diagnostic_chart"] = True
+
+            page.get_by_role("button", name="Research", exact=True).click()
+            page.get_by_role("button", name="Manifest Wizard").click()
+            page.get_by_label("Study folder path to scan").fill(str(custom_copy))
+            page.get_by_role("button", name="Scan Folder (Read-Only)").click()
+            page.get_by_text("Suggested: custom_r_study").wait_for(timeout=6000)
+            page.get_by_text("renv.lock detected").wait_for(timeout=6000)
+            page.wait_for_timeout(300)
+            report["checks"]["manifest_wizard_scan_verified"] = True
+            page.screenshot(path=str(SHOTS / "17_custom_study_and_wizard.png"), full_page=True)
+
             browser.close()
 
         report["console_errors"] = console_errors
         report["total_duration_s"] = round(time.time() - t0, 2)
-        report["all_passed"] = (len(console_errors) == 0) and all(report["checks"].values())
+        report["all_passed"] = (
+            (len(console_errors) == 0)
+            and all(report["checks"].values())
+            and not any(report["overflow"].values())
+        )
         print(json.dumps(report, indent=2))
         return 0 if report["all_passed"] else 1
     finally:

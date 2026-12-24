@@ -46,7 +46,8 @@ allowed_entrypoints <- c(
   "run_parallel_stage",
   "ew00_smoke",
   "ew01_descriptives",
-  "ew02_regression"
+  "ew02_regression",
+  "custom_r_entrypoint"
 )
 if (!(entrypoint %in% allowed_entrypoints)) {
   stop(paste("Disallowed entrypoint:", entrypoint), call. = FALSE)
@@ -96,6 +97,33 @@ if (entrypoint == "parallel_preflight") {
   source("R/run_eduwell.R", local = FALSE)
   res <- ew02_regression(workers = workers)
   cat("ADMISSIBLE_REVIEW_REQUIRED ew02_regression\n")
+} else if (entrypoint == "custom_r_entrypoint") {
+  script_rel <- opts[["script"]]
+  fn_name <- opts[["fn"]]
+  if (is.null(script_rel) || !nzchar(script_rel)) {
+    stop("Missing --script for custom_r_entrypoint", call. = FALSE)
+  }
+  script_rel <- gsub("\\\\", "/", script_rel)
+  if (!startsWith(script_rel, "R/") || !endsWith(script_rel, ".R") || grepl("\\.\\.", script_rel)) {
+    stop(paste("Disallowed custom script path:", script_rel), call. = FALSE)
+  }
+  if (is.null(fn_name) || !grepl("^[A-Za-z][A-Za-z0-9_]{0,63}$", fn_name)) {
+    stop(paste("Disallowed custom function name:", fn_name), call. = FALSE)
+  }
+  script_norm <- normalizePath(script_rel, winslash = "/", mustWork = TRUE)
+  ws_prefix <- paste0(sub("/+$", "", ws_dir), "/")
+  if (!startsWith(script_norm, ws_prefix)) {
+    stop("Custom script escapes workspace root.", call. = FALSE)
+  }
+  source(script_norm, local = FALSE)
+  fn_obj <- get(fn_name, envir = .GlobalEnv, mode = "function")
+  fn_formals <- names(formals(fn_obj))
+  if (!is.null(fn_formals) && "workers" %in% fn_formals) {
+    res <- do.call(fn_obj, list(workers = workers))
+  } else {
+    res <- do.call(fn_obj, list())
+  }
+  cat("ADMISSIBLE_REVIEW_REQUIRED custom_r_entrypoint\n")
 }
 
 flush.console()

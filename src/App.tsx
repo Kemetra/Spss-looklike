@@ -166,6 +166,7 @@ const WorkspaceApp: React.FC = () => {
         <SettingsView
           runtime={runtime}
           adapters={adapters}
+          activeWorkspace={overview?.workspace ?? null}
           onRuntimeChange={setRuntime}
         />
       )}

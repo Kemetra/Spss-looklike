@@ -364,6 +364,8 @@ export interface ReproducibilityPassport {
   startedAt: string;
   sealedAt?: string | null;
   unknownFields: string[];
+  renvLockSha256?: string | null;
+  lockedPackagesCount?: number | null;
   passportSha256: string;
 }
 
@@ -513,4 +515,151 @@ export interface FocusTarget {
   artifactId?: string;
   lineageType?: string;
   lineageId?: string;
+}
+
+export interface AcademicExportResult {
+  report: ReportDocument;
+  markdownPath: string;
+  csvPath: string;
+  docxPath: string;
+  htmlPath: string;
+  docxSha256: string;
+  htmlSha256: string;
+  locale: string;
+  includedTableCount: number;
+  excludedRestrictedCount: number;
+}
+
+export interface OnboardingCandidateFile {
+  relativePath: string;
+  sizeBytes: number;
+  sha256: string;
+  category: string;
+  recommended: boolean;
+}
+
+export interface OnboardingScanResult {
+  rootPath: string;
+  suggestedAdapterId: string;
+  hasExistingManifest: boolean;
+  hasStudyConfig: boolean;
+  hasRenvLock: boolean;
+  outputDirCount: number;
+  candidateFiles: OnboardingCandidateFile[];
+  excludedNotes: string[];
+}
+
+export interface ManifestGenerationRequest {
+  rootPath: string;
+  studyId: string;
+  title: string;
+  titleAr?: string | null;
+  adapterId: string;
+  freezeId?: string | null;
+  fieldworkWindow?: string | null;
+  frozenRelativePaths: string[];
+  expectedCounts: Record<string, number>;
+  overwrite: boolean;
+  createStarterStudyConfig: boolean;
+}
+
+export interface ManifestGenerationResult {
+  manifestPath: string;
+  manifestSha256: string;
+  studyConfigPath?: string | null;
+  hashedFileCount: number;
+  previewJson: string;
+}
+
+export interface PackageAuditItem {
+  name: string;
+  requiredVersion?: string | null;
+  installedVersion?: string | null;
+  source: string;
+  status: string;
+}
+
+export interface EnvironmentAuditReport {
+  workspaceId: string;
+  rAvailable: boolean;
+  rVersionInstalled?: string | null;
+  rVersionLocked?: string | null;
+  rVersionStatus: string;
+  renvLockPath?: string | null;
+  renvLockSha256?: string | null;
+  packages: PackageAuditItem[];
+  matchedCount: number;
+  mismatchCount: number;
+  missingCount: number;
+  suggestedRCommands: string[];
+  safetyNotice: string;
+  auditedAt: string;
+}
+
+export interface LineageGraphNode {
+  key: string;
+  entityType: string;
+  entityId: string;
+  label: string;
+  sublabel: string;
+  status: string;
+  column: number;
+}
+
+export interface LineageGraphEdge {
+  sourceKey: string;
+  targetKey: string;
+  relation: string;
+  verificationState: string;
+}
+
+export interface LineageGraph {
+  workspaceId: string;
+  nodes: LineageGraphNode[];
+  edges: LineageGraphEdge[];
+}
+
+export interface SearchHit {
+  entityType: string;
+  entityId: string;
+  title: string;
+  subtitle: string;
+  status: string;
+  snippet: string;
+  navSection: NavSection;
+  navTab?: string | null;
+}
+
+export interface ExplainerRequest {
+  workspaceId: string;
+  targetType: "workspace" | "artifact" | "comparison";
+  targetId?: string | null;
+  locale: "en" | "ar";
+  mode: "deterministic_offline" | "local_ollama_http";
+  localLlmUrl?: string | null;
+  localLlmModel?: string | null;
+  optInAcknowledged: boolean;
+}
+
+export interface ExplainerCitation {
+  entityType: string;
+  entityId: string;
+  relativePath?: string | null;
+  sha256Prefix?: string | null;
+}
+
+export interface AdvisoryExplanation {
+  id: string;
+  advisoryOnly: boolean;
+  mode: string;
+  locale: string;
+  targetType: string;
+  targetLabel: string;
+  plainExplanation: string;
+  academicDraftParagraph: string;
+  methodologicalCaveats: string[];
+  citations: ExplainerCitation[];
+  privacyGuardSummary: string;
+  sanitizedPrompt: string;
+  generatedAt: string;
 }

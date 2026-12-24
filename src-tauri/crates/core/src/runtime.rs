@@ -168,3 +168,158 @@ pub fn detect_r_runtime(
         host,
     }
 }
+
+pub type RenvLockParsed = (
+    String,
+    String,
+    Option<String>,
+    std::collections::BTreeMap<String, (String, String)>,
+);
+
+/// Read-only parser for `renv.lock`. Never executes R or modifies packages.
+pub fn read_renv_lock(root: &Path) -> Option<RenvLockParsed> {
+    let lock_path = crate::security::canonicalize_within(root, Path::new("renv.lock")).ok()?;
+    let (sha, _) =
+        crate::security::sha256_file(&lock_path, crate::security::MAX_HASH_BYTES).ok()?;
+    let raw = std::fs::read_to_string(&lock_path).ok()?;
+    let val: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let locked_r_version = val
+        .get("R")
+        .and_then(|r| r.get("Version"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let mut pkgs = std::collections::BTreeMap::new();
+    if let Some(obj) = val.get("Packages").and_then(|p| p.as_object()) {
+        for (name, info) in obj {
+            let ver = info
+                .get("Version")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+                .to_string();
+            let src = info
+                .get("Source")
+                .and_then(|v| v.as_str())
+                .unwrap_or("renv.lock")
+                .to_string();
+            pkgs.insert(name.clone(), (ver, src));
+        }
+    }
+    Some(("renv.lock".into(), sha, locked_r_version, pkgs))
+}
+
+/// Compare installed R/packages read-only against adapter requirements and optional `renv.lock`.
+/// Generates reviewable setup commands without ever auto-installing or modifying R.
+pub fn audit_workspace_environment(
+    workspace_id: &str,
+    root: &Path,
+    required_packages: &[String],
+    runtime: &RuntimeSnapshot,
+) -> crate::models::EnvironmentAuditReport {
+    use crate::models::{EnvironmentAuditReport, PackageAuditItem};
+    let audited_at = chrono::Utc::now().to_rfc3339();
+    let renv_parsed = read_renv_lock(root);
+    let (renv_lock_path, renv_lock_sha256, r_version_locked, locked_pkgs) = match renv_parsed {
+        Some((p, s, rv, m)) => (Some(p), Some(s), rv, m),
+        None => (None, None, None, std::collections::BTreeMap::new()),
+    };
+
+    let mut targets: std::collections::BTreeMap<String, (Option<String>, String)> =
+        std::collections::BTreeMap::new();
+    for (name, (ver, src)) in &locked_pkgs {
+        targets.insert(
+            name.clone(),
+            (Some(ver.clone()), format!("renv.lock ({src})")),
+        );
+    }
+    for req in required_packages {
+        targets
+            .entry(req.clone())
+            .or_insert_with(|| (None, "adapter_required".into()));
+    }
+
+    let mut packages = Vec::new();
+    let mut matched_count = 0usize;
+    let mut mismatch_count = 0usize;
+    let mut missing_count = 0usize;
+    let mut missing_names = Vec::new();
+
+    for (name, (req_ver, source)) in targets {
+        let inst = runtime
+            .packages
+            .iter()
+            .find(|p| p.name == name)
+            .map(|p| p.version.clone());
+        let status = match (&req_ver, &inst) {
+            (_, None) => {
+                missing_count += 1;
+                missing_names.push(name.clone());
+                "missing"
+            }
+            (Some(rv), Some(iv)) if rv != iv => {
+                mismatch_count += 1;
+                "version_mismatch"
+            }
+            _ => {
+                matched_count += 1;
+                "match"
+            }
+        };
+        packages.push(PackageAuditItem {
+            name,
+            required_version: req_ver,
+            installed_version: inst,
+            source,
+            status: status.into(),
+        });
+    }
+
+    let r_version_status = if !runtime.r_available {
+        "r_not_detected"
+    } else if let Some(ref locked) = r_version_locked {
+        let inst_str = runtime.r_version.as_deref().unwrap_or("");
+        if inst_str.contains(locked.as_str()) {
+            "match"
+        } else {
+            "mismatch"
+        }
+    } else {
+        "no_lockfile"
+    }
+    .into();
+
+    let mut suggested_r_commands = Vec::new();
+    if renv_lock_path.is_some() && (missing_count > 0 || mismatch_count > 0) {
+        suggested_r_commands.push(
+            "# Option A: Restore exact locked versions from renv.lock (run manually in R):".into(),
+        );
+        suggested_r_commands.push("renv::restore(prompt = TRUE)".into());
+    }
+    if !missing_names.is_empty() {
+        let quoted: Vec<String> = missing_names.iter().map(|n| format!("\"{n}\"")).collect();
+        suggested_r_commands.push(
+            "# Option B: Install missing packages manually from CRAN (review versions first):"
+                .into(),
+        );
+        suggested_r_commands.push(format!("install.packages(c({}))", quoted.join(", ")));
+    }
+    if suggested_r_commands.is_empty() && !runtime.r_available {
+        suggested_r_commands.push("# Install your approved R runtime (e.g., R 4.6.2) externally, then re-scan in Settings.".into());
+    }
+
+    EnvironmentAuditReport {
+        workspace_id: workspace_id.into(),
+        r_available: runtime.r_available,
+        r_version_installed: runtime.r_version.clone(),
+        r_version_locked,
+        r_version_status,
+        renv_lock_path,
+        renv_lock_sha256,
+        packages,
+        matched_count,
+        mismatch_count,
+        missing_count,
+        suggested_r_commands,
+        safety_notice: "Read-only audit. Thesis Studio never auto-installs or modifies R packages; review and run commands manually in your R console if desired.".into(),
+        audited_at,
+    }
+}

@@ -4,13 +4,17 @@ pub mod comparison;
 pub mod db;
 pub mod error;
 pub mod evidence;
+pub mod explainer;
+pub mod export_docs;
 pub mod gates;
 pub mod lineage;
 pub mod models;
+pub mod onboarding;
 pub mod passport;
 pub mod report;
 pub mod runner;
 pub mod runtime;
+pub mod search;
 pub mod security;
 pub mod service;
 

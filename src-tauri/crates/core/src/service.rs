@@ -4,18 +4,26 @@ use crate::comparison::reconcile_artifacts;
 use crate::db::SqliteStore;
 use crate::error::{CoreError, CoreResult};
 use crate::evidence::{parse_csv_evidence, scan_workspace_artifacts};
+use crate::explainer::generate_advisory_explanation;
+use crate::export_docs::{generate_apa_docx_bytes, generate_printable_html, DocxInput};
 use crate::gates::evaluate_analysis_gates;
-use crate::lineage::trace_lineage;
+use crate::lineage::{build_lineage_graph, trace_lineage};
 use crate::models::*;
-use crate::passport::{build_passport, compare_passports};
+use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
+use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
 use crate::report::compose_deterministic_report;
 use crate::runner::{
     recover_orphaned_run, run_smoke_fixture_thread, spawn_rscript_direct,
     terminate_verified_process_group, ActiveCancelFlag, BoundedLogTailer,
 };
-use crate::runtime::{detect_r_runtime, measure_host_telemetry, recommend_workers};
+use crate::runtime::{
+    audit_workspace_environment, detect_r_runtime, measure_host_telemetry, read_renv_lock,
+    recommend_workers,
+};
+use crate::search::search_workspace_evidence;
 use crate::security::{
-    canonicalize_within, sha256_file, validate_identifier, validate_worker_count, MAX_HASH_BYTES,
+    canonicalize_within, sha256_bytes, sha256_file, validate_identifier, validate_worker_count,
+    MAX_HASH_BYTES,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -424,7 +432,7 @@ impl AppService {
                     &crate::security::sha256_bytes(dname.as_bytes())[..8]
                 );
                 if let Some((analysis_id, sci_status, warns)) =
-                    adapter.classify_historical_output(&dname)
+                    adapter.classify_historical_output_for_root(&canon, &dname)
                 {
                     let log_path_rel = if entry.path().join("run.log").is_file() {
                         Some(format!("{rel_dir}/run.log"))
@@ -499,9 +507,12 @@ impl AppService {
         })?;
 
         let (plans, hyps, constructs, seed_links) =
-            adapter.seed_knowledge(&ws_id, ws.manifest_sha256.as_deref());
+            adapter.seed_knowledge_for_root(&ws_id, &canon, ws.manifest_sha256.as_deref());
         let run_links = adapter.seed_artifact_links(&ws_id, &historical_runs);
         let runtime = self.get_runtime_snapshot(Some(adapter.adapter_id()));
+        let req_pkgs_owned = adapter.required_packages_for_root(&canon);
+        let req_pkgs_refs: Vec<&str> = req_pkgs_owned.iter().map(|s| s.as_str()).collect();
+        let renv_meta = read_renv_lock(&canon).map(|(_, sha, _, pkgs)| (sha, pkgs.len()));
         let src_hashes = self.current_source_hashes(&canon);
 
         {
@@ -531,16 +542,19 @@ impl AppService {
                 db.upsert_evidence_link(&l)?;
             }
             for r in &historical_runs {
-                let pass = build_passport(
+                let mut pass = build_passport(
                     &ws,
                     r,
                     &runtime,
-                    adapter.required_packages(),
+                    &req_pkgs_refs,
                     &artifacts,
                     src_hashes.clone(),
                     format!("imported_historical:{}", r.analysis_id),
                     "imported_historical",
                 );
+                if let Some((ref sha, cnt)) = renv_meta {
+                    attach_renv_metadata(&mut pass, Some(sha.clone()), Some(cnt));
+                }
                 db.upsert_passport(&pass)?;
             }
         }
@@ -620,7 +634,7 @@ impl AppService {
         let cfg_sha = self.current_config_sha256(&root);
 
         let catalog = adapter
-            .analyses()
+            .analyses_for_root(&root)
             .into_iter()
             .map(|def| {
                 let gate = evaluate_analysis_gates(
@@ -701,7 +715,7 @@ impl AppService {
             .get(&ws.adapter_id)
             .ok_or_else(|| CoreError::UnsupportedFormat("Unknown adapter".into()))?;
         let def = adapter
-            .analyses()
+            .analyses_for_root(&root)
             .into_iter()
             .find(|a| a.id == analysis_id)
             .ok_or_else(|| {
@@ -757,9 +771,9 @@ impl AppService {
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "resources/r_bridge/invoke_approved.R".into());
             let mut full_args = vec!["--vanilla".into(), bridge];
-            full_args.extend(adapter.build_bridge_args(
+            full_args.extend(adapter.build_bridge_args_for_root(
                 &def,
-                &ws_live.root_path,
+                &root,
                 workers,
                 resume_abs.as_deref(),
             ));
@@ -823,8 +837,9 @@ impl AppService {
             .registry
             .get(&ws.adapter_id)
             .ok_or_else(|| CoreError::UnsupportedFormat("Unknown adapter".into()))?;
+        let ws_root_pre = PathBuf::from(&ws.root_path);
         let def = adapter
-            .analyses()
+            .analyses_for_root(&ws_root_pre)
             .into_iter()
             .find(|a| a.id == req.analysis_id)
             .ok_or_else(|| CoreError::InvalidArgument("Unknown analysis".into()))?;
@@ -886,17 +901,23 @@ impl AppService {
         };
 
         let runtime = self.get_runtime_snapshot(Some(adapter.adapter_id()));
+        let req_pkgs_owned = adapter.required_packages_for_root(&ws_root);
+        let req_pkgs_refs: Vec<&str> = req_pkgs_owned.iter().map(|s| s.as_str()).collect();
+        let renv_meta = read_renv_lock(&ws_root).map(|(_, sha, _, pkgs)| (sha, pkgs.len()));
         let src_hashes = self.current_source_hashes(&ws_root);
-        let init_passport = build_passport(
+        let mut init_passport = build_passport(
             &ws,
             &run,
             &runtime,
-            adapter.required_packages(),
+            &req_pkgs_refs,
             &[],
             src_hashes.clone(),
             format!("{} {}", preview.executable, preview.args.join(" ")),
             "running_unsealed",
         );
+        if let Some((ref sha, cnt)) = renv_meta {
+            attach_renv_metadata(&mut init_passport, Some(sha.clone()), Some(cnt));
+        }
 
         {
             let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
@@ -918,7 +939,9 @@ impl AppService {
         }
 
         if preview.runner_mode == "deterministic_smoke_fixture" {
-            let Some((_, lines, files)) = adapter.smoke_log_script(&req.analysis_id) else {
+            let Some((_, lines, files)) =
+                adapter.smoke_log_script_for_root(&ws_root, &req.analysis_id)
+            else {
                 return Err(CoreError::InvalidArgument(
                     "No smoke script for analysis".into(),
                 ));
@@ -936,11 +959,8 @@ impl AppService {
             let ws_clone = ws.clone();
             let ws_root_cb = ws_root.clone();
             let out_rel_cb = output_dir_rel.clone();
-            let req_pkgs: Vec<String> = adapter
-                .required_packages()
-                .iter()
-                .map(|s| (*s).to_string())
-                .collect();
+            let req_pkgs = req_pkgs_owned.clone();
+            let renv_meta_cb = renv_meta.clone();
             let rt_clone = runtime.clone();
             let cmd_sum = format!("{} {}", preview.executable, preview.args.join(" "));
             let start_instant = std::time::Instant::now();
@@ -1004,7 +1024,7 @@ impl AppService {
                                 }
                                 let req_refs: Vec<&str> =
                                     req_pkgs.iter().map(|s| s.as_str()).collect();
-                                let sealed = build_passport(
+                                let mut sealed = build_passport(
                                     &ws_clone,
                                     &cur,
                                     &rt_clone,
@@ -1014,6 +1034,9 @@ impl AppService {
                                     cmd_sum.clone(),
                                     "smoke_sealed",
                                 );
+                                if let Some((ref sha, cnt)) = renv_meta_cb {
+                                    attach_renv_metadata(&mut sealed, Some(sha.clone()), Some(cnt));
+                                }
                                 let _ = db.upsert_passport(&sealed);
                             }
                             let _ = db.upsert_run(&cur);
@@ -1037,9 +1060,9 @@ impl AppService {
             })?;
             let log_abs = ws_root.join(&log_path_rel);
             let r_path = PathBuf::from(&preview.executable);
-            let bridge_args = adapter.build_bridge_args(
+            let bridge_args = adapter.build_bridge_args_for_root(
                 &def,
-                &ws.root_path,
+                &ws_root,
                 req.workers,
                 req.resume_from
                     .as_deref()
@@ -1486,5 +1509,208 @@ impl AppService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .upsert_run(run)
+    }
+
+    pub fn export_academic_bundle(
+        &self,
+        workspace_id: &str,
+        dest_dir: &str,
+        locale: &str,
+    ) -> CoreResult<AcademicExportResult> {
+        let loc = if locale.eq_ignore_ascii_case("ar") {
+            "ar"
+        } else {
+            "en"
+        };
+        let (ws, plans, hyps, runs, arts, cmps, passports, anns) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let ws = db
+                .get_workspace(workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(workspace_id.into()))?;
+            (
+                ws,
+                db.list_plan_revisions(workspace_id)?,
+                db.list_hypotheses(workspace_id)?,
+                db.list_runs(workspace_id)?,
+                db.list_artifacts(workspace_id)?,
+                db.list_comparisons(workspace_id)?,
+                db.list_passports(workspace_id)?,
+                db.list_annotations(workspace_id)?,
+            )
+        };
+        let report = compose_deterministic_report(
+            &ws, &plans, &hyps, &runs, &arts, &cmps, &anns, "exported",
+        );
+        let root_path = PathBuf::from(&ws.root_path);
+        let docx_input = DocxInput {
+            workspace: &ws,
+            root_path: &root_path,
+            plans: &plans,
+            hypotheses: &hyps,
+            runs: &runs,
+            artifacts: &arts,
+            comparisons: &cmps,
+            passports: &passports,
+            annotations: &anns,
+            locale: loc,
+            report_state: "exported",
+        };
+        let (docx_bytes, included_table_count, excluded_restricted_count) =
+            generate_apa_docx_bytes(&docx_input).map_err(CoreError::UnsupportedFormat)?;
+        let html_str = generate_printable_html(&docx_input);
+
+        let docx_sha256 = sha256_bytes(&docx_bytes);
+        let html_sha256 = sha256_bytes(html_str.as_bytes());
+
+        let out_dir = PathBuf::from(dest_dir);
+        fs::create_dir_all(&out_dir)?;
+        let tag = &report.content_sha256[..8];
+        let md_path = out_dir.join(format!("thesis_studio_report_{tag}.md"));
+        let csv_path = out_dir.join(format!("thesis_studio_evidence_{tag}.csv"));
+        let docx_path = out_dir.join(format!("thesis_studio_apa7_{loc}_{tag}.docx"));
+        let html_path = out_dir.join(format!("thesis_studio_printable_{loc}_{tag}.html"));
+
+        fs::write(&md_path, &report.markdown)?;
+        fs::write(&csv_path, &report.csv_summary)?;
+        fs::write(&docx_path, &docx_bytes)?;
+        fs::write(&html_path, html_str.as_bytes())?;
+
+        Ok(AcademicExportResult {
+            report,
+            markdown_path: md_path.display().to_string(),
+            csv_path: csv_path.display().to_string(),
+            docx_path: docx_path.display().to_string(),
+            html_path: html_path.display().to_string(),
+            docx_sha256,
+            html_sha256,
+            locale: loc.into(),
+            included_table_count,
+            excluded_restricted_count,
+        })
+    }
+
+    pub fn preview_printable_html(
+        &self,
+        workspace_id: &str,
+        locale: &str,
+        report_state: &str,
+    ) -> CoreResult<String> {
+        let loc = if locale.eq_ignore_ascii_case("ar") {
+            "ar"
+        } else {
+            "en"
+        };
+        let state = match report_state {
+            "draft" | "reviewed" | "exported" => report_state,
+            _ => "draft",
+        };
+        let (ws, plans, hyps, runs, arts, cmps, passports, anns) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let ws = db
+                .get_workspace(workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(workspace_id.into()))?;
+            (
+                ws,
+                db.list_plan_revisions(workspace_id)?,
+                db.list_hypotheses(workspace_id)?,
+                db.list_runs(workspace_id)?,
+                db.list_artifacts(workspace_id)?,
+                db.list_comparisons(workspace_id)?,
+                db.list_passports(workspace_id)?,
+                db.list_annotations(workspace_id)?,
+            )
+        };
+        let root_path = PathBuf::from(&ws.root_path);
+        let input = DocxInput {
+            workspace: &ws,
+            root_path: &root_path,
+            plans: &plans,
+            hypotheses: &hyps,
+            runs: &runs,
+            artifacts: &arts,
+            comparisons: &cmps,
+            passports: &passports,
+            annotations: &anns,
+            locale: loc,
+            report_state: state,
+        };
+        Ok(generate_printable_html(&input))
+    }
+
+    pub fn scan_directory_for_onboarding(
+        &self,
+        root_path: &str,
+    ) -> CoreResult<OnboardingScanResult> {
+        scan_directory_for_onboarding(root_path)
+    }
+
+    pub fn generate_study_manifest(
+        &self,
+        req: ManifestGenerationRequest,
+    ) -> CoreResult<ManifestGenerationResult> {
+        generate_study_manifest(&req)
+    }
+
+    pub fn audit_workspace_environment(
+        &self,
+        workspace_id: &str,
+    ) -> CoreResult<EnvironmentAuditReport> {
+        let ws = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_workspace(workspace_id)?
+            .ok_or_else(|| CoreError::NotFound(workspace_id.into()))?;
+        let adapter = self
+            .registry
+            .get(&ws.adapter_id)
+            .ok_or_else(|| CoreError::UnsupportedFormat("Unknown adapter".into()))?;
+        let root = PathBuf::from(&ws.root_path);
+        let req_pkgs = adapter.required_packages_for_root(&root);
+        let runtime = self.get_runtime_snapshot(Some(adapter.adapter_id()));
+        Ok(audit_workspace_environment(
+            workspace_id,
+            &root,
+            &req_pkgs,
+            &runtime,
+        ))
+    }
+
+    pub fn get_lineage_graph(&self, workspace_id: &str) -> CoreResult<LineageGraph> {
+        let ov = self.get_workspace_overview(workspace_id)?;
+        Ok(build_lineage_graph(
+            workspace_id,
+            &ov.catalog,
+            &ov.plan_revisions,
+            &ov.hypotheses,
+            &ov.runs,
+            &ov.artifacts,
+            &ov.evidence_links,
+        ))
+    }
+
+    pub fn search_workspace_evidence(
+        &self,
+        workspace_id: &str,
+        query: &str,
+        entity_filter: Option<&str>,
+        status_filter: Option<&str>,
+    ) -> CoreResult<Vec<SearchHit>> {
+        let ov = self.get_workspace_overview(workspace_id)?;
+        Ok(search_workspace_evidence(
+            &ov,
+            query,
+            entity_filter,
+            status_filter,
+        ))
+    }
+
+    pub fn generate_advisory_explanation(
+        &self,
+        req: ExplainerRequest,
+    ) -> CoreResult<AdvisoryExplanation> {
+        let ov = self.get_workspace_overview(&req.workspace_id)?;
+        let root = PathBuf::from(&ov.workspace.root_path);
+        generate_advisory_explanation(&ov.workspace, &root, &ov, &req)
     }
 }

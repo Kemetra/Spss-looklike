@@ -227,3 +227,154 @@ pub fn trace_lineage(
         missing_links,
     }
 }
+
+/// Build a 5-column swimlane graph (`0:plan_revision`, `1:hypothesis`, `2:analysis`, `3:run`, `4:artifact`).
+/// Never exposes contents of RestrictedConfidential artifacts.
+pub fn build_lineage_graph(
+    workspace_id: &str,
+    catalog: &[crate::models::AnalysisCatalogItem],
+    plans: &[ResearchPlanRevision],
+    hypotheses: &[ResearchHypothesis],
+    runs: &[RunRecord],
+    artifacts: &[Artifact],
+    links: &[EvidenceLink],
+) -> crate::models::LineageGraph {
+    use crate::models::{LineageGraph, LineageGraphEdge, LineageGraphNode};
+    let mut nodes: Vec<LineageGraphNode> = Vec::new();
+    let mut node_keys = HashSet::new();
+
+    let mut push_node = |entity_type: &str,
+                         entity_id: &str,
+                         label: String,
+                         sublabel: String,
+                         status: String,
+                         column: u8| {
+        let key = format!("{entity_type}:{entity_id}");
+        if node_keys.insert(key.clone()) {
+            nodes.push(LineageGraphNode {
+                key,
+                entity_type: entity_type.into(),
+                entity_id: entity_id.into(),
+                label,
+                sublabel,
+                status,
+                column,
+            });
+        }
+    };
+
+    for p in plans {
+        push_node(
+            "plan_revision",
+            &p.id,
+            p.version_label.clone(),
+            p.title.clone(),
+            "recorded".into(),
+            0,
+        );
+    }
+    for h in hypotheses {
+        push_node(
+            "hypothesis",
+            &h.id,
+            h.code.clone(),
+            h.statement.chars().take(60).collect(),
+            h.status_label.clone(),
+            1,
+        );
+    }
+    for c in catalog {
+        let st = if c.definition.disabled_permanent {
+            "disabled".into()
+        } else {
+            format!("{:?}", c.gate.overall_status).to_lowercase()
+        };
+        push_node(
+            "analysis",
+            &c.definition.id,
+            c.definition.stage_code.clone(),
+            c.definition.title.clone(),
+            st,
+            2,
+        );
+    }
+    for r in runs {
+        push_node(
+            "run",
+            &r.id,
+            format!("{} ({})", r.analysis_id, &r.id[..r.id.len().min(8)]),
+            r.output_dir_rel.clone().unwrap_or_else(|| r.origin.clone()),
+            format!("{:?}", r.scientific_status).to_lowercase(),
+            3,
+        );
+    }
+    for a in artifacts {
+        if a.artifact_type != "csv_table" && a.artifact_type != "rds_attachment" {
+            continue;
+        }
+        let fname = a
+            .relative_path
+            .split('/')
+            .next_back()
+            .unwrap_or(&a.relative_path)
+            .to_string();
+        let label = if a.sensitivity == crate::models::ArtifactSensitivity::RestrictedConfidential {
+            format!("[RESTRICTED] {fname}")
+        } else {
+            fname
+        };
+        push_node(
+            "artifact",
+            &a.id,
+            label,
+            a.relative_path.clone(),
+            a.parser_status.clone(),
+            4,
+        );
+    }
+
+    let mut edges = Vec::new();
+    let mut edge_seen = HashSet::new();
+    for l in links {
+        let sk = format!("{}:{}", l.source_type, l.source_id);
+        let tk = format!("{}:{}", l.target_type, l.target_id);
+        if node_keys.contains(&sk) && node_keys.contains(&tk) {
+            let ek = (sk.clone(), tk.clone(), l.relation.clone());
+            if edge_seen.insert(ek) {
+                edges.push(LineageGraphEdge {
+                    source_key: sk,
+                    target_key: tk,
+                    relation: l.relation.clone(),
+                    verification_state: l.verification_state.clone(),
+                });
+            }
+        }
+    }
+    for a in artifacts {
+        if let Some(ref rid) = a.run_id {
+            let sk = format!("run:{rid}");
+            let tk = format!("artifact:{}", a.id);
+            if node_keys.contains(&sk) && node_keys.contains(&tk) {
+                let ek = (sk.clone(), tk.clone(), "produced".into());
+                if edge_seen.insert(ek) {
+                    edges.push(LineageGraphEdge {
+                        source_key: sk,
+                        target_key: tk,
+                        relation: "produced".into(),
+                        verification_state: if a.parser_status == "malformed" {
+                            "incomplete".into()
+                        } else {
+                            "verified".into()
+                        },
+                    });
+                }
+            }
+        }
+    }
+
+    LineageGraph {
+        workspace_id: workspace_id.into(),
+        nodes,
+        edges,
+    }
+}

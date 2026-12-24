@@ -16,6 +16,8 @@ import { ProvenanceLink } from "../components/ProvenanceLink";
 import { FitComparisonChart } from "../components/charts/FitComparisonChart";
 import { ForestPlotChart } from "../components/charts/ForestPlotChart";
 import { ReliabilityProfileChart } from "../components/charts/ReliabilityProfileChart";
+import { ComparisonSensitivityChart } from "../components/charts/ComparisonSensitivityChart";
+import { DiagnosticOverviewChart } from "../components/charts/DiagnosticOverviewChart";
 
 export const ResultsCompareView: React.FC<{
   overview: WorkspaceOverview | null;
@@ -26,6 +28,7 @@ export const ResultsCompareView: React.FC<{
   const { t } = useI18n();
   const [tab, setTab] = useState<"explorer" | "compare">("explorer");
   const [selectedArtId, setSelectedArtId] = useState<string>("");
+  const [artifactFilter, setArtifactFilter] = useState("");
   const [parsedTable, setParsedTable] = useState<ParsedTable | null>(null);
   const [revealAckOpen, setRevealAckOpen] = useState(false);
   const [includeRestricted, setIncludeRestricted] = useState(false);
@@ -42,6 +45,15 @@ export const ResultsCompareView: React.FC<{
 
   const csvArts = overview?.artifacts.filter((a) => a.artifactType === "csv_table") ?? [];
   const publicCsvArts = csvArts.filter((a) => a.sensitivity !== "restricted_confidential");
+  const af = artifactFilter.trim().toLowerCase();
+  const filteredArtifacts =
+    overview?.artifacts.filter(
+      (a) =>
+        !af ||
+        a.relativePath.toLowerCase().includes(af) ||
+        (a.schemaKind ?? "").toLowerCase().includes(af) ||
+        a.parserStatus.toLowerCase().includes(af),
+    ) ?? [];
 
   useEffect(() => {
     if (focusTarget?.tab === "compare") setTab("compare");
@@ -180,10 +192,19 @@ export const ResultsCompareView: React.FC<{
           <section className="sheet artifact-sidebar">
             <div className="sheet-header">
               <h2 className="sheet-title">{t.results.artifactsList}</h2>
-              <span className="sheet-meta">{overview.artifacts.length} files</span>
+              <span className="sheet-meta">{filteredArtifacts.length} / {overview.artifacts.length}</span>
             </div>
+            <input
+              type="search"
+              className="input"
+              style={{ width: "100%", marginBottom: 10, paddingBlock: 5, fontSize: "var(--text-xs)" }}
+              aria-label={t.results.filterArtifacts}
+              placeholder={t.results.filterArtifacts}
+              value={artifactFilter}
+              onChange={(e) => setArtifactFilter(e.target.value)}
+            />
             <div className="stack" style={{ gap: 7 }}>
-              {overview.artifacts.map((art) => (
+              {filteredArtifacts.map((art) => (
                 <button
                   key={art.id}
                   type="button"
@@ -263,6 +284,12 @@ export const ResultsCompareView: React.FC<{
                 )}
                 {(parsedTable.schemaKind === "icc" || parsedTable.schemaKind === "reliability") && (
                   <ReliabilityProfileChart table={parsedTable} onTraceSource={traceSelected} />
+                )}
+                {(parsedTable.schemaKind === "invariance" ||
+                  parsedTable.schemaKind === "htmt2" ||
+                  parsedTable.schemaKind === "nested_steps" ||
+                  parsedTable.schemaKind === "diagnostics") && (
+                  <DiagnosticOverviewChart table={parsedTable} onTraceSource={traceSelected} />
                 )}
                 <section className="sheet">
                   <div className="sheet-header">
@@ -518,7 +545,9 @@ export const ResultsCompareView: React.FC<{
                 </div>
               )}
 
-              <div className="table-scroll">
+              <ComparisonSensitivityChart comparison={latestCmp} />
+
+              <div className="table-scroll" style={{ marginTop: 14 }}>
                 <table className="data-table">
                   <thead>
                     <tr>

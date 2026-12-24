@@ -909,3 +909,312 @@ fn t16_real_subprocess_nonzero_exit_and_performance_metrics() {
     assert!(tailer.line_count() <= 2000);
     assert!(tailer.retained_bytes() <= 512 * 1024);
 }
+
+#[test]
+fn t17_academic_docx_and_printable_html_export() {
+    use std::io::Read;
+    let tmp = tempdir().unwrap();
+    let ws_dir = tmp.path().join("v38_docx");
+    let out_dir = tmp.path().join("exports");
+    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
+
+    let en1 = svc
+        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "en")
+        .unwrap();
+    let en2 = svc
+        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "en")
+        .unwrap();
+    assert_eq!(
+        en1.docx_sha256, en2.docx_sha256,
+        "DOCX export must be deterministic on identical input"
+    );
+    assert!(en1.included_table_count >= 1);
+    assert!(en1.excluded_restricted_count >= 1);
+
+    // Inspect EN docx zip archive and word/document.xml
+    let f = File::open(&en1.docx_path).unwrap();
+    let mut za = zip::ZipArchive::new(f).unwrap();
+    let mut doc_xml = String::new();
+    za.by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut doc_xml)
+        .unwrap();
+    assert!(doc_xml.contains("Table 1"));
+    assert!(doc_xml.contains("NA"));
+    assert!(
+        !doc_xml.contains("RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT"),
+        "Restricted rows must never appear in DOCX export"
+    );
+
+    // Export AR bundle and verify bidi tags
+    let ar = svc
+        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "ar")
+        .unwrap();
+    let f_ar = File::open(&ar.docx_path).unwrap();
+    let mut za_ar = zip::ZipArchive::new(f_ar).unwrap();
+    let mut doc_xml_ar = String::new();
+    za_ar
+        .by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut doc_xml_ar)
+        .unwrap();
+    assert!(doc_xml_ar.contains("<w:bidi/>"));
+
+    let html = fs::read_to_string(&en1.html_path).unwrap();
+    assert!(html.contains("@media print"));
+    assert!(!html.contains("RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT"));
+}
+
+#[test]
+fn t18_onboarding_manifest_wizard_and_custom_generic_adapter() {
+    use thesis_studio_core::adapters::generic::validate_r_script_rel;
+    use thesis_studio_core::models::ManifestGenerationRequest;
+
+    let tmp = tempdir().unwrap();
+    let raw_study = tmp.path().join("unmanifested_study");
+    fs::create_dir_all(raw_study.join("R")).unwrap();
+    fs::create_dir_all(raw_study.join("docs")).unwrap();
+    fs::create_dir_all(raw_study.join("data")).unwrap();
+    fs::write(
+        raw_study.join("R/run_study.R"),
+        "run_smoke <- function() { cat('OK\\n') }\n",
+    )
+    .unwrap();
+    fs::write(raw_study.join("R/config.R"), "approval_model <- FALSE\n").unwrap();
+    fs::write(raw_study.join("docs/plan.md"), "# Plan\n").unwrap();
+    fs::write(raw_study.join("data/raw_responses.csv"), "id,val\n1,99\n").unwrap();
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    let scan = svc
+        .scan_directory_for_onboarding(raw_study.to_str().unwrap())
+        .unwrap();
+    assert_eq!(scan.suggested_adapter_id, "custom_r_study");
+    assert!(scan
+        .candidate_files
+        .iter()
+        .all(|c| !c.relative_path.ends_with(".csv")));
+    assert!(!scan.excluded_notes.is_empty());
+
+    let selected: Vec<String> = scan
+        .candidate_files
+        .into_iter()
+        .map(|f| f.relative_path)
+        .collect();
+    let req = ManifestGenerationRequest {
+        root_path: raw_study.display().to_string(),
+        study_id: "new_custom_01".into(),
+        title: "New Custom Study".into(),
+        title_ar: Some("دراسة مخصصة جديدة".into()),
+        adapter_id: "custom_r_study".into(),
+        freeze_id: Some("FRZ-NEW-1".into()),
+        fieldwork_window: None,
+        frozen_relative_paths: selected,
+        expected_counts: BTreeMap::new(),
+        overwrite: false,
+        create_starter_study_config: true,
+    };
+    let generated = svc.generate_study_manifest(req.clone()).unwrap();
+    assert!(Path::new(&generated.manifest_path).is_file());
+    assert!(generated.study_config_path.is_some());
+    // Overwrite must be refused when overwrite=false
+    assert!(svc.generate_study_manifest(req).is_err());
+
+    // Now test fixtures/custom_study_fictional end-to-end
+    let custom_copy = tmp.path().join("custom_copy");
+    copy_dir_all(&fixture_root("custom_study_fictional"), &custom_copy);
+    let ov = svc
+        .register_workspace(custom_copy.to_str().unwrap())
+        .unwrap();
+    assert_eq!(ov.workspace.adapter_id, "custom_r_study");
+    assert_eq!(ov.workspace.health, WorkspaceHealth::Ready);
+    let ml = ov
+        .catalog
+        .iter()
+        .find(|c| c.definition.id == "custom_multilevel")
+        .unwrap();
+    assert!(
+        !ml.gate.can_launch,
+        "custom_multilevel must be blocked by approval_multilevel=FALSE"
+    );
+    assert!(validate_r_script_rel(&custom_copy, "../evil.R").is_err());
+
+    let smoke_run = svc
+        .launch_run(RunRequest {
+            workspace_id: ov.workspace.id.clone(),
+            analysis_id: "custom_smoke".into(),
+            workers: 1,
+            resume_from: None,
+            purpose: "Verify generic adapter smoke".into(),
+            confirmed: true,
+            exploratory_ack: None,
+        })
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let cur = svc.get_workspace_overview(&ov.workspace.id).unwrap();
+        let rec = cur.runs.iter().find(|r| r.id == smoke_run.id).unwrap();
+        if rec.process_status == ProcessStatus::FinishedProcess {
+            assert_eq!(rec.scientific_status, ScientificStatus::ReviewRequired);
+            break;
+        }
+        assert!(Instant::now() < deadline, "custom_smoke timed out");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[test]
+fn t19_renv_environment_doctor_and_passport_audit() {
+    let tmp = tempdir().unwrap();
+    let ws_dir = tmp.path().join("v38_renv");
+    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
+
+    let audit = svc.audit_workspace_environment(&ov.workspace.id).unwrap();
+    assert_eq!(audit.r_version_locked.as_deref(), Some("4.6.2"));
+    assert!(audit.renv_lock_sha256.is_some());
+    assert!(audit.packages.iter().any(|p| p.name == "lavaan"));
+    assert!(audit
+        .suggested_r_commands
+        .iter()
+        .any(|c| c.contains("renv::restore")));
+
+    // Passport seals renv_lock_sha256 and compare_passports includes it
+    assert!(ov
+        .passports
+        .iter()
+        .all(|p| p.renv_lock_sha256 == audit.renv_lock_sha256));
+    if ov.passports.len() >= 2 {
+        let diff = svc
+            .diff_passports(&ov.workspace.id, &ov.passports[0].id, &ov.passports[1].id)
+            .unwrap();
+        assert!(diff.diffs.iter().any(|d| d.field == "renv_lock_sha256"));
+    }
+}
+
+#[test]
+fn t20_lineage_graph_and_global_evidence_search() {
+    let tmp = tempdir().unwrap();
+    let ws_dir = tmp.path().join("v38_search");
+    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
+
+    let graph = svc.get_lineage_graph(&ov.workspace.id).unwrap();
+    for col in 0u8..=4u8 {
+        assert!(
+            graph.nodes.iter().any(|n| n.column == col),
+            "LineageGraph must populate column {col}"
+        );
+    }
+    assert!(!graph.edges.is_empty());
+
+    let h_hits = svc
+        .search_workspace_evidence(&ov.workspace.id, "LSQ_TIME", Some("hypothesis"), None)
+        .unwrap();
+    assert!(!h_hits.is_empty());
+
+    let warn_hits = svc
+        .search_workspace_evidence(&ov.workspace.id, "Heywood", None, None)
+        .unwrap();
+    assert!(!warn_hits.is_empty());
+
+    let sens_hits = svc
+        .search_workspace_evidence(&ov.workspace.id, "SYNTH_B001", None, None)
+        .unwrap();
+    assert!(
+        sens_hits.is_empty(),
+        "Global search must never leak restricted CSV row contents"
+    );
+}
+
+#[test]
+fn t21_advisory_explainer_offline_en_ar_and_privacy_guard() {
+    use thesis_studio_core::models::ExplainerRequest;
+
+    let tmp = tempdir().unwrap();
+    let ws_dir = tmp.path().join("v38_exp");
+    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
+
+    let seq_art = ov
+        .artifacts
+        .iter()
+        .find(|a| a.relative_path.contains("stage06_seq_demo") && a.relative_path.ends_with(".csv"))
+        .unwrap();
+    let restricted_art = ov
+        .artifacts
+        .iter()
+        .find(|a| a.relative_path.contains("RESTRICTED"))
+        .unwrap();
+
+    let exp_en = svc
+        .generate_advisory_explanation(ExplainerRequest {
+            workspace_id: ov.workspace.id.clone(),
+            target_type: "artifact".into(),
+            target_id: Some(seq_art.id.clone()),
+            locale: "en".into(),
+            mode: "deterministic_offline".into(),
+            local_llm_url: None,
+            local_llm_model: None,
+            opt_in_acknowledged: false,
+        })
+        .unwrap();
+    assert!(exp_en.advisory_only);
+    assert!(!exp_en.citations.is_empty());
+    assert!(!exp_en.sanitized_prompt.contains(&ov.workspace.root_path));
+    assert!(exp_en.sanitized_prompt.contains("NON-SENSITIVE"));
+
+    let exp_ar = svc
+        .generate_advisory_explanation(ExplainerRequest {
+            workspace_id: ov.workspace.id.clone(),
+            target_type: "workspace".into(),
+            target_id: None,
+            locale: "ar".into(),
+            mode: "deterministic_offline".into(),
+            local_llm_url: None,
+            local_llm_model: None,
+            opt_in_acknowledged: false,
+        })
+        .unwrap();
+    assert_eq!(exp_ar.locale, "ar");
+    assert!(exp_ar
+        .academic_draft_paragraph
+        .contains("راجع مقابل مخرجات R"));
+
+    // Restricted artifact MUST be blocked with GateBlocked
+    let err_r = svc.generate_advisory_explanation(ExplainerRequest {
+        workspace_id: ov.workspace.id.clone(),
+        target_type: "artifact".into(),
+        target_id: Some(restricted_art.id.clone()),
+        locale: "en".into(),
+        mode: "deterministic_offline".into(),
+        local_llm_url: None,
+        local_llm_model: None,
+        opt_in_acknowledged: false,
+    });
+    assert!(err_r.is_err(), "Explainer must block restricted artifacts");
+
+    // Non-loopback LLM URL MUST be blocked
+    let err_ext = svc.generate_advisory_explanation(ExplainerRequest {
+        workspace_id: ov.workspace.id.clone(),
+        target_type: "workspace".into(),
+        target_id: None,
+        locale: "en".into(),
+        mode: "local_ollama_http".into(),
+        local_llm_url: Some("https://example.com/v1/chat/completions".into()),
+        local_llm_model: Some("test".into()),
+        opt_in_acknowledged: true,
+    });
+    assert!(
+        err_ext.is_err(),
+        "Explainer must block non-loopback LLM URLs"
+    );
+}

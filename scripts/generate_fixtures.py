@@ -360,13 +360,35 @@ run_parallel_stage <- function(stage, workers = 4L, resume_from = NULL) {
         "SYNTH_B002,0.004,0.022,-0.003,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT\n",
     )
 
-    # Build SHA256 manifest of R/ and docs/
+    # Synthetic renv.lock (read-only environment audit fixture; never alters R)
+    write_text(
+        base / "renv.lock",
+        json.dumps(
+            {
+                "R": {"Version": "4.6.2", "Repositories": [{"Name": "CRAN", "URL": "https://cloud.r-project.org"}]},
+                "Packages": {
+                    "lavaan": {"Package": "lavaan", "Version": "0.6-19", "Source": "Repository"},
+                    "semTools": {"Package": "semTools", "Version": "0.5-7", "Source": "Repository"},
+                    "psych": {"Package": "psych", "Version": "2.4.6", "Source": "Repository"},
+                    "sandwich": {"Package": "sandwich", "Version": "3.1-1", "Source": "Repository"},
+                    "lmtest": {"Package": "lmtest", "Version": "0.9-40", "Source": "Repository"},
+                    "mice": {"Package": "mice", "Version": "3.16.0", "Source": "Repository"},
+                    "future.apply": {"Package": "future.apply", "Version": "1.11.3", "Source": "Repository"},
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+    )
+
+    # Build SHA256 manifest of R/, docs/, and renv.lock
     manifest_files = {}
     for rel in [
         "R/config.R",
         "R/run_parallel.R",
         "docs/Fictional_SAP_v1.md",
         "docs/Fictional_Freeze_Record.md",
+        "renv.lock",
     ]:
         manifest_files[rel] = sha256_file(base / rel)
 
@@ -490,7 +512,235 @@ ew02_regression <- function(workers = 2L) {
     )
 
 
+def build_custom_study_fictional() -> None:
+    base = ROOT / "custom_study_fictional"
+    write_text(
+        base / "R" / "config.R",
+        """# FICTIONAL CUSTOM R STUDY CONFIG (Read-Only)
+approval_multilevel <- FALSE
+""",
+    )
+    write_text(
+        base / "R" / "run_custom.R",
+        """# FICTIONAL GENERIC ADAPTER R SCRIPT — Custom Health Survey
+custom_smoke <- function() {
+  cat("START custom_smoke synthetic_fixture=TRUE\\n")
+  cat("BLOCK STG-00 status=OK\\n")
+  cat("CHECKPOINT count=1/1 label=custom_smoke\\n")
+  cat("COMPLETED_STAGE custom_smoke\\n")
+  invisible(list(status = "COMPLETED_STAGE", synthetic = TRUE))
+}
+
+custom_multilevel <- function(workers = 2L) {
+  stop("Disabled in fictional fixture; requires approval_multilevel=TRUE and R runtime.")
+}
+""",
+    )
+    write_text(
+        base / "docs" / "Custom_Study_Plan.md",
+        """# Custom Health Study Plan (FICTIONAL GENERIC ADAPTER DEMO)
+
+- **CH1:** Sleep quality (`SLEEP_Q`) negatively relates to burnout (`BURNOUT`).
+- **CH2:** Shift length (`SHIFT_HRS`) positively relates to burnout (`BURNOUT`).
+""",
+    )
+    write_text(
+        base / "renv.lock",
+        json.dumps(
+            {
+                "R": {"Version": "4.6.2", "Repositories": [{"Name": "CRAN", "URL": "https://cloud.r-project.org"}]},
+                "Packages": {
+                    "lme4": {"Package": "lme4", "Version": "1.1-35.5", "Source": "Repository"},
+                    "sandwich": {"Package": "sandwich", "Version": "3.1-1", "Source": "Repository"},
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+    )
+    write_text(
+        base / "study_config.json",
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "approval_config_rel": "R/config.R",
+                "plan_title": "Custom Health Survey Analysis Plan (Synthetic)",
+                "plan_source_ref": "docs/Custom_Study_Plan.md",
+                "required_packages": ["lme4", "sandwich"],
+                "analyses": [
+                    {
+                        "id": "custom_smoke",
+                        "stage_code": "CH-00",
+                        "category": "operational_smoke",
+                        "title": "Custom Adapter Preflight Smoke",
+                        "title_ar": "فحص جاهزية المحوّل العام",
+                        "scientific_reference": "R/run_custom.R",
+                        "r_script_rel": "R/run_custom.R",
+                        "function_name": "custom_smoke",
+                        "is_smoke_test": True,
+                        "default_workers": 1,
+                        "max_workers": 2,
+                        "description": "Zero-code generic study adapter smoke check.",
+                        "hypothesis_codes": [],
+                    },
+                    {
+                        "id": "custom_diag",
+                        "stage_code": "CH-01",
+                        "category": "diagnostics",
+                        "title": "Missingness & Variable Diagnostics",
+                        "title_ar": "تشخيص القيم المفقودة والمتغيرات",
+                        "scientific_reference": "docs/Custom_Study_Plan.md",
+                        "r_script_rel": "R/run_custom.R",
+                        "function_name": "custom_smoke",
+                        "disabled_permanent": True,
+                        "disabled_reason": "Historical diagnostic output imported read-only.",
+                        "default_workers": 1,
+                        "max_workers": 1,
+                        "description": "Missingness profile and descriptive screening.",
+                    },
+                    {
+                        "id": "custom_multilevel",
+                        "stage_code": "CH-02",
+                        "category": "multilevel",
+                        "title": "Hospital-Nested Multilevel Burnout Model",
+                        "title_ar": "نموذج الإرهاق متعدد المستويات",
+                        "scientific_reference": "docs/Custom_Study_Plan.md#CH1",
+                        "r_script_rel": "R/run_custom.R",
+                        "function_name": "custom_multilevel",
+                        "required_packages": ["lme4"],
+                        "default_workers": 2,
+                        "max_workers": 2,
+                        "approval_flag": "approval_multilevel",
+                        "description": "Gated multilevel model configured declaratively via study_config.json.",
+                        "hypothesis_codes": ["CH1", "CH2"],
+                    },
+                ],
+                "hypotheses": [
+                    {
+                        "code": "CH1",
+                        "question_code": "CRQ1",
+                        "statement": "Higher sleep quality (SLEEP_Q) associates with lower burnout (BURNOUT).",
+                        "statement_ar": "يرتبط تحسن جودة النوم (SLEEP_Q) بانخفاض الإرهاق (BURNOUT).",
+                        "source_ref": "docs/Custom_Study_Plan.md#CH1",
+                        "constructs": ["SLEEP_Q", "BURNOUT"],
+                        "analysis_ids": ["custom_diag", "custom_multilevel"],
+                    },
+                    {
+                        "code": "CH2",
+                        "question_code": "CRQ1",
+                        "statement": "Longer shift duration (SHIFT_HRS) associates with higher burnout (BURNOUT).",
+                        "statement_ar": "يرتبط طول ساعات المناوبة (SHIFT_HRS) بارتفاع الإرهاق (BURNOUT).",
+                        "source_ref": "docs/Custom_Study_Plan.md#CH2",
+                        "constructs": ["SHIFT_HRS", "BURNOUT"],
+                        "analysis_ids": ["custom_multilevel"],
+                    },
+                ],
+                "constructs": [
+                    {
+                        "code": "SLEEP_Q",
+                        "label": "Sleep Quality Index",
+                        "label_ar": "مؤشر جودة النوم",
+                        "role": "predictor",
+                        "scale_note": "1-7 self-report index",
+                        "scoring_ref": "docs/Custom_Study_Plan.md",
+                        "item_count": 4,
+                    },
+                    {
+                        "code": "BURNOUT",
+                        "label": "Staff Burnout Score",
+                        "label_ar": "درجة الإرهاق الوظيفي",
+                        "role": "outcome",
+                        "scale_note": "0-100 composite",
+                        "scoring_ref": "docs/Custom_Study_Plan.md",
+                        "item_count": 8,
+                    },
+                ],
+                "historical_dir_rules": [
+                    {
+                        "contains": "diag",
+                        "analysis_id": "custom_diag",
+                        "scientific_status": "review_required",
+                        "warnings": ["Missingness on SHIFT_HRS exceeds 5% in fictional fixture."],
+                    },
+                    {
+                        "contains": "models",
+                        "analysis_id": "custom_multilevel",
+                        "scientific_status": "review_required",
+                        "warnings": ["Synthetic generic adapter output; review required."],
+                    },
+                ],
+                "observed_counts": {
+                    "hospitals": 12,
+                    "respondents": 480,
+                },
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+    )
+
+    d_diag = base / "outputs" / "20261210_090000_diag"
+    write_text(
+        d_diag / "missingness_diagnostics.csv",
+        "variable,missing_pct,mean_val,sd_val,note\n"
+        "SLEEP_Q,1.8,4.92,1.14,low_missingness\n"
+        "BURNOUT,2.5,51.40,14.80,low_missingness\n"
+        "SHIFT_HRS,6.4,10.80,2.35,review_missingness_above_5pct\n"
+        "SUPERVISOR_ID,NA,NA,NA,identifier_excluded_from_numeric_stats\n",
+    )
+    write_text(
+        d_diag / "run.log",
+        "2026-12-10T09:00:00Z START custom_diag synthetic_fixture=TRUE\n"
+        "2026-12-10T09:00:03Z ADMISSIBLE_REVIEW_REQUIRED custom_diag\n",
+    )
+
+    d_mod = base / "outputs" / "20261210_091500_models"
+    write_text(
+        d_mod / "custom_coefficients.csv",
+        "model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,n_obs,warning\n"
+        "CH_M1,SLEEP_Q,Sleep Quality,cluster_robust,REML,-0.34120000,0.04850000,-0.43626000,-0.24614000,0.00000100,480,fictional_custom_adapter\n"
+        "CH_M1,SHIFT_HRS,Shift Duration,cluster_robust,REML,0.21940000,0.05210000,0.11728400,0.32151600,0.00003200,480,fictional_custom_adapter\n",
+    )
+
+    manifest_files = {
+        rel: sha256_file(base / rel)
+        for rel in [
+            "R/config.R",
+            "R/run_custom.R",
+            "docs/Custom_Study_Plan.md",
+            "renv.lock",
+            "study_config.json",
+        ]
+    }
+    write_text(
+        base / "manifest.json",
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "adapter_id": "custom_r_study",
+                "adapter_version": "2.0.0",
+                "study_id": "CUSTOM_HEALTH_2026",
+                "title": "Synthetic Custom R Study (Generic Adapter Demo)",
+                "title_ar": "دراسة R مخصصة افتراضية (تجربة المحوّل العام)",
+                "synthetic_fixture": True,
+                "freeze_id": "FRZ-CUSTOM-2026-12",
+                "frozen_files_sha256": manifest_files,
+                "expected_counts": {
+                    "hospitals": 12,
+                    "respondents": 480,
+                },
+                "fieldwork_window": "2026-11-01 to 2026-12-01 (fictional)",
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+    )
+
+
 if __name__ == "__main__":
     build_v38_fictional()
     build_eduwell_fictional()
+    build_custom_study_fictional()
     print("Fixtures generated under", ROOT)

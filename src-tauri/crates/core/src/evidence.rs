@@ -16,8 +16,14 @@ pub fn infer_schema_kind(rel_path: &str, headers: &[String]) -> String {
         "cfa_fit".into()
     } else if lower.contains("nested_steps") {
         "nested_steps".into()
-    } else if lower.contains("invariance") {
+    } else if lower.contains("invariance") || hdr_lower.contains(&"delta_cfi".to_string()) {
         "invariance".into()
+    } else if lower.contains("diagnostic")
+        || lower.contains("missing")
+        || hdr_lower.contains(&"missing_pct".to_string())
+        || hdr_lower.contains(&"pct_missing".to_string())
+    {
+        "diagnostics".into()
     } else if lower.contains("icc") {
         "icc".into()
     } else if lower.contains("reliability") {

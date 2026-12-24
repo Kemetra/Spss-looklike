@@ -1,16 +1,24 @@
 import type {
+  AcademicExportResult,
   AdapterSummary,
+  AdvisoryExplanation,
   ArchiveImportResult,
   CommandPreview,
   ComparisonResult,
   ComparisonSpec,
   DemoFixture,
+  EnvironmentAuditReport,
   EvidenceLink,
+  ExplainerRequest,
   ExportManifest,
   HostTelemetry,
   HumanAnnotation,
+  LineageGraph,
   LineageTrace,
   LogSnapshot,
+  ManifestGenerationRequest,
+  ManifestGenerationResult,
+  OnboardingScanResult,
   ParsedTable,
   PassportDiff,
   ReportDocument,
@@ -18,6 +26,7 @@ import type {
   RunRecord,
   RunRequest,
   RuntimeSnapshot,
+  SearchHit,
   Workspace,
   WorkspaceOverview,
 } from "../types/domain";
@@ -180,4 +189,30 @@ export const api = {
   importArchive: (zipPath: string, targetDir: string) =>
     callBackend<ArchiveImportResult>("import_archive", { zipPath, targetDir }),
   getHostTelemetry: () => callBackend<HostTelemetry>("get_host_telemetry"),
+  exportAcademicBundle: (workspaceId: string, destDir: string, locale: "en" | "ar") =>
+    callBackend<AcademicExportResult>("export_academic_bundle", { workspaceId, destDir, locale }),
+  previewPrintableHtml: (workspaceId: string, locale: "en" | "ar", reportState: string) =>
+    callBackend<string>("preview_printable_html", { workspaceId, locale, reportState }),
+  scanDirectoryForOnboarding: (rootPath: string) =>
+    callBackend<OnboardingScanResult>("scan_directory_for_onboarding", { rootPath }),
+  generateStudyManifest: (request: ManifestGenerationRequest) =>
+    callBackend<ManifestGenerationResult>("generate_study_manifest", { request }),
+  auditWorkspaceEnvironment: (workspaceId: string) =>
+    callBackend<EnvironmentAuditReport>("audit_workspace_environment", { workspaceId }),
+  getLineageGraph: (workspaceId: string) =>
+    callBackend<LineageGraph>("get_lineage_graph", { workspaceId }),
+  searchWorkspaceEvidence: (
+    workspaceId: string,
+    query: string,
+    entityFilter?: string,
+    statusFilter?: string,
+  ) =>
+    callBackend<SearchHit[]>("search_workspace_evidence", {
+      workspaceId,
+      query,
+      entityFilter: entityFilter ?? null,
+      statusFilter: statusFilter ?? null,
+    }),
+  generateAdvisoryExplanation: (request: ExplainerRequest) =>
+    callBackend<AdvisoryExplanation>("generate_advisory_explanation", { request }),
 };

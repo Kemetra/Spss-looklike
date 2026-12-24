@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "adapter_id": "custom_r_study",
+  "adapter_version": "2.0.0",
+  "study_id": "CUSTOM_HEALTH_2026",
+  "title": "Synthetic Custom R Study (Generic Adapter Demo)",
+  "title_ar": "دراسة R مخصصة افتراضية (تجربة المحوّل العام)",
+  "synthetic_fixture": true,
+  "freeze_id": "FRZ-CUSTOM-2026-12",
+  "frozen_files_sha256": {
+    "R/config.R": "4dea3f811c826da572f0107ca72955388178bb623e3365fa832f580183868327",
+    "R/run_custom.R": "90bbfa92db6be857590c572ca50497d92d751466f71675f8149a4df2c52417e9",
+    "docs/Custom_Study_Plan.md": "d7e971892718882c49587b46fcd7002d8ac19f8a2717f6f399cf96cafa23dcb7",
+    "renv.lock": "a78fa8d2e3450c1ca4503ef465e48350c3623c4e98ad1d3dfe4c3126878fc287",
+    "study_config.json": "9ab3361ac0b0da0bd79b9bc2c76de2bd3200e887a61e18f9e6c41bb0b902a10e"
+  },
+  "expected_counts": {
+    "hospitals": 12,
+    "respondents": 480
+  },
+  "fieldwork_window": "2026-11-01 to 2026-12-01 (fictional)"
+}
