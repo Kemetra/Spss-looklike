@@ -23,7 +23,8 @@ interface AppShellProps {
   overview: WorkspaceOverview | null;
   onSelectWorkspace: (workspaceId: string) => void;
   activeRun: RunRecord | null;
-  rAvailable: boolean;
+  /** null while R has not answered yet. */
+  rAvailable: boolean | null;
   onOpenMonitor: () => void;
   children: React.ReactNode;
 }
@@ -219,7 +220,9 @@ export const AppShell: React.FC<AppShellProps> = ({
       <footer className="statusbar">
         {workspace?.syntheticFixture && <span>{t.syntheticBadge}</span>}
         <span>{t.localOnlyNote}</span>
-        {rAvailable ? (
+        {rAvailable === null ? (
+          <span>{tx("Looking for R...", "نبحث عن برنامج R...")}</span>
+        ) : rAvailable ? (
           <span>{tx("R is ready", "برنامج R جاهز")}</span>
         ) : (
           <span>

@@ -9,12 +9,14 @@ pub struct AppState {
     pub service: Arc<AppService>,
 }
 
-#[tauri::command]
+// `async` runs a command off the window's own thread. Without it, one slow command freezes the whole app.
+
+#[tauri::command(async)]
 fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<Workspace>, String> {
     state.service.list_workspaces().map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn register_workspace(
     state: State<'_, AppState>,
     root_path: String,
@@ -25,7 +27,7 @@ fn register_workspace(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_workspace_overview(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -36,12 +38,12 @@ fn get_workspace_overview(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_runtime_snapshot(state: State<'_, AppState>, adapter_id: Option<String>) -> RuntimeSnapshot {
     state.service.get_runtime_snapshot(adapter_id.as_deref())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_rscript_path(
     state: State<'_, AppState>,
     path: Option<String>,
@@ -49,17 +51,17 @@ fn set_rscript_path(
     state.service.set_rscript_path(path).map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_adapters(state: State<'_, AppState>) -> Vec<serde_json::Value> {
     state.service.list_adapters()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_active_run(state: State<'_, AppState>) -> Result<Option<RunRecord>, String> {
     state.service.active_run().map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn preview_command(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -73,17 +75,17 @@ fn preview_command(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn launch_run(state: State<'_, AppState>, request: RunRequest) -> Result<RunRecord, String> {
     state.service.launch_run(request).map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_run_logs(state: State<'_, AppState>, run_id: String) -> Result<LogSnapshot, String> {
     state.service.get_run_logs(&run_id).map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn cancel_run(
     state: State<'_, AppState>,
     run_id: String,
@@ -95,7 +97,7 @@ fn cancel_run(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn read_artifact_table(
     state: State<'_, AppState>,
     artifact_id: String,
@@ -107,7 +109,7 @@ fn read_artifact_table(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_lineage(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -120,7 +122,7 @@ fn get_lineage(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_plan_revision(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -134,7 +136,7 @@ fn add_plan_revision(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_manual_evidence_link(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -157,7 +159,7 @@ fn add_manual_evidence_link(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn diff_passports(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -170,7 +172,7 @@ fn diff_passports(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn run_comparison(
     state: State<'_, AppState>,
     spec: ComparisonSpec,
@@ -178,7 +180,7 @@ fn run_comparison(
     state.service.run_comparison(spec).map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_annotation(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -199,7 +201,7 @@ fn add_annotation(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn generate_report(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -211,7 +213,7 @@ fn generate_report(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn export_report_to_path(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -223,7 +225,7 @@ fn export_report_to_path(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn export_archive(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -242,7 +244,7 @@ fn export_archive(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn import_archive(
     state: State<'_, AppState>,
     zip_path: String,
@@ -254,12 +256,12 @@ fn import_archive(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_host_telemetry(state: State<'_, AppState>) -> HostTelemetry {
     state.service.get_host_telemetry()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_demo_fixtures(app: tauri::AppHandle) -> Vec<serde_json::Value> {
     let (Ok(resources), Ok(app_data)) = (app.path().resource_dir(), app.path().app_data_dir())
     else {
@@ -277,7 +279,7 @@ fn list_demo_fixtures(app: tauri::AppHandle) -> Vec<serde_json::Value> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn export_academic_bundle(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -291,7 +293,7 @@ fn export_academic_bundle(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn preview_printable_html(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -304,7 +306,7 @@ fn preview_printable_html(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_directory_for_onboarding(
     state: State<'_, AppState>,
     root_path: String,
@@ -315,7 +317,7 @@ fn scan_directory_for_onboarding(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn generate_study_manifest(
     state: State<'_, AppState>,
     request: ManifestGenerationRequest,
@@ -326,7 +328,7 @@ fn generate_study_manifest(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn audit_workspace_environment(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -337,7 +339,7 @@ fn audit_workspace_environment(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_lineage_graph(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -348,7 +350,7 @@ fn get_lineage_graph(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn search_workspace_evidence(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -395,6 +397,9 @@ pub fn run() {
                     .join("invoke_approved.R")
             });
             let service = Arc::new(AppService::open(&db_path, bridge)?);
+            // Ask R early, so the first study opens without waiting for it.
+            let early = service.clone();
+            std::thread::spawn(move || early.get_runtime_snapshot(None));
             app.manage(AppState { service });
             Ok(())
         })

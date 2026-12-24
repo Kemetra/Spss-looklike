@@ -272,6 +272,8 @@ const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
         </p>
       )}
 
+      {isTable && !isHidden && !table && !error && <p role="status">{t.common.loading}</p>}
+
       {table && hyp && hyp.rows.length > 0 && (
         <ChartStateNote.Provider value={stateLine}>
           <HypothesisFigure data={hyp} outcome={outcome} verified={state === "verified"} />
