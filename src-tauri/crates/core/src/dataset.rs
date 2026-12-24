@@ -11,7 +11,7 @@ use std::path::Path;
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
 pub const MAX_COLUMNS: usize = 1_000;
-pub const MAX_CELLS: usize = 10_000_000;
+pub const MAX_CELLS: usize = 5_000_000;
 const PREVIEW_ROWS: usize = 50;
 /// Numeric columns with at most this many different values can also be read as categories.
 pub const MAX_CATEGORY_CODES: usize = 10;

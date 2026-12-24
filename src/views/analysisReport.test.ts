@@ -29,12 +29,15 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
     { id: "effect_size", subject: null, columns: [word("value")], rows: [{ label: word("cohen_d"), cells: [d] }] },
   ],
   notes: [],
+  completeRows: false,
+  missingCodes: [],
   rowsUsed: 23,
   rowsTotal: 30,
   fileName: "a.xlsx",
   sheet: null,
   fileSha256: "0123456789abcdef",
   rVersion: "4.6.2",
+  appVersion: "0.1.0",
   ranAt: "2026-12-24T22:00:00Z",
 });
 

@@ -37,11 +37,11 @@ Numbers that may be codes are never reinterpreted silently: the screen asks whet
 5. A reverse-worded questionnaire item is pointed out.
 
 ## Tasks
-- [ ] **1. Read files** `core/src/dataset.rs`: `load_table_file(path, sheet) -> Dataset`. Tests cover review focus 1 to 3, Arabic digits, and an `.xlsx`.
-- [ ] **2. Compute** `src-tauri/resources/r_bridge/analyze_data.R` and `core/src/data_analysis.rs`: `import_sav`, `run_analysis(dataset, request, rscript) -> AnalysisResult`. Tests compare with published values for R's `sleep`, `PlantGrowth`, `cars` and `attitude` data, and cover 4 and 5.
-- [ ] **3. Word** `export_docs.rs`: split packaging out as `package_docx(body)`, add `simple_docx(doc)`. Test that the XML is well formed and right-to-left in Arabic.
-- [ ] **4. Wire up** `AppService::{open_dataset, run_data_analysis, export_analysis_docx}`, the Tauri commands (off the main thread) and `preview_bridge`.
-- [ ] **5. Screen** `src/views/DataAnalysisView.tsx`, `src/i18n/dataAnalysis.ts`, `src/styles/data-analysis.css`, one navigation entry. Built on the redesign branch's frame.
-- [ ] **6. Check** the whole path in a browser in both languages, and independently recompute the numbers outside R.
+- [x] **1. Read files** `core/src/dataset.rs`: `load_table_file(path, sheet) -> Dataset`. Tests cover review focus 1 to 3, Arabic digits, and an `.xlsx`.
+- [x] **2. Compute** `src-tauri/resources/r_bridge/analyze_data.R` and `core/src/data_analysis.rs`: `import_sav`, `run_analysis(dataset, request, rscript) -> AnalysisResult`. Tests compare with published values for R's `sleep`, `PlantGrowth`, `cars` and `attitude` data, and cover 4 and 5.
+- [x] **3. Word** `export_docs.rs`: split packaging out as `package_docx(body)`, add `simple_docx(doc)`. Test that the XML is well formed and right-to-left in Arabic.
+- [x] **4. Wire up** `AppService::{open_dataset, run_data_analysis, export_analysis_docx}`, the Tauri commands (off the main thread) and `preview_bridge`.
+- [x] **5. Screen** `src/views/DataAnalysisView.tsx`, `src/i18n/dataAnalysis.ts`, `src/styles/data-analysis.css`, one navigation entry. Built on the redesign branch's frame.
+- [x] **6. Check** the whole path in a browser in both languages, and independently recompute the numbers outside R.
 
 Not in this version: checking data before analysis, suggesting an analysis, recoding questionnaires, paired t-test, chi-square, `.zsav`.

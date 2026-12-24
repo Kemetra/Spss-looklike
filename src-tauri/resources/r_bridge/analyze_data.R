@@ -61,7 +61,8 @@ descriptives <- function(data) {
     if (length(x) == 0L) fail("no_values", v)
     put("descriptives", v,
       n = length(x), missing = nrow(data) - length(x), mean = mean(x), sd = sd(x),
-      min = min(x), median = median(x), max = max(x)
+      min = min(x), q1 = quantile(x, 0.25, type = 6)[[1L]], median = median(x),
+      q3 = quantile(x, 0.75, type = 6)[[1L]], max = max(x)
     )
   }
   for (v in opts$categorical) {
@@ -192,7 +193,11 @@ pairwise <- function(table_id, refs, m, se_df) {
 
 correlation <- function(data) {
   vars <- opts$variables
-  put("_n", "used", value = sum(rowSums(!is.na(data[vars])) >= 2L))
+  if (identical(opts$rows, "complete")) {
+    data <- complete_rows(data[vars])
+  } else {
+    put("_n", "used", value = sum(rowSums(!is.na(data[vars])) >= 2L))
+  }
   r <- diag(length(vars))
   pairs <- list()
   for (i in seq_len(length(vars) - 1L)) {
@@ -321,7 +326,7 @@ import_sav <- function() {
     error = function(e) fail("sav_unreadable")
   )
   if (nrow(data) == 0L) fail("file_empty")
-  if (nrow(data) > 200000L || ncol(data) > 1000L || prod(dim(data)) > 1e7) fail("too_many_cells")
+  if (nrow(data) > 200000L || ncol(data) > 1000L || prod(dim(data)) > 5e6) fail("too_many_cells")
   descriptions <- attr(data, "variable.labels")
   for (i in seq_along(data)) {
     v <- names(data)[[i]]
@@ -345,7 +350,7 @@ import_sav <- function() {
 if (mode == "import_sav") {
   import_sav()
 } else {
-  data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "")
+  data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
   switch(mode,
     descriptives = descriptives(data),
     compare_groups = compare_groups(data),

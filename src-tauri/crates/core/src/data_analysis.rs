@@ -5,13 +5,14 @@ use crate::dataset::{
     build_dataset, file_name, read_limited, ColumnKind, Dataset, SpssLabels, MAX_COLUMNS,
 };
 use crate::error::{CoreError, CoreResult};
-use crate::runner::{spawn_rscript_direct, terminate_verified_process_group};
+use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
+const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -60,6 +61,9 @@ pub struct DataAnalysisRequest {
     pub variables: Vec<String>,
     #[serde(default)]
     pub method: CorrelationMethod,
+    /// Correlation only: use the same people for every pair.
+    #[serde(default)]
+    pub complete_rows: bool,
     /// Number columns whose values are codes of categories, not quantities.
     #[serde(default)]
     pub categories: Vec<String>,
@@ -118,13 +122,24 @@ pub struct DataAnalysisResult {
     pub group: Option<String>,
     pub tables: Vec<ResultTable>,
     pub notes: Vec<ResultNote>,
+    pub complete_rows: bool,
+    /// Values left out because the person said they mean "no answer".
+    pub missing_codes: Vec<NamedCode>,
     pub rows_used: usize,
     pub rows_total: usize,
     pub file_name: String,
     pub sheet: Option<String>,
     pub file_sha256: String,
     pub r_version: String,
+    pub app_version: String,
     pub ran_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedCode {
+    pub column: String,
+    pub value: f64,
 }
 
 /// A folder for the files R needs, deleted when it goes out of scope.
@@ -132,7 +147,7 @@ struct WorkDir(PathBuf);
 
 impl WorkDir {
     fn new() -> CoreResult<Self> {
-        let dir = std::env::temp_dir().join(format!("thesis-studio-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("{RUN_PREFIX}{}", uuid::Uuid::new_v4()));
         fs::create_dir(&dir)?;
         let work = Self(dir);
         #[cfg(unix)]
@@ -150,6 +165,24 @@ impl Drop for WorkDir {
     }
 }
 
+/// Removes run folders that a crash left behind, since they hold numbers from someone's data.
+pub fn remove_stale_run_folders() {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > 5 * TIME_LIMIT);
+        if old && entry.file_name().to_string_lossy().starts_with(RUN_PREFIX) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 type RawRow = [String; 4];
 
 fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec<RawRow>> {
@@ -158,7 +191,15 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     let script = Path::new("analyze_data.R");
     let log = dir.join("r.log");
     fs::write(dir.join(script), SCRIPT)?;
-    let (mut child, start) = spawn_rscript_direct(rscript, script, args, dir, &log)?;
+    let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
+        // The script needs nothing from the person's own R setup, and R must not depend on
+        // home or temporary folders with non-English names.
+        cmd.env("R_USER", dir)
+            .env("TMPDIR", dir)
+            .env_remove("R_LIBS")
+            .env_remove("R_LIBS_USER")
+            .env_remove("R_LIBS_SITE");
+    })?;
     let deadline = Instant::now() + TIME_LIMIT;
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -353,6 +394,9 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                     CorrelationMethod::Spearman => "spearman",
                 };
                 push("method", &[&method.to_string()]);
+                if req.complete_rows {
+                    push("rows", &[&"complete".to_string()]);
+                }
             }
         }
         AnalysisKind::Regression => {
@@ -378,24 +422,29 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
     Ok(args)
 }
 
-fn write_numbers(data: &Dataset, missing: &[MissingCode], path: &Path) -> CoreResult<()> {
+fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> CoreResult<()> {
     let mut writer = csv::Writer::from_path(path)?;
-    writer.write_record(data.summary.columns.iter().map(|c| &c.key))?;
+    // R sees only what this analysis needs.
+    let used: Vec<usize> = (0..data.columns.len())
+        .filter(|i| {
+            let key = &data.summary.columns[*i].key;
+            req.outcome.as_ref() == Some(key)
+                || req.group.as_ref() == Some(key)
+                || req.variables.contains(key)
+        })
+        .collect();
+    writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
     let left_out = |column: usize, value: f64| {
-        missing
+        req.missing_codes
             .iter()
             .any(|m| m.value == value && m.column == data.summary.columns[column].key)
     };
     for row in 0..data.summary.rows {
-        writer.write_record(
-            data.columns
-                .iter()
-                .enumerate()
-                .map(|(i, c)| match c.values[row] {
-                    Some(v) if !left_out(i, v) => format!("{v}"),
-                    _ => String::new(),
-                }),
-        )?;
+        writer.write_record(used.iter().map(|&i| match data.columns[i].values[row] {
+            Some(v) if !left_out(i, v) => format!("{v}"),
+            // A lone empty field would become a blank line, which R skips.
+            _ => "NA".to_string(),
+        }))?;
     }
     writer.flush()?;
     Ok(())
@@ -432,7 +481,7 @@ pub fn run_analysis(
     }
     let args = script_args(data, req)?;
     let work = WorkDir::new()?;
-    write_numbers(data, &req.missing_codes, &work.0.join("data.csv"))?;
+    write_numbers(data, req, &work.0.join("data.csv"))?;
     let raw = run_script(rscript, &work, &args)?;
 
     let mut result = DataAnalysisResult {
@@ -442,12 +491,22 @@ pub fn run_analysis(
         group: req.group.as_deref().map(|k| column_name(data, k)),
         tables: vec![],
         notes: vec![],
+        complete_rows: req.complete_rows,
+        missing_codes: req
+            .missing_codes
+            .iter()
+            .map(|m| NamedCode {
+                column: column_name(data, &m.column),
+                value: m.value,
+            })
+            .collect(),
         rows_used: 0,
         rows_total: data.summary.rows,
         file_name: data.summary.file_name.clone(),
         sheet: data.summary.sheet.clone(),
         file_sha256: data.sha256.clone(),
         r_version: String::new(),
+        app_version: env!("CARGO_PKG_VERSION").into(),
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
     for [table, row, col, value] in raw {

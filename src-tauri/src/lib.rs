@@ -1,3 +1,5 @@
+mod demo;
+
 use std::sync::Arc;
 use tauri::{Manager, State, WindowEvent};
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
@@ -261,8 +263,21 @@ fn get_host_telemetry(state: State<'_, AppState>) -> HostTelemetry {
 }
 
 #[tauri::command]
-fn list_demo_fixtures() -> Vec<serde_json::Value> {
-    vec![]
+fn list_demo_fixtures(app: tauri::AppHandle) -> Vec<serde_json::Value> {
+    let (Ok(resources), Ok(app_data)) = (app.path().resource_dir(), app.path().app_data_dir())
+    else {
+        return vec![];
+    };
+    match demo::ensure_demo_copy(
+        &resources.join("demo").join("v38_fictional"),
+        &app_data.join("demo").join("v38_fictional"),
+    ) {
+        Ok(path) => vec![serde_json::json!({
+            "label": "Demo: V38 Fictional",
+            "path": path.to_string_lossy(),
+        })],
+        Err(_) => vec![],
+    }
 }
 
 #[tauri::command]

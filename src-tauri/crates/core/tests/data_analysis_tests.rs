@@ -174,6 +174,10 @@ fn opens_the_first_excel_sheet_that_has_data() {
 fn rscript() -> Option<PathBuf> {
     let found = find_rscript_executable(None);
     if found.is_none() {
+        assert!(
+            std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none(),
+            "R is required here but was not found"
+        );
         eprintln!("SKIPPED: R is not installed");
     }
     found
@@ -197,6 +201,7 @@ fn request(
         group: (!group.is_empty()).then(|| key(group)),
         variables: variables.iter().map(|v| key(v)).collect(),
         method: Default::default(),
+        complete_rows: false,
         categories: vec![],
         missing_codes: vec![],
     }
@@ -369,6 +374,31 @@ fn confirmed_no_answer_codes_are_left_out() {
     let res = run_analysis(&data, &req, &r).unwrap();
     close(&res, "descriptives", 0, "mean", 30.0);
     close(&res, "descriptives", 0, "missing", 1.0);
+}
+
+#[test]
+fn quartiles_follow_the_spss_definition() {
+    let Some(r) = rscript() else { return };
+    // Type 6 puts the quartiles of 1..=8 at positions 2.25 and 6.75.
+    let data = open_csv("x,y\n1,1\n2,1\n3,1\n4,1\n5,1\n,1\n6,1\n7,1\n8,1\n");
+    let req = request(&data, AnalysisKind::Descriptives, "", "", &["x"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "descriptives", 0, "q1", 2.25);
+    close(&res, "descriptives", 0, "q3", 6.75);
+    close(&res, "descriptives", 0, "missing", 1.0);
+}
+
+#[test]
+fn correlation_can_be_limited_to_complete_rows() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("a,b,c\n1,2,1\n2,1,3\n3,4,2\n4,3,NA\n5,6,5\n");
+    let mut req = request(&data, AnalysisKind::Correlation, "", "", &["a", "b", "c"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "correlation_pairs", 0, "n", 5.0);
+    req.complete_rows = true;
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "correlation_pairs", 0, "n", 4.0);
+    assert_eq!(res.rows_used, 4);
 }
 
 #[test]

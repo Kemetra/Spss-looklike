@@ -318,6 +318,25 @@ pub fn spawn_rscript_direct(
     working_dir: &Path,
     log_path: &Path,
 ) -> CoreResult<(std::process::Child, Option<u64>)> {
+    spawn_rscript_with(
+        rscript_path,
+        bridge_script,
+        bridge_args,
+        working_dir,
+        log_path,
+        |_| {},
+    )
+}
+
+/// As `spawn_rscript_direct`, with a chance to adjust the environment first.
+pub fn spawn_rscript_with(
+    rscript_path: &Path,
+    bridge_script: &Path,
+    bridge_args: &[String],
+    working_dir: &Path,
+    log_path: &Path,
+    configure: impl FnOnce(&mut Command),
+) -> CoreResult<(std::process::Child, Option<u64>)> {
     if let Some(parent) = log_path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -334,6 +353,7 @@ pub fn spawn_rscript_direct(
         .current_dir(working_dir)
         .stdout(log_out)
         .stderr(log_err);
+    configure(&mut cmd);
 
     #[cfg(unix)]
     {

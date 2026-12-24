@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useI18n } from "../i18n";
 
 export const ConfirmDialog: React.FC<{
   open: boolean;
@@ -16,13 +17,15 @@ export const ConfirmDialog: React.FC<{
   title,
   description,
   confirmLabel,
-  cancelLabel = "Cancel",
+  cancelLabel,
   tone = "primary",
   requireAckLabel,
   children,
   onConfirm,
   onCancel,
 }) => {
+  const { t } = useI18n();
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [acked, setAcked] = useState(false);
   const openerRef = useRef<HTMLElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -36,6 +39,13 @@ export const ConfirmDialog: React.FC<{
         if (e.key === "Escape") {
           e.preventDefault();
           onCancel();
+        } else if (e.key === "Tab" && cardRef.current) {
+          const stops = [...cardRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
+          const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+          if (document.activeElement === edge) {
+            e.preventDefault();
+            (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+          }
         }
       };
       document.addEventListener("keydown", onKey);
@@ -60,12 +70,12 @@ export const ConfirmDialog: React.FC<{
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="dialog-card">
+      <div className="dialog-card" ref={cardRef}>
         <div>
           <h2 id="confirm-dialog-title" className="sheet-title">
             {title}
           </h2>
-          <p style={{ marginTop: 6, fontSize: "var(--text-sm)", color: "var(--text-secondary)" }}>
+          <p className="gate-detail">
             {description}
           </p>
         </div>
@@ -73,24 +83,11 @@ export const ConfirmDialog: React.FC<{
         {children}
 
         {requireAckLabel && (
-          <label
-            style={{
-              display: "flex",
-              gap: 8,
-              alignItems: "flex-start",
-              fontSize: "var(--text-xs)",
-              background: "var(--surface-subtle)",
-              padding: "10px 12px",
-              borderRadius: "var(--r-md)",
-              border: "1px solid var(--border-subtle)",
-              cursor: "pointer",
-            }}
-          >
+          <label className="check-row">
             <input
               type="checkbox"
               checked={acked}
               onChange={(e) => setAcked(e.target.checked)}
-              style={{ marginTop: 2 }}
             />
             <span>{requireAckLabel}</span>
           </label>
@@ -98,7 +95,7 @@ export const ConfirmDialog: React.FC<{
 
         <div className="dialog-actions">
           <button ref={cancelBtnRef} type="button" className="btn" onClick={onCancel}>
-            {cancelLabel}
+            {cancelLabel ?? t.common.cancel}
           </button>
           <button
             type="button"

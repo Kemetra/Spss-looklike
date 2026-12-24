@@ -38,6 +38,7 @@ export interface DataAnalysisRequest {
   group: string | null;
   variables: string[];
   method: CorrelationMethod;
+  completeRows: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
 }
@@ -61,12 +62,15 @@ export interface DataAnalysisResult {
   group: string | null;
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
+  completeRows: boolean;
+  missingCodes: { column: string; value: number }[];
   rowsUsed: number;
   rowsTotal: number;
   fileName: string;
   sheet: string | null;
   fileSha256: string;
   rVersion: string;
+  appVersion: string;
   ranAt: string;
 }
 

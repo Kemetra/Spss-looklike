@@ -94,10 +94,10 @@ fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) -> String {
     };
     let mut rpr = String::new();
     if bold {
-        rpr.push_str("<w:b/>");
+        rpr.push_str("<w:b/><w:bCs/>");
     }
     if italic {
-        rpr.push_str("<w:i/>");
+        rpr.push_str("<w:i/><w:iCs/>");
     }
     if rtl {
         rpr.push_str("<w:rtl/>");
@@ -573,22 +573,22 @@ fn package_docx(body: &str) -> Result<Vec<u8>, String> {
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
     <w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>
     <w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr>
-    <w:rPr><w:b/><w:color w:val="1F2933"/><w:sz w:val="32"/></w:rPr>
+    <w:rPr><w:b/><w:color w:val="1F2933"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/>
     <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
-    <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/></w:rPr>
+    <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Subtitle">
     <w:name w:val="Subtitle"/>
     <w:pPr><w:spacing w:after="160"/></w:pPr>
-    <w:rPr><w:i/><w:color w:val="52606D"/><w:sz w:val="22"/></w:rPr>
+    <w:rPr><w:i/><w:color w:val="52606D"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
   </w:style>
 </w:styles>"#;
 

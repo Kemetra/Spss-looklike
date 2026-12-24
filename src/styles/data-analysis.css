@@ -27,7 +27,7 @@
 .da-setup {
   display: grid;
   grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-  gap: var(--sp-4);
+  gap: var(--sp-8);
   align-items: start;
 }
 
@@ -138,4 +138,17 @@
   .da-setup {
     grid-template-columns: 1fr;
   }
+}
+
+.da-kind input,
+.da-check input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.da-field > legend {
+  padding: 0;
+}
+
+.da-question .btn-sm {
+  margin: var(--sp-2) 0;
 }

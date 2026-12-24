@@ -114,6 +114,7 @@ impl AppService {
             dataset: Mutex::new(None),
         };
         svc.recover_all_orphaned_runs()?;
+        crate::data_analysis::remove_stale_run_folders();
         Ok(svc)
     }
 

@@ -45,6 +45,8 @@ const WORDS: Record<string, Pair> = {
   se: ["SE", "الخطأ المعياري"],
   min: ["Min", "أقل قيمة"],
   max: ["Max", "أعلى قيمة"],
+  q1: ["First quartile", "الربيع الأول"],
+  q3: ["Third quartile", "الربيع الثالث"],
   median: ["Median", "الوسيط"],
   percent: ["%", "النسبة %"],
   valid_percent: ["Valid %", "النسبة من المجيبين %"],
@@ -247,11 +249,11 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       if (alpha > HIGH_ALPHA) {
         say(`Alpha is ${a}, which is very high. Some items may repeat each other.`, `قيمة ألفا ${a}، وهي مرتفعة جدًا. قد تكون بعض الفقرات مكررة المعنى.`);
       } else if (alpha >= LOW_ALPHA) {
-        say(`Alpha is ${a}, above the usual guideline of .70.`, `قيمة ألفا ${a}، وهي أعلى من الحد الإرشادي المعتاد ${ltr(".70", locale)}.`);
+        say(`Alpha is ${a}, above the usual guideline of 0.70.`, `قيمة ألفا ${a}، وهي أعلى من الحد الإرشادي المعتاد ${ltr("0.70", locale)}.`);
       } else {
         say(
-          `Alpha is ${a}, below the usual guideline of .70. Axes with few items usually score lower.`,
-          `قيمة ألفا ${a}، وهي أقل من الحد الإرشادي المعتاد ${ltr(".70", locale)}. المحاور قليلة الفقرات تكون قيمتها أقل في العادة.`,
+          `Alpha is ${a}, below the usual guideline of 0.70. Axes with few items usually score lower.`,
+          `قيمة ألفا ${a}، وهي أقل من الحد الإرشادي المعتاد ${ltr("0.70", locale)}. المحاور قليلة الفقرات تكون قيمتها أقل في العادة.`,
         );
       }
       if (result.rowsUsed < 30) say("With fewer than 30 people, this value is not stable.", "عدد الأشخاص أقل من 30، لذلك هذه القيمة غير مستقرة.");
@@ -300,19 +302,26 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     footnotes.push(L(["Cohen's d: first group minus second, divided by the pooled standard deviation.", "كوهين د: المجموعة الأولى ناقص الثانية، مقسومًا على الانحراف المعياري المشترك."]));
   }
   if (result.analysis === "correlation") {
-    footnotes.push(
-      result.method === "pearson"
-        ? L(["Pearson correlation. Each pair uses everyone who answered both.", "معامل ارتباط بيرسون. كل زوج محسوب لكل من أجاب عن العمودين."])
-        : L(["Spearman correlation. Each pair uses everyone who answered both.", "معامل ارتباط سبيرمان. كل زوج محسوب لكل من أجاب عن العمودين."]),
-    );
+    const name = result.method === "pearson" ? L(["Pearson correlation.", "معامل ارتباط بيرسون."]) : L(["Spearman correlation.", "معامل ارتباط سبيرمان."]);
+    const rows = result.completeRows
+      ? L(["Only people who answered every chosen column are included.", "الحساب لمن أجاب عن كل الأعمدة المختارة فقط."])
+      : L(["Each pair uses everyone who answered both.", "كل زوج محسوب لكل من أجاب عن العمودين."]);
+    footnotes.push(`${name} ${rows}`);
+  }
+  if (result.analysis === "descriptives" && find("descriptives")) {
+    footnotes.push(L(["Quartiles use definition 6, the one SPSS documents.", "الربيعات محسوبة بالتعريف السادس، وهو المذكور في وثائق SPSS."]));
+  }
+  if (result.missingCodes.length > 0) {
+    const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
+    footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
   }
   const sheet = result.sheet ? ` (${result.sheet})` : "";
   const day = result.ranAt.slice(0, 10);
   const hash = result.fileSha256.slice(0, 12);
   footnotes.push(
     locale === "ar"
-      ? `الملف: ${result.fileName}${sheet}، بصمته ${ltr(hash, locale)}. الحساب ببرنامج R إصدار ${ltr(result.rVersion, locale)} بتاريخ ${ltr(day, locale)}.`
-      : `File: ${result.fileName}${sheet}, fingerprint ${hash}. Calculated with R ${result.rVersion} on ${day}.`,
+      ? `الملف: ${result.fileName}${sheet}، بصمته ${ltr(hash, locale)}. الحساب ببرنامج R إصدار ${ltr(result.rVersion, locale)} وThesis Studio إصدار ${ltr(result.appVersion, locale)} بتاريخ ${ltr(day, locale)}.`
+      : `File: ${result.fileName}${sheet}, fingerprint ${hash}. Calculated with R ${result.rVersion} and Thesis Studio ${result.appVersion} on ${day}.`,
   );
 
   const about = [result.outcome, result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");

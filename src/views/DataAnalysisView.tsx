@@ -10,9 +10,8 @@ import "../styles/data-analysis.css";
 const KINDS: AnalysisKind[] = ["descriptives", "compare_groups", "correlation", "regression", "reliability"];
 type Role = "amount" | "code";
 
-export const DataAnalysisView: React.FC = () => {
-  const { locale } = useI18n();
-  const t = dataAnalysisText[locale];
+/** Lives in the app, not in the page, so an open file and its result survive a visit to another section. */
+export function useDataAnalysis() {
   const [data, setData] = useState<DatasetSummary | null>(null);
   const [path, setPath] = useState("");
   const [kind, setKind] = useState<AnalysisKind>("descriptives");
@@ -20,6 +19,7 @@ export const DataAnalysisView: React.FC = () => {
   const [group, setGroup] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [method, setMethod] = useState<CorrelationMethod>("pearson");
+  const [completeRows, setCompleteRows] = useState(false);
   const [paired, setPaired] = useState<boolean | null>(null);
   const [roles, setRoles] = useState<Record<string, Role>>({});
   const [noAnswer, setNoAnswer] = useState<Record<string, boolean>>({});
@@ -27,6 +27,21 @@ export const DataAnalysisView: React.FC = () => {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "run" | "save" | null>(null);
   const [saved, setSaved] = useState(false);
+  return {
+    data, setData, path, setPath, kind, setKind, outcome, setOutcome, group, setGroup, chosen, setChosen,
+    method, setMethod, completeRows, setCompleteRows, paired, setPaired, roles, setRoles, noAnswer, setNoAnswer, result, setResult,
+    error, setError, busy, setBusy, saved, setSaved,
+  };
+}
+
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis> }> = ({ session }) => {
+  const { locale } = useI18n();
+  const t = dataAnalysisText[locale];
+  const {
+    data, setData, path, setPath, kind, setKind, outcome, setOutcome, group, setGroup, chosen, setChosen,
+    method, setMethod, completeRows, setCompleteRows, paired, setPaired, roles, setRoles, noAnswer, setNoAnswer, result, setResult,
+    error, setError, busy, setBusy, saved, setSaved,
+  } = session;
 
   const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
 
@@ -101,6 +116,7 @@ export const DataAnalysisView: React.FC = () => {
           group: kind === "compare_groups" ? group : null,
           variables,
           method,
+          completeRows: kind === "correlation" && completeRows,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
         }),
@@ -152,7 +168,7 @@ export const DataAnalysisView: React.FC = () => {
   );
 
   return (
-    <div className="stack da-page">
+    <div className="stack stack-page">
       <div className="page-header">
         <div>
           <h1 className="page-title">{t.title}</h1>
@@ -315,6 +331,10 @@ export const DataAnalysisView: React.FC = () => {
                   <option value="pearson">{t.pearson}</option>
                   <option value="spearman">{t.spearman}</option>
                 </select>
+                <label className="da-check">
+                  <input type="checkbox" checked={completeRows} onChange={(e) => change(() => setCompleteRows(e.target.checked))} />
+                  <span>{t.completeRows}</span>
+                </label>
               </div>
             )}
 
@@ -433,9 +453,9 @@ export const DataAnalysisView: React.FC = () => {
                       <tr key={i}>
                         {row.map((cell, j) =>
                           j === 0 ? (
-                            <th key={j} scope="row">
+                            <td key={j}>
                               <bdi>{cell}</bdi>
-                            </th>
+                            </td>
                           ) : (
                             <td key={j} className="tabular">
                               <bdi dir="ltr">{cell}</bdi>
