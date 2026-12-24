@@ -439,6 +439,8 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
             .iter()
             .any(|m| m.value == value && m.column == data.summary.columns[column].key)
     };
+    // One row is read across several columns, so no single column can be iterated instead.
+    #[allow(clippy::needless_range_loop)]
     for row in 0..data.summary.rows {
         writer.write_record(used.iter().map(|&i| match data.columns[i].values[row] {
             Some(v) if !left_out(i, v) => format!("{v}"),
