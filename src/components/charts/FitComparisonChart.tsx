@@ -1,16 +1,15 @@
 import React, { useMemo } from "react";
 import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
+import { useI18n } from "../../i18n";
 import { ChartFrame } from "./ChartFrame";
-
-function idx(headers: string[], name: string): number {
-  return headers.findIndex((h) => h.toLowerCase() === name.toLowerCase());
-}
+import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, CHART_TEXT, columnIndex as idx } from "./theme";
 
 export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: () => void }> = ({
   table,
   onTraceSource,
 }) => {
+  const { tx } = useI18n();
   const mIdx = idx(table.headers, "model_id");
   const ftIdx = idx(table.headers, "fit_type");
   const cfiIdx = idx(table.headers, "cfi");
@@ -29,18 +28,18 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
       });
     const admLabels = models.map((m) => {
       const row = table.rows.find((r) => r[mIdx]?.raw === m);
-      return row?.[admIdx]?.raw.toUpperCase() === "FALSE" ? `${m}\n(INADMISSIBLE)` : m;
+      return row?.[admIdx]?.raw.toUpperCase() === "FALSE" ? `${m}\n(${tx("not acceptable", "غير مقبول")})` : m;
     });
 
     return {
       animation: false,
       tooltip: { trigger: "axis" },
-      legend: { top: 0, textStyle: { fontSize: 11, color: "#434C59" } },
+      legend: { top: 0, textStyle: CHART_TEXT },
       grid: { left: 56, right: 56, top: 52, bottom: 56 },
       xAxis: {
         type: "category",
         data: admLabels,
-        axisLabel: { color: "#181D24", fontSize: 11, lineHeight: 15 },
+        axisLabel: { ...CHART_AXIS_LABEL, lineHeight: 18 },
       },
       yAxis: [
         {
@@ -48,7 +47,7 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
           name: "CFI",
           min: 0.8,
           max: 1.0,
-          splitLine: { lineStyle: { color: "#E8E5DC" } },
+          splitLine: CHART_SPLIT_LINE,
         },
         {
           type: "value",
@@ -59,22 +58,25 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
         },
       ],
       series: [
-        { name: "CFI (Scaled)", type: "bar", data: pick("Scaled", cfiIdx), itemStyle: { color: "#1E4E79" }, barMaxWidth: 28 },
-        { name: "CFI (Robust)", type: "bar", data: pick("Robust", cfiIdx), itemStyle: { color: "#648FB5" }, barMaxWidth: 28 },
-        { name: "RMSEA (Scaled)", type: "line", yAxisIndex: 1, data: pick("Scaled", rmseaIdx), symbolSize: 8, itemStyle: { color: "#B45309" } },
-        { name: "RMSEA (Robust)", type: "line", yAxisIndex: 1, data: pick("Robust", rmseaIdx), symbolSize: 8, lineStyle: { type: "dashed" }, itemStyle: { color: "#D97706" } },
+        { name: "CFI (Scaled)", type: "bar", data: pick("Scaled", cfiIdx), itemStyle: { color: CHART.accent }, barMaxWidth: 28 },
+        { name: "CFI (Robust)", type: "bar", data: pick("Robust", cfiIdx), itemStyle: { color: CHART.tint }, barMaxWidth: 28 },
+        { name: "RMSEA (Scaled)", type: "line", yAxisIndex: 1, data: pick("Scaled", rmseaIdx), symbolSize: 8, itemStyle: { color: CHART.amber } },
+        { name: "RMSEA (Robust)", type: "line", yAxisIndex: 1, data: pick("Robust", rmseaIdx), symbolSize: 8, lineStyle: { type: "dashed" }, itemStyle: { color: CHART.ink } },
       ],
     };
-  }, [table, mIdx, ftIdx, cfiIdx, rmseaIdx, admIdx]);
+  }, [table, mIdx, ftIdx, cfiIdx, rmseaIdx, admIdx, tx]);
 
   return (
     <ChartFrame
-      title="Measurement Model Fit Profile (Scaled vs Robust Separated)"
-      subtitle={`Estimator: ${table.estimatorSummary ?? "unknown"} · Sample N: ${table.sampleNSummary ?? "NA"}`}
+      title={tx("Model fit: scaled and robust shown apart", "مطابقة النماذج (Scaled, Robust)")}
+      subtitle={tx(`Sample size: ${table.sampleNSummary ?? "NA"}`, `حجم العيّنة: ${table.sampleNSummary ?? "NA"}`)}
       sourcePath={table.relativePath}
       option={option}
       table={table}
-      caveat="Scaled and Robust indices are plotted as distinct series without universal pass/fail threshold bands. Inadmissible models remain visible and explicitly flagged."
+      caveat={tx(
+        "No cutoff lines are drawn, because no cutoff suits every model. Unacceptable models stay visible with a label. The CFI axis starts at 0.80.",
+        "لا نرسم حدود قبول لأنها لا تناسب كل نموذج. النماذج غير المقبولة تبقى ظاهرة ومكتوبًا عليها ذلك. محور CFI يبدأ من 0.80.",
+      )}
       onTraceSource={onTraceSource}
     />
   );

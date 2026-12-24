@@ -80,8 +80,8 @@ describe("GateCard", () => {
         }}
       />,
     );
-    expect(screen.getByText(/Missing documented approval/)).toBeInTheDocument();
-    expect(screen.getByText(/approval:approval_stage06/)).toBeInTheDocument();
+    expect(screen.getByText("Supervisor approval is not recorded")).toBeInTheDocument();
+    expect(screen.getByTitle("approval:approval_stage06")).toBeInTheDocument();
     expect(screen.getByText(/Supervisor \/ Researcher/)).toBeInTheDocument();
   });
 });

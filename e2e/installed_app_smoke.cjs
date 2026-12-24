@@ -1,5 +1,5 @@
 // Drives the installed Windows app through its WebView2 debugging port:
-// open the bundled demo study, then visit every section in English and Arabic.
+// open the bundled demo study, then visit every section in Arabic and English.
 const { chromium } = require("playwright-core");
 const fs = require("node:fs");
 
@@ -25,15 +25,18 @@ async function connect() {
   page.setDefaultTimeout(15000);
   await page.locator(".app-shell").waitFor();
   await page.screenshot({ path: `${out}/0-start.png` });
-  await page.getByRole("button", { name: "Demo: V38 Fictional" }).click();
-  await page.getByText("FRZ-SYNTH-2026-12-01").first().waitFor();
-  for (const lang of ["en", "ar"]) {
-    for (let i = 0; i < 5; i++) {
-      await page.locator(".nav-item").nth(i).click();
+  await page.locator('[data-demo="Demo: V38 Fictional"]').click();
+  await page.locator(".track").waitFor();
+  // The app opens in Arabic. The language button sits among the sections, so it is left out of the tour.
+  const sections = page.locator(".nav-item:not([data-language-switch])");
+  for (const lang of ["ar", "en"]) {
+    await page.locator(`html[lang="${lang}"]`).waitFor({ state: "attached" });
+    for (let i = 0; i < (await sections.count()); i++) {
+      await sections.nth(i).click();
       await page.waitForTimeout(1200);
       await page.screenshot({ path: `${out}/${lang}-${i + 1}.png` });
     }
-    await page.getByRole("button", { name: /Switch interface language/ }).click();
+    await page.locator("[data-language-switch]").click();
   }
   await browser.close();
 })().catch((e) => {

@@ -19,7 +19,7 @@ export const EvidenceTable: React.FC<{
   defaultFullPrecision?: boolean;
   onInspectSource?: () => void;
 }> = ({ table, defaultFullPrecision = false, onInspectSource }) => {
-  const { t } = useI18n();
+  const { t, tx, tb } = useI18n();
   const [fullPrecision, setFullPrecision] = useState(defaultFullPrecision);
   const [filterQuery, setFilterQuery] = useState("");
 
@@ -32,35 +32,29 @@ export const EvidenceTable: React.FC<{
 
   return (
     <div className="stack">
-      <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-        <div className="row-wrap" style={{ fontSize: "var(--text-xs)", color: "var(--text-secondary)" }}>
-          <span className="mono">{table.relativePath}</span>
-          <span>·</span>
+      <div className="row-wrap row-between">
+        <div className="row-wrap sheet-meta">
           <span className="tabular">
-            {q ? `${visibleRows.length} / ${table.rows.length} rows` : `${table.totalRows} rows`}
+            {q
+              ? tx(`${visibleRows.length} / ${table.rows.length} rows`, `${visibleRows.length} من ${table.rows.length} صفوف`)
+              : tx(`${table.totalRows} rows`, `عدد الصفوف: ${table.totalRows}`)}
           </span>
-          {table.estimatorSummary && (
-            <>
-              <span>·</span>
-              <span>
-                Estimator: <strong>{table.estimatorSummary}</strong>
-              </span>
-            </>
-          )}
           {table.sampleNSummary && (
-            <>
-              <span>·</span>
-              <span>
-                Sample N: <strong className="tabular">{table.sampleNSummary}</strong>
-              </span>
-            </>
+            <span>
+              {tx("Sample N:", "حجم العيّنة:")} <strong className="tabular">{table.sampleNSummary}</strong>
+            </span>
+          )}
+          {table.estimatorSummary && (
+            <span>
+              {tx("Estimator:", "طريقة التقدير:")} <bdi>{table.estimatorSummary}</bdi>
+            </span>
           )}
         </div>
         <div className="row-wrap">
           <input
             type="search"
             className="input"
-            style={{ width: 170, paddingBlock: 4, fontSize: "var(--text-xs)" }}
+            style={{ width: 180, minHeight: 36 }}
             aria-label={t.results.filterRows}
             placeholder={t.results.filterRows}
             value={filterQuery}
@@ -76,7 +70,7 @@ export const EvidenceTable: React.FC<{
           </button>
           {onInspectSource && (
             <button type="button" className="btn btn-sm" onClick={onInspectSource}>
-              Trace Lineage
+              {t.research.traceLineage}
             </button>
           )}
         </div>
@@ -84,10 +78,10 @@ export const EvidenceTable: React.FC<{
 
       {table.warnings.length > 0 && (
         <div className="callout callout-warn" role="alert">
-          <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+          <AlertTriangle size={15} aria-hidden="true" />
           <div className="stack" style={{ gap: 2 }}>
             {table.warnings.map((w, i) => (
-              <div key={i}>{w}</div>
+              <div key={i}>{tb(w)}</div>
             ))}
           </div>
         </div>
@@ -95,13 +89,12 @@ export const EvidenceTable: React.FC<{
 
       {!fullPrecision && (
         <div className="sheet-meta">
-          Display rounding active (4 decimals) for readability; stored source precision and SHA256 (
-          <span className="mono">{table.sha256.slice(0, 12)}</span>) remain untouched. Missing values appear as{" "}
-          <span className="na-chip">NA</span> (never zero).
+          {tx("Rounded to 4 decimals for reading; the stored file is unchanged.", "الأرقام مقرّبة لأربع خانات للقراءة، والملف الأصلي لم يتغير.")}{" "}
+          <span className="na-chip">NA</span> {tx("means missing, never zero.", "تعني قيمة غير موجودة، وليست صفرًا.")}
         </div>
       )}
 
-      <div className="table-scroll" role="region" aria-label={`Evidence table ${table.relativePath}`} tabIndex={0}>
+      <div className="table-scroll raw-table" role="region" aria-label={tx(`Evidence table ${table.relativePath}`, "جدول النتائج")} tabIndex={0}>
         <table className="data-table">
           <thead>
             <tr>
@@ -119,7 +112,7 @@ export const EvidenceTable: React.FC<{
                     <td
                       key={cIdx}
                       className={isNumericCol ? "num" : undefined}
-                      title={cell.raw !== formatCellDisplay(cell, fullPrecision) ? `Stored raw: ${cell.raw}` : undefined}
+                      title={cell.raw !== formatCellDisplay(cell, fullPrecision) ? tx(`Stored raw: ${cell.raw}`, `القيمة المحفوظة: ${cell.raw}`) : undefined}
                     >
                       {cell.isNa ? (
                         <span className="na-chip">NA</span>
@@ -134,7 +127,7 @@ export const EvidenceTable: React.FC<{
             {visibleRows.length === 0 && (
               <tr>
                 <td colSpan={table.headers.length} className="sheet-meta" style={{ textAlign: "center", padding: 14 }}>
-                  No rows match &ldquo;{filterQuery}&rdquo;.
+                  {tx(`No rows match “${filterQuery}”.`, `لا يوجد صف يحتوي على «${filterQuery}».`)}
                 </td>
               </tr>
             )}
@@ -143,7 +136,10 @@ export const EvidenceTable: React.FC<{
       </div>
       {table.truncated && (
         <div className="sheet-meta">
-          Showing first {table.rows.length} of {table.totalRows} rows (bounded preview). Original CSV on disk is complete.
+          {tx(
+            `Showing first ${table.rows.length} of ${table.totalRows} rows. The original file is complete.`,
+            `نعرض أول ${table.rows.length} من ${table.totalRows} صف. الملف الأصلي كامل.`,
+          )}
         </div>
       )}
     </div>

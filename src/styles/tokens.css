@@ -1,70 +1,61 @@
-/* Thesis Studio — "Archival Monograph" Design Token System (R3 Lane C) */
+/* Thesis Studio — "Teal Frame": a coloured frame around one white work surface. */
 :root {
-  /* Neutral archival paper surfaces */
-  --surface-canvas: #F7F6F2;
-  --surface-paper: #FFFFFF;
-  --surface-subtle: #F0EEE8;
-  --surface-hover: #EAE6DC;
-  --surface-ink-band: #181D24;
+  /* Frame */
+  --frame: #00525a;
+  --frame-ink: #e6f3f3;
+  --frame-soft: #a9d0d2;
 
-  /* Ink & typography colors */
-  --text-primary: #181D24;
-  --text-secondary: #434C59;
-  --text-muted: #5F6978;
-  --text-on-accent: #FFFFFF;
+  /* Work surface */
+  --surface-canvas: #ffffff;
+  --surface-paper: #ffffff;
+  --surface-subtle: #f1f6f6;
+  --surface-hover: #e3f1f1;
 
-  /* Structural hairlines */
-  --border-subtle: #E2DFD7;
-  --border-strong: #C8C3B8;
-  --border-focus: #1E4E79;
+  /* Ink */
+  --text-primary: #10292c;
+  --text-secondary: #3d5659;
+  --text-muted: #51676a;
+  --text-on-accent: #ffffff;
 
-  /* Primary scholarly accent */
-  --accent: #1E4E79;
-  --accent-hover: #173E61;
-  --accent-soft: #EBF2F8;
+  /* Lines */
+  --border-subtle: #dbe4e5;
+  --border-strong: #8ba3a6;
+  --border-focus: #00747d;
 
-  /* Semantic states (ALWAYS paired with text label + icon) */
-  --state-ok-fg: #1F5E3B;
-  --state-ok-bg: #EBF5EE;
-  --state-ok-border: #B7DEC5;
+  /* Accent */
+  --accent: #00747d;
+  --accent-hover: #00525a;
+  --accent-soft: #e3f1f1;
+  --accent-tint: #b5d9da;
 
-  --state-warn-fg: #854D0E;
-  --state-warn-bg: #FEF6E7;
-  --state-warn-border: #ECCB84;
+  /* States: always paired with an icon and words. No "success green": a finished run is not a confirmed result. */
+  --state-ok-fg: #10292c;
+  --state-ok-bg: #f1f6f6;
+  --state-ok-border: #dbe4e5;
+  --state-warn-fg: #674500;
+  --state-warn-bg: #fdf4de;
+  --state-warn-border: #ecd9a6;
+  --state-err-fg: #8f2f1c;
+  --state-err-bg: #fbeeea;
+  --state-err-border: #ecc9bf;
+  --state-info-fg: #00525a;
+  --state-info-bg: #e3f1f1;
+  --state-info-border: #b5d9da;
+  --state-muted-fg: #51676a;
+  --state-muted-bg: #f1f6f6;
+  --state-muted-border: #dbe4e5;
 
-  --state-err-fg: #991B1B;
-  --state-err-bg: #FDEEEE;
-  --state-err-border: #EBB4B4;
+  /* Type */
+  --font-sans: "Alexandria Variable", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.90625rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.6875rem;
 
-  --state-info-fg: #1E4E79;
-  --state-info-bg: #EBF2F8;
-  --state-info-border: #B8D2E8;
-
-  --state-muted-fg: #475467;
-  --state-muted-bg: #F2F4F7;
-  --state-muted-border: #D0D5DD;
-
-  /* Chart palette (restrained, colorblind-friendly) */
-  --chart-series-1: #1E4E79;
-  --chart-series-2: #B45309;
-  --chart-series-3: #1F5E3B;
-  --chart-series-4: #6B7280;
-  --chart-ref-line: #374151;
-  --chart-grid: #E8E5DC;
-
-  /* Typography */
-  --font-sans: "Inter", "IBM Plex Sans Arabic", "Segoe UI", "Tahoma", system-ui, -apple-system, sans-serif;
-  --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
-
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.1875rem;
-  --text-xl: 1.4375rem;
-
-  /* Spacing scale (4px grid) */
+  /* Space */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -73,14 +64,14 @@
   --sp-6: 24px;
   --sp-8: 32px;
 
-  /* Radii & restrained elevation */
-  --r-sm: 4px;
-  --r-md: 6px;
-  --r-lg: 8px;
-  --shadow-dialog: 0 12px 32px rgba(24, 29, 36, 0.16);
-  --shadow-subtle: 0 1px 2px rgba(24, 29, 36, 0.04);
+  /* Shape */
+  --r-sm: 6px;
+  --r-md: 9px;
+  --r-lg: 14px;
+  --shadow-dialog: 0 18px 48px rgba(0, 45, 50, 0.28);
 
-  /* Shell dimensions */
-  --nav-width: 224px;
-  --header-height: 58px;
+  /* Shell */
+  --nav-width: 264px;
+  --header-height: 56px;
+  --footer-height: 34px;
 }

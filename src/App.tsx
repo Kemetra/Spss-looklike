@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { I18nProvider } from "./i18n";
+import { I18nProvider, savedLocale } from "./i18n";
 import { api } from "./api/client";
 import type {
   AdapterSummary,
@@ -98,6 +98,7 @@ const WorkspaceApp: React.FC = () => {
     const rt = await api.getRuntimeSnapshot(ov.workspace.adapterId);
     setRuntime(rt);
     setActiveSection("research");
+    setFocusTarget(null);
   };
 
   const handleSelectWorkspace = async (id: string) => {
@@ -114,14 +115,20 @@ const WorkspaceApp: React.FC = () => {
   return (
     <AppShell
       activeSection={activeSection}
-      onSelectSection={setActiveSection}
+      onSelectSection={(section) => handleNavigate({ section })}
+      onNavigate={handleNavigate}
+      focusTarget={focusTarget}
       workspaces={workspaces}
-      activeWorkspace={overview?.workspace ?? null}
+      overview={overview}
       onSelectWorkspace={handleSelectWorkspace}
       activeRun={activeRun}
       rAvailable={runtime?.rAvailable ?? false}
       onOpenMonitor={() =>
-        handleNavigate({ section: "analysis", runId: activeRun?.id })
+        handleNavigate({
+          section: "analysis",
+          analysisId: activeRun?.analysisId,
+          runId: activeRun?.id,
+        })
       }
     >
       {activeSection === "research" && (
@@ -175,7 +182,7 @@ const WorkspaceApp: React.FC = () => {
 };
 
 export const App: React.FC = () => (
-  <I18nProvider>
+  <I18nProvider initialLocale={savedLocale()}>
     <WorkspaceApp />
   </I18nProvider>
 );

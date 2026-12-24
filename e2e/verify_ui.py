@@ -46,7 +46,8 @@ def use_smoke_runner() -> None:
 
 def has_horiz_overflow(page) -> bool:
     return page.evaluate(
-        "() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2"
+        """() => [document.documentElement, document.querySelector('.main-content')]
+            .some((el) => el && el.scrollWidth > el.clientWidth + 2)"""
     )
 
 
@@ -100,7 +101,11 @@ def main() -> int:
         use_smoke_runner()
 
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--no-sandbox"],
+                executable_path=os.environ.get("THESIS_STUDIO_E2E_CHROMIUM") or None,
+            )
             context = browser.new_context(viewport={"width": 1366, "height": 840})
             page = context.new_page()
             page.on(
@@ -108,157 +113,166 @@ def main() -> int:
                 lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
             )
 
-            # 1. Open V38 Fictional Demo & verify Overview + Gate
+            def nav(name):
+                page.locator(".topbar").get_by_role("button", name=name, exact=True).click()
+
+            def tab(name):
+                page.get_by_role("tab", name=name, exact=True).click()
+
+            def expand(name):
+                page.locator(".disclosure-btn", has_text=name).click()
+
+            def shot(name, full_page=True):
+                page.screenshot(path=str(SHOTS / name), full_page=full_page)
+
+            # 1. First launch is Arabic; the choice of English must survive a reload
             t_step = time.time()
             page.goto(f"http://127.0.0.1:{WEB_PORT}/", wait_until="domcontentloaded")
-            page.get_by_role("button", name="Demo: V38 Fictional").wait_for(timeout=10000)
-            page.get_by_role("button", name="Demo: V38 Fictional").click()
-            page.get_by_text("FRZ-SYNTH-2026-12-01").wait_for(timeout=10000)
+            page.locator('[data-demo="Demo: V38 Fictional"]').wait_for(timeout=10000)
+            assert page.evaluate("() => document.documentElement.dir") == "rtl", "First launch must be Arabic"
+            page.locator("[data-language-switch]").click()
+            page.reload(wait_until="domcontentloaded")
+            page.locator('[data-demo="Demo: V38 Fictional"]').wait_for(timeout=10000)
+            assert page.evaluate("() => document.documentElement.lang") == "en", "Language choice must be remembered"
+            report["checks"]["arabic_first_and_language_remembered"] = True
+
+            page.locator('[data-demo="Demo: V38 Fictional"]').click()
+            page.locator(".track").wait_for(timeout=10000)
             page.wait_for_timeout(400)
             report["timings_ms"]["open_v38_overview"] = round((time.time() - t_step) * 1000)
             report["overflow"]["1366x840_overview"] = has_horiz_overflow(page)
-            page.screenshot(path=str(SHOTS / "01_research_overview_en.png"), full_page=True)
+            shot("01_study_en.png")
+            expand("Study files and integrity")
+            page.get_by_text("FRZ-SYNTH-2026-12-01").first.wait_for(timeout=5000)
 
-            # V2.2 Quick Evidence Search check
-            search_box = page.get_by_label("Quick Evidence Search")
+            expand("Search the study")
+            search_box = page.get_by_placeholder("A scale, hypothesis, warning or file")
             search_box.fill("Heywood")
             page.locator(".search-hit").first.wait_for(timeout=5000)
-            assert "Heywood" in page.locator(".search-results").inner_text()
-            search_box.fill("")
             report["checks"]["quick_evidence_search"] = True
 
-            # Verify Stage 06 blocked gate
-            page.get_by_role("button", name="Analysis & Monitor").click()
-            page.get_by_role("button", name="Primary Structural Model & Bootstrap").click()
-            page.wait_for_timeout(300)
-            launch_btn = page.get_by_role("button", name="Launch Blocked by Gate")
-            assert launch_btn.is_disabled(), "Stage 06 must be blocked!"
-            assert page.get_by_text("approval_stage06").first.is_visible()
+            # Stage 06 stays blocked
+            nav("Analyses")
+            page.locator(".data-table").get_by_role("button", name="Primary model", exact=True).click()
+            page.get_by_text("approval_stage06").first.wait_for(timeout=5000)
+            assert page.get_by_role("button", name="Cannot run yet").is_disabled(), "Stage 06 must be blocked!"
             report["checks"]["stage_06_blocked_no_bypass"] = True
-            page.screenshot(path=str(SHOTS / "02_gate_blocked_stage06.png"), full_page=True)
+            shot("02_gate_blocked_stage06.png")
 
-            # 2. Launch permitted smoke job, navigate away to check persistent banner, return to Monitor
+            # 2. Run the permitted smoke job, leave the page, come back through the banner
             t_step = time.time()
-            page.get_by_role("button", name="Parallel Preflight Smoke Test").click()
-            page.get_by_role("button", name="Request Launch...").click()
-            # Keyboard Escape cancels dialog safely
+            page.get_by_role("button", name="All analyses").click()
+            page.get_by_role("button", name="Readiness check").click()
+            page.get_by_role("button", name="Run analysis...").click()
+            page.get_by_role("dialog").wait_for(timeout=5000)
             page.keyboard.press("Escape")
-            assert not page.get_by_role("dialog").is_visible(), "Escape must close ConfirmDialog"
+            page.get_by_role("dialog").wait_for(state="hidden", timeout=2000)
             report["checks"]["confirm_dialog_escape"] = True
 
-            page.get_by_role("button", name="Request Launch...").click()
-            page.get_by_role("checkbox").check()
-            page.get_by_role("button", name="Confirm & Launch").click()
-
-            # Immediately navigate to Research to verify persistent banner!
+            page.get_by_role("button", name="Run analysis...").click()
+            page.get_by_role("dialog").get_by_role("checkbox").check()
+            page.get_by_role("button", name="Run now").click()
             page.wait_for_timeout(250)
-            page.get_by_role("button", name="Research").click()
-            page.get_by_role("status").get_by_text("Active study job in progress").wait_for(timeout=5000)
+            nav("Study")
+            page.get_by_role("button", name="Follow the run").wait_for(timeout=5000)
             report["checks"]["persistent_active_job_banner"] = True
-            page.screenshot(path=str(SHOTS / "03_active_job_banner.png"), full_page=False)
-
-            page.get_by_role("button", name="Open Monitor").click()
-            # Wait until smoke job exits
-            page.get_by_text("COMPLETED_STAGE").first.wait_for(timeout=15000)
-            page.wait_for_timeout(600)
-            assert page.get_by_text("Process Exited").first.is_visible()
-            assert page.get_by_text("Review Required").first.is_visible()
+            shot("03_active_job_banner.png", full_page=False)
+            page.get_by_role("button", name="Follow the run").click()
+            page.get_by_text("Process Exited").first.wait_for(timeout=15000)
+            assert page.get_by_text("Awaiting review").first.is_visible()
+            expand("Run log") if page.locator(".log-viewer").count() == 0 else None
+            page.get_by_text("COMPLETED_STAGE").first.wait_for(timeout=5000)
             report["checks"]["smoke_job_completed_not_auto_verified"] = True
             report["timings_ms"]["smoke_job_workflow"] = round((time.time() - t_step) * 1000)
-            page.screenshot(path=str(SHOTS / "04_monitor_smoke_complete.png"), full_page=True)
+            shot("04_monitor_smoke_complete.png")
 
-            # 3. Results Explorer: Forest plot + Fit chart + precision toggle + restricted hidden
-            page.get_by_role("button", name="Results & Compare").click()
-            page.get_by_text("Coefficient & Confidence Interval Forest Plot").wait_for(timeout=8000)
-            page.wait_for_timeout(500)
-            page.screenshot(path=str(SHOTS / "05_results_forest_plot.png"), full_page=True)
-
-            # Toggle precision on source table and check exact raw stored float + NA
+            # 3. Results: figure, exact stored values, fit chart, inadmissible model, restricted file
+            nav("Results")
+            page.locator(".forest-plot").wait_for(timeout=8000)
+            page.get_by_text("not reviewed yet").first.wait_for(timeout=5000)
+            assert page.locator(".forest-plot circle").count() == 4
+            assert page.locator(".forest-plot circle").first.get_attribute("fill") == "#fff", "Unreviewed estimates stay hollow"
+            page.wait_for_timeout(300)
+            shot("05_results_figure.png")
+            expand("Chart to save, and the full table")
+            page.get_by_role("tab", name="Table View").click()
             page.get_by_role("button", name="Display: 4 decimals").click()
-            assert page.get_by_text("0.2841920144").first.is_visible()
-            assert page.get_by_text("NA").first.is_visible()
+            page.get_by_text("0.2841920144").first.wait_for(timeout=5000)
+            assert page.get_by_text("NA", exact=True).first.is_visible()
             report["checks"]["precision_toggle_and_na_preserved"] = True
 
-            # Open MD01 Fit chart
-            page.get_by_role("button", name="20261205_160000_md01_diagnostics/md01_fit_comparison.csv").click()
-            page.get_by_text("Measurement Model Fit Profile").wait_for(timeout=6000)
-            page.wait_for_timeout(400)
-            page.screenshot(path=str(SHOTS / "06_results_fit_chart.png"), full_page=True)
-
-            # Open Stage 05 inadmissible CFA view (Heywood warning + INADMISSIBLE chart label)
-            page.get_by_role("button", name="20261204_140000_stage05_cfa_inadmissible/cfa_fit_summary.csv").click()
-            page.get_by_text("Heywood case").first.wait_for(timeout=6000)
-            page.wait_for_timeout(400)
+            page.locator(".outline-item", has_text="Alternative models").click()
+            page.get_by_text("scaled and robust shown apart").wait_for(timeout=6000)
+            page.wait_for_timeout(300)
+            shot("06_results_fit_chart.png")
+            page.locator(".outline-item", has_text="Original factor model").click()
+            page.get_by_text("Not acceptable: do not build on these numbers.").wait_for(timeout=6000)
             report["checks"]["stage05_inadmissible_visible"] = True
-            page.screenshot(path=str(SHOTS / "06b_stage05_inadmissible_cfa.png"), full_page=True)
+            shot("06b_stage05_inadmissible_cfa.png")
 
-            # Verify restricted artifact hidden by default
+            tab("All files")
             page.get_by_role("button", name="branch_influence_cv_RESTRICTED.csv").click()
-            page.get_by_text("Reveal Restricted Artifact").wait_for(timeout=5000)
+            page.get_by_role("button", name="Reveal restricted file").wait_for(timeout=5000)
+            assert page.locator(".data-table").count() == 0
             report["checks"]["restricted_hidden_by_default"] = True
 
-            # 4. Comparison Studio: Compatible SPSS match + Drift + Incompatible SmartPLS + Export button
-            page.get_by_role("tab", name="Comparison Studio").click()
-            page.get_by_role("button", name="Reconcile Sources").click()
-            page.get_by_text("Out of Tolerance").first.wait_for(timeout=6000)
-            page.get_by_text("Within Tolerance").first.wait_for(timeout=6000)
-            assert page.get_by_role("button", name="Export Comparison Record (Markdown)").is_visible()
-            page.get_by_text("Comparison Sensitivity & Parity Chart").wait_for(timeout=5000)
+            # 4. Comparison: sequential/parallel drift, then SmartPLS as a different quantity
+            tab("Compare two sources")
+            page.get_by_role("button", name="Compare", exact=True).click()
+            page.locator(".data-table").get_by_text("Different", exact=True).first.wait_for(timeout=6000)
+            page.locator(".data-table").get_by_text("Match", exact=True).first.wait_for(timeout=6000)
+            assert page.get_by_role("button", name="Save comparison (Markdown)").is_visible()
             assert page.get_by_role("button", name="Export SVG").first.is_visible()
             assert page.get_by_role("button", name="Export PNG (3×)").first.is_visible()
-            page.wait_for_timeout(400)
+            page.wait_for_timeout(300)
             report["checks"]["comparison_seq_par_drift_detected"] = True
             report["checks"]["comparison_sensitivity_chart"] = True
-            page.screenshot(path=str(SHOTS / "15_comparison_sensitivity_chart.png"), full_page=True)
-
-            page.get_by_role("button", name="Preset: R OLS vs SmartPLS").click()
-            page.get_by_role("button", name="Reconcile Sources").click()
-            page.get_by_text("Different Estimands (Side-by-Side)").first.wait_for(timeout=6000)
-            page.wait_for_timeout(300)
+            shot("15_comparison_sensitivity_chart.png")
+            page.get_by_role("button", name="R against SmartPLS").click()
+            page.get_by_text("Different quantities (side by side only)").first.wait_for(timeout=6000)
             report["checks"]["comparison_smartpls_incompatible"] = True
-            page.screenshot(path=str(SHOTS / "07_comparison_studio.png"), full_page=True)
+            shot("07_comparison_smartpls.png")
 
-            # 5. Evidence & Reports: Visual Lineage Graph + Bidirectional Lineage + Passport diff + Report + Academic Bundle + Advisory Explainer + Archive
-            page.get_by_role("button", name="Evidence & Reports").click()
-            page.get_by_text("Bidirectional Evidence Lineage Explorer").wait_for(timeout=6000)
-            page.get_by_text("Visual Lineage Graph").wait_for(timeout=6000)
-            assert page.locator(".lineage-canvas svg").count() >= 1
+            # 5. Report section: lineage, run records, report files, Word draft, explainer, archive
+            nav("Report")
+            tab("Where results come from")
+            expand("From hypothesis to result file")
+            page.locator(".lineage-canvas svg").wait_for(timeout=6000)
             page.wait_for_timeout(400)
             report["checks"]["visual_lineage_graph_rendered"] = True
-            page.screenshot(path=str(SHOTS / "14_lineage_graph_visual.png"), full_page=True)
-
-            page.get_by_text("stage_06").first.wait_for(timeout=5000)
-            # Switch root type to artifact (stage06_seq) and verify reverse trace reaches H1
+            shot("14_lineage_graph_visual.png")
             page.locator("#lin-type").select_option("artifact")
             s06_opt = page.evaluate(
-                """() => {
-                    const sel = document.querySelector('#lin-id');
-                    const opt = Array.from(sel.options).find(o => o.text.includes('stage06_seq') && o.text.endsWith('.csv'));
-                    return opt ? opt.value : '';
-                }"""
+                """() => Array.from(document.querySelector('#lin-id').options)
+                    .find((o) => o.text.includes('stage06_seq') && o.text.endsWith('.csv'))?.value ?? ''"""
             )
-            if s06_opt:
-                page.locator("#lin-id").select_option(s06_opt)
-                page.get_by_text("H1").first.wait_for(timeout=5000)
-                upstream_text = page.locator(".gate-item").first.inner_text()
-                assert "H1" in upstream_text and "H4" not in upstream_text, f"Unexpected upstream lineage: {upstream_text}"
-                report["checks"]["bidirectional_lineage_verified"] = True
-            page.get_by_role("button", name="Diff Selected Passports").click()
-            page.get_by_text("do NOT prove identical numeric results").wait_for(timeout=5000)
-            page.screenshot(path=str(SHOTS / "08_evidence_lineage_passport.png"), full_page=True)
+            assert s06_opt, "The Stage 06 table must be traceable"
+            page.locator("#lin-id").select_option(s06_opt)
+            upstream = page.locator(".grid-wide > div").first
+            upstream.get_by_text("H1").first.wait_for(timeout=5000)
+            assert "H4" not in upstream.inner_text(), f"Unexpected upstream lineage: {upstream.inner_text()}"
+            report["checks"]["bidirectional_lineage_verified"] = True
+            expand("Run records")
+            page.get_by_role("button", name="Compare the two records").click()
+            page.get_by_text("do not prove the numbers are the same").wait_for(timeout=5000)
+            shot("08_evidence_lineage_passport.png")
 
-            page.get_by_role("tab", name="Reports & Annotations").click()
-            page.get_by_text("Thesis Studio Evidence Summary").wait_for(timeout=5000)
-            page.get_by_placeholder("Local export directory (e.g., /path/to/exports)").fill(str(exports_dir))
-            page.get_by_role("button", name="Export Report Files").click()
-            page.get_by_text("Exported Markdown to").wait_for(timeout=5000)
+            tab("Report")
+            preview = page.frame_locator("#printable-preview-frame")
+            preview.get_by_text("Synthetic Logistics Service Quality Study").first.wait_for(timeout=6000)
+            assert preview.locator(".print-btn").count() == 0
+            report["checks"]["printable_preview"] = True
+            page.locator("#report-dest").fill(str(exports_dir))
+            expand("Plain text version")
+            page.get_by_role("button", name="Save text and table (Markdown, CSV)").click()
+            page.get_by_text("Saved:").wait_for(timeout=5000)
+            assert list(exports_dir.glob("*.md")) and list(exports_dir.glob("*.csv"))
             report["checks"]["report_exported"] = True
-            page.screenshot(path=str(SHOTS / "09_report_preview.png"), full_page=True)
+            shot("09_report_preview.png")
 
-            # V2.1 Academic Bundle Export (AR DOCX + HTML/PDF + MD + CSV) + strict XML validation
-            page.get_by_label("Export language").select_option("ar")
-            page.get_by_role("button", name="Export Academic Bundle (DOCX + HTML/PDF + MD + CSV)").click()
-            page.get_by_text("Academic bundle exported (AR)").wait_for(timeout=8000)
+            page.locator("#report-lang").select_option("ar")
+            page.get_by_role("button", name="Save Word draft").click()
+            page.locator(".callout-info", has_text=".docx").wait_for(timeout=8000)
             docx_files = list(exports_dir.glob("thesis_studio_apa7_ar_*.docx"))
             html_files = list(exports_dir.glob("thesis_studio_printable_ar_*.html"))
             assert len(docx_files) == 1 and len(html_files) == 1, f"Expected AR DOCX/HTML, found {docx_files}, {html_files}"
@@ -278,119 +292,97 @@ def main() -> int:
                     assert b"RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT" not in data
             report["checks"]["academic_bundle_docx_xml_valid"] = True
 
-            # Printable preview modal open & close
-            page.get_by_role("button", name="Printable Preview (PDF)").click()
-            page.get_by_role("dialog", name="Printable APA 7 Report Preview").wait_for(timeout=5000)
-            page.get_by_role("dialog", name="Printable APA 7 Report Preview").get_by_role("button", name="Close").click()
-            report["checks"]["printable_preview_modal"] = True
-
-            # V3 Advisory Explainer (AR draft + save annotation)
-            page.get_by_role("tab", name="Advisory Explainer").click()
+            tab("Explain results")
             page.locator("#exp-locale").select_option("ar")
-            page.get_by_role("button", name="Generate Explanation & Draft").click()
+            page.get_by_role("button", name="Write explanation and draft").click()
             page.get_by_text("راجع مقابل مخرجات R").first.wait_for(timeout=6000)
-            page.get_by_role("button", name="Save Draft as Human Annotation").click()
-            page.get_by_text("Saved draft paragraph as a separate human-authored annotation.").wait_for(timeout=6000)
-            page.wait_for_timeout(300)
+            page.get_by_role("button", name="Save as a note").click()
+            page.get_by_text("Saved with your notes on the report page.").wait_for(timeout=6000)
             report["checks"]["advisory_explainer_ar_verified"] = True
-            page.screenshot(path=str(SHOTS / "16_academic_export_and_explainer_ar.png"), full_page=True)
+            shot("16_explainer_ar.png")
 
-            page.get_by_role("tab", name="Portable Archive").click()
+            tab("Backup or move")
             zip_out = exports_dir / "v38_fictional_bundle.zip"
-            page.get_by_placeholder("Destination .zip path").fill(str(zip_out))
-            page.get_by_role("button", name="Export Portable Evidence Archive (.zip)").click()
-            page.get_by_text("aggregate_non_sensitive").wait_for(timeout=5000)
-            page.get_by_placeholder("Source archive .zip path").fill(str(zip_out))
-            page.get_by_placeholder("Empty target directory").fill(str(relocated_dir))
-            page.get_by_role("button", name="Validate & Import Archive (.zip)").click()
-            page.get_by_text("source_data_unavailable").first.wait_for(timeout=5000)
+            page.locator("#archive-dest").fill(str(zip_out))
+            page.get_by_role("button", name="Save a compressed copy").click()
+            page.get_by_text("Saved. Files in the copy:").wait_for(timeout=5000)
+            page.locator("#archive-zip").fill(str(zip_out))
+            page.locator("#archive-target").fill(str(relocated_dir))
+            page.get_by_role("button", name="Open a saved copy").click()
+            page.get_by_text("Opened. Files checked:").wait_for(timeout=5000)
             report["checks"]["archive_export_and_relocated_import"] = True
 
-            # V2.1 Environment Doctor in Settings
-            page.get_by_role("button", name="Settings").click()
-            page.get_by_text("R & renv.lock Environment Doctor (Read-Only)").wait_for(timeout=6000)
+            nav("Settings")
             page.get_by_text("4.6.2").first.wait_for(timeout=6000)
-            page.get_by_text("lavaan").first.wait_for(timeout=6000)
             page.get_by_text("renv::restore(prompt = TRUE)").first.wait_for(timeout=6000)
-            page.wait_for_timeout(300)
+            expand("All packages")
+            page.locator(".data-table").get_by_text("lavaan").first.wait_for(timeout=6000)
             report["checks"]["env_doctor_renv_verified"] = True
-            page.screenshot(path=str(SHOTS / "13_env_doctor_settings.png"), full_page=True)
+            shot("13_settings.png")
 
-            # Keyboard-only navigation across primary nav tabs
-            research_nav = page.get_by_role("button", name="Research", exact=True)
-            research_nav.focus()
+            # Keyboard only: open a section, then the next one with Tab
+            page.locator(".nav-item").first.focus()
             page.keyboard.press("Enter")
-            page.get_by_text("FRZ-SYNTH-2026-12-01").wait_for(timeout=5000)
+            page.locator(".track").wait_for(timeout=5000)
             page.keyboard.press("Tab")
-            # Next focusable nav item is Analysis & Monitor
-            page.get_by_role("button", name="Analysis & Monitor").focus()
             page.keyboard.press("Enter")
-            page.get_by_text("Approved Analysis Catalog").wait_for(timeout=5000)
-            page.get_by_role("button", name="Results & Compare").focus()
-            page.keyboard.press("Enter")
-            page.get_by_text("Registered Workspace Artifacts").wait_for(timeout=5000)
+            page.get_by_role("heading", name="Analyses", exact=True).wait_for(timeout=5000)
             report["checks"]["keyboard_nav_tabs"] = True
 
-            # 6. Arabic RTL check + 1920x1080 + 125% (1092x614) + min window (1024x680)
-            page.get_by_role("button", name="Research", exact=True).click()
-            page.get_by_role("button", name="Switch interface language").click()
-            page.wait_for_timeout(300)
-            dir_attr = page.evaluate("() => document.documentElement.dir")
-            assert dir_attr == "rtl", f"Expected RTL dir, got {dir_attr}"
-            report["checks"]["arabic_rtl_active"] = True
-            report["overflow"]["1366x840_rtl"] = has_horiz_overflow(page)
-            page.screenshot(path=str(SHOTS / "10_arabic_rtl_overview.png"), full_page=True)
+            # 6. Every section at each supported size, in both languages
+            sections = page.locator(".nav-item:not([data-language-switch])")
+            for lang in ("en", "ar"):
+                assert page.evaluate("() => document.documentElement.lang") == lang
+                for width, height in ((1366, 840), (1920, 1080), (1092, 614), (1024, 680)):
+                    page.set_viewport_size({"width": width, "height": height})
+                    for i in range(sections.count()):
+                        sections.nth(i).click()
+                        page.wait_for_timeout(250)
+                        report["overflow"][f"{lang}_{width}x{height}_section{i + 1}"] = has_horiz_overflow(page)
+                page.set_viewport_size({"width": 1366, "height": 840})
+                nav("Study" if lang == "en" else "الدراسة")
+                shot(f"10_study_{lang}.png")
+                page.locator("[data-language-switch]").click()
+            report["checks"]["both_languages_every_section"] = True
 
-            # Switch back to EN and check responsive viewports
-            page.get_by_role("button", name="Switch interface language").click()
-            page.set_viewport_size({"width": 1920, "height": 1080})
-            page.wait_for_timeout(200)
-            report["overflow"]["1920x1080_overview"] = has_horiz_overflow(page)
-            page.set_viewport_size({"width": 1092, "height": 614})
-            page.wait_for_timeout(200)
-            report["overflow"]["1092x614_125pct_scale"] = has_horiz_overflow(page)
-            page.set_viewport_size({"width": 1024, "height": 680})
-            page.wait_for_timeout(200)
-            report["overflow"]["1024x680_min_window"] = has_horiz_overflow(page)
-            page.set_viewport_size({"width": 1366, "height": 840})
+            def open_demo(label, marker):
+                nav("Study")
+                page.get_by_role("button", name="Open another study").click()
+                page.locator(f'[data-demo="{label}"]').click()
+                expand("Hypotheses, scales and research plan")
+                page.get_by_text(marker, exact=True).first.wait_for(timeout=10000)
+                expand("Study files and integrity")
+                assert page.get_by_text("FRZ-SYNTH-2026-12-01").count() == 0
 
-            # 7. Second distinct fictional adapter: EduWell-2026 (overview + catalog)
-            page.get_by_role("button", name="Demo: EduWell-2026").click()
-            page.get_by_text("FRZ-EDUWELL-2026-12").wait_for(timeout=10000)
-            page.wait_for_timeout(300)
-            assert page.get_by_text("EW-H1").first.is_visible()
-            assert not page.get_by_text("FRZ-SYNTH-2026-12-01").is_visible()
+            # 7. Second study type stays separate from the first
+            open_demo("Demo: EduWell-2026", "EW-H1")
+            page.get_by_text("FRZ-EDUWELL-2026-12").first.wait_for(timeout=5000)
             report["checks"]["eduwell_second_adapter_isolated"] = True
-            page.screenshot(path=str(SHOTS / "11_eduwell_second_study.png"), full_page=True)
-
-            page.get_by_role("button", name="Analysis & Monitor").click()
-            page.get_by_text("ew03_multilevel").wait_for(timeout=6000) if page.get_by_text("EW-03").count() == 0 else page.get_by_text("EW-03").first.wait_for(timeout=6000)
-            assert page.get_by_text("Multilevel Campus-Nested Model").first.is_visible()
-            assert page.get_by_text("stage_06").count() == 0
-            page.wait_for_timeout(300)
+            shot("11_eduwell_second_study.png")
+            nav("Analyses")
+            expand("Methods this study does not use yet")
+            page.get_by_text("Multilevel model", exact=True).first.wait_for(timeout=6000)
+            assert page.get_by_text("Primary model", exact=True).count() == 0
             report["checks"]["eduwell_catalog_no_v38_leak"] = True
-            page.screenshot(path=str(SHOTS / "12_eduwell_catalog.png"), full_page=True)
+            shot("12_eduwell_catalog.png")
 
-            # 8. Generic Adapter (custom_study_fictional) + Diagnostics chart + Manifest Wizard scan
-            page.get_by_role("button", name="Research", exact=True).click()
-            page.get_by_role("button", name="Demo: Custom R Study").click()
-            page.get_by_text("FRZ-CUSTOM-2026-12").wait_for(timeout=10000)
-            assert page.get_by_text("CH1").first.is_visible()
-            assert page.get_by_text("FRZ-SYNTH-2026-12-01").count() == 0
-            page.get_by_role("button", name="Results & Compare").click()
-            page.get_by_text("missingness_diagnostics.csv").first.click()
-            page.get_by_text("Missingness & Diagnostic Profile").wait_for(timeout=6000)
+            # 8. Generic study: diagnostics chart, then preparing a new folder
+            open_demo("Demo: Custom R Study", "CH1")
+            nav("Results")
+            tab("All files")
+            page.locator(".data-table").get_by_role("button", name="Missing values").click()
+            page.get_by_role("heading", name="Missing values and diagnostics").wait_for(timeout=6000)
             report["checks"]["custom_study_diagnostic_chart"] = True
 
-            page.get_by_role("button", name="Research", exact=True).click()
-            page.get_by_role("button", name="Manifest Wizard").click()
+            nav("Study")
+            page.get_by_role("button", name="Open another study").click()
+            page.get_by_role("button", name="Prepare a new folder").click()
             page.get_by_label("Study folder path to scan").fill(str(custom_copy))
-            page.get_by_role("button", name="Scan Folder (Read-Only)").click()
-            page.get_by_text("Suggested: custom_r_study").wait_for(timeout=6000)
-            page.get_by_text("renv.lock detected").wait_for(timeout=6000)
-            page.wait_for_timeout(300)
+            page.get_by_role("button", name="Show files").click()
+            page.locator("#wiz-adapter").wait_for(timeout=6000)
+            assert page.locator("#wiz-adapter").input_value() == "custom_r_study"
             report["checks"]["manifest_wizard_scan_verified"] = True
-            page.screenshot(path=str(SHOTS / "17_custom_study_and_wizard.png"), full_page=True)
+            shot("17_custom_study_and_wizard.png")
 
             browser.close()
 

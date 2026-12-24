@@ -1,21 +1,26 @@
 import React from "react";
-import {
-  Activity,
-  BarChart3,
-  BookOpen,
-  FileArchive,
-  Languages,
-  Settings,
-} from "lucide-react";
-import type { NavSection, RunRecord, Workspace } from "../types/domain";
+import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
-import { StatusBadge } from "./StatusBadge";
+import { shortNameById, shortName } from "../study/names";
+import {
+  GROUP_LABELS,
+  STATE_LABELS,
+  groupOf,
+  hypothesisTable,
+  outlineItems,
+  studyState,
+  type OutlineGroupId,
+  type StudyState,
+} from "../study/outline";
+import { StateIcon } from "./StateIcon";
 
 interface AppShellProps {
   activeSection: NavSection;
   onSelectSection: (section: NavSection) => void;
+  onNavigate: (target: FocusTarget) => void;
+  focusTarget: FocusTarget | null;
   workspaces: Workspace[];
-  activeWorkspace: Workspace | null;
+  overview: WorkspaceOverview | null;
   onSelectWorkspace: (workspaceId: string) => void;
   activeRun: RunRecord | null;
   rAvailable: boolean;
@@ -23,71 +28,68 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
+const OUTLINE_GROUPS: OutlineGroupId[] = ["sample", "measurement", "hypotheses"];
+
 export const AppShell: React.FC<AppShellProps> = ({
   activeSection,
   onSelectSection,
+  onNavigate,
+  focusTarget,
   workspaces,
-  activeWorkspace,
+  overview,
   onSelectWorkspace,
   activeRun,
   rAvailable,
   onOpenMonitor,
   children,
 }) => {
-  const { locale, setLocale, t } = useI18n();
+  const { locale, setLocale, t, tx } = useI18n();
+  const workspace = overview?.workspace ?? null;
+  const outline = overview ? outlineItems(overview.catalog) : [];
+  const states = new Map(outline.map((i) => [i.definition.id, studyState(i)]));
+  const hypTable = overview ? hypothesisTable(overview) : null;
+  const legend: StudyState[] = ["verified", "review", "locked", "inadmissible"];
+  if ([...states.values()].includes("ready")) legend.push("ready");
 
-  const navItems: { id: NavSection; label: string; icon: React.ReactNode }[] = [
-    { id: "research", label: t.nav.research, icon: <BookOpen size={17} aria-hidden="true" /> },
-    { id: "analysis", label: t.nav.analysis, icon: <Activity size={17} aria-hidden="true" /> },
-    { id: "results", label: t.nav.results, icon: <BarChart3 size={17} aria-hidden="true" /> },
-    { id: "evidence", label: t.nav.evidence, icon: <FileArchive size={17} aria-hidden="true" /> },
-    { id: "settings", label: t.nav.settings, icon: <Settings size={17} aria-hidden="true" /> },
+  const showsHypotheses =
+    activeSection === "results" && Boolean(hypTable) && !focusTarget?.tab && !focusTarget?.analysisId && !focusTarget?.artifactId;
+  const currentAnalysis =
+    activeSection === "results" || activeSection === "analysis" ? focusTarget?.analysisId : undefined;
+
+  const navItems: { id: NavSection; label: string }[] = [
+    { id: "research", label: t.nav.research },
+    { id: "analysis", label: t.nav.analysis },
+    { id: "results", label: t.nav.results },
+    { id: "evidence", label: t.nav.evidence },
   ];
+
+  const navButton = (id: NavSection, label: string) => (
+    <button
+      key={id}
+      type="button"
+      className="nav-item"
+      aria-current={activeSection === id ? "page" : undefined}
+      onClick={() => onSelectSection(id)}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="app-shell">
-      <aside className="sidebar" aria-label="Primary navigation">
-        <div className="brand-block">
-          <div className="brand-mark" aria-hidden="true">
-            T
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div className="brand-title">{t.appName}</div>
-            <div className="brand-subtitle">{t.appSubtitle}</div>
-          </div>
-        </div>
-
-        <nav className="nav-list">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="nav-item"
-              aria-current={activeSection === item.id ? "page" : undefined}
-              onClick={() => onSelectSection(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer">
-          <div>{t.localOnlyNote}</div>
-          <div className="mono" style={{ fontSize: "0.7rem" }}>
-            v0.1.0 · V1 local-first
-          </div>
-        </div>
-      </aside>
-
       <header className="topbar">
-        <div className="topbar-context">
-          {workspaces.length > 0 ? (
+        <div className="brand" dir="ltr" style={{ textAlign: locale === "ar" ? "right" : "left" }}>
+          {t.appName}
+        </div>
+        <nav className="nav-list" aria-label={tx("Main sections", "الأقسام الرئيسية")}>
+          {navItems.map((n) => navButton(n.id, n.label))}
+        </nav>
+        <div className="topbar-end">
+          {workspaces.length > 1 && (
             <select
-              aria-label="Active research workspace"
-              className="select"
-              style={{ maxWidth: 360, fontWeight: 600 }}
-              value={activeWorkspace?.id ?? ""}
+              aria-label={tx("Open study", "الدراسة المفتوحة")}
+              className="study-select"
+              value={workspace?.id ?? ""}
               onChange={(e) => onSelectWorkspace(e.target.value)}
             >
               {workspaces.map((ws) => (
@@ -96,66 +98,128 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </option>
               ))}
             </select>
-          ) : (
-            <span className="topbar-study-name" style={{ color: "var(--text-muted)" }}>
-              {t.noWorkspace}
-            </span>
           )}
-
-          {activeWorkspace && (
-            <>
-              <StatusBadge status={activeWorkspace.health} />
-              {activeWorkspace.syntheticFixture && (
-                <StatusBadge status="unknown" labelOverride={t.syntheticBadge} />
-              )}
-              <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                {activeWorkspace.adapterId}@{activeWorkspace.adapterVersion}
-              </span>
-            </>
-          )}
-        </div>
-
-        <div className="topbar-controls">
-          <StatusBadge
-            status={rAvailable ? "pass" : "unknown"}
-            labelOverride={rAvailable ? "R Ready" : "R Not Detected"}
-          />
           <button
             type="button"
-            className="btn btn-sm"
+            className="nav-item"
+            data-language-switch
+            lang={locale === "ar" ? "en" : "ar"}
             onClick={() => setLocale(locale === "en" ? "ar" : "en")}
-            aria-label="Switch interface language between English and Arabic"
+            aria-label={tx("Switch interface language to Arabic", "English: Switch interface language")}
           >
-            <Languages size={14} aria-hidden="true" />
-            <span>{locale === "en" ? "العربية (RTL)" : "English (LTR)"}</span>
+            {locale === "en" ? "العربية" : "English"}
           </button>
+          {navButton("settings", t.nav.settings)}
         </div>
       </header>
 
-      {activeRun && (
-        <div className="active-job-banner" role="status" aria-live="polite">
-          <div className="active-job-banner-left">
-            <StatusBadge status={activeRun.processStatus} />
-            <strong>{t.activeJobBanner}:</strong>
-            <span className="mono">{activeRun.analysisId}</span>
-            <span className="mono" style={{ opacity: 0.85 }}>
-              ({activeRun.id})
-            </span>
-            {activeRun.checkpointTotal && (
-              <span className="tabular">
-                Checkpoints: {activeRun.checkpointCount ?? 0}/{activeRun.checkpointTotal}
-              </span>
-            )}
-          </div>
-          <button type="button" className="btn btn-sm btn-primary" onClick={onOpenMonitor}>
-            {t.openMonitor}
-          </button>
-        </div>
-      )}
+      <nav className="sidebar" aria-label={tx("Study contents", "محتويات الدراسة")}>
+        <button
+          type="button"
+          className="outline-item"
+          aria-current={activeSection === "research" ? "page" : undefined}
+          onClick={() => onSelectSection("research")}
+        >
+          <svg className="state-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2 3.5h12M2 8h12M2 12.5h7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          {overview ? tx("Study summary", "ملخص الدراسة") : tx("Start", "البداية")}
+        </button>
 
-      <main className="main-content" id="main-content">
-        {children}
-      </main>
+        {OUTLINE_GROUPS.map((group) => {
+          const items = outline.filter((i) => groupOf(i) === group);
+          const withHypotheses = group === "hypotheses" && hypTable;
+          if (items.length === 0 && !withHypotheses) return null;
+          return (
+            <React.Fragment key={group}>
+              <h2 className="outline-group">{GROUP_LABELS[group][locale]}</h2>
+              {withHypotheses && (
+                <button
+                  type="button"
+                  className="outline-item"
+                  aria-current={showsHypotheses ? "page" : undefined}
+                  onClick={() => onNavigate({ section: "results" })}
+                >
+                  <StateIcon state="review" />
+                  <span>{tx("Hypothesis results", "نتائج الفرضيات")}</span>
+                  <span className="sr-only">{STATE_LABELS.review[locale]}</span>
+                </button>
+              )}
+              {items.map((item) => {
+                const state = states.get(item.definition.id)!;
+                const opensResults = Boolean(item.latestRunId) && state !== "locked";
+                return (
+                  <button
+                    key={item.definition.id}
+                    type="button"
+                    className="outline-item"
+                    aria-current={currentAnalysis === item.definition.id ? "page" : undefined}
+                    onClick={() =>
+                      onNavigate({
+                        section: opensResults ? "results" : "analysis",
+                        analysisId: item.definition.id,
+                      })
+                    }
+                  >
+                    <StateIcon state={state} />
+                    <span>{shortName(item.definition, locale)}</span>
+                    <span className="sr-only">{STATE_LABELS[state][locale]}</span>
+                  </button>
+                );
+              })}
+            </React.Fragment>
+          );
+        })}
+
+        {outline.length > 0 && (
+          <div className="outline-key" aria-hidden="true">
+            {legend.map((s) => (
+              <span key={s}>
+                <StateIcon state={s} size={13} />
+                {STATE_LABELS[s][locale]}
+              </span>
+            ))}
+          </div>
+        )}
+      </nav>
+
+      <div className="work-area">
+        {activeRun && (
+          <div className="active-job-banner" role="status" aria-live="polite">
+            <span>
+              <strong>{t.activeJobBanner}:</strong>{" "}
+              {shortNameById(activeRun.analysisId, locale) ?? activeRun.analysisId}
+              {activeRun.checkpointTotal ? (
+                <span className="tabular">
+                  {" "}
+                  ({tx("step", "خطوة")} {activeRun.checkpointCount ?? 0} {tx("of", "من")} {activeRun.checkpointTotal})
+                </span>
+              ) : null}
+            </span>
+            <button type="button" className="btn btn-sm btn-primary" onClick={onOpenMonitor}>
+              {t.openMonitor}
+            </button>
+          </div>
+        )}
+        <main className="main-content" id="main-content" key={activeSection}>
+          {children}
+        </main>
+      </div>
+
+      <footer className="statusbar">
+        {workspace?.syntheticFixture && <span>{t.syntheticBadge}</span>}
+        <span>{t.localOnlyNote}</span>
+        {rAvailable ? (
+          <span>{tx("R is ready", "برنامج R جاهز")}</span>
+        ) : (
+          <span>
+            {tx("R was not found. You only need it to run analyses.", "برنامج R غير موجود، وستحتاجه عند تشغيل التحليل فقط.")}{" "}
+            <button type="button" onClick={() => onSelectSection("settings")}>
+              {tx("Set up R", "إعداد R")}
+            </button>
+          </span>
+        )}
+      </footer>
     </div>
   );
 };

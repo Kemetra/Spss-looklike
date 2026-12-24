@@ -60,7 +60,10 @@ jobs:
           Copy-Item e2e/installed_app_smoke.cjs $smoke
           Set-Location $smoke
           npm install --no-save --no-package-lock playwright-core@1.56.1
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          # The runner is elevated, and WebView2 150+ then ignores WEBVIEW2_* variables; only machine policy counts.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          New-ItemProperty -Path $policy -Name 'thesis-studio.exe' -Value '--remote-debugging-port=9222' | Out-Null
           $app = Start-Process (Join-Path $env:LOCALAPPDATA 'Thesis Studio/thesis-studio.exe') -PassThru
           node installed_app_smoke.cjs shots
           $code = $LASTEXITCODE

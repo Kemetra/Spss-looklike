@@ -1,4 +1,4 @@
-# Thesis Studio — UX Specification & Visual System (R3 Lane C)
+# Thesis Studio — UX Specification & Visual System
 
 **Date:** 2026-12-24  
 **Scope:** Unified desktop workflow, visual language, tokens, component/state contracts, bilingual EN/AR RTL rules, and visual/accessibility validation record.
@@ -8,26 +8,26 @@
 - **Evidence basis:** No fabricated user interviews, surveys, or satisfaction scores. Flows are derived directly from the R3 master mandate and tested through deterministic task-based walkthroughs on fictional fixtures.
 - **Core design constraint:** **One Unified Experience** — no separate "simple/expert," "AI," or "owner" modes. Essential evidence and safety gates stay immediately visible; detailed statistics, raw logs, and hashes appear through progressive disclosure.
 
-## 2. Two Visual Directions Evaluated
+## 2. Visual Direction: "The Teal Frame"
+One coloured frame (section bar, study outline, status line) holds one white work surface. The researcher chose it from three drawn directions.
 
-| Criterion | Direction A: **Archival Monograph** (Selected) | Direction B: Dense Analytical Console |
+- The outline on the side lists the study's own path with one state icon per analysis, so the page itself never repeats status.
+- A page opens with what the numbers say, then what is still needed, then the values. Hashes, commands, logs and file paths sit in closed disclosures.
+- Sections are a heading and a hairline, not cards inside cards.
+- There is no success green. Confirmed is a filled mark, anything awaiting review stays hollow, and estimates in figures follow the same rule.
+- Page titles describe intervals ("2 intervals above zero"). They never say a hypothesis is supported or proved.
+
+## 3. Information Architecture
+
+| Section | Pages | Primary researcher job |
 |---|---|---|
-| Palette & surface | Warm alabaster canvas (`#F7F6F2`), crisp white evidence sheets (`#FFFFFF`), ink charcoal (`#181D24`), scholarly slate-blue accent (`#1E4E79`), subtle stone borders (`#E2DFD7`). | Cool dark-gray slate chrome, multi-pane IDE splitter grid, high-contrast teal/neon highlights. |
-| Reading ergonomics | High long-form reading comfort for hypotheses, SAP provenance, Arabic/English mixed text, and warning explanations. Calm, non-alarmist tone. | Fatiguing for prose-heavy academic documentation and RTL bilingual reading; mimics proprietary developer IDEs. |
-| Evidence-first clarity | Generous breathing room, crisp hairline tables, `tabular-nums`, restrained semantic chips where color is never the sole indicator. | Encourages ornamental dashboards, cramped widgets, and excessive visual chrome. |
-| Decision | **Selected** — best fits a serious doctoral research ledger and evidence monograph across 1366×768 and 1920×1080 Windows laptops. | Rejected — feels like a DevOps monitor or SPSS clone rather than an auditable research workspace. |
+| **Study** | Start page, study summary, prepare a new folder | Open a study, see where it stands and the next step, search, read hypotheses and scales, check file integrity. |
+| **Analyses** | List, one page per analysis | See each state and what it waits for, read unmet conditions first, run with explicit confirmation, follow or cancel a run. |
+| **Results** | Results, all files, compare two sources | Read the hypothesis figure and values, open any aggregate file, check two sources number by number. Restricted files stay hidden. |
+| **Report** | Report, explain results, where results come from, backup or move | Preview and save the Word draft, get a plain explanation, trace a result, save or open a copy. |
+| **Settings** | One page | Language, location of R, package check, supported study types. No package installation or gate overrides. |
 
-## 3. Information Architecture (5 Compact Areas Covering 10 Logical Experiences)
-
-Persistent top **Workspace Header** shows active study title, adapter ID/version, freeze verification chip, runtime availability, EN/AR direction toggle, and (whenever a job is active) a persistent **Active Job Status Strip** visible from every screen.
-
-| Nav Area | Logical Experiences Covered | Primary Researcher Job |
-|---|---|---|
-| **1. Research** | Research Library/Workspace, Research Overview, Research Knowledge | Register/open study roots, verify SHA256 freeze manifest, see verified stage status and open blockers, inspect hypotheses/constructs/plan revisions and forward lineage links. |
-| **2. Analysis & Monitor** | Analysis Workspace, Live Execution | Browse approved catalog + disabled conditional methods, read exact blocking gate reasons, preview typed R command, launch permitted smoke/approved job with explicit confirmation, watch live progress/blocks/checkpoints/host CPU-RAM/logs, cancel safely or recover orphans. |
-| **3. Results & Compare** | Results Explorer, Comparison Studio | Inspect aggregate CSV evidence tables (source precision vs display rounding, `NA` distinct from `0`, restricted files hidden), view context-aware ECharts visualizations with tabular toggle, inspect warnings/RDS attachments, reconcile two runs/external tables with comparability gate first. |
-| **4. Evidence & Reports** | Evidence & Lineage, Report Composer | Traverse forward/reverse lineage (`Hypothesis ↔ Plan ↔ Analysis ↔ Run ↔ Artifact ↔ Report`), inspect immutable Reproducibility Passports & diffs, compose/export deterministic Markdown/CSV reports with human annotations, export/import portable SHA256-verified `.zip` archives. |
-| **5. Settings** | Settings & Diagnostics | Inspect detected R/Rscript executable & package inventory (read-only), host CPU/RAM snapshot, adapter registry, and local display preferences (precision, locale). Zero package installation or gate overrides. |
+The status line always shows whether the data is fictional, that files stay local, and whether R was found. A running analysis shows a banner on every page.
 
 ## 4. Researcher Journey Map (Happy + Unhappy Paths)
 
@@ -39,27 +39,26 @@ Persistent top **Workspace Header** shows active study title, adapter ID/version
 6. **Second study reuse:** Switch to `EduWell-2026` — identical unified shell and workflows with zero V38 hardcoded counts or screens.
 
 ## 5. Design Tokens (`src/styles/tokens.css`)
-- **Surfaces:** `--surface-canvas: #F7F6F2`, `--surface-paper: #FFFFFF`, `--surface-subtle: #F0EEE8`, `--surface-hover: #EAE6DC`, `--surface-ink-band: #181D24`
-- **Text:** `--text-primary: #181D24`, `--text-secondary: #4B5563`, `--text-muted: #667085`, `--text-on-accent: #FFFFFF`
-- **Borders:** `--border-subtle: #E2DFD7`, `--border-strong: #C8C3B8`, `--border-focus: #1E4E79`
-- **Accent:** `--accent: #1E4E79`, `--accent-hover: #173E61`, `--accent-soft: #EBF2F8`
-- **Semantic states (ALWAYS paired with text label + icon, never color alone):**
-  - Ready / Verified / Within tolerance: `--state-ok-fg: #1F5E3B`, `--state-ok-bg: #EBF5EE`, `--state-ok-border: #B7DEC5`
-  - Review required / Partial / Hold / Different estimands: `--state-warn-fg: #854D0E`, `--state-warn-bg: #FEF6E7`, `--state-warn-border: #F2D694`
-  - Blocked / Failed / Inadmissible / Drift / Error: `--state-err-fg: #991B1B`, `--state-err-bg: #FDEEEE`, `--state-err-border: #F3BDBD`
-  - Process running / Informational / Smoke: `--state-info-fg: #1E4E79`, `--state-info-bg: #EBF2F8`, `--state-info-border: #B8D2E8`
-  - Not run / Unknown / Disabled / Missing: `--state-muted-fg: #475467`, `--state-muted-bg: #F2F4F7`, `--state-muted-border: #D0D5DD`
-- **Typography:** `--font-sans` (`"Inter", "IBM Plex Sans Arabic", "Segoe UI", "Tahoma", system-ui, sans-serif`), `--font-mono` (`"JetBrains Mono", "Cascadia Mono", ui-monospace, monospace`), `font-variant-numeric: tabular-nums` on all numeric cells and metrics.
-- **Spacing & Radii:** 4 px scale (`--sp-1: 4px` … `--sp-8: 32px`), restrained radii (`--r-sm: 4px`, `--r-md: 6px`, `--r-lg: 8px`), minimal elevation (`--shadow-sm` for popovers/dialogs only — hairline borders for paper sheets).
+- **Frame:** `--frame: #00525A`, `--frame-ink: #E6F3F3`, `--frame-soft: #A9D0D2`
+- **Surfaces:** `--surface-paper: #FFFFFF`, `--surface-subtle: #F1F6F6`, `--surface-hover: #E3F1F1`
+- **Text:** `--text-primary: #10292C`, `--text-secondary: #3D5659`, `--text-muted: #51676A`
+- **Lines:** `--border-subtle: #DBE4E5`, `--border-strong: #8BA3A6`, `--border-focus: #00747D` (white on the frame)
+- **Accent:** `--accent: #00747D`, `--accent-hover: #00525A`, `--accent-soft: #E3F1F1`, `--accent-tint: #B5D9DA`
+- **States (always with an icon and words):** warning `#674500` on `#FDF4DE`, error `#8F2F1C` on `#FBEEEA`, information `#00525A` on `#E3F1F1`; confirmed and finished use ordinary ink.
+- **Type:** Alexandria (bundled, one family for Arabic and Latin), Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
+- **Shape:** radii 6, 9 and 14 px. Only dialogs cast a shadow.
+- Charts repeat these colours in `src/components/charts/theme.ts`, because ECharts cannot read CSS variables.
 
 ## 6. Component & State Contract Map
 | Component | Domain Contracts Consumed | Required States |
 |---|---|---|
-| `AppShell` | `Workspace`, `RunRecord` (active), locale (`en`/`ar`) | Active/no workspace, persistent running banner, EN/AR RTL flip |
+| `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Start page and open study, study outline, running banner, status line, language switch on every page |
 | `StatusBadge` | `ProcessStatus`, `ScientificStatus`, `GateStatus`, `ComparabilityCategory` | Never uses success green for merely finished process (`FinishedProcess` ≠ `Verified`) |
 | `GateCard` | `GateEvaluation` | `pass`, `blocked`, `review_required`, `unknown`, `disabled`; shows blocker, timestamp, next action, human owner |
 | `MetricCard` | Value, unit, `source`, `scope` | Actual N, `—` (unknown/NA, never `0`), host-wide vs per-job scope label |
-| `StageTimeline` | `AnalysisCatalogItem[]`, `RunRecord[]` | `verified`, `review_required`, `inadmissible`, `not_run`, `blocked`, `disabled`, `running` |
+| `StudyTrack`, `NextStep` | `outline.ts` stages | One current stage; locked stages say what they wait for |
+| `HypothesisFigure` | Coefficient `ParsedTable`, constructs, hypotheses | File order, robust band with conventional line, hollow until confirmed, terms without an estimate named |
+| `Disclosure` | Title, hint | Closed by default; content mounts when opened |
 | `EvidenceTable` | `ParsedTable` | Full precision vs display rounding, `NA` chip, malformed warning banner, horizontal scroll + sticky header, never sorts by p-value by default |
 | `ChartFrame` | `ParsedTable` + chart spec | `dir="ltr"` isolation, title/estimator/N/warnings/source link, Chart ↔ Table view toggle, no universal fit bands |
 | `LogViewer` | `LogSnapshot` | Empty, waiting for log, partial line, truncated notice, silent elapsed timer, escaped literal text, bounded height |
@@ -68,25 +67,14 @@ Persistent top **Workspace Header** shows active study title, adapter ID/version
 | `EmptyState` | Loading / Empty / Error / Unknown / Restricted | Clear next safe action, never blank screen |
 
 ## 7. Bilingual EN/AR & RTL Rules
-- Single unified codebase; language toggle switches `<html lang="en|ar" dir="ltr|rtl">`.
+- The first launch is Arabic. The switch is in the top bar on every page and the choice is remembered.
+- Interface copy lives in `src/i18n/en.ts` and `ar.ts`, or beside its element through `tx(english, arabic)`.
+- The Rust core writes English. `tb()` turns its sentences into Arabic or plainer English (`src/i18n/backend.ts`); an unknown sentence shows as written, isolated left-to-right.
 - Layout uses CSS logical properties (`margin-inline`, `padding-inline`, `border-inline-start`, `text-align: start`).
 - Code identifiers, file paths, SHA256 hashes, R commands, numeric values, confidence intervals, and ECharts canvases stay explicitly `dir="ltr"` (`unicode-bidi: isolate`) so mixed Arabic/English text never reverses numbers or minus signs.
 - Original academic source text and variable codes are preserved verbatim without translation or duplication.
 
 ## 8. Visual & Usability Test Record
-*Verified 2026-12-24 via Playwright Chromium (`e2e/verify_ui.py`) against isolated sandbox copies of fictional synthetic fixtures.*
-| Check | Target | Status |
-|---|---|---|
-| Rendered screenshots (EN + AR RTL + EduWell + charts + comparison + monitor + lineage + report) | Fictional fixtures only (`13` PNGs inspected via `view_file`) | `PASS` |
-| Viewports `1366x840` EN/RTL, `1920x1080`, `1092x614` (125% scale), `1024x680` (min window) | Zero unwanted horizontal overflow/clipping (`scrollWidth <= clientWidth + 2`) | `PASS` |
-| Keyboard-only Tab/Enter/Escape & modal focus return | Nav tabs operable by Enter; Escape closes `ConfirmDialog` | `PASS` |
-| Color-independent status labels & contrast | Visible icon + text labels on `#F7F6F2` / `#FFFFFF` (`Process Exited` ≠ `Verified`) | `PASS` |
-| Windows native WebView2 launch & OS scaling | Windows 10/11 | `NOT RUN` (Linux VM) |
+`e2e/verify_ui.py` drives the built interface on copies of the fictional studies. It covers the Arabic first launch, the remembered language, blocked gates, a full smoke run, restricted files, exports, keyboard navigation, and every section in both languages at 1366x840, 1920x1080, 1092x614 and 1024x680 without horizontal overflow.
 
-**Visual & Data Defects Caught and Fixed During Inspection:**
-1. Unquoted `ICC(2,1)` in `stage03` synthetic fixture CSV flagged `Malformed CSV` by strict parser — fixed by quoting `"ICC(2,1)"`.
-2. `plan_revision` hub links caused reverse trace from `stage06_seq` to include sibling hypothesis `H4` (`mi01_resume`) — fixed DAG direction to `plan_revision -> defines -> hypothesis -> addressed_by -> analysis` (`t11_t12` + E2E assert).
-3. Narrow `StageTimeline` title column and wrapping `Inspect Gate` button — widened left overview column (`.grid-overview: 1.35fr 1fr`) and added non-wrapping `.timeline-actions`.
-4. `Execution History` table clipped `Scientific` and `Output` columns inside `split-analysis` — moved full-width below the split panel.
-5. Mixed-bidi punctuation on Arabic RTL `Study ID` / `Freeze` / `Root` tokens — wrapped in `.ltr-isolate`; made artifact sidebar sticky & scrollable; shortened manifest SHA256 display to 10-char prefix so all columns fit cleanly.
-6. `ForestPlotChart` `0 (null ref)` reference label collided with bottom x-axis `0` tick under inverted y-axis — moved label to `position: "start"` above the top plot edge.
+`e2e/installed_app_smoke.cjs` opens the installed Windows app in CI and visits every section in both languages.
