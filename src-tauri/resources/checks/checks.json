@@ -1,0 +1,688 @@
+[
+  {
+    "id": "nist_norris",
+    "source": "nist",
+    "title": {
+      "en": "Regression with one factor",
+      "ar": "انحدار بعامل واحد"
+    },
+    "url": "https://www.itl.nist.gov/div898/strd/lls/data/Norris.shtml",
+    "file": "norris",
+    "analysis": "regression",
+    "outcome": "y",
+    "variables": [
+      "x"
+    ],
+    "values": [
+      {
+        "table": "coefficients",
+        "row": 0,
+        "col": "b",
+        "expected": "-0.262323073774029",
+        "label": {
+          "en": "Constant",
+          "ar": "الثابت"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "1.00211681802045",
+        "label": {
+          "en": "Coefficient B",
+          "ar": "معامل الانحدار B"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.000429796848199937",
+        "label": {
+          "en": "Standard error of B",
+          "ar": "الخطأ المعياري للمعامل B"
+        }
+      }
+    ]
+  },
+  {
+    "id": "nist_longley",
+    "source": "nist",
+    "title": {
+      "en": "Regression with six factors",
+      "ar": "انحدار بستة عوامل"
+    },
+    "url": "https://www.itl.nist.gov/div898/strd/lls/data/Longley.shtml",
+    "file": "longley",
+    "analysis": "regression",
+    "outcome": "TOTEMP",
+    "variables": [
+      "GNPDEFL",
+      "GNP",
+      "UNEMP",
+      "ARMED",
+      "POP",
+      "YEAR"
+    ],
+    "values": [
+      {
+        "table": "coefficients",
+        "row": 0,
+        "col": "b",
+        "expected": "-3482258.63459582",
+        "label": {
+          "en": "Constant",
+          "ar": "الثابت"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "15.0618722713733",
+        "label": {
+          "en": "B of GNPDEFL",
+          "ar": "المعامل B للعامل GNPDEFL"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 2,
+        "col": "b",
+        "expected": "-0.0358191792925910",
+        "label": {
+          "en": "B of GNP",
+          "ar": "المعامل B للعامل GNP"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 3,
+        "col": "b",
+        "expected": "-2.02022980381683",
+        "label": {
+          "en": "B of UNEMP",
+          "ar": "المعامل B للعامل UNEMP"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 4,
+        "col": "b",
+        "expected": "-1.03322686717359",
+        "label": {
+          "en": "B of ARMED",
+          "ar": "المعامل B للعامل ARMED"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 5,
+        "col": "b",
+        "expected": "-0.0511041056535807",
+        "label": {
+          "en": "B of POP",
+          "ar": "المعامل B للعامل POP"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 6,
+        "col": "b",
+        "expected": "1829.15146461355",
+        "label": {
+          "en": "B of YEAR",
+          "ar": "المعامل B للعامل YEAR"
+        }
+      }
+    ]
+  },
+  {
+    "id": "nist_sirstv",
+    "source": "nist",
+    "title": {
+      "en": "Analysis of variance, five groups",
+      "ar": "تحليل التباين لخمس مجموعات"
+    },
+    "url": "https://www.itl.nist.gov/div898/strd/anova/SiRstv.html",
+    "file": "sirstv",
+    "analysis": "compare_groups",
+    "outcome": "y",
+    "group": "group",
+    "values": [
+      {
+        "table": "anova",
+        "row": 0,
+        "col": "f",
+        "expected": "1.18046237440255",
+        "label": {
+          "en": "F",
+          "ar": "قيمة ف"
+        }
+      },
+      {
+        "table": "anova",
+        "row": 1,
+        "col": "ss",
+        "expected": "0.216636560000000",
+        "label": {
+          "en": "Sum of squares within groups",
+          "ar": "مجموع المربعات داخل المجموعات"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_t_test",
+    "source": "spss",
+    "title": {
+      "en": "t-test between two groups",
+      "ar": "اختبار ت بين مجموعتين"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/t-tests.html",
+    "file": "hays_groups",
+    "analysis": "compare_groups",
+    "outcome": "size",
+    "group": "group",
+    "values": [
+      {
+        "table": "t_test",
+        "row": 0,
+        "col": "t",
+        "expected": "2.072",
+        "label": {
+          "en": "t, variances may differ (Welch)",
+          "ar": "قيمة ت دون افتراض تساوي التباين (ولش)"
+        }
+      },
+      {
+        "table": "t_test",
+        "row": 1,
+        "col": "t",
+        "expected": "2.026",
+        "label": {
+          "en": "t, equal variances assumed",
+          "ar": "قيمة ت بافتراض تساوي التباين"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_anova",
+    "source": "spss",
+    "title": {
+      "en": "Analysis of variance, four groups",
+      "ar": "تحليل التباين لأربع مجموعات"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/anova.html",
+    "file": "hays_trials",
+    "analysis": "compare_groups",
+    "outcome": "trials",
+    "group": "group",
+    "values": [
+      {
+        "table": "anova",
+        "row": 0,
+        "col": "f",
+        "expected": "0.308",
+        "label": {
+          "en": "F",
+          "ar": "قيمة ف"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_pearson",
+    "source": "spss",
+    "title": {
+      "en": "Pearson correlation",
+      "ar": "معامل ارتباط بيرسون"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/regression.html",
+    "file": "hays_courses",
+    "analysis": "correlation",
+    "variables": [
+      "courses",
+      "exam"
+    ],
+    "values": [
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "r",
+        "expected": "0.806",
+        "label": {
+          "en": "r",
+          "ar": "معامل الارتباط"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_spearman",
+    "source": "spss",
+    "title": {
+      "en": "Spearman correlation",
+      "ar": "معامل ارتباط سبيرمان"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/regression.html",
+    "file": "hays_courses",
+    "analysis": "correlation",
+    "method": "spearman",
+    "variables": [
+      "courses",
+      "exam"
+    ],
+    "values": [
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "r",
+        "expected": "0.773",
+        "label": {
+          "en": "rho",
+          "ar": "معامل الارتباط"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_regression",
+    "source": "spss",
+    "title": {
+      "en": "Regression with one factor",
+      "ar": "انحدار بعامل واحد"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/regression.html",
+    "file": "hays_courses",
+    "analysis": "regression",
+    "outcome": "exam",
+    "variables": [
+      "courses"
+    ],
+    "values": [
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "5.399",
+        "label": {
+          "en": "Coefficient B",
+          "ar": "معامل الانحدار B"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_mean",
+    "source": "spss",
+    "title": {
+      "en": "Mean",
+      "ar": "المتوسط الحسابي"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/regression.html",
+    "file": "hays_courses",
+    "analysis": "descriptives",
+    "variables": [
+      "courses"
+    ],
+    "values": [
+      {
+        "table": "descriptives",
+        "row": 0,
+        "col": "mean",
+        "expected": "4.192",
+        "label": {
+          "en": "Mean",
+          "ar": "المتوسط الحسابي"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_reliability",
+    "source": "python",
+    "title": {
+      "en": "Questionnaire reliability",
+      "ar": "ثبات الاستبيان"
+    },
+    "file": "sample",
+    "analysis": "reliability",
+    "variables": [
+      "Interaction 1: The teacher answers my questions",
+      "Interaction 2: I take part in discussions",
+      "Interaction 3: The teacher encourages dialogue",
+      "Interaction 4: I get useful feedback"
+    ],
+    "values": [
+      {
+        "table": "reliability",
+        "row": 0,
+        "col": "alpha",
+        "expected": "0.753684",
+        "label": {
+          "en": "Cronbach's alpha",
+          "ar": "ألفا كرونباخ"
+        }
+      },
+      {
+        "table": "items",
+        "row": 0,
+        "col": "item_total_r",
+        "expected": "0.575765",
+        "label": {
+          "en": "Item 1: corrected item-total correlation",
+          "ar": "الفقرة 1: الارتباط المصحح بالدرجة الكلية"
+        }
+      },
+      {
+        "table": "items",
+        "row": 0,
+        "col": "alpha_if_deleted",
+        "expected": "0.681636",
+        "label": {
+          "en": "Item 1: alpha if deleted",
+          "ar": "الفقرة 1: ألفا عند حذفها"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_describe",
+    "source": "python",
+    "title": {
+      "en": "Descriptive statistics",
+      "ar": "الإحصاء الوصفي"
+    },
+    "file": "sample",
+    "analysis": "descriptives",
+    "variables": [
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "descriptives",
+        "row": 0,
+        "col": "mean",
+        "expected": "3.458333",
+        "label": {
+          "en": "Mean",
+          "ar": "المتوسط الحسابي"
+        }
+      },
+      {
+        "table": "descriptives",
+        "row": 0,
+        "col": "sd",
+        "expected": "0.853400",
+        "label": {
+          "en": "Standard deviation",
+          "ar": "الانحراف المعياري"
+        }
+      },
+      {
+        "table": "descriptives",
+        "row": 0,
+        "col": "q1",
+        "expected": "2.750000",
+        "label": {
+          "en": "First quartile",
+          "ar": "الربيع الأول"
+        }
+      },
+      {
+        "table": "descriptives",
+        "row": 0,
+        "col": "q3",
+        "expected": "4.250000",
+        "label": {
+          "en": "Third quartile",
+          "ar": "الربيع الثالث"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_two_groups",
+    "source": "python",
+    "title": {
+      "en": "Two groups",
+      "ar": "مجموعتان"
+    },
+    "file": "sample",
+    "analysis": "compare_groups",
+    "outcome": "Mean satisfaction",
+    "group": "Gender",
+    "values": [
+      {
+        "table": "t_test",
+        "row": 0,
+        "col": "p",
+        "expected": "0.831403",
+        "label": {
+          "en": "p-value (Welch)",
+          "ar": "القيمة الاحتمالية (ولش)"
+        }
+      },
+      {
+        "table": "t_test",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "-0.346296",
+        "label": {
+          "en": "95% interval, low",
+          "ar": "فترة الثقة 95%: من"
+        }
+      },
+      {
+        "table": "t_test",
+        "row": 0,
+        "col": "ci_high",
+        "expected": "0.278956",
+        "label": {
+          "en": "95% interval, high",
+          "ar": "فترة الثقة 95%: إلى"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "-0.039296",
+        "label": {
+          "en": "Cohen's d",
+          "ar": "كوهين د"
+        }
+      },
+      {
+        "table": "levene",
+        "row": 0,
+        "col": "f",
+        "expected": "0.199011",
+        "label": {
+          "en": "Levene's F",
+          "ar": "قيمة ف لاختبار ليفين"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_three_groups",
+    "source": "python",
+    "title": {
+      "en": "Three groups and the comparisons after them",
+      "ar": "ثلاث مجموعات والمقارنات البعدية"
+    },
+    "file": "sample",
+    "analysis": "compare_groups",
+    "outcome": "Mean satisfaction",
+    "group": "Study year",
+    "values": [
+      {
+        "table": "welch_anova",
+        "row": 0,
+        "col": "f",
+        "expected": "6.960159",
+        "label": {
+          "en": "F (Welch)",
+          "ar": "قيمة ف (ولش)"
+        }
+      },
+      {
+        "table": "welch_anova",
+        "row": 0,
+        "col": "p",
+        "expected": "0.001668",
+        "label": {
+          "en": "p-value (Welch)",
+          "ar": "القيمة الاحتمالية (ولش)"
+        }
+      },
+      {
+        "table": "games_howell",
+        "row": 0,
+        "col": "p",
+        "expected": "0.910368",
+        "label": {
+          "en": "Games-Howell, first pair: p",
+          "ar": "جيمس-هاول، الزوج الأول: القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "tukey",
+        "row": 0,
+        "col": "p",
+        "expected": "0.897613",
+        "label": {
+          "en": "Tukey, first pair: p",
+          "ar": "توكي، الزوج الأول: القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "0.091454",
+        "label": {
+          "en": "Eta squared",
+          "ar": "مربع إيتا"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_correlation",
+    "source": "python",
+    "title": {
+      "en": "Relationship between two columns",
+      "ar": "العلاقة بين عمودين"
+    },
+    "file": "sample",
+    "analysis": "correlation",
+    "variables": [
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "r",
+        "expected": "0.221785",
+        "label": {
+          "en": "r",
+          "ar": "معامل الارتباط"
+        }
+      },
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "p",
+        "expected": "0.014912",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "0.044305",
+        "label": {
+          "en": "95% interval, low",
+          "ar": "فترة الثقة 95%: من"
+        }
+      },
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "ci_high",
+        "expected": "0.385694",
+        "label": {
+          "en": "95% interval, high",
+          "ar": "فترة الثقة 95%: إلى"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_regression",
+    "source": "python",
+    "title": {
+      "en": "Regression with two factors",
+      "ar": "انحدار بعاملين"
+    },
+    "file": "sample",
+    "analysis": "regression",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "values": [
+      {
+        "table": "model",
+        "row": 0,
+        "col": "r2",
+        "expected": "0.270098",
+        "label": {
+          "en": "R squared",
+          "ar": "معامل التحديد"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "0.475197",
+        "label": {
+          "en": "First factor: B",
+          "ar": "العامل الأول: المعامل B"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "beta",
+        "expected": "0.479849",
+        "label": {
+          "en": "First factor: Beta",
+          "ar": "العامل الأول: بيتا المعيارية"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 2,
+        "col": "p",
+        "expected": "0.123486",
+        "label": {
+          "en": "Second factor: p-value",
+          "ar": "العامل الثاني: القيمة الاحتمالية"
+        }
+      }
+    ]
+  }
+]

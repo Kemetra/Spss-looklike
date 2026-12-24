@@ -94,7 +94,8 @@ def main():
                 section("تحليل بياناتي")
                 page.get_by_label("مكان الملف").fill(str(data))
                 page.get_by_role("button", name="افتح", exact=True).click()
-                page.get_by_text("secret-file.csv").wait_for()
+                page.get_by_role("button", name="استخدم هذا الملف").click()
+                page.get_by_text("شغّل التحليل").wait_for()
 
             open_file()
             assert page.get_by_text("ساعدني أختار").count() == 0, "an AI button while it is off"

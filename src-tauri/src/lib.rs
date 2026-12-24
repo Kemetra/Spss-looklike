@@ -7,6 +7,7 @@ use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult}
 use thesis_studio_core::dataset::DatasetSummary;
 use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::*;
+use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::AppService;
 
 pub struct AppState {
@@ -391,11 +392,68 @@ fn open_dataset(
     state: State<'_, AppState>,
     path: String,
     sheet: Option<String>,
+    encoding: Option<String>,
 ) -> Result<DatasetSummary, String> {
     state
         .service
-        .open_dataset(&path, sheet.as_deref())
+        .open_dataset(&path, sheet.as_deref(), encoding.as_deref())
         .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn preview_dataset(
+    state: State<'_, AppState>,
+    path: String,
+    sheet: Option<String>,
+    encoding: Option<String>,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .preview_dataset(&path, sheet.as_deref(), encoding.as_deref())
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_previewed_dataset(
+    state: State<'_, AppState>,
+    token: String,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .open_previewed_dataset(&token)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_sample_dataset(
+    state: State<'_, AppState>,
+    locale: String,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .open_sample_dataset(&locale)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn save_analysis_session(
+    state: State<'_, AppState>,
+    session: Option<serde_json::Value>,
+) -> Result<(), String> {
+    state
+        .service
+        .save_analysis_session(session.as_ref())
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn load_analysis_session(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+    state.service.load_analysis_session().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberCheckResult, String> {
+    state.service.run_number_check(&id).map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -518,6 +576,12 @@ pub fn run() {
             search_workspace_evidence,
             generate_advisory_explanation,
             open_dataset,
+            preview_dataset,
+            open_previewed_dataset,
+            open_sample_dataset,
+            save_analysis_session,
+            load_analysis_session,
+            run_number_check,
             run_data_analysis,
             export_analysis_docx,
             ai_has_key,

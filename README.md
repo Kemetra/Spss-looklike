@@ -15,13 +15,15 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 
 ## Structure
 - `src-tauri/crates/core/` — Pure Rust domain core (`security`, `db`, `runtime` + `renv.lock` Environment Doctor, `gates`, `runner`, `evidence`, `lineage` + 5-column `LineageGraph`, `passport`, `comparison`, `archive`, `report`, `export_docs` [pure-Rust APA 7 `.docx` + printable HTML5], `onboarding` [read-only scanner + manifest generator], `search` [global evidence search], `explainer` [V3 advisory offline EN/AR + opt-in loopback-only local LLM], `adapters/{v38,eduwell,generic}`, `service`).
-- `src-tauri/crates/core/src/{dataset,data_analysis}.rs`, `src-tauri/resources/r_bridge/analyze_data.R`, `src/views/DataAnalysisView.tsx` — **Analyse my data**: Excel, CSV and SPSS files are read into memory, R receives coded numbers only, and nothing from the file is stored ([plan and limits](docs/plans/2026-12-24-analyse-my-data.md)).
+- `src-tauri/crates/core/src/{dataset,data_analysis}.rs`, `src-tauri/resources/r_bridge/analyze_data.R`, `src/views/DataAnalysisView.tsx` — **Analyse my data**: Excel, CSV and SPSS files are read into memory, R receives coded numbers only, and no rows are stored; the app keeps the place of the file, its column names and your choices, so work can continue after a restart ([plan and limits](docs/plans/2026-12-24-analyse-my-data.md)).
 - `src-tauri/crates/ai/` — **Optional AI assistant**, off until a person turns it on and adds their own key ([design](docs/superpowers/specs/2026-12-24-optional-ai-assistant-design.md)). It fills in the analysis form, explains a result or drafts a paragraph. It never calculates or runs anything, its requests have no place for data rows, and `core` does not depend on it.
 - `src-tauri/` — Tauri 2 desktop binary with minimal permissions (`core:default`, `dialog:allow-open`, `dialog:allow-save`), static audited `resources/r_bridge/invoke_approved.R` (incl. validated `custom_r_entrypoint`), and the dev/E2E-only `crates/preview_bridge/` server, which is not part of the installer.
 - `src/` — Unified 5-area bilingual (EN/AR RTL) React frontend with Archival Monograph design tokens, ECharts visual intelligence (Forest, Fit, Reliability, Diagnostics, Comparison Sensitivity, and interactive 5-column Lineage Graph with SVG/3× PNG export and mandatory tabular toggles), Onboarding Manifest Wizard, Quick Evidence Search, Environment Doctor, Academic Export Bundle + Printable Preview, and Advisory Explainer.
 - `fixtures/v38_fictional/`, `fixtures/eduwell_fictional/`, & `fixtures/custom_study_fictional/` — Clearly fictional synthetic study fixtures with SHA256 manifests and synthetic `renv.lock` files.
 - `scripts/generate_manifest.py` — Standalone Python stdlib CLI for generating read-only SHA256 `manifest.json` files locally.
 - `.github/workflows/ci.yml` — Automated `ubuntu-latest` + `windows-latest` CI verification workflow.
+- `src-tauri/resources/checks/checks.json` — every number on the **How we checked the numbers** page, with its source. The Rust tests, the page and the check on the user's computer all read this file.
+- `src-tauri/resources/sample/` — the fictional sample questionnaire, made by `scripts/make_sample_questionnaire.py`.
 - `e2e/verify_ui.py` — Playwright E2E, `.docx` XML validation, and visual screenshot inspection suite (runs against isolated sandbox copies).
 
 ## Quality Commands
@@ -33,6 +35,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --workspace
 python3 scripts/generate_manifest.py --help
 python3 e2e/verify_ui.py
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model
+python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks
+python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```
 
 ## License

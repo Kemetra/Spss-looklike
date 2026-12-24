@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Recalculates, without R, the "python" checks of checks.json and compares them.
+
+Usage: pip install numpy scipy && python3 scripts/reference_values.py
+Needs SciPy 1.15 or newer (Welch's ANOVA). Exits with 1 if a stored value is wrong.
+"""
+import csv
+import json
+import sys
+from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+from scipy import stats
+
+RESOURCES = Path(__file__).resolve().parent.parent / "src-tauri" / "resources"
+
+
+def alpha(x):
+    k = x.shape[1]
+    return k / (k - 1) * (1 - x.var(axis=0, ddof=1).sum() / x.sum(axis=1).var(ddof=1))
+
+
+def describe(rows, check):
+    x = column(rows, check["variables"][0])
+    q1, q3 = np.percentile(x, [25, 75], method="weibull")
+    cells = dict(n=len(x), mean=x.mean(), sd=x.std(ddof=1), median=np.median(x), q1=q1, q3=q3)
+    return {("descriptives", 0, c): v for c, v in cells.items()}
+
+
+def compare(rows, check):
+    names = sorted({r[check["group"]] for r in rows})
+    groups = [np.array([float(r[check["outcome"]]) for r in rows if r[check["group"]] == g]) for g in names]
+    out = {}
+    lev = stats.levene(*groups, center="mean")
+    out["levene", 0, "f"], out["levene", 0, "p"] = lev
+    if len(groups) == 2:
+        a, b = groups
+        for row, equal in enumerate((False, True)):
+            t = stats.ttest_ind(a, b, equal_var=equal)
+            ci = t.confidence_interval()
+            for col, v in dict(t=t.statistic, df=t.df, p=t.pvalue, ci_low=ci.low, ci_high=ci.high).items():
+                out["t_test", row, col] = v
+        pooled = np.sqrt(((len(a) - 1) * a.var(ddof=1) + (len(b) - 1) * b.var(ddof=1)) / (len(a) + len(b) - 2))
+        out["effect_size", 0, "value"] = (a.mean() - b.mean()) / pooled
+        return out
+    for table, equal in (("welch_anova", False), ("anova", True)):
+        out[table, 0, "f"], out[table, 0, "p"] = stats.f_oneway(*groups, equal_var=equal)
+    everyone = np.concatenate(groups)
+    between = sum(len(g) * (g.mean() - everyone.mean()) ** 2 for g in groups)
+    out["effect_size", 0, "value"] = between / ((everyone - everyone.mean()) ** 2).sum()
+    # Games-Howell and Tukey, written out from their formulas with the studentized range.
+    k, n = len(groups), len(everyone)
+    mse = sum(((g - g.mean()) ** 2).sum() for g in groups) / (n - k)
+    for row, (a, b) in enumerate(combinations(groups, 2)):
+        va, vb = a.var(ddof=1) / len(a), b.var(ddof=1) / len(b)
+        df = (va + vb) ** 2 / (va**2 / (len(a) - 1) + vb**2 / (len(b) - 1))
+        gap = abs(a.mean() - b.mean())
+        out["games_howell", row, "p"] = stats.studentized_range.sf(gap / np.sqrt((va + vb) / 2), k, df)
+        out["tukey", row, "p"] = stats.studentized_range.sf(gap / np.sqrt(mse / 2 * (1 / len(a) + 1 / len(b))), k, n - k)
+    return out
+
+
+def reliability(rows, check):
+    x = np.array([[float(r[v]) for v in check["variables"]] for r in rows])
+    out = {("reliability", 0, "alpha"): alpha(x)}
+    for i in range(x.shape[1]):
+        rest = np.delete(x, i, axis=1)
+        out["items", i, "item_total_r"] = np.corrcoef(x[:, i], rest.sum(axis=1))[0, 1]
+        out["items", i, "alpha_if_deleted"] = alpha(rest)
+    return out
+
+
+def column(rows, name):
+    return np.array([float(r[name]) for r in rows])
+
+
+def correlation(rows, check):
+    x, y = (column(rows, v) for v in check["variables"])
+    r = stats.pearsonr(x, y)
+    ci = r.confidence_interval()
+    cells = dict(r=r.statistic, p=r.pvalue, ci_low=ci.low, ci_high=ci.high)
+    return {("correlation_pairs", 0, c): v for c, v in cells.items()}
+
+
+def regression(rows, check):
+    y = column(rows, check["outcome"])
+    x = np.column_stack([np.ones(len(y))] + [column(rows, v) for v in check["variables"]])
+    b, *_ = np.linalg.lstsq(x, y, rcond=None)
+    rest, df = y - x @ b, len(y) - x.shape[1]
+    se = np.sqrt(rest @ rest / df * np.diag(np.linalg.inv(x.T @ x)))
+    out = {("model", 0, "r2"): 1 - rest @ rest / ((y - y.mean()) ** 2).sum()}
+    for i in range(len(b)):
+        out["coefficients", i, "b"] = b[i]
+        out["coefficients", i, "p"] = 2 * stats.t.sf(abs(b[i] / se[i]), df)
+        out["coefficients", i, "beta"] = b[i] * x[:, i].std(ddof=1) / y.std(ddof=1)
+    return out
+
+
+METHODS = {
+    "descriptives": describe,
+    "compare_groups": compare,
+    "correlation": correlation,
+    "regression": regression,
+    "reliability": reliability,
+}
+
+
+def main():
+    with (RESOURCES / "sample" / "questionnaire_en.csv").open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    wrong = 0
+    for check in json.loads((RESOURCES / "checks" / "checks.json").read_text(encoding="utf-8")):
+        if check["source"] != "python":
+            continue
+        values = METHODS[check["analysis"]](rows, check)
+        for v in check["values"]:
+            digits = len(v["expected"].partition(".")[2])
+            got = f"{values[v['table'], v['row'], v['col']]:.{digits}f}"
+            same = got == v["expected"]
+            wrong += not same
+            print("ok   " if same else "WRONG", check["id"], v["table"], v["row"], v["col"], v["expected"], got)
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

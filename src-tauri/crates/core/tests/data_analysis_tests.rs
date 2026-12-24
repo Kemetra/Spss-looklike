@@ -18,7 +18,7 @@ fn open_bytes(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
     let dir = tempdir().unwrap();
     let path = dir.path().join(name);
     fs::write(&path, bytes).unwrap();
-    load_table_file(&path, None)
+    load_table_file(&path, None, None)
 }
 
 fn open_csv(text: &str) -> Dataset {
@@ -104,7 +104,7 @@ fn refuses_empty_and_unknown_files() {
         "file_unreadable"
     );
     assert_eq!(
-        error_code(load_table_file(Path::new("/nowhere/a.csv"), None)),
+        error_code(load_table_file(Path::new("/nowhere/a.csv"), None, None)),
         "file_not_found"
     );
 }
@@ -521,7 +521,7 @@ fn opens_the_spss_file_that_ships_with_r() {
         .unwrap();
     let path = String::from_utf8(out.stdout).unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
-    let summary = svc.open_dataset(&path, None).unwrap();
+    let summary = svc.open_dataset(&path, None, None).unwrap();
     assert_eq!(summary.rows, 240);
     assert_eq!(summary.columns.len(), 13);
     let col = &summary.columns[1];
@@ -613,7 +613,7 @@ fn regression_meets_the_nist_certified_values() {
     certified(cell(&res, "coefficients", 1, "b"), 1.00211681802045);
     certified(cell(&res, "coefficients", 1, "se"), 0.429796848199937E-03);
 
-    let data = open_csv(include_str!("nist/Longley.csv"));
+    let data = open_csv(include_str!("../../../resources/checks/longley.csv"));
     let predictors = &names(&data)[1..];
     let req = request(&data, AnalysisKind::Regression, "TOTEMP", "", predictors);
     let res = run_analysis(&data, &req, &r).unwrap();
@@ -631,4 +631,87 @@ fn regression_meets_the_nist_certified_values() {
     {
         certified(cell(&res, "coefficients", row, "b"), expected);
     }
+}
+
+#[test]
+fn letters_of_a_csv_file_can_be_read_another_way() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("data.csv");
+    let (bytes, ..) = encoding_rs::WINDOWS_1256.encode("النوع,x\nذكر,1\n");
+    fs::write(&path, &bytes).unwrap();
+    let found = load_table_file(&path, None, None).unwrap();
+    assert_eq!(found.summary.encoding.as_deref(), Some("windows-1256"));
+    let other = load_table_file(&path, None, Some("windows-1252")).unwrap();
+    assert_ne!(names(&other)[0], "النوع");
+    let back = load_table_file(&path, None, Some("windows-1256")).unwrap();
+    assert_eq!(names(&back)[0], "النوع");
+    assert!(load_table_file(&path, None, Some("nonsense")).is_err());
+}
+
+#[test]
+fn looking_at_a_file_leaves_the_open_one_alone() {
+    let Some(_) = rscript() else { return };
+    let dir = tempdir().unwrap();
+    let path = |name: &str, text: &str| {
+        let p = dir.path().join(name);
+        fs::write(&p, text).unwrap();
+        p.display().to_string()
+    };
+    let (first, second) = (path("a.csv", "x\n1\n2\n3\n"), path("b.csv", "x\n7\n8\n9\n"));
+    let svc = AppService::open_in_memory(None).unwrap();
+    let mean = |token: &str| {
+        let req =
+            serde_json::json!({"token": token, "analysis": "descriptives", "variables": ["V1"]});
+        svc.run_data_analysis(&serde_json::from_value(req).unwrap())
+            .map(|r| r.tables[0].rows[0].cells[2])
+    };
+    let open = svc.open_dataset(&first, None, None).unwrap();
+    let seen = svc.preview_dataset(&second, None, None).unwrap();
+    assert_eq!(mean(&open.token).unwrap(), Some(2.0));
+    // What was seen is what opens, even if the file is gone by then.
+    fs::remove_file(&second).unwrap();
+    assert_eq!(
+        error_code(svc.open_previewed_dataset("older")),
+        "file_changed"
+    );
+    assert_eq!(mean(&open.token).unwrap(), Some(2.0));
+    fs::write(&second, "x\n7\n8\n9\n").unwrap();
+    let seen_again = svc.preview_dataset(&second, None, None).unwrap();
+    assert_eq!(seen.sha256, seen_again.sha256);
+    svc.open_previewed_dataset(&seen_again.token).unwrap();
+    assert_eq!(mean(&seen_again.token).unwrap(), Some(8.0));
+    assert_eq!(error_code(mean(&open.token)), "file_changed");
+}
+
+#[test]
+fn the_sample_is_the_same_questionnaire_in_both_languages() {
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ar = svc.open_sample_dataset("ar").unwrap();
+    let en = svc.open_sample_dataset("en").unwrap();
+    assert!(ar.file_name.contains("خيالية") && en.file_name.contains("fictional"));
+    assert_eq!((ar.rows, ar.columns.len()), (120, 19));
+    for (a, e) in ar.columns.iter().zip(&en.columns) {
+        assert_eq!((a.valid, a.distinct, a.kind), (e.valid, e.distinct, e.kind));
+    }
+    assert_eq!(ar.columns[1].suspect_codes, [99.0]);
+}
+
+#[test]
+fn work_in_progress_survives_closing_the_app() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("app.sqlite");
+    let work = serde_json::json!({"path": "C:\\بيانات.csv", "choices": {"chosen": ["V1"]}});
+    {
+        let svc = AppService::open(&db, None).unwrap();
+        assert_eq!(svc.load_analysis_session().unwrap(), None);
+        svc.save_analysis_session(Some(&serde_json::json!({"old": true})))
+            .unwrap();
+        svc.save_analysis_session(Some(&work)).unwrap();
+    }
+    let svc = AppService::open(&db, None).unwrap();
+    assert_eq!(svc.load_analysis_session().unwrap(), Some(work));
+    svc.save_analysis_session(None).unwrap();
+    assert_eq!(svc.load_analysis_session().unwrap(), None);
+    let huge = serde_json::json!("x".repeat(2 * 1024 * 1024));
+    assert!(svc.save_analysis_session(Some(&huge)).is_err());
 }
