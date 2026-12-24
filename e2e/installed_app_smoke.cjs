@@ -51,14 +51,19 @@ async function analyseOwnFile(page) {
   await page.locator(".app-shell").waitFor();
   await page.screenshot({ path: `${out}/0-start.png` });
   await page.locator('[data-demo="Demo: V38 Fictional"]').click();
-  await page.locator(".track").waitFor();
+  await page.locator(".track").waitFor({ timeout: 60000 });
   // The app opens in Arabic. The language button sits among the sections, so it is left out of the tour.
+  // What each page exists to show. A page that opens without it is a failure, not a slow success.
+  const content = { 1: ".finding-value", 2: ".da-open .btn-primary", 4: ".forest-plot", 5: "#printable-preview-frame" };
   const sections = page.locator(".nav-item:not([data-language-switch])");
   for (const lang of ["ar", "en"]) {
     await page.locator(`html[lang="${lang}"]`).waitFor({ state: "attached" });
     for (let i = 0; i < (await sections.count()); i++) {
       await sections.nth(i).click();
-      await page.waitForTimeout(1200);
+      const started = Date.now();
+      if (content[i + 1]) await page.locator(content[i + 1]).first().waitFor({ timeout: 5000 });
+      console.log(`${lang} section ${i + 1}: ready after ${Date.now() - started} ms`);
+      await page.waitForTimeout(600);
       await page.screenshot({ path: `${out}/${lang}-${i + 1}.png` });
     }
     await page.locator("[data-language-switch]").click();

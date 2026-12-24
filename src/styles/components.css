@@ -234,7 +234,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 28px 36px 32px;
+  --page-top: 28px;
+  padding: var(--page-top) 36px 32px;
 }
 
 .main-content > * {
@@ -254,6 +255,10 @@
   font-weight: 700;
   line-height: 1.45;
   text-wrap: balance;
+}
+
+.page-title[tabindex="-1"]:focus {
+  outline: none;
 }
 
 .page-subtitle {
@@ -1057,6 +1062,15 @@ input[type="checkbox"] {
   white-space: nowrap;
 }
 
+/* Tables that scroll with the page stick to the edge of the page itself, past its padding. */
+.main-content .data-table th {
+  top: calc(-1 * var(--page-top));
+}
+
+.main-content .table-scroll .data-table th {
+  top: 0;
+}
+
 .data-table td {
   padding: 9px 0;
   padding-inline-end: 18px;
@@ -1388,7 +1402,8 @@ input[type="checkbox"] {
   }
 
   .main-content {
-    padding: 22px 24px 28px;
+    --page-top: 22px;
+    padding: var(--page-top) 24px 28px;
   }
 
   .active-job-banner {
@@ -1400,12 +1415,12 @@ input[type="checkbox"] {
   }
 
   .next-step {
-    gap: 24px 28px;
-    padding: 24px;
+    gap: 20px 28px;
+    padding: 16px 24px 20px;
   }
 
   .next-step h2 {
-    font-size: 1.35rem;
+    font-size: 1.2rem;
   }
 
   .grid-4 {
@@ -1425,6 +1440,14 @@ input[type="checkbox"] {
     padding-inline-end: 10px;
   }
 
+  /* Room for the next step: only the current stage and the first stopped one keep their note. */
+  .track-stage.next-locked {
+    flex-grow: 1.7;
+  }
+
+  .track-stage:not(.now, .next-locked) p {
+    display: none;
+  }
 }
 
 .data-table .group-row th {

@@ -185,7 +185,7 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
           </h2>
           <span>
             <svg width="34" height="16" aria-hidden="true">
-              <rect width="34" height="16" rx="4" fill="#b5d9da" />
+              <rect x="0.6" y="0.6" width="32.8" height="14.8" rx="4" fill="#b5d9da" stroke="#00747d" strokeWidth="1.2" />
             </svg>
             {hasBoth ? `${interval}${tx(", robust", " المتينة")}` : interval}
           </span>
@@ -255,7 +255,7 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
               return (
                 <g key={r.termId}>
                   <line x1="0" x2="100%" y1={i * ROW + 0.5} y2={i * ROW + 0.5} stroke="#dbe4e5" />
-                  <rect x={x(m.lo)} y={y - 8} width={width(m.lo, m.hi)} height={16} rx={4} fill="#b5d9da" />
+                  <rect x={x(m.lo)} y={y - 8} width={width(m.lo, m.hi)} height={16} rx={4} fill="#b5d9da" stroke="#00747d" strokeWidth={1.2} />
                   {r.robust && r.conventional && (
                     <line x1={x(r.conventional.lo)} x2={x(r.conventional.hi)} y1={y} y2={y} stroke="#00747d" strokeWidth={2.5} />
                   )}

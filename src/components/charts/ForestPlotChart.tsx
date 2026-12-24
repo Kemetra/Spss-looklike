@@ -1,136 +1,138 @@
 import React, { useMemo } from "react";
 import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
-import { useI18n } from "../../i18n";
+import { useI18n, type Locale } from "../../i18n";
+import { formatNumber } from "../../study/findings";
+import type { HypothesisData } from "../HypothesisFigure";
 import { ChartFrame } from "./ChartFrame";
-import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, columnIndex as idx, escapeHtml } from "./theme";
+import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, CHART_TEXT, escapeHtml } from "./theme";
 
-const isConventional = (seType: string) => seType.toLowerCase().startsWith("conventional");
+/** The chart lays text out left to right, so Arabic that mixes in "H1" or "HC3" is isolated. */
+const isolate = (s: string, locale: Locale) => (locale === "ar" ? `\u2067${s}\u2069` : s);
 
-export const ForestPlotChart: React.FC<{ table: ParsedTable; onTraceSource?: () => void }> = ({
-  table,
-  onTraceSource,
-}) => {
-  const { tx } = useI18n();
-  const termIdx = idx(table.headers, "term_id");
-  const labelIdx = idx(table.headers, "term_label");
-  const seTypeIdx = idx(table.headers, "se_type");
-  const estIdx = idx(table.headers, "estimate");
-  const loIdx = idx(table.headers, "ci_lower");
-  const hiIdx = idx(table.headers, "ci_upper");
-  const ciLvlIdx = idx(table.headers, "ci_level");
+/** The figure to save for the thesis: same names and same hollow points as the figure on the page. */
+export const ForestPlotChart: React.FC<{
+  table: ParsedTable;
+  data: HypothesisData;
+  verified: boolean;
+  onTraceSource?: () => void;
+}> = ({ table, data, verified, onTraceSource }) => {
+  const { locale, tx } = useI18n();
+  const robustName = isolate(
+    tx(`Interval, ${data.robustName ?? "robust"}`, `فترة بخطأ معياري ${data.robustName ?? "متين"}`),
+    locale,
+  );
+  const conventionalName = tx("Interval, conventional", "فترة بخطأ معياري تقليدي");
 
   const option = useMemo<echarts.EChartsOption>(() => {
-    // Preserve exact source ordering (NEVER sort by p-value!). Exclude NA estimate rows from plotted dots while keeping them in Table View.
-    const plotted = table.rows
-      .filter((r) => r[estIdx]?.numeric !== null && r[estIdx]?.numeric !== undefined)
-      .map((r) => {
-        const label = `${r[labelIdx]?.raw || r[termIdx]?.raw} [${r[seTypeIdx]?.raw || ""}]`;
-        return {
-          label,
-          seType: r[seTypeIdx]?.raw || "",
-          est: r[estIdx]?.numeric as number,
-          lo: (r[loIdx]?.numeric ?? r[estIdx]?.numeric) as number,
-          hi: (r[hiIdx]?.numeric ?? r[estIdx]?.numeric) as number,
-        };
-      });
-
-    const categories = plotted.map((p) => p.label);
-    const allVals = plotted.flatMap((p) => [p.lo, p.hi, 0]);
-    const minV = Math.floor((Math.min(...allVals, -0.2) - 0.05) * 10) / 10;
-    const maxV = Math.ceil((Math.max(...allVals, 0.2) + 0.05) * 10) / 10;
+    const kinds = [
+      { key: "robust" as const, name: robustName, color: CHART.accent },
+      { key: "conventional" as const, name: conventionalName, color: CHART.amber },
+    ].filter((k) => data.rows.some((r) => r[k.key]));
+    const labels = data.rows.map((r) => (isolate(r.hypothesis ? `${r.hypothesis}  ${r.label}` : r.label, locale)));
 
     return {
       animation: false,
-      tooltip: {
-        trigger: "item",
-        formatter: (params: unknown) => {
-          const p = params as { dataIndex?: number };
-          const d = plotted[p.dataIndex ?? 0];
-          if (!d) return "";
-          return `${escapeHtml(d.label)}<br/>${tx("Estimate", "التقدير")}: ${d.est.toFixed(6)}<br/>[${d.lo.toFixed(6)}, ${d.hi.toFixed(6)}]`;
-        },
-      },
-      grid: { left: 12, right: 32, top: 34, bottom: 34, containLabel: true },
+      tooltip: { trigger: "item" },
+      legend: { top: 4, textStyle: CHART_TEXT, data: kinds.map((k) => k.name) },
+      grid: { left: 12, right: 32, top: 44, bottom: 40, containLabel: true },
       xAxis: {
         type: "value",
         name: tx("Estimate and confidence interval", "التقدير وفترة الثقة"),
         nameLocation: "middle",
-        nameGap: 26,
-        min: minV,
-        max: maxV,
+        nameGap: 28,
+        scale: false,
         splitLine: CHART_SPLIT_LINE,
-        axisLabel: CHART_AXIS_LABEL,
+        axisLabel: { ...CHART_AXIS_LABEL, formatter: (v: number) => String(Number(v.toFixed(6))).replace("-", "−") },
       },
       yAxis: {
         type: "category",
         inverse: true,
-        data: categories,
+        data: labels,
+        axisLine: { show: false },
+        axisTick: { show: false },
         axisLabel: CHART_AXIS_LABEL,
       },
-      series: [
-        {
-          name: "CI Interval",
-          type: "custom",
-          renderItem: (_params, api) => {
-            const y = api.coord([0, api.value(0)])[1];
-            const xLo = api.coord([api.value(1), api.value(0)])[0];
-            const xHi = api.coord([api.value(2), api.value(0)])[0];
-            const seType = String(api.value(3));
-            const color = isConventional(seType) ? CHART.accent : CHART.amber;
-            return {
-              type: "group",
-              children: [
-                { type: "line", shape: { x1: xLo, y1: y, x2: xHi, y2: y }, style: { stroke: color, lineWidth: 2 } },
-                { type: "line", shape: { x1: xLo, y1: y - 5, x2: xLo, y2: y + 5 }, style: { stroke: color, lineWidth: 2 } },
-                { type: "line", shape: { x1: xHi, y1: y - 5, x2: xHi, y2: y + 5 }, style: { stroke: color, lineWidth: 2 } },
-              ],
-            };
-          },
-          data: plotted.map((p, i) => [i, p.lo, p.hi, p.seType]),
-          z: 2,
-        },
-        {
-          name: "Point Estimate",
-          type: "scatter",
-          symbolSize: 8,
-          data: plotted.map((p, i) => ({
-            value: [p.est, i],
-            itemStyle: { color: isConventional(p.seType) ? CHART.accent : CHART.amber },
-          })),
-          markLine: {
+      series: kinds.flatMap((kind, k): echarts.SeriesOption[] => {
+        const shift = kinds.length > 1 ? (k === 0 ? -9 : 9) : 0;
+        const rows = data.rows.flatMap((r, i) => {
+          const e = r[kind.key];
+          return e ? [{ i, e, label: labels[i] }] : [];
+        });
+        return [
+          {
+            name: `${kind.name} `,
+            type: "custom",
             silent: true,
-            symbol: "none",
-            lineStyle: { color: CHART.ink, type: "solid", width: 1.5 },
-            label: { formatter: "0", position: "end", color: CHART.ink, fontSize: 12 },
-            data: [{ xAxis: 0 }],
+            encode: { x: [1, 2], y: 0 },
+            renderItem: (_params, api) => {
+              const [xLo, mid] = api.coord([api.value(1), api.value(0)]);
+              const xHi = api.coord([api.value(2), api.value(0)])[0];
+              const y = mid + shift;
+              const style = { stroke: kind.color, lineWidth: 2 };
+              return {
+                type: "group",
+                children: [
+                  { type: "line", shape: { x1: xLo, y1: y, x2: xHi, y2: y }, style },
+                  { type: "line", shape: { x1: xLo, y1: y - 5, x2: xLo, y2: y + 5 }, style },
+                  { type: "line", shape: { x1: xHi, y1: y - 5, x2: xHi, y2: y + 5 }, style },
+                ],
+              };
+            },
+            data: rows.map(({ i, e }) => [i, e.lo, e.hi]),
+            z: 2,
           },
-          z: 3,
-        },
-      ],
+          {
+            name: kind.name,
+            type: "scatter",
+            symbol: "circle",
+            symbolSize: 10,
+            symbolOffset: [0, shift],
+            itemStyle: { color: verified ? kind.color : "#ffffff", borderColor: kind.color, borderWidth: 2.5, opacity: 1 },
+            tooltip: {
+              formatter: (params) => {
+                const row = rows[(params as { dataIndex: number }).dataIndex];
+                return `${escapeHtml(row.label)}<br/>${escapeHtml(kind.name)}<br/>${tx("Estimate", "التقدير")}: <bdi dir="ltr">${formatNumber(row.e.est, 6)} [${formatNumber(row.e.lo, 6)}, ${formatNumber(row.e.hi, 6)}]</bdi>`;
+              },
+            },
+            data: rows.map(({ i, e }) => [e.est, i]),
+            markLine:
+              k === 0
+                ? {
+                    silent: true,
+                    symbol: "none",
+                    lineStyle: { color: CHART.ink, type: "solid", width: 1.5 },
+                    label: { show: false },
+                    data: [{ xAxis: 0 }],
+                  }
+                : undefined,
+            z: 3,
+          },
+        ];
+      }),
     };
-  }, [table, termIdx, labelIdx, seTypeIdx, estIdx, loIdx, hiIdx, tx]);
+  }, [data, verified, robustName, conventionalName, locale, tx]);
 
-  const ciLvl = table.rows[0]?.[ciLvlIdx]?.raw ?? "NA";
-  const plottedCount = table.rows.filter((r) => typeof r[estIdx]?.numeric === "number").length;
-  const naCount = table.rows.filter((r) => r[estIdx]?.isNa).length;
+  const missing = data.missing.join(locale === "ar" ? "، " : ", ");
 
   return (
     <ChartFrame
       title={tx("Coefficients and confidence intervals", "المعاملات وفترات الثقة")}
       subtitle={tx(
-        `Sample size: ${table.sampleNSummary ?? "NA"} · Interval level: ${ciLvl}`,
-        `حجم العيّنة: ${table.sampleNSummary ?? "NA"} · مستوى الثقة: ${ciLvl}`,
+        `Sample size: ${data.sampleN ?? "NA"} · Interval level: ${data.level ?? "NA"}`,
+        `حجم العيّنة: ${data.sampleN ?? "NA"} · مستوى الثقة: ${data.level ?? "NA"}`,
       )}
-      height={Math.max(300, 100 + plottedCount * 30)}
+      height={Math.max(260, 110 + data.rows.length * 52)}
       sourcePath={table.relativePath}
       option={option}
       table={table}
       caveat={
-        tx(
-          "Teal: conventional standard error. Amber: robust. Rows keep the order of the file.",
-          "الأزرق المخضر: خطأ معياري تقليدي. الكهرماني: خطأ متين. ترتيب الصفوف كما في الملف.",
-        ) + (naCount > 0 ? tx(` Rows without an estimate: ${naCount}, shown in the table.`, ` صفوف بلا تقدير: ${naCount}، وتظهر في الجدول.`) : "")
+        (verified
+          ? tx("Filled points are reviewed estimates.", "الدوائر الممتلئة تقديرات تمت مراجعتها.")
+          : tx("Hollow points are estimates not reviewed yet.", "الدوائر المفرّغة تقديرات لم تُراجَع بعد.")) +
+        " " +
+        tx("Rows keep the order of the file.", "ترتيب الصفوف كما في الملف.") +
+        (missing ? tx(` No estimate for: ${missing}.`, ` بلا تقدير: ${missing}.`) : "")
       }
       onTraceSource={onTraceSource}
     />

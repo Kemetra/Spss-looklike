@@ -18,11 +18,13 @@ export const StudyTrack: React.FC<{
     return STATE_LABELS[stage.state][locale];
   };
 
+  const firstLocked = stages.find((s) => s.state === "locked" && s !== current);
+
   return (
     <ol className="track">
       {stages.map((stage) => {
         const isNow = stage === current;
-        const cls = stage.state === "verified" ? "done" : isNow ? "now" : "";
+        const cls = stage.state === "verified" ? "done" : isNow ? "now" : stage === firstLocked ? "next-locked" : "";
         return (
           <li key={stage.key} className={`track-stage ${cls}`} aria-current={isNow ? "step" : undefined}>
             <StateIcon state={stage.state} size={36} />

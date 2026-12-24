@@ -26,6 +26,7 @@ import { EmptyState } from "../components/EmptyState";
 import { GateCard } from "../components/GateCard";
 import { LogViewer } from "../components/LogViewer";
 import { MetricCard } from "../components/MetricCard";
+import { ReviewSteps } from "../components/ReviewSteps";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
 
@@ -225,7 +226,7 @@ const AnalysisDetail: React.FC<{
   const workspaceId = overview.workspace.id;
   const [workers, setWorkers] = useState(item.recommendedWorkers);
   const [resumeFrom, setResumeFrom] = useState("");
-  const [purpose, setPurpose] = useState("Routine verified execution");
+  const [purpose, setPurpose] = useState(tx("Run from the app", "تشغيل من البرنامج"));
   const [preview, setPreview] = useState<CommandPreview | null>(null);
   const [launchedRunId, setLaunchedRunId] = useState<string | null>(null);
   const [logSnap, setLogSnap] = useState<LogSnapshot | null>(null);
@@ -330,9 +331,15 @@ const AnalysisDetail: React.FC<{
             <h1 className="page-title">{shortName(def, locale)}</h1>
             <p className="page-subtitle">{tb(def.description)}</p>
             <p className="page-state">
-              <StateIcon state={state} />
-              <span>{STATE_LABELS[state][locale]}</span>
-              {state === "locked" && <span>· {lockReason(item, overview.catalog, locale)}</span>}
+              {isLive ? (
+                <StatusBadge status="running" />
+              ) : (
+                <>
+                  <StateIcon state={state} />
+                  <span>{STATE_LABELS[state][locale]}</span>
+                </>
+              )}
+              {state === "locked" && !isLive && <span>· {lockReason(item, overview.catalog, locale)}</span>}
             </p>
           </div>
           <div className="page-actions">
@@ -356,7 +363,11 @@ const AnalysisDetail: React.FC<{
         </div>
       )}
 
-      {!def.disabledPermanent && (
+      {!isLive && (state === "review" || state === "inadmissible") && groupOf(item) !== "tools" && (
+        <ReviewSteps item={item} overview={overview} />
+      )}
+
+      {!def.disabledPermanent && !isLive && (
         <section className="sheet">
           <div className="sheet-header">
             <h2 className="sheet-title">{t.analysis.gateTitle}</h2>
