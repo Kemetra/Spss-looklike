@@ -25,7 +25,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 ## Quality Commands
 ```bash
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
-cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --workspace
 python3 scripts/generate_manifest.py --help

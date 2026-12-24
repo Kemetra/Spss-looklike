@@ -16,9 +16,7 @@ from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parent.parent
 SANDBOX = REPO / "e2e" / "sandbox"
-SHOTS = Path(
-    "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/b2bdace5-6b9b-44aa-82a5-b571bc98b8b2/screenshots"
-)
+SHOTS = Path(os.environ.get("THESIS_STUDIO_E2E_SHOTS", SANDBOX / "screenshots"))
 BRIDGE_PORT = 1421
 WEB_PORT = 4173
 
@@ -33,6 +31,17 @@ def wait_http(url: str, timeout: float = 20.0) -> None:
         except Exception:
             time.sleep(0.2)
     raise RuntimeError(f"Timed out waiting for {url}")
+
+
+def use_smoke_runner() -> None:
+    """Point the app at a missing Rscript so the suite behaves the same with or without R."""
+    body = json.dumps({"cmd": "set_rscript_path", "args": {"path": "/nonexistent/Rscript"}}).encode()
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{BRIDGE_PORT}/rpc", data=body, headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(req, timeout=10) as r:
+        if not json.load(r)["ok"]:
+            raise RuntimeError("Could not select the smoke runner")
 
 
 def has_horiz_overflow(page) -> bool:
@@ -88,6 +97,7 @@ def main() -> int:
     try:
         wait_http(f"http://127.0.0.1:{BRIDGE_PORT}/health")
         wait_http(f"http://127.0.0.1:{WEB_PORT}/")
+        use_smoke_runner()
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--no-sandbox"])

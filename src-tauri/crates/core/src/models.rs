@@ -427,7 +427,7 @@ pub struct ReproducibilityPassport {
     pub workspace_id: String,
     pub run_id: String,
     pub schema_version: String,
-    pub origin: String, // "launched_sealed" | "smoke_sealed" | "imported_historical" | "running_unsealed"
+    pub origin: String, // "launched_sealed" | "smoke_sealed" | "imported_historical" | "running_unsealed" | "launch_failed"
     pub adapter_id: String,
     pub adapter_version: String,
     pub analysis_id: String,

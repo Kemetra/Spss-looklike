@@ -41,7 +41,7 @@ jobs:
 
       - name: Rust format, clippy, tests & preview_bridge build
         run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+          cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
           cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
           cargo test --manifest-path src-tauri/Cargo.toml --workspace
           cargo build --manifest-path src-tauri/Cargo.toml --bin preview_bridge
