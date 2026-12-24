@@ -44,7 +44,7 @@ jobs:
           cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
           cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
           cargo test --manifest-path src-tauri/Cargo.toml --workspace
-          cargo build --manifest-path src-tauri/Cargo.toml --bin preview_bridge
+          cargo build --manifest-path src-tauri/Cargo.toml -p preview_bridge
 
   windows-verify:
     runs-on: windows-latest
