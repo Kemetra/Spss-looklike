@@ -2,6 +2,7 @@ import React from "react";
 import type { FocusTarget, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
 import { EmptyState } from "../components/EmptyState";
+import { PageTabs } from "../components/PageTabs";
 import { ArchivePanel } from "./evidence/ArchivePanel";
 import { ExplainerPanel } from "./evidence/ExplainerPanel";
 import { LineagePanel } from "./evidence/LineagePanel";
@@ -40,21 +41,7 @@ export const EvidenceReportsView: React.FC<{
   const tab = tabs.find((x) => x.id === focusTarget?.tab)?.id ?? "reports";
 
   return (
-    <div className="stack stack-page">
-      <div className="page-tabs" role="tablist" aria-label={t.evidence.title} style={{ marginTop: -10 }}>
-        {tabs.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            className="page-tab"
-            aria-selected={tab === x.id}
-            onClick={() => onNavigate({ section: "evidence", tab: x.id })}
-          >
-            {x.label}
-          </button>
-        ))}
-      </div>
+    <PageTabs label={t.evidence.title} tabs={tabs} current={tab} onSelect={(id) => onNavigate({ section: "evidence", tab: id })}>
       {tab === "reports" && <ReportPanel overview={overview} onRefresh={onRefresh} />}
       {tab === "lineage" && (
         <LineagePanel
@@ -65,6 +52,6 @@ export const EvidenceReportsView: React.FC<{
       )}
       {tab === "archive" && <ArchivePanel overview={overview} />}
       {tab === "explainer" && <ExplainerPanel overview={overview} onRefresh={onRefresh} />}
-    </div>
+    </PageTabs>
   );
 };

@@ -4,12 +4,15 @@ import {
   Ban,
   CheckCircle2,
   CircleDot,
+  FileText,
   Clock,
   HelpCircle,
   Loader2,
   XCircle,
 } from "lucide-react";
 import { useI18n } from "../i18n";
+import type { StudyState } from "../study/outline";
+import { StateIcon } from "./StateIcon";
 
 type Tone = "ok" | "warn" | "err" | "info" | "muted";
 
@@ -65,7 +68,7 @@ const STATUS_META: Record<string, { label: string; ar: string; tone: Tone }> = {
   evidence_linked: { label: "Evidence Linked", ar: "لها نتائج", tone: "info" },
   pending_review: { label: "Awaiting review", ar: "ينتظر المراجعة", tone: "warn" },
   planned: { label: "Planned", ar: "مخطط لها", tone: "muted" },
-  parsed: { label: "Read", ar: "مقروء", tone: "ok" },
+  parsed: { label: "Read", ar: "مقروء", tone: "muted" },
   malformed: { label: "Malformed CSV", ar: "ملف به أخطاء", tone: "err" },
   metadata_only: { label: "Record only", ar: "للتوثيق فقط", tone: "muted" },
   restricted_hidden: { label: "Restricted (hidden)", ar: "سري (مخفي)", tone: "warn" },
@@ -82,7 +85,17 @@ const STATUS_META: Record<string, { label: string; ar: string; tone: Tone }> = {
   local_ollama_http: { label: "Local Loopback LLM", ar: "نموذج على جهازك", tone: "info" },
 };
 
+/** Scientific states share the shapes used in the outline and on the study track. */
+const SCIENTIFIC: Record<string, StudyState> = {
+  verified: "verified",
+  review_required: "review",
+  pending_review: "review",
+  inadmissible: "inadmissible",
+};
+
 function renderIcon(tone: Tone, status: string) {
+  if (SCIENTIFIC[status]) return <StateIcon state={SCIENTIFIC[status]} size={14} />;
+  if (status === "parsed" || status === "metadata_only") return <FileText size={14} aria-hidden="true" />;
   if (status === "running" || status === "starting") return <Loader2 size={14} aria-hidden="true" />;
   if (status === "disabled") return <Ban size={14} aria-hidden="true" />;
   if (status === "not_run" || status === "queued") return <Clock size={14} aria-hidden="true" />;

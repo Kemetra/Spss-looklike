@@ -286,10 +286,11 @@ fn export_academic_bundle(
     workspace_id: String,
     dest_dir: String,
     locale: String,
+    report_state: String,
 ) -> Result<AcademicExportResult, String> {
     state
         .service
-        .export_academic_bundle(&workspace_id, &dest_dir, &locale)
+        .export_academic_bundle(&workspace_id, &dest_dir, &locale, &report_state)
         .map_err(Into::into)
 }
 

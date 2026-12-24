@@ -1,10 +1,14 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import * as echarts from "echarts";
 import { Download } from "lucide-react";
 import type { ParsedTable } from "../../types/domain";
 import { EvidenceTable } from "../EvidenceTable";
 import { useI18n } from "../../i18n";
+import { framedSvg } from "./chartExport";
 import { CHART_TEXT } from "./theme";
+
+/** The review state of the numbers being drawn, written into every saved picture. */
+export const ChartStateNote = createContext<string | null>(null);
 
 function sanitizeFilename(title: string): string {
   return title
@@ -33,6 +37,7 @@ export const ChartFrame: React.FC<{
   onTraceSource?: () => void;
 }> = ({ title, subtitle, sourcePath, option, table, caveat, height, onTraceSource }) => {
   const { t, tx, dir } = useI18n();
+  const stateNote = useContext(ChartStateNote);
   const [mode, setMode] = useState<"chart" | "table">("chart");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
@@ -55,34 +60,43 @@ export const ChartFrame: React.FC<{
     };
   }, [mode, option]);
 
-  const handleExportSvg = () => {
+  const framed = () => {
     const chart = instanceRef.current;
-    if (!chart) return;
-    const svgUrl = chart.getDataURL({ type: "svg", backgroundColor: "#ffffff" });
-    triggerDownload(svgUrl, `${sanitizeFilename(title)}.svg`);
+    if (!chart) return null;
+    return framedSvg(
+      chart.getDataURL({ type: "svg", backgroundColor: "#ffffff" }),
+      { width: chart.getWidth(), height: chart.getHeight() },
+      {
+        title,
+        state: stateNote,
+        notes: [[subtitle, caveat].filter(Boolean).join(" · "), `${tx("Source:", "المصدر:")} \u2066${sourcePath}\u2069`],
+        dir,
+      },
+    );
+  };
+
+  const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+  const handleExportSvg = () => {
+    const picture = framed();
+    if (picture) triggerDownload(svgUrl(picture.svg), `${sanitizeFilename(title)}.svg`);
   };
 
   const handleExportPng = () => {
-    const chart = instanceRef.current;
-    const el = containerRef.current;
-    if (!chart || !el) return;
-    const svgUrl = chart.getDataURL({ type: "svg", backgroundColor: "#ffffff" });
+    const picture = framed();
+    if (!picture) return;
     const img = new Image();
     const scale = 3;
-    const width = Math.max(el.clientWidth || 800, 400);
-    const height = Math.max(el.clientHeight || 340, 260);
     img.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = width * scale;
-      canvas.height = height * scale;
+      canvas.width = picture.width * scale;
+      canvas.height = picture.height * scale;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       triggerDownload(canvas.toDataURL("image/png"), `${sanitizeFilename(title)}_3x.png`);
     };
-    img.src = svgUrl;
+    img.src = svgUrl(picture.svg);
   };
 
   return (

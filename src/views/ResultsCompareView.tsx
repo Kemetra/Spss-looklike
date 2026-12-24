@@ -23,8 +23,10 @@ import { Disclosure } from "../components/Disclosure";
 import { EmptyState } from "../components/EmptyState";
 import { EvidenceTable } from "../components/EvidenceTable";
 import { HypothesisFigure, intervalHeadline, readHypotheses } from "../components/HypothesisFigure";
+import { PageTabs } from "../components/PageTabs";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
+import { ChartStateNote } from "../components/charts/ChartFrame";
 import { ComparisonSensitivityChart } from "../components/charts/ComparisonSensitivityChart";
 import { DiagnosticOverviewChart } from "../components/charts/DiagnosticOverviewChart";
 import { FitComparisonChart } from "../components/charts/FitComparisonChart";
@@ -81,21 +83,12 @@ export const ResultsCompareView: React.FC<{
   ];
 
   return (
-    <div className="stack stack-page">
-      <div className="page-tabs" role="tablist" aria-label={t.results.title} style={{ marginTop: -10 }}>
-        {tabs.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            className="page-tab"
-            aria-selected={tab === x.id}
-            onClick={() => onNavigate({ section: "results", tab: x.id === "explorer" ? undefined : x.id })}
-          >
-            {x.label}
-          </button>
-        ))}
-      </div>
+    <PageTabs
+      label={t.results.title}
+      tabs={tabs}
+      current={tab}
+      onSelect={(id) => onNavigate({ section: "results", tab: id === "explorer" ? undefined : id })}
+    >
       {tab === "explorer" && (
         <ResultPage
           key={`${focusTarget?.analysisId ?? ""}|${focusTarget?.artifactId ?? ""}`}
@@ -106,7 +99,7 @@ export const ResultsCompareView: React.FC<{
       )}
       {tab === "files" && <FileList overview={overview} onNavigate={onNavigate} />}
       {tab === "compare" && <ComparePage overview={overview} onRefresh={onRefresh} />}
-    </div>
+    </PageTabs>
   );
 };
 
@@ -202,7 +195,13 @@ const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
               <StateIcon state={state} />
               <span>{stateLine}</span>
               {state !== "verified" && (
-                <button type="button" className="link" onClick={() => onNavigate({ section: "research" })}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() =>
+                    onNavigate(run ? { section: "analysis", analysisId: run.analysisId } : { section: "research" })
+                  }
+                >
                   {tx("What is needed?", "ما المطلوب؟")}
                 </button>
               )}
@@ -211,7 +210,7 @@ const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
         </div>
         <div className="page-actions">
           <button type="button" className="btn" onClick={() => onNavigate({ section: "evidence" })}>
-            {tx("Export Word draft", "تصدير مسودة Word")}
+            {tx("Open the report draft", "افتح مسودة التقرير")}
           </button>
         </div>
       </div>
@@ -274,14 +273,18 @@ const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
       )}
 
       {table && hyp && hyp.rows.length > 0 && (
-        <>
+        <ChartStateNote.Provider value={stateLine}>
           <HypothesisFigure data={hyp} outcome={outcome} verified={state === "verified"} />
           <Disclosure title={tx("Chart to save, and the full table", "الرسم القابل للحفظ والجدول الكامل")}>
-            <ForestPlotChart table={table} onTraceSource={trace} />
+            <ForestPlotChart table={table} data={hyp} verified={state === "verified"} onTraceSource={trace} />
           </Disclosure>
-        </>
+        </ChartStateNote.Provider>
       )}
-      {table && !(hyp && hyp.rows.length > 0) && <TableFigure table={table} nameOf={nameOf} onTrace={trace} />}
+      {table && !(hyp && hyp.rows.length > 0) && (
+        <ChartStateNote.Provider value={stateLine}>
+          <TableFigure table={table} nameOf={nameOf} onTrace={trace} />
+        </ChartStateNote.Provider>
+      )}
 
       <Disclosure title={tx("About this file", "معلومات الملف")}>
         <div className="stack">
@@ -377,7 +380,7 @@ const FileList: React.FC<ViewProps> = ({ overview, onNavigate }) => {
               <th>{tx("Contents", "المحتوى")}</th>
               <th>{tx("Analysis", "التحليل")}</th>
               <th>{tx("File", "الملف")}</th>
-              <th>{tx("State", "الحالة")}</th>
+              <th>{tx("File reading", "قراءة الملف")}</th>
             </tr>
           </thead>
           <tbody>
@@ -557,6 +560,15 @@ const ComparePage: React.FC<{ overview: WorkspaceOverview; onRefresh: () => Prom
       }
     : null;
 
+  const isConfirmed = (path: string) => {
+    const runId = overview.artifacts.find((a) => a.relativePath === path)?.runId;
+    return overview.runs.find((r) => r.id === runId)?.scientificStatus === "verified";
+  };
+  const sourcesNote =
+    latest && isConfirmed(latest.leftSource) && isConfirmed(latest.rightSource)
+      ? null
+      : tx("At least one source is not reviewed yet.", "أحد المصدرين على الأقل لم يُراجَع بعد.");
+
   const sourceField = (id: string, label: string, value: string, set: (v: string) => void) => (
     <div>
       <label className="field-label" htmlFor={id}>
@@ -681,7 +693,9 @@ const ComparePage: React.FC<{ overview: WorkspaceOverview; onRefresh: () => Prom
             </div>
           )}
 
-          <ComparisonSensitivityChart comparison={latest} labelOf={rowLabel} />
+          <ChartStateNote.Provider value={sourcesNote}>
+            <ComparisonSensitivityChart comparison={latest} labelOf={rowLabel} />
+          </ChartStateNote.Provider>
 
           <div className="table-scroll">
             <table className="data-table">
