@@ -60,14 +60,12 @@ const WorkspaceApp: React.FC = () => {
       api.listWorkspaces(),
       api.listAdapters(),
       api.listDemoFixtures(),
-      api.getRuntimeSnapshot(),
       api.getActiveRun(),
     ])
-      .then(async ([wsList, ads, demos, rt, run]) => {
+      .then(async ([wsList, ads, demos, run]) => {
         setWorkspaces(wsList);
         setAdapters(ads);
         setDemoFixtures(demos);
-        setRuntime(rt);
         setActiveRun(run);
         if (wsList.length > 0) {
           setActiveWorkspaceId(wsList[0].id);
@@ -82,6 +80,11 @@ const WorkspaceApp: React.FC = () => {
   }, [loadWorkspaceOverview]);
 
   useEffect(loadApp, [loadApp]);
+
+  // R can take a few seconds to answer. The start page does not wait for it.
+  useEffect(() => {
+    api.getRuntimeSnapshot().then((rt) => setRuntime((known) => known ?? rt)).catch(() => {});
+  }, []);
 
   // Keep persistent active-job status synchronized across all views.
   useEffect(() => {
@@ -135,7 +138,7 @@ const WorkspaceApp: React.FC = () => {
       overview={overview}
       onSelectWorkspace={handleSelectWorkspace}
       activeRun={activeRun}
-      rAvailable={runtime?.rAvailable ?? false}
+      rAvailable={runtime?.rAvailable ?? null}
       onOpenMonitor={() =>
         handleNavigate({
           section: "analysis",
