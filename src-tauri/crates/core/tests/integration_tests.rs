@@ -972,6 +972,34 @@ fn t17_academic_docx_and_printable_html_export() {
         .unwrap();
     assert!(doc_xml_ar.contains("<w:bidi/>"));
 
+    // The Arabic report carries no English labels, and the English one stays as it was.
+    let html_ar = fs::read_to_string(&ar.html_path).unwrap();
+    for text in [&doc_xml_ar, &html_ar] {
+        for english in [
+            "Study ID",
+            "Expected<",
+            "Scientific Status",
+            "Rows shown",
+            "Weak inter-rater ICC agreement observed; review required",
+            "ReviewRequired",
+        ] {
+            assert!(
+                !text.contains(english),
+                "English label left in Arabic: {english}"
+            );
+        }
+        for arabic in [
+            "رمز الدراسة",
+            "المتوقع",
+            "حالة النتيجة",
+            "الصفوف المعروضة",
+            "ينتظر المراجعة",
+        ] {
+            assert!(text.contains(arabic), "missing Arabic label: {arabic}");
+        }
+    }
+    assert!(doc_xml.contains("Study ID") && doc_xml.contains("Scientific Status"));
+
     let html = fs::read_to_string(&en1.html_path).unwrap();
     assert!(html.contains("@media print"));
     assert!(!html.contains("RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT"));
