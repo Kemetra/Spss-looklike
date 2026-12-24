@@ -41,7 +41,9 @@ fail <- function(code, ref = "") {
   quit(save = "no", status = 0L)
 }
 
-is_constant <- function(x) length(x) == 0L || diff(range(x)) == 0
+# Also true for differences beyond the 10th digit, where results would silently lose accuracy
+# (NIST SmLs07 to SmLs09).
+is_constant <- function(x) length(x) == 0L || diff(range(x)) <= 1e-10 * max(abs(x))
 level_ref <- function(key, level) sprintf("%s=%s", key, format(level, digits = 15, trim = TRUE))
 
 # Rows with a missing value in any chosen column are left out, as SPSS does by default.
@@ -94,11 +96,11 @@ compare_groups <- function(data) {
   if (any(n < 2)) fail("group_too_small", refs[[which(n < 2)[[1L]]]])
   m <- as.numeric(tapply(y, g, mean))
   s <- as.numeric(tapply(y, g, sd))
-  if (all(s == 0)) fail("constant_column", yv)
+  if (is_constant(y) || all(s == 0)) fail("constant_column", yv)
   for (i in seq_len(k)) {
     put("group_stats", refs[[i]], n = n[[i]], mean = m[[i]], sd = s[[i]], se = s[[i]] / sqrt(n[[i]]))
   }
-  if (any(n < 10)) note("small_groups")
+  if (any(n < 5)) note("tiny_groups") else if (any(n < 10)) note("small_groups")
 
   # Levene's test around the group means, as in the SPSS t-test table. It is reported only:
   # choosing the main test by its p-value would distort that test's error rate.
@@ -136,7 +138,8 @@ compare_groups <- function(data) {
     put("anova", "within", ss = ss[[2L]], df = a$Df[[2L]], ms = ms[[2L]], f = NA_real_, p = NA_real_)
     put("anova", "total", ss = sum(ss), df = sum(a$Df), ms = NA_real_, f = NA_real_, p = NA_real_)
     pairwise("tukey", refs, m, function(i, j) c(sqrt(ms[[2L]] / 2 * (1 / n[[i]] + 1 / n[[j]])), a$Df[[2L]]))
-    put("effect_size", "eta_squared", value = ss[[1L]] / sum(ss))
+    ci <- eta_squared_ci(a[["F value"]][[1L]], a$Df[[1L]], a$Df[[2L]], length(y))
+    put("effect_size", "eta_squared", value = ss[[1L]] / sum(ss), ci_low = ci[[1L]], ci_high = ci[[2L]])
   }
   put("levene", "levene", f = lev[["F value"]][[1L]], df1 = lev$Df[[1L]], df2 = lev$Df[[2L]], p = lev[["Pr(>F)"]][[1L]])
 }
@@ -153,6 +156,22 @@ cohen_d_ci <- function(t, n) {
   # R computes this distribution accurately only for moderate values.
   if (abs(t) > 30) return(c(NA_real_, NA_real_))
   c(bound(0.975), bound(0.025)) * sqrt(sum(1 / n))
+}
+
+# 95% interval of eta squared from the noncentral F distribution.
+eta_squared_ci <- function(f, df1, df2, n) {
+  bound <- function(prob) {
+    if (pf(f, df1, df2) <= prob) return(0)
+    tryCatch(
+      suppressWarnings({
+        ncp <- uniroot(function(l) pf(f, df1, df2, l) - prob, c(0, 10 + 4 * f * df1), extendInt = "downX", tol = 1e-9)$root
+        ncp / (ncp + n)
+      }),
+      error = function(e) NA_real_
+    )
+  }
+  if (!is.finite(f) || f > 500) return(c(NA_real_, NA_real_))
+  c(bound(0.975), bound(0.025))
 }
 
 # Every pair of groups; se_df(i, j) gives the standard error for ptukey and its df.
@@ -260,8 +279,8 @@ regression <- function(data) {
       ci_low = ci[i, 1L], ci_high = ci[i, 2L], vif = if (i == 1L) NA_real_ else vif[[i - 1L]]
     )
   }
-  if (any(vif > 10)) note("high_vif", colnames(X)[[which.max(vif)]])
-  if (n < 10 * p) note("few_rows_per_predictor")
+  if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", colnames(X)[[which.max(vif)]])
+  if (n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
 
 alpha_of <- function(X) {
@@ -291,7 +310,7 @@ reliability <- function(data) {
       mean = mean(X[, i]), sd = sd(X[, i]), item_total_r = item_r,
       alpha_if_deleted = if (k > 2L) alpha_of(X[, -i, drop = FALSE]) else NA_real_
     )
-    if (!is.na(item_r) && item_r < 0) note("reversed_item", items[[i]])
+    if (!is.na(item_r) && item_r < 0.3) note(if (item_r < 0) "reversed_item" else "weak_item", items[[i]])
   }
 }
 

@@ -512,3 +512,80 @@ fn the_word_file_reads_right_to_left_in_arabic() {
     assert!(xml("ar").contains("مقارنة &lt;أ&gt; &amp; ب"));
     assert!(!xml("en").contains("<w:bidiVisual/>"));
 }
+
+/// Reads the data block (from line 61) of a NIST Statistical Reference Dataset.
+fn nist(file: &str, header: &str) -> Dataset {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/nist")
+        .join(file);
+    let mut csv = format!("{header}\n");
+    for line in fs::read_to_string(path).unwrap().lines().skip(60) {
+        let cells: Vec<&str> = line.split_whitespace().collect();
+        if cells.len() == 2 {
+            csv += &format!("{}\n", cells.join(","));
+        }
+    }
+    open_csv(&csv)
+}
+
+fn cell(result: &DataAnalysisResult, table: &str, row: usize, col: &str) -> f64 {
+    let t = result.tables.iter().find(|t| t.id == table).unwrap();
+    let c = t.columns.iter().position(|c| c.key == col).unwrap();
+    t.rows[row].cells[c].unwrap()
+}
+
+#[track_caller]
+fn certified(got: f64, expected: f64) {
+    let error = ((got - expected) / expected).abs();
+    assert!(error <= 1e-8, "got {got}, certified {expected}");
+}
+
+#[test]
+fn anova_meets_the_nist_certified_values() {
+    let Some(r) = rscript() else { return };
+    let run = |file| {
+        let data = nist(file, "group,y");
+        let req = request(&data, AnalysisKind::CompareGroups, "y", "group", &[]);
+        run_analysis(&data, &req, &r)
+    };
+    let res = run("SiRstv.dat").unwrap();
+    certified(cell(&res, "anova", 0, "f"), 1.18046237440255);
+    certified(cell(&res, "anova", 1, "ss"), 2.16636560000000E-01);
+    let res = run("SmLs04.dat").unwrap();
+    certified(cell(&res, "anova", 0, "f"), 21.0);
+    // With two groups, t squared equals F.
+    let res = run("AtmWtAg.dat").unwrap();
+    certified(cell(&res, "t_test", 1, "t").powi(2), 1.59467335677930E+01);
+    // Differences in the 13th digit are refused instead of computed wrongly.
+    assert_eq!(error_code(run("SmLs07.dat")), "constant_column");
+}
+
+#[test]
+fn regression_meets_the_nist_certified_values() {
+    let Some(r) = rscript() else { return };
+    let data = nist("Norris.dat", "y,x");
+    let req = request(&data, AnalysisKind::Regression, "y", "", &["x"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    certified(cell(&res, "coefficients", 0, "b"), -0.262323073774029);
+    certified(cell(&res, "coefficients", 1, "b"), 1.00211681802045);
+    certified(cell(&res, "coefficients", 1, "se"), 0.429796848199937E-03);
+
+    let data = open_csv(include_str!("nist/Longley.csv"));
+    let predictors = &names(&data)[1..];
+    let req = request(&data, AnalysisKind::Regression, "TOTEMP", "", predictors);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    for (row, expected) in [
+        -3482258.63459582,
+        15.0618722713733,
+        -0.358191792925910E-01,
+        -2.02022980381683,
+        -1.03322686717359,
+        -0.511041056535807E-01,
+        1829.15146461355,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        certified(cell(&res, "coefficients", row, "b"), expected);
+    }
+}

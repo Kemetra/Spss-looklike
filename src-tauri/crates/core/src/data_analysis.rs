@@ -105,6 +105,7 @@ pub struct ResultTable {
 #[serde(rename_all = "camelCase")]
 pub struct ResultNote {
     pub code: String,
+    /// The column or group it is about, or a plain number in `key`.
     pub detail: ResultLabel,
 }
 
@@ -282,6 +283,17 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
         key.clone()
             .ok_or_else(|| CoreError::data("choose_columns", ""))
     };
+    // Averaging the codes of a category (1 = Cairo, 2 = Giza) would mean nothing.
+    let quantity = |key: &String| {
+        let i = numeric_column(data, key)?;
+        if req.categories.contains(key) {
+            return Err(CoreError::data(
+                "not_numeric",
+                &data.summary.columns[i].name,
+            ));
+        }
+        Ok(())
+    };
     let at_least = |n: usize| {
         if variables.len() < n {
             return Err(CoreError::data("choose_columns", ""));
@@ -295,7 +307,9 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             let mut categorical = Vec::new();
             for v in &variables {
                 let i = known_column(data, v)?;
-                if data.summary.columns[i].kind == ColumnKind::Numeric {
+                if data.summary.columns[i].kind == ColumnKind::Numeric
+                    && !req.categories.contains(v)
+                {
                     numeric.push(*v);
                 }
                 if data.is_categorical(i) || req.categories.contains(v) {
@@ -315,7 +329,7 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
         AnalysisKind::CompareGroups => {
             let outcome = chosen(&req.outcome)?;
             let group = chosen(&req.group)?;
-            numeric_column(data, &outcome)?;
+            quantity(&outcome)?;
             known_column(data, &group)?;
             if outcome == group {
                 return Err(CoreError::data("same_column_twice", ""));
@@ -329,7 +343,7 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 return Err(CoreError::data("too_many_columns", "60"));
             }
             for v in &variables {
-                numeric_column(data, v)?;
+                quantity(v)?;
             }
             push("variables", &variables);
             if req.analysis == AnalysisKind::Correlation {
@@ -343,7 +357,7 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
         AnalysisKind::Regression => {
             at_least(1)?;
             let outcome = chosen(&req.outcome)?;
-            numeric_column(data, &outcome)?;
+            quantity(&outcome)?;
             if variables.contains(&&outcome) {
                 return Err(CoreError::data("same_column_twice", ""));
             }

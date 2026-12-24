@@ -219,7 +219,7 @@ fn read_delimited(bytes: &[u8]) -> CoreResult<(Vec<Vec<String>>, bool)> {
         .lines()
         .find(|l| !l.trim().is_empty())
         .unwrap_or_default();
-    let delimiter = [b',', b';', b'\t']
+    let delimiter = (*b",;\t")
         .into_iter()
         .max_by_key(|d| (header.bytes().filter(|b| b == d).count(), *d == b','))
         .unwrap_or(b',');
@@ -269,8 +269,8 @@ fn parse_number(cell: &str, decimal_comma: bool) -> Option<f64> {
 /// Common "no answer" codes that lie well outside the range of all other values. They are only
 /// pointed out; the person decides.
 fn suspect_codes(values: &[Option<f64>]) -> Vec<f64> {
-    const CODES: [f64; 10] = [
-        88.0, 98.0, 99.0, 888.0, 998.0, 999.0, 9999.0, -9.0, -99.0, -999.0,
+    const CODES: [f64; 12] = [
+        -1.0, 9.0, 88.0, 98.0, 99.0, 888.0, 998.0, 999.0, 9999.0, -9.0, -99.0, -999.0,
     ];
     let present = |code: &f64| values.iter().flatten().any(|v| v == code);
     let found: Vec<f64> = CODES.into_iter().filter(present).collect();

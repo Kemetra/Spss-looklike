@@ -637,13 +637,26 @@ pub struct SimpleTable {
 
 pub fn simple_docx(doc: &SimpleDoc) -> Result<Vec<u8>, String> {
     let rtl = doc.locale.eq_ignore_ascii_case("ar");
+    // Without direction marks, right-to-left text shows "-0.5" as "0.5-".
+    let cell = |text: &String| {
+        if rtl && !text.is_empty() && !text.chars().any(char::is_alphabetic) {
+            format!("\u{200e}{text}\u{200e}")
+        } else {
+            text.clone()
+        }
+    };
     let mut body = w_p(&doc.title, "Heading1", rtl, false, true);
     for text in &doc.paragraphs {
         body.push_str(&w_p(text, "", rtl, false, false));
     }
     for table in &doc.tables {
         body.push_str(&w_p(&table.title, "Heading2", rtl, false, true));
-        body.push_str(&w_apa_table(&table.headers, &table.rows, rtl));
+        let rows: Vec<Vec<String>> = table
+            .rows
+            .iter()
+            .map(|row| row.iter().map(cell).collect())
+            .collect();
+        body.push_str(&w_apa_table(&table.headers, &rows, rtl));
         // Word joins two tables that touch.
         body.push_str(&w_p("", "", rtl, false, false));
     }
