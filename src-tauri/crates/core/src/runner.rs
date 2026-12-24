@@ -370,8 +370,8 @@ pub fn spawn_rscript_direct(
     Ok((child, start_time))
 }
 
-/// `Rscript.exe` runs R as a separate child process, so each launch gets a Job Object that holds
-/// the whole tree. Closing its handle, including when the app exits, also ends the tree.
+/// A job is often several processes: `R\bin\Rscript.exe` starts R as a child, and R starts parallel
+/// workers. Each launch gets a Job Object that holds the whole tree. Closing its handle, including when the app exits, also ends the tree.
 #[cfg(windows)]
 mod windows_job {
     use crate::error::{CoreError, CoreResult};
