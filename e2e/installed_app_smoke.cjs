@@ -6,14 +6,16 @@ const fs = require("node:fs");
 const out = process.argv[2];
 
 async function connect() {
+  let lastError;
   for (let i = 0; i < 30; i++) {
     try {
       return await chromium.connectOverCDP("http://127.0.0.1:9222");
-    } catch {
+    } catch (e) {
+      lastError = e;
       await new Promise((r) => setTimeout(r, 1000));
     }
   }
-  throw new Error("The installed app never opened its window");
+  throw new Error("Could not reach the installed app window", { cause: lastError });
 }
 
 (async () => {

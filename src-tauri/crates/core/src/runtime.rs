@@ -73,7 +73,35 @@ fn find_rscript_executable(configured: Option<&Path>) -> Option<PathBuf> {
             }
         }
     }
+    // The Windows R installer does not add R to PATH.
+    if cfg!(windows) {
+        return ["ProgramFiles", "LOCALAPPDATA"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            .flat_map(|base| [base.join("R"), base.join("Programs").join("R")])
+            .find_map(|dir| newest_installed_rscript(&dir));
+    }
     None
+}
+
+/// Newest `R-x.y.z/bin/Rscript.exe` under a Windows R install folder.
+fn newest_installed_rscript(r_dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(r_dir)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let version = name
+                .strip_prefix("R-")?
+                .split('.')
+                .map(|part| part.parse::<u32>().ok())
+                .collect::<Option<Vec<_>>>()?;
+            let rscript = entry.path().join("bin").join("Rscript.exe");
+            rscript.is_file().then_some((version, rscript))
+        })
+        .max()
+        .map(|(_, rscript)| rscript)
 }
 
 /// Read-only detection of Rscript version and installed packages. Never installs or modifies R.
@@ -92,7 +120,7 @@ pub fn detect_r_runtime(
             lapack_info: None,
             packages: vec![],
             missing_required_packages: required_packages.iter().map(|s| (*s).to_string()).collect(),
-            detection_note: "Rscript not found on PATH. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.".into(),
+            detection_note: "Rscript not found. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.".into(),
             measured_at,
             host,
         };
@@ -321,5 +349,28 @@ pub fn audit_workspace_environment(
         suggested_r_commands,
         safety_notice: "Read-only audit. Thesis Studio never auto-installs or modifies R packages; review and run commands manually in your R console if desired.".into(),
         audited_at,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_newest_complete_r_install() {
+        let root = std::env::temp_dir().join(format!("thesis-studio-r-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for version in ["R-4.6.2", "R-4.10.0", "R-devel"] {
+            let bin = root.join(version).join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::write(bin.join("Rscript.exe"), "").unwrap();
+        }
+        // Uninstalled versions can leave an empty folder behind.
+        std::fs::create_dir_all(root.join("R-5.0.0")).unwrap();
+
+        let found = newest_installed_rscript(&root).unwrap();
+        assert_eq!(found, root.join("R-4.10.0").join("bin").join("Rscript.exe"));
+        assert!(newest_installed_rscript(&root.join("absent")).is_none());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
