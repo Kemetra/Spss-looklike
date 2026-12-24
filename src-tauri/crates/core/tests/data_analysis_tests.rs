@@ -6,7 +6,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
-    run_analysis, AnalysisKind, DataAnalysisRequest, DataAnalysisResult, MissingCode,
+    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
+    MissingCode,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
 use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
@@ -399,6 +400,18 @@ fn correlation_can_be_limited_to_complete_rows() {
     let res = run_analysis(&data, &req, &r).unwrap();
     close(&res, "correlation_pairs", 0, "n", 4.0);
     assert_eq!(res.rows_used, 4);
+}
+
+#[test]
+fn spearman_treats_scores_that_are_equal_on_paper_as_ties() {
+    let Some(r) = rscript() else { return };
+    // 0.1 + 0.2 is stored as 0.30000000000000004, which is how an averaged score arrives.
+    let data = open_csv("a,b\n0.1,1\n0.30000000000000004,2\n0.3,3\n0.5,4\n");
+    let mut req = request(&data, AnalysisKind::Correlation, "", "", &["a", "b"]);
+    req.method = CorrelationMethod::Spearman;
+    let res = run_analysis(&data, &req, &r).unwrap();
+    // Ranks 1, 2.5, 2.5, 4 against 1, 2, 3, 4 give 4.5 / sqrt(4.5 * 5).
+    close(&res, "correlation_pairs", 0, "r", 0.9486833);
 }
 
 #[test]

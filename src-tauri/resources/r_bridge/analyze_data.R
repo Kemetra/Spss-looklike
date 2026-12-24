@@ -209,6 +209,11 @@ correlation <- function(data) {
       if (n < 3L) fail("too_few_rows", paste(vars[[i]], vars[[j]], sep = "|"))
       if (is_constant(x)) fail("constant_column", vars[[i]])
       if (is_constant(y)) fail("constant_column", vars[[j]])
+      if (opts$method == "spearman") {
+        # Averages that are equal on paper differ in the 16th digit and would lose their tie.
+        x <- rank(signif(x, 12L))
+        y <- rank(signif(y, 12L))
+      }
       ct <- suppressWarnings(cor.test(x, y, method = opts$method, exact = FALSE))
       est <- max(-1, min(1, ct$estimate[[1L]]))
       perfect <- 1 - abs(est) < 1e-12
