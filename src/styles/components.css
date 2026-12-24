@@ -104,6 +104,7 @@
 
 /* Outline */
 .sidebar {
+  --state-check: var(--frame);
   grid-area: nav;
   display: flex;
   flex-direction: column;
