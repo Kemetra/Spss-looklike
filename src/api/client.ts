@@ -31,7 +31,8 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, NumberCheckResult } from "../types/dataAnalysis";
+import type { SavedSession } from "../views/analysisChoices";
 
 declare global {
   interface Window {
@@ -120,8 +121,15 @@ export async function pickSaveFileDialog(title: string, defaultPath: string, ext
 
 export const api = {
   isTauri: isTauriRuntime,
-  openDataset: (path: string, sheet?: string) =>
-    callBackend<DatasetSummary>("open_dataset", { path, sheet: sheet ?? null }),
+  openDataset: (path: string, sheet?: string | null, encoding?: string | null) =>
+    callBackend<DatasetSummary>("open_dataset", { path, sheet: sheet ?? null, encoding: encoding ?? null }),
+  previewDataset: (path: string, sheet?: string | null, encoding?: string | null) =>
+    callBackend<DatasetSummary>("preview_dataset", { path, sheet: sheet ?? null, encoding: encoding ?? null }),
+  openPreviewedDataset: (token: string) => callBackend<DatasetSummary>("open_previewed_dataset", { token }),
+  openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
+  saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
+  loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
+  runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport) =>

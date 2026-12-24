@@ -13,7 +13,9 @@ import type {
   WorkspaceOverview,
 } from "./types/domain";
 import { AppShell } from "./components/AppShell";
-import { DataAnalysisView, useDataAnalysis } from "./views/DataAnalysisView";
+import { DataAnalysisView } from "./views/DataAnalysisView";
+import { NumberChecksView } from "./views/NumberChecksView";
+import { useDataAnalysis } from "./views/useDataAnalysis";
 import { ResearchView } from "./views/ResearchView";
 import { AnalysisMonitorView } from "./views/AnalysisMonitorView";
 import { ResultsCompareView } from "./views/ResultsCompareView";
@@ -128,6 +130,14 @@ const WorkspaceApp: React.FC = () => {
     setFocusTarget({ ...target });
   };
 
+  const needsStudy = activeSection !== "data" && activeSection !== "checks";
+
+  // Saved work is offered where it continues, unless the person already went somewhere.
+  const hasSavedWork = dataAnalysis.offer !== null;
+  useEffect(() => {
+    if (hasSavedWork) setActiveSection((now) => (now === "research" ? "data" : now));
+  }, [hasSavedWork]);
+
   return (
     <AppShell
       activeSection={activeSection}
@@ -148,8 +158,9 @@ const WorkspaceApp: React.FC = () => {
       }
     >
       {activeSection === "data" && <DataAnalysisView session={dataAnalysis} />}
-      {activeSection !== "data" && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
-      {activeSection !== "data" && !overview && loadState === "failed" && (
+      {activeSection === "checks" && <NumberChecksView />}
+      {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
+      {needsStudy && !overview && loadState === "failed" && (
         <div className="callout callout-err" role="alert" style={{ marginBottom: 24 }}>
           <AlertTriangle size={16} aria-hidden="true" />
           <div className="stack" style={{ gap: 8 }}>

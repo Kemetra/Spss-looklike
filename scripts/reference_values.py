@@ -22,7 +22,7 @@ def alpha(x):
 
 
 def describe(rows, check):
-    x = np.array([float(r[check["variables"][0]]) for r in rows])
+    x = column(rows, check["variables"][0])
     q1, q3 = np.percentile(x, [25, 75], method="weibull")
     cells = dict(n=len(x), mean=x.mean(), sd=x.std(ddof=1), median=np.median(x), q1=q1, q3=q3)
     return {("descriptives", 0, c): v for c, v in cells.items()}
@@ -71,15 +71,49 @@ def reliability(rows, check):
     return out
 
 
+def column(rows, name):
+    return np.array([float(r[name]) for r in rows])
+
+
+def correlation(rows, check):
+    x, y = (column(rows, v) for v in check["variables"])
+    r = stats.pearsonr(x, y)
+    ci = r.confidence_interval()
+    cells = dict(r=r.statistic, p=r.pvalue, ci_low=ci.low, ci_high=ci.high)
+    return {("correlation_pairs", 0, c): v for c, v in cells.items()}
+
+
+def regression(rows, check):
+    y = column(rows, check["outcome"])
+    x = np.column_stack([np.ones(len(y))] + [column(rows, v) for v in check["variables"]])
+    b, *_ = np.linalg.lstsq(x, y, rcond=None)
+    rest, df = y - x @ b, len(y) - x.shape[1]
+    se = np.sqrt(rest @ rest / df * np.diag(np.linalg.inv(x.T @ x)))
+    out = {("model", 0, "r2"): 1 - rest @ rest / ((y - y.mean()) ** 2).sum()}
+    for i in range(len(b)):
+        out["coefficients", i, "b"] = b[i]
+        out["coefficients", i, "p"] = 2 * stats.t.sf(abs(b[i] / se[i]), df)
+        out["coefficients", i, "beta"] = b[i] * x[:, i].std(ddof=1) / y.std(ddof=1)
+    return out
+
+
+METHODS = {
+    "descriptives": describe,
+    "compare_groups": compare,
+    "correlation": correlation,
+    "regression": regression,
+    "reliability": reliability,
+}
+
+
 def main():
     with (RESOURCES / "sample" / "questionnaire_en.csv").open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
-    methods = {"descriptives": describe, "compare_groups": compare, "reliability": reliability}
     wrong = 0
     for check in json.loads((RESOURCES / "checks" / "checks.json").read_text(encoding="utf-8")):
         if check["source"] != "python":
             continue
-        values = methods[check["analysis"]](rows, check)
+        values = METHODS[check["analysis"]](rows, check)
         for v in check["values"]:
             digits = len(v["expected"].partition(".")[2])
             got = f"{values[v['table'], v['row'], v['col']]:.{digits}f}"

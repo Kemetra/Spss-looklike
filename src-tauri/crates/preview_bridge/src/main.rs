@@ -289,7 +289,43 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .map_err(|e| e.to_string())
         }
         "open_dataset" => serde_json::to_value(
-            svc.open_dataset(&req_s("path")?, s("sheet").as_deref())
+            svc.open_dataset(
+                &req_s("path")?,
+                s("sheet").as_deref(),
+                s("encoding").as_deref(),
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "preview_dataset" => serde_json::to_value(
+            svc.preview_dataset(
+                &req_s("path")?,
+                s("sheet").as_deref(),
+                s("encoding").as_deref(),
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "open_previewed_dataset" => serde_json::to_value(
+            svc.open_previewed_dataset(&req_s("token")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "open_sample_dataset" => serde_json::to_value(
+            svc.open_sample_dataset(&req_s("locale")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "save_analysis_session" => svc
+            .save_analysis_session(args.get("session").filter(|v| !v.is_null()))
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "load_analysis_session" => svc
+            .load_analysis_session()
+            .map(|v| v.unwrap_or(Value::Null))
+            .map_err(|e| e.to_string()),
+        "run_number_check" => serde_json::to_value(
+            svc.run_number_check(&req_s("id")?)
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),

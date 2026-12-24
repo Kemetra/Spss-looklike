@@ -1,0 +1,78 @@
+/** Texts of the "How we checked the numbers" page. The numbers themselves are in `checks.json`. */
+const en = {
+  title: "How we checked the numbers",
+  subtitle: "Every calculation is done by R, a statistics program used in universities worldwide. We gave the app examples with known answers and compared the numbers. You can repeat the comparison here, on your own computer.",
+  run: "Repeat the check on this computer",
+  progress: (n: number, of: number) => `Checking example ${n} of ${of}...`,
+  allAgree: (n: number, r: string, app: string, when: string) =>
+    `All ${n} numbers agree. Calculated on this computer with R ${r} and app version ${app}, ${when}.`,
+  someDiffer: (bad: number, n: number) =>
+    `${bad} of ${n} numbers do not agree on this computer. Do not rely on the matching analyses until this is solved. The table shows which ones.`,
+  save: "Save to Word",
+  saved: "Saved.",
+  headers: { what: "Number", expected: "Known answer", got: "This computer", verdict: "Result" },
+  agrees: "Agrees",
+  differs: "Differs",
+  noValue: "none",
+  source: "Source",
+  groups: {
+    nist: {
+      title: "Certified answers from NIST",
+      text: "NIST is the United States standards institute. It publishes difficult examples with certified answers, so that anyone can test a statistics program. We accept a difference of at most 1 in 100 million.",
+    },
+    spss: {
+      title: "Answers printed by SPSS",
+      text: "The JASP team published the output of SPSS 26 for examples from a statistics textbook (Hays, 1974). Our numbers must agree in every digit they printed. For the t-test they published only the averages, spreads and group sizes, so we built two groups with exactly those values.",
+    },
+    python: {
+      title: "A second calculation in Python",
+      text: "For analyses without a published example, we calculated the answers a second time with another program, Python, on the app's sample questionnaire. They must agree to six decimals.",
+    },
+  },
+  limitsTitle: "What this does not show",
+  limits: [
+    "It shows agreement for the numbers in these tables. It does not show that every number in the app equals SPSS.",
+    "Not yet compared with another program: p-values adjusted for several correlations (Holm), the variance inflation factor (VIF), standardised alpha, and frequency tables.",
+    "The app shows Games-Howell comparisons first, because they do not assume equal spread, and Tukey below them. Other theses may show Tukey only.",
+    "Correct arithmetic does not mean the right analysis was chosen. That remains a decision for you and your supervisor.",
+  ],
+};
+
+const ar: typeof en = {
+  title: "كيف تأكدنا من الأرقام",
+  subtitle: "كل الحسابات يقوم بها R، وهو برنامج إحصاء تستخدمه الجامعات حول العالم. أعطينا البرنامج أمثلة إجاباتها معروفة وقارنّا الأرقام. يمكنك إعادة المقارنة هنا على جهازك.",
+  run: "أعد المقارنة على هذا الجهاز",
+  progress: (n, of) => `جارٍ فحص المثال ${n} من ${of}...`,
+  allAgree: (n, r, app, when) => `كل الأرقام متطابقة، وعددها ${n}. تم الحساب على هذا الجهاز ببرنامج R إصدار ${r} وإصدار البرنامج ${app}، ${when}.`,
+  someDiffer: (bad, n) =>
+    `عدد الأرقام غير المتطابقة على هذا الجهاز: ${bad} من ${n}. لا تعتمد على هذه التحليلات حتى تُحل المشكلة. الجدول يوضح أيها.`,
+  save: "احفظ في Word",
+  saved: "تم الحفظ.",
+  headers: { what: "الرقم", expected: "الإجابة المعروفة", got: "على هذا الجهاز", verdict: "النتيجة" },
+  agrees: "متطابق",
+  differs: "مختلف",
+  noValue: "لا يوجد",
+  source: "المصدر",
+  groups: {
+    nist: {
+      title: "إجابات معتمدة من معهد NIST",
+      text: "معهد NIST هو معهد المعايير الأمريكي. ينشر أمثلة صعبة بإجابات معتمدة ليختبر بها أي شخص برامج الإحصاء. أقصى فرق نقبله هو 1 من 100 مليون.",
+    },
+    spss: {
+      title: "إجابات أخرجها برنامج SPSS",
+      text: "نشر فريق برنامج JASP نتائج SPSS 26 لأمثلة من كتاب إحصاء (Hays, 1974). يجب أن تتطابق أرقامنا في كل رقم عشري نشروه. في اختبار ت نشروا المتوسطات والانحرافات وأعداد المجموعتين فقط، فكوّنّا مجموعتين لهما هذه القيم نفسها بالضبط.",
+    },
+    python: {
+      title: "حساب ثانٍ ببرنامج Python",
+      text: "التحليلات التي لم نجد لها مثالًا منشورًا حسبنا إجاباتها مرة ثانية ببرنامج آخر هو Python، على الاستبيان التجريبي الموجود في البرنامج. يجب أن تتطابق حتى ستة أرقام عشرية.",
+    },
+  },
+  limitsTitle: "ما لا تثبته هذه الصفحة",
+  limits: [
+    "تثبت الصفحة تطابق الأرقام الموجودة في هذه الجداول، ولا تثبت أن كل رقم في البرنامج يساوي رقم SPSS.",
+    "أرقام لم نقارنها ببرنامج آخر بعد: القيمة الاحتمالية المعدلة عند حساب عدة ارتباطات (هولم)، ومعامل تضخم التباين، وألفا المعيارية، وجداول التكرارات.",
+    "يعرض البرنامج مقارنات جيمس-هاول أولًا لأنها لا تفترض تساوي التباين، ثم توكي تحتها. قد ترى في رسائل أخرى توكي فقط.",
+    "صحة الحساب لا تعني أن التحليل المختار مناسب. هذا القرار لك ولمشرفك.",
+  ],
+};
+export const numberChecksText = { en, ar };

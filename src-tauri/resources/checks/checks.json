@@ -571,5 +571,118 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_correlation",
+    "source": "python",
+    "title": {
+      "en": "Relationship between two columns",
+      "ar": "العلاقة بين عمودين"
+    },
+    "file": "sample",
+    "analysis": "correlation",
+    "variables": [
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "r",
+        "expected": "0.221785",
+        "label": {
+          "en": "r",
+          "ar": "معامل الارتباط"
+        }
+      },
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "p",
+        "expected": "0.014912",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "0.044305",
+        "label": {
+          "en": "95% interval, low",
+          "ar": "فترة الثقة 95%: من"
+        }
+      },
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "ci_high",
+        "expected": "0.385694",
+        "label": {
+          "en": "95% interval, high",
+          "ar": "فترة الثقة 95%: إلى"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_regression",
+    "source": "python",
+    "title": {
+      "en": "Regression with two factors",
+      "ar": "انحدار بعاملين"
+    },
+    "file": "sample",
+    "analysis": "regression",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "values": [
+      {
+        "table": "model",
+        "row": 0,
+        "col": "r2",
+        "expected": "0.270098",
+        "label": {
+          "en": "R squared",
+          "ar": "معامل التحديد"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "0.475197",
+        "label": {
+          "en": "First factor: B",
+          "ar": "العامل الأول: المعامل B"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "beta",
+        "expected": "0.479849",
+        "label": {
+          "en": "First factor: Beta",
+          "ar": "العامل الأول: بيتا المعيارية"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 2,
+        "col": "p",
+        "expected": "0.123486",
+        "label": {
+          "en": "Second factor: p-value",
+          "ar": "العامل الثاني: القيمة الاحتمالية"
+        }
+      }
+    ]
   }
 ]

@@ -1,144 +1,133 @@
-import React, { useMemo, useState } from "react";
-import { FileDown, FolderOpen, Play } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
-import type { AnalysisKind, CorrelationMethod, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import { EXAMPLES, KINDS, groupOptions, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import type { useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
 
-const KINDS: AnalysisKind[] = ["descriptives", "compare_groups", "correlation", "regression", "reliability"];
-type Role = "amount" | "code";
+const LOOK_ROWS = 8;
 
-/** Lives in the app, not in the page, so an open file and its result survive a visit to another section. */
-export function useDataAnalysis() {
-  const [data, setData] = useState<DatasetSummary | null>(null);
-  const [path, setPath] = useState("");
-  const [kind, setKind] = useState<AnalysisKind>("descriptives");
-  const [outcome, setOutcome] = useState("");
-  const [group, setGroup] = useState("");
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [method, setMethod] = useState<CorrelationMethod>("pearson");
-  const [completeRows, setCompleteRows] = useState(false);
-  const [paired, setPaired] = useState<boolean | null>(null);
-  const [roles, setRoles] = useState<Record<string, Role>>({});
-  const [noAnswer, setNoAnswer] = useState<Record<string, boolean>>({});
-  const [result, setResult] = useState<DataAnalysisResult | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState<"open" | "run" | "save" | null>(null);
-  const [saved, setSaved] = useState(false);
-  /** An AI draft that the person chose to put in the Word file. */
-  const [aiDraft, setAiDraft] = useState<string | null>(null);
-  return {
-    data, setData, path, setPath, kind, setKind, outcome, setOutcome, group, setGroup, chosen, setChosen,
-    method, setMethod, completeRows, setCompleteRows, paired, setPaired, roles, setRoles, noAnswer, setNoAnswer, result, setResult,
-    error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
-  };
-}
+const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, rows }) => {
+  const { locale } = useI18n();
+  const t = dataAnalysisText[locale];
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            {data.columns.map((c) => (
+              <th key={c.key} title={c.description ?? undefined}>
+                <bdi>{c.name}</bdi>
+                <div className="sheet-meta">
+                  {c.kind === "numeric" ? t.number : t.text}
+                  {c.missing > 0 && `${locale === "ar" ? "،" : ","} ${t.missingCount(c.missing)}`}
+                </div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.preview.slice(0, rows).map((row, i) => (
+            <tr key={i}>
+              {row.map((cell, j) => (
+                <td key={j}>
+                  <bdi>{cell}</bdi>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
+  const { locale } = useI18n();
+  return columns
+    .filter((c) => c.strayText.length > 0)
+    .map((c) => (
+      <p key={c.key} className="callout callout-warn">
+        {dataAnalysisText[locale].strayText(c.name, c.strayText.join(locale === "ar" ? "، " : ", "))}
+      </p>
+    ));
+};
 
 export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis> }> = ({ session }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const {
-    data, setData, path, setPath, kind, setKind, outcome, setOutcome, group, setGroup, chosen, setChosen,
-    method, setMethod, completeRows, setCompleteRows, paired, setPaired, roles, setRoles, noAnswer, setNoAnswer, result, setResult,
-    error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
+    data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
+    result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
+    offer, restore, forget, fileChanged, autosaved,
   } = session;
+  const { kind, outcome, group, method, completeRows, paired, roles, noAnswer } = choices;
+  const [path, setPath] = useState("");
 
   const [ai] = useState(loadAiSettings);
   const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
 
-  // A result must never stand beside choices that did not produce it.
-  const change = (apply: () => void) => {
-    apply();
-    setResult(null);
-    setAiDraft(null);
-    setError(null);
-    setSaved(false);
-  };
-
-  const openPath = async (file: string, sheet?: string) => {
-    setBusy("open");
-    setError(null);
-    try {
-      const opened = await api.openDataset(file, sheet);
-      setPath(file);
-      setData(opened);
-      setOutcome("");
-      setGroup("");
-      setChosen([]);
-      setPaired(null);
-      setRoles({});
-      setNoAnswer({});
-      setResult(null);
-      setAiDraft(null);
-      setSaved(false);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const chooseFile = async () => {
     const file = await pickDataFileDialog(t.openFile);
-    if (file) await openPath(file);
+    if (file) await lookAt(file);
+  };
+
+  const locateFile = async () => {
+    const file = await pickDataFileDialog(t.openFile);
+    if (file) await restore(file);
   };
 
   const columns = data?.columns ?? [];
-  const byKey = new Map(columns.map((c) => [c.key, c]));
-  const single = kind === "compare_groups" || kind === "regression";
-  const many = kind !== "compare_groups";
-  const numeric = columns.filter((c) => c.kind === "numeric");
-  const listed = kind === "correlation" || kind === "reliability" ? numeric : columns;
-  const options = listed.filter((c) => c.valid > 0 && !(kind === "regression" && c.key === outcome));
-  const variables = many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
-  const used = [...(single && outcome ? [outcome] : []), ...(kind === "compare_groups" && group ? [group] : []), ...variables]
-    .map((k) => byKey.get(k))
-    .filter((c): c is DataColumn => c !== undefined);
+  const openControl = api.isTauri() ? (
+    <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
+      <FolderOpen size={16} aria-hidden="true" />
+      {busy === "open" ? t.opening : t.openFile}
+    </button>
+  ) : (
+    <form
+      className="row-wrap"
+      onSubmit={(e) => {
+        e.preventDefault();
+        lookAt(path);
+      }}
+    >
+      <input className="input" aria-label={t.pathLabel} placeholder={t.pathLabel} value={path} onChange={(e) => setPath(e.target.value)} />
+      <button type="submit" className="btn btn-primary" disabled={busy !== null || !path}>
+        {t.open}
+      </button>
+    </form>
+  );
 
-  // Reliability items are scores by definition, and a grouping column is a category by definition.
-  const askRole = kind === "reliability" ? [] : used.filter((c) => c.kind === "numeric" && c.categorical && !(kind === "compare_groups" && c.key === group));
-  const rolesKnown = askRole.every((c) => roles[c.key]);
-  const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
-  const enough =
-    kind === "compare_groups"
-      ? Boolean(outcome && group) && paired === false
-      : variables.length >= (kind === "correlation" || kind === "reliability" ? 2 : 1) && (kind !== "regression" || Boolean(outcome));
-
-  const run = async () => {
-    if (!data) return;
-    setBusy("run");
-    setError(null);
-    setResult(null);
-    setAiDraft(null);
-    setSaved(false);
-    try {
-      setResult(
-        await api.runDataAnalysis({
-          token: data.token,
-          analysis: kind,
-          outcome: single ? outcome : null,
-          group: kind === "compare_groups" ? group : null,
-          variables,
-          method,
-          completeRows: kind === "correlation" && completeRows,
-          categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
-          missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
-        }),
-      );
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(null);
-    }
+  // The answer appears below the form. After Run or an example, the page goes to it; an automatic update leaves the page where it is.
+  const answer = useRef<HTMLDivElement | null>(null);
+  const goToAnswer = useRef(false);
+  const answered = error !== null || (result !== null && fresh);
+  useEffect(() => {
+    if (!goToAnswer.current || !answered || busy !== null) return;
+    goToAnswer.current = false;
+    answer.current?.scrollIntoView({ block: "start" });
+  }, [answered, busy]);
+  const thenShow = (start: () => unknown) => () => {
+    goToAnswer.current = true;
+    start();
   };
 
+  const errorMessage = error !== null && (
+    <p className="callout callout-err" role="alert">
+      {explainError(error, locale)}
+    </p>
+  );
+  const offering = offer !== null && !data && !look;
+
   const save = async () => {
-    if (!report) return;
+    if (!report || !fresh) return;
     const name = `${report.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)}.docx`;
     const dest = await pickSaveFileDialog(t.saveWord, name, "docx");
     if (!dest) return;
@@ -154,41 +143,42 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     }
   };
 
-  const groupOptions = (outcomeKey: string) => columns.filter((c) => c.key !== outcomeKey && c.valid > 0 && c.distinct >= 2 && c.distinct <= 20);
-
   /** Fills the form if every choice is one the person could have made. Returns whether it did. */
   const applySuggestion = (s: Suggestion): boolean => {
     const next = KINDS.find((k) => k === s.analysis);
     const allowed = (key: string, list: DataColumn[]) => list.some((c) => c.key === key && c.valid > 0);
+    const numeric = columns.filter((c) => c.kind === "numeric");
     const needsNumbers = next === "correlation" || next === "reliability";
     if (
       !next ||
       (s.outcome !== null && !allowed(s.outcome, numeric)) ||
-      (s.group !== null && !allowed(s.group, groupOptions(s.outcome ?? ""))) ||
+      (s.group !== null && !allowed(s.group, groupOptions(columns, s.outcome ?? ""))) ||
       !s.variables.every((v) => allowed(v, needsNumbers ? numeric : columns))
     ) {
       return false;
     }
-    change(() => {
-      setKind(next);
-      setOutcome(s.outcome ?? "");
-      setGroup(s.group ?? "");
-      setChosen(s.variables);
+    // The person reads the filled form and presses Run; a suggestion never starts a calculation.
+    startOver();
+    change({
+      kind: next,
+      outcome: s.outcome ?? "",
+      group: s.group ?? "",
+      chosen: s.variables,
       // Only the person knows whether the same people were measured twice.
-      setPaired(null);
+      paired: null,
     });
     return true;
   };
 
   const toggle = (key: string) =>
-    change(() => setChosen((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key])));
+    change({ chosen: choices.chosen.includes(key) ? choices.chosen.filter((k) => k !== key) : [...choices.chosen, key] });
 
-  const columnSelect = (id: string, label: string, value: string, list: DataColumn[], set: (v: string) => void) => (
+  const columnSelect = (id: string, label: string, value: string, list: DataColumn[], field: "outcome" | "group") => (
     <div className="da-field">
       <label className="field-label" htmlFor={id}>
         {label}
       </label>
-      <select id={id} className="select" value={value} onChange={(e) => change(() => set(e.target.value))}>
+      <select id={id} className="select" value={value} onChange={(e) => change({ [field]: e.target.value })}>
         <option value="">{t.choose}</option>
         {list
           .filter((c) => c.valid > 0)
@@ -209,50 +199,124 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <h1 className="page-title">{t.title}</h1>
           <p className="page-subtitle">{t.subtitle}</p>
         </div>
-        {data && api.isTauri() && (
-          <button type="button" className="btn" onClick={chooseFile} disabled={busy !== null}>
-            <FolderOpen size={15} aria-hidden="true" />
-            {t.openAnother}
-          </button>
+        {data && !look && (
+          <div className="page-actions">
+            {api.isTauri() && (
+              <button type="button" className="btn" onClick={chooseFile} disabled={busy !== null}>
+                <FolderOpen size={15} aria-hidden="true" />
+                {t.openAnother}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {!data && (
-        <section className="sheet da-open">
-          {api.isTauri() ? (
-            <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
-              <FolderOpen size={16} aria-hidden="true" />
-              {busy === "open" ? t.opening : t.openFile}
+      {offering && (
+        <section className="sheet da-open" aria-label={t.work.title}>
+          <h2 className="sheet-title">{t.work.title}</h2>
+          <p>
+            <bdi>{offer.fileName}</bdi>
+            <span className="sheet-meta">
+              {" "}
+              {new Date(offer.savedAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" })}
+            </span>
+          </p>
+          {errorMessage}
+          <div className="row-wrap">
+            <button type="button" className="btn btn-primary" onClick={() => restore()} disabled={busy !== null}>
+              {busy === "open" ? t.opening : t.work.resume}
             </button>
-          ) : (
-            <form
-              className="row-wrap"
-              onSubmit={(e) => {
-                e.preventDefault();
-                openPath(path);
-              }}
-            >
-              <input className="input" aria-label={t.pathLabel} placeholder={t.pathLabel} value={path} onChange={(e) => setPath(e.target.value)} />
-              <button type="submit" className="btn btn-primary" disabled={busy !== null || !path}>
-                {t.open}
+            {error !== null && offer.source.type === "file" && api.isTauri() && (
+              <button type="button" className="btn" onClick={locateFile} disabled={busy !== null}>
+                {t.work.locate}
               </button>
-            </form>
-          )}
-          <p className="sheet-meta">{t.openHint}</p>
+            )}
+            <button type="button" className="btn" onClick={forget} disabled={busy !== null}>
+              {t.work.forget}
+            </button>
+          </div>
+          <p className="sheet-meta">{t.work.note}</p>
         </section>
       )}
 
-      {data && (
+      {!data && !look && (
+        <section className="sheet da-open">
+          {openControl}
+          <p className="sheet-meta">{t.openHint}</p>
+          <button type="button" className="btn" onClick={() => openSample(locale)} disabled={busy !== null}>
+            <FlaskConical size={15} aria-hidden="true" />
+            {t.sample.open}
+          </button>
+          <p className="sheet-meta">{t.sample.hint}</p>
+        </section>
+      )}
+
+      {look && (
+        <section className="sheet stack" aria-label={t.look.title}>
+          <h2 className="sheet-title">{t.look.title}</h2>
+          <p>
+            <strong>
+              <bdi>{look.summary.fileName}</bdi>
+            </strong>{" "}
+            <span className="sheet-meta">{t.fileFacts(look.summary.rows, look.summary.columns.length)}</span>
+          </p>
+          <div className="da-look">
+            <DataTable data={look.summary} rows={LOOK_ROWS} />
+          </div>
+          <StrayText columns={look.summary.columns} />
+          <div className="row-wrap">
+            {look.summary.sheets.length > 1 && (
+              <label className="row-wrap sheet-meta">
+                {t.sheet}
+                <select className="select" value={look.summary.sheet ?? ""} disabled={busy !== null} onChange={(e) => lookAt(look.path, e.target.value)}>
+                  {look.summary.sheets.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {look.summary.encoding && (
+              <label className="row-wrap sheet-meta">
+                {t.look.letters}
+                <select
+                  className="select"
+                  value={look.summary.encoding}
+                  disabled={busy !== null}
+                  onChange={(e) => lookAt(look.path, null, e.target.value)}
+                >
+                  {[...new Set([...Object.keys(t.look.encodings), look.summary.encoding])].map((e) => (
+                    <option key={e} value={e}>
+                      {t.look.encodings[e] ?? e}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <div className="row-wrap">
+            <strong>{look.summary.encoding ? t.look.question : t.look.questionPlain}</strong>
+            <button type="button" className="btn btn-primary" onClick={openLooked} disabled={busy !== null}>
+              {busy === "open" ? t.opening : t.look.use}
+            </button>
+            <button type="button" className="btn" onClick={cancelLook} disabled={busy !== null}>
+              {t.look.cancel}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {data && !look && (
         <section className="sheet">
           <div className="row-wrap">
             <strong>
               <bdi>{data.fileName}</bdi>
             </strong>
             <span className="sheet-meta">{t.fileFacts(data.rows, columns.length)}</span>
+            {autosaved && <span className="sheet-meta">{t.work.saved}</span>}
             {data.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">
                 {t.sheet}
-                <select className="select" value={data.sheet ?? ""} disabled={busy !== null} onChange={(e) => openPath(path, e.target.value)}>
+                <select className="select" value={data.sheet ?? ""} disabled={busy !== null} onChange={(e) => openSheet(e.target.value)}>
                   {data.sheets.map((s) => (
                     <option key={s}>{s}</option>
                   ))}
@@ -260,49 +324,28 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             )}
           </div>
-          {columns
-            .filter((c) => c.strayText.length > 0)
-            .map((c) => (
-              <p key={c.key} className="callout callout-warn">
-                {t.strayText(c.name, c.strayText.join(locale === "ar" ? "، " : ", "))}
-              </p>
-            ))}
+          {source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>}
+          {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
+          <StrayText columns={columns} />
           <details className="da-preview">
             <summary>{t.showData}</summary>
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    {columns.map((c) => (
-                      <th key={c.key} title={c.description ?? undefined}>
-                        <bdi>{c.name}</bdi>
-                        <div className="sheet-meta">
-                          {c.kind === "numeric" ? t.number : t.text}
-                          {c.missing > 0 && `${locale === "ar" ? "،" : ","} ${t.missingCount(c.missing)}`}
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.preview.map((row, i) => (
-                    <tr key={i}>
-                      {row.map((cell, j) => (
-                        <td key={j}>
-                          <bdi>{cell}</bdi>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable data={data} rows={data.preview.length} />
             <p className="sheet-meta">{t.previewNote(data.preview.length)}</p>
           </details>
+          {source?.type === "sample" && (
+            <div className="da-examples" role="group" aria-label={t.sample.questions}>
+              <span>{t.sample.questions}</span>
+              {EXAMPLES.map((x) => (
+                <button key={x.id} type="button" className="btn btn-sm" disabled={busy !== null} onClick={thenShow(() => runExample(x.choices))}>
+                  {t.sample.examples[x.id]}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
-      {data && ai.on && (
+      {data && !look && ai.on && (
         <AiSuggest
           key={data.token}
           settings={ai}
@@ -312,14 +355,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         />
       )}
 
-      {data && (
+      {form && !look && (
         <div className="da-setup">
           <section className="sheet">
             <h2 className="sheet-title">{t.step1}</h2>
             <div className="da-kinds" role="radiogroup" aria-label={t.step1}>
               {KINDS.map((k) => (
                 <label key={k} className="da-kind">
-                  <input type="radio" name="analysis-kind" checked={kind === k} onChange={() => change(() => setKind(k))} />
+                  <input type="radio" name="analysis-kind" checked={kind === k} onChange={() => change({ kind: k })} />
                   <span>
                     <strong>{t.kinds[k][0]}</strong>
                     <span className="sheet-meta">{t.kinds[k][1]}</span>
@@ -331,31 +374,31 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
           <section className="sheet stack">
             <h2 className="sheet-title">{t.step2}</h2>
-            {numeric.length === 0 && kind !== "descriptives" && <p className="callout callout-warn">{t.noNumeric}</p>}
-            {single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, numeric, setOutcome)}
+            {form.numeric.length === 0 && kind !== "descriptives" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, form.numeric, "outcome")}
             {kind === "compare_groups" &&
-              columnSelect("da-group", t.pick.group, group, groupOptions(outcome), setGroup)}
+              columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
 
-            {many && (
+            {form.many && (
               <fieldset className="da-field">
                 <legend className="field-label">
                   {kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables}
                 </legend>
                 <div className="row-wrap sheet-meta">
-                  <span>{t.selected(variables.length)}</span>
+                  <span>{t.selected(form.variables.length)}</span>
                   {kind !== "regression" && (
-                    <button type="button" className="btn btn-sm" onClick={() => change(() => setChosen(options.map((c) => c.key)))}>
+                    <button type="button" className="btn btn-sm" onClick={() => change({ chosen: form.options.map((c) => c.key) })}>
                       {t.selectAll}
                     </button>
                   )}
-                  <button type="button" className="btn btn-sm" onClick={() => change(() => setChosen([]))}>
+                  <button type="button" className="btn btn-sm" onClick={() => change({ chosen: [] })}>
                     {t.clear}
                   </button>
                 </div>
                 <div className="da-columns">
-                  {options.map((c) => (
+                  {form.options.map((c) => (
                     <label key={c.key} className="da-check">
-                      <input type="checkbox" checked={variables.includes(c.key)} onChange={() => toggle(c.key)} />
+                      <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                       <span>
                         <bdi>{c.name}</bdi>
                         {c.description && <span className="sheet-meta"> {c.description}</span>}
@@ -363,7 +406,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     </label>
                   ))}
                 </div>
-                {listed.length < columns.length && <p className="sheet-meta">{t.textHidden}</p>}
+                {form.listed.length < columns.length && <p className="sheet-meta">{t.textHidden}</p>}
               </fieldset>
             )}
 
@@ -372,12 +415,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 <label className="field-label" htmlFor="da-method">
                   {t.method}
                 </label>
-                <select id="da-method" className="select" value={method} onChange={(e) => change(() => setMethod(e.target.value as CorrelationMethod))}>
+                <select id="da-method" className="select" value={method} onChange={(e) => change({ method: e.target.value as CorrelationMethod })}>
                   <option value="pearson">{t.pearson}</option>
                   <option value="spearman">{t.spearman}</option>
                 </select>
                 <label className="da-check">
-                  <input type="checkbox" checked={completeRows} onChange={(e) => change(() => setCompleteRows(e.target.checked))} />
+                  <input type="checkbox" checked={completeRows} onChange={(e) => change({ completeRows: e.target.checked })} />
                   <span>{t.completeRows}</span>
                 </label>
               </div>
@@ -388,7 +431,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 <legend>{t.pairedQuestion}</legend>
                 {[false, true].map((v) => (
                   <label key={String(v)} className="da-check">
-                    <input type="radio" name="da-paired" checked={paired === v} onChange={() => change(() => setPaired(v))} />
+                    <input type="radio" name="da-paired" checked={paired === v} onChange={() => change({ paired: v })} />
                     <span>{v ? t.pairedYes : t.pairedNo}</span>
                   </label>
                 ))}
@@ -396,20 +439,20 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </fieldset>
             )}
 
-            {askRole.length > 0 && (
+            {form.askRole.length > 0 && (
               <fieldset className="da-question">
                 <legend>{t.codeQuestion}</legend>
                 <p className="sheet-meta">{t.codeHint}</p>
-                {askRole.length > 1 && (
+                {form.askRole.length > 1 && (
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => change(() => setRoles((prev) => ({ ...prev, ...Object.fromEntries(askRole.map((c) => [c.key, "amount" as Role])) })))}
+                    onClick={() => change({ roles: { ...roles, ...Object.fromEntries(form.askRole.map((c) => [c.key, "amount" as Role])) } })}
                   >
                     {t.allAmounts}
                   </button>
                 )}
-                {askRole.map((c) => (
+                {form.askRole.map((c) => (
                   <div key={c.key} className="da-role" role="radiogroup" aria-label={c.name}>
                     <bdi>{c.name}</bdi>
                     {(["amount", "code"] as Role[]).map((role) => (
@@ -418,7 +461,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                           type="radio"
                           name={`da-role-${c.key}`}
                           checked={roles[c.key] === role}
-                          onChange={() => change(() => setRoles((prev) => ({ ...prev, [c.key]: role })))}
+                          onChange={() => change({ roles: { ...roles, [c.key]: role } })}
                         />
                         <span>{t[role]}</span>
                       </label>
@@ -428,15 +471,15 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </fieldset>
             )}
 
-            {suspects.length > 0 && (
+            {form.suspects.length > 0 && (
               <fieldset className="da-question">
                 <legend>{t.missingQuestion}</legend>
-                {suspects.map((s) => (
+                {form.suspects.map((s) => (
                   <label key={s.id} className="da-check">
                     <input
                       type="checkbox"
                       checked={noAnswer[s.id] ?? false}
-                      onChange={(e) => change(() => setNoAnswer((prev) => ({ ...prev, [s.id]: e.target.checked })))}
+                      onChange={(e) => change({ noAnswer: { ...noAnswer, [s.id]: e.target.checked } })}
                     />
                     <span>{t.missingItem(s.column.name, `\u2066${s.value}\u2069`)}</span>
                   </label>
@@ -444,30 +487,30 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </fieldset>
             )}
 
-            <div>
-              <button type="button" className="btn btn-primary" onClick={run} disabled={busy !== null || !enough || !rolesKnown}>
+            <div className="row-wrap da-run">
+              <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request}>
                 <Play size={15} aria-hidden="true" />
                 {busy === "run" ? t.running : t.run}
               </button>
+              <label className="da-check">
+                <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
+                <span>{t.auto.label}</span>
+              </label>
             </div>
           </section>
         </div>
       )}
 
-      {error !== null && (
-        <p className="callout callout-err" role="alert">
-          {explainError(error, locale)}
-        </p>
-      )}
+      <div ref={answer}>{!offering && errorMessage}</div>
 
-      {report && (
-        <section className="sheet stack" aria-label={t.result}>
+      {report && !look && (
+        <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>
           <div className="sheet-header da-result-header">
             <h2 className="sheet-title">{report.title}</h2>
             <div className="row-wrap">
-              {saved && <span role="status">{t.saved}</span>}
+              <span role="status">{updating ? t.auto.updating : saved ? t.saved : ""}</span>
               {api.isTauri() && (
-                <button type="button" className="btn" onClick={save} disabled={busy !== null}>
+                <button type="button" className="btn" onClick={save} disabled={busy !== null || !fresh}>
                   <FileDown size={15} aria-hidden="true" />
                   {t.saveWord}
                 </button>
@@ -522,7 +565,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </section>
       )}
 
-      {report && result && ai.on && (
+      {report && result && fresh && !look && ai.on && (
         <AiResult
           key={`${result.ranAt}:${locale}`}
           settings={ai}
