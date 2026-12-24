@@ -42,6 +42,7 @@ export interface DataAnalysisRequest {
   variables: string[];
   method: CorrelationMethod;
   completeRows: boolean;
+  robust: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
 }
@@ -66,6 +67,7 @@ export interface DataAnalysisResult {
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
+  robust: boolean;
   missingCodes: { column: string; value: number }[];
   rowsUsed: number;
   rowsTotal: number;

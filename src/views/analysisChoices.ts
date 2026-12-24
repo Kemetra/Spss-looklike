@@ -11,6 +11,8 @@ export interface Choices {
   chosen: string[];
   method: CorrelationMethod;
   completeRows: boolean;
+  /** Regression with HC3 standard errors. */
+  robust: boolean;
   paired: boolean | null;
   roles: Record<string, Role>;
   /** Keys look like "V2:99": in column V2, 99 means no answer. */
@@ -24,6 +26,7 @@ export const NO_CHOICES: Choices = {
   chosen: [],
   method: "pearson",
   completeRows: false,
+  robust: false,
   paired: null,
   roles: {},
   noAnswer: {},
@@ -34,7 +37,7 @@ export const groupOptions = (columns: DataColumn[], outcome: string) =>
 
 /** What the form shows for these choices, and the request they make once nothing is left to answer. */
 export function readChoices(data: DatasetSummary, choices: Choices) {
-  const { kind, outcome, group, chosen, method, completeRows, paired, roles, noAnswer } = choices;
+  const { kind, outcome, group, chosen, method, completeRows, robust, paired, roles, noAnswer } = choices;
   const { columns } = data;
   const byKey = new Map(columns.map((c) => [c.key, c]));
   const single = kind === "compare_groups" || kind === "regression";
@@ -65,6 +68,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
+          robust: kind === "regression" && robust,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
         }

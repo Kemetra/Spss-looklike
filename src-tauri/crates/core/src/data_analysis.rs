@@ -67,6 +67,9 @@ pub struct DataAnalysisRequest {
     /// Correlation only: use the same people for every pair.
     #[serde(default)]
     pub complete_rows: bool,
+    /// Regression only: standard errors that allow uneven spread (HC3).
+    #[serde(default)]
+    pub robust: bool,
     /// Number columns whose values are codes of categories, not quantities.
     #[serde(default)]
     pub categories: Vec<String>,
@@ -126,6 +129,7 @@ pub struct DataAnalysisResult {
     pub tables: Vec<ResultTable>,
     pub notes: Vec<ResultNote>,
     pub complete_rows: bool,
+    pub robust: bool,
     /// Values left out because the person said they mean "no answer".
     pub missing_codes: Vec<NamedCode>,
     pub rows_used: usize,
@@ -429,6 +433,9 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             push("outcome", &[&outcome]);
             push("predictors", &variables);
             push("categorical", &text);
+            if req.robust {
+                push("errors", &[&"hc3".to_string()]);
+            }
         }
     }
     Ok(args)
@@ -506,6 +513,7 @@ pub fn run_analysis(
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
+        robust: req.robust && req.analysis == AnalysisKind::Regression,
         missing_codes: req
             .missing_codes
             .iter()

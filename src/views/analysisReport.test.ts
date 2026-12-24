@@ -30,6 +30,7 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
   ],
   notes: [],
   completeRows: false,
+  robust: false,
   missingCodes: [],
   rowsUsed: 23,
   rowsTotal: 30,
@@ -39,6 +40,25 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
   rVersion: "4.6.2",
   appVersion: "0.1.0",
   ranAt: "2026-12-24T22:00:00Z",
+});
+
+describe("regression with robust standard errors", () => {
+  it("takes the overall p-value from the robust test and says so", () => {
+    const regression = (robust: boolean): DataAnalysisResult => ({
+      ...tTest(0.01, -0.9),
+      analysis: "regression",
+      robust,
+      tables: [
+        { id: "model", subject: null, columns: [word("r2")], rows: [{ label: word("model"), cells: [0.2] }] },
+        { id: "anova", subject: null, columns: [word("p")], rows: [{ label: word("regression"), cells: [0.01] }] },
+        { id: "robust_test", subject: null, columns: [word("p")], rows: [{ label: word("regression"), cells: [0.2] }] },
+      ],
+    });
+    expect(buildReport(regression(false), "en").paragraphs[0]).toContain("p = .010");
+    const report = buildReport(regression(true), "en");
+    expect(report.paragraphs[0]).toContain("p = .200");
+    expect(report.footnotes.join()).toContain("HC3");
+  });
 });
 
 describe("number formats", () => {

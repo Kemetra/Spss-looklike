@@ -68,7 +68,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
   } = session;
-  const { kind, outcome, group, method, completeRows, paired, roles, noAnswer } = choices;
+  const { kind, outcome, group, method, completeRows, robust, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
 
   const [ai] = useState(loadAiSettings);
@@ -423,6 +423,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   <input type="checkbox" checked={completeRows} onChange={(e) => change({ completeRows: e.target.checked })} />
                   <span>{t.completeRows}</span>
                 </label>
+              </div>
+            )}
+
+            {kind === "regression" && (
+              <div className="stack" style={{ gap: 4 }}>
+                <label className="da-check">
+                  <input type="checkbox" checked={robust} aria-describedby="da-robust" onChange={(e) => change({ robust: e.target.checked })} />
+                  <span>{t.robust}</span>
+                </label>
+                <span id="da-robust" className="sheet-meta">{t.robustHelp}</span>
               </div>
             )}
 

@@ -29,6 +29,8 @@ pub struct NumberCheck {
     group: Option<String>,
     #[serde(default)]
     variables: Vec<String>,
+    #[serde(default)]
+    robust: bool,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -141,6 +143,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             .collect::<CoreResult<_>>()?,
         method: check.method,
         complete_rows: false,
+        robust: check.robust,
         categories: vec![],
         missing_codes: vec![],
     };
