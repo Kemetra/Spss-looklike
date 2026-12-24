@@ -49,12 +49,41 @@ fn assert_cancel_stops_the_whole_tree(exe: &Path, script: &Path) {
         spawn_rscript_direct(exe, script, &[], dir, &dir.join("run.log")).unwrap();
     let pid = child.id();
     let mut children = Vec::new();
+    let started = Instant::now();
     wait_until("the job starts a child process", || {
         children = descendants(pid);
         if let Some(status) = child.try_wait().unwrap() {
             let log = fs::read(dir.join("run.log")).unwrap();
             panic!(
                 "exited early with {status}: {}",
+                String::from_utf8_lossy(&log)
+            );
+        }
+        if started.elapsed() > Duration::from_secs(15) {
+            let log = fs::read(dir.join("run.log")).unwrap();
+            let processes: Vec<String> = live_processes()
+                .processes()
+                .values()
+                .filter(|p| {
+                    p.pid().as_u32() == pid
+                        || p.name()
+                            .to_ascii_lowercase()
+                            .to_string_lossy()
+                            .starts_with('r')
+                })
+                .map(|p| {
+                    format!(
+                        "{:?} pid={} parent={:?} exe={:?}",
+                        p.name(),
+                        p.pid(),
+                        p.parent(),
+                        p.exe()
+                    )
+                })
+                .collect();
+            panic!(
+                "{} (pid {pid}) started no child; log: {}; processes: {processes:#?}",
+                exe.display(),
                 String::from_utf8_lossy(&log)
             );
         }
@@ -107,6 +136,10 @@ fn w02_cancel_stops_real_r() {
     };
     let tmp = tempdir().unwrap();
     let script = tmp.path().join("slow.R");
-    fs::write(&script, "Sys.sleep(60)\n").unwrap();
+    fs::write(
+        &script,
+        "cat('started', commandArgs(), Sys.getpid(), '\\n'); Sys.sleep(60)\n",
+    )
+    .unwrap();
     assert_cancel_stops_the_whole_tree(&rscript, &script);
 }
