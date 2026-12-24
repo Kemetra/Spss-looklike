@@ -14,6 +14,8 @@ import type {
 } from "./types/domain";
 import { AppShell } from "./components/AppShell";
 import { DataAnalysisView, useDataAnalysis } from "./views/DataAnalysisView";
+import { ScriptsView } from "./views/ScriptsView";
+import { useScripts } from "./views/useScripts";
 import { ResearchView } from "./views/ResearchView";
 import { AnalysisMonitorView } from "./views/AnalysisMonitorView";
 import { ResultsCompareView } from "./views/ResultsCompareView";
@@ -22,6 +24,7 @@ import { SettingsView } from "./views/SettingsView";
 
 const WorkspaceApp: React.FC = () => {
   const dataAnalysis = useDataAnalysis();
+  const scripts = useScripts();
   const { t, tx, tb } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -128,6 +131,9 @@ const WorkspaceApp: React.FC = () => {
     setFocusTarget({ ...target });
   };
 
+  /** These two sections need no study. */
+  const ownFiles = activeSection === "data" || activeSection === "scripts";
+
   return (
     <AppShell
       activeSection={activeSection}
@@ -148,8 +154,11 @@ const WorkspaceApp: React.FC = () => {
       }
     >
       {activeSection === "data" && <DataAnalysisView session={dataAnalysis} />}
-      {activeSection !== "data" && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
-      {activeSection !== "data" && !overview && loadState === "failed" && (
+      {activeSection === "scripts" && (
+        <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} />
+      )}
+      {!ownFiles && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
+      {!ownFiles && !overview && loadState === "failed" && (
         <div className="callout callout-err" role="alert" style={{ marginBottom: 24 }}>
           <AlertTriangle size={16} aria-hidden="true" />
           <div className="stack" style={{ gap: 8 }}>

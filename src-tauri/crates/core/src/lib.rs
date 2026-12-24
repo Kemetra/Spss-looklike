@@ -13,6 +13,7 @@ pub mod lineage;
 pub mod models;
 pub mod onboarding;
 pub mod passport;
+pub mod r_jobs;
 pub mod report;
 pub mod runner;
 pub mod runtime;

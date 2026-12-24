@@ -15,6 +15,10 @@ use crate::lineage::{build_lineage_graph, trace_lineage};
 use crate::models::*;
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
+use crate::r_jobs::{
+    library_folder_name, own_libraries, read_script, write_script, JobView, Library, LibraryAction,
+    RJobs, CRAN,
+};
 use crate::report::compose_deterministic_report;
 use crate::runner::{
     associate_output_dir, recover_orphaned_run, run_smoke_fixture_thread, snapshot_output_dirs,
@@ -51,6 +55,11 @@ pub struct AppService {
     smoke_step_delay: Duration,
     /// The file opened under "Analyse my data". Kept in memory only.
     dataset: Mutex<Option<Arc<Dataset>>>,
+    /// The person's own scripts and the libraries they need.
+    r_jobs: RJobs,
+    /// Holds one folder of R libraries for each R version.
+    library_root: PathBuf,
+    library_source: String,
 }
 
 /// What the exit watcher needs to finalize an `rscript` run.
@@ -120,6 +129,9 @@ impl AppService {
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
             smoke_step_delay: Duration::from_millis(260),
             dataset: Mutex::new(None),
+            r_jobs: RJobs::default(),
+            library_root: db_path.with_file_name("r-library"),
+            library_source: CRAN.into(),
         };
         svc.recover_all_orphaned_runs()?;
         crate::data_analysis::remove_stale_run_folders();
@@ -139,11 +151,24 @@ impl AppService {
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
             smoke_step_delay: Duration::from_millis(20),
             dataset: Mutex::new(None),
+            r_jobs: RJobs::default(),
+            library_root: std::env::temp_dir().join("thesis-studio-r-library"),
+            library_source: CRAN.into(),
         })
     }
 
     pub fn set_smoke_step_delay(&mut self, delay: Duration) {
         self.smoke_step_delay = delay;
+    }
+
+    /// Where the app keeps the R libraries it installs.
+    pub fn set_library_root(&mut self, root: PathBuf) {
+        self.library_root = root;
+    }
+
+    /// Another copy of CRAN, for tests without the internet.
+    pub fn set_library_source(&mut self, source: String) {
+        self.library_source = source;
     }
 
     fn rscript(&self) -> CoreResult<PathBuf> {
@@ -177,6 +202,76 @@ impl AppService {
             .clone()
             .ok_or_else(|| CoreError::data("file_changed", ""))?;
         run_analysis(&dataset, req, &self.rscript()?)
+    }
+
+    /// R and the app's library folder for its version.
+    fn r_with_library(&self) -> CoreResult<(PathBuf, PathBuf)> {
+        let rscript = self.rscript()?;
+        let version = self.known_r(&rscript).version.unwrap_or_default();
+        let folder =
+            library_folder_name(&version).ok_or_else(|| CoreError::data("r_missing", ""))?;
+        Ok((rscript, self.library_root.join(folder)))
+    }
+
+    /// Runs the person's script on the open file. `token` names the file the screen shows; without
+    /// it the script gets no data. Ask `r_job` for the state.
+    pub fn start_script(&self, code: String, token: Option<&str>) -> CoreResult<()> {
+        let data = match token {
+            Some(token) => Some(
+                self.dataset
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+                    .filter(|d| d.summary.token == token)
+                    .ok_or_else(|| CoreError::data("file_changed", ""))?,
+            ),
+            None => None,
+        };
+        let (rscript, library) = self.r_with_library()?;
+        self.r_jobs.start_script(code, data, rscript, library)
+    }
+
+    pub fn start_library_job(&self, action: LibraryAction, names: Vec<String>) -> CoreResult<()> {
+        let (rscript, library) = self.r_with_library()?;
+        self.r_jobs
+            .start_libraries(action, names, rscript, library, self.library_source.clone())
+    }
+
+    /// The running script or install, or the result of the last one.
+    pub fn r_job(&self) -> Option<JobView> {
+        self.r_jobs.view()
+    }
+
+    pub fn stop_r_job(&self) {
+        self.r_jobs.stop();
+    }
+
+    pub fn save_script_file(&self, name: &str, dest: &str) -> CoreResult<()> {
+        self.r_jobs.save_file(name, Path::new(dest))
+    }
+
+    /// Every R library a script can use. The app's own copy of a library comes first.
+    pub fn list_libraries(&self) -> CoreResult<Vec<Library>> {
+        let (rscript, folder) = self.r_with_library()?;
+        let mut all = own_libraries(&folder);
+        for package in self.known_r(&rscript).packages {
+            if !all.iter().any(|l| l.name == package.name) {
+                all.push(Library {
+                    name: package.name,
+                    version: package.version,
+                    own: false,
+                });
+            }
+        }
+        Ok(all)
+    }
+
+    pub fn read_script_file(&self, path: &str) -> CoreResult<String> {
+        read_script(Path::new(path))
+    }
+
+    pub fn write_script_file(&self, path: &str, code: &str) -> CoreResult<()> {
+        write_script(Path::new(path), code)
     }
 
     pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc) -> CoreResult<()> {
