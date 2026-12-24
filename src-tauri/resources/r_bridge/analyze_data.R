@@ -321,7 +321,7 @@ import_sav <- function() {
     error = function(e) fail("sav_unreadable")
   )
   if (nrow(data) == 0L) fail("file_empty")
-  if (nrow(data) > 200000L || ncol(data) > 1000L) fail("too_many_cells")
+  if (nrow(data) > 200000L || ncol(data) > 1000L || prod(dim(data)) > 1e7) fail("too_many_cells")
   descriptions <- attr(data, "variable.labels")
   for (i in seq_along(data)) {
     v <- names(data)[[i]]

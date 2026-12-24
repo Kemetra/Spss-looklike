@@ -6,9 +6,11 @@ import {
   FileArchive,
   Languages,
   Settings,
+  Table2,
 } from "lucide-react";
 import type { NavSection, RunRecord, Workspace } from "../types/domain";
 import { useI18n } from "../i18n";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { StatusBadge } from "./StatusBadge";
 
 interface AppShellProps {
@@ -37,6 +39,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const { locale, setLocale, t } = useI18n();
 
   const navItems: { id: NavSection; label: string; icon: React.ReactNode }[] = [
+    { id: "data", label: dataAnalysisText[locale].nav, icon: <Table2 size={17} aria-hidden="true" /> },
     { id: "research", label: t.nav.research, icon: <BookOpen size={17} aria-hidden="true" /> },
     { id: "analysis", label: t.nav.analysis, icon: <Activity size={17} aria-hidden="true" /> },
     { id: "results", label: t.nav.results, icon: <BarChart3 size={17} aria-hidden="true" /> },

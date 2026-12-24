@@ -12,6 +12,7 @@ import type {
   WorkspaceOverview,
 } from "./types/domain";
 import { AppShell } from "./components/AppShell";
+import { DataAnalysisView } from "./views/DataAnalysisView";
 import { ResearchView } from "./views/ResearchView";
 import { AnalysisMonitorView } from "./views/AnalysisMonitorView";
 import { ResultsCompareView } from "./views/ResultsCompareView";
@@ -124,6 +125,10 @@ const WorkspaceApp: React.FC = () => {
         handleNavigate({ section: "analysis", runId: activeRun?.id })
       }
     >
+      {/* Stays mounted so that an open file and its result survive a visit to another section. */}
+      <div hidden={activeSection !== "data"}>
+        <DataAnalysisView />
+      </div>
       {activeSection === "research" && (
         <ResearchView
           key={activeWorkspaceId ?? "none"}

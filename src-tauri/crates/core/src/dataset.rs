@@ -11,6 +11,7 @@ use std::path::Path;
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
 pub const MAX_COLUMNS: usize = 1_000;
+pub const MAX_CELLS: usize = 10_000_000;
 const PREVIEW_ROWS: usize = 50;
 /// Numeric columns with at most this many different values can also be read as categories.
 pub const MAX_CATEGORY_CODES: usize = 10;
@@ -179,7 +180,10 @@ fn read_workbook(bytes: &[u8], sheet: Option<&str>) -> CoreResult<Workbook> {
         let Ok(range) = book.worksheet_range(&name) else {
             continue;
         };
-        if range.height() > MAX_ROWS + 1 || range.width() > MAX_COLUMNS {
+        if range.height() > MAX_ROWS + 1
+            || range.width() > MAX_COLUMNS
+            || range.height() * range.width() > MAX_CELLS
+        {
             return Err(CoreError::data("too_many_cells", ""));
         }
         let grid: Vec<Vec<String>> = range
@@ -224,6 +228,7 @@ fn read_delimited(bytes: &[u8]) -> CoreResult<(Vec<Vec<String>>, bool)> {
         .max_by_key(|d| (header.bytes().filter(|b| b == d).count(), *d == b','))
         .unwrap_or(b',');
     let mut grid = Vec::new();
+    let mut cells = 0;
     for record in csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -232,7 +237,8 @@ fn read_delimited(bytes: &[u8]) -> CoreResult<(Vec<Vec<String>>, bool)> {
         .records()
     {
         let row: Vec<String> = record?.iter().map(|c| c.trim().to_string()).collect();
-        if row.len() > MAX_COLUMNS || grid.len() > MAX_ROWS {
+        cells += row.len();
+        if row.len() > MAX_COLUMNS || grid.len() > MAX_ROWS || cells > MAX_CELLS {
             return Err(CoreError::data("too_many_cells", ""));
         }
         grid.push(row);

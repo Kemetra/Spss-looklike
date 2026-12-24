@@ -30,6 +30,7 @@ import type {
   Workspace,
   WorkspaceOverview,
 } from "../types/domain";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 
 declare global {
   interface Window {
@@ -93,6 +94,17 @@ export async function pickOpenFileDialog(title: string, ext: string): Promise<st
   return null;
 }
 
+export async function pickDataFileDialog(title: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const chosen = await open({
+    multiple: false,
+    title,
+    filters: [{ name: "Excel, CSV, SPSS", extensions: ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav"] }],
+  });
+  return typeof chosen === "string" ? chosen : null;
+}
+
 export async function pickSaveFileDialog(title: string, defaultPath: string, ext: string): Promise<string | null> {
   if (isTauriRuntime()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
@@ -107,6 +119,12 @@ export async function pickSaveFileDialog(title: string, defaultPath: string, ext
 
 export const api = {
   isTauri: isTauriRuntime,
+  openDataset: (path: string, sheet?: string) =>
+    callBackend<DatasetSummary>("open_dataset", { path, sheet: sheet ?? null }),
+  runDataAnalysis: (request: DataAnalysisRequest) =>
+    callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  exportAnalysisDocx: (destPath: string, doc: AnalysisReport) =>
+    callBackend<void>("export_analysis_docx", { destPath, doc }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
   listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
   registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),

@@ -154,10 +154,11 @@ type RawRow = [String; 4];
 
 fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec<RawRow>> {
     let dir = &work.0;
-    let script = dir.join("analyze_data.R");
+    // Relative to the run folder: R on Windows can fail on a path with a non-English user name.
+    let script = Path::new("analyze_data.R");
     let log = dir.join("r.log");
-    fs::write(&script, SCRIPT)?;
-    let (mut child, start) = spawn_rscript_direct(rscript, &script, args, dir, &log)?;
+    fs::write(dir.join(script), SCRIPT)?;
+    let (mut child, start) = spawn_rscript_direct(rscript, script, args, dir, &log)?;
     let deadline = Instant::now() + TIME_LIMIT;
     let status = loop {
         if let Some(status) = child.try_wait()? {
