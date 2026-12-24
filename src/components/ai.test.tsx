@@ -89,7 +89,7 @@ describe("AI assistant", () => {
 
   it("warns about a number that is not in the result, and adds a draft to Word only when asked", async () => {
     const segments = [
-      { text: "d was ", unverified: false },
+      { text: "t = -1.4, range 1-5, d was ", unverified: false },
       { text: "0.77", unverified: true },
     ];
     vi.spyOn(api, "aiAsk").mockResolvedValue({ type: "text", segments });
@@ -100,9 +100,9 @@ describe("AI assistant", () => {
     await waitFor(() => expect(send).toBeEnabled());
     fireEvent.click(send);
     expect(await screen.findByRole("alert")).toHaveTextContent("0.77");
-    expect(onInclude).not.toHaveBeenCalledWith("d was 0.77");
+    expect(onInclude).not.toHaveBeenCalledWith("t = \u200e-1.4, range 1-5, d was 0.77");
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(onInclude).toHaveBeenLastCalledWith("d was 0.77");
+    expect(onInclude).toHaveBeenLastCalledWith("t = \u200e-1.4, range 1-5, d was 0.77");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "d was 0.7" } });
     expect(screen.queryByRole("alert")).toBeNull();
   });

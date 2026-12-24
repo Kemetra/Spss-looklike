@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -131,6 +132,29 @@ def main():
             page.locator("mark").wait_for()
             assert page.locator("mark").all_inner_texts() == ["٩٫٩٩"]
             page.locator("section[aria-label='مساعد الذكاء الاصطناعي']").screenshot(path=SHOTS / "4-draft.png")
+
+            # Saving exists only in the desktop app, so stand in for its save window.
+            word = work / "result.docx"
+            page.evaluate(
+                """([url, dest]) => { window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+                    if (command === 'plugin:dialog|save') return dest;
+                    const reply = await fetch(url + '/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: command, args }) });
+                    const answer = await reply.json(); if (!answer.ok) throw answer.error; return answer.data;
+                } } }""",
+                [f"http://127.0.0.1:{BRIDGE}", str(word)],
+            )
+            include = page.get_by_label("أضف هذه الفقرة")
+            for wanted in (True, False):
+                include.set_checked(wanted)
+                word.unlink(missing_ok=True)
+                page.get_by_role("button", name="احفظ في Word").click()
+                for _ in range(50):
+                    if word.exists():
+                        break
+                    page.wait_for_timeout(100)
+                page.wait_for_timeout(300)
+                text = zipfile.ZipFile(word).read("word/document.xml").decode()
+                assert ("٩٫٩٩" in text) == wanted, f"draft in Word although ticked={wanted}"
 
             sent = json.dumps(seen, ensure_ascii=False)
             assert len(seen) == 3
