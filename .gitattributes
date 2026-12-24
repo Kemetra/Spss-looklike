@@ -1,0 +1,3 @@
+# Fixture files are checked against SHA256 hashes in each manifest.json, so Git must
+# never convert their line endings.
+fixtures/** -text

@@ -1,7 +1,7 @@
 use crate::evidence::parse_csv_evidence;
 use crate::models::{
-    Artifact, ArtifactSensitivity, ComparisonResult, HumanAnnotation, ReproducibilityPassport,
-    ResearchHypothesis, ResearchPlanRevision, RunRecord, Workspace,
+    Artifact, ArtifactSensitivity, ComparisonResult, HumanAnnotation, ParsedTable,
+    ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision, RunRecord, Workspace,
 };
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
@@ -46,25 +46,43 @@ pub struct DocxInput<'a> {
     pub report_state: &'a str,
 }
 
-fn collect_public_tables(
-    root_path: &Path,
-    artifacts: &[Artifact],
-) -> (Vec<crate::models::ParsedTable>, usize) {
+struct PublicTables {
+    tables: Vec<ParsedTable>,
+    /// Paths of public tables that could not be parsed, listed so none goes missing silently.
+    unreadable: Vec<String>,
+    excluded_restricted: usize,
+}
+
+fn collect_public_tables(root_path: &Path, artifacts: &[Artifact]) -> PublicTables {
     let mut tables = Vec::new();
+    let mut unreadable = Vec::new();
     let mut excluded_restricted = 0usize;
     for a in artifacts {
         if a.sensitivity == ArtifactSensitivity::RestrictedConfidential {
             excluded_restricted += 1;
             continue;
         }
-        if a.artifact_type != "csv_table" || tables.len() >= 6 {
+        if a.artifact_type != "csv_table" {
             continue;
         }
-        if let Ok(parsed) = parse_csv_evidence(root_path, a, false) {
-            tables.push(parsed);
+        match parse_csv_evidence(root_path, a, false) {
+            Ok(parsed) => tables.push(parsed),
+            Err(_) => unreadable.push(a.relative_path.clone()),
         }
     }
-    (tables, excluded_restricted)
+    PublicTables {
+        tables,
+        unreadable,
+        excluded_restricted,
+    }
+}
+
+fn unreadable_table_note(path: &str, rtl: bool) -> String {
+    if rtl {
+        format!("تعذّرت قراءة الجدول {path}، ولذلك لم يُدرج في هذا المستند.")
+    } else {
+        format!("Table {path} could not be read and is not included in this document.")
+    }
 }
 
 fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) -> String {
@@ -106,18 +124,26 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
         xml,
         r#"<w:tbl><w:tblPr>{bidi_tbl}<w:tblW w:w="5000" w:type="pct"/><w:tblBorders>
         <w:top w:val="single" w:sz="8" w:space="0" w:color="1F2933"/>
+        <w:left w:val="none"/>
         <w:bottom w:val="single" w:sz="8" w:space="0" w:color="1F2933"/>
-        <w:left w:val="none"/><w:right w:val="none"/>
+        <w:right w:val="none"/>
         <w:insideH w:val="none"/><w:insideV w:val="none"/>
-        </w:tblBorders></w:tblPr><w:tr>"#
+        </w:tblBorders></w:tblPr><w:tblGrid>"#
     );
+    // Even columns across the A4 text width; Word requires the grid to be present.
+    let column_width = 9026 / headers.len();
+    for _ in headers {
+        let _ = write!(xml, r#"<w:gridCol w:w="{column_width}"/>"#);
+    }
+    xml.push_str("</w:tblGrid><w:tr>");
     for h in headers {
         let _ = write!(
             xml,
             r#"<w:tc><w:tcPr><w:tcBorders>
             <w:top w:val="single" w:sz="8" w:space="0" w:color="1F2933"/>
+            <w:left w:val="none"/>
             <w:bottom w:val="single" w:sz="6" w:space="0" w:color="1F2933"/>
-            <w:left w:val="none"/><w:right w:val="none"/>
+            <w:right w:val="none"/>
             </w:tcBorders></w:tcPr>{}</w:tc>"#,
             w_p(h, "", rtl, false, true)
         );
@@ -129,7 +155,7 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
             let _ = i;
             let _ = write!(
                 xml,
-                r#"<w:tc><w:tcPr><w:tcBorders><w:top w:val="none"/><w:bottom w:val="none"/><w:left w:val="none"/><w:right w:val="none"/></w:tcBorders></w:tcPr>{}</w:tc>"#,
+                r#"<w:tc><w:tcPr><w:tcBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/></w:tcBorders></w:tcPr>{}</w:tc>"#,
                 w_p(cell, "", rtl, false, false)
             );
         }
@@ -143,7 +169,11 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
 /// Returns `(bytes, included_table_count, excluded_restricted_count)`.
 pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize, usize), String> {
     let rtl = input.locale.eq_ignore_ascii_case("ar");
-    let (pub_tables, excluded_restricted) = collect_public_tables(input.root_path, input.artifacts);
+    let PublicTables {
+        tables: pub_tables,
+        unreadable,
+        excluded_restricted,
+    } = collect_public_tables(input.root_path, input.artifacts);
 
     let mut body = String::new();
     let title = if rtl {
@@ -360,6 +390,15 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         );
         body.push_str(&w_p(&note, "", false, true, false));
     }
+    for path in &unreadable {
+        body.push_str(&w_p(
+            &unreadable_table_note(path, rtl),
+            "",
+            rtl,
+            true,
+            false,
+        ));
+    }
 
     // Section 5: Comparisons
     if !input.comparisons.is_empty() {
@@ -528,23 +567,23 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
-    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/></w:rPr>
     <w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>
-    <w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="1F2933"/></w:rPr>
     <w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="1F2933"/><w:sz w:val="32"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/>
-    <w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="1E4B6E"/></w:rPr>
     <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Subtitle">
     <w:name w:val="Subtitle"/>
-    <w:rPr><w:i/><w:sz w:val="22"/><w:color w:val="52606D"/></w:rPr>
     <w:pPr><w:spacing w:after="160"/></w:pPr>
+    <w:rPr><w:i/><w:color w:val="52606D"/><w:sz w:val="22"/></w:rPr>
   </w:style>
 </w:styles>"#;
 
@@ -576,7 +615,11 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
     let rtl = input.locale.eq_ignore_ascii_case("ar");
     let dir = if rtl { "rtl" } else { "ltr" };
     let lang = if rtl { "ar" } else { "en" };
-    let (pub_tables, excluded_restricted) = collect_public_tables(input.root_path, input.artifacts);
+    let PublicTables {
+        tables: pub_tables,
+        unreadable,
+        excluded_restricted,
+    } = collect_public_tables(input.root_path, input.artifacts);
 
     let title = if rtl {
         input
@@ -727,6 +770,13 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
             html_escape(&tbl.sha256[..tbl.sha256.len().min(16)]),
             tbl.rows.len().min(40),
             tbl.total_rows
+        );
+    }
+    for path in &unreadable {
+        let _ = writeln!(
+            sections,
+            "<p class=\"tbl-note\">{}</p>",
+            html_escape(&unreadable_table_note(path, rtl))
         );
     }
     sections.push_str("</section>");

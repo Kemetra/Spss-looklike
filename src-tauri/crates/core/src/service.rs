@@ -320,7 +320,13 @@ impl AppService {
             }
         }
 
-        let health = if escaped || modified {
+        let configuration_error = parsed
+            .get("adapter_id")
+            .and_then(|v| v.as_str())
+            .and_then(|id| self.registry.get(id))
+            .and_then(|adapter| adapter.configuration_error(root));
+
+        let health = if escaped || modified || configuration_error.is_some() {
             WorkspaceHealth::Hold
         } else if missing || files.is_empty() {
             WorkspaceHealth::Incomplete
@@ -343,6 +349,9 @@ impl AppService {
         }
         if missing {
             notes.push("One or more manifest files are missing.".into());
+        }
+        if let Some(error) = configuration_error {
+            notes.push(format!("CONFIGURATION HOLD: {error}"));
         }
 
         (

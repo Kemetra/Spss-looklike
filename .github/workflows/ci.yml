@@ -48,6 +48,10 @@ jobs:
 
   windows-verify:
     runs-on: windows-latest
+    defaults:
+      run:
+        # PowerShell ignores every failure in a step except the last command's.
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 

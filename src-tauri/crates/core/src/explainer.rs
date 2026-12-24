@@ -5,10 +5,12 @@ use crate::models::{
     ExplainerRequest, ScientificStatus, Workspace, WorkspaceOverview,
 };
 use crate::security::sha256_bytes;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::time::Duration;
+
+const LLM_REPLY_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn scrub_root(text: &str, root: &str) -> String {
     let norm = root.replace('\\', "/");
@@ -65,7 +67,8 @@ fn call_loopback_llm(url: &str, model: &str, prompt: &str) -> CoreResult<String>
             "No local LLM server reachable at {addr}: {e}. Switch to Offline Deterministic mode or start Ollama/LM Studio locally."
         ))
     })?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
+    // Local models can take minutes to load and answer on an ordinary computer.
+    let _ = stream.set_read_timeout(Some(LLM_REPLY_TIMEOUT));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
     let is_ollama_generate = path.contains("/api/generate");
@@ -93,13 +96,23 @@ fn call_loopback_llm(url: &str, model: &str, prompt: &str) -> CoreResult<String>
     }
     .to_string();
 
+    // HTTP/1.0 keeps the reply in one piece; HTTP/1.1 servers may split long replies into chunks.
     let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host}:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "POST {path} HTTP/1.0\r\nHost: {host}:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     stream.write_all(req.as_bytes())?;
     let mut raw = String::new();
-    stream.read_to_string(&mut raw)?;
+    stream.read_to_string(&mut raw).map_err(|e| {
+        if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
+            CoreError::ProcessControl(format!(
+                "The local LLM did not answer within {} minutes. Try a smaller model or Offline Deterministic mode.",
+                LLM_REPLY_TIMEOUT.as_secs() / 60
+            ))
+        } else {
+            e.into()
+        }
+    })?;
     let (_, resp_body) = raw.split_once("\r\n\r\n").ok_or_else(|| {
         CoreError::ProcessControl("Malformed HTTP response from loopback LLM.".into())
     })?;
@@ -120,6 +133,53 @@ fn call_loopback_llm(url: &str, model: &str, prompt: &str) -> CoreResult<String>
         CoreError::ProcessControl(
             "Loopback LLM returned empty or unexpected response payload.".into(),
         )
+    })
+}
+
+/// True only when a cell reports an inadmissible solution, judged with its column name.
+/// A plain FALSE (for example `significant = FALSE`) says nothing about admissibility.
+fn reports_inadmissible(header: &str, cell: &str) -> bool {
+    let header = header.to_ascii_lowercase();
+    let cell = cell.trim().to_ascii_lowercase();
+    let is_true = matches!(cell.as_str(), "true" | "yes")
+        || cell.parse::<f64>().is_ok_and(|count| count > 0.0);
+    let is_false = matches!(cell.as_str(), "false" | "no" | "0");
+
+    if matches!(cell.as_str(), "inadmissible" | "not admissible") {
+        return true;
+    }
+    if header.contains("heywood") || header.contains("inadmissib") {
+        if is_true || is_false {
+            return is_true;
+        }
+    } else if header.contains("admissib") && is_false {
+        return true;
+    }
+    mentions_heywood_case(&cell)
+}
+
+/// Finds "Heywood" in lowercase free text, ignoring "no Heywood cases" and "Heywood: none".
+fn mentions_heywood_case(text: &str) -> bool {
+    text.split([';', '.', ',']).any(|clause| {
+        let Some((before, after)) = clause.split_once("heywood") else {
+            return false;
+        };
+        let words = |s: &str| -> Vec<String> {
+            s.split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty() && !matches!(*w, "case" | "cases" | "s"))
+                .map(String::from)
+                .collect()
+        };
+        let denied_before = words(before)
+            .iter()
+            .any(|w| matches!(w.as_str(), "no" | "not" | "without" | "zero"));
+        let after = words(after);
+        let after: Vec<&str> = after.iter().map(String::as_str).collect();
+        let denied_after = matches!(
+            after.as_slice(),
+            ["none" | "absent", ..] | ["not", "found" | "detected" | "present" | "observed", ..]
+        );
+        !denied_before && !denied_after
     })
 }
 
@@ -189,10 +249,10 @@ pub fn generate_advisory_explanation(
             let est = tbl.estimator_summary.as_deref().unwrap_or("unspecified");
             let n_obs = tbl.sample_n_summary.as_deref().unwrap_or("unspecified");
             let has_inadmissible = tbl.rows.iter().any(|r| {
-                r.iter().any(|c| {
-                    c.raw.eq_ignore_ascii_case("false")
-                        || c.raw.to_ascii_lowercase().contains("heywood")
-                })
+                tbl.headers
+                    .iter()
+                    .zip(r)
+                    .any(|(header, c)| reports_inadmissible(header, &c.raw))
             });
             let has_not_run = tbl
                 .rows
