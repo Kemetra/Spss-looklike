@@ -59,7 +59,7 @@ impl App {
         let path = self.dir.path().join("بيانات.csv");
         fs::write(&path, text).unwrap();
         self.service
-            .open_dataset(path.to_str().unwrap(), None)
+            .open_dataset(path.to_str().unwrap(), None, None)
             .unwrap()
             .token
     }
@@ -154,7 +154,7 @@ fn spss_labels_reach_the_script() {
         .output()
         .unwrap();
     let path = String::from_utf8(out.stdout).unwrap();
-    let token = app.service.open_dataset(&path, None).unwrap().token;
+    let token = app.service.open_dataset(&path, None, None).unwrap().token;
     let result = app.run(
         "cat(attr(data$FIRSTCHD, 'label'), names(attr(data$FIRSTCHD, 'labels'))[1], is.numeric(data$FIRSTCHD), sep = '; ')",
         Some(&token),

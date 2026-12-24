@@ -236,6 +236,9 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
           </span>
         )}
+        <button type="button" aria-current={activeSection === "checks" ? "page" : undefined} onClick={() => onSelectSection("checks")}>
+          {dataAnalysisText[locale].checksLink}
+        </button>
       </footer>
     </div>
   );

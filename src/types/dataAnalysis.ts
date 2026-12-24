@@ -26,6 +26,9 @@ export interface DatasetSummary {
   fileName: string;
   sheet: string | null;
   sheets: string[];
+  /** How the letters of a CSV file were read; null for other files. */
+  encoding: string | null;
+  sha256: string;
   rows: number;
   columns: DataColumn[];
   preview: string[][];
@@ -81,4 +84,11 @@ export interface AnalysisReport {
   paragraphs: string[];
   tables: { title: string; headers: string[]; rows: string[][] }[];
   footnotes: string[];
+}
+
+/** One example from `checks.json`, repeated on this computer. */
+export interface NumberCheckResult {
+  values: { got: number | null; ok: boolean }[];
+  rVersion: string;
+  appVersion: string;
 }

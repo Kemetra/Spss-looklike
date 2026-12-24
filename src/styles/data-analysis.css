@@ -175,3 +175,72 @@
   background: var(--state-warn-bg);
   color: var(--state-warn-fg);
 }
+
+/* Looking at a file, examples and results that update */
+.da-look .data-table td,
+.da-look .data-table th {
+  white-space: nowrap;
+}
+
+.sheet > .row-wrap + .callout {
+  margin-top: var(--sp-3);
+}
+
+.da-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  margin-top: var(--sp-4);
+}
+
+.da-run {
+  gap: var(--sp-4);
+}
+
+/* The numbers stay readable while the new ones are on their way, but clearly are not the current ones. */
+.da-stale .da-summary,
+.da-stale .data-table,
+.da-stale .sheet-meta {
+  opacity: 0.45;
+}
+
+/* How we checked the numbers */
+.checks-text,
+.checks-summary,
+.checks-limits {
+  max-width: 75ch;
+}
+
+.checks-summary {
+  font-weight: 600;
+}
+
+.checks-table th[scope="rowgroup"] {
+  padding-top: var(--sp-4);
+  position: static;
+  box-shadow: none;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  text-align: start;
+  font-weight: 600;
+}
+
+.checks-differs {
+  color: var(--state-err-fg);
+  font-weight: 600;
+}
+
+.checks-urls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.checks-limits {
+  margin: var(--sp-3) 0 0;
+  padding-inline-start: var(--sp-5);
+  line-height: 1.8;
+}

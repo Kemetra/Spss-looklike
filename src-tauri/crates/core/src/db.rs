@@ -130,7 +130,46 @@ impl SqliteStore {
             )?;
             let _ = now;
         }
+        if current < 2 {
+            self.conn.execute_batch(
+                "BEGIN;
+                CREATE TABLE saved_state (
+                    name TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL
+                );
+                INSERT INTO schema_migrations (version, applied_at) VALUES (2, datetime('now'));
+                COMMIT;",
+            )?;
+        }
         Ok(())
+    }
+
+    /// What the person was working on, so that it survives a sudden shutdown. `None` forgets it.
+    pub fn save_state(&self, name: &str, payload: Option<&serde_json::Value>) -> CoreResult<()> {
+        match payload {
+            Some(value) => self.conn.execute(
+                "INSERT INTO saved_state (name, payload_json) VALUES (?1, ?2)
+                 ON CONFLICT(name) DO UPDATE SET payload_json = excluded.payload_json",
+                params![name, value.to_string()],
+            )?,
+            None => self
+                .conn
+                .execute("DELETE FROM saved_state WHERE name = ?1", params![name])?,
+        };
+        Ok(())
+    }
+
+    pub fn load_state(&self, name: &str) -> CoreResult<Option<serde_json::Value>> {
+        let text: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT payload_json FROM saved_state WHERE name = ?1",
+                params![name],
+                |row| row.get(0),
+            )
+            .optional()?;
+        // Something unreadable is the same as nothing saved: it must never stop the app.
+        Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
     }
 
     pub fn schema_version(&self) -> CoreResult<i64> {

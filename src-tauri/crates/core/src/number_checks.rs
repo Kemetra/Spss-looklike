@@ -1,0 +1,171 @@
+//! Published examples whose answers are known, repeated with the app's own analyses.
+//!
+//! `checks.json` is the single source: the tests, the "How we checked the numbers" page and the
+//! check that a person runs on their own computer all read it, so the page cannot claim a number
+//! that is not tested.
+
+use crate::data_analysis::{run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest};
+use crate::dataset::{load_built_in_csv, Dataset};
+use crate::error::{CoreError, CoreResult};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+const CHECKS: &str = include_str!("../../../resources/checks/checks.json");
+/// The council's limit for NIST certified values.
+const NIST_TOLERANCE: f64 = 1e-8;
+
+/// The fields of `checks.json` that the calculation needs. The rest is text for the page.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NumberCheck {
+    pub id: String,
+    pub source: CheckSource,
+    file: String,
+    analysis: AnalysisKind,
+    #[serde(default)]
+    method: CorrelationMethod,
+    /// Column names of the example file.
+    outcome: Option<String>,
+    group: Option<String>,
+    #[serde(default)]
+    variables: Vec<String>,
+    pub values: Vec<ExpectedValue>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckSource {
+    /// Certified by NIST to 15 digits.
+    Nist,
+    /// Printed by SPSS, in a comparison published by the JASP team.
+    Spss,
+    /// Calculated by `scripts/reference_values.py`, which does not use R.
+    Python,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExpectedValue {
+    pub table: String,
+    pub row: usize,
+    pub col: String,
+    /// Exactly as published, because the number of printed digits sets how closely it must match.
+    pub expected: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NumberCheckResult {
+    pub values: Vec<CheckedValue>,
+    pub r_version: String,
+    pub app_version: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CheckedValue {
+    pub got: Option<f64>,
+    pub ok: bool,
+}
+
+/// The fictional questionnaire. Its file name reaches every report, so it says what the data is.
+pub fn sample_questionnaire(locale: &str) -> (&'static str, &'static [u8]) {
+    if locale == "ar" {
+        (
+            "استبيان تجريبي (بيانات خيالية).csv",
+            include_bytes!("../../../resources/sample/questionnaire_ar.csv"),
+        )
+    } else {
+        (
+            "Sample questionnaire (fictional data).csv",
+            include_bytes!("../../../resources/sample/questionnaire_en.csv"),
+        )
+    }
+}
+
+fn example_file(name: &str) -> Option<&'static [u8]> {
+    Some(match name {
+        "norris" => include_bytes!("../../../resources/checks/norris.csv"),
+        "longley" => include_bytes!("../../../resources/checks/longley.csv"),
+        "sirstv" => include_bytes!("../../../resources/checks/sirstv.csv"),
+        "hays_courses" => include_bytes!("../../../resources/checks/hays_courses.csv"),
+        "hays_groups" => include_bytes!("../../../resources/checks/hays_groups.csv"),
+        "hays_trials" => include_bytes!("../../../resources/checks/hays_trials.csv"),
+        "sample" => sample_questionnaire("en").1,
+        _ => return None,
+    })
+}
+
+pub fn all() -> CoreResult<Vec<NumberCheck>> {
+    Ok(serde_json::from_str(CHECKS)?)
+}
+
+/// Whether `got` agrees with the published text in every digit that was published.
+pub fn agrees(source: CheckSource, expected: &str, got: f64) -> bool {
+    let Ok(value) = expected.parse::<f64>() else {
+        return false;
+    };
+    if source == CheckSource::Nist {
+        return (got - value).abs() <= NIST_TOLERANCE * value.abs();
+    }
+    let decimals = expected.split_once('.').map_or(0, |(_, d)| d.len()) as i32;
+    // Half a unit of the last printed digit, and a hair for the decimal-to-binary conversion.
+    (got - value).abs() <= 0.5 * 10f64.powi(-decimals) + 1e-12
+}
+
+fn key(data: &Dataset, name: &str) -> CoreResult<String> {
+    data.summary
+        .columns
+        .iter()
+        .find(|c| c.name == name)
+        .map(|c| c.key.clone())
+        .ok_or_else(|| CoreError::NotFound(format!("column '{name}' of a check")))
+}
+
+pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
+    let check = all()?
+        .into_iter()
+        .find(|c| c.id == id)
+        .ok_or_else(|| CoreError::NotFound(format!("check '{id}'")))?;
+    let bytes = example_file(&check.file)
+        .ok_or_else(|| CoreError::NotFound(format!("example file '{}'", check.file)))?;
+    let data = load_built_in_csv(&check.file, bytes)?;
+    let one = |name: &Option<String>| name.as_deref().map(|n| key(&data, n)).transpose();
+    let request = DataAnalysisRequest {
+        token: data.summary.token.clone(),
+        analysis: check.analysis,
+        outcome: one(&check.outcome)?,
+        group: one(&check.group)?,
+        variables: check
+            .variables
+            .iter()
+            .map(|v| key(&data, v))
+            .collect::<CoreResult<_>>()?,
+        method: check.method,
+        complete_rows: false,
+        categories: vec![],
+        missing_codes: vec![],
+    };
+    let result = run_analysis(&data, &request, rscript)?;
+    let values = check
+        .values
+        .iter()
+        .map(|v| {
+            let got = result
+                .tables
+                .iter()
+                .find(|t| t.id == v.table)
+                .and_then(|t| {
+                    let col = t.columns.iter().position(|c| c.key == v.col)?;
+                    *t.rows.get(v.row)?.cells.get(col)?
+                });
+            CheckedValue {
+                got,
+                ok: got.is_some_and(|g| agrees(check.source, &v.expected, g)),
+            }
+        })
+        .collect();
+    Ok(NumberCheckResult {
+        values,
+        r_version: result.r_version,
+        app_version: result.app_version,
+    })
+}

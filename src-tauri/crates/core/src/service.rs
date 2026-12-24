@@ -2,7 +2,7 @@ use crate::adapters::{AdapterRegistry, StudyAdapter};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
 use crate::data_analysis::{import_sav, run_analysis, DataAnalysisRequest, DataAnalysisResult};
-use crate::dataset::{extension, load_table_file, Dataset, DatasetSummary};
+use crate::dataset::{extension, load_built_in_csv, load_table_file, Dataset, DatasetSummary};
 use crate::db::SqliteStore;
 use crate::error::{CoreError, CoreResult};
 use crate::evidence::{parse_csv_evidence, scan_workspace_artifacts};
@@ -13,6 +13,7 @@ use crate::export_docs::{
 use crate::gates::evaluate_analysis_gates;
 use crate::lineage::{build_lineage_graph, trace_lineage};
 use crate::models::*;
+use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
 use crate::r_jobs::{
@@ -41,6 +42,9 @@ use std::process::Child;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+const ANALYSIS_SESSION: &str = "data_analysis";
+const MAX_SESSION_BYTES: usize = 1024 * 1024;
+
 pub struct AppService {
     db: Arc<Mutex<SqliteStore>>,
     registry: Arc<AdapterRegistry>,
@@ -60,6 +64,8 @@ pub struct AppService {
     /// Holds one folder of R libraries for each R version.
     library_root: PathBuf,
     library_source: String,
+    /// A file the person is looking at before opening it. The open file stays as it is.
+    previewed: Mutex<Option<Dataset>>,
 }
 
 /// What the exit watcher needs to finalize an `rscript` run.
@@ -132,6 +138,7 @@ impl AppService {
             r_jobs: RJobs::default(),
             library_root: db_path.with_file_name("r-library"),
             library_source: CRAN.into(),
+            previewed: Mutex::new(None),
         };
         svc.recover_all_orphaned_runs()?;
         crate::data_analysis::remove_stale_run_folders();
@@ -154,6 +161,7 @@ impl AppService {
             r_jobs: RJobs::default(),
             library_root: std::env::temp_dir().join("thesis-studio-r-library"),
             library_source: CRAN.into(),
+            previewed: Mutex::new(None),
         })
     }
 
@@ -181,17 +189,88 @@ impl AppService {
             .ok_or_else(|| CoreError::data("r_missing", ""))
     }
 
-    /// Reads a data file into memory, replacing the one opened before.
-    pub fn open_dataset(&self, path: &str, sheet: Option<&str>) -> CoreResult<DatasetSummary> {
+    fn read_dataset(
+        &self,
+        path: &str,
+        sheet: Option<&str>,
+        encoding: Option<&str>,
+    ) -> CoreResult<Dataset> {
         let path = Path::new(path);
-        let dataset = if extension(path) == "sav" {
-            import_sav(path, &self.rscript()?)?
+        if extension(path) == "sav" {
+            import_sav(path, &self.rscript()?)
         } else {
-            load_table_file(path, sheet)?
-        };
+            load_table_file(path, sheet, encoding)
+        }
+    }
+
+    fn use_dataset(&self, dataset: Dataset) -> DatasetSummary {
         let summary = dataset.summary.clone();
         *self.dataset.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(dataset));
+        summary
+    }
+
+    /// Reads a data file into memory, replacing the one opened before.
+    pub fn open_dataset(
+        &self,
+        path: &str,
+        sheet: Option<&str>,
+        encoding: Option<&str>,
+    ) -> CoreResult<DatasetSummary> {
+        Ok(self.use_dataset(self.read_dataset(path, sheet, encoding)?))
+    }
+
+    /// Reads a data file to be looked at. `open_previewed_dataset` then opens exactly what was seen.
+    pub fn preview_dataset(
+        &self,
+        path: &str,
+        sheet: Option<&str>,
+        encoding: Option<&str>,
+    ) -> CoreResult<DatasetSummary> {
+        let dataset = self.read_dataset(path, sheet, encoding)?;
+        let summary = dataset.summary.clone();
+        *self.previewed.lock().unwrap_or_else(|e| e.into_inner()) = Some(dataset);
         Ok(summary)
+    }
+
+    pub fn open_previewed_dataset(&self, token: &str) -> CoreResult<DatasetSummary> {
+        let previewed = self
+            .previewed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .filter(|d| d.summary.token == token)
+            .ok_or_else(|| CoreError::data("file_changed", ""))?;
+        Ok(self.use_dataset(previewed))
+    }
+
+    /// Opens the fictional questionnaire that ships with the app.
+    pub fn open_sample_dataset(&self, locale: &str) -> CoreResult<DatasetSummary> {
+        let (name, bytes) = sample_questionnaire(locale);
+        Ok(self.use_dataset(load_built_in_csv(name, bytes)?))
+    }
+
+    pub fn save_analysis_session(&self, session: Option<&serde_json::Value>) -> CoreResult<()> {
+        if session.is_some_and(|s| s.to_string().len() > MAX_SESSION_BYTES) {
+            return Err(CoreError::InvalidArgument(
+                "The saved work is too large".into(),
+            ));
+        }
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .save_state(ANALYSIS_SESSION, session)
+    }
+
+    pub fn load_analysis_session(&self) -> CoreResult<Option<serde_json::Value>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load_state(ANALYSIS_SESSION)
+    }
+
+    /// Repeats one published example with this computer's R.
+    pub fn run_number_check(&self, id: &str) -> CoreResult<NumberCheckResult> {
+        crate::number_checks::run(id, &self.rscript()?)
     }
 
     pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
