@@ -378,13 +378,22 @@ impl AppService {
     }
 
     pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc) -> CoreResult<()> {
+        self.export_reports(dest, std::slice::from_ref(doc))
+    }
+
+    /// Writes results to one Word or Excel file, as the ending of the name says.
+    pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc]) -> CoreResult<()> {
         let dest = Path::new(dest);
-        if extension(dest) != "docx" {
-            return Err(CoreError::InvalidArgument(
-                "The Word file name must end in .docx".into(),
-            ));
-        }
-        let bytes = simple_docx(doc).map_err(CoreError::UnsupportedFormat)?;
+        let bytes = match extension(dest).as_str() {
+            "docx" => simple_docx(docs).map_err(CoreError::UnsupportedFormat)?,
+            "xlsx" => crate::export_xlsx::workbook(docs)
+                .map_err(|e| CoreError::UnsupportedFormat(e.to_string()))?,
+            _ => {
+                return Err(CoreError::InvalidArgument(
+                    "The file name must end in .docx or .xlsx".into(),
+                ))
+            }
+        };
         fs::write(dest, bytes).map_err(|e| CoreError::data("save_failed", e.to_string()))
     }
 

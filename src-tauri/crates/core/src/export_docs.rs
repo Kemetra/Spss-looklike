@@ -279,9 +279,16 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
         </w:tblBorders></w:tblPr><w:tblGrid>"#
     );
     // Even columns across the A4 text width; Word requires the grid to be present.
-    let column_width = 9026 / headers.len();
-    for _ in headers {
-        let _ = write!(xml, r#"<w:gridCol w:w="{column_width}"/>"#);
+    // A table with many columns gets smaller letters and more room for the names of its rows.
+    let (style, first) = if headers.len() > 7 {
+        ("DenseTable", 1600)
+    } else {
+        ("", 9026 / headers.len())
+    };
+    let column_width = (9026 - first) / (headers.len() - 1).max(1);
+    for i in 0..headers.len() {
+        let width = if i == 0 { first } else { column_width };
+        let _ = write!(xml, r#"<w:gridCol w:w="{width}"/>"#);
     }
     xml.push_str("</w:tblGrid><w:tr>");
     for h in headers {
@@ -293,18 +300,17 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
             <w:bottom w:val="single" w:sz="6" w:space="0" w:color="1F2933"/>
             <w:right w:val="none"/>
             </w:tcBorders></w:tcPr>{}</w:tc>"#,
-            w_p(h, "", rtl, false, true)
+            w_p(h, style, rtl, false, true)
         );
     }
     xml.push_str("</w:tr>");
     for row in rows {
         xml.push_str("<w:tr>");
-        for (i, cell) in row.iter().enumerate() {
-            let _ = i;
+        for cell in row {
             let _ = write!(
                 xml,
                 r#"<w:tc><w:tcPr><w:tcBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/></w:tcBorders></w:tcPr>{}</w:tc>"#,
-                w_p(cell, "", rtl, false, false)
+                w_p(cell, style, rtl, false, false)
             );
         }
         xml.push_str("</w:tr>");
@@ -726,6 +732,11 @@ fn package_docx(body: &str) -> Result<Vec<u8>, String> {
     <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
     <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
   </w:style>
+  <w:style w:type="paragraph" w:styleId="DenseTable">
+    <w:name w:val="Dense Table"/>
+    <w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>
+  </w:style>
   <w:style w:type="paragraph" w:styleId="Subtitle">
     <w:name w:val="Subtitle"/>
     <w:pPr><w:spacing w:after="160"/></w:pPr>
@@ -774,9 +785,16 @@ pub struct SimpleTable {
     pub title: String,
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
+    /// The full number behind each cell after the row's name; none where the cell is text.
+    #[serde(default)]
+    pub numbers: Vec<Vec<Option<f64>>>,
 }
 
-pub fn simple_docx(doc: &SimpleDoc) -> Result<Vec<u8>, String> {
+pub fn simple_docx(docs: &[SimpleDoc]) -> Result<Vec<u8>, String> {
+    package_docx(&docs.iter().map(simple_body).collect::<String>())
+}
+
+fn simple_body(doc: &SimpleDoc) -> String {
     let rtl = doc.locale.eq_ignore_ascii_case("ar");
     // Without direction marks, right-to-left text shows "-0.5" as "0.5-".
     let cell = |text: &String| {
@@ -804,7 +822,7 @@ pub fn simple_docx(doc: &SimpleDoc) -> Result<Vec<u8>, String> {
     for text in &doc.footnotes {
         body.push_str(&w_p(text, "", rtl, true, false));
     }
-    package_docx(&body)
+    body
 }
 
 /// Self-contained printable HTML5 publication report with APA 7 CSS and zero external URLs.

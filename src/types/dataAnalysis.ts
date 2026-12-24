@@ -82,7 +82,8 @@ export interface AnalysisReport {
   locale: "ar" | "en";
   title: string;
   paragraphs: string[];
-  tables: { title: string; headers: string[]; rows: string[][] }[];
+  /** `numbers` has the full number behind each cell after the row's name, for Excel. */
+  tables: { title: string; headers: string[]; rows: string[][]; numbers?: (number | null)[][] }[];
   footnotes: string[];
 }
 

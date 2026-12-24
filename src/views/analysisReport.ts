@@ -326,6 +326,8 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
         [row.about && label(row.about), label(row.label)].filter(Boolean).join(": "),
         ...row.cells.map((v, i) => (Array.isArray(v) ? v.map(label).join(locale === "ar" ? "، " : ", ") : formatNumber(row.format ?? t.columns[i].format, v))),
       ]),
+      // The 1 of a column with itself is written as a word, but it is a number too.
+      numbers: t.rows.map((row) => row.cells.map((v) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : v))),
     };
   });
 

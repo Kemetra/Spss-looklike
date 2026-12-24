@@ -147,6 +147,8 @@ export const api = {
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport) =>
     callBackend<void>("export_analysis_docx", { destPath, doc }),
+  /** One Word or Excel file, as the ending of the name says. */
+  exportReports: (destPath: string, docs: AnalysisReport[]) => callBackend<void>("export_reports", { destPath, docs }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
   listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
   registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),

@@ -572,6 +572,18 @@ fn write_script_file(state: State<'_, AppState>, path: String, code: String) -> 
         .map_err(Into::into)
 }
 
+#[tauri::command(async)]
+fn export_reports(
+    state: State<'_, AppState>,
+    dest_path: String,
+    docs: Vec<SimpleDoc>,
+) -> Result<(), String> {
+    state
+        .service
+        .export_reports(&dest_path, &docs)
+        .map_err(Into::into)
+}
+
 // The optional AI assistant. It has its own state and never touches `AppService`.
 #[tauri::command(async)]
 fn ai_has_key(ai: State<'_, Assistant>, provider: Provider) -> Result<bool, String> {
@@ -697,6 +709,7 @@ pub fn run() {
             list_libraries,
             read_script_file,
             write_script_file,
+            export_reports,
             ai_has_key,
             ai_save_key,
             ai_delete_key,

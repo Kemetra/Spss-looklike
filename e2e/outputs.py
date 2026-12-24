@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""The output list: results collect, survive a crash, go to a file and come back with the same numbers.
+"""The output list: results collect, survive a crash, go to a file and come back with the same numbers, and go to Word and Excel.
 
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -43,7 +45,8 @@ def main():
             numbers = lambda: page.locator(".main-content table").all_inner_texts()
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
-            desktop = lambda: page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|save' || command === 'plugin:dialog|open'"), [f"http://127.0.0.1:{BRIDGE}", str(saved)])
+            desktop = lambda: page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|save' || command === 'plugin:dialog|open'")
+                .replace("return dest;", "return /[.](docx|xlsx)$/.test(args.options.defaultPath) ? dest.replace('.tsout', args.options.defaultPath.slice(-5)) : dest;"), [f"http://127.0.0.1:{BRIDGE}", str(saved)])
 
             # 1. Empty, then one entry for every Run. An automatic update changes its own entry.
             page.goto(url)
@@ -110,6 +113,16 @@ def main():
             page.get_by_text("محفوظة في مخرجات.tsout").wait_for()
             text = saved.read_text(encoding="utf-8")
             assert "ROWMARKER" not in text and len(json.loads(text)["items"]) == 3
+            for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
+                page.get_by_role("group", name="ضع القائمة كلها في:").get_by_role("button", name=name).click()
+                page.get_by_text(f"تم الحفظ: مخرجات.{ending}").wait_for()
+                with zipfile.ZipFile(saved.with_suffix(f".{ending}")) as z:
+                    inside = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
+                assert all(x in inside for x in ("الفرق بين الذكور والإناث", "سؤال للمشرف", "Independent Samples Test"))
+                assert "ROWMARKER" not in inside
+                if os.environ.get("KEEP"):
+                    shutil.copy(saved.with_suffix(f".{ending}"), os.environ["KEEP"])
+            shot("6-export")
             button("ابدأ قائمة فارغة").click()
             expect(entries).to_have_count(0)
             page.wait_for_timeout(900)

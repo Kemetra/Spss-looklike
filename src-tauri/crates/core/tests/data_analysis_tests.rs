@@ -540,11 +540,12 @@ fn the_word_file_reads_right_to_left_in_arabic() {
             title: "جدول".into(),
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
+            numbers: vec![],
         }],
         footnotes: vec![],
     };
     let xml = |locale: &str| {
-        let bytes = simple_docx(&doc(locale)).unwrap();
+        let bytes = simple_docx(&[doc(locale)]).unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         let mut file = zip.by_name("word/document.xml").unwrap();
         let mut text = String::new();
@@ -836,4 +837,84 @@ fn frequencies_add_up_and_keep_missing_answers_apart() {
     assert_eq!(t.rows[4].cells[valid.unwrap()], None);
     close(&res, "statistics", 0, "V1", 3.0);
     close(&res, "statistics", 1, "V1", 1.0);
+}
+
+fn two_reports(locale: &str) -> Vec<SimpleDoc> {
+    let doc = |title: &str, p: &str, value: f64| SimpleDoc {
+        locale: locale.into(),
+        title: title.into(),
+        paragraphs: vec!["=1+1".into()],
+        tables: vec![SimpleTable {
+            title: "T".into(),
+            headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
+            rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
+            numbers: vec![vec![Some(-0.7501234567), Some(value), None]],
+        }],
+        footnotes: vec!["note".into()],
+    };
+    // Excel allows 31 letters in a sheet name, and neither these signs nor the same name twice.
+    vec![
+        doc(
+            "نتيجة: هل [يختلف] المتوسط بين المجموعتين؟",
+            "< .001",
+            1.5e-9,
+        ),
+        doc("نتيجة: هل [يختلف] المتوسط بين المجموعتين؟", ".035", 0.0351),
+    ]
+}
+
+#[test]
+fn the_whole_list_goes_to_excel_as_numbers_that_look_like_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out.xlsx");
+    let svc = AppService::open_in_memory(None).unwrap();
+    svc.export_reports(path.to_str().unwrap(), &two_reports("ar"))
+        .unwrap();
+
+    let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
+    let names = calamine::Reader::sheet_names(&book);
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0], names[1]);
+    let sheet = calamine::Reader::worksheet_range(&mut book, &names[0]).unwrap();
+    let cells: Vec<_> = sheet.used_cells().map(|(_, _, c)| c.clone()).collect();
+    assert!(cells.contains(&calamine::Data::Float(-0.7501234567)));
+    assert!(cells.contains(&calamine::Data::Float(1.5e-9)));
+    assert!(cells.contains(&calamine::Data::String("=1+1".into())));
+    assert!(cells.contains(&calamine::Data::String("Enter".into())));
+
+    let part = |name: &str| {
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        std::io::read_to_string(zip.by_name(name).unwrap()).unwrap()
+    };
+    let styles = part("xl/styles.xml");
+    assert!(
+        styles.contains(r#"formatCode="&quot;&lt; .001&quot;""#),
+        "{styles}"
+    );
+    assert!(styles.contains(r#"formatCode=".000""#), "{styles}");
+    // Arabic beside an English name keeps its order only in a cell that reads from the right.
+    assert!(styles.contains(r#"readingOrder="2""#), "{styles}");
+    let sheet = part("xl/worksheets/sheet1.xml");
+    assert!(sheet.contains(r#"rightToLeft="1""#));
+    assert!(
+        !sheet.contains("<f>"),
+        "typed text must not become a formula"
+    );
+}
+
+#[test]
+fn the_whole_list_goes_to_one_word_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out.docx");
+    let svc = AppService::open_in_memory(None).unwrap();
+    svc.export_reports(path.to_str().unwrap(), &two_reports("en"))
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+    let xml = std::io::read_to_string(zip.by_name("word/document.xml").unwrap()).unwrap();
+    assert_eq!(xml.matches("Heading1").count(), 2);
+    assert!(xml.contains("&lt; .001") && xml.contains(".035"));
+
+    let other = dir.path().join("out.exe");
+    let refused = svc.export_reports(other.to_str().unwrap(), &two_reports("en"));
+    assert!(refused.is_err() && !other.exists());
 }
