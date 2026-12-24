@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/preview_bridge", "."]
+members = ["crates/ai", "crates/core", "crates/preview_bridge", "."]
 
 [package]
 name = "thesis-studio"
@@ -26,3 +26,4 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thesis-studio-core = { path = "crates/core" }
+thesis-studio-ai = { path = "crates/ai" }
