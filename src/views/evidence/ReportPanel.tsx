@@ -3,6 +3,7 @@ import { AlertTriangle, Printer } from "lucide-react";
 import type { ReportDocument, WorkspaceOverview } from "../../types/domain";
 import { api, pickDirectoryDialog } from "../../api/client";
 import { useI18n, type Locale } from "../../i18n";
+import { hasPendingReview } from "../../study/outline";
 import { Disclosure } from "../../components/Disclosure";
 
 /** The app prints the page itself, so the document's own print button is dropped from the preview. */
@@ -24,22 +25,25 @@ export const ReportPanel: React.FC<{ overview: WorkspaceOverview; onRefresh: () 
   const [error, setError] = useState<string | null>(null);
   const [author, setAuthor] = useState(tx("Researcher", "الباحث"));
   const [note, setNote] = useState("");
+  // Results still waiting for a decision keep the report a draft, whatever was chosen before.
+  const pending = hasPendingReview(overview);
+  const shownState = pending ? "draft" : docState;
   const frameRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
     let live = true;
     api
-      .previewPrintableHtml(workspaceId, docLocale, docState)
+      .previewPrintableHtml(workspaceId, docLocale, shownState)
       .then((h) => live && setHtml(withoutPrintButton(h)))
       .catch((e) => live && setError(String(e)));
     api
-      .generateReport(workspaceId, docState)
+      .generateReport(workspaceId, shownState)
       .then((r) => live && setReport(r))
       .catch((e) => live && setError(String(e)));
     return () => {
       live = false;
     };
-  }, [overview, workspaceId, docLocale, docState]);
+  }, [overview, workspaceId, docLocale, shownState]);
 
   const save = async (write: (folder: string) => Promise<string[]>) => {
     setError(null);
@@ -59,7 +63,7 @@ export const ReportPanel: React.FC<{ overview: WorkspaceOverview; onRefresh: () 
 
   const saveWord = () =>
     save(async (folder) => {
-      const res = await api.exportAcademicBundle(workspaceId, folder, docLocale);
+      const res = await api.exportAcademicBundle(workspaceId, folder, docLocale, shownState);
       return [res.docxPath, res.htmlPath];
     });
 
@@ -114,17 +118,27 @@ export const ReportPanel: React.FC<{ overview: WorkspaceOverview; onRefresh: () 
           </div>
           <div>
             <label className="field-label" htmlFor="report-state">
-              {tx("Label on the preview", "وصف التقرير في المعاينة")}
+              {tx("Label on the report", "وصف التقرير")}
             </label>
             <select
               id="report-state"
               className="select full"
-              value={docState}
+              value={shownState}
+              disabled={pending}
+              aria-describedby={pending ? "report-state-note" : undefined}
               onChange={(e) => setDocState(e.target.value as "draft" | "reviewed")}
             >
               <option value="draft">{tx("Draft", "مسودة")}</option>
               <option value="reviewed">{tx("Reviewed by you", "راجعته بنفسك")}</option>
             </select>
+            {pending && (
+              <p id="report-state-note" className="sheet-meta" style={{ marginTop: 4 }}>
+                {tx(
+                  "It stays a draft until every result in it is reviewed.",
+                  "يبقى مسودة حتى تُراجَع كل النتائج التي فيه.",
+                )}
+              </p>
+            )}
           </div>
           <div>
             <label className="field-label" htmlFor="report-dest">

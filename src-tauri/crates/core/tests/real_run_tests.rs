@@ -318,3 +318,30 @@ fn r06_real_r_run_completes_and_a_long_one_can_be_cancelled() {
     s.wait_sealed(&run.id);
     assert_eq!(s.run(&run.id).process_status, ProcessStatus::Cancelled);
 }
+
+#[test]
+fn r09_r_is_asked_once_until_the_user_looks_for_it_again() {
+    let tmp = tempdir().unwrap();
+    let calls = tmp.path().join("calls");
+    let exe = tmp.path().join("Rscript");
+    fs::write(
+        &exe,
+        format!(
+            "#!/bin/sh\necho x >> '{}'\ncase \"$*\" in\n  --version) echo 'Rscript (stand-in) 4.6.2';;\n  *) echo 'parallel=4.6.2';;\nesac\n",
+            calls.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+    let asked = || fs::read_to_string(&calls).unwrap().lines().count();
+
+    let s = Study::new(None);
+    let path = Some(exe.display().to_string());
+    s.svc.set_rscript_path(path.clone()).unwrap();
+    assert_eq!(asked(), 2, "one look is a version call and a package call");
+    s.svc.get_workspace_overview(&s.ws_id).unwrap();
+    s.svc.get_runtime_snapshot(None);
+    assert_eq!(asked(), 2, "opening pages must not start R again");
+    s.svc.set_rscript_path(path).unwrap();
+    assert_eq!(asked(), 4, "looking for R again asks it again");
+}

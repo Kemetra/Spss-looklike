@@ -24,7 +24,7 @@ use crate::runner::{
 };
 use crate::runtime::{
     audit_workspace_environment, detect_r_runtime, find_rscript_executable, measure_host_telemetry,
-    read_renv_lock, recommend_workers,
+    probe_r, read_renv_lock, recommend_workers, RProbe,
 };
 use crate::search::search_workspace_evidence;
 use crate::security::{
@@ -45,6 +45,10 @@ pub struct AppService {
     db: Arc<Mutex<SqliteStore>>,
     registry: Arc<AdapterRegistry>,
     rscript_override: Arc<Mutex<Option<PathBuf>>>,
+    /// The last answer from R. Starting R takes seconds on Windows, and every page load needs it.
+    r_probe: Arc<Mutex<Option<(PathBuf, Instant, RProbe)>>>,
+    /// Commands run in parallel, so checking for an active run and starting one must not interleave.
+    launch_guard: Arc<Mutex<()>>,
     bridge_script_path: Option<PathBuf>,
     cancel_flags: Arc<Mutex<BTreeMap<String, ActiveCancelFlag>>>,
     tailers: Arc<Mutex<BTreeMap<String, BoundedLogTailer>>>,
@@ -106,6 +110,8 @@ fn owned_output_dirs(run: &RunRecord) -> Vec<String> {
     dirs
 }
 
+const R_PROBE_LIFETIME: Duration = Duration::from_secs(300);
+
 impl AppService {
     pub fn open(db_path: &Path, bridge_script_path: Option<PathBuf>) -> CoreResult<Self> {
         let store = SqliteStore::open(db_path)?;
@@ -113,6 +119,8 @@ impl AppService {
             db: Arc::new(Mutex::new(store)),
             registry: Arc::new(AdapterRegistry::new()),
             rscript_override: Arc::new(Mutex::new(None)),
+            r_probe: Arc::new(Mutex::new(None)),
+            launch_guard: Arc::new(Mutex::new(())),
             bridge_script_path,
             cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
@@ -131,6 +139,8 @@ impl AppService {
             db: Arc::new(Mutex::new(store)),
             registry: Arc::new(AdapterRegistry::new()),
             rscript_override: Arc::new(Mutex::new(None)),
+            r_probe: Arc::new(Mutex::new(None)),
+            launch_guard: Arc::new(Mutex::new(())),
             bridge_script_path,
             cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
@@ -268,6 +278,7 @@ impl AppService {
             .rscript_override
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = p;
+        self.forget_r_probe();
         Ok(self.get_runtime_snapshot(None))
     }
 
@@ -281,7 +292,26 @@ impl AppService {
             .and_then(|id| self.registry.get(id))
             .map(|a| a.required_packages())
             .unwrap_or(&[]);
-        detect_r_runtime(cfg.as_deref(), req)
+        detect_r_runtime(cfg.as_deref(), req, |rscript| self.known_r(rscript))
+    }
+
+    /// Asks R once and reuses the answer for a few minutes. A second caller waits for the first instead of starting R again.
+    fn known_r(&self, rscript: &Path) -> RProbe {
+        let mut known = self.r_probe.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((path, asked, probe)) = known.as_ref() {
+            if path == rscript && asked.elapsed() < R_PROBE_LIFETIME {
+                return probe.clone();
+            }
+        }
+        let probe = probe_r(rscript);
+        // A failed answer is not kept, so the next look can succeed.
+        *known = (probe.version.is_some() && !probe.packages.is_empty())
+            .then(|| (rscript.to_path_buf(), Instant::now(), probe.clone()));
+        probe
+    }
+
+    fn forget_r_probe(&self) {
+        *self.r_probe.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     pub fn list_adapters(&self) -> Vec<serde_json::Value> {
@@ -993,10 +1023,13 @@ impl AppService {
             ));
         }
         validate_identifier(&req.analysis_id, "analysis_id")?;
+        let _one_at_a_time = self.launch_guard.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(active) = self.active_run()? {
             return Err(CoreError::CompetingRun(active.id));
         }
 
+        // A run is checked and recorded against R as it is now, not as it was minutes ago.
+        self.forget_r_probe();
         let preview = self.preview_command(
             &req.workspace_id,
             &req.analysis_id,
@@ -1831,11 +1864,16 @@ impl AppService {
         workspace_id: &str,
         dest_dir: &str,
         locale: &str,
+        report_state: &str,
     ) -> CoreResult<AcademicExportResult> {
         let loc = if locale.eq_ignore_ascii_case("ar") {
             "ar"
         } else {
             "en"
+        };
+        let state = match report_state {
+            "draft" | "reviewed" => report_state,
+            _ => "draft",
         };
         let (ws, plans, hyps, runs, arts, cmps, passports, anns) = {
             let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
@@ -1853,9 +1891,8 @@ impl AppService {
                 db.list_annotations(workspace_id)?,
             )
         };
-        let report = compose_deterministic_report(
-            &ws, &plans, &hyps, &runs, &arts, &cmps, &anns, "exported",
-        );
+        let report =
+            compose_deterministic_report(&ws, &plans, &hyps, &runs, &arts, &cmps, &anns, state);
         let root_path = PathBuf::from(&ws.root_path);
         let docx_input = DocxInput {
             workspace: &ws,
@@ -1868,7 +1905,7 @@ impl AppService {
             passports: &passports,
             annotations: &anns,
             locale: loc,
-            report_state: "exported",
+            report_state: state,
         };
         let (docx_bytes, included_table_count, excluded_restricted_count) =
             generate_apa_docx_bytes(&docx_input).map_err(CoreError::UnsupportedFormat)?;

@@ -30,6 +30,13 @@ export const ConfirmDialog: React.FC<{
   const openerRef = useRef<HTMLElement | null>(null);
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
 
+  // The page behind re-renders while an analysis runs. That must not restart the dialog,
+  // so the effect depends on opening alone and reads the latest onCancel from here.
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
+
   useEffect(() => {
     if (open) {
       setAcked(false);
@@ -38,7 +45,7 @@ export const ConfirmDialog: React.FC<{
       const onKey = (e: KeyboardEvent) => {
         if (e.key === "Escape") {
           e.preventDefault();
-          onCancel();
+          onCancelRef.current();
         } else if (e.key === "Tab" && cardRef.current) {
           const stops = [...cardRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), input")];
           const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
@@ -54,7 +61,7 @@ export const ConfirmDialog: React.FC<{
         openerRef.current?.focus();
       };
     }
-  }, [open, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
