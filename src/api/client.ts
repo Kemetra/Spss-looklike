@@ -31,7 +31,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, NumberCheckResult } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation } from "../types/dataAnalysis";
 import type { SavedSession } from "../views/analysisChoices";
 
 declare global {
@@ -127,6 +127,8 @@ export const api = {
     callBackend<DatasetSummary>("preview_dataset", { path, sheet: sheet ?? null, encoding: encoding ?? null }),
   openPreviewedDataset: (token: string) => callBackend<DatasetSummary>("open_previewed_dataset", { token }),
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
+  prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
+  checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),

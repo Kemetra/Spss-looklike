@@ -2,6 +2,7 @@ use crate::adapters::{AdapterRegistry, StudyAdapter};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
 use crate::data_analysis::{import_sav, run_analysis, DataAnalysisRequest, DataAnalysisResult};
+use crate::data_check::DataCheck;
 use crate::dataset::{extension, load_built_in_csv, load_table_file, Dataset, DatasetSummary};
 use crate::db::SqliteStore;
 use crate::error::{CoreError, CoreResult};
@@ -16,6 +17,7 @@ use crate::models::*;
 use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
+use crate::prepare::{prepare, Preparation};
 use crate::report::compose_deterministic_report;
 use crate::runner::{
     associate_output_dir, recover_orphaned_run, run_smoke_fixture_thread, snapshot_output_dirs,
@@ -224,6 +226,45 @@ impl AppService {
         Ok(self.use_dataset(load_built_in_csv(name, bytes)?))
     }
 
+    fn open_data(&self) -> CoreResult<Arc<Dataset>> {
+        self.dataset
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| CoreError::data("file_changed", ""))
+    }
+
+    /// Replays the person's decisions about the answers on the open file. The new token tells
+    /// results of the prepared data from older ones.
+    pub fn prepare_dataset(
+        &self,
+        token: &str,
+        preparation: &Preparation,
+    ) -> CoreResult<DatasetSummary> {
+        let current = self.open_data()?;
+        let still_open = |d: &Dataset| d.summary.token == token;
+        if !still_open(&current) {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        let base = current.base.clone().unwrap_or(current);
+        let prepared = prepare(&base, preparation)?;
+        let summary = prepared.summary.clone();
+        let mut open = self.dataset.lock().unwrap_or_else(|e| e.into_inner());
+        if !open.as_deref().is_some_and(still_open) {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        *open = Some(Arc::new(prepared));
+        Ok(summary)
+    }
+
+    pub fn check_dataset(&self, token: &str) -> CoreResult<DataCheck> {
+        let data = self.open_data()?;
+        if data.summary.token != token {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        Ok(crate::data_check::check(&data))
+    }
+
     pub fn save_analysis_session(&self, session: Option<&serde_json::Value>) -> CoreResult<()> {
         if session.is_some_and(|s| s.to_string().len() > MAX_SESSION_BYTES) {
             return Err(CoreError::InvalidArgument(
@@ -249,13 +290,7 @@ impl AppService {
     }
 
     pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
-        let dataset = self
-            .dataset
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .ok_or_else(|| CoreError::data("file_changed", ""))?;
-        run_analysis(&dataset, req, &self.rscript()?)
+        run_analysis(&*self.open_data()?, req, &self.rscript()?)
     }
 
     pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc) -> CoreResult<()> {

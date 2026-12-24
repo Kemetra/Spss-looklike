@@ -14,6 +14,8 @@ const NEEDS: Record<AnalysisKind, { needsOutcome: boolean; needsGroup: boolean; 
   correlation: { needsOutcome: false, needsGroup: false, minVariables: 2 },
   regression: { needsOutcome: true, needsGroup: false, minVariables: 1 },
   reliability: { needsOutcome: false, needsGroup: false, minVariables: 2 },
+  // Its variables are axis scores.
+  item_table: { needsOutcome: false, needsGroup: false, minVariables: 1 },
 };
 
 export const AiSuggest: React.FC<{

@@ -1,0 +1,341 @@
+//! Looks for problems in the answers before any analysis. It only counts and points; nothing is
+//! changed or left out here.
+
+use crate::dataset::{ColumnKind, Dataset};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Guidance limits of the app, not published standards.
+const MIN_RUN: usize = 5;
+const MIN_ITEMS: usize = 8;
+const MAX_OPTIONS: usize = 7;
+const ROW_MISSING_SHARE: f64 = 0.2;
+const SMALL_GROUP: usize = 10;
+const RARE_SHARE: f64 = 0.005;
+const MAX_LISTED: usize = 30;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DataCheck {
+    pub token: String,
+    /// People who left many cells empty. Columns that most people left empty are not counted.
+    pub incomplete: Vec<IncompleteRow>,
+    pub incomplete_total: usize,
+    pub counted_columns: usize,
+    /// Rows with the same answers in every column that offers a few choices.
+    pub repeated: Vec<Vec<usize>>,
+    pub repeated_total: usize,
+    /// 0 when there are too few such columns for a fair comparison.
+    pub compared_columns: usize,
+    /// Rows with one and the same answer to every item.
+    pub same_answer: Vec<SameAnswer>,
+    pub same_answer_total: usize,
+    /// How many columns look like questionnaire items; 0 when none were recognised.
+    pub items: usize,
+    pub odd: Vec<OddValue>,
+    pub spellings: Vec<Spelling>,
+    pub small_groups: Vec<SmallGroup>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct IncompleteRow {
+    pub row: usize,
+    pub missing: usize,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SameAnswer {
+    pub row: usize,
+    pub answer: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct OddValue {
+    pub column: String,
+    pub value: f64,
+    /// `code`: like 99. `scale`: beyond the other answers of the items. `far`: far from the rest.
+    pub reason: &'static str,
+    pub rows: Vec<usize>,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Spelling {
+    pub column: String,
+    pub texts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SmallGroup {
+    pub column: String,
+    pub text: String,
+    pub count: usize,
+}
+
+/// A text without the differences that a typist does not notice.
+fn plain(text: &str) -> String {
+    text.chars()
+        .filter(|c| !matches!(c, '\u{64b}'..='\u{652}' | 'ـ' | '\u{200c}'..='\u{200f}'))
+        .map(|c| match c {
+            'أ' | 'إ' | 'آ' => 'ا',
+            'ى' => 'ي',
+            'ة' => 'ه',
+            other => other,
+        })
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Runs of neighbouring columns that offer the same few answers: the items of the questionnaire.
+fn item_runs(data: &Dataset, columns: usize) -> Vec<Vec<usize>> {
+    let answers = |i: usize| -> Option<BTreeSet<String>> {
+        let col = &data.summary.columns[i];
+        let whole = col.answers.iter().all(|a| a.value.fract() == 0.0);
+        ((3..=MAX_OPTIONS + 1).contains(&col.distinct) && whole).then(|| {
+            col.answers
+                .iter()
+                .map(|a| match col.kind {
+                    ColumnKind::Numeric => format!("{}", a.value),
+                    ColumnKind::Text => plain(&a.text),
+                })
+                .collect()
+        })
+    };
+    let mut runs: Vec<Vec<usize>> = vec![];
+    let mut run: Vec<usize> = vec![];
+    let mut offered: BTreeSet<String> = BTreeSet::new();
+    for i in 0..columns {
+        let Some(mine) = answers(i) else {
+            runs.push(std::mem::take(&mut run));
+            continue;
+        };
+        let together: BTreeSet<String> = offered.union(&mine).cloned().collect();
+        let fits = offered.intersection(&mine).count() >= 2 && together.len() <= MAX_OPTIONS + 1;
+        if !run.is_empty() && fits {
+            offered = together;
+        } else {
+            runs.push(std::mem::take(&mut run));
+            offered = mine;
+        }
+        run.push(i);
+    }
+    runs.push(run);
+    runs.retain(|r| r.len() >= MIN_RUN);
+    runs
+}
+
+/// Values of item columns that no other item offers, such as 6 among answers from 1 to 5.
+fn beyond_scale(data: &Dataset, run: &[usize]) -> Vec<(usize, f64)> {
+    let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
+    let numeric = |i: &&usize| data.summary.columns[**i].kind == ColumnKind::Numeric;
+    for i in run.iter().filter(numeric) {
+        for a in &data.summary.columns[*i].answers {
+            *counts.entry(a.value as i64).or_default() += a.count;
+        }
+    }
+    let all: usize = counts.values().sum();
+    let rare = |n: usize| n == 1 || (n as f64) < RARE_SHARE * all as f64;
+    // The highest answer that is common; scales usually end at one of these numbers.
+    let Some((top, _)) = counts.iter().rev().find(|(_, n)| !rare(**n)) else {
+        return vec![];
+    };
+    if ![3, 5, 7, 10].contains(top) {
+        return vec![];
+    }
+    let mut found = vec![];
+    for i in run.iter().filter(numeric) {
+        for a in &data.summary.columns[*i].answers {
+            if a.value > *top as f64 || a.value < 0.0 {
+                found.push((*i, a.value));
+            }
+        }
+    }
+    found
+}
+
+/// Values more than three interquartile ranges away from the middle half.
+fn far_values(values: &[Option<f64>]) -> Vec<f64> {
+    let mut sorted: Vec<f64> = values.iter().flatten().copied().collect();
+    if sorted.len() < 20 {
+        return vec![];
+    }
+    sorted.sort_by(f64::total_cmp);
+    let (q1, q3) = (sorted[sorted.len() / 4], sorted[sorted.len() * 3 / 4]);
+    let reach = 3.0 * (q3 - q1);
+    if reach == 0.0 {
+        return vec![];
+    }
+    sorted.retain(|v| *v < q1 - reach || *v > q3 + reach);
+    sorted.dedup();
+    sorted
+}
+
+pub fn check(data: &Dataset) -> DataCheck {
+    // Columns the app made repeat what the file says.
+    let columns = data
+        .summary
+        .columns
+        .iter()
+        .take_while(|c| c.origin.is_none())
+        .count();
+    let rows = data.summary.rows;
+    let value = |i: usize, row: usize| data.columns[i].values[row];
+
+    let counted: Vec<usize> = (0..columns)
+        .filter(|i| data.summary.columns[*i].valid * 2 > rows)
+        .collect();
+    let mut incomplete: Vec<IncompleteRow> = (0..rows)
+        .map(|row| IncompleteRow {
+            row: data.row_numbers[row],
+            missing: counted.iter().filter(|i| value(**i, row).is_none()).count(),
+        })
+        .filter(|r| r.missing > 0 && r.missing as f64 >= ROW_MISSING_SHARE * counted.len() as f64)
+        .collect();
+    let incomplete_total = incomplete.len();
+    incomplete.sort_by_key(|r| (std::cmp::Reverse(r.missing), r.row));
+    incomplete.truncate(MAX_LISTED);
+
+    // A time stamp or a number per person would hide every repetition, so only choices count.
+    let compared: Vec<usize> = (0..columns)
+        .filter(|i| (2..=20).contains(&data.summary.columns[*i].distinct))
+        .collect();
+    let mut repeated: Vec<Vec<usize>> = vec![];
+    if compared.len() >= MIN_ITEMS {
+        let mut same: BTreeMap<Vec<Option<u64>>, Vec<usize>> = BTreeMap::new();
+        for (row, number) in data.row_numbers.iter().enumerate() {
+            let answers: Vec<Option<u64>> = compared
+                .iter()
+                .map(|i| value(*i, row).map(f64::to_bits))
+                .collect();
+            if answers.iter().flatten().count() >= MIN_ITEMS {
+                same.entry(answers).or_default().push(*number);
+            }
+        }
+        repeated = same.into_values().filter(|r| r.len() > 1).collect();
+        repeated.sort();
+    }
+    let repeated_total = repeated.len();
+    repeated.truncate(MAX_LISTED);
+
+    let runs = item_runs(data, columns);
+    let items: Vec<usize> = runs.iter().flatten().copied().collect();
+    let mut same_answer = vec![];
+    if items.len() >= MIN_ITEMS {
+        for (row, number) in data.row_numbers.iter().enumerate() {
+            let answers: Vec<String> = items
+                .iter()
+                .filter_map(|i| value(*i, row).map(|v| data.value_text(*i, v)))
+                .collect();
+            if answers.len() >= MIN_ITEMS && answers.iter().all(|a| *a == answers[0]) {
+                same_answer.push(SameAnswer {
+                    row: *number,
+                    answer: answers[0].clone(),
+                });
+            }
+        }
+    }
+    let same_answer_total = same_answer.len();
+    same_answer.truncate(MAX_LISTED);
+
+    let mut odd: Vec<OddValue> = vec![];
+    let mut point_out = |i: usize, v: f64, reason: &'static str| {
+        let column = &data.summary.columns[i].key;
+        if odd.iter().any(|o| o.column == *column && o.value == v) {
+            return;
+        }
+        let at: Vec<usize> = (0..rows)
+            .filter(|row| value(i, *row) == Some(v))
+            .map(|row| data.row_numbers[row])
+            .collect();
+        odd.push(OddValue {
+            column: column.clone(),
+            value: v,
+            reason,
+            count: at.len(),
+            rows: at.into_iter().take(MAX_LISTED).collect(),
+        });
+    };
+    for (i, col) in data.summary.columns.iter().enumerate().take(columns) {
+        for v in &col.suspect_codes {
+            point_out(i, *v, "code");
+        }
+    }
+    for run in &runs {
+        for (i, v) in beyond_scale(data, run) {
+            point_out(i, v, "scale");
+        }
+    }
+    for (i, col) in data.summary.columns.iter().enumerate().take(columns) {
+        let measured = col.kind == ColumnKind::Numeric && !col.labelled && !items.contains(&i);
+        if measured {
+            for v in far_values(&data.columns[i].values).into_iter().take(5) {
+                point_out(i, v, "far");
+            }
+        }
+    }
+
+    let mut spellings = vec![];
+    let mut small_groups = vec![];
+    for (i, col) in data.summary.columns.iter().enumerate().take(columns) {
+        if col.kind == ColumnKind::Text && col.distinct <= 200 {
+            let mut alike: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for text in data.columns[i].labels.values() {
+                let key = plain(text);
+                if !key.is_empty() {
+                    alike.entry(key).or_default().push(text.clone());
+                }
+            }
+            spellings.extend(
+                alike
+                    .into_values()
+                    .filter(|t| t.len() > 1)
+                    .map(|texts| Spelling {
+                        column: col.key.clone(),
+                        texts,
+                    }),
+            );
+        }
+        let groups = (col.kind == ColumnKind::Text || col.labelled)
+            && (2..=10).contains(&col.distinct)
+            && !items.contains(&i);
+        if groups {
+            small_groups.extend(
+                col.answers
+                    .iter()
+                    .filter(|a| a.count < SMALL_GROUP)
+                    .map(|a| SmallGroup {
+                        column: col.key.clone(),
+                        text: a.text.clone(),
+                        count: a.count,
+                    }),
+            );
+        }
+    }
+    spellings.truncate(MAX_LISTED);
+    small_groups.truncate(MAX_LISTED);
+
+    DataCheck {
+        token: data.summary.token.clone(),
+        incomplete,
+        incomplete_total,
+        counted_columns: counted.len(),
+        repeated,
+        repeated_total,
+        compared_columns: if compared.len() >= MIN_ITEMS {
+            compared.len()
+        } else {
+            0
+        },
+        same_answer,
+        same_answer_total,
+        items: if items.len() >= MIN_ITEMS {
+            items.len()
+        } else {
+            0
+        },
+        odd,
+        spellings,
+        small_groups,
+    }
+}

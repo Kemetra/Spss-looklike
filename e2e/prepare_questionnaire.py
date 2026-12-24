@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""From a file with answers in words to a finished axis table: check, numbers, axes, table, reliability, restart.
+
+The expected numbers are calculated here, from the file, without the app or R.
+Needs R, Playwright for Python, and a debug build of preview_bridge.
+"""
+import os
+import random
+import re
+import sqlite3
+import statistics
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from data_analysis import ROOT, wait
+
+SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
+BRIDGE, UI = 14493, 14494
+WORDS = {5: "موافق بشدة", 4: "موافق", 3: "محايد", 2: "غير موافق", 1: "غير موافق بشدة"}
+SATISFACTION = ["أنا راضٍ عن الموقع", "أنصح زملائي به", "حقق ما توقعته", "سأستخدمه مرة أخرى", "أجد الموقع مربكًا"]
+USE = ["الدخول إليه سهل", "التعليمات واضحة", "يعمل جيدًا على الهاتف", "أصل بسرعة إلى ما أريد"]
+LEVELS = ["منخفض جدًا", "منخفض", "متوسط", "مرتفع", "مرتفع جدًا"]
+
+
+def questionnaire():
+    """Made-up answers of 80 people. The fifth satisfaction item is worded in reverse."""
+    rnd = random.Random(7)
+    rows = []
+    for i in range(80):
+        level = rnd.gauss(0, 1)
+        answer = lambda: min(5, max(1, round(3.6 + 0.8 * level + rnd.gauss(0, 0.8))))
+        satisfaction = [answer() for _ in range(4)]
+        satisfaction.append(6 - answer())
+        rows.append([f"2026-01-01 10:{i}", "ذكر" if i % 2 else "أنثى", rnd.randint(18, 25), *satisfaction, *(answer() for _ in USE)])
+    rows[4][3] = None  # one gap: the score still counts
+    rows[9][3] = rows[9][4] = None  # two gaps: too few answers
+    rows[12][5] = "لا أعرف"
+    rows[20][2] = 250
+    rows[30][3:] = [4] * 9  # one answer to everything
+    rows[41][1:] = rows[40][1:]  # entered twice
+    return rows
+
+
+def rounded(value, digits):
+    """31.25 is written 31.3, as in SPSS; Python alone would write 31.2."""
+    return str(Decimal(f"{value:.10f}").quantize(Decimal(1).scaleb(-digits), ROUND_HALF_UP))
+
+
+def expected(rows, first, count, reverse):
+    """The two tables of an axis and its scores, worked out from the answers."""
+    answers = [[r[first + j] if isinstance(r[first + j], int) else None for r in rows] for j in range(count)]
+    turned = [[6 - a if a and j in reverse else a for a in column] for j, column in enumerate(answers)]
+    means = [statistics.mean(a for a in column if a) for column in turned]
+    counts, items = [], []
+    level = lambda m: LEVELS[min(4, max(0, -int(-(m - 1) / 0.8 // 1) - 1))]
+    for j, column in enumerate(turned):
+        given = [a for a in answers[j] if a]
+        tally = Counter(given)
+        counts.append([x for o in (5, 4, 3, 2, 1) for x in (str(tally[o]), rounded(100 * tally[o] / len(given), 1))])
+        known = [a for a in column if a]
+        rank = 1 + sum(m > means[j] + 1e-9 for m in means)
+        items.append([str(len(known)), rounded(means[j], 3), rounded(statistics.stdev(known), 3), rounded(means[j] * 20, 1), str(rank), level(means[j])])
+    scores = []
+    for person in zip(*turned):
+        given = [a for a in person if a]
+        scores.append(statistics.mean(given) if len(given) >= 0.8 * count else None)
+    known = [s for s in scores if s is not None]
+    whole = [str(len(known)), rounded(statistics.mean(known), 3), rounded(statistics.stdev(known), 3), rounded(statistics.mean(known) * 20, 1), level(statistics.mean(known))]
+    return counts, items, whole
+
+
+def alpha(rows, first, count, reverse):
+    full = [[6 - r[first + j] if j in reverse else r[first + j] for j in range(count)] for r in rows if all(isinstance(r[first + j], int) for j in range(count))]
+    items = sum(statistics.variance(c) for c in zip(*full))
+    return count / (count - 1) * (1 - items / statistics.variance(sum(p) for p in full))
+
+
+def main():
+    work = Path(tempfile.mkdtemp())
+    db = work / "db.sqlite"
+    rows = questionnaire()
+    heading = ["الوقت", "النوع", "العمر", *(f"الرضا [{x}]" for x in SATISFACTION), *(f"سهولة الاستخدام [{x}]" for x in USE)]
+    text = lambda cell, j: "" if cell is None else WORDS[cell] if j > 2 and isinstance(cell, int) else str(cell)
+    data = work / "استبيان.csv"
+    data.write_text("\ufeff" + "\n".join(",".join(map(str, line)) for line in [heading, *([text(c, j) for j, c in enumerate(r)] for r in rows)]) + "\n", encoding="utf-8")
+    env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(db)}
+    started = [
+        subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
+        subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
+    ]
+    try:
+        wait(f"http://127.0.0.1:{BRIDGE}/health")
+        wait(f"http://127.0.0.1:{UI}/")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+            page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"
+            button = lambda name: page.get_by_role("button", name=name, exact=True)
+            tab = lambda name: page.get_by_role("tab", name=name, exact=True)
+            shot = lambda name: page.screenshot(path=SHOTS / f"{name}.png", full_page=True)
+            result = page.locator("section[aria-label='النتيجة']")
+            clean = lambda s: re.sub(r"[\u200e\u200f\u2066-\u2069]", "", s)
+            table = lambda title: [[clean(c) for c in r.locator("td").all_inner_texts()] for r in result.locator("div", has=page.get_by_role("heading", name=title, exact=True)).last.locator("tbody tr").all()]
+            overflow = lambda: page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
+            done = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
+
+            page.goto(url)
+            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.get_by_label("مكان الملف").fill(str(data))
+            button("افتح").click()
+            button("استخدم هذا الملف").click()
+            page.get_by_text("إجابات مكتوبة بالكلام").wait_for()
+
+            # 1. The check points at what was planted, by spreadsheet row, and changes nothing by itself.
+            tab("راجع البيانات").click()
+            check = page.locator("section[aria-label='ما وجدناه']")
+            check.wait_for()
+            shot("1-check")
+            seen = clean(check.inner_text())
+            for words in ("القيمة 250", "الصفوف: 22", "الصفوف 42 و43", "صف 32 (موافق)", "الخانات الفارغة"):
+                assert words in seen, (words, seen)
+            page.get_by_role("button", name="اعتبرها بلا إجابة").click()
+            page.get_by_text("قيم اعتبرتها بلا إجابة").wait_for()
+            expect(check.get_by_text("القيمة ⁦250⁩")).to_have_count(0)
+
+            # 2. The app suggests numbers; "I don't know" has none.
+            tab("جهّز الاستبيان").click()
+            number = lambda word: page.get_by_label(f"الرقم: {word}", exact=True)
+            for value, word in WORDS.items():
+                assert number(word).input_value() == str(value)
+            assert number("لا أعرف").input_value() == "none"
+            shot("2-numbers")
+            number("محايد").select_option("")
+            expect(button("اعتمد هذه الأرقام")).to_be_disabled()
+            number("محايد").select_option("3")
+            button("اعتمد هذه الأرقام").click()
+
+            # 3. An axis from the column names. The reverse-worded item is found, and turned only by the person.
+            button("راجع «الرضا» (الفقرات: 5)").click()
+            button("ابحث عن الفقرات العكسية").click()
+            page.get_by_text("هذه الفقرات تسير عكس الباقي: الرضا [أجد الموقع مربكًا]").wait_for(timeout=30000)
+            turn = page.get_by_label("صياغتها عكسية: الرضا [أجد الموقع مربكًا]")
+            expect(turn).not_to_be_checked()
+            turn.check()
+            shot("3-axis")
+            button("احفظ المحور").click()
+            page.get_by_text("ومن دون درجة لقلة إجاباتهم: 1").wait_for()
+            button("راجع «سهولة الاستخدام» (الفقرات: 4)").click()
+            button("احفظ المحور").click()
+            page.get_by_text("يمكنك الآن استخدام الدرجة").wait_for()
+            shot("4-axes")
+
+            # 4. The table of both axes equals the calculation above.
+            button("جدول الفقرات").first.click()
+            page.get_by_label("سهولة الاستخدام", exact=True).check()
+            button("شغّل التحليل").click()
+            done()
+            summary = table("المحاور ككل")
+            wholes = []
+            for name, first, count, reverse in (("الرضا", 3, 5, {4}), ("سهولة الاستخدام", 8, 4, set())):
+                counts, items, whole = expected(rows, first, count, reverse)
+                shown = [r[1:] for r in table(f"إجابات كل فقرة: {name}")]
+                assert shown == counts, (shown, counts)
+                assert [r[1:] for r in table(f"متوسط كل فقرة وترتيبها: {name}")] == items, (items, table(f"متوسط كل فقرة وترتيبها: {name}"))
+                wholes.append(whole)
+            assert [[*r[1:5], r[6]] for r in summary] == wholes, (summary, wholes)
+            assert "أرقام الإجابات" in result.inner_text() and "الرضا [أجد الموقع مربكًا] (معكوسة)" in result.inner_text()
+            shot("5-table")
+
+            # 5. Reliability of the axis uses the turned item.
+            tab("جهّز الاستبيان").click()
+            button("الثبات").first.click()
+            button("شغّل التحليل").click()
+            done()
+            assert table("معامل ألفا كرونباخ")[0][1] == f"{alpha(rows, 3, 5, {4}):.3f}"
+
+            # 6. The score works like any column, without a question about codes.
+            page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+            page.locator("#da-outcome").select_option("S1")
+            page.locator("#da-group").select_option("V2")
+            page.locator("input[name=da-paired]").first.check()
+            expect(page.get_by_text("ماذا تعني الأرقام")).to_have_count(0)
+            button("شغّل التحليل").click()
+            done()
+            numbers = result.locator("table").all_inner_texts()
+            shot("6-compare")
+
+            # 7. After a restart the preparation is back, and no answers were stored.
+            page.wait_for_timeout(900)
+            page.goto(url)
+            button("أكمل من حيث توقفت").click()
+            done()
+            assert result.locator("table").all_inner_texts() == numbers
+            stored = "".join(str(r) for r in sqlite3.connect(db).iterdump())
+            assert "موافق بشدة" in stored and "2026-01-01 10:5" not in stored
+
+            # 8. A decision that is still in use cannot be undone; an axis can be deleted.
+            tab("جهّز الاستبيان").click()
+            expect(button("تراجع")).to_be_disabled()
+            for _ in range(2):
+                button("احذف").first.click()
+                page.wait_for_timeout(300)
+            button("تراجع").click()
+            button("اعتمد هذه الأرقام").wait_for()
+
+            # 9. Both languages, smallest window, every tab.
+            page.set_viewport_size({"width": 1024, "height": 680})
+            button("اعتمد هذه الأرقام").click()
+            page.get_by_role("button", name=re.compile("راجع «الرضا»")).click()
+            assert not overflow()
+            page.locator("[data-language-switch]").click()
+            for name in ("Check the data", "Prepare the questionnaire", "Analyse"):
+                tab(name).click()
+                page.wait_for_timeout(400)
+                assert not overflow(), name
+                shot("7-" + name.split()[0].lower())
+            assert not errors, errors
+        print("Preparing a questionnaire: all checks passed. Screenshots:", SHOTS)
+    finally:
+        for s in started:
+            s.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

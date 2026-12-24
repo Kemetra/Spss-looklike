@@ -1,0 +1,204 @@
+import type { Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+
+/** Suggestions for preparing a questionnaire. They fill a form; the person decides. */
+
+/** A text without the differences that a reader does not notice. */
+export const plainText = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replace(/[\u064b-\u0652\u0640\u200c-\u200f]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .toLowerCase();
+
+/** Answers from the lowest to the highest. The third is the middle. */
+const FAMILIES: string[][][] = [
+  [
+    ["لا أوافق بشدة", "غير موافق بشدة", "غير موافق على الإطلاق", "لا أوافق إطلاقا", "لا أوافق مطلقا", "أعارض بشدة", "معارض بشدة", "غير موافق تماما", "strongly disagree", "completely disagree"],
+    ["لا أوافق", "غير موافق", "أعارض", "معارض", "disagree"],
+    ["محايد", "موافق إلى حد ما", "أوافق إلى حد ما", "إلى حد ما", "موافق أحيانا", "neutral", "neither agree nor disagree", "undecided", "somewhat agree"],
+    ["أوافق", "موافق", "agree"],
+    ["أوافق بشدة", "موافق بشدة", "موافق جدا", "أوافق تماما", "موافق تماما", "strongly agree", "completely agree"],
+  ],
+  [
+    ["أبدا", "مطلقا", "إطلاقا", "لا يحدث أبدا", "never"],
+    ["نادرا", "rarely", "seldom"],
+    ["أحيانا", "sometimes", "occasionally"],
+    ["غالبا", "كثيرا", "often", "usually", "frequently"],
+    ["دائما", "always"],
+  ],
+  [
+    ["قليلة جدا", "منخفضة جدا", "ضعيفة جدا", "قليل جدا", "منخفض جدا", "ضعيف جدا", "very low", "very poor", "very small"],
+    ["قليلة", "منخفضة", "ضعيفة", "قليل", "منخفض", "ضعيف", "low", "poor", "small"],
+    ["متوسطة", "متوسط", "medium", "moderate", "average", "fair"],
+    ["كبيرة", "عالية", "مرتفعة", "كبير", "عال", "عالي", "مرتفع", "high", "good", "large"],
+    ["كبيرة جدا", "عالية جدا", "مرتفعة جدا", "كبير جدا", "عال جدا", "عالي جدا", "مرتفع جدا", "very high", "excellent", "very good", "very large"],
+  ],
+  [
+    ["غير راض تماما", "غير راض بشدة", "غير راض على الإطلاق", "غير راض إطلاقا", "very dissatisfied"],
+    ["غير راض", "dissatisfied"],
+    ["محايد", "راض إلى حد ما", "neutral", "neither satisfied nor dissatisfied"],
+    ["راض", "satisfied"],
+    ["راض جدا", "راض تماما", "راض بشدة", "very satisfied"],
+  ],
+  [[], ["لا", "no"], ["إلى حد ما", "أحيانا", "ربما", "sometimes", "maybe", "to some extent"], ["نعم", "yes"], []],
+];
+
+const NO_ANSWER = [
+  "لا أعرف", "لا أعلم", "لا أدري", "لا ينطبق", "غير منطبق", "لا يوجد", "بدون إجابة", "لا إجابة", "غير مبين", "don't know", "i don't know", "not applicable", "no answer", "prefer not to say",
+].map(plainText);
+
+const LEVELS = FAMILIES.map((family) => new Map(family.flatMap((texts, i) => texts.map((t) => [plainText(t), i + 1] as const))));
+
+const withoutDegree = (text: string) => plainText(text).replace(/^(بدرجه|الي درجه|درجه) /, "");
+
+/** Position 1 to 5 of an answer in a family, "none" for "I don't know", or undefined. */
+function place(family: number, text: string): number | "none" | undefined {
+  if (NO_ANSWER.includes(plainText(text))) return "none";
+  return LEVELS[family].get(withoutDegree(text));
+}
+
+export interface CodingDraft {
+  columns: string[];
+  /** `undefined`: the person still has to say what this answer means. */
+  answers: { text: string; count: number; value: number | null | undefined }[];
+  /** Columns where nobody chose the two outer answers; they may have offered fewer options. */
+  narrow: string[];
+}
+
+/** Numbers for the positions seen: 1 to 5, or fewer when the outer or middle answers do not exist. */
+function numbersFor(seen: Set<number>): (position: number) => number {
+  const order = [...seen].sort();
+  const pattern = order.join("");
+  if (pattern === "24") return (p) => (p === 4 ? 1 : 0);
+  if (["234", "135", "235", "1245"].includes(pattern)) return (p) => order.indexOf(p) + 1;
+  return (p) => p;
+}
+
+const number = (text: string): number | undefined => {
+  const western = text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).trim();
+  return /^-?\d{1,2}$/.test(western) ? Number(western) : undefined;
+};
+
+/** All answers of these columns, the most frequent spelling order kept. */
+function answersOf(columns: DataColumn[]) {
+  const counts = new Map<string, number>();
+  for (const a of columns.flatMap((c) => c.answers)) counts.set(a.text, (counts.get(a.text) ?? 0) + a.count);
+  return [...counts].map(([text, count]) => ({ text, count }));
+}
+
+const isOpenText = (c: DataColumn, done: Set<string>) => !c.origin && c.kind === "text" && c.answers.length > 1 && !done.has(c.key);
+
+const sortDraft = (draft: CodingDraft): CodingDraft => ({
+  ...draft,
+  answers: draft.answers.sort((a, b) => (b.value ?? -1000) - (a.value ?? -1000) || b.count - a.count),
+});
+
+function draftFor(family: number, columns: DataColumn[]): CodingDraft {
+  const placesOf = (c: DataColumn) => c.answers.map((a) => place(family, a.text)).filter((p): p is number => typeof p === "number");
+  const seen = new Set(columns.flatMap(placesOf));
+  const toNumber = numbersFor(seen);
+  const outer = seen.has(1) || seen.has(5);
+  return sortDraft({
+    columns: columns.map((c) => c.key),
+    answers: answersOf(columns).map((a) => {
+      const p = place(family, a.text);
+      return { ...a, value: p === "none" ? null : p === undefined ? undefined : toNumber(p) };
+    }),
+    narrow: outer ? columns.filter((c) => !placesOf(c).some((p) => p === 1 || p === 5)).map((c) => c.key) : [],
+  });
+}
+
+/** Text columns whose words the app recognises, grouped by kind of answer. */
+export function suggestCodings(data: DatasetSummary, preparation: Preparation): CodingDraft[] {
+  const done = new Set(preparation.codings.flatMap((c) => c.columns));
+  const groups = new Map<number, DataColumn[]>();
+  const numbers: CodingDraft[] = [];
+  for (const c of data.columns.filter((x) => isOpenText(x, done))) {
+    if (c.strayText.length > 0) {
+      numbers.push(sortDraft({ columns: [c.key], answers: c.answers.map((a) => ({ text: a.text, count: a.count, value: number(a.text) })), narrow: [] }));
+      continue;
+    }
+    // Most cells must be known answers; a typing mistake may remain and is asked about.
+    const family = FAMILIES.findIndex((_, f) => {
+      const places = c.answers.map((a) => ({ count: a.count, place: place(f, a.text) }));
+      const known = places.filter((p) => p.place !== undefined).reduce((n, p) => n + p.count, 0);
+      return known >= 0.8 * c.valid && new Set(places.map((p) => p.place).filter((p) => typeof p === "number")).size > 1;
+    });
+    if (family >= 0) groups.set(family, [...(groups.get(family) ?? []), c]);
+  }
+  return [...[...groups].map(([family, columns]) => draftFor(family, columns)), ...numbers];
+}
+
+/** Other text columns with a few answers, which the person can give numbers by hand. */
+export const otherTextColumns = (data: DatasetSummary, preparation: Preparation, suggested: CodingDraft[]) => {
+  const done = new Set([...preparation.codings, ...suggested].flatMap((c) => c.columns));
+  return data.columns.filter((c) => isOpenText(c, done));
+};
+
+/** An empty form for one column and every other column with only the same answers. */
+export function blankCoding(data: DatasetSummary, preparation: Preparation, key: string): CodingDraft {
+  const done = new Set(preparation.codings.flatMap((c) => c.columns));
+  const first = data.columns.find((c) => c.key === key)!;
+  const texts = new Set(first.answers.map((a) => a.text));
+  const alike = data.columns.filter((c) => c === first || (isOpenText(c, done) && c.answers.every((a) => texts.has(a.text))));
+  return { columns: alike.map((c) => c.key), answers: answersOf(alike).map((a) => ({ ...a, value: undefined })), narrow: [] };
+}
+
+/** The same draft for fewer columns: only their answers, with the numbers already given. */
+export function limitCoding(data: DatasetSummary, draft: CodingDraft, columns: string[]): CodingDraft["answers"] {
+  const texts = new Set(data.columns.filter((c) => columns.includes(c.key)).flatMap((c) => c.answers.map((a) => a.text)));
+  return draft.answers.filter((a) => texts.has(a.text));
+}
+
+/** Columns that can be items of an axis: whole numbers with a few different values. */
+export const itemColumns = (data: DatasetSummary) =>
+  data.columns.filter(
+    (c) => c.kind === "numeric" && (!c.origin || c.origin.type === "coded") && c.answers.length > 0 && c.answers.every((a) => Number.isInteger(a.value)),
+  );
+
+/** The question behind an item, without the note that its answers became numbers. */
+export const questionName = (data: DatasetSummary, column: DataColumn) => {
+  const from = column.origin?.type === "coded" ? column.origin.from : null;
+  return data.columns.find((c) => c.key === from)?.name ?? column.name;
+};
+
+/** Lowest and highest option, as a starting point: the answers seen need not reach both ends. */
+export function guessRange(columns: DataColumn[]): [number, number] {
+  const coded = columns.flatMap((c) => (c.origin?.type === "coded" ? c.origin.answers.map((a) => a.value) : [])).filter((v): v is number => v !== null);
+  if (columns.length > 0 && columns.every((c) => c.origin?.type === "coded")) return [Math.min(...coded), Math.max(...coded)];
+  const seen = [...coded, ...columns.flatMap((c) => c.answers.map((a) => a.value))];
+  if (seen.length === 0) return [1, 5];
+  const [low, high] = [Math.min(...seen), Math.max(...seen)];
+  return [Math.min(low, 1), [3, 5, 7, 10].find((top) => high <= top) ?? high];
+}
+
+export const nextAxisKey = (axes: Axis[]) => `S${1 + Math.max(0, ...axes.map((a) => Number(a.key.slice(1))))}`;
+
+/** "Ease 1: ...", "Q2_3" and the grid questions of online forms ("Ease [The site is clear]") name their axis. */
+function axisName(name: string): string | null {
+  const m = /^(.+?)\s*\[.+\]$/s.exec(name) ?? /^(.*[0-9٠-٩])[_\-.][0-9٠-٩]+/.exec(name) ?? /^(.+?)[\s_\-.:]*[0-9٠-٩]+(?![0-9٠-٩])/.exec(name);
+  return m ? m[1].trim() || null : null;
+}
+
+/** Axes that the column names already show and that the person has not made yet. */
+export function suggestAxes(data: DatasetSummary, preparation: Preparation): Axis[] {
+  const used = new Set(preparation.axes.flatMap((a) => a.items));
+  const groups = new Map<string, { name: string; columns: DataColumn[] }>();
+  for (const c of itemColumns(data)) {
+    const name = axisName(questionName(data, c));
+    if (!name || used.has(c.key)) continue;
+    const id = plainText(name);
+    if (!groups.has(id)) groups.set(id, { name, columns: [] });
+    groups.get(id)!.columns.push(c);
+  }
+  return [...groups.values()]
+    .filter((g) => g.columns.length >= 3)
+    .map(({ name, columns }) => {
+      const [min, max] = guessRange(columns);
+      return { key: nextAxisKey(preparation.axes), name, items: columns.map((c) => c.key), reversed: [], min, max, minAnswered: 0.8 };
+    });
+}

@@ -1,0 +1,438 @@
+//! Questionnaire preparation: the person's decisions about the answers, replayed on an opened file.
+//! The file's own columns stay; converted, reversed and averaged answers become new columns after
+//! them. Only values the person marked as "no answer" are left out of the original columns.
+
+use crate::data_analysis::MissingCode;
+use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
+use crate::error::{CoreError, CoreResult};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// More answer options than this is not a rating scale.
+const MAX_OPTIONS: i64 = 11;
+
+/// Holds column keys and the person's own words and numbers, but no rows.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Preparation {
+    pub missing: Vec<MissingCode>,
+    pub codings: Vec<Coding>,
+    pub axes: Vec<Axis>,
+    pub words: Words,
+}
+
+/// What is added to the name of a new column, in the person's language.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Words {
+    pub coded: String,
+    pub reversed: String,
+}
+
+impl Default for Words {
+    fn default() -> Self {
+        Self {
+            coded: "number".into(),
+            reversed: "reversed".into(),
+        }
+    }
+}
+
+/// Numbers for the answers of one or more text columns. `V4` gives the new column `C4`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Coding {
+    pub columns: Vec<String>,
+    pub answers: Vec<CodedAnswer>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CodedAnswer {
+    pub text: String,
+    /// `None` means that this answer counts as no answer, such as "I don't know".
+    pub value: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Axis {
+    /// `S1`, `S2`...: also the key of the score column.
+    pub key: String,
+    pub name: String,
+    /// Columns of the file (`V4`) or their numbers (`C4`).
+    pub items: Vec<String>,
+    /// Those of `items` that are worded in reverse.
+    pub reversed: Vec<String>,
+    /// Lowest and highest answer the questionnaire offers.
+    pub min: i64,
+    pub max: i64,
+    /// Share of the items a person must have answered to get a score.
+    pub min_answered: f64,
+}
+
+/// How the app made a column.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
+pub enum Origin {
+    Coded {
+        from: String,
+        answers: Vec<CodedAnswer>,
+    },
+    Reversed {
+        from: String,
+        min: i64,
+        max: i64,
+    },
+    Score {
+        /// The columns that were averaged, so `R4` instead of `V4` for a reversed item.
+        items: Vec<String>,
+        min: i64,
+        max: i64,
+        min_answered: f64,
+        /// Scores based on some of the items, and people with too few answers for a score.
+        partial: usize,
+        unscored: usize,
+    },
+}
+
+impl Preparation {
+    pub fn is_empty(&self) -> bool {
+        self.missing.is_empty() && self.codings.is_empty() && self.axes.is_empty()
+    }
+}
+
+/// The number part of `V4`, if the key is that kind of key.
+fn number_of(key: &str, kind: char) -> Option<&str> {
+    key.strip_prefix(kind)
+        .filter(|n| !n.is_empty() && n.len() < 7 && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn index(data: &Dataset, key: &str) -> CoreResult<usize> {
+    data.index_of(key)
+        .ok_or_else(|| CoreError::data("unknown_column", ""))
+}
+
+/// Replays the decisions on the file as it was opened.
+pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dataset> {
+    let mut data = Dataset::clone(base);
+    data.summary.token = uuid::Uuid::new_v4().to_string();
+    data.base = Some(base.clone());
+    data.preparation = preparation.clone();
+
+    for rule in &preparation.missing {
+        let i = index(base, &rule.column)?;
+        if data.summary.columns[i].kind != ColumnKind::Numeric {
+            return Err(CoreError::data(
+                "not_numeric",
+                &data.summary.columns[i].name,
+            ));
+        }
+        for v in &mut data.columns[i].values {
+            if *v == Some(rule.value) {
+                *v = None;
+            }
+        }
+    }
+    for coding in &preparation.codings {
+        for key in &coding.columns {
+            add_coded(&mut data, key, coding, &preparation.words)?;
+        }
+    }
+    for axis in &preparation.axes {
+        add_axis(&mut data, axis, &preparation.words)?;
+    }
+    data.refresh();
+    Ok(data)
+}
+
+fn add_column(data: &mut Dataset, key: String, name: &str, column: Column, origin: Origin) {
+    let taken = |n: &str| data.summary.columns.iter().any(|c| c.name == n);
+    let mut unique = name.to_string();
+    let mut copy = 2;
+    while taken(&unique) {
+        unique = format!("{name} ({copy})");
+        copy += 1;
+    }
+    data.summary.columns.push(ColumnSummary {
+        key,
+        name: unique,
+        description: None,
+        kind: ColumnKind::Numeric,
+        valid: 0,
+        missing: 0,
+        distinct: 0,
+        stray_text: vec![],
+        categorical: false,
+        labelled: !column.labels.is_empty(),
+        suspect_codes: vec![],
+        answers: vec![],
+        origin: Some(origin),
+    });
+    data.columns.push(column);
+}
+
+fn add_coded(data: &mut Dataset, key: &str, coding: &Coding, words: &Words) -> CoreResult<()> {
+    let i = index(data, key)?;
+    let name = data.summary.columns[i].name.clone();
+    let number = number_of(key, 'V').ok_or_else(|| CoreError::data("unknown_column", ""))?;
+    let new_key = format!("C{number}");
+    if data.summary.columns[i].kind != ColumnKind::Text || data.index_of(&new_key).is_some() {
+        return Err(CoreError::data("coded_twice", name));
+    }
+    let numbers: BTreeMap<&str, Option<i64>> = coding
+        .answers
+        .iter()
+        .map(|a| (a.text.as_str(), a.value))
+        .collect();
+    // Every text of the column needs a decision; a forgotten one must not turn into a gap.
+    let mut by_code = BTreeMap::new();
+    for (code, text) in &data.columns[i].labels {
+        let Some(value) = numbers.get(text.as_str()) else {
+            return Err(CoreError::data("answer_without_number", text));
+        };
+        by_code.insert(*code, *value);
+    }
+    let values: Vec<Option<f64>> = data.columns[i]
+        .values
+        .iter()
+        .map(|v| v.and_then(|v| by_code[&(v as i64)]).map(|n| n as f64))
+        .collect();
+    if values.iter().all(Option::is_none) {
+        return Err(CoreError::data("no_values", name));
+    }
+    let mut labels: BTreeMap<i64, String> = BTreeMap::new();
+    for answer in &coding.answers {
+        let Some(value) = answer.value else { continue };
+        labels
+            .entry(value)
+            .and_modify(|t| *t = format!("{t} / {}", answer.text))
+            .or_insert_with(|| answer.text.clone());
+    }
+    let origin = Origin::Coded {
+        from: key.to_string(),
+        answers: coding.answers.clone(),
+    };
+    let new_name = format!("{name} ({})", words.coded);
+    add_column(data, new_key, &new_name, Column { values, labels }, origin);
+    Ok(())
+}
+
+/// The item as it enters the average: itself, or a new column with its answers turned round.
+fn add_reversed(data: &mut Dataset, i: usize, axis: &Axis, words: &Words) -> CoreResult<usize> {
+    let from = data.summary.columns[i].key.clone();
+    let origin = Origin::Reversed {
+        from: from.clone(),
+        min: axis.min,
+        max: axis.max,
+    };
+    let number = number_of(&from, 'V')
+        .or_else(|| number_of(&from, 'C'))
+        .ok_or_else(|| CoreError::data("unknown_column", ""))?;
+    let key = format!("R{number}");
+    if let Some(known) = data.index_of(&key) {
+        // An item can belong to an axis and to the whole questionnaire.
+        return if data.summary.columns[known].origin == Some(origin) {
+            Ok(known)
+        } else {
+            Err(CoreError::data(
+                "reversed_differently",
+                &data.summary.columns[i].name,
+            ))
+        };
+    }
+    let sum = axis.min + axis.max;
+    let column = Column {
+        values: data.columns[i]
+            .values
+            .iter()
+            .map(|v| v.map(|v| sum as f64 - v))
+            .collect(),
+        labels: data.columns[i]
+            .labels
+            .iter()
+            .map(|(v, t)| (sum - v, t.clone()))
+            .collect(),
+    };
+    let source = match &data.summary.columns[i].origin {
+        Some(Origin::Coded { from, .. }) => index(data, from)?,
+        _ => i,
+    };
+    let name = format!("{} ({})", data.summary.columns[source].name, words.reversed);
+    add_column(data, key, &name, column, origin);
+    Ok(data.columns.len() - 1)
+}
+
+fn add_axis(data: &mut Dataset, axis: &Axis, words: &Words) -> CoreResult<()> {
+    let name = axis.name.trim();
+    if name.is_empty()
+        || number_of(&axis.key, 'S').is_none()
+        || data.index_of(&axis.key).is_some()
+        || data.summary.columns.iter().any(|c| c.name == name)
+    {
+        return Err(CoreError::data("axis_name", name));
+    }
+    if axis.min >= axis.max
+        || axis.min.unsigned_abs() > 100
+        || axis.max.unsigned_abs() > 100
+        || axis.max - axis.min >= MAX_OPTIONS
+    {
+        return Err(CoreError::data("axis_range", name));
+    }
+    let mut keys: Vec<&String> = axis.items.iter().collect();
+    keys.sort();
+    keys.dedup();
+    if keys.len() < 2 || keys.len() != axis.items.len() {
+        return Err(CoreError::data("axis_items", name));
+    }
+    let mut items = Vec::new();
+    for key in &axis.items {
+        let mut i = index(data, key)?;
+        let col = &data.summary.columns[i];
+        if col.kind != ColumnKind::Numeric
+            || !matches!(col.origin, None | Some(Origin::Coded { .. }))
+        {
+            return Err(CoreError::data("not_numeric", &col.name));
+        }
+        let offered = |v: &f64| v.fract() == 0.0 && (axis.min as f64..=axis.max as f64).contains(v);
+        if let Some(row) = data.columns[i]
+            .values
+            .iter()
+            .position(|v| v.is_some_and(|v| !offered(&v)))
+        {
+            let value = data.columns[i].values[row].unwrap_or_default();
+            let detail = format!("{} = {value} ({})", col.name, data.row_numbers[row]);
+            return Err(CoreError::data("outside_scale", detail));
+        }
+        if axis.reversed.contains(key) {
+            i = add_reversed(data, i, axis, words)?;
+        }
+        items.push(i);
+    }
+
+    let share = if axis.min_answered.is_finite() {
+        axis.min_answered.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    // 0.8 * 5 must ask for 4 answers, not for 5 because of the last binary digit.
+    let needed = ((share * items.len() as f64 - 1e-9).ceil() as usize).max(1);
+    let (mut partial, mut unscored) = (0, 0);
+    let values = (0..data.summary.rows)
+        .map(|row| {
+            let answers: Vec<f64> = items
+                .iter()
+                .filter_map(|i| data.columns[*i].values[row])
+                .collect();
+            if answers.len() < needed {
+                unscored += 1;
+                return None;
+            }
+            partial += usize::from(answers.len() < items.len());
+            Some(answers.iter().sum::<f64>() / answers.len() as f64)
+        })
+        .collect::<Vec<_>>();
+    if values.iter().all(Option::is_none) {
+        return Err(CoreError::data("no_values", name));
+    }
+    let origin = Origin::Score {
+        items: items
+            .iter()
+            .map(|i| data.summary.columns[*i].key.clone())
+            .collect(),
+        min: axis.min,
+        max: axis.max,
+        min_answered: share,
+        partial,
+        unscored,
+    };
+    let column = Column {
+        values,
+        labels: BTreeMap::new(),
+    };
+    add_column(data, axis.key.clone(), name, column, origin);
+    Ok(())
+}
+
+/// What stands behind the prepared columns of one result, with the names of the file.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparationRecord {
+    pub codings: Vec<Vec<CodedAnswer>>,
+    pub reversed: Vec<ReversedRecord>,
+    pub scores: Vec<ScoreRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ReversedRecord {
+    pub name: String,
+    pub min: i64,
+    pub max: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScoreRecord {
+    pub name: String,
+    pub items: usize,
+    pub min: i64,
+    pub max: i64,
+    pub min_answered: f64,
+    pub partial: usize,
+    pub unscored: usize,
+}
+
+/// The record for these columns, and the keys of all columns they were made from.
+pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<String>) {
+    let mut record = PreparationRecord::default();
+    let mut seen: Vec<String> = Vec::new();
+    let mut open: std::collections::VecDeque<String> = keys.iter().cloned().collect();
+    while let Some(key) = open.pop_front() {
+        if seen.contains(&key) {
+            continue;
+        }
+        if let Some(i) = data.index_of(&key) {
+            let col = &data.summary.columns[i];
+            match &col.origin {
+                None => {}
+                Some(Origin::Coded { from, answers }) => {
+                    if !record.codings.contains(answers) {
+                        record.codings.push(answers.clone());
+                    }
+                    open.push_back(from.clone());
+                }
+                Some(Origin::Reversed { from, min, max }) => {
+                    record.reversed.push(ReversedRecord {
+                        name: col.name.clone(),
+                        min: *min,
+                        max: *max,
+                    });
+                    open.push_back(from.clone());
+                }
+                Some(Origin::Score {
+                    items,
+                    min,
+                    max,
+                    min_answered,
+                    partial,
+                    unscored,
+                }) => {
+                    record.scores.push(ScoreRecord {
+                        name: col.name.clone(),
+                        items: items.len(),
+                        min: *min,
+                        max: *max,
+                        min_answered: *min_answered,
+                        partial: *partial,
+                        unscored: *unscored,
+                    });
+                    open.extend(items.iter().cloned());
+                }
+            }
+        }
+        seen.push(key);
+    }
+    (record, seen)
+}

@@ -5,6 +5,7 @@ use crate::dataset::{
     build_dataset, file_name, read_limited, ColumnKind, Dataset, SpssLabels, MAX_COLUMNS,
 };
 use crate::error::{CoreError, CoreResult};
+use crate::prepare::{record_of, Origin, PreparationRecord};
 use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -23,6 +24,8 @@ pub enum AnalysisKind {
     Correlation,
     Regression,
     Reliability,
+    /// The items of each chosen axis and the axes themselves. `variables` are score columns.
+    ItemTable,
 }
 
 impl AnalysisKind {
@@ -33,6 +36,7 @@ impl AnalysisKind {
             Self::Correlation => "correlation",
             Self::Regression => "regression",
             Self::Reliability => "reliability",
+            Self::ItemTable => "item_table",
         }
     }
 }
@@ -72,7 +76,7 @@ pub struct DataAnalysisRequest {
     pub missing_codes: Vec<MissingCode>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MissingCode {
     pub column: String,
@@ -125,6 +129,8 @@ pub struct DataAnalysisResult {
     pub complete_rows: bool,
     /// Values left out because the person said they mean "no answer".
     pub missing_codes: Vec<NamedCode>,
+    /// How the prepared columns in this result were made.
+    pub preparation: PreparationRecord,
     pub rows_used: usize,
     pub rows_total: usize,
     pub file_name: String,
@@ -135,7 +141,7 @@ pub struct DataAnalysisResult {
     pub ran_at: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct NamedCode {
     pub column: String,
@@ -279,9 +285,13 @@ pub fn import_sav(path: &Path, rscript: &Path) -> CoreResult<Dataset> {
             _ => {}
         }
     }
-    let mut grid = vec![names];
-    for record in csv::Reader::from_path(work.0.join("imported.csv"))?.records() {
-        grid.push(record?.iter().map(str::to_string).collect());
+    // SPSS numbers its rows from 1, without a row for the names.
+    let mut grid = vec![(0, names)];
+    for (i, record) in csv::Reader::from_path(work.0.join("imported.csv"))?
+        .records()
+        .enumerate()
+    {
+        grid.push((i + 1, record?.iter().map(str::to_string).collect()));
     }
     build_dataset(
         grid,
@@ -418,12 +428,52 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             push("predictors", &variables);
             push("categorical", &text);
         }
+        AnalysisKind::ItemTable => {
+            at_least(1)?;
+            if variables.len() > 30 {
+                return Err(CoreError::data("too_many_columns", "30"));
+            }
+            push("axes", &variables);
+            for v in &variables {
+                let (items, min, max) = axis(data, v)?;
+                let reversed: Vec<&String> =
+                    items.iter().filter(|k| is_reversed(data, k)).collect();
+                push(&format!("items_{v}"), &items.iter().collect::<Vec<_>>());
+                push(&format!("reversed_{v}"), &reversed);
+                push(&format!("range_{v}"), &[&min.to_string(), &max.to_string()]);
+            }
+        }
     }
     Ok(args)
 }
 
+/// The averaged columns and the answer range behind a score column.
+fn axis<'a>(data: &'a Dataset, key: &str) -> CoreResult<(&'a Vec<String>, i64, i64)> {
+    match &data.summary.columns[known_column(data, key)?].origin {
+        Some(Origin::Score {
+            items, min, max, ..
+        }) => Ok((items, *min, *max)),
+        _ => Err(CoreError::data("choose_columns", "")),
+    }
+}
+
+fn is_reversed(data: &Dataset, key: &str) -> bool {
+    data.index_of(key).is_some_and(|i| {
+        matches!(
+            data.summary.columns[i].origin,
+            Some(Origin::Reversed { .. })
+        )
+    })
+}
+
 fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> CoreResult<()> {
     let mut writer = csv::Writer::from_path(path)?;
+    let mut items: Vec<&String> = vec![];
+    if req.analysis == AnalysisKind::ItemTable {
+        for v in &req.variables {
+            items.extend(axis(data, v)?.0);
+        }
+    }
     // R sees only what this analysis needs.
     let used: Vec<usize> = (0..data.columns.len())
         .filter(|i| {
@@ -431,6 +481,7 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
             req.outcome.as_ref() == Some(key)
                 || req.group.as_ref() == Some(key)
                 || req.variables.contains(key)
+                || items.contains(&key)
         })
         .collect();
     writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
@@ -463,7 +514,7 @@ fn resolve(data: &Dataset, reference: &str) -> ResultLabel {
         if let Some(i) = data.index_of(key) {
             names.push(match value {
                 Some(v) => data.value_text(i, v),
-                None => data.summary.columns[i].name.clone(),
+                None => data.result_name(i).to_string(),
             });
         }
     }
@@ -486,6 +537,27 @@ pub fn run_analysis(
     write_numbers(data, req, &work.0.join("data.csv"))?;
     let raw = run_script(rscript, &work, &args)?;
 
+    let used: Vec<String> = (req.outcome.iter().chain(&req.group).chain(&req.variables))
+        .cloned()
+        .collect();
+    let (preparation, sources) = record_of(data, &used);
+    // Values left out for this analysis only, and those left out for every analysis.
+    let everywhere = data.preparation.missing.iter();
+    let mut missing_codes: Vec<NamedCode> = vec![];
+    for m in req
+        .missing_codes
+        .iter()
+        .chain(everywhere.filter(|m| sources.contains(&m.column)))
+    {
+        let code = NamedCode {
+            column: column_name(data, &m.column),
+            value: m.value,
+        };
+        if !missing_codes.contains(&code) {
+            missing_codes.push(code);
+        }
+    }
+
     let mut result = DataAnalysisResult {
         analysis: req.analysis,
         method: req.method,
@@ -494,14 +566,8 @@ pub fn run_analysis(
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
-        missing_codes: req
-            .missing_codes
-            .iter()
-            .map(|m| NamedCode {
-                column: column_name(data, &m.column),
-                value: m.value,
-            })
-            .collect(),
+        missing_codes,
+        preparation,
         rows_used: 0,
         rows_total: data.summary.rows,
         file_name: data.summary.file_name.clone(),
@@ -536,7 +602,7 @@ pub fn run_analysis(
 
 fn column_name(data: &Dataset, key: &str) -> String {
     data.index_of(key)
-        .map(|i| data.summary.columns[i].name.clone())
+        .map(|i| data.result_name(i).to_string())
         .unwrap_or_default()
 }
 

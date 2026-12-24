@@ -20,7 +20,7 @@ const column = (key: string, name: string): DataColumn => ({
   strayText: ["ROW-MARKER"],
   categorical: false,
   labelled: false,
-  suspectCodes: [99],
+  suspectCodes: [99], answers: [{ value: 99, text: "99", count: 1 }], origin: null,
 });
 
 const on = { ...loadAiSettings(), on: true };
