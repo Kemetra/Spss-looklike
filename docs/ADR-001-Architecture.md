@@ -15,14 +15,14 @@ Thesis Studio orchestrates an existing, researcher-installed R runtime and previ
 5. **Process execution boundary:**
    - `RealRscriptRunner` spawns `Rscript --vanilla <invoke_approved.R>` directly via `std::process::Command` with typed arguments and **zero shell interpolation**. On Windows it assigns children to a Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) for verified process-tree ownership and cancellation; on Unix it spawns into a dedicated process group (`setpgid(0, 0)`).
    - `DeterministicSmokeRunner` exists strictly for `synthetic_fixture == true` workspaces and allowlisted smoke tests (`parallel_preflight`, `ew00_smoke`) so environments without R (such as this Linux CI/dev VM) can prove the full orchestration, log-tailing, artifact discovery, passport sealing, and UI workflows without inventing statistical results or unlocking inferential stages.
-6. **Development/E2E preview bridge:** `src-tauri/src/bin/preview_bridge.rs` is a separate binary (never linked into or started by the main Tauri executable) bound strictly to `127.0.0.1` that dispatches JSON requests to the exact same `AppService` methods used by Tauri commands. This ensures automated Playwright visual/E2E verification runs against the real React UI + real Rust core + real SQLite + real filesystem rather than a divergent mock layer.
+6. **Development/E2E preview bridge:** `src-tauri/crates/preview_bridge` is a separate crate (never bundled in the installer, linked into or started by the main Tauri executable) bound strictly to `127.0.0.1` that dispatches JSON requests to the exact same `AppService` methods used by Tauri commands. This ensures automated Playwright visual/E2E verification runs against the real React UI + real Rust core + real SQLite + real filesystem rather than a divergent mock layer.
 
 ## Layer Boundaries
 ```text
 React Presentation (src/)
   -> Typed Gateway (src/api/client.ts)
     -> Tauri 2 Commands (src-tauri/src/lib.rs) [desktop]
-       OR Dev Preview Bridge (src-tauri/src/bin/preview_bridge.rs) [E2E only]
+       OR Dev Preview Bridge (src-tauri/crates/preview_bridge) [E2E only]
       -> AppService (src-tauri/crates/core/src/service.rs)
         -> AdapterRegistry (v38, eduwell) + GateEvaluator + JobManager
           -> RealRscriptRunner -> invoke_approved.R -> Rscript

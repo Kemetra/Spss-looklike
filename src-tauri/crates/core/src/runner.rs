@@ -265,7 +265,7 @@ pub fn associate_output_dir(
     }
 }
 
-/// Terminate an owned process group (Unix) or Job Object handle (Windows) ONLY after identity verification.
+/// Terminate an owned process group (Unix) or Job Object (Windows) ONLY after identity verification.
 #[cfg(unix)]
 pub fn terminate_verified_process_group(
     pid: u32,
@@ -302,26 +302,7 @@ pub fn terminate_verified_process_group(
             "Refusing to terminate PID {pid}: identity mismatch or process already exited."
         )));
     }
-    unsafe {
-        use windows_sys::Win32::Foundation::CloseHandle;
-        use windows_sys::Win32::System::Threading::{
-            OpenProcess, TerminateProcess, PROCESS_TERMINATE,
-        };
-        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
-        if handle.is_null() {
-            return Err(CoreError::ProcessControl(format!(
-                "OpenProcess failed for PID {pid}"
-            )));
-        }
-        let ok = TerminateProcess(handle, 1);
-        CloseHandle(handle);
-        if ok == 0 {
-            return Err(CoreError::ProcessControl(format!(
-                "TerminateProcess failed for PID {pid}"
-            )));
-        }
-    }
-    Ok(())
+    windows_job::terminate(pid)
 }
 
 #[derive(Clone)]
@@ -365,42 +346,137 @@ pub fn spawn_rscript_direct(
         }
     }
 
-    let child = cmd.spawn().map_err(|e| {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
+    }
+
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut child = cmd.spawn().map_err(|e| {
         CoreError::ProcessControl(format!("Failed to launch {}: {e}", rscript_path.display()))
     })?;
     let pid = child.id();
 
     #[cfg(windows)]
-    attach_windows_job_object(&child);
+    if let Err(e) = windows_job::contain_and_resume(&child) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(e);
+    }
 
     let start_time = query_process_identity(pid).map(|(start, _)| start);
 
     Ok((child, start_time))
 }
 
+/// `Rscript.exe` runs R as a separate child process, so each launch gets a Job Object that holds
+/// the whole tree. Closing its handle, including when the app exits, also ends the tree.
 #[cfg(windows)]
-fn attach_windows_job_object(child: &std::process::Child) {
-    use std::os::windows::io::AsRawHandle;
+mod windows_job {
+    use crate::error::{CoreError, CoreResult};
+    use std::collections::HashMap;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::process::Child;
+    use std::sync::{Mutex, MutexGuard};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+    };
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
-    unsafe {
-        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        if job.is_null() {
-            return;
+    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+
+    /// Jobs launched by this app, by the PID of the launched process.
+    static JOBS: Mutex<Option<HashMap<u32, OwnedHandle>>> = Mutex::new(None);
+
+    fn jobs() -> MutexGuard<'static, Option<HashMap<u32, OwnedHandle>>> {
+        JOBS.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn os_error(action: &str) -> CoreError {
+        CoreError::ProcessControl(format!("{action}: {}", std::io::Error::last_os_error()))
+    }
+
+    /// Put a process created with `CREATE_SUSPENDED` into a new job, then let it run. Starting it
+    /// suspended means it cannot create a child before the job is in place.
+    pub fn contain_and_resume(child: &Child) -> CoreResult<()> {
+        let job = unsafe {
+            let raw = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if raw.is_null() {
+                return Err(os_error("Failed to create a job object"));
+            }
+            let job = OwnedHandle::from_raw_handle(raw as _);
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if SetInformationJobObject(
+                raw,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            ) == 0
+            {
+                return Err(os_error("Failed to configure the job object"));
+            }
+            if AssignProcessToJobObject(raw, child.as_raw_handle() as _) == 0 {
+                return Err(os_error("Failed to assign the process to its job object"));
+            }
+            job
+        };
+        resume(child.id())?;
+        jobs()
+            .get_or_insert_with(HashMap::new)
+            .insert(child.id(), job);
+        Ok(())
+    }
+
+    fn resume(pid: u32) -> CoreResult<()> {
+        unsafe {
+            let raw = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if raw == INVALID_HANDLE_VALUE {
+                return Err(os_error("Failed to list process threads"));
+            }
+            let _snapshot = OwnedHandle::from_raw_handle(raw as _);
+            let mut entry: THREADENTRY32 = std::mem::zeroed();
+            entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+            let mut more = Thread32First(raw, &mut entry);
+            while more != 0 {
+                // A suspended new process has exactly one thread.
+                if entry.th32OwnerProcessID == pid {
+                    let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                    if thread.is_null() {
+                        return Err(os_error("Failed to open the process thread"));
+                    }
+                    let _thread = OwnedHandle::from_raw_handle(thread as _);
+                    if ResumeThread(thread) == u32::MAX {
+                        return Err(os_error("Failed to start the process"));
+                    }
+                    return Ok(());
+                }
+                more = Thread32Next(raw, &mut entry);
+            }
         }
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let _ = SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            &info as *const _ as *const _,
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        );
-        let _ = AssignProcessToJobObject(job, child.as_raw_handle() as _);
-        // Intentionally leak job handle for process lifetime so child tree dies if parent exits abruptly.
+        Err(CoreError::ProcessControl(format!(
+            "No thread found for PID {pid}"
+        )))
+    }
+
+    /// End every process in the job started as `pid`.
+    pub fn terminate(pid: u32) -> CoreResult<()> {
+        let mut jobs = jobs();
+        let job = jobs.as_ref().and_then(|j| j.get(&pid)).ok_or_else(|| {
+            CoreError::ProcessControl(format!("PID {pid} was not started by this app session."))
+        })?;
+        if unsafe { TerminateJobObject(job.as_raw_handle() as _, 1) } == 0 {
+            return Err(os_error(&format!("Failed to stop PID {pid}")));
+        }
+        if let Some(jobs) = jobs.as_mut() {
+            jobs.remove(&pid);
+        }
+        Ok(())
     }
 }
 
