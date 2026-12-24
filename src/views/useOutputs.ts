@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { isObject, type SavedSession } from "./analysisChoices";
-import { readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
+import { isFromNewerVersion, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
 const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null };
@@ -124,8 +124,9 @@ export function useOutputs() {
   /** Returns the data file the results came from, so that it can be opened too. */
   const openFrom = (path: string) =>
     working(async () => {
-      const file = readOutputs(await api.openOutputFile(path));
-      if (!file) throw "data_error|output_unreadable|";
+      const raw = await api.openOutputFile(path);
+      const file = readOutputs(raw);
+      if (!file) throw isFromNewerVersion(raw) ? "data_error|output_newer|" : "data_error|output_unreadable|";
       put({ ...file, liveId: null, path, unsaved: false });
       setSelectedId(file.items[0]?.id ?? null);
       setRemoved(null);
@@ -138,6 +139,8 @@ export function useOutputs() {
       (raw) => {
         if (!current) return;
         const kept = readOutputs(raw);
+        // Saving stays off here too: it would replace a list that the newer version can still read.
+        if (!kept && isFromNewerVersion(raw)) return setError("data_error|output_newer|");
         if (kept && isObject(raw)) {
           const early = now.current;
           put({

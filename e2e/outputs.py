@@ -69,7 +69,7 @@ def main():
             settled()
             button("اعرضها في المخرجات").click()
             expect(entries).to_have_count(2)
-            expect(page.locator(".main-content table")).to_have_count(2)
+            expect(page.locator(".main-content table")).to_have_count(3)  # means, the count of answers, frequencies
             entries.first.click()
             shot("2-list")
             title = page.get_by_label("العنوان", exact=True)

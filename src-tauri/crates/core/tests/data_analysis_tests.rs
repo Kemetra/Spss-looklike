@@ -765,3 +765,75 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
     assert_eq!(svc.load_analysis_session().unwrap(), None);
 }
+
+/// The numbers that SPSS prints beside the ones above. Expected values: NumPy and SciPy.
+#[test]
+fn tables_carry_the_numbers_that_spss_prints_beside_them() {
+    let Some(r) = rscript() else { return };
+    let run = |csv: &str, kind, outcome: &str, group: &str, vars: &[&str]| {
+        let data = open_csv(csv);
+        run_analysis(&data, &request(&data, kind, outcome, group, vars), &r).unwrap()
+    };
+
+    let two = run(SLEEP, AnalysisKind::CompareGroups, "extra", "group", &[]);
+    close(&two, "t_test", 0, "se_diff", 0.8490910);
+    close(&two, "t_test", 1, "se_diff", 0.8490910);
+
+    let three = run(PLANT, AnalysisKind::CompareGroups, "weight", "group", &[]);
+    close(&three, "group_stats", 0, "ci_low", 4.6148816);
+    close(&three, "group_stats", 0, "ci_high", 5.4491184);
+    close(&three, "group_stats", 0, "max", 6.11);
+    close(&three, "group_stats", 3, "n", 30.0);
+    close(&three, "group_stats", 3, "sd", 0.7011918);
+    close(&three, "group_stats", 3, "ci_low", 4.8111707);
+    close(&three, "group_stats", 3, "min", 3.59);
+    close(&three, "tukey", 0, "se_diff", 0.2787816);
+    close(&three, "games_howell", 0, "se_diff", 0.3114349);
+
+    let items = &[
+        "rating",
+        "complaints",
+        "privileges",
+        "learning",
+        "raises",
+        "critical",
+        "advance",
+    ];
+    let scale = run(ATTITUDE, AnalysisKind::Reliability, "", "", items);
+    close(&scale, "items", 0, "n", 30.0);
+    close(&scale, "items", 0, "scale_mean", 358.4333333);
+    close(&scale, "items", 0, "scale_var", 2388.1160920);
+
+    let model = run(
+        ATTITUDE,
+        AnalysisKind::Regression,
+        "rating",
+        "",
+        &["complaints", "privileges"],
+    );
+    close(&model, "coefficients", 1, "tolerance", 0.6883143);
+
+    let related = run(ATTITUDE, AnalysisKind::Correlation, "", "", &items[..2]);
+    close(&related, "correlation_descriptives", 0, "mean", 64.6333333);
+    close(&related, "correlation_descriptives", 0, "sd", 12.1725619);
+    close(&related, "correlation_descriptives", 0, "n", 30.0);
+}
+
+#[test]
+fn frequencies_add_up_and_keep_missing_answers_apart() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("x,y\na,1\nb,1\nb,1\n,1\n");
+    let req = request(&data, AnalysisKind::Descriptives, "", "", &["x"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "frequencies").unwrap();
+    let rows: Vec<_> = t.rows.iter().map(|r| r.label.key.as_str()).collect();
+    assert_eq!(rows[2..], ["valid_total", "missing", "total"]);
+    close(&res, "frequencies", 0, "cum_percent", 100.0 / 3.0);
+    close(&res, "frequencies", 1, "cum_percent", 100.0);
+    close(&res, "frequencies", 2, "n", 3.0);
+    close(&res, "frequencies", 4, "n", 4.0);
+    let valid = t.columns.iter().position(|c| c.key == "valid_percent");
+    assert_eq!(t.rows[4].cells[valid.unwrap()], None);
+    close(&res, "statistics", 0, "V1", 3.0);
+    close(&res, "statistics", 1, "V1", 1.0);
+}

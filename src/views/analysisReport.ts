@@ -1,4 +1,5 @@
 import type { AnalysisReport, DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { inSpssOrder } from "./spssOrder";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -18,76 +19,109 @@ const TITLES: Record<string, Pair> = {
   reliability: ["Questionnaire reliability", "ثبات الاستبيان"],
 };
 
+/** SPSS's own table names, so that a result can be compared with a book or another thesis. */
 const TABLES: Record<string, Pair> = {
-  descriptives: ["Descriptive statistics", "الإحصاء الوصفي"],
+  descriptives: ["Descriptive Statistics", "الإحصاء الوصفي"],
+  statistics: ["Statistics", "ملخص الإجابات"],
   frequencies: ["Frequencies", "التكرارات"],
-  group_stats: ["Groups", "المجموعات"],
-  t_test: ["Independent samples t-test", "اختبار ت لعينتين مستقلتين"],
-  welch_anova: ["Welch's test", "اختبار ولش"],
-  games_howell: ["Post hoc comparisons: Games-Howell", "المقارنات البعدية: جيمس-هاول"],
-  anova: ["Analysis of variance", "تحليل التباين"],
-  tukey: ["Post hoc comparisons: Tukey (equal variances assumed)", "المقارنات البعدية: توكي (بافتراض تساوي التباين)"],
-  effect_size: ["Effect size", "حجم الأثر"],
-  levene: ["Levene's test, centred on the mean (for information)", "اختبار ليفين لتجانس التباين حول المتوسط (للعلم)"],
+  group_stats: ["Group Statistics", "إحصاءات المجموعات"],
+  group_descriptives: ["Descriptives", "وصف المجموعات"],
+  t_test: ["Independent Samples Test", "اختبار ت لعينتين مستقلتين"],
+  effect_size: ["Independent Samples Effect Sizes", "حجم الأثر"],
+  anova_effect_size: ["ANOVA Effect Sizes", "حجم الأثر"],
+  levene: ["Tests of Homogeneity of Variances", "اختبار تجانس التباين"],
+  anova: ["ANOVA", "تحليل التباين"],
+  welch_anova: ["Robust Tests of Equality of Means", "اختبار ولش لتساوي المتوسطات"],
+  tukey: ["Multiple Comparisons: Tukey HSD", "المقارنات البعدية، توكي"],
+  games_howell: ["Multiple Comparisons: Games-Howell", "المقارنات البعدية، جيمس-هاول"],
+  correlation_descriptives: ["Descriptive Statistics", "الإحصاء الوصفي"],
   correlation_matrix: ["Correlations", "مصفوفة الارتباط"],
   correlation_pairs: ["Correlation details", "تفاصيل الارتباط"],
-  model: ["Model summary", "ملخص النموذج"],
+  entered: ["Variables Entered/Removed", "العوامل الداخلة في النموذج"],
+  model: ["Model Summary", "ملخص النموذج"],
   coefficients: ["Coefficients", "معاملات الانحدار"],
-  reliability: ["Cronbach's alpha", "معامل ألفا كرونباخ"],
-  items: ["Items", "الفقرات"],
+  cases: ["Case Processing Summary", "ملخص الحالات"],
+  reliability: ["Reliability Statistics", "معامل الثبات"],
+  item_stats: ["Item Statistics", "إحصاءات الفقرات"],
+  item_total: ["Item-Total Statistics", "علاقة كل فقرة بالمجموع"],
 };
+/** Our own table: SPSS has no such name to show beside the Arabic one. */
+const OUR_TABLES = new Set(["correlation_pairs"]);
 
 const WORDS: Record<string, Pair> = {
-  n: ["N", "العدد"],
+  n: ["N", "العدد (N)"],
+  frequency: ["Frequency", "التكرار"],
+  valid: ["Valid", "الصالح"],
   missing: ["Missing", "القيم المفقودة"],
+  excluded: ["Excluded", "المستبعد"],
   mean: ["Mean", "المتوسط الحسابي"],
-  sd: ["SD", "الانحراف المعياري"],
-  se: ["SE", "الخطأ المعياري"],
-  min: ["Min", "أقل قيمة"],
-  max: ["Max", "أعلى قيمة"],
+  sd: ["Std. Deviation", "الانحراف المعياري"],
+  se: ["Std. Error", "الخطأ المعياري"],
+  se_mean: ["Std. Error Mean", "الخطأ المعياري للمتوسط"],
+  se_diff: ["Std. Error Difference", "الخطأ المعياري للفرق"],
+  min: ["Minimum", "أقل قيمة"],
+  max: ["Maximum", "أعلى قيمة"],
   q1: ["First quartile", "الربيع الأول"],
   q3: ["Third quartile", "الربيع الثالث"],
   median: ["Median", "الوسيط"],
-  percent: ["%", "النسبة %"],
-  valid_percent: ["Valid %", "النسبة من المجيبين %"],
+  percent: ["Percent", "النسبة %"],
+  valid_percent: ["Valid Percent", "النسبة من المجيبين %"],
+  cum_percent: ["Cumulative Percent", "النسبة التراكمية %"],
+  valid_total: ["Total valid", "مجموع المجيبين"],
   total: ["Total", "المجموع"],
-  t: ["t", "قيمة ت"],
-  f: ["F", "قيمة ف"],
-  df: ["df", "درجات الحرية"],
-  df1: ["df1", "درجات الحرية 1"],
-  df2: ["df2", "درجات الحرية 2"],
-  p: ["p", "القيمة الاحتمالية"],
-  p_holm: ["p (Holm)", "القيمة الاحتمالية (هولم)"],
-  diff: ["Mean difference", "الفرق بين المتوسطين"],
-  ci_low: ["95% CI, low", "فترة الثقة 95%: من"],
-  ci_high: ["95% CI, high", "فترة الثقة 95%: إلى"],
-  welch: ["Welch (variances may differ)", "ولش (دون افتراض تساوي التباين)"],
-  equal: ["Student (equal variances assumed)", "ستيودنت (بافتراض تساوي التباين)"],
-  between: ["Between groups", "بين المجموعات"],
-  within: ["Within groups", "داخل المجموعات"],
-  ss: ["Sum of squares", "مجموع المربعات"],
-  ms: ["Mean square", "متوسط المربعات"],
-  cohen_d: ["Cohen's d", "كوهين د (d)"],
-  eta_squared: ["Eta squared (classic ANOVA)", "مربع إيتا (تحليل التباين التقليدي)"],
-  value: ["Value", "القيمة"],
-  levene: ["Levene", "ليفين"],
-  r: ["r", "معامل الارتباط"],
+  t: ["t", "قيمة ت (t)"],
+  f: ["F", "قيمة ف (F)"],
+  levene_f: ["F (Levene)", "قيمة ف (ليفين)"],
+  levene_p: ["Sig. (Levene)", "القيمة الاحتمالية (ليفين)"],
+  levene_statistic: ["Levene Statistic", "إحصائي ليفين"],
+  welch_statistic: ["Statistic", "الإحصائي"],
+  df: ["df", "درجات الحرية (df)"],
+  df1: ["df1", "درجات الحرية 1 (df1)"],
+  df2: ["df2", "درجات الحرية 2 (df2)"],
+  p: ["Sig.", "القيمة الاحتمالية (Sig.)"],
+  p_two: ["Sig. (2-tailed)", "القيمة الاحتمالية (Sig. 2-tailed)"],
+  p_holm: ["Sig. (Holm)", "القيمة الاحتمالية (هولم)"],
+  diff: ["Mean Difference", "الفرق بين المتوسطين"],
+  ci_low: ["95% CI, Lower", "فترة الثقة 95%: من"],
+  ci_high: ["95% CI, Upper", "فترة الثقة 95%: إلى"],
+  equal: ["Equal variances assumed", "بافتراض تساوي التباين"],
+  unequal: ["Equal variances not assumed (Welch)", "دون افتراض تساوي التباين (ولش)"],
+  welch: ["Welch", "ولش"],
+  between: ["Between Groups", "بين المجموعات"],
+  within: ["Within Groups", "داخل المجموعات"],
+  ss: ["Sum of Squares", "مجموع المربعات"],
+  ms: ["Mean Square", "متوسط المربعات"],
+  cohen_d: ["Cohen's d", "كوهين د (Cohen's d)"],
+  eta_squared: ["Eta-squared", "مربع إيتا (Eta-squared)"],
+  value: ["Point Estimate", "القيمة"],
+  levene: ["Based on Mean", "حول المتوسط"],
+  r: ["r", "معامل الارتباط (r)"],
+  pearson: ["Pearson Correlation", "ارتباط بيرسون"],
+  spearman: ["Spearman's rho", "ارتباط سبيرمان"],
   model: ["Model", "النموذج"],
-  r2: ["R²", "معامل التحديد"],
-  adj_r2: ["Adjusted R²", "معامل التحديد المعدل"],
-  see: ["SE of the estimate", "الخطأ المعياري للتقدير"],
+  model_r: ["R", "معامل الارتباط (R)"],
+  r2: ["R Square", "معامل التحديد (R Square)"],
+  adj_r2: ["Adjusted R Square", "معامل التحديد المعدل"],
+  see: ["Std. Error of the Estimate", "الخطأ المعياري للتقدير"],
+  entered: ["Variables Entered", "العوامل الداخلة"],
+  removed: ["Variables Removed", "العوامل المستبعدة"],
+  method: ["Method", "الطريقة"],
+  enter: ["Enter", "إدخال الكل (Enter)"],
   regression: ["Regression", "الانحدار"],
   residual: ["Residual", "البواقي"],
-  constant: ["Constant", "الثابت"],
-  b: ["B", "معامل الانحدار B"],
-  beta: ["Beta", "بيتا المعيارية"],
-  vif: ["VIF", "معامل تضخم التباين"],
+  constant: ["(Constant)", "الثابت (Constant)"],
+  b: ["B", "معامل الانحدار (B)"],
+  beta: ["Beta", "بيتا المعيارية (Beta)"],
+  tolerance: ["Tolerance", "التحمل (Tolerance)"],
+  vif: ["VIF", "معامل تضخم التباين (VIF)"],
   scale: ["Axis", "المحور"],
-  alpha: ["Alpha", "ألفا"],
-  alpha_std: ["Standardised alpha", "ألفا المعيارية"],
-  items: ["Items", "عدد الفقرات"],
-  item_total_r: ["Corrected item-total correlation", "الارتباط المصحح بين الفقرة والدرجة الكلية"],
-  alpha_if_deleted: ["Alpha if deleted", "ألفا عند حذف الفقرة"],
+  alpha: ["Cronbach's Alpha", "ألفا كرونباخ"],
+  alpha_std: ["Cronbach's Alpha Based on Standardized Items", "ألفا المعيارية"],
+  items: ["N of Items", "عدد الفقرات"],
+  scale_mean: ["Scale Mean if Item Deleted", "متوسط المجموع عند حذف الفقرة"],
+  scale_var: ["Scale Variance if Item Deleted", "تباين المجموع عند حذف الفقرة"],
+  item_total_r: ["Corrected Item-Total Correlation", "الارتباط المصحح بين الفقرة والمجموع"],
+  alpha_if_deleted: ["Cronbach's Alpha if Item Deleted", "ألفا عند حذف الفقرة"],
 };
 
 const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2"]);
@@ -108,7 +142,7 @@ export function formatNumber(key: string, value: number | null): string {
   if (value === null) return "";
   if (PROBABILITIES.has(key)) return formatP(value);
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
-  if (key === "percent" || key === "valid_percent") return value.toFixed(1);
+  if (key.endsWith("percent")) return value.toFixed(1);
   const size = Math.abs(value);
   if (size > 0 && size < 0.001) return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
   const text = value.toFixed(size >= 100 ? 2 : 3);
@@ -278,12 +312,20 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     if (names.length > 0) paragraphs.push(L(text(names.join(locale === "ar" ? "، " : ", "))));
   }
 
-  const tables = result.tables.map((t) => {
+  const tableName = (id: string) => {
+    if (!TABLES[id]) return id;
+    const [en, ar] = TABLES[id];
+    return locale === "en" ? en : OUR_TABLES.has(id) ? ar : `${ar} (${en})`;
+  };
+  const tables = inSpssOrder(result).map((t) => {
     const subject = t.subject ? `: ${label(t.subject)}` : "";
     return {
-      title: `${TABLES[t.id] ? L(TABLES[t.id]) : t.id}${subject}`,
-      headers: ["", ...t.columns.map(label)],
-      rows: t.rows.map((row) => [label(row.label), ...row.cells.map((v, i) => formatNumber(t.columns[i].key, v))]),
+      title: `${tableName(t.id)}${subject}`,
+      headers: ["", ...t.columns.map((c) => label(c.label))],
+      rows: t.rows.map((row) => [
+        [row.about && label(row.about), label(row.label)].filter(Boolean).join(": "),
+        ...row.cells.map((v, i) => (Array.isArray(v) ? v.map(label).join(locale === "ar" ? "، " : ", ") : formatNumber(row.format ?? t.columns[i].format, v))),
+      ]),
     };
   });
 
@@ -296,6 +338,15 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   if (excluded > MANY_EXCLUDED * result.rowsTotal) {
     footnotes.push(
       L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]),
+    );
+  }
+  if (find("t_test")?.rows.some((r) => r.label.key === "welch")) {
+    const row = L(WORDS.unequal);
+    footnotes.push(
+      L([
+        `The sentence uses the row “${row}”. Levene's test is shown for information and does not choose the row.`,
+        `الجملة المكتوبة تعتمد على صف «${row}». اختبار ليفين معروض للعلم، ولا يحدد الصف المستخدم.`,
+      ]),
     );
   }
   if (find("effect_size")?.rows.some((r) => r.label.key === "cohen_d")) {

@@ -74,6 +74,16 @@ export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSes
   return { items: raw.items, work: readSession(raw.work) };
 }
 
+/** Whether a list that `readOutputs` refused holds an entry or an analysis that only a later version knows. */
+export function isFromNewerVersion(raw: unknown): boolean {
+  if (!isObject(raw) || !Array.isArray(raw.items)) return false;
+  return raw.items.some((x) => {
+    if (!isObject(x) || !isText(x.kind)) return false;
+    if (x.kind !== "analysis") return x.kind !== "text";
+    return isObject(x.result) && isText(x.result.analysis) && !KINDS.some((k) => k === (x.result as { analysis: unknown }).analysis);
+  });
+}
+
 /** Whether the open file is the one the result came from, but with other contents. */
 export const isOutOfDate = (result: DataAnalysisResult, data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null) =>
   data !== null && result.fileName === data.fileName && result.sheet === data.sheet && result.fileSha256 !== data.sha256;

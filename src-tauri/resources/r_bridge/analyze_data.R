@@ -69,16 +69,23 @@ descriptives <- function(data) {
     x <- data[[v]]
     if (all(is.na(x))) fail("no_values", v)
     table_id <- paste0("frequencies:", v)
+    valid <- sum(!is.na(x))
+    do.call(put, c(list("statistics", "valid"), stats::setNames(list(valid), v)))
+    do.call(put, c(list("statistics", "missing"), stats::setNames(list(length(x) - valid), v)))
+    seen <- 0
     for (level in sort(unique(x[!is.na(x)]))) {
       n <- sum(x == level, na.rm = TRUE)
+      seen <- seen + n
       put(table_id, level_ref(v, level),
-        n = n, percent = 100 * n / length(x), valid_percent = 100 * n / sum(!is.na(x))
+        n = n, percent = 100 * n / length(x), valid_percent = 100 * n / valid,
+        cum_percent = 100 * seen / valid
       )
     }
     if (anyNA(x)) {
+      put(table_id, "valid_total", n = valid, percent = 100 * valid / length(x), valid_percent = 100)
       put(table_id, "missing", n = sum(is.na(x)), percent = 100 * mean(is.na(x)), valid_percent = NA_real_)
     }
-    put(table_id, "total", n = length(x), percent = 100, valid_percent = 100)
+    put(table_id, "total", n = length(x), percent = 100, valid_percent = if (anyNA(x)) NA_real_ else 100)
   }
 }
 
@@ -98,9 +105,16 @@ compare_groups <- function(data) {
   m <- as.numeric(tapply(y, g, mean))
   s <- as.numeric(tapply(y, g, sd))
   if (is_constant(y) || all(s == 0)) fail("constant_column", yv)
-  for (i in seq_len(k)) {
-    put("group_stats", refs[[i]], n = n[[i]], mean = m[[i]], sd = s[[i]], se = s[[i]] / sqrt(n[[i]]))
+  describe <- function(row, x) {
+    cells <- list("group_stats", row, n = length(x), mean = mean(x), sd = sd(x), se = sd(x) / sqrt(length(x)))
+    if (k > 2L) {
+      half <- qt(0.975, length(x) - 1) * cells$se
+      cells <- c(cells, ci_low = cells$mean - half, ci_high = cells$mean + half, min = min(x), max = max(x))
+    }
+    do.call(put, cells)
   }
+  for (i in seq_len(k)) describe(refs[[i]], y[g == levels[[i]]])
+  if (k > 2L) describe("total", y)
   if (any(n < 5)) note("tiny_groups") else if (any(n < 10)) note("small_groups")
 
   # Levene's test around the group means, as in the SPSS t-test table. It is reported only:
@@ -113,7 +127,7 @@ compare_groups <- function(data) {
       tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = kind == "equal")
       put("t_test", kind,
         t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value,
-        diff = m[[1L]] - m[[2L]], ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]]
+        diff = m[[1L]] - m[[2L]], se_diff = tt$stderr, ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]]
       )
     }
     # First group minus second, divided by the pooled standard deviation.
@@ -185,7 +199,8 @@ pairwise <- function(table_id, refs, m, se_df) {
       d <- m[[i]] - m[[j]]
       half <- qtukey(0.95, k, sd[[2L]]) * sd[[1L]]
       put(table_id, paste(refs[[i]], refs[[j]], sep = "|"),
-        diff = d, p = ptukey(abs(d) / sd[[1L]], k, sd[[2L]], lower.tail = FALSE), ci_low = d - half, ci_high = d + half
+        # ptukey works with the standard error divided by the square root of 2.
+        diff = d, se_diff = sd[[1L]] * sqrt(2), p = ptukey(abs(d) / sd[[1L]], k, sd[[2L]], lower.tail = FALSE), ci_low = d - half, ci_high = d + half
       )
     }
   }
@@ -197,6 +212,10 @@ correlation <- function(data) {
     data <- complete_rows(data[vars])
   } else {
     put("_n", "used", value = sum(rowSums(!is.na(data[vars])) >= 2L))
+  }
+  for (v in vars) {
+    x <- data[[v]][!is.na(data[[v]])]
+    put("correlation_descriptives", v, mean = mean(x), sd = sd(x), n = length(x))
   }
   r <- diag(length(vars))
   pairs <- list()
@@ -286,7 +305,8 @@ regression <- function(data) {
       b = sm$coefficients[i, 1L], se = sm$coefficients[i, 2L],
       beta = if (i == 1L) NA_real_ else sm$coefficients[i, 1L] * sd(X[, i - 1L]) / sd(y),
       t = sm$coefficients[i, 3L], p = sm$coefficients[i, 4L],
-      ci_low = ci[i, 1L], ci_high = ci[i, 2L], vif = if (i == 1L) NA_real_ else vif[[i - 1L]]
+      ci_low = ci[i, 1L], ci_high = ci[i, 2L], vif = if (i == 1L) NA_real_ else vif[[i - 1L]],
+      tolerance = if (i == 1L) NA_real_ else 1 / vif[[i - 1L]]
     )
   }
   if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", colnames(X)[[which.max(vif)]])
@@ -318,7 +338,8 @@ reliability <- function(data) {
     item_r <- if (is_constant(rest)) NA_real_ else cor(X[, i], rest)
     put("items", items[[i]],
       mean = mean(X[, i]), sd = sd(X[, i]), item_total_r = item_r,
-      alpha_if_deleted = if (k > 2L) alpha_of(X[, -i, drop = FALSE]) else NA_real_
+      alpha_if_deleted = if (k > 2L) alpha_of(X[, -i, drop = FALSE]) else NA_real_,
+      n = n, scale_mean = mean(rest), scale_var = var(rest)
     )
     if (!is.na(item_r) && item_r < 0.3) note(if (item_r < 0) "reversed_item" else "weak_item", items[[i]])
   }

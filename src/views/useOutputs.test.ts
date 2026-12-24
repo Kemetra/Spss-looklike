@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { NO_CHOICES, type SavedSession } from "./analysisChoices";
@@ -185,4 +185,28 @@ it("loads the list once when React starts the page twice", async () => {
   const { result } = renderHook(() => useOutputs(), { wrapper: StrictMode });
   await wait(0);
   expect(result.current.items).toHaveLength(1);
+});
+
+describe("results of a kind that this version does not know", () => {
+  const newer = {
+    format: "thesis-studio-output", v: 1, savedAt: "x", work: null,
+    items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: { ...answer("A"), analysis: "mediation" } }],
+  };
+
+  it("says that a newer version saved the file", async () => {
+    const o = await started();
+    readFile.mockResolvedValue(newer);
+    await act(() => o.current.openFrom("/new.tsout"));
+    expect(o.current.error).toBe("data_error|output_newer|");
+  });
+
+  it("does not write over a kept list from a newer version", async () => {
+    loadDraft.mockResolvedValue(newer);
+    const o = await started();
+    act(() => o.current.add(answer("B"), "new"));
+    saveDraft.mockClear();
+    await wait(1000);
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(o.current.error).toBe("data_error|output_newer|");
+  });
 });
