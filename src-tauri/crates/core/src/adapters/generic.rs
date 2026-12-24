@@ -12,6 +12,7 @@ use std::path::Path;
 pub struct GenericStudyAdapter;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct StudyConfigFile {
     #[serde(default = "default_schema_version")]
     pub schema_version: String,
@@ -44,6 +45,7 @@ fn default_config_script() -> String {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct CustomAnalysisSpec {
     pub id: String,
     #[serde(default = "default_stage_code")]
@@ -94,6 +96,7 @@ fn default_one() -> u32 {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct CustomHypothesisSpec {
     pub code: String,
     #[serde(default)]
@@ -110,6 +113,7 @@ pub struct CustomHypothesisSpec {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct CustomConstructSpec {
     pub code: String,
     pub label: String,
@@ -130,6 +134,7 @@ fn default_role() -> String {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct HistoricalDirRule {
     pub contains: String,
     pub analysis_id: String,
@@ -172,7 +177,29 @@ fn is_valid_r_fn_name(name: &str) -> bool {
 fn load_study_config(root: &Path) -> Option<StudyConfigFile> {
     let canon = canonicalize_within(root, Path::new("study_config.json")).ok()?;
     let raw = fs::read_to_string(canon).ok()?;
-    serde_json::from_str::<StudyConfigFile>(&raw).ok()
+    parse_study_config(&raw).ok()
+}
+
+/// Unknown keys are rejected: a misspelled `approval_flag` must never read as "no approval needed".
+fn parse_study_config(raw: &str) -> Result<StudyConfigFile, String> {
+    let cfg: StudyConfigFile = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    for spec in &cfg.analyses {
+        validate_identifier(&spec.id, "analysis_id").map_err(|e| e.to_string())?;
+        if !is_valid_r_fn_name(&spec.function_name) {
+            return Err(format!(
+                "analysis '{}' has invalid function_name '{}'",
+                spec.id, spec.function_name
+            ));
+        }
+        if spec
+            .approval_flag
+            .as_deref()
+            .is_some_and(|flag| flag.trim().is_empty())
+        {
+            return Err(format!("analysis '{}' has an empty approval_flag", spec.id));
+        }
+    }
+    Ok(cfg)
 }
 
 fn parse_r_boolean_flag(content: &str, flag_name: &str) -> String {
@@ -231,6 +258,18 @@ impl StudyAdapter for GenericStudyAdapter {
         &[]
     }
 
+    fn configuration_error(&self, root: &Path) -> Option<String> {
+        if !root.join("study_config.json").exists() {
+            return None;
+        }
+        canonicalize_within(root, Path::new("study_config.json"))
+            .map_err(|e| e.to_string())
+            .and_then(|p| fs::read_to_string(p).map_err(|e| e.to_string()))
+            .and_then(|raw| parse_study_config(&raw))
+            .err()
+            .map(|e| format!("study_config.json is not usable: {e}"))
+    }
+
     fn required_packages_for_root(&self, root: &Path) -> Vec<String> {
         let Some(cfg) = load_study_config(root) else {
             return vec![];
@@ -270,12 +309,6 @@ impl StudyAdapter for GenericStudyAdapter {
         };
         let mut out = Vec::new();
         for (idx, spec) in cfg.analyses.into_iter().enumerate() {
-            if validate_identifier(&spec.id, "analysis_id").is_err() {
-                continue;
-            }
-            if !is_valid_r_fn_name(&spec.function_name) {
-                continue;
-            }
             let script_ok = validate_r_script_rel(root, &spec.r_script_rel);
             let (disabled_perm, disabled_reason) = match script_ok {
                 Ok(_) => (spec.disabled_permanent, spec.disabled_reason),
@@ -325,7 +358,7 @@ impl StudyAdapter for GenericStudyAdapter {
                 max_workers: max_w,
                 resource_note: format!("Defined in study_config.json ({}).", spec.r_script_rel),
                 expected_artifacts: vec![],
-                approval_flag: spec.approval_flag.filter(|s| !s.trim().is_empty()),
+                approval_flag: spec.approval_flag,
                 description: if spec.description.trim().is_empty() {
                     "User-configured R analysis entrypoint.".into()
                 } else {
@@ -347,7 +380,7 @@ impl StudyAdapter for GenericStudyAdapter {
 
         let mut out = Vec::new();
         for spec in cfg.analyses {
-            let Some(flag_name) = spec.approval_flag.filter(|s| !s.trim().is_empty()) else {
+            let Some(flag_name) = spec.approval_flag else {
                 continue;
             };
             let recorded_value = cfg_text

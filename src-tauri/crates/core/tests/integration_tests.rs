@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
@@ -10,10 +11,9 @@ use thesis_studio_core::models::{
     ComparabilityCategory, ComparisonSpec, ProcessStatus, RunRecord, RunRequest, ScientificStatus,
     WorkspaceHealth,
 };
-use thesis_studio_core::runner::{
-    associate_output_dir, query_process_identity, terminate_verified_process_group,
-    BoundedLogTailer,
-};
+use thesis_studio_core::runner::{associate_output_dir, BoundedLogTailer};
+#[cfg(unix)]
+use thesis_studio_core::runner::{query_process_identity, terminate_verified_process_group};
 use thesis_studio_core::security::{canonicalize_within, sha256_file, MAX_HASH_BYTES};
 use thesis_studio_core::AppService;
 use zip::write::SimpleFileOptions;
@@ -1228,4 +1228,309 @@ fn t21_advisory_explainer_offline_en_ar_and_privacy_guard() {
         err_ext.is_err(),
         "Explainer must block non-loopback LLM URLs"
     );
+}
+
+/// Register a copy of the custom fixture whose `study_config.json` was edited and re-frozen.
+fn register_edited_custom_study(
+    edit: impl Fn(String) -> String,
+) -> (
+    tempfile::TempDir,
+    AppService,
+    thesis_studio_core::models::WorkspaceOverview,
+) {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("study");
+    copy_dir_all(&fixture_root("custom_study_fictional"), &root);
+    let cfg_path = root.join("study_config.json");
+    let before = fs::read_to_string(&cfg_path).unwrap();
+    let after = edit(before.clone());
+    assert_ne!(before, after, "the edit must change the config");
+    fs::write(&cfg_path, after).unwrap();
+    let manifest_path = root.join("manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    manifest["frozen_files_sha256"]["study_config.json"] =
+        sha256_file(&cfg_path, MAX_HASH_BYTES).unwrap().0.into();
+    fs::write(&manifest_path, manifest.to_string()).unwrap();
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    use_smoke_runner(&svc);
+    let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
+    (tmp, svc, ov)
+}
+
+#[test]
+fn t22_mistakes_in_study_config_put_the_study_on_hold() {
+    type Edit = fn(String) -> String;
+    let cases: [(&str, Edit); 4] = [
+        ("approvalFlag", |c| {
+            c.replace("\"approval_flag\"", "\"approvalFlag\"")
+        }),
+        ("study_config.json", |c| c.replacen('{', "{,", 1)),
+        ("custom multilevel", |c| {
+            c.replace(
+                "\"id\": \"custom_multilevel\"",
+                "\"id\": \"custom multilevel\"",
+            )
+        }),
+        ("fit-model", |c| {
+            c.replace(
+                "\"function_name\": \"custom_multilevel\"",
+                "\"function_name\": \"fit-model\"",
+            )
+        }),
+    ];
+    for (expected_in_note, edit) in cases {
+        let (_tmp, svc, ov) = register_edited_custom_study(edit);
+        assert_eq!(
+            ov.workspace.health,
+            WorkspaceHealth::Hold,
+            "{expected_in_note}"
+        );
+        assert!(
+            ov.integrity
+                .notes
+                .iter()
+                .any(|n| n.contains("CONFIGURATION HOLD") && n.contains(expected_in_note)),
+            "{:?}",
+            ov.integrity.notes
+        );
+        assert!(ov.catalog.iter().all(|c| !c.gate.can_launch));
+        assert!(svc
+            .launch_run(RunRequest {
+                workspace_id: ov.workspace.id.clone(),
+                analysis_id: "custom_smoke".into(),
+                workers: 1,
+                resume_from: None,
+                purpose: "must stay blocked".into(),
+                confirmed: true,
+                exploratory_ack: None,
+            })
+            .is_err());
+    }
+}
+
+fn explain_table(csv: &str) -> thesis_studio_core::models::AdvisoryExplanation {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("study");
+    copy_dir_all(&fixture_root("custom_study_fictional"), &root);
+    fs::create_dir_all(root.join("outputs/20261211_models")).unwrap();
+    fs::write(root.join("outputs/20261211_models/probe_table.csv"), csv).unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
+    let art = ov
+        .artifacts
+        .iter()
+        .find(|a| a.relative_path.ends_with("probe_table.csv"))
+        .unwrap();
+    svc.generate_advisory_explanation(thesis_studio_core::models::ExplainerRequest {
+        workspace_id: ov.workspace.id.clone(),
+        target_type: "artifact".into(),
+        target_id: Some(art.id.clone()),
+        locale: "en".into(),
+        mode: "deterministic_offline".into(),
+        local_llm_url: None,
+        local_llm_model: None,
+        opt_in_acknowledged: false,
+    })
+    .unwrap()
+}
+
+#[test]
+fn t23_explainer_reports_inadmissible_only_for_admissibility_evidence() {
+    let claims_inadmissible = |csv: &str| {
+        explain_table(csv)
+            .academic_draft_paragraph
+            .contains("inadmissible solution")
+    };
+    for ordinary in [
+        "term,estimate,significant\nAGE,0.02,FALSE\n",
+        "model,admissible,converged\nM1,TRUE,FALSE\n",
+        "model,note\nM1,No Heywood cases found\n",
+        "model,heywood\nM1,FALSE\n",
+    ] {
+        assert!(!claims_inadmissible(ordinary), "{ordinary}");
+    }
+    for inadmissible in [
+        "model,admissible\nM1,FALSE\n",
+        "model,Is_Admissible\nM1,false\n",
+        "model,heywood\nM1,TRUE\n",
+        "model,warning\nM1,Heywood case on ITEM4\n",
+        "model,status\nM1,INADMISSIBLE\n",
+    ] {
+        assert!(claims_inadmissible(inadmissible), "{inadmissible}");
+    }
+}
+
+fn docx_part(path: &str, part: &str) -> String {
+    use std::io::Read;
+    let mut archive = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
+    let mut xml = String::new();
+    archive
+        .by_name(part)
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    xml
+}
+
+#[test]
+fn t24_academic_export_includes_every_public_table_and_names_unreadable_ones() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("v38");
+    copy_dir_all(&fixture_root("v38_fictional"), &root);
+    // Not valid UTF-8, so it cannot be shown as a table.
+    fs::write(
+        root.join("outputs/20261202_101500_stage03_agreement/latin1.csv"),
+        b"name\ncaf\xe9\n",
+    )
+    .unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
+    let out = svc
+        .export_academic_bundle(
+            &ov.workspace.id,
+            tmp.path().join("out").to_str().unwrap(),
+            "en",
+        )
+        .unwrap();
+    let docx = docx_part(&out.docx_path, "word/document.xml");
+    let html = fs::read_to_string(&out.html_path).unwrap();
+
+    let public: Vec<&str> = ov
+        .artifacts
+        .iter()
+        .filter(|a| a.artifact_type == "csv_table" && !a.relative_path.contains("RESTRICTED"))
+        .map(|a| a.relative_path.as_str())
+        .collect();
+    assert_eq!(public.len(), 14);
+    assert_eq!(out.included_table_count, 13);
+    for path in public {
+        assert!(docx.contains(path), "missing from DOCX: {path}");
+        assert!(html.contains(path), "missing from HTML: {path}");
+    }
+    assert!(docx.contains("could not be read"));
+    assert!(html.contains("could not be read"));
+}
+
+/// Word rejects or repairs files whose elements are out of schema order.
+#[test]
+fn t25_docx_follows_open_xml_element_order() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("v38");
+    copy_dir_all(&fixture_root("v38_fictional"), &root);
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
+    let out = svc
+        .export_academic_bundle(
+            &ov.workspace.id,
+            tmp.path().join("out").to_str().unwrap(),
+            "ar",
+        )
+        .unwrap();
+    let doc = docx_part(&out.docx_path, "word/document.xml");
+
+    let tables: Vec<&str> = doc.split("<w:tbl>").skip(1).collect();
+    assert!(!tables.is_empty());
+    for table in tables {
+        let table = table.split("</w:tbl>").next().unwrap();
+        let (before_rows, rows) = table.split_once("<w:tr>").unwrap();
+        let columns = rows
+            .split("</w:tr>")
+            .next()
+            .unwrap()
+            .matches("<w:tc>")
+            .count();
+        assert!(before_rows.contains("</w:tblPr><w:tblGrid>"));
+        assert_eq!(before_rows.matches("<w:gridCol").count(), columns);
+    }
+    for borders in doc
+        .split("Borders>")
+        .filter(|s| s.trim_start().starts_with("<w:top"))
+    {
+        let positions: Vec<usize> = ["<w:top", "<w:left", "<w:bottom", "<w:right"]
+            .iter()
+            .map(|tag| borders.find(tag).unwrap())
+            .collect();
+        assert!(positions.is_sorted(), "{borders}");
+    }
+
+    let styles = docx_part(&out.docx_path, "word/styles.xml");
+    for style in styles.split("<w:style ").skip(1) {
+        assert!(
+            style.find("<w:pPr>").unwrap() < style.find("<w:rPr>").unwrap(),
+            "{style}"
+        );
+        if let Some(color) = style.find("<w:color") {
+            assert!(color < style.find("<w:sz").unwrap(), "{style}");
+        }
+    }
+}
+
+#[test]
+fn t26_local_llm_reply_from_a_server_that_streams_long_answers() {
+    use std::io::Read;
+    // Like Ollama, answer HTTP/1.1 clients with chunked encoding once the reply is long.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let reply = "Long local explanation. ".repeat(400);
+    let body = serde_json::json!({ "choices": [{ "message": { "content": reply } }] }).to_string();
+    let server = std::thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        let mut buf = [0u8; 8192];
+        loop {
+            let n = conn.read(&mut buf).unwrap();
+            request.extend_from_slice(&buf[..n]);
+            let text = String::from_utf8_lossy(&request).to_string();
+            if let Some((head, sent)) = text.split_once("\r\n\r\n") {
+                let expected: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Content-Length: "))
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                if sent.len() >= expected {
+                    break;
+                }
+            }
+        }
+        let http11 = String::from_utf8_lossy(&request).contains(" HTTP/1.1\r\n");
+        if http11 {
+            write!(
+                conn,
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{body}\r\n0\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+        } else {
+            write!(
+                conn,
+                "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{body}"
+            )
+            .unwrap();
+        }
+    });
+
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("study");
+    copy_dir_all(&fixture_root("custom_study_fictional"), &root);
+    let svc = AppService::open_in_memory(None).unwrap();
+    let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
+    let explained = svc
+        .generate_advisory_explanation(thesis_studio_core::models::ExplainerRequest {
+            workspace_id: ov.workspace.id,
+            target_type: "workspace".into(),
+            target_id: None,
+            locale: "en".into(),
+            mode: "local_ollama_http".into(),
+            local_llm_url: Some(format!("http://127.0.0.1:{port}/v1/chat/completions")),
+            local_llm_model: None,
+            opt_in_acknowledged: true,
+        })
+        .unwrap();
+    server.join().unwrap();
+    assert!(explained
+        .plain_explanation
+        .starts_with("Long local explanation."));
 }

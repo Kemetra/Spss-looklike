@@ -351,7 +351,8 @@ fn search_workspace_evidence(
         .map_err(Into::into)
 }
 
-#[tauri::command]
+// Runs off the main thread: a local LLM can take minutes, which would freeze the window.
+#[tauri::command(async)]
 fn generate_advisory_explanation(
     state: State<'_, AppState>,
     request: ExplainerRequest,

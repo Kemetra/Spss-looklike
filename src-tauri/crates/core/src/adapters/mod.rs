@@ -27,6 +27,11 @@ pub trait StudyAdapter: Send + Sync {
     fn required_packages(&self) -> &'static [&'static str];
     fn analyses(&self) -> Vec<AnalysisDefinition>;
 
+    /// Why the study's own configuration file cannot be trusted, if it cannot.
+    fn configuration_error(&self, _root: &Path) -> Option<String> {
+        None
+    }
+
     /// Root-aware analyses lookup (used by data-driven adapters such as `custom_r_study`).
     fn analyses_for_root(&self, _root: &Path) -> Vec<AnalysisDefinition> {
         self.analyses()
