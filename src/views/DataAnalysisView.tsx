@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { FileDown, FolderOpen, Play } from "lucide-react";
+import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
+import { AiResult } from "../components/AiResult";
+import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { AnalysisKind, CorrelationMethod, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
@@ -27,10 +30,12 @@ export function useDataAnalysis() {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "run" | "save" | null>(null);
   const [saved, setSaved] = useState(false);
+  /** An AI draft that the person chose to put in the Word file. */
+  const [aiDraft, setAiDraft] = useState<string | null>(null);
   return {
     data, setData, path, setPath, kind, setKind, outcome, setOutcome, group, setGroup, chosen, setChosen,
     method, setMethod, completeRows, setCompleteRows, paired, setPaired, roles, setRoles, noAnswer, setNoAnswer, result, setResult,
-    error, setError, busy, setBusy, saved, setSaved,
+    error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
   };
 }
 
@@ -40,15 +45,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const {
     data, setData, path, setPath, kind, setKind, outcome, setOutcome, group, setGroup, chosen, setChosen,
     method, setMethod, completeRows, setCompleteRows, paired, setPaired, roles, setRoles, noAnswer, setNoAnswer, result, setResult,
-    error, setError, busy, setBusy, saved, setSaved,
+    error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
   } = session;
 
+  const [ai] = useState(loadAiSettings);
   const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
 
   // A result must never stand beside choices that did not produce it.
   const change = (apply: () => void) => {
     apply();
     setResult(null);
+    setAiDraft(null);
     setError(null);
     setSaved(false);
   };
@@ -67,6 +74,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       setRoles({});
       setNoAnswer({});
       setResult(null);
+      setAiDraft(null);
       setSaved(false);
     } catch (e) {
       setError(e);
@@ -106,6 +114,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setBusy("run");
     setError(null);
     setResult(null);
+    setAiDraft(null);
     setSaved(false);
     try {
       setResult(
@@ -136,13 +145,39 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setBusy("save");
     setError(null);
     try {
-      await api.exportAnalysisDocx(dest, report);
+      await api.exportAnalysisDocx(dest, aiDraft ? { ...report, paragraphs: [...report.paragraphs, aiDraft] } : report);
       setSaved(true);
     } catch (e) {
       setError(e);
     } finally {
       setBusy(null);
     }
+  };
+
+  const groupOptions = (outcomeKey: string) => columns.filter((c) => c.key !== outcomeKey && c.valid > 0 && c.distinct >= 2 && c.distinct <= 20);
+
+  /** Fills the form if every choice is one the person could have made. Returns whether it did. */
+  const applySuggestion = (s: Suggestion): boolean => {
+    const next = KINDS.find((k) => k === s.analysis);
+    const allowed = (key: string, list: DataColumn[]) => list.some((c) => c.key === key && c.valid > 0);
+    const needsNumbers = next === "correlation" || next === "reliability";
+    if (
+      !next ||
+      (s.outcome !== null && !allowed(s.outcome, numeric)) ||
+      (s.group !== null && !allowed(s.group, groupOptions(s.outcome ?? ""))) ||
+      !s.variables.every((v) => allowed(v, needsNumbers ? numeric : columns))
+    ) {
+      return false;
+    }
+    change(() => {
+      setKind(next);
+      setOutcome(s.outcome ?? "");
+      setGroup(s.group ?? "");
+      setChosen(s.variables);
+      // Only the person knows whether the same people were measured twice.
+      setPaired(null);
+    });
+    return true;
   };
 
   const toggle = (key: string) =>
@@ -267,6 +302,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </section>
       )}
 
+      {data && ai.on && (
+        <AiSuggest
+          key={data.token}
+          settings={ai}
+          columns={columns.filter((c) => c.valid > 0)}
+          analyses={KINDS.map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
+          onSuggestion={applySuggestion}
+        />
+      )}
+
       {data && (
         <div className="da-setup">
           <section className="sheet">
@@ -289,7 +334,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {numeric.length === 0 && kind !== "descriptives" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, numeric, setOutcome)}
             {kind === "compare_groups" &&
-              columnSelect("da-group", t.pick.group, group, columns.filter((c) => c.key !== outcome && c.distinct >= 2 && c.distinct <= 20), setGroup)}
+              columnSelect("da-group", t.pick.group, group, groupOptions(outcome), setGroup)}
 
             {many && (
               <fieldset className="da-field">
@@ -475,6 +520,19 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             ))}
           </div>
         </section>
+      )}
+
+      {report && result && ai.on && (
+        <AiResult
+          key={`${result.ranAt}:${locale}`}
+          settings={ai}
+          result={resultForAi(report, result.fileName)}
+          included={aiDraft}
+          onInclude={(text) => {
+            setAiDraft(text);
+            setSaved(false);
+          }}
+        />
       )}
     </div>
   );

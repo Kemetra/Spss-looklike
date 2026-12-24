@@ -30,6 +30,7 @@ import type {
   Workspace,
   WorkspaceOverview,
 } from "../types/domain";
+import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 
 declare global {
@@ -233,4 +234,11 @@ export const api = {
     }),
   generateAdvisoryExplanation: (request: ExplainerRequest) =>
     callBackend<AdvisoryExplanation>("generate_advisory_explanation", { request }),
+  // The optional AI assistant. Only `aiModels` and `aiAsk` contact a service.
+  aiHasKey: (provider: AiProvider) => callBackend<boolean>("ai_has_key", { provider }),
+  aiSaveKey: (provider: AiProvider, key: string) => callBackend<null>("ai_save_key", { provider, key }),
+  aiDeleteKey: (provider: AiProvider) => callBackend<null>("ai_delete_key", { provider }),
+  aiModels: (connection: AiConnection) => callBackend<string[]>("ai_models", { connection }),
+  aiPreview: (task: AiTask) => callBackend<AiPreview>("ai_preview", { task }),
+  aiAsk: (connection: AiConnection, task: AiTask) => callBackend<AiReply>("ai_ask", { connection, task }),
 };

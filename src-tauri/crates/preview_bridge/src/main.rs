@@ -9,6 +9,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use thesis_studio_ai::{Assistant, Connection, Provider, Task};
 use thesis_studio_core::data_analysis::DataAnalysisRequest;
 use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::{
@@ -31,6 +32,31 @@ fn demo_fixtures() -> Vec<Value> {
             Some(json!({ "label": label.trim(), "path": path.trim() }))
         })
         .collect()
+}
+
+/// The optional AI assistant's commands, or `None` when `cmd` is not one of them.
+fn dispatch_ai(ai: &Assistant, cmd: &str, args: &Value) -> Option<Result<Value, String>> {
+    fn arg<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
+        serde_json::from_value(args[name].clone()).map_err(|e| format!("{name}: {e}"))
+    }
+    let provider = || arg::<Provider>(args, "provider");
+    let connection = || arg::<Connection>(args, "connection");
+    let task = || arg::<Task>(args, "task");
+    let run = || -> Result<Value, String> {
+        Ok(match cmd {
+            "ai_has_key" => json!(ai.keys.exists(provider()?)?),
+            "ai_save_key" => json!(ai.keys.save(provider()?, &arg::<String>(args, "key")?)?),
+            "ai_delete_key" => json!(ai.keys.delete(provider()?)?),
+            "ai_models" => json!(ai.models(&connection()?)?),
+            "ai_preview" => json!(task()?.preview()?),
+            _ => json!(ai.ask(&connection()?, &task()?)?),
+        })
+    };
+    matches!(
+        cmd,
+        "ai_has_key" | "ai_save_key" | "ai_delete_key" | "ai_models" | "ai_preview" | "ai_ask"
+    )
+    .then(run)
 }
 
 fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> {
@@ -303,7 +329,7 @@ Connection: close\r\n\r\n",
     let _ = stream.flush();
 }
 
-fn handle_client(mut stream: TcpStream, svc: Arc<AppService>) {
+fn handle_client(mut stream: TcpStream, svc: Arc<AppService>, ai: Arc<Assistant>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
@@ -378,7 +404,8 @@ fn handle_client(mut stream: TcpStream, svc: Arc<AppService>) {
         };
         let cmd = req.get("cmd").and_then(|v| v.as_str()).unwrap_or("");
         let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
-        let reply = match dispatch(&svc, cmd, &args) {
+        let result = dispatch_ai(&ai, cmd, &args).unwrap_or_else(|| dispatch(&svc, cmd, &args));
+        let reply = match result {
             Ok(data) => json!({ "ok": true, "data": data }),
             Err(err) => json!({ "ok": false, "error": err }),
         };
@@ -403,12 +430,14 @@ fn main() {
         .expect("Failed to initialize AppService for preview_bridge");
     service.set_smoke_step_delay(Duration::from_millis(320));
     let svc = Arc::new(service);
+    let ai = Arc::new(Assistant::default());
 
     let addr = format!("127.0.0.1:{port}");
     let listener = TcpListener::bind(&addr).expect("Failed to bind preview_bridge to 127.0.0.1");
     eprintln!("preview_bridge listening on http://{addr} (dev/E2E only, bound to loopback)");
     for stream in listener.incoming().flatten() {
         let s = Arc::clone(&svc);
-        std::thread::spawn(move || handle_client(stream, s));
+        let ai = Arc::clone(&ai);
+        std::thread::spawn(move || handle_client(stream, s, ai));
     }
 }
