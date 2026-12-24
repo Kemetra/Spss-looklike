@@ -39,6 +39,12 @@ fn fixture_root(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Smoke tests cover the built-in fixture runner, which is only used when R is absent.
+fn use_smoke_runner(svc: &AppService) {
+    svc.set_rscript_path(Some("/nonexistent/Rscript".into()))
+        .unwrap();
+}
+
 fn snapshot_hashes(root: &Path, rels: &[&str]) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     for r in rels {
@@ -182,6 +188,7 @@ fn t03_smoke_job_lifecycle_competing_run_and_orphan_recovery() {
 
     let mut svc = AppService::open_in_memory(None).unwrap();
     svc.set_smoke_step_delay(Duration::from_millis(25));
+    use_smoke_runner(&svc);
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
 
     let run = svc
@@ -425,6 +432,7 @@ fn t07_generalization_second_study_eduwell_end_to_end() {
 
     let mut svc = AppService::open_in_memory(None).unwrap();
     svc.set_smoke_step_delay(Duration::from_millis(10));
+    use_smoke_runner(&svc);
     let ov = svc.register_workspace(ew_dir.to_str().unwrap()).unwrap();
     assert_eq!(ov.workspace.adapter_id, "eduwell_2026");
     assert_eq!(ov.workspace.health, WorkspaceHealth::Ready);
@@ -797,6 +805,7 @@ fn t15_reopen_persistence_and_altered_manifest_hold() {
     {
         let mut svc = AppService::open(&db_path, None).unwrap();
         svc.set_smoke_step_delay(Duration::from_millis(15));
+        use_smoke_runner(&svc);
         let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
         ws_id = ov.workspace.id.clone();
         let run = svc
