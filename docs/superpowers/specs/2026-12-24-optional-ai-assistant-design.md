@@ -16,7 +16,7 @@ Everything else below is a proposal.
 ## Not included
 - AI calculating, changing data, running an analysis by itself, or choosing a test after seeing p-values.
 - Writing the discussion chapter (ruled out by the statistics council).
-- AI-written R scripts, a free chat window, an account or a server of ours.
+- A free chat window, an account or a server of ours.
 - The app's own script support, which belongs to the analysis work.
 
 ## What the user sees
@@ -67,6 +67,7 @@ Claude gets its own format because Anthropic says its OpenAI-compatible layer is
 2. Explain and draft, with the number check.
 3. Help me choose.
 4. One real-key check per service, on fictional data.
+5. Later, once the app has a script editor (step 7b of the technical plan): draft an R script into the editor. The AI never runs it; the user reads it and presses Run.
 
 ## Done when
 - With the switch off, a test shows no connection is opened and no AI button is present.
