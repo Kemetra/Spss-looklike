@@ -1,0 +1,634 @@
+//! "Analyse my data": opening files, and results checked against published values of R's own
+//! example data. Tests that need R are skipped where R is not installed.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use tempfile::tempdir;
+use thesis_studio_core::data_analysis::{
+    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
+    MissingCode,
+};
+use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
+use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
+use thesis_studio_core::runtime::find_rscript_executable;
+use thesis_studio_core::{AppService, CoreError, CoreResult};
+
+fn open_bytes(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join(name);
+    fs::write(&path, bytes).unwrap();
+    load_table_file(&path, None)
+}
+
+fn open_csv(text: &str) -> Dataset {
+    open_bytes("data.csv", text.as_bytes()).unwrap()
+}
+
+fn error_code<T>(result: CoreResult<T>) -> String {
+    match result.err().expect("expected an error") {
+        CoreError::Data { code, .. } => code,
+        other => panic!("not a data error: {other}"),
+    }
+}
+
+fn names(data: &Dataset) -> Vec<&str> {
+    data.summary
+        .columns
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect()
+}
+
+#[test]
+fn opens_the_csv_files_that_arabic_excel_writes() {
+    let text = "النوع;الدرجة\nذكر;3,5\nأنثى;٤٫٢٥\n";
+    // The older Windows-1256 encoding has no Arabic-Indic digits.
+    let legacy = "النوع;الدرجة\nذكر;3,5\nأنثى;4,25\n";
+    let (legacy, _, unmappable) = encoding_rs::WINDOWS_1256.encode(legacy);
+    assert!(!unmappable);
+    let utf16: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let with_mark = format!("\u{feff}{text}");
+
+    for bytes in [
+        legacy.as_ref(),
+        &utf16,
+        with_mark.as_bytes(),
+        text.as_bytes(),
+    ] {
+        let data = open_bytes("data.csv", bytes).unwrap();
+        assert_eq!(names(&data), ["النوع", "الدرجة"]);
+        assert_eq!(data.columns[1].values, [Some(3.5), Some(4.25)]);
+        assert_eq!(data.summary.preview[0], ["ذكر", "3.5"]);
+    }
+}
+
+#[test]
+fn explains_a_number_column_that_has_some_text() {
+    let data = open_csv("age\n20\n21\n22\n23\n24\n25\n26\n27\n28\nunknown\n");
+    let col = &data.summary.columns[0];
+    assert_eq!(col.kind, ColumnKind::Text);
+    assert_eq!(col.stray_text, ["unknown"]);
+
+    let data = open_csv("v\ninf\nnan\n3\n");
+    assert_eq!(data.summary.columns[0].kind, ColumnKind::Text);
+}
+
+#[test]
+fn every_column_gets_its_own_name() {
+    let data = open_csv("a,a,,\n1,2,3,\n4,5,6,\n");
+    assert_eq!(names(&data), ["a", "a (2)", "(3)"]);
+    let keys: Vec<_> = data.summary.columns.iter().map(|c| &c.key).collect();
+    assert_eq!(keys, ["V1", "V2", "V3"]);
+}
+
+#[test]
+fn counts_missing_cells_and_skips_blank_rows() {
+    let data = open_csv("a,b\n1,x\n,\nNA,y\n3,\n");
+    assert_eq!(data.summary.rows, 3);
+    assert_eq!(data.summary.columns[0].missing, 1);
+    assert_eq!(data.summary.columns[0].kind, ColumnKind::Numeric);
+    assert_eq!(data.summary.columns[1].missing, 1);
+}
+
+#[test]
+fn refuses_empty_and_unknown_files() {
+    assert_eq!(error_code(open_bytes("a.csv", b"")), "file_empty");
+    assert_eq!(error_code(open_bytes("a.csv", b"a,b\n")), "file_empty");
+    assert_eq!(error_code(open_bytes("a.pdf", b"x")), "unsupported_file");
+    assert_eq!(
+        error_code(open_bytes("a.xlsx", b"not excel")),
+        "file_unreadable"
+    );
+    assert_eq!(
+        error_code(load_table_file(Path::new("/nowhere/a.csv"), None)),
+        "file_not_found"
+    );
+}
+
+/// A workbook with an empty first sheet and the data in the second.
+fn small_workbook() -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let pkg = "http://schemas.openxmlformats.org/package/2006";
+    let files = [
+        (
+            "[Content_Types].xml",
+            format!(
+                r#"<Types xmlns="{pkg}/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#
+            ),
+        ),
+        (
+            "_rels/.rels",
+            format!(
+                r#"<Relationships xmlns="{pkg}/relationships"><Relationship Id="r1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/workbook.xml",
+            format!(
+                r#"<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="Empty" sheetId="1" r:id="r1"/><sheet name="البيانات" sheetId="2" r:id="r2"/></sheets></workbook>"#
+            ),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            format!(
+                r#"<Relationships xmlns="{pkg}/relationships"><Relationship Id="r1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Type="{rel}/worksheet" Target="worksheets/sheet2.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            format!(r#"<worksheet xmlns="{ns}"><sheetData/></worksheet>"#),
+        ),
+        (
+            "xl/worksheets/sheet2.xml",
+            format!(
+                r#"<worksheet xmlns="{ns}"><sheetData>
+          <row r="1"><c r="A1" t="inlineStr"><is><t>المجموعة</t></is></c><c r="B1" t="inlineStr"><is><t>score</t></is></c></row>
+          <row r="2"><c r="A2" t="inlineStr"><is><t>أ</t></is></c><c r="B2"><v>0.1</v></c></row>
+          <row r="3"><c r="A3" t="inlineStr"><is><t>ب</t></is></c><c r="B3" t="e"><v>#DIV/0!</v></c></row>
+        </sheetData></worksheet>"#
+            ),
+        ),
+    ];
+    for (name, text) in files {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn opens_the_first_excel_sheet_that_has_data() {
+    let data = open_bytes("book.xlsx", &small_workbook()).unwrap();
+    assert_eq!(data.summary.sheet.as_deref(), Some("البيانات"));
+    assert_eq!(data.summary.sheets, ["Empty", "البيانات"]);
+    assert_eq!(names(&data), ["المجموعة", "score"]);
+    assert_eq!(data.columns[1].values, [Some(0.1), None]);
+}
+
+fn rscript() -> Option<PathBuf> {
+    let found = find_rscript_executable(None);
+    if found.is_none() {
+        assert!(
+            std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none(),
+            "R is required here but was not found"
+        );
+        eprintln!("SKIPPED: R is not installed");
+    }
+    found
+}
+
+fn request(
+    data: &Dataset,
+    kind: AnalysisKind,
+    outcome: &str,
+    group: &str,
+    variables: &[&str],
+) -> DataAnalysisRequest {
+    let key = |name: &str| {
+        let i = names(data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    DataAnalysisRequest {
+        token: data.summary.token.clone(),
+        analysis: kind,
+        outcome: (!outcome.is_empty()).then(|| key(outcome)),
+        group: (!group.is_empty()).then(|| key(group)),
+        variables: variables.iter().map(|v| key(v)).collect(),
+        method: Default::default(),
+        complete_rows: false,
+        categories: vec![],
+        missing_codes: vec![],
+    }
+}
+
+#[track_caller]
+fn close(result: &DataAnalysisResult, table: &str, row: usize, col: &str, expected: f64) {
+    let t = result.tables.iter().find(|t| t.id == table).unwrap();
+    let c = t.columns.iter().position(|c| c.key == col).unwrap();
+    let got = t.rows[row].cells[c].unwrap();
+    // Expected values are printed to a limited number of digits.
+    assert!(
+        (got - expected).abs() <= 6e-4 * expected.abs().max(0.1),
+        "{table}[{row}].{col}: got {got}, expected {expected}"
+    );
+}
+
+const SLEEP: &str = "extra,group\n0.7,1\n-1.6,1\n-0.2,1\n-1.2,1\n-0.1,1\n3.4,1\n3.7,1\n0.8,1\n0,1\n2,1\n1.9,2\n0.8,2\n1.1,2\n0.1,2\n-0.1,2\n4.4,2\n5.5,2\n1.6,2\n4.6,2\n3.4,2\n";
+
+#[test]
+fn two_groups_match_the_published_sleep_example() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(SLEEP);
+    let req = request(&data, AnalysisKind::CompareGroups, "extra", "group", &[]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "group_stats", 0, "mean", 0.75);
+    close(&res, "group_stats", 1, "mean", 2.33);
+    close(&res, "t_test", 1, "t", -1.8608);
+    close(&res, "t_test", 1, "df", 18.0);
+    close(&res, "t_test", 1, "p", 0.07919);
+    close(&res, "t_test", 0, "df", 17.776);
+    close(&res, "t_test", 0, "p", 0.07939);
+    close(&res, "t_test", 0, "ci_low", -3.3654832);
+    close(&res, "t_test", 0, "ci_high", 0.2054832);
+    assert_eq!(res.rows_used, 20);
+}
+
+const PLANT: &str = "weight,group\n4.17,ctrl\n5.58,ctrl\n5.18,ctrl\n6.11,ctrl\n4.50,ctrl\n4.61,ctrl\n5.17,ctrl\n4.53,ctrl\n5.33,ctrl\n5.14,ctrl\n4.81,trt1\n4.17,trt1\n4.41,trt1\n3.59,trt1\n5.87,trt1\n3.83,trt1\n6.03,trt1\n4.89,trt1\n4.32,trt1\n4.69,trt1\n6.31,trt2\n5.12,trt2\n5.54,trt2\n5.50,trt2\n5.37,trt2\n5.29,trt2\n4.92,trt2\n6.15,trt2\n5.80,trt2\n5.26,trt2\n";
+
+#[test]
+fn three_groups_match_the_published_plant_growth_example() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(PLANT);
+    let req = request(&data, AnalysisKind::CompareGroups, "weight", "group", &[]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "anova", 0, "f", 4.846);
+    close(&res, "anova", 0, "p", 0.01591);
+    close(&res, "anova", 1, "ss", 10.49209);
+    // Published as trt1-ctrl, trt2-ctrl, trt2-trt1; here the sign is the other way round.
+    close(&res, "tukey", 0, "diff", 0.371);
+    close(&res, "tukey", 0, "p", 0.3908711);
+    close(&res, "tukey", 1, "p", 0.1979960);
+    close(&res, "tukey", 2, "p", 0.0120064);
+    close(&res, "tukey", 2, "ci_low", -1.5562);
+    let tukey = res.tables.iter().find(|t| t.id == "tukey").unwrap();
+    assert_eq!(tukey.rows[2].label.names, ["trt1", "trt2"]);
+}
+
+#[test]
+fn regression_matches_the_published_cars_example() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("speed,dist\n4,2\n4,10\n7,4\n7,22\n8,16\n9,10\n10,18\n10,26\n10,34\n11,17\n11,28\n12,14\n12,20\n12,24\n12,28\n13,26\n13,34\n13,34\n13,46\n14,26\n14,36\n14,60\n14,80\n15,20\n15,26\n15,54\n16,32\n16,40\n17,32\n17,40\n17,50\n18,42\n18,56\n18,76\n18,84\n19,36\n19,46\n19,68\n20,32\n20,48\n20,52\n20,56\n20,64\n22,66\n23,54\n24,70\n24,92\n24,93\n24,120\n25,85\n");
+    let req = request(&data, AnalysisKind::Regression, "dist", "", &["speed"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "coefficients", 0, "b", -17.5791);
+    close(&res, "coefficients", 1, "b", 3.9324);
+    close(&res, "coefficients", 1, "se", 0.4155);
+    close(&res, "coefficients", 1, "t", 9.464);
+    close(&res, "coefficients", 1, "beta", 0.8068949);
+    close(&res, "model", 0, "r2", 0.6511);
+    close(&res, "model", 0, "adj_r2", 0.6438);
+    close(&res, "anova", 0, "f", 89.57);
+
+    let req = request(&data, AnalysisKind::Correlation, "", "", &["speed", "dist"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "correlation_pairs", 0, "r", 0.8068949);
+    // R prints 0.6816422 and 0.8862106 for cor.test(speed, dist).
+    close(&res, "correlation_pairs", 0, "ci_low", 0.6816422);
+    close(&res, "correlation_pairs", 0, "ci_high", 0.8862106);
+}
+
+#[test]
+fn regression_compares_text_groups_with_the_first_one() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(PLANT);
+    let req = request(&data, AnalysisKind::Regression, "weight", "", &["group"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "coefficients", 1, "b", -0.371);
+    close(&res, "coefficients", 2, "b", 0.494);
+    let t = res.tables.iter().find(|t| t.id == "coefficients").unwrap();
+    assert_eq!(t.rows[1].label.names, ["trt1"]);
+    let note = res
+        .notes
+        .iter()
+        .find(|n| n.code == "reference_group")
+        .unwrap();
+    assert_eq!(note.detail.names, ["ctrl"]);
+}
+
+const ATTITUDE: &str = "rating,complaints,privileges,learning,raises,critical,advance\n43,51,30,39,61,92,45\n63,64,51,54,63,73,47\n71,70,68,69,76,86,48\n61,63,45,47,54,84,35\n81,78,56,66,71,83,47\n43,55,49,44,54,49,34\n58,67,42,56,66,68,35\n71,75,50,55,70,66,41\n72,82,72,67,71,83,31\n67,61,45,47,62,80,41\n64,53,53,58,58,67,34\n67,60,47,39,59,74,41\n69,62,57,42,55,63,25\n68,83,83,45,59,77,35\n77,77,54,72,79,77,46\n81,90,50,72,60,54,36\n74,85,64,69,79,79,63\n65,60,65,75,55,80,60\n65,70,46,57,75,85,46\n50,58,68,54,64,78,52\n50,40,33,34,43,64,33\n64,61,52,62,66,80,41\n53,66,52,50,63,80,37\n40,37,42,58,50,57,49\n63,54,42,48,66,75,33\n66,77,66,63,88,76,72\n78,75,58,74,80,78,49\n48,57,44,45,51,83,38\n85,85,71,71,77,74,55\n82,82,39,59,64,78,39\n";
+
+#[test]
+fn reliability_matches_the_published_attitude_example() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(ATTITUDE);
+    let all = names(&data);
+    let req = request(&data, AnalysisKind::Reliability, "", "", &all);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    // psych::alpha(attitude) prints raw alpha 0.84.
+    let t = res.tables.iter().find(|t| t.id == "reliability").unwrap();
+    let alpha = t.rows[0].cells[0].unwrap();
+    assert!((alpha - 0.84).abs() < 0.005, "alpha {alpha}");
+}
+
+#[test]
+fn points_out_a_reverse_worded_item() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("a,b,c,d\n1,2,5,1\n2,2,4,2\n3,3,3,3\n4,5,2,5\n5,4,1,4\n5,5,1,5\n");
+    let req = request(
+        &data,
+        AnalysisKind::Reliability,
+        "",
+        "",
+        &["a", "b", "c", "d"],
+    );
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let flagged: Vec<_> = res
+        .notes
+        .iter()
+        .filter(|n| n.code == "reversed_item")
+        .flat_map(|n| &n.detail.names)
+        .collect();
+    assert_eq!(flagged, ["c"]);
+}
+
+#[test]
+fn the_result_that_assumes_nothing_about_spread_comes_first() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(PLANT);
+    let req = request(&data, AnalysisKind::CompareGroups, "weight", "group", &[]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let ids: Vec<_> = res.tables.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "group_stats",
+            "welch_anova",
+            "games_howell",
+            "anova",
+            "tukey",
+            "effect_size",
+            "levene"
+        ]
+    );
+}
+
+#[test]
+fn confirmed_no_answer_codes_are_left_out() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("age,score\n20,1\n30,2\n40,3\n999,4\n");
+    assert_eq!(data.summary.columns[0].suspect_codes, [999.0]);
+    assert!(data.summary.columns[1].suspect_codes.is_empty());
+    let mut req = request(&data, AnalysisKind::Descriptives, "", "", &["age"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "descriptives", 0, "max", 999.0);
+    req.missing_codes = vec![MissingCode {
+        column: "V1".into(),
+        value: 999.0,
+    }];
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "descriptives", 0, "mean", 30.0);
+    close(&res, "descriptives", 0, "missing", 1.0);
+}
+
+#[test]
+fn quartiles_follow_the_spss_definition() {
+    let Some(r) = rscript() else { return };
+    // Type 6 puts the quartiles of 1..=8 at positions 2.25 and 6.75.
+    let data = open_csv("x,y\n1,1\n2,1\n3,1\n4,1\n5,1\n,1\n6,1\n7,1\n8,1\n");
+    let req = request(&data, AnalysisKind::Descriptives, "", "", &["x"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "descriptives", 0, "q1", 2.25);
+    close(&res, "descriptives", 0, "q3", 6.75);
+    close(&res, "descriptives", 0, "missing", 1.0);
+}
+
+#[test]
+fn correlation_can_be_limited_to_complete_rows() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("a,b,c\n1,2,1\n2,1,3\n3,4,2\n4,3,NA\n5,6,5\n");
+    let mut req = request(&data, AnalysisKind::Correlation, "", "", &["a", "b", "c"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "correlation_pairs", 0, "n", 5.0);
+    req.complete_rows = true;
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "correlation_pairs", 0, "n", 4.0);
+    assert_eq!(res.rows_used, 4);
+}
+
+#[test]
+fn spearman_treats_scores_that_are_equal_on_paper_as_ties() {
+    let Some(r) = rscript() else { return };
+    // 0.1 + 0.2 is stored as 0.30000000000000004, which is how an averaged score arrives.
+    let data = open_csv("a,b\n0.1,1\n0.30000000000000004,2\n0.3,3\n0.5,4\n");
+    let mut req = request(&data, AnalysisKind::Correlation, "", "", &["a", "b"]);
+    req.method = CorrelationMethod::Spearman;
+    let res = run_analysis(&data, &req, &r).unwrap();
+    // Ranks 1, 2.5, 2.5, 4 against 1, 2, 3, 4 give 4.5 / sqrt(4.5 * 5).
+    close(&res, "correlation_pairs", 0, "r", 0.9486833);
+}
+
+#[test]
+fn number_codes_can_be_used_as_categories() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("y,city\n1,1\n2,1\n3,1\n9,2\n8,2\n7,2\n4,3\n5,3\n6,3\n");
+    let mut req = request(&data, AnalysisKind::Regression, "y", "", &["city"]);
+    req.categories = req.variables.clone();
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "coefficients", 1, "b", 6.0);
+    close(&res, "coefficients", 2, "b", 3.0);
+}
+
+#[test]
+fn several_correlations_also_get_an_adjusted_p() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(ATTITUDE);
+    let req = request(
+        &data,
+        AnalysisKind::Correlation,
+        "",
+        "",
+        &["rating", "complaints", "critical"],
+    );
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let t = res
+        .tables
+        .iter()
+        .find(|t| t.id == "correlation_pairs")
+        .unwrap();
+    let col = |k: &str| t.columns.iter().position(|c| c.key == k).unwrap();
+    let smallest = t.rows[0].cells[col("p")].unwrap();
+    let adjusted = t.rows[0].cells[col("p_holm")].unwrap();
+    assert!((adjusted / smallest - 3.0).abs() < 1e-9);
+}
+
+#[test]
+fn descriptives_count_each_answer() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("النوع,العمر\nذكر,20\nأنثى,30.5\nأنثى,\nأنثى,41\n");
+    let req = request(
+        &data,
+        AnalysisKind::Descriptives,
+        "",
+        "",
+        &["النوع", "العمر"],
+    );
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "descriptives", 0, "mean", 30.5);
+    close(&res, "descriptives", 0, "missing", 1.0);
+    let t = res.tables.iter().find(|t| t.id == "frequencies").unwrap();
+    assert_eq!(t.subject.as_ref().unwrap().names, ["النوع"]);
+    assert_eq!(t.rows[0].label.names, ["أنثى"]);
+    assert_eq!(t.rows[0].cells[..2], [Some(3.0), Some(75.0)]);
+}
+
+#[test]
+fn problems_in_the_data_get_a_plain_reason() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("y,same,one,tiny,word\n1,5,a,a,x\n2,5,a,b,y\n3,5,a,b,x\n4,5,a,b,y\n");
+    let run = |kind, outcome: &str, group: &str, vars: &[&str]| {
+        run_analysis(&data, &request(&data, kind, outcome, group, vars), &r)
+    };
+    use AnalysisKind::*;
+    let code = |res| error_code(res);
+    assert_eq!(code(run(CompareGroups, "y", "one", &[])), "need_two_groups");
+    assert_eq!(
+        code(run(CompareGroups, "y", "tiny", &[])),
+        "group_too_small"
+    );
+    assert_eq!(
+        code(run(CompareGroups, "same", "word", &[])),
+        "constant_column"
+    );
+    assert_eq!(code(run(CompareGroups, "word", "y", &[])), "not_numeric");
+    assert_eq!(
+        code(run(Correlation, "", "", &["y", "same"])),
+        "constant_column"
+    );
+    assert_eq!(code(run(Correlation, "", "", &["y"])), "choose_columns");
+    assert_eq!(code(run(Regression, "y", "", &["same"])), "constant_column");
+    assert_eq!(
+        code(run(Regression, "y", "", &["tiny", "word", "one"])),
+        "constant_column"
+    );
+}
+
+#[test]
+fn a_result_never_comes_from_a_file_opened_later() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(SLEEP);
+    let mut req = request(&data, AnalysisKind::CompareGroups, "extra", "group", &[]);
+    req.token = "older".into();
+    assert_eq!(error_code(run_analysis(&data, &req, &r)), "file_changed");
+}
+
+#[test]
+fn opens_the_spss_file_that_ships_with_r() {
+    let Some(r) = rscript() else { return };
+    let out = std::process::Command::new(&r)
+        .args([
+            "--vanilla",
+            "-e",
+            "cat(system.file('files','electric.sav',package='foreign'))",
+        ])
+        .output()
+        .unwrap();
+    let path = String::from_utf8(out.stdout).unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let summary = svc.open_dataset(&path, None).unwrap();
+    assert_eq!(summary.rows, 240);
+    assert_eq!(summary.columns.len(), 13);
+    let col = &summary.columns[1];
+    assert_eq!(col.name, "FIRSTCHD");
+    assert_eq!(col.description.as_deref(), Some("FIRST CHD EVENT"));
+    assert_eq!(summary.preview[0][1], "NONFATALMI");
+}
+
+#[test]
+fn the_word_file_reads_right_to_left_in_arabic() {
+    let doc = |locale: &str| SimpleDoc {
+        locale: locale.into(),
+        title: "مقارنة <أ> & ب".into(),
+        paragraphs: vec!["جملة".into()],
+        tables: vec![SimpleTable {
+            title: "جدول".into(),
+            headers: vec!["العدد".into()],
+            rows: vec![vec!["5".into()]],
+        }],
+        footnotes: vec![],
+    };
+    let xml = |locale: &str| {
+        let bytes = simple_docx(&doc(locale)).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut file = zip.by_name("word/document.xml").unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+        text
+    };
+    assert!(xml("ar").contains("<w:bidiVisual/>"));
+    assert!(xml("ar").contains("مقارنة &lt;أ&gt; &amp; ب"));
+    assert!(!xml("en").contains("<w:bidiVisual/>"));
+}
+
+/// Reads the data block (from line 61) of a NIST Statistical Reference Dataset.
+fn nist(file: &str, header: &str) -> Dataset {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/nist")
+        .join(file);
+    let mut csv = format!("{header}\n");
+    for line in fs::read_to_string(path).unwrap().lines().skip(60) {
+        let cells: Vec<&str> = line.split_whitespace().collect();
+        if cells.len() == 2 {
+            csv += &format!("{}\n", cells.join(","));
+        }
+    }
+    open_csv(&csv)
+}
+
+fn cell(result: &DataAnalysisResult, table: &str, row: usize, col: &str) -> f64 {
+    let t = result.tables.iter().find(|t| t.id == table).unwrap();
+    let c = t.columns.iter().position(|c| c.key == col).unwrap();
+    t.rows[row].cells[c].unwrap()
+}
+
+#[track_caller]
+fn certified(got: f64, expected: f64) {
+    let error = ((got - expected) / expected).abs();
+    assert!(error <= 1e-8, "got {got}, certified {expected}");
+}
+
+#[test]
+fn anova_meets_the_nist_certified_values() {
+    let Some(r) = rscript() else { return };
+    let run = |file| {
+        let data = nist(file, "group,y");
+        let req = request(&data, AnalysisKind::CompareGroups, "y", "group", &[]);
+        run_analysis(&data, &req, &r)
+    };
+    let res = run("SiRstv.dat").unwrap();
+    certified(cell(&res, "anova", 0, "f"), 1.18046237440255);
+    certified(cell(&res, "anova", 1, "ss"), 2.16636560000000E-01);
+    let res = run("SmLs04.dat").unwrap();
+    certified(cell(&res, "anova", 0, "f"), 21.0);
+    // With two groups, t squared equals F.
+    let res = run("AtmWtAg.dat").unwrap();
+    certified(cell(&res, "t_test", 1, "t").powi(2), 1.59467335677930E+01);
+    // Differences in the 13th digit are refused instead of computed wrongly.
+    assert_eq!(error_code(run("SmLs07.dat")), "constant_column");
+}
+
+#[test]
+fn regression_meets_the_nist_certified_values() {
+    let Some(r) = rscript() else { return };
+    let data = nist("Norris.dat", "y,x");
+    let req = request(&data, AnalysisKind::Regression, "y", "", &["x"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    certified(cell(&res, "coefficients", 0, "b"), -0.262323073774029);
+    certified(cell(&res, "coefficients", 1, "b"), 1.00211681802045);
+    certified(cell(&res, "coefficients", 1, "se"), 0.429796848199937E-03);
+
+    let data = open_csv(include_str!("nist/Longley.csv"));
+    let predictors = &names(&data)[1..];
+    let req = request(&data, AnalysisKind::Regression, "TOTEMP", "", predictors);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    for (row, expected) in [
+        -3482258.63459582,
+        15.0618722713733,
+        -0.358191792925910E-01,
+        -2.02022980381683,
+        -1.03322686717359,
+        -0.511041056535807E-01,
+        1829.15146461355,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        certified(cell(&res, "coefficients", row, "b"), expected);
+    }
+}

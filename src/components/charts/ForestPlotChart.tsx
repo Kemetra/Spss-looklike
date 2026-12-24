@@ -1,16 +1,17 @@
 import React, { useMemo } from "react";
 import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
+import { useI18n } from "../../i18n";
 import { ChartFrame } from "./ChartFrame";
+import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, columnIndex as idx, escapeHtml } from "./theme";
 
-function idx(headers: string[], name: string): number {
-  return headers.findIndex((h) => h.toLowerCase() === name.toLowerCase());
-}
+const isConventional = (seType: string) => seType.toLowerCase().startsWith("conventional");
 
 export const ForestPlotChart: React.FC<{ table: ParsedTable; onTraceSource?: () => void }> = ({
   table,
   onTraceSource,
 }) => {
+  const { tx } = useI18n();
   const termIdx = idx(table.headers, "term_id");
   const labelIdx = idx(table.headers, "term_label");
   const seTypeIdx = idx(table.headers, "se_type");
@@ -47,24 +48,25 @@ export const ForestPlotChart: React.FC<{ table: ParsedTable; onTraceSource?: () 
           const p = params as { dataIndex?: number };
           const d = plotted[p.dataIndex ?? 0];
           if (!d) return "";
-          return `${d.label}<br/>Estimate: ${d.est.toFixed(6)}<br/>CI: [${d.lo.toFixed(6)}, ${d.hi.toFixed(6)}]`;
+          return `${escapeHtml(d.label)}<br/>${tx("Estimate", "التقدير")}: ${d.est.toFixed(6)}<br/>[${d.lo.toFixed(6)}, ${d.hi.toFixed(6)}]`;
         },
       },
-      grid: { left: 215, right: 32, top: 34, bottom: 42 },
+      grid: { left: 12, right: 32, top: 34, bottom: 34, containLabel: true },
       xAxis: {
         type: "value",
-        name: "Estimate & CI",
+        name: tx("Estimate and confidence interval", "التقدير وفترة الثقة"),
         nameLocation: "middle",
         nameGap: 26,
         min: minV,
         max: maxV,
-        splitLine: { lineStyle: { color: "#E8E5DC" } },
+        splitLine: CHART_SPLIT_LINE,
+        axisLabel: CHART_AXIS_LABEL,
       },
       yAxis: {
         type: "category",
         inverse: true,
         data: categories,
-        axisLabel: { color: "#181D24", fontSize: 11 },
+        axisLabel: CHART_AXIS_LABEL,
       },
       series: [
         {
@@ -75,7 +77,7 @@ export const ForestPlotChart: React.FC<{ table: ParsedTable; onTraceSource?: () 
             const xLo = api.coord([api.value(1), api.value(0)])[0];
             const xHi = api.coord([api.value(2), api.value(0)])[0];
             const seType = String(api.value(3));
-            const color = seType.toUpperCase() === "HC3" ? "#B45309" : "#1E4E79";
+            const color = isConventional(seType) ? CHART.accent : CHART.amber;
             return {
               type: "group",
               children: [
@@ -94,32 +96,42 @@ export const ForestPlotChart: React.FC<{ table: ParsedTable; onTraceSource?: () 
           symbolSize: 8,
           data: plotted.map((p, i) => ({
             value: [p.est, i],
-            itemStyle: { color: p.seType.toUpperCase() === "HC3" ? "#B45309" : "#1E4E79" },
+            itemStyle: { color: isConventional(p.seType) ? CHART.accent : CHART.amber },
           })),
           markLine: {
             silent: true,
             symbol: "none",
-            lineStyle: { color: "#374151", type: "dashed", width: 1.5 },
-            label: { formatter: "0 (null ref)", position: "start", align: "center", distance: 8, color: "#374151", fontSize: 10 },
+            lineStyle: { color: CHART.ink, type: "solid", width: 1.5 },
+            label: { formatter: "0", position: "end", color: CHART.ink, fontSize: 12 },
             data: [{ xAxis: 0 }],
           },
           z: 3,
         },
       ],
     };
-  }, [table, termIdx, labelIdx, seTypeIdx, estIdx, loIdx, hiIdx]);
+  }, [table, termIdx, labelIdx, seTypeIdx, estIdx, loIdx, hiIdx, tx]);
 
-  const ciLvl = table.rows[0]?.[ciLvlIdx]?.raw ?? "0.95";
+  const ciLvl = table.rows[0]?.[ciLvlIdx]?.raw ?? "NA";
+  const plottedCount = table.rows.filter((r) => typeof r[estIdx]?.numeric === "number").length;
   const naCount = table.rows.filter((r) => r[estIdx]?.isNa).length;
 
   return (
     <ChartFrame
-      title="Coefficient & Confidence Interval Forest Plot"
-      subtitle={`Estimator: ${table.estimatorSummary ?? "unknown"} · Sample N: ${table.sampleNSummary ?? "NA"} · CI level: ${ciLvl}`}
+      title={tx("Coefficients and confidence intervals", "المعاملات وفترات الثقة")}
+      subtitle={tx(
+        `Sample size: ${table.sampleNSummary ?? "NA"} · Interval level: ${ciLvl}`,
+        `حجم العيّنة: ${table.sampleNSummary ?? "NA"} · مستوى الثقة: ${ciLvl}`,
+      )}
+      height={Math.max(300, 100 + plottedCount * 30)}
       sourcePath={table.relativePath}
       option={option}
       table={table}
-      caveat={`Blue = conventional SE, amber = HC3 robust SE. Preserves source order, negative values, and non-significant estimates (zero p-value sorting). ${naCount > 0 ? `${naCount} NA row(s) excluded from plotted points and preserved in Table View.` : ""}`}
+      caveat={
+        tx(
+          "Teal: conventional standard error. Amber: robust. Rows keep the order of the file.",
+          "الأزرق المخضر: خطأ معياري تقليدي. الكهرماني: خطأ متين. ترتيب الصفوف كما في الملف.",
+        ) + (naCount > 0 ? tx(` Rows without an estimate: ${naCount}, shown in the table.`, ` صفوف بلا تقدير: ${naCount}، وتظهر في الجدول.`) : "")
+      }
       onTraceSource={onTraceSource}
     />
   );

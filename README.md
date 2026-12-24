@@ -2,7 +2,7 @@
 
 Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanilla CSS + ECharts + Rust core + metadata-only SQLite) that orchestrates an existing R installation and previously approved statistical scripts.
 
-> **Scientific Contract:** Thesis Studio is **not** a statistics engine, **not** an SPSS clone, and **not** a replacement for R. Your installed R runtime and validated scripts remain the sole source of truth for every calculation. All development, tests, and screenshots use **fictional synthetic fixtures only**.
+> **Scientific Contract:** Thesis Studio is **not** a statistics engine, **not** an SPSS clone, and **not** a replacement for R. Your installed R runtime remains the sole source of truth for every calculation: registered studies run their own validated scripts, and **Analyse my data** runs one R script that ships with the app (descriptives, group comparison, correlation, linear regression, Cronbach's alpha). All development, tests, and screenshots use **fictional synthetic fixtures only**.
 
 ## Quick Links
 - [Architecture Decision Record (ADR-001)](docs/ADR-001-Architecture.md)
@@ -15,6 +15,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 
 ## Structure
 - `src-tauri/crates/core/` — Pure Rust domain core (`security`, `db`, `runtime` + `renv.lock` Environment Doctor, `gates`, `runner`, `evidence`, `lineage` + 5-column `LineageGraph`, `passport`, `comparison`, `archive`, `report`, `export_docs` [pure-Rust APA 7 `.docx` + printable HTML5], `onboarding` [read-only scanner + manifest generator], `search` [global evidence search], `explainer` [V3 advisory offline EN/AR + opt-in loopback-only local LLM], `adapters/{v38,eduwell,generic}`, `service`).
+- `src-tauri/crates/core/src/{dataset,data_analysis}.rs`, `src-tauri/resources/r_bridge/analyze_data.R`, `src/views/DataAnalysisView.tsx` — **Analyse my data**: Excel, CSV and SPSS files are read into memory, R receives coded numbers only, and nothing from the file is stored ([plan and limits](docs/plans/2026-12-24-analyse-my-data.md)).
 - `src-tauri/` — Tauri 2 desktop binary with minimal permissions (`core:default`, `dialog:allow-open`, `dialog:allow-save`), static audited `resources/r_bridge/invoke_approved.R` (incl. validated `custom_r_entrypoint`), and the dev/E2E-only `crates/preview_bridge/` server, which is not part of the installer.
 - `src/` — Unified 5-area bilingual (EN/AR RTL) React frontend with Archival Monograph design tokens, ECharts visual intelligence (Forest, Fit, Reliability, Diagnostics, Comparison Sensitivity, and interactive 5-column Lineage Graph with SVG/3× PNG export and mandatory tabular toggles), Onboarding Manifest Wizard, Quick Evidence Search, Environment Doctor, Academic Export Bundle + Printable Preview, and Advisory Explainer.
 - `fixtures/v38_fictional/`, `fixtures/eduwell_fictional/`, & `fixtures/custom_study_fictional/` — Clearly fictional synthetic study fixtures with SHA256 manifests and synthetic `renv.lock` files.

@@ -1,5 +1,10 @@
+mod demo;
+
 use std::sync::Arc;
 use tauri::{Manager, State, WindowEvent};
+use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
+use thesis_studio_core::dataset::DatasetSummary;
+use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::*;
 use thesis_studio_core::AppService;
 
@@ -258,8 +263,21 @@ fn get_host_telemetry(state: State<'_, AppState>) -> HostTelemetry {
 }
 
 #[tauri::command]
-fn list_demo_fixtures() -> Vec<serde_json::Value> {
-    vec![]
+fn list_demo_fixtures(app: tauri::AppHandle) -> Vec<serde_json::Value> {
+    let (Ok(resources), Ok(app_data)) = (app.path().resource_dir(), app.path().app_data_dir())
+    else {
+        return vec![];
+    };
+    match demo::ensure_demo_copy(
+        &resources.join("demo").join("v38_fictional"),
+        &app_data.join("demo").join("v38_fictional"),
+    ) {
+        Ok(path) => vec![serde_json::json!({
+            "label": "Demo: V38 Fictional",
+            "path": path.to_string_lossy(),
+        })],
+        Err(_) => vec![],
+    }
 }
 
 #[tauri::command]
@@ -363,6 +381,42 @@ fn generate_advisory_explanation(
         .map_err(Into::into)
 }
 
+// The three commands below read files and wait for R, so they also stay off the main thread.
+#[tauri::command(async)]
+fn open_dataset(
+    state: State<'_, AppState>,
+    path: String,
+    sheet: Option<String>,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .open_dataset(&path, sheet.as_deref())
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn run_data_analysis(
+    state: State<'_, AppState>,
+    request: DataAnalysisRequest,
+) -> Result<DataAnalysisResult, String> {
+    state
+        .service
+        .run_data_analysis(&request)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn export_analysis_docx(
+    state: State<'_, AppState>,
+    dest_path: String,
+    doc: SimpleDoc,
+) -> Result<(), String> {
+    state
+        .service
+        .export_analysis_docx(&dest_path, &doc)
+        .map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -424,6 +478,9 @@ pub fn run() {
             get_lineage_graph,
             search_workspace_evidence,
             generate_advisory_explanation,
+            open_dataset,
+            run_data_analysis,
+            export_analysis_docx,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Thesis Studio");

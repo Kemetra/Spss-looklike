@@ -1,0 +1,69 @@
+// Drives the installed Windows app through its WebView2 debugging port:
+// open the bundled demo study, then visit every section in Arabic and English.
+const { chromium } = require("playwright-core");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const out = process.argv[2];
+
+async function connect() {
+  let lastError;
+  for (let i = 0; i < 30; i++) {
+    try {
+      return await chromium.connectOverCDP("http://127.0.0.1:9222");
+    } catch (e) {
+      lastError = e;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  throw new Error("Could not reach the installed app window", { cause: lastError });
+}
+
+// Opens a file with an Arabic name and lets the computer's own R compare two groups. The system
+// file dialog cannot be driven from here, so the app's commands are called directly.
+async function analyseOwnFile(page) {
+  const file = path.join(os.tmpdir(), "بيانات.csv");
+  fs.writeFileSync(file, "الدرجة,النوع\n1,أنثى\n2,أنثى\n3,أنثى\n4,ذكر\n5,ذكر\n9,ذكر\n");
+  const result = await page.evaluate(async (path) => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const data = await invoke("open_dataset", { path, sheet: null });
+    return invoke("run_data_analysis", {
+      request: { token: data.token, analysis: "compare_groups", outcome: "V1", group: "V2" },
+    });
+  }, file);
+  const table = result.tables.find((t) => t.id === "group_stats");
+  const mean = table.columns.findIndex((c) => c.key === "mean");
+  const got = table.rows.map((r) => [r.label.names[0], r.cells[mean]]);
+  if (JSON.stringify(got) !== JSON.stringify([["أنثى", 2], ["ذكر", 6]])) {
+    throw new Error(`Unexpected analysis result: ${JSON.stringify(got)}`);
+  }
+  console.log(`Analysed a data file with R ${result.rVersion}`);
+}
+
+(async () => {
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await connect();
+  const page = browser.contexts()[0].pages()[0];
+  page.setDefaultTimeout(15000);
+  await page.locator(".app-shell").waitFor();
+  await page.screenshot({ path: `${out}/0-start.png` });
+  await page.locator('[data-demo="Demo: V38 Fictional"]').click();
+  await page.locator(".track").waitFor();
+  // The app opens in Arabic. The language button sits among the sections, so it is left out of the tour.
+  const sections = page.locator(".nav-item:not([data-language-switch])");
+  for (const lang of ["ar", "en"]) {
+    await page.locator(`html[lang="${lang}"]`).waitFor({ state: "attached" });
+    for (let i = 0; i < (await sections.count()); i++) {
+      await sections.nth(i).click();
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `${out}/${lang}-${i + 1}.png` });
+    }
+    await page.locator("[data-language-switch]").click();
+  }
+  await analyseOwnFile(page);
+  await browser.close();
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
