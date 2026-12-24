@@ -15,6 +15,79 @@ pub const MAX_ARCHIVE_ENTRIES: usize = 500;
 pub const MAX_ARCHIVE_TOTAL_BYTES: u64 = 100 * 1024 * 1024; // 100 MiB
 pub const MAX_ARCHIVE_ENTRY_BYTES: u64 = 25 * 1024 * 1024; // 25 MiB
 
+/// Absolute paths on the researcher's machine that a default export must not reveal.
+struct LocalPaths {
+    /// Spellings of the workspace root, longest first.
+    roots: Vec<String>,
+    executables: Vec<String>,
+}
+
+impl LocalPaths {
+    fn new(workspace: &Workspace, runs: &[RunRecord]) -> Self {
+        let root = workspace.root_path.clone();
+        // Windows canonical paths start with `\\?\`; R prints them without it and with `/`.
+        let plain = root.trim_start_matches(r"\\?\").to_string();
+        let mut roots = vec![
+            root.replace('\\', r"\\"),
+            plain.replace('\\', r"\\"),
+            plain.replace('\\', "/"),
+            root,
+            plain,
+        ];
+        roots.sort_by_key(|p| std::cmp::Reverse(p.len()));
+        roots.dedup();
+        let mut executables: Vec<String> = runs
+            .iter()
+            .filter_map(|r| r.executable_path.clone())
+            .filter(|p| p.contains(['/', '\\']))
+            .collect();
+        executables.sort();
+        executables.dedup();
+        Self { roots, executables }
+    }
+
+    fn appear_in(&self, bytes: &[u8]) -> bool {
+        let text = String::from_utf8_lossy(bytes);
+        self.roots.iter().any(|root| text.contains(root.as_str()))
+    }
+
+    fn scrub(&self, value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::String(text) => *text = self.scrub_text(text),
+            serde_json::Value::Array(items) => items.iter_mut().for_each(|v| self.scrub(v)),
+            serde_json::Value::Object(map) => map.values_mut().for_each(|v| self.scrub(v)),
+            _ => {}
+        }
+    }
+
+    fn scrub_text(&self, text: &str) -> String {
+        // Recorded commands look like `<Rscript> --vanilla <bridge script> --workspace <root> ...`.
+        let mut out = match text.split_once(" --vanilla ") {
+            Some((exe, rest)) => match rest.split_once(" --workspace ") {
+                Some((bridge, args)) => format!(
+                    "{} --vanilla {} --workspace {args}",
+                    file_name(exe),
+                    file_name(bridge)
+                ),
+                None => text.to_string(),
+            },
+            None => text.to_string(),
+        };
+        for exe in &self.executables {
+            out = out.replace(exe.as_str(), file_name(exe));
+        }
+        for root in &self.roots {
+            out = out.replace(root.as_str(), "<workspace>");
+        }
+        out
+    }
+}
+
+/// Last component of a path written with either separator.
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn export_archive(
     workspace: &Workspace,
@@ -42,6 +115,14 @@ pub fn export_archive(
     let file = File::create(destination_zip)?;
     let mut zip = ZipWriter::new(file);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+    let local_paths = LocalPaths::new(workspace, runs);
+    let portable = |mut value: serde_json::Value| {
+        if !include_sensitive_private {
+            local_paths.scrub(&mut value);
+        }
+        value
+    };
 
     let mut files_sha = BTreeMap::new();
     let mut omissions = Vec::new();
@@ -78,12 +159,12 @@ pub fn export_archive(
     add_bytes(
         &mut zip,
         "metadata/runs.json",
-        serde_json::to_string_pretty(runs)?.as_bytes(),
+        serde_json::to_string_pretty(&portable(serde_json::to_value(runs)?))?.as_bytes(),
     )?;
     add_bytes(
         &mut zip,
         "metadata/passports.json",
-        serde_json::to_string_pretty(passports)?.as_bytes(),
+        serde_json::to_string_pretty(&portable(serde_json::to_value(passports)?))?.as_bytes(),
     )?;
     add_bytes(
         &mut zip,
@@ -132,6 +213,13 @@ pub fn export_archive(
         {
             let abs = ws_root.join(&art.relative_path);
             if let Ok(bytes) = fs::read(&abs) {
+                if !include_sensitive_private && local_paths.appear_in(&bytes) {
+                    omissions.push(format!(
+                        "{} (omitted: mentions a local folder path)",
+                        art.relative_path
+                    ));
+                    continue;
+                }
                 if (bytes.len() as u64) <= MAX_ARCHIVE_ENTRY_BYTES {
                     let entry_name = format!("evidence/{}", art.relative_path.replace('\\', "/"));
                     add_bytes(&mut zip, &entry_name, &bytes)?;

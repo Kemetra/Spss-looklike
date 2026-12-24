@@ -2,8 +2,9 @@ use crate::adapters::StudyAdapter;
 use crate::error::{CoreError, CoreResult};
 use crate::models::{LogSnapshot, ProcessStatus, RunRecord, ScientificStatus};
 use std::collections::{BTreeMap, VecDeque};
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -152,6 +153,43 @@ impl BoundedLogTailer {
     }
 }
 
+/// Progress and status markers found in a complete log file.
+#[derive(Debug, Default)]
+pub struct LogSummary {
+    pub block_progress: BTreeMap<String, String>,
+    pub checkpoint_count: Option<u32>,
+    pub checkpoint_total: Option<u32>,
+    pub status_markers: Vec<String>,
+}
+
+/// Read a finished log line by line and collect its adapter markers.
+pub fn summarize_log(path: &Path, adapter: &dyn StudyAdapter) -> LogSummary {
+    let mut summary = LogSummary::default();
+    let Ok(file) = File::open(path) else {
+        return summary;
+    };
+    let mut reader = BufReader::new(file);
+    let mut raw = Vec::new();
+    while matches!(reader.read_until(b'\n', &mut raw), Ok(n) if n > 0) {
+        let (marker, block, checkpoint) =
+            adapter.parse_log_markers(String::from_utf8_lossy(&raw).trim_end());
+        if let Some(marker) = marker {
+            if !summary.status_markers.contains(&marker) {
+                summary.status_markers.push(marker);
+            }
+        }
+        if let Some((name, status)) = block {
+            summary.block_progress.insert(name, status);
+        }
+        if let Some((count, total)) = checkpoint {
+            summary.checkpoint_count = Some(count);
+            summary.checkpoint_total = Some(total);
+        }
+        raw.clear();
+    }
+    summary
+}
+
 /// Read current process identity (`start_time`, `exe_path`) if PID is live.
 pub fn query_process_identity(pid: u32) -> Option<(u64, String)> {
     let mut sys = System::new();
@@ -178,12 +216,21 @@ pub fn verify_process_identity(pid: u32, expected_start: u64, expected_exe: Opti
         if !exp.is_empty() && !actual_exe.is_empty() {
             let exp_name = Path::new(exp).file_name().unwrap_or_default();
             let act_name = Path::new(&actual_exe).file_name().unwrap_or_default();
-            if exp_name != act_name {
+            if exp_name != act_name && !is_rscript_successor(exp_name, act_name) {
                 return false;
             }
         }
     }
     true
+}
+
+/// On Unix `Rscript` replaces itself (same PID and start time) with the `R` shell wrapper and
+/// then the `R` binary, so a live job launched as `Rscript` legitimately reports those names.
+fn is_rscript_successor(expected: &OsStr, actual: &OsStr) -> bool {
+    expected == "Rscript"
+        && ["R", "sh", "bash", "dash"]
+            .iter()
+            .any(|name| actual == *name)
 }
 
 /// Snapshot existing subdirectory names inside `<workspace>/outputs`.
@@ -289,7 +336,7 @@ pub fn spawn_rscript_direct(
     bridge_args: &[String],
     working_dir: &Path,
     log_path: &Path,
-) -> CoreResult<(std::process::Child, Option<u64>, String)> {
+) -> CoreResult<(std::process::Child, Option<u64>)> {
     if let Some(parent) = log_path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -326,11 +373,9 @@ pub fn spawn_rscript_direct(
     #[cfg(windows)]
     attach_windows_job_object(&child);
 
-    let (start_time, exe) = query_process_identity(pid)
-        .map(|(s, e)| (Some(s), e))
-        .unwrap_or((None, rscript_path.display().to_string()));
+    let start_time = query_process_identity(pid).map(|(start, _)| start);
 
-    Ok((child, start_time, exe))
+    Ok((child, start_time))
 }
 
 #[cfg(windows)]

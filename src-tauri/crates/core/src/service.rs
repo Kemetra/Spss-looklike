@@ -1,4 +1,4 @@
-use crate::adapters::AdapterRegistry;
+use crate::adapters::{AdapterRegistry, StudyAdapter};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
 use crate::db::SqliteStore;
@@ -10,8 +10,9 @@ use crate::models::*;
 use crate::passport::{build_passport, compare_passports};
 use crate::report::compose_deterministic_report;
 use crate::runner::{
-    recover_orphaned_run, run_smoke_fixture_thread, spawn_rscript_direct,
-    terminate_verified_process_group, ActiveCancelFlag, BoundedLogTailer,
+    associate_output_dir, recover_orphaned_run, run_smoke_fixture_thread, snapshot_output_dirs,
+    spawn_rscript_direct, summarize_log, terminate_verified_process_group, ActiveCancelFlag,
+    BoundedLogTailer, LogSummary,
 };
 use crate::runtime::{detect_r_runtime, measure_host_telemetry, recommend_workers};
 use crate::security::{
@@ -20,12 +21,13 @@ use crate::security::{
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub struct AppService {
     db: Arc<Mutex<SqliteStore>>,
-    registry: AdapterRegistry,
+    registry: Arc<AdapterRegistry>,
     rscript_override: Arc<Mutex<Option<PathBuf>>>,
     bridge_script_path: Option<PathBuf>,
     cancel_flags: Arc<Mutex<BTreeMap<String, ActiveCancelFlag>>>,
@@ -33,12 +35,54 @@ pub struct AppService {
     smoke_step_delay: Duration,
 }
 
+/// What the exit watcher needs to finalize an `rscript` run.
+struct RealRunContext {
+    workspace: Workspace,
+    runtime: RuntimeSnapshot,
+    source_hashes: BTreeMap<String, String>,
+    command_summary: String,
+    output_dirs_before: Vec<String>,
+}
+
+impl RealRunContext {
+    fn passport(
+        &self,
+        run: &RunRecord,
+        adapter: Option<&dyn StudyAdapter>,
+        artifacts: &[Artifact],
+        origin: &str,
+    ) -> ReproducibilityPassport {
+        build_passport(
+            &self.workspace,
+            run,
+            &self.runtime,
+            adapter.map(|a| a.required_packages()).unwrap_or(&[]),
+            artifacts,
+            self.source_hashes.clone(),
+            self.command_summary.clone(),
+            origin,
+        )
+    }
+}
+
+/// Workspace-relative folders that belong to a run: its results and its log.
+fn owned_output_dirs(run: &RunRecord) -> Vec<String> {
+    let log_dir = run
+        .log_path_rel
+        .as_deref()
+        .and_then(|p| p.rsplit_once('/'))
+        .map(|(dir, _)| dir.to_string());
+    let mut dirs: Vec<String> = run.output_dir_rel.iter().cloned().chain(log_dir).collect();
+    dirs.dedup();
+    dirs
+}
+
 impl AppService {
     pub fn open(db_path: &Path, bridge_script_path: Option<PathBuf>) -> CoreResult<Self> {
         let store = SqliteStore::open(db_path)?;
         let svc = Self {
             db: Arc::new(Mutex::new(store)),
-            registry: AdapterRegistry::new(),
+            registry: Arc::new(AdapterRegistry::new()),
             rscript_override: Arc::new(Mutex::new(None)),
             bridge_script_path,
             cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
@@ -53,7 +97,7 @@ impl AppService {
         let store = SqliteStore::open_in_memory()?;
         Ok(Self {
             db: Arc::new(Mutex::new(store)),
-            registry: AdapterRegistry::new(),
+            registry: Arc::new(AdapterRegistry::new()),
             rscript_override: Arc::new(Mutex::new(None)),
             bridge_script_path,
             cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
@@ -407,7 +451,16 @@ impl AppService {
         let approvals = adapter.read_approvals(&ws_id, &canon);
 
         // Discover historical outputs cleanly (preserving original directories verbatim).
-        let mut dir_to_run: BTreeMap<String, String> = BTreeMap::new();
+        // Folders written by runs launched here stay with those runs and are never re-imported.
+        let mut dir_to_run: BTreeMap<String, String> = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .list_runs(&ws_id)?
+            .iter()
+            .filter(|r| r.origin != "imported_historical")
+            .flat_map(|r| owned_output_dirs(r).into_iter().map(|d| (d, r.id.clone())))
+            .collect();
         let mut historical_runs = Vec::new();
         let out_dir = canon.join("outputs");
         if out_dir.is_dir() {
@@ -419,6 +472,9 @@ impl AppService {
             for entry in dirs {
                 let dname = entry.file_name().to_string_lossy().to_string();
                 let rel_dir = format!("outputs/{dname}");
+                if dir_to_run.contains_key(&rel_dir) {
+                    continue;
+                }
                 let run_id = format!(
                     "{ws_id}:hist:{}",
                     &crate::security::sha256_bytes(dname.as_bytes())[..8]
@@ -431,29 +487,10 @@ impl AppService {
                     } else {
                         None
                     };
-                    let mut block_progress = BTreeMap::new();
-                    let mut markers = Vec::new();
-                    let mut cp_cur = None;
-                    let mut cp_tot = None;
-                    if let Some(ref lp) = log_path_rel {
-                        if let Ok(log_raw) = fs::read_to_string(canon.join(lp)) {
-                            for line in log_raw.lines() {
-                                let (m, b, cp) = adapter.parse_log_markers(line);
-                                if let Some(mk) = m {
-                                    if !markers.contains(&mk) {
-                                        markers.push(mk);
-                                    }
-                                }
-                                if let Some((bk, st)) = b {
-                                    block_progress.insert(bk, st);
-                                }
-                                if let Some((c, t)) = cp {
-                                    cp_cur = Some(c);
-                                    cp_tot = Some(t);
-                                }
-                            }
-                        }
-                    }
+                    let log = log_path_rel
+                        .as_ref()
+                        .map(|lp| summarize_log(&canon.join(lp), adapter))
+                        .unwrap_or_default();
                     dir_to_run.insert(rel_dir.clone(), run_id.clone());
                     historical_runs.push(RunRecord {
                         id: run_id,
@@ -476,10 +513,10 @@ impl AppService {
                         finished_at: Some(dname),
                         elapsed_ms: None,
                         purpose: "Read-only historical imported evidence".into(),
-                        block_progress,
-                        checkpoint_count: cp_cur,
-                        checkpoint_total: cp_tot,
-                        status_markers: markers,
+                        block_progress: log.block_progress,
+                        checkpoint_count: log.checkpoint_count,
+                        checkpoint_total: log.checkpoint_total,
+                        status_markers: log.status_markers,
                         warnings: warns,
                         parent_run_id: None,
                         resume_from_rel: None,
@@ -1030,13 +1067,7 @@ impl AppService {
             );
         } else {
             // Real Rscript direct process invocation (never via shell).
-            let bridge = self.bridge_script_path.clone().ok_or_else(|| {
-                CoreError::ProcessControl(
-                    "Static invoke_approved.R bridge script path not configured.".into(),
-                )
-            })?;
-            let log_abs = ws_root.join(&log_path_rel);
-            let r_path = PathBuf::from(&preview.executable);
+            let command_summary = format!("{} {}", preview.executable, preview.args.join(" "));
             let bridge_args = adapter.build_bridge_args(
                 &def,
                 &ws.root_path,
@@ -1047,54 +1078,182 @@ impl AppService {
                     .map(|p| p.display().to_string())
                     .as_deref(),
             );
-            let (mut child, start_time, exe) =
-                spawn_rscript_direct(&r_path, &bridge, &bridge_args, &ws_root, &log_abs)?;
-            let pid = child.id();
-            let mut running = run.clone();
-            running.process_status = ProcessStatus::Running;
-            running.pid = Some(pid);
-            running.process_start_time = start_time;
-            running.executable_path = Some(exe);
-            self.db
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .upsert_run(&running)?;
-
-            let db_arc = Arc::clone(&self.db);
-            let run_id_cb = run_id.clone();
-            let start_instant = std::time::Instant::now();
-            std::thread::spawn(move || {
-                let status = child.wait();
-                let db = db_arc.lock().unwrap_or_else(|e| e.into_inner());
-                if let Ok(Some(mut cur)) = db.get_run(&run_id_cb) {
-                    cur.elapsed_ms = Some(start_instant.elapsed().as_millis() as u64);
-                    cur.finished_at = Some(chrono::Utc::now().to_rfc3339());
-                    match status {
-                        Ok(es) => {
-                            cur.exit_code = es.code();
-                            cur.process_status = if es.success() {
-                                ProcessStatus::FinishedProcess
-                            } else {
-                                ProcessStatus::Error
-                            };
-                            cur.scientific_status = if es.success() {
-                                ScientificStatus::ReviewRequired
-                            } else {
-                                ScientificStatus::Unknown
-                            };
-                        }
-                        Err(e) => {
-                            cur.process_status = ProcessStatus::Error;
-                            cur.error_message = Some(e.to_string());
-                        }
-                    }
-                    let _ = db.upsert_run(&cur);
+            let context = RealRunContext {
+                workspace: ws,
+                runtime,
+                source_hashes: src_hashes,
+                command_summary,
+                output_dirs_before: snapshot_output_dirs(&ws_root),
+            };
+            return match self.start_rscript_run(&run, &preview.executable, &bridge_args, &context) {
+                Ok((running, child)) => {
+                    self.watch_rscript_run(running.id.clone(), child, context);
+                    Ok(running)
                 }
-            });
-            return Ok(running);
+                Err(e) => {
+                    self.record_failed_launch(run, &context, &e)?;
+                    Err(e)
+                }
+            };
         }
 
         Ok(run)
+    }
+
+    fn start_rscript_run(
+        &self,
+        run: &RunRecord,
+        executable: &str,
+        bridge_args: &[String],
+        context: &RealRunContext,
+    ) -> CoreResult<(RunRecord, Child)> {
+        let bridge = self.bridge_script_path.as_ref().ok_or_else(|| {
+            CoreError::ProcessControl(
+                "Static invoke_approved.R bridge script path not configured.".into(),
+            )
+        })?;
+        let root = Path::new(&context.workspace.root_path);
+        let log_abs = root.join(run.log_path_rel.as_deref().unwrap_or_default());
+        let (mut child, start_time) =
+            spawn_rscript_direct(Path::new(executable), bridge, bridge_args, root, &log_abs)?;
+        let mut running = run.clone();
+        running.process_status = ProcessStatus::Running;
+        running.pid = Some(child.id());
+        running.process_start_time = start_time;
+        let stored = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .upsert_run(&running);
+        if let Err(e) = stored {
+            // Never leave a process running that the app has no record of.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e);
+        }
+        Ok((running, child))
+    }
+
+    /// Close a run whose process never started, so it cannot count as active.
+    fn record_failed_launch(
+        &self,
+        mut run: RunRecord,
+        context: &RealRunContext,
+        error: &CoreError,
+    ) -> CoreResult<()> {
+        run.process_status = ProcessStatus::Error;
+        run.scientific_status = ScientificStatus::NotRun;
+        run.error_message = Some(error.to_string());
+        run.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        let adapter = self.registry.get(&context.workspace.adapter_id);
+        let passport = context.passport(&run, adapter, &[], "launch_failed");
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        db.upsert_run(&run)?;
+        db.upsert_passport(&passport)
+    }
+
+    /// Wait for the process in the background, then record its outcome, outputs and passport.
+    fn watch_rscript_run(&self, run_id: String, mut child: Child, context: RealRunContext) {
+        let db = Arc::clone(&self.db);
+        let registry = Arc::clone(&self.registry);
+        let started = Instant::now();
+        std::thread::spawn(move || {
+            let status = child.wait();
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            let adapter = registry.get(&context.workspace.adapter_id);
+            let root = Path::new(&context.workspace.root_path);
+            let stored = db
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get_run(&run_id);
+            let Ok(Some(snapshot)) = stored else {
+                return;
+            };
+
+            // Read logs and hash outputs before taking the lock again; this can be slow.
+            let log = match (&snapshot.log_path_rel, adapter) {
+                (Some(rel), Some(ad)) => summarize_log(&root.join(rel), ad),
+                _ => LogSummary::default(),
+            };
+            let (created_dir, association) = associate_output_dir(
+                &context.output_dirs_before,
+                &snapshot_output_dirs(root),
+                None,
+            );
+            let mut owned = snapshot.clone();
+            if created_dir.is_some() {
+                owned.output_dir_rel = created_dir;
+            }
+            let owned_dirs = owned_output_dirs(&owned);
+            let scan = scan_workspace_artifacts(&context.workspace.id, root, &|rel| {
+                owned_dirs
+                    .iter()
+                    .any(|dir| rel.starts_with(&format!("{dir}/")))
+                    .then(|| run_id.clone())
+            });
+
+            let db = db.lock().unwrap_or_else(|e| e.into_inner());
+            let Ok(Some(mut run)) = db.get_run(&run_id) else {
+                return;
+            };
+            run.output_dir_rel = owned.output_dir_rel;
+            if association == "ambiguous" {
+                run.output_association = association;
+                run.warnings.push(
+                    "Several new output folders appeared during this run; none was linked to it automatically. Check them manually.".into(),
+                );
+            }
+            run.block_progress = log.block_progress;
+            run.checkpoint_count = log.checkpoint_count;
+            run.checkpoint_total = log.checkpoint_total;
+            run.status_markers = log.status_markers;
+            run.elapsed_ms = Some(elapsed_ms);
+            run.finished_at = Some(chrono::Utc::now().to_rfc3339());
+            let cancelled = run.process_status == ProcessStatus::Cancelled;
+            match status {
+                Ok(exit) => {
+                    run.exit_code = exit.code();
+                    if !cancelled {
+                        (run.process_status, run.scientific_status) = if exit.success() {
+                            (
+                                ProcessStatus::FinishedProcess,
+                                ScientificStatus::ReviewRequired,
+                            )
+                        } else {
+                            (ProcessStatus::Error, ScientificStatus::Unknown)
+                        };
+                    }
+                }
+                Err(e) => {
+                    run.error_message = Some(e.to_string());
+                    if !cancelled {
+                        run.process_status = ProcessStatus::Error;
+                    }
+                }
+            }
+            let artifacts: Vec<Artifact> = match scan {
+                Ok(all) => all
+                    .into_iter()
+                    .filter(|a| a.run_id.as_deref() == Some(run_id.as_str()))
+                    .collect(),
+                Err(e) => {
+                    run.warnings
+                        .push(format!("Output files could not be recorded: {e}"));
+                    Vec::new()
+                }
+            };
+            for artifact in &artifacts {
+                if let Err(e) = db.upsert_artifact(artifact) {
+                    run.warnings.push(format!(
+                        "Could not record output {}: {e}",
+                        artifact.relative_path
+                    ));
+                }
+            }
+            let _ =
+                db.upsert_passport(&context.passport(&run, adapter, &artifacts, "launched_sealed"));
+            let _ = db.upsert_run(&run);
+        });
     }
 
     pub fn get_run_logs(&self, run_id: &str) -> CoreResult<LogSnapshot> {
@@ -1174,6 +1333,14 @@ impl AppService {
         }
 
         if let (Some(pid), Some(start)) = (run.pid, run.process_start_time) {
+            // Hold the lock so the exit watcher cannot store "Error" before "Cancelled" is saved.
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            run = db
+                .get_run(run_id)?
+                .ok_or_else(|| CoreError::NotFound(run_id.into()))?;
+            if run.process_status != ProcessStatus::Running {
+                return Err(CoreError::InvalidArgument("Run is not active.".into()));
+            }
             terminate_verified_process_group(pid, start, run.executable_path.as_deref())?;
             run.process_status = ProcessStatus::Cancelled;
             run.scientific_status = ScientificStatus::Unknown;
@@ -1182,10 +1349,7 @@ impl AppService {
                 "Verified owned process terminated after confirmation; inspect partial outputs."
                     .into(),
             );
-            self.db
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .upsert_run(&run)?;
+            db.upsert_run(&run)?;
             return Ok(run);
         }
 

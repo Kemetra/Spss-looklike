@@ -117,7 +117,7 @@ pub fn detect_r_runtime(
         Err(_) => None,
     };
 
-    let pkg_expr = "ip <- installed.packages()[,c('Package','Version'),drop=FALSE]; cat(paste0(ip[,1],'=',ip[,2]), sep='\\n'); cat('__BLAS__=', extSoftVersion()[['BLAS']], '\\n', sep=''); cat('__LAPACK__=', extSoftVersion()[['LAPACK']], '\\n', sep='')";
+    let pkg_expr = "ip <- installed.packages()[,c('Package','Version'),drop=FALSE]; cat(paste0(ip[,1],'=',ip[,2]), sep='\\n'); cat('__BLAS__=', extSoftVersion()[['BLAS']], '\\n', sep=''); cat('__LAPACK__=', La_library(), '\\n', sep='')";
     let pkg_out = Command::new(&rscript)
         .args(["--vanilla", "-e", pkg_expr])
         .output();
