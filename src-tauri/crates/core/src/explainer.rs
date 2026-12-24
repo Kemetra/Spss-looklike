@@ -2,7 +2,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::evidence::parse_csv_evidence;
 use crate::models::{
     AdvisoryExplanation, ArtifactSensitivity, ComparabilityCategory, ExplainerCitation,
-    ExplainerRequest, ScientificStatus, Workspace, WorkspaceOverview,
+    ExplainerRequest, ScientificStatus, Workspace, WorkspaceHealth, WorkspaceOverview,
 };
 use crate::security::sha256_bytes;
 use std::io::{ErrorKind, Read, Write};
@@ -288,21 +288,21 @@ pub fn generate_advisory_explanation(
 
             if has_inadmissible {
                 caveats.push(if ar {
-                    "يتضمن هذا الجدول مؤشرات عدم قابلية للحل (مثل Heywood أو admissible=FALSE)؛ لا يجوز اعتماد تقديراته دون معالجة علمية موثّقة.".into()
+                    "في هذا الجدول علامة على أن النموذج غير مقبول (مثل Heywood أو admissible=FALSE)، فلا تعتمد على أرقامه.".into()
                 } else {
                     "Table contains inadmissibility indicators (e.g., Heywood case or admissible=FALSE); do NOT treat fit indices as confirmed evidence.".into()
                 });
             }
             if na_count > 0 {
                 caveats.push(if ar {
-                    format!("توجد {na_count} خلية NA محفوظة كما هي (لا تعني صفرًا مطلقًا).")
+                    format!("في الجدول {na_count} خلية فارغة مكتوبة NA كما هي، وهي لا تعني صفرًا.")
                 } else {
                     format!("{na_count} NA cell(s) preserved verbatim (never interpreted as zero).")
                 });
             }
             if has_not_run {
                 caveats.push(if ar {
-                    "يحتوي الجدول على خطوات NOT_RUN لم تُنفَّذ بعد.".into()
+                    "في الجدول خطوات لم تُنفَّذ بعد (NOT_RUN).".into()
                 } else {
                     "Table records NOT_RUN step(s) that have not been executed yet.".into()
                 });
@@ -313,14 +313,14 @@ pub fn generate_advisory_explanation(
 
             if ar {
                 plain_explanation = format!(
-                    "يحتوي المخرج العام المجمّع `{}` (بصمة `{sha_p}`) على {} صف من نوع `{}` باستخدام المقدّر `{est}` وحجم عينة `{n_obs}`. تم رصد {na_count} خلية مفقودة (NA){} .",
+                    "الجدول `{}` (بصمته `{sha_p}`) فيه {} صف من نوع `{}`. طريقة التقدير `{est}` وحجم العينة `{n_obs}`. القيم المفقودة (NA): {na_count}{}.",
                     art.relative_path,
                     tbl.total_rows,
                     tbl.schema_kind,
                     if has_inadmissible {
-                        "، مع وجود تحذيرات عدم قابلية فنية تتطلب مراجعة بشرية عاجلة"
+                        "، وفيه تحذير من أن النموذج غير مقبول ويحتاج إلى مراجعتك"
                     } else {
-                        " دون تغيير في القيم الأصلية"
+                        "، والقيم معروضة كما هي في الملف"
                     }
                 );
                 academic_draft_paragraph = format!(
@@ -435,15 +435,15 @@ pub fn generate_advisory_explanation(
             if ar {
                 plain_explanation = if is_comp {
                     format!(
-                        "تم تصنيف المقارنة `{}` كـ Directly Comparable: تطابقت {within} خلية ضمن الهامش، وظهر انحراف في {} بند ({})، مع {missing_cnt} بنود مفقودة من أحد المصدرين.",
+                        "المصدران في `{}` قابلان للمقارنة: تطابقت {within} قيمة ضمن الهامش، واختلفت {} ({})، وغابت {missing_cnt} عن أحد المصدرين.",
                         cmp.purpose,
                         drifted.len(),
                         if drifted.is_empty() { "لا يوجد".into() } else { drifted.join("، ") }
                     )
                 } else {
                     format!(
-                        "لا يُسمح بحساب فرق رقمي حاسم للمقارنة `{}` بسبب اختلاف المقدّر أو البيانات الوصفية (`{:?}`). تُعرض النتائج وصفيًا جنبًا إلى جنب فقط.",
-                        cmp.purpose, cmp.category
+                        "لا يصح حساب فرق رقمي في `{}` لأن المصدرين لا يقيسان الكمية نفسها أو لأن معلوماتهما لا تكفي. تُعرض النتائج جنبًا إلى جنب فقط.",
+                        cmp.purpose
                     )
                 };
                 academic_draft_paragraph = format!(
@@ -541,26 +541,29 @@ pub fn generate_advisory_explanation(
                     .count()
             );
             caveats.push(if ar {
-                format!("تم استبعاد {restricted_cnt} ملف/ملفات مقيّدة تلقائيًا من الملخص ومن النص المجهّز للذكاء الاصطناعي.")
+                format!("عدد الملفات السرية المستبعدة من هذا الشرح: {restricted_cnt}.")
             } else {
                 format!("{restricted_cnt} restricted confidential artifact(s) were excluded automatically from this explanation and prompt.")
             });
             if blocked_gates > 0 {
                 caveats.push(if ar {
-                    format!("لا تزال {blocked_gates} مرحلة غير معطّلة مغلقة بالبوابات العلمية لحين استيفاء الموافقات الخارجية.")
+                    format!("عدد المراحل المتوقفة حتى تُسجَّل الموافقة عليها أو تكتمل شروطها: {blocked_gates}.")
                 } else {
                     format!("{blocked_gates} non-disabled stage(s) remain blocked by scientific/approval gates until external authorization is recorded.")
                 });
             }
             if ar {
                 plain_explanation = format!(
-                    "الدراسة {} بحالة بيان {:?} (المحوّل: {}). سجل التنفيذ يضم {verified} تشغيلًا موثّقًا، و{review} يحتاج مراجعة، و{inadmissible} غير مقبول فنيًا (محفوظ بشفافية)، و{blocked_gates} مراحل مغلقة بالبوابات.",
+                    "الدراسة: {}. {} عدد التحليلات التي نتائجها مؤكَّدة: {verified}، والتي تنتظر المراجعة: {review}، وغير المقبولة: {inadmissible}. عدد المراحل المتوقفة حتى تكتمل شروطها: {blocked_gates}.",
                     ws.title_ar.as_deref().unwrap_or(&ws.title),
-                    ws.health,
-                    ws.adapter_id
+                    match ws.health {
+                        WorkspaceHealth::Ready => "ملفاتها سليمة ولم تتغير.",
+                        WorkspaceHealth::Hold => "بعض ملفاتها تغيّر، فتوقف التشغيل حتى تراجعها.",
+                        WorkspaceHealth::Incomplete => "ملفاتها غير مكتملة.",
+                    }
                 );
                 academic_draft_paragraph = format!(
-                    "تتكوّن مساحة عمل الدراسة {} (المرجع: {}) من {} فرضية موثّقة و{} تشغيلًا تاريخيًا مسجّلًا للقراءة فقط، مع {inadmissible} نتيجة غير مقبولة محفوظة لأغراض الشفافية المنهجية و{blocked_gates} مرحلة مؤجلة لحين استيفاء بوابات الموافقة الخارجية [راجع مقابل مخرجات R].",
+                    "تشمل الدراسة {} (رمزها {}) عددًا من الفرضيات المسجّلة ({}) والتحليلات المنفَّذة ({}). عدد النتائج غير المقبولة المحفوظة كما هي: {inadmissible}، وعدد المراحل المتوقفة حتى تُسجَّل الموافقة عليها أو تكتمل شروطها: {blocked_gates} [راجع مقابل مخرجات R].",
                     ws.title_ar.as_deref().unwrap_or(&ws.title),
                     ws.study_id,
                     overview.hypotheses.len(),
@@ -583,7 +586,7 @@ pub fn generate_advisory_explanation(
     }
 
     caveats.push(if ar {
-        "هذا الشرح استشاري فقط ولا يغيّر البوابات أو الفرضيات أو نتائج التشغيل. راجع كل رقم مقابل مخرجات R الأصلية.".into()
+        "هذا الشرح للمساعدة فقط، ولا يغيّر نتائجك ولا فرضياتك. راجع كل رقم على مخرجات R الأصلية.".into()
     } else {
         "Advisory only — never alters gates, hypotheses, or runs. Verify every number verbatim against source R outputs.".into()
     });

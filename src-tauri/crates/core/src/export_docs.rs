@@ -1,7 +1,8 @@
 use crate::evidence::parse_csv_evidence;
 use crate::models::{
-    Artifact, ArtifactSensitivity, ComparisonResult, HumanAnnotation, ParsedTable,
-    ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision, RunRecord, Workspace,
+    Artifact, ArtifactSensitivity, ComparabilityCategory, ComparisonResult, HumanAnnotation,
+    ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
+    RunRecord, ScientificStatus, Workspace, WorkspaceHealth,
 };
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
@@ -82,6 +83,153 @@ fn unreadable_table_note(path: &str, rtl: bool) -> String {
         format!("تعذّرت قراءة الجدول {path}، ولذلك لم يُدرج في هذا المستند.")
     } else {
         format!("Table {path} could not be read and is not included in this document.")
+    }
+}
+
+/// Picks the Arabic or the English wording of a fixed label.
+fn tr(rtl: bool, en: &str, ar: &str) -> String {
+    if rtl { ar } else { en }.to_string()
+}
+
+fn health_label(health: &WorkspaceHealth, rtl: bool) -> String {
+    let ar = match health {
+        WorkspaceHealth::Ready => "سليمة",
+        WorkspaceHealth::Hold => "تغيّرت ملفاتها",
+        WorkspaceHealth::Incomplete => "غير مكتملة",
+    };
+    tr(rtl, &format!("{health:?}"), ar)
+}
+
+fn process_label(status: &ProcessStatus, rtl: bool) -> String {
+    let ar = match status {
+        ProcessStatus::Queued => "في الانتظار",
+        ProcessStatus::Starting => "يبدأ الآن",
+        ProcessStatus::Running => "يعمل الآن",
+        ProcessStatus::FinishedProcess => "انتهى التشغيل",
+        ProcessStatus::Interrupted => "انقطع",
+        ProcessStatus::Cancelled => "أُلغي",
+        ProcessStatus::Error => "توقف بخطأ",
+        ProcessStatus::UnknownRecoveryRequired => "يحتاج إلى فحص",
+    };
+    tr(rtl, &format!("{status:?}"), ar)
+}
+
+fn scientific_label(status: &ScientificStatus, rtl: bool) -> String {
+    let ar = match status {
+        ScientificStatus::Verified => "مؤكَّد",
+        ScientificStatus::ReviewRequired => "ينتظر المراجعة",
+        ScientificStatus::Inadmissible => "غير مقبول",
+        ScientificStatus::NotRun => "لم يعمل بعد",
+        ScientificStatus::Unknown => "غير معروف",
+        ScientificStatus::Disabled => "غير متاح",
+    };
+    tr(rtl, &format!("{status:?}"), ar)
+}
+
+fn comparability_label(category: &ComparabilityCategory, rtl: bool) -> String {
+    let ar = match category {
+        ComparabilityCategory::DirectlyComparable => "المصدران قابلان للمقارنة",
+        ComparabilityCategory::DescriptiveSideBySideDifferentEstimands => {
+            "كميتان مختلفتان، عرض متجاور فقط"
+        }
+        ComparabilityCategory::UnknownOrInsufficientMetadata => "المعلومات لا تكفي للمقارنة",
+    };
+    tr(rtl, &format!("{category:?}"), ar)
+}
+
+/// Arabic for the codes the core itself writes. A code it does not know stays as written.
+fn code_label(code: &str, rtl: bool) -> String {
+    let ar = match code {
+        "draft" => "مسودة",
+        "reviewed" => "تمت مراجعته",
+        "exported" => "نسخة مُصدَّرة",
+        "evidence_linked" => "مرتبطة بنتائج",
+        "review_required" => "تنتظر المراجعة",
+        "incomplete" => "غير مكتملة",
+        "planned" => "مخطَّط لها",
+        "imported_historical" => "نتيجة سابقة",
+        "run_orchestrator" => "شُغّل من البرنامج",
+        "adapter_manifest" => "سجل الدراسة",
+        "total_branches" => "إجمالي الفروع",
+        "eligible_branches" => "الفروع المؤهلة",
+        "participating_branches" => "الفروع المشاركة",
+        "individual_responses" => "الاستجابات الفردية",
+        "matched_pairs" => "أزواج المدير ونائبه",
+        "total_cohorts" => "الدفعات",
+        "eligible_students" => "الطلاب المؤهلون",
+        "participating_students" => "الطلاب المشاركون",
+        "hospitals" => "المستشفيات",
+        "respondents" => "المشاركون",
+        other => other,
+    };
+    tr(rtl, code, ar)
+}
+
+/// Arabic for the warnings of the bundled studies. Any other warning is quoted as the study wrote
+/// it, closed with a left-to-right mark so its last full stop stays at the end of the sentence.
+fn warning_label(warning: &str, rtl: bool) -> String {
+    if !rtl {
+        return warning.to_string();
+    }
+    let ar = match warning {
+        "Weak inter-rater ICC agreement observed; review required before aggregation." => "الاتفاق ضعيف، ويحتاج إلى مراجعة قبل دمج الإجابات",
+        "Strong internal consistency but elevated OP facet overlap (HTMT2)." => "الاتساق قوي، لكن بُعدَي الأداء متداخلان بشدة",
+        "Original 8-factor CFA inadmissible (Heywood case / non-PD covariance). Preserved verbatim." => "ظهر تباين سالب في أحد البنود، فلا يصح اعتماد النموذج",
+        "Technical screen passed; academic measurement review pending." => "اجتازت الفحص التقني، ولم تُراجَع علميًا بعد",
+        "Partial MI01: constrained robust indices unavailable; later stages blocked." => "النتائج ناقصة: لم تُحسب المؤشرات المتينة المقيّدة",
+        "Historical synthetic demo comparison output — active Stage 06 remains gated." => "نتيجة تجريبية سابقة للمقارنة. التشغيل الفعلي لا يزال متوقفًا",
+        "External SPSS 20 aggregate OLS reference table." => "جدول مرجعي من برنامج SPSS 20",
+        "External SmartPLS composite path reference (different estimand than OLS)." => "جدول مرجعي من برنامج SmartPLS، ويقيس كمية مختلفة عن الانحدار",
+        "Restricted confidential artifact — hidden by default." => "ملف سري مخفي",
+        "Aggregate fictional regression awaiting human review." => "نتائج تجريبية تنتظر المراجعة",
+        "Missingness on SHIFT_HRS exceeds 5% in fictional fixture." => "القيم المفقودة في ساعات المناوبة أكثر من 5%",
+        "Synthetic generic adapter output; review required." => "نتائج تجريبية تنتظر المراجعة",
+        "Checkpoint binary placeholder recorded by SHA256 only." => "ملف نقطة حفظ، نسجّل بصمته فقط.",
+        "Restricted artifact hidden by default; excluded from standard reports and archives." => "ملف سري مخفي، ولا يدخل في التقارير.",
+        other => return format!("{other}\u{200e}"),
+    };
+    ar.to_string()
+}
+
+fn warnings_text(warnings: &[String], rtl: bool) -> String {
+    if warnings.is_empty() {
+        return tr(rtl, "none", "لا يوجد");
+    }
+    warnings
+        .iter()
+        .map(|w| warning_label(w, rtl))
+        .collect::<Vec<_>>()
+        .join(if rtl { "؛ " } else { "; " })
+}
+
+fn table_note(tbl: &ParsedTable, shown: usize, rtl: bool) -> String {
+    let sha = &tbl.sha256[..tbl.sha256.len().min(16)];
+    let total = tbl.total_rows;
+    if rtl {
+        format!("ملاحظة: بصمة الملف المصدر (SHA256): {sha}. الصفوف المعروضة: {shown} من {total}. القيم المفقودة مكتوبة NA كما هي، ولا تُستبدل بصفر.")
+    } else {
+        format!("Note. Source SHA256: {sha}. Rows shown: {shown} of {total}. Missing values preserved verbatim as NA (never zero).")
+    }
+}
+
+fn study_line(input: &DocxInput<'_>, rtl: bool) -> String {
+    let ws = input.workspace;
+    let freeze = ws
+        .freeze_id
+        .clone()
+        .unwrap_or_else(|| tr(rtl, "unspecified", "غير محددة"));
+    let health = health_label(&ws.health, rtl);
+    let state = code_label(input.report_state, rtl);
+    if rtl {
+        format!(
+            "رمز الدراسة: {} | نوع الدراسة: {} v{} | النسخة المثبّتة: {freeze} | ملفات الدراسة: {health} | حالة التقرير: {state}",
+            ws.study_id, ws.adapter_id, ws.adapter_version
+        )
+    } else {
+        format!(
+            "Study ID: {} | Adapter: {} v{} | Freeze ID: {freeze} | Health: {health} | State: {state}",
+            ws.study_id, ws.adapter_id, ws.adapter_version
+        )
     }
 }
 
@@ -192,25 +340,7 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         "Thesis Studio Evidence Summary — APA 7 Aggregate Tables (Non-Sensitive Only)"
     };
     body.push_str(&w_p(subtitle, "Subtitle", rtl, true, false));
-    body.push_str(&w_p(
-        &format!(
-            "Study ID: {} | Adapter: {} v{} | Freeze ID: {} | Health: {:?} | State: {}",
-            input.workspace.study_id,
-            input.workspace.adapter_id,
-            input.workspace.adapter_version,
-            input
-                .workspace
-                .freeze_id
-                .as_deref()
-                .unwrap_or("unspecified"),
-            input.workspace.health,
-            input.report_state
-        ),
-        "",
-        false,
-        false,
-        false,
-    ));
+    body.push_str(&w_p(&study_line(input, rtl), "", rtl, false, false));
     let conf_msg = if rtl {
         format!("تنبيه السرية: يشتمل هذا المستند على جداول مجمّعة غير حساسة فقط. تم استبعاد {excluded_restricted} ملف/ملفات مقيّدة وجميع البيانات الخام وملفات RDS.")
     } else {
@@ -228,7 +358,7 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
     ));
     body.push_str(&w_p(
         if rtl {
-            "ملخص الأعداد الوصفية (المتوقع مقابل المرصود)"
+            "ملخص الأعداد الوصفية (المتوقع مقابل الفعلي)"
         } else {
             "Expected vs. Observed Study Metadata Counts"
         },
@@ -248,12 +378,16 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
                 .get(k)
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "NA".into());
-            vec![k.clone(), exp.to_string(), obs]
+            vec![code_label(k, rtl), exp.to_string(), obs]
         })
         .collect();
     if !count_rows.is_empty() {
         body.push_str(&w_apa_table(
-            &["Metric".into(), "Expected".into(), "Observed".into()],
+            &[
+                tr(rtl, "Metric", "البيان"),
+                tr(rtl, "Expected", "المتوقع"),
+                tr(rtl, "Observed", "الفعلي"),
+            ],
             &count_rows,
             rtl,
         ));
@@ -289,7 +423,10 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         body.push_str(&w_p(
             &format!(
                 "{} [{}]: {} ({})",
-                h.code, h.status_label, stmt, h.source_ref
+                h.code,
+                code_label(&h.status_label, rtl),
+                stmt,
+                h.source_ref
             ),
             "",
             rtl,
@@ -316,24 +453,20 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         .map(|r| {
             vec![
                 r.analysis_id.clone(),
-                r.origin.clone(),
-                format!("{:?}", r.process_status),
-                format!("{:?}", r.scientific_status),
-                if r.warnings.is_empty() {
-                    "none".into()
-                } else {
-                    r.warnings.join("; ")
-                },
+                code_label(&r.origin, rtl),
+                process_label(&r.process_status, rtl),
+                scientific_label(&r.scientific_status, rtl),
+                warnings_text(&r.warnings, rtl),
             ]
         })
         .collect();
     body.push_str(&w_apa_table(
         &[
-            "Analysis".into(),
-            "Origin".into(),
-            "Process".into(),
-            "Scientific Status".into(),
-            "Warnings".into(),
+            tr(rtl, "Analysis", "التحليل"),
+            tr(rtl, "Origin", "المصدر"),
+            tr(rtl, "Process", "التشغيل"),
+            tr(rtl, "Scientific Status", "حالة النتيجة"),
+            tr(rtl, "Warnings", "التحذيرات"),
         ],
         &run_rows,
         rtl,
@@ -382,13 +515,8 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
             })
             .collect();
         body.push_str(&w_apa_table(&tbl.headers, &preview_rows, false));
-        let note = format!(
-            "Note. Source SHA256: {}. Rows shown: {} of {}. Missing values preserved verbatim as NA (never zero).",
-            &tbl.sha256[..tbl.sha256.len().min(16)],
-            preview_rows.len(),
-            tbl.total_rows
-        );
-        body.push_str(&w_p(&note, "", false, true, false));
+        let note = table_note(tbl, preview_rows.len(), rtl);
+        body.push_str(&w_p(&note, "", rtl, true, false));
     }
     for path in &unreadable {
         body.push_str(&w_p(
@@ -416,16 +544,27 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         for c in input.comparisons {
             body.push_str(&w_p(
                 &format!(
-                    "{} [{:?}]: {} vs {} — {}",
-                    c.id, c.category, c.left_source, c.right_source, c.purpose
+                    "{} [{}]: {} {} {} — {}",
+                    c.id,
+                    comparability_label(&c.category, rtl),
+                    c.left_source,
+                    tr(rtl, "vs", "مقابل"),
+                    c.right_source,
+                    c.purpose
                 ),
                 "",
-                false,
+                rtl,
                 false,
                 false,
             ));
             for lim in &c.limitations {
-                body.push_str(&w_p(&format!("Limitation: {lim}"), "", false, true, false));
+                body.push_str(&w_p(
+                    &format!("{}: {lim}", tr(rtl, "Limitation", "قيد")),
+                    "",
+                    rtl,
+                    true,
+                    false,
+                ));
             }
         }
     }
@@ -448,12 +587,14 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         .map(|p| {
             vec![
                 p.analysis_id.clone(),
-                p.origin.clone(),
-                p.r_version.clone().unwrap_or_else(|| "UNKNOWN".into()),
+                code_label(&p.origin, rtl),
+                p.r_version
+                    .clone()
+                    .unwrap_or_else(|| tr(rtl, "UNKNOWN", "غير معروف")),
                 p.renv_lock_sha256
                     .as_deref()
                     .map(|s| s[..s.len().min(12)].to_string())
-                    .unwrap_or_else(|| "none".into()),
+                    .unwrap_or_else(|| tr(rtl, "none", "لا يوجد")),
                 p.passport_sha256[..p.passport_sha256.len().min(12)].to_string(),
             ]
         })
@@ -461,14 +602,14 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
     if !pass_rows.is_empty() {
         body.push_str(&w_apa_table(
             &[
-                "Analysis".into(),
-                "Origin".into(),
-                "R Version".into(),
-                "renv.lock SHA".into(),
-                "Passport SHA".into(),
+                tr(rtl, "Analysis", "التحليل"),
+                tr(rtl, "Origin", "المصدر"),
+                tr(rtl, "R Version", "إصدار R"),
+                tr(rtl, "renv.lock SHA", "بصمة renv.lock"),
+                tr(rtl, "Passport SHA", "بصمة السجل"),
             ],
             &pass_rows,
-            false,
+            rtl,
         ));
     }
 
@@ -707,10 +848,13 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
     if !input.workspace.expected_counts.is_empty() {
         let _ = writeln!(
             sections,
-            "<section><h2>{}</h2><p class=\"tbl-num\">{}</p><p class=\"tbl-title\">{}</p><table class=\"apa\"><thead><tr><th>Metric</th><th class=\"num\">Expected</th><th class=\"num\">Observed</th></tr></thead><tbody>",
+            "<section><h2>{}</h2><p class=\"tbl-num\">{}</p><p class=\"tbl-title\">{}</p><table class=\"apa\"><thead><tr><th>{}</th><th class=\"num\">{}</th><th class=\"num\">{}</th></tr></thead><tbody>",
             if rtl { "1. الأعداد الوصفية" } else { "1. Sample & Metadata Counts" },
             if rtl { "الجدول 1" } else { "Table 1" },
-            if rtl { "المتوقع مقابل المرصود" } else { "Expected vs. Observed Metadata Counts" }
+            if rtl { "المتوقع مقابل الفعلي" } else { "Expected vs. Observed Metadata Counts" },
+            tr(rtl, "Metric", "البيان"),
+            tr(rtl, "Expected", "المتوقع"),
+            tr(rtl, "Observed", "الفعلي"),
         );
         for (k, exp) in &input.workspace.expected_counts {
             let obs = input
@@ -721,8 +865,8 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
                 .unwrap_or_else(|| "NA".into());
             let _ = writeln!(
                 sections,
-                "<tr><td><code>{}</code></td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
-                html_escape(k),
+                "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+                html_escape(&code_label(k, rtl)),
                 exp,
                 html_escape(&obs)
             );
@@ -748,9 +892,9 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
         };
         let _ = writeln!(
             sections,
-            "<li><strong>{}</strong> [<code>{}</code>]: {} <span class=\"meta\">({})</span></li>",
+            "<li><strong>{}</strong> [{}]: {} <span class=\"meta\">({})</span></li>",
             html_escape(&h.code),
-            html_escape(&h.status_label),
+            html_escape(&code_label(&h.status_label, rtl)),
             html_escape(stmt),
             html_escape(&h.source_ref)
         );
@@ -760,26 +904,27 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
     // Section 3 runs
     let _ = writeln!(
         sections,
-        "<section><h2>{}</h2><table class=\"apa\"><thead><tr><th>Analysis</th><th>Origin</th><th>Process</th><th>Scientific Status</th><th>Warnings</th></tr></thead><tbody>",
+        "<section><h2>{}</h2><table class=\"apa\"><thead><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>",
         if rtl {
             "3. سجل التنفيذ والحالة العلمية"
         } else {
             "3. Execution History & Scientific Status (All Outcomes Preserved)"
-        }
+        },
+        tr(rtl, "Analysis", "التحليل"),
+        tr(rtl, "Origin", "المصدر"),
+        tr(rtl, "Process", "التشغيل"),
+        tr(rtl, "Scientific Status", "حالة النتيجة"),
+        tr(rtl, "Warnings", "التحذيرات"),
     );
     for r in input.runs {
-        let warn = if r.warnings.is_empty() {
-            "none".into()
-        } else {
-            r.warnings.join("; ")
-        };
+        let warn = warnings_text(&r.warnings, rtl);
         let _ = writeln!(
             sections,
-            "<tr><td><code>{}</code></td><td>{}</td><td>{:?}</td><td>{:?}</td><td>{}</td></tr>",
+            "<tr><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             html_escape(&r.analysis_id),
-            html_escape(&r.origin),
-            r.process_status,
-            r.scientific_status,
+            html_escape(&code_label(&r.origin, rtl)),
+            process_label(&r.process_status, rtl),
+            scientific_label(&r.scientific_status, rtl),
             html_escape(&warn)
         );
     }
@@ -822,10 +967,8 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
         }
         let _ = writeln!(
             sections,
-            "</tbody></table><p class=\"tbl-note\"><em>Note.</em> Source SHA256: <code>{}</code> · Rows: {}/{} · Missing values preserved as <code>NA</code>.</p>",
-            html_escape(&tbl.sha256[..tbl.sha256.len().min(16)]),
-            tbl.rows.len().min(40),
-            tbl.total_rows
+            "</tbody></table><p class=\"tbl-note\">{}</p>",
+            html_escape(&table_note(tbl, tbl.rows.len().min(40), rtl))
         );
     }
     for path in &unreadable {
@@ -890,7 +1033,7 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
   .tbl-note {{ font-size: 0.78rem; color: #52606d; margin: 4px 0 14px 0; }}
   table.apa {{ width: 100%; border-collapse: collapse; font-size: 0.82rem; border-top: 2px solid #1f2933; border-bottom: 2px solid #1f2933; margin-bottom: 4px; }}
   table.apa thead tr {{ border-bottom: 1px solid #1f2933; }}
-  table.apa th, table.apa td {{ text-align: start; padding: 5px 8px; border: none; vertical-align: top; }}
+  table.apa th, table.apa td {{ text-align: start; padding: 5px 8px; border: none; vertical-align: top; overflow-wrap: anywhere; }}
   table.apa th.num, table.apa td.num {{ text-align: end; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }}
   code {{ font-family: ui-monospace, Menlo, monospace; font-size: 0.85em; background: #f0f4f8; padding: 1px 4px; border-radius: 3px; }}
   .print-btn {{ padding: 6px 14px; background: #1e4b6e; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85rem; white-space: nowrap; }}
@@ -901,7 +1044,7 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
 <header>
   <div>
     <h1>{}</h1>
-    <div class="meta">Study ID: <code>{}</code> · Adapter: <code>{}</code> v{} · Freeze: <code>{}</code> · State: <code>{}</code></div>
+    <div class="meta">{}</div>
   </div>
   <button class="print-btn no-print" onclick="window.print()">{}</button>
 </header>
@@ -910,17 +1053,7 @@ pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
 </html>"#,
         html_escape(title),
         html_escape(title),
-        html_escape(&input.workspace.study_id),
-        html_escape(&input.workspace.adapter_id),
-        html_escape(&input.workspace.adapter_version),
-        html_escape(
-            input
-                .workspace
-                .freeze_id
-                .as_deref()
-                .unwrap_or("unspecified")
-        ),
-        html_escape(input.report_state),
+        html_escape(&study_line(input, rtl)),
         if rtl {
             "طباعة / حفظ PDF"
         } else {
