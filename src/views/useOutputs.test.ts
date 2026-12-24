@@ -1,0 +1,188 @@
+import { act, renderHook } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as client from "../api/client";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { NO_CHOICES, type SavedSession } from "./analysisChoices";
+import { isOutOfDate, readOutputs, type OutputFile } from "./outputs";
+import { useOutputs } from "./useOutputs";
+
+const { api } = client;
+const answer = (outcome: string, patch: Partial<DataAnalysisResult> = {}): DataAnalysisResult => ({
+  analysis: "descriptives", method: "pearson", outcome, group: null, notes: [], completeRows: false, missingCodes: [], rowsUsed: 9, rowsTotal: 9,
+  fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z",
+  tables: [{ id: "descriptives", subject: null, columns: [{ key: "mean", names: [] }], rows: [{ label: { key: "V1", names: ["a"] }, cells: [1.123456789012345] }] }],
+  ...patch,
+});
+const work: SavedSession = {
+  v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"],
+  choices: NO_CHOICES, showResult: true, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z",
+};
+
+const saveDraft = vi.spyOn(api, "saveOutputsDraft");
+const loadDraft = vi.spyOn(api, "loadOutputsDraft");
+const writeFile = vi.spyOn(api, "saveOutputFile");
+const readFile = vi.spyOn(api, "openOutputFile");
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  saveDraft.mockReset().mockResolvedValue(undefined);
+  loadDraft.mockReset().mockResolvedValue(null);
+  writeFile.mockReset().mockResolvedValue(undefined);
+  readFile.mockReset();
+});
+afterEach(() => vi.useRealTimers());
+
+async function started() {
+  const { result } = renderHook(() => useOutputs());
+  await wait(0);
+  return result;
+}
+const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.text));
+
+it("adds a result for every Run, and lets an automatic update replace the one it belongs to", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.add(answer("B"), "new"));
+  const id = o.current.items[1].id;
+  act(() => o.current.rename(id, "My title"));
+  act(() => o.current.add(answer("C"), "update"));
+  expect(outcomes(o.current)).toEqual(["A", "C"]);
+  expect(o.current.items[1]).toMatchObject({ id, title: "My title" });
+  expect(o.current.selected?.id).toBe(id);
+});
+
+it("adds an automatic update again when its item was deleted", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.remove(o.current.items[0].id));
+  act(() => o.current.add(answer("B"), "update"));
+  expect(outcomes(o.current)).toEqual(["B"]);
+});
+
+it("moves, deletes and brings back an item at its place", async () => {
+  const o = await started();
+  for (const x of ["A", "B", "C"]) act(() => o.current.add(answer(x), "new"));
+  act(() => o.current.move(o.current.items[2].id, -1));
+  expect(outcomes(o.current)).toEqual(["A", "C", "B"]);
+  act(() => o.current.move(o.current.items[0].id, -1));
+  expect(outcomes(o.current)).toEqual(["A", "C", "B"]);
+  act(() => o.current.remove(o.current.items[1].id));
+  expect(outcomes(o.current)).toEqual(["A", "B"]);
+  expect(o.current.selected).not.toBeNull();
+  act(() => o.current.undoRemove());
+  expect(outcomes(o.current)).toEqual(["A", "C", "B"]);
+  expect(o.current.removed).toBeNull();
+});
+
+it("keeps an accepted AI draft with its result, and drops it when the numbers change", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.setDraft("words"));
+  expect(o.current.items[0]).toMatchObject({ aiDraft: "words" });
+  act(() => o.current.add(answer("B"), "update"));
+  expect(o.current.items[0]).toMatchObject({ aiDraft: null });
+});
+
+it("brings the list back after a restart, and remembers whether the file is up to date", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new"));
+  await wait(1000);
+  const stored = JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0]));
+  loadDraft.mockResolvedValue(stored);
+  const again = await started();
+  expect(again.current.items).toEqual(o.current.items);
+  expect(again.current.unsaved).toBe(true);
+  // The calculation repeated when work continues belongs to the item that is already there.
+  act(() => again.current.add(answer("A"), "update"));
+  expect(again.current.items).toHaveLength(1);
+});
+
+it("never writes over a list that could not be loaded, and keeps results that came first", async () => {
+  loadDraft.mockRejectedValue("no database");
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new"));
+  await wait(2000);
+  expect(saveDraft).not.toHaveBeenCalled();
+
+  let finish = (_: unknown) => {};
+  loadDraft.mockReturnValue(new Promise((r) => (finish = r)));
+  const late = await started();
+  act(() => late.current.add(answer("new"), "new"));
+  const earlier = { items: [{ ...o.current.items[0], id: "old" }], liveId: null, path: null, unsaved: false };
+  await act(async () => finish(earlier));
+  expect(outcomes(late.current)).toEqual(["A", "new"]);
+});
+
+it("saves to a file with the work it belongs to, and opens it with the same full numbers", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.addText("note"));
+  await act(() => o.current.saveTo("/x.tsout", work));
+  expect([o.current.unsaved, o.current.path]).toEqual([false, "/x.tsout"]);
+  const written = JSON.parse(JSON.stringify(writeFile.mock.lastCall![1])) as OutputFile;
+  expect(written).toMatchObject({ format: "thesis-studio-output", v: 1, work: { source: { path: "/f.csv" } } });
+
+  readFile.mockResolvedValue(written);
+  const other = await started();
+  const opened = await act(() => other.current.openFrom("/x.tsout"));
+  expect(opened).toEqual(work);
+  expect(other.current.items).toEqual(o.current.items);
+  expect(other.current.unsaved).toBe(false);
+  // Nothing on the analysis page belongs to an item of an opened file.
+  act(() => other.current.add(answer("B"), "update"));
+  expect(outcomes(other.current)).toEqual(["A", "note", "B"]);
+});
+
+it("remembers the data of an opened file when it is saved with no data open", async () => {
+  readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, savedAt: "x", work, items: [] });
+  const o = await started();
+  await act(() => o.current.openFrom("/x.tsout"));
+  await act(() => o.current.saveTo("/x.tsout", null));
+  expect(writeFile.mock.lastCall![1]).toMatchObject({ work });
+});
+
+it("keeps the list when a save or an open fails", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new"));
+  writeFile.mockRejectedValue("data_error|save_failed|");
+  await act(() => o.current.saveTo("/x.tsout", null));
+  expect([o.current.unsaved, o.current.path, o.current.error]).toEqual([true, null, "data_error|save_failed|"]);
+  readFile.mockResolvedValue({ format: "thesis-studio-output", v: 1, items: [{ id: "1", kind: "analysis", result: {} }] });
+  await act(() => o.current.openFrom("/bad.tsout"));
+  expect(o.current.error).toBe("data_error|output_unreadable|");
+  expect(outcomes(o.current)).toEqual(["A"]);
+});
+
+it("refuses files that would break the page", () => {
+  const good = { format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: answer("A") }] };
+  expect(readOutputs(good)?.items).toHaveLength(1);
+  const table = answer("A").tables[0];
+  for (const result of [
+    { ...answer("A"), analysis: "other" },
+    { ...answer("A"), tables: [{ ...table, rows: [{ label: { key: "V1", names: ["a"] }, cells: [] }] }] },
+    { ...answer("A"), tables: [{ ...table, rows: [{ label: { key: "V1", names: ["a"] }, cells: ["1"] }] }] },
+    { ...answer("A"), fileName: { a: 1 } },
+  ]) {
+    expect(readOutputs({ ...good, items: [{ ...good.items[0], result }] })).toBeNull();
+  }
+  expect(readOutputs({ ...good, items: [good.items[0], good.items[0]] })).toBeNull();
+  expect(readOutputs({ ...good, items: [{ id: "2", kind: "text", title: null, addedAt: "x", text: 5 }] })).toBeNull();
+});
+
+it("marks a result whose file has changed since", () => {
+  const open = { fileName: "f.csv", sheet: null, sha256: "two" };
+  expect(isOutOfDate(answer("A"), open)).toBe(true);
+  expect(isOutOfDate(answer("A"), { ...open, sha256: "one" })).toBe(false);
+  expect(isOutOfDate(answer("A"), { ...open, fileName: "g.csv" })).toBe(false);
+  expect(isOutOfDate(answer("A"), null)).toBe(false);
+});
+
+it("loads the list once when React starts the page twice", async () => {
+  const item = { id: "1", kind: "text", title: null, addedAt: "x", text: "note" };
+  loadDraft.mockResolvedValue({ items: [item], liveId: null, path: null, unsaved: false });
+  const { result } = renderHook(() => useOutputs(), { wrapper: StrictMode });
+  await wait(0);
+  expect(result.current.items).toHaveLength(1);
+});

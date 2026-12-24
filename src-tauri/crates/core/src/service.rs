@@ -40,6 +40,7 @@ use std::time::{Duration, Instant};
 
 const ANALYSIS_SESSION: &str = "data_analysis";
 const MAX_SESSION_BYTES: usize = 1024 * 1024;
+const OUTPUTS_DRAFT: &str = "outputs";
 
 pub struct AppService {
     db: Arc<Mutex<SqliteStore>>,
@@ -241,6 +242,29 @@ impl AppService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .load_state(ANALYSIS_SESSION)
+    }
+
+    /// The list of results, so that nothing is lost when the app closes before it is saved to a file.
+    pub fn save_outputs_draft(&self, draft: &serde_json::Value) -> CoreResult<()> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .save_state(OUTPUTS_DRAFT, Some(draft))
+    }
+
+    pub fn load_outputs_draft(&self) -> CoreResult<Option<serde_json::Value>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load_state(OUTPUTS_DRAFT)
+    }
+
+    pub fn save_output_file(&self, path: &str, doc: &serde_json::Value) -> CoreResult<()> {
+        crate::output_file::save(Path::new(path), doc)
+    }
+
+    pub fn open_output_file(&self, path: &str) -> CoreResult<serde_json::Value> {
+        crate::output_file::open(Path::new(path))
     }
 
     /// Repeats one published example with this computer's R.

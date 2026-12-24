@@ -168,3 +168,30 @@ it("shows calculated numbers with the digits of the known answer", () => {
   expect(showLike("-3482258.63459582", -3482258.6345958)).toBe("-3482258.63459580");
   expect(showLike("0.000429796848199937", 0.00042979684819993)).toBe("0.000429796848199930");
 });
+
+it("tells the output list which results are new and which are updates", async () => {
+  const seen: string[] = [];
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult: (r, how) => seen.push(`${how} ${r.ranAt}`), onDraft: () => {} }));
+  await wait(0);
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(700);
+  // Pressing Run again without a change gives the same numbers, so it is not a second result.
+  await act(async () => s.current.run());
+  act(() => s.current.setAutoUpdate(false));
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await act(async () => s.current.run());
+  expect(seen).toEqual(["new V1", "update V2", "update V2", "new V3"]);
+});
+
+it("opens the data of an output file without running anything", async () => {
+  const { result: s } = renderHook(() => useDataAnalysis());
+  await wait(0);
+  await act(() => s.current.continueWith(session()));
+  await wait(2000);
+  expect([s.current.data?.token, s.current.choices.chosen]).toEqual(["t1", ["V2"]]);
+  expect(run).not.toHaveBeenCalled();
+});

@@ -344,6 +344,9 @@ def main() -> int:
             page.get_by_role("heading", name="Analyse my data", exact=True).wait_for(timeout=5000)
             page.keyboard.press("Tab")
             page.keyboard.press("Enter")
+            page.get_by_role("heading", name="Output", exact=True).wait_for(timeout=5000)
+            page.keyboard.press("Tab")
+            page.keyboard.press("Enter")
             page.get_by_role("heading", name="Analyses", exact=True).wait_for(timeout=5000)
             report["checks"]["keyboard_nav_tabs"] = True
 

@@ -33,6 +33,7 @@ import type {
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, NumberCheckResult } from "../types/dataAnalysis";
 import type { SavedSession } from "../views/analysisChoices";
+import type { OutputFile, OutputsDraft } from "../views/outputs";
 
 declare global {
   interface Window {
@@ -83,13 +84,13 @@ export async function pickDirectoryDialog(title: string): Promise<string | null>
   return null;
 }
 
-export async function pickOpenFileDialog(title: string, ext: string): Promise<string | null> {
+export async function pickOpenFileDialog(title: string, ext: string, kind = ext.toUpperCase()): Promise<string | null> {
   if (isTauriRuntime()) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const chosen = await open({
       multiple: false,
       title,
-      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+      filters: [{ name: kind, extensions: [ext] }],
     });
     return typeof chosen === "string" ? chosen : null;
   }
@@ -107,13 +108,13 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
   return typeof chosen === "string" ? chosen : null;
 }
 
-export async function pickSaveFileDialog(title: string, defaultPath: string, ext: string): Promise<string | null> {
+export async function pickSaveFileDialog(title: string, defaultPath: string, ext: string, kind = ext.toUpperCase()): Promise<string | null> {
   if (isTauriRuntime()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
     return save({
       title,
       defaultPath,
-      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+      filters: [{ name: kind, extensions: [ext] }],
     });
   }
   return null;
@@ -129,6 +130,10 @@ export const api = {
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
+  saveOutputsDraft: (draft: OutputsDraft) => callBackend<void>("save_outputs_draft", { draft }),
+  loadOutputsDraft: () => callBackend<unknown>("load_outputs_draft"),
+  saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
+  openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),

@@ -505,7 +505,7 @@ export interface DemoFixture {
   path: string;
 }
 
-export type NavSection = "data" | "research" | "analysis" | "results" | "evidence" | "settings" | "checks";
+export type NavSection = "data" | "outputs" | "research" | "analysis" | "results" | "evidence" | "settings" | "checks";
 
 export interface FocusTarget {
   section: NavSection;
