@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
 import { shortNameById, shortName } from "../study/names";
@@ -45,6 +45,16 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const { locale, setLocale, t, tx } = useI18n();
   const workspace = overview?.workspace ?? null;
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  // A button inside the page can take itself away by navigating. Keyboard and screen-reader users continue from the new title.
+  useEffect(() => {
+    if (!focusTarget || (document.activeElement && document.activeElement !== document.body)) return;
+    const title = mainRef.current?.querySelector<HTMLElement>("h1");
+    title?.setAttribute("tabindex", "-1");
+    title?.focus({ preventScroll: true });
+  }, [activeSection, focusTarget]);
+
   const outline = overview ? outlineItems(overview.catalog) : [];
   const states = new Map(outline.map((i) => [i.definition.id, studyState(i)]));
   const hypTable = overview ? hypothesisTable(overview) : null;
@@ -201,7 +211,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
           </div>
         )}
-        <main className="main-content" id="main-content" key={activeSection}>
+        <main ref={mainRef} className="main-content" id="main-content" key={activeSection}>
           {children}
         </main>
       </div>

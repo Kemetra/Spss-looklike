@@ -187,13 +187,16 @@ const DEPENDENCY_STATE: Record<string, string> = {
   Unknown: "غير مكتمل",
 };
 
+/** "R/config.R (read-only)" names the file and how it was opened; only the file matters here. */
+const fileOf = (origin: string) => origin.replace(/ \([^)]*\)$/, "");
+
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Missing documented approval \((.+)=(.+)\)$/, () => "موافقة المشرف غير مسجّلة"],
   [/^Approval record absent \((.+)\)$/, () => "موافقة المشرف غير مسجّلة"],
   [/^Recorded approval flag '(.+)' is TRUE$/, () => "موافقة المشرف مسجّلة"],
   [
     /^Flag '(.+)' is '(.+)' in (.+)\. Absence, FALSE, or unknown values strictly block launch\.$/,
-    (m) => `يبقى التحليل متوقفًا حتى تصبح قيمة \u2066${m[1]}\u2069 في ملف إعدادات الدراسة \u2066TRUE\u2069.`,
+    (m) => `بعد موافقة المشرف، افتح الملف \u2066${fileOf(m[3])}\u2069 في مجلد الدراسة واكتب فيه \u2066${m[1]} = TRUE\u2069. البرنامج يقرأ الملف ولا يعدّله.`,
   ],
   [/^Source: (.+)\. Application never alters R\/config\.R\.$/, () => "الموافقة مقروءة من ملف إعدادات الدراسة."],
   [
@@ -268,7 +271,7 @@ const PLAIN_ENGLISH_PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Recorded approval flag '(.+)' is TRUE$/, () => "Supervisor approval is recorded"],
   [
     /^Flag '(.+)' is '(.+)' in (.+)\. Absence, FALSE, or unknown values strictly block launch\.$/,
-    (m) => `The analysis stays stopped until ${m[1]} is TRUE in the study's settings file.`,
+    (m) => `Once your supervisor approves, open ${fileOf(m[3])} in the study folder and write ${m[1]} = TRUE. The app reads the file and never changes it.`,
   ],
   [
     /^Dependent analyses remain unverified\/inadmissible\/pending review: (.+)\.$/,

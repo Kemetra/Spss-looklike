@@ -1,0 +1,72 @@
+import React, { useRef } from "react";
+import { useI18n } from "../i18n";
+
+/** The tabs of one page and the panel they control. Arrow keys follow the reading direction. */
+export function PageTabs<T extends string>({
+  label,
+  tabs,
+  current,
+  onSelect,
+  children,
+}: {
+  label: string;
+  tabs: { id: T; label: string }[];
+  current: T;
+  onSelect: (id: T) => void;
+  children: React.ReactNode;
+}) {
+  const { dir } = useI18n();
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const at = tabs.findIndex((x) => x.id === current);
+    const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const back = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+    const next =
+      e.key === forward
+        ? (at + 1) % tabs.length
+        : e.key === back
+          ? (at - 1 + tabs.length) % tabs.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? tabs.length - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    listRef.current?.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus();
+    onSelect(tabs[next].id);
+  };
+
+  return (
+    <div className="stack stack-page">
+      <div
+        ref={listRef}
+        className="page-tabs"
+        role="tablist"
+        aria-label={label}
+        style={{ marginTop: -10 }}
+        onKeyDown={onKeyDown}
+      >
+        {tabs.map((x) => (
+          <button
+            key={x.id}
+            id={`tab-${x.id}`}
+            type="button"
+            role="tab"
+            className="page-tab"
+            aria-selected={current === x.id}
+            aria-controls="page-tabpanel"
+            tabIndex={current === x.id ? 0 : -1}
+            onClick={() => onSelect(x.id)}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <div id="page-tabpanel" role="tabpanel" aria-labelledby={`tab-${current}`}>
+        {children}
+      </div>
+    </div>
+  );
+}

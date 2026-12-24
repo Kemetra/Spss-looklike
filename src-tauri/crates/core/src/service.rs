@@ -1699,11 +1699,16 @@ impl AppService {
         workspace_id: &str,
         dest_dir: &str,
         locale: &str,
+        report_state: &str,
     ) -> CoreResult<AcademicExportResult> {
         let loc = if locale.eq_ignore_ascii_case("ar") {
             "ar"
         } else {
             "en"
+        };
+        let state = match report_state {
+            "draft" | "reviewed" => report_state,
+            _ => "draft",
         };
         let (ws, plans, hyps, runs, arts, cmps, passports, anns) = {
             let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
@@ -1721,9 +1726,8 @@ impl AppService {
                 db.list_annotations(workspace_id)?,
             )
         };
-        let report = compose_deterministic_report(
-            &ws, &plans, &hyps, &runs, &arts, &cmps, &anns, "exported",
-        );
+        let report =
+            compose_deterministic_report(&ws, &plans, &hyps, &runs, &arts, &cmps, &anns, state);
         let root_path = PathBuf::from(&ws.root_path);
         let docx_input = DocxInput {
             workspace: &ws,
@@ -1736,7 +1740,7 @@ impl AppService {
             passports: &passports,
             annotations: &anns,
             locale: loc,
-            report_state: "exported",
+            report_state: state,
         };
         let (docx_bytes, included_table_count, excluded_restricted_count) =
             generate_apa_docx_bytes(&docx_input).map_err(CoreError::UnsupportedFormat)?;

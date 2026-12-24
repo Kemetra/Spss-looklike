@@ -148,3 +148,32 @@ export function hypothesisTable(overview: WorkspaceOverview): Artifact | null {
   });
   return own[0] ?? tables[0] ?? null;
 }
+
+/** The approval still missing on the way out of an analysis: a direct follower first, then the next stage that needs one. */
+export function approvalAfter(
+  analysisId: string,
+  overview: WorkspaceOverview,
+): { item: AnalysisCatalogItem; flag: string; file: string } | null {
+  const waiting = [...overview.catalog]
+    .sort((a, b) => a.definition.orderIndex - b.definition.orderIndex)
+    .flatMap((item) => {
+      const flag = item.definition.approvalFlag;
+      const record = overview.approvals.find((a) => a.flagName === flag && a.analysisId === item.definition.id);
+      if (!flag || item.definition.disabledPermanent || !record || record.recordedValue === "true") return [];
+      // Only a named file can be opened; "External approval record (none found)" is not one.
+      const file = record.sourceOrigin.match(/^(\S+\.\w+) \(/)?.[1];
+      return file ? [{ item, flag, file }] : [];
+    });
+  return waiting.find((w) => w.item.definition.dependencies.includes(analysisId)) ?? waiting[0] ?? null;
+}
+
+/** Results with a run whose outcome nobody has settled yet. Technical checks do not count. */
+export function hasPendingReview(overview: WorkspaceOverview): boolean {
+  return overview.catalog.some(
+    (c) =>
+      Boolean(c.latestRunId) &&
+      groupOf(c) !== "tools" &&
+      c.scientificStatus !== "verified" &&
+      c.scientificStatus !== "inadmissible",
+  );
+}

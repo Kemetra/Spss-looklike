@@ -202,6 +202,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 &req_s("workspaceId")?,
                 &req_s("destDir")?,
                 &s("locale").unwrap_or_else(|| "en".into()),
+                &s("reportState").unwrap_or_else(|| "draft".into()),
             )
             .map_err(|e| e.to_string())?,
         )

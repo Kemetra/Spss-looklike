@@ -60,8 +60,8 @@ export const NextStep: React.FC<{
       : tx(`Unlock: ${stage.name}`, `استكمل شروط ${stage.name}`);
   const body = isReview
     ? tx(
-        "Read these points with your supervisor and decide whether the numbers can be relied on. The app cannot approve results for you: approval is recorded in the study's own settings file.",
-        "اقرأ هذه النقاط مع مشرفك، وقرّرا هل يمكن الاعتماد على الأرقام. البرنامج لا يعتمد النتائج بدلًا منك، فالموافقة تُسجَّل في ملف إعدادات الدراسة.",
+        "Read these points with your supervisor and decide whether the numbers can be relied on.",
+        "اقرأ هذه النقاط مع مشرفك، وقرّرا هل يمكن الاعتماد على الأرقام.",
       )
     : stage.state === "ready"
       ? tx("Every condition is met. You confirm before anything starts.", "كل الشروط مستوفاة. ولن يبدأ شيء قبل تأكيدك.")

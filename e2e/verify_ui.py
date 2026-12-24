@@ -171,6 +171,8 @@ def main() -> int:
 
             page.get_by_role("button", name="Run analysis...").click()
             page.get_by_role("dialog").get_by_role("checkbox").check()
+            page.wait_for_timeout(900)
+            assert page.get_by_role("dialog").get_by_role("checkbox").is_checked(), "Polling must not reset the dialog"
             page.get_by_role("button", name="Run now").click()
             page.wait_for_timeout(250)
             nav("Study")
@@ -195,6 +197,14 @@ def main() -> int:
             page.wait_for_timeout(300)
             shot("05_results_figure.png")
             expand("Chart to save, and the full table")
+            with page.expect_download() as svg_download:
+                page.get_by_role("button", name="Export SVG").click()
+            saved_figure = Path(svg_download.value.path()).read_text(encoding="utf-8")
+            ET.fromstring(saved_figure)
+            assert "not reviewed yet" in saved_figure, "A saved figure must carry its review state"
+            with page.expect_download():
+                page.get_by_role("button", name="Export PNG (3×)").click()
+            report["checks"]["saved_figure_states_review"] = True
             page.get_by_role("tab", name="Table View").click()
             page.get_by_role("button", name="Display: 4 decimals").click()
             page.get_by_text("0.2841920144").first.wait_for(timeout=5000)
@@ -217,7 +227,11 @@ def main() -> int:
             report["checks"]["restricted_hidden_by_default"] = True
 
             # 4. Comparison: sequential/parallel drift, then SmartPLS as a different quantity
-            tab("Compare two sources")
+            page.locator(".page-tab[aria-selected=true]").focus()
+            page.keyboard.press("ArrowRight")
+            assert page.get_by_role("tab", name="All files").get_attribute("aria-selected") == "true"
+            page.keyboard.press("ArrowRight")
+            assert page.get_by_role("tab", name="Compare two sources").get_attribute("aria-selected") == "true"
             page.get_by_role("button", name="Compare", exact=True).click()
             page.locator(".data-table").get_by_text("Different", exact=True).first.wait_for(timeout=6000)
             page.locator(".data-table").get_by_text("Match", exact=True).first.wait_for(timeout=6000)
@@ -262,6 +276,7 @@ def main() -> int:
             preview.get_by_text("Synthetic Logistics Service Quality Study").first.wait_for(timeout=6000)
             assert preview.locator(".print-btn").count() == 0
             report["checks"]["printable_preview"] = True
+            assert page.locator("#report-state").is_disabled(), "Unreviewed results keep the report a draft"
             page.locator("#report-dest").fill(str(exports_dir))
             expand("Plain text version")
             page.get_by_role("button", name="Save text and table (Markdown, CSV)").click()
