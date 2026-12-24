@@ -33,3 +33,6 @@ React Presentation (src/)
 ## Consequences & Trade-offs
 - **Pros:** Lightweight Windows footprint, strong OS-level process/path boundary, single source of truth shared between desktop binary and E2E verification, zero R script mutations, trivial second-study reuse via `StudyAdapter` trait.
 - **Cons / Known Environment Limits:** On Linux without R or Windows hardware, native Windows Job Object termination, R 4.6.2 invocation, real Thesis V38 bundle verification, and MSI/NSIS packaging remain explicitly recorded as `NOT RUN` until verified on the target Windows machine.
+
+## Amendment, 2026-12-24: optional AI assistant
+The app itself still has no cloud backend and no telemetry. At the owner's request, a person can turn on an AI assistant with their own key, which contacts the service they choose. It lives in `crates/ai`, which nothing in `crates/core` depends on, so every analysis works without a key or the internet. See the [design](superpowers/specs/2026-12-24-optional-ai-assistant-design.md) and threats T11 to T13.

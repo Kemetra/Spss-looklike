@@ -145,11 +145,11 @@ people measured twice and no listed analysis is for that, use an empty string fo
 In reason, say why in one short sentence, using column names and not keys."
                         .to_string(),
                     *language,
-                    json!({
-                        "question": question.trim(),
-                        "columns": columns,
-                        "analyses": analyses,
-                    }),
+                    pretty(&SuggestContent {
+                        question: question.trim(),
+                        columns,
+                        analyses,
+                    })?,
                 )
             }
             Self::Explain { language, result } => (
@@ -172,7 +172,7 @@ tables have them. Do not discuss reasons or earlier studies. {RESULT_RULES}"
         };
         Ok(Preview {
             instructions: format!("{COMMON} {rules} {}", language_rule(language)),
-            content: serde_json::to_string_pretty(&content).map_err(|_| AiError::NothingToSend)?,
+            content,
         })
     }
 
@@ -212,11 +212,24 @@ tables have them. Do not discuss reasons or earlier studies. {RESULT_RULES}"
     }
 }
 
-fn result_json(result: &ResultText) -> Result<Value, AiError> {
+/// The student's own question comes first, so they see it at the top of the preview.
+#[derive(Serialize)]
+struct SuggestContent<'a> {
+    question: &'a str,
+    columns: &'a [ColumnInfo],
+    analyses: &'a [AnalysisInfo],
+}
+
+fn pretty(value: &impl Serialize) -> Result<String, AiError> {
+    serde_json::to_string_pretty(value).map_err(|_| AiError::NothingToSend)
+}
+
+fn result_json(result: &ResultText) -> Result<String, AiError> {
     if result.tables.is_empty() {
         return Err(AiError::NothingToSend);
     }
-    serde_json::to_value(result).map_err(|_| AiError::NothingToSend)
+    // Written straight from the struct, because `Value` would put a row's cells before its label.
+    pretty(result)
 }
 
 #[derive(Deserialize)]

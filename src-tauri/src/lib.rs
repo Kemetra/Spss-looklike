@@ -2,6 +2,7 @@ mod demo;
 
 use std::sync::Arc;
 use tauri::{Manager, State, WindowEvent};
+use thesis_studio_ai::{Assistant, Connection, Preview, Provider, Reply, Task};
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
 use thesis_studio_core::dataset::DatasetSummary;
 use thesis_studio_core::export_docs::SimpleDoc;
@@ -417,6 +418,37 @@ fn export_analysis_docx(
         .map_err(Into::into)
 }
 
+// The optional AI assistant. It has its own state and never touches `AppService`.
+#[tauri::command(async)]
+fn ai_has_key(ai: State<'_, Assistant>, provider: Provider) -> Result<bool, String> {
+    ai.keys.exists(provider).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn ai_save_key(ai: State<'_, Assistant>, provider: Provider, key: String) -> Result<(), String> {
+    ai.keys.save(provider, &key).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn ai_delete_key(ai: State<'_, Assistant>, provider: Provider) -> Result<(), String> {
+    ai.keys.delete(provider).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn ai_models(ai: State<'_, Assistant>, connection: Connection) -> Result<Vec<String>, String> {
+    ai.models(&connection).map_err(Into::into)
+}
+
+#[tauri::command]
+fn ai_preview(task: Task) -> Result<Preview, String> {
+    task.preview().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn ai_ask(ai: State<'_, Assistant>, connection: Connection, task: Task) -> Result<Reply, String> {
+    ai.ask(&connection, &task).map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -434,6 +466,7 @@ pub fn run() {
             });
             let service = Arc::new(AppService::open(&db_path, bridge)?);
             app.manage(AppState { service });
+            app.manage(Assistant::default());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -481,6 +514,12 @@ pub fn run() {
             open_dataset,
             run_data_analysis,
             export_analysis_docx,
+            ai_has_key,
+            ai_save_key,
+            ai_delete_key,
+            ai_models,
+            ai_preview,
+            ai_ask,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Thesis Studio");

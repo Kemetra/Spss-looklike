@@ -1,6 +1,6 @@
 # Optional AI assistant: design
 
-Status: waiting for the owner's approval. No code written.
+Status: built for review. The owner has not yet commented on the details.
 
 ## Intent
 The app does everything by itself with R, from menus or scripts. AI is a separate extra that a user turns on with their own API key. It helps choose an analysis, explains a result, and drafts the results paragraph.
@@ -43,23 +43,23 @@ Group names come from the data, so the "what will be sent" panel shows them.
 - The existing offline explanation stays and needs no key.
 
 ## Errors, in plain words
-Wrong key; no internet; quota or balance used up; service busy; reply stopped or refused; reply not understood. Each one says that the app still works without AI. There is a cancel button, and no automatic retry that could cost money.
+Wrong key; no internet; quota or balance used up; service busy; reply stopped or refused; reply not understood. Each one says that the app still works without AI. "Stop waiting" drops the reply but cannot recall a request already sent. There is no automatic retry that could cost money.
 
 ## Approaches considered
-1. **Chosen: calls from the Rust core, with the user's key.** One small module, two request formats: OpenAI-style (ChatGPT, Gemini, local) and Claude's own. The key never reaches the screen code.
+1. **Chosen: calls from Rust, with the user's key.** One small module, two request formats: OpenAI-style (ChatGPT, Gemini, local) and Claude's own. The key never reaches the screen code.
 2. **Calls from the React screen.** Less code, but exposes the key and needs the app's content security policy opened to the internet.
 3. **Our own server and key.** Easiest for students, but the owner pays for everyone and receives their data. Conflicts with the user bringing a key.
 
 Claude gets its own format because Anthropic says its OpenAI-compatible layer is not meant for production ([docs](https://platform.claude.com/docs/en/api/openai-sdk)).
 
 ## For the builder
-- New `core/src/ai/`: request building (pure, testable), the two formats, reply checking. Extend `explainer.rs` only to move its local-model mode here; keep its loopback-only rule for that option.
+- New crate `crates/ai`: request building, the two formats, reply checking. Nothing in `core` depends on it. The older `explainer.rs` and its local-model mode are unchanged.
 - Hosts are a fixed HTTPS list, plus loopback. No custom internet address in the first version.
 - Key: Windows Credential Manager through `keyring-core` and `windows-native-keyring-store`. Never in SQLite, logs, exports or error text. The screen can only ask whether a key exists.
-- `core` has no TLS client today; add a small blocking one with rustls, run off the main thread with a timeout.
+- `ureq` with the operating system's own TLS, so that university proxies and antivirus certificates work; run off the main thread with a timeout.
 - Default model per service is one named constant; check current names when building. If a model has been retired, list the service's models.
 - Suggestions use the service's JSON-schema output where available, and are always validated in Rust.
-- Depends on `DatasetSummary`, `DataAnalysisRequest` and `DataAnalysisResult` in the analysis branch (`b0d37ab`) and on the redesign in PR 5. Start the screens after both merge; the Rust module can start earlier.
+- The screens build on the analysis branch, which contains the redesign of PR 5, so this merges after them.
 - Update ADR, threat model and README: they currently say no cloud contact. This also replaces the technical plan's "Do not build: cloud, AI interpretation" line, by the owner's decision.
 
 ## Order of work

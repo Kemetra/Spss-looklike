@@ -4,6 +4,7 @@ import type { AdapterSummary, EnvironmentAuditReport, RuntimeSnapshot, Workspace
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { Disclosure } from "../components/Disclosure";
+import { AiSettings } from "../components/AiSettings";
 import { MetricCard } from "../components/MetricCard";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
@@ -216,6 +217,8 @@ export const SettingsView: React.FC<{
           </>
         )}
       </section>
+
+      <AiSettings />
 
       <Disclosure title={tx("About this computer and the app", "عن الجهاز والبرنامج")}>
         <div className="stack" style={{ gap: 20 }}>
