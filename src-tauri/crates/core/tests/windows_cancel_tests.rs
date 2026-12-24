@@ -51,6 +51,13 @@ fn assert_cancel_stops_the_whole_tree(exe: &Path, script: &Path) {
     let mut children = Vec::new();
     wait_until("the job starts a child process", || {
         children = descendants(pid);
+        if let Some(status) = child.try_wait().unwrap() {
+            let log = fs::read(dir.join("run.log")).unwrap();
+            panic!(
+                "exited early with {status}: {}",
+                String::from_utf8_lossy(&log)
+            );
+        }
         !children.is_empty()
     });
 
