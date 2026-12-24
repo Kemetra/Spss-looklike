@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "."]
+members = ["crates/core", "crates/preview_bridge", "."]
 
 [package]
 name = "thesis-studio"
@@ -16,10 +16,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [[bin]]
 name = "thesis-studio"
 path = "src/main.rs"
-
-[[bin]]
-name = "preview_bridge"
-path = "src/bin/preview_bridge.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

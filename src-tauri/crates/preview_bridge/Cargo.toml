@@ -1,0 +1,11 @@
+[package]
+name = "preview_bridge"
+version = "0.1.0"
+edition = "2021"
+description = "Dev/E2E-only loopback bridge. Kept out of the app package because Tauri bundles every binary in it."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde_json = "1"
+thesis-studio-core = { path = "../core" }

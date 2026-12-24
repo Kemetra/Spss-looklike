@@ -71,7 +71,7 @@ def main() -> int:
     if not bridge_bin.is_file():
         print("Building preview_bridge...")
         subprocess.run(
-            ["cargo", "build", "--manifest-path", str(REPO / "src-tauri/Cargo.toml"), "--bin", "preview_bridge"],
+            ["cargo", "build", "--manifest-path", str(REPO / "src-tauri/Cargo.toml"), "-p", "preview_bridge"],
             check=True,
         )
 
