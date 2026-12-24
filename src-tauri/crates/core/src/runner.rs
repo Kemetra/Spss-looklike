@@ -349,7 +349,9 @@ pub fn spawn_rscript_direct(
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
+        use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
+        // Without CREATE_NO_WINDOW a black console window opens on top of the app.
+        cmd.creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW);
     }
 
     #[cfg_attr(not(windows), allow(unused_mut))]

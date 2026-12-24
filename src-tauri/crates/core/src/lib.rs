@@ -1,6 +1,8 @@
 pub mod adapters;
 pub mod archive;
 pub mod comparison;
+pub mod data_analysis;
+pub mod dataset;
 pub mod db;
 pub mod error;
 pub mod evidence;

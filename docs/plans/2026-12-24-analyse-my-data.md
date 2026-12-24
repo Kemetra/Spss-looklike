@@ -20,10 +20,14 @@ The README says the app is not a statistics engine. That stays true: R computes 
 | Id | Inputs | Output |
 |---|---|---|
 | `descriptives` | 1+ columns | n, missing, mean, SD, min, median, max; frequencies for text, labelled or few-valued columns |
-| `compare_groups` | numeric outcome, group column | 2 groups: Levene, Student and Welch t, Cohen's d. 3+: ANOVA, Welch ANOVA, eta squared, Tukey, or Games-Howell if Levene p < .05 |
-| `correlation` | 2+ numeric, Pearson or Spearman | r, p and pairwise n |
+| `compare_groups` | numeric outcome, group column | 2 groups: Welch t first, Student t below, Cohen's d with CI. 3+: Welch ANOVA and Games-Howell first, classic ANOVA, Tukey and eta squared below. Levene is shown but never picks the test |
+| `correlation` | 2+ numeric, Pearson or Spearman | r with CI, p, Holm-adjusted p for 3+ columns, n per pair |
 | `regression` | numeric outcome, 1+ predictors | R², ANOVA, B, SE, beta, t, p, CI, VIF; text predictors become dummies |
-| `reliability` | 2+ numeric items | Cronbach's alpha, item-total correlation, alpha if item deleted |
+| `reliability` | 2+ numeric items | Cronbach's alpha with CI, corrected item-total correlation, alpha if item deleted |
+
+The statistics council of this project reviewed these choices on 2026-12-24.
+
+Numbers that may be codes are never reinterpreted silently: the screen asks whether a labelled or few-valued column is a category or a quantity, and points out isolated values such as 99 or 999.
 
 ## Review focus
 1. A Windows-1256 or semicolon CSV from Arabic Excel opens with readable names.

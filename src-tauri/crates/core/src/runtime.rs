@@ -52,7 +52,7 @@ pub fn recommend_workers(default_workers: u32, max_workers: u32, host: &HostTele
         .max(1)
 }
 
-fn find_rscript_executable(configured: Option<&Path>) -> Option<PathBuf> {
+pub fn find_rscript_executable(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = configured {
         if p.is_file() {
             return Some(p.to_path_buf());

@@ -1,11 +1,15 @@
 use crate::adapters::{AdapterRegistry, StudyAdapter};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
+use crate::data_analysis::{import_sav, run_analysis, DataAnalysisRequest, DataAnalysisResult};
+use crate::dataset::{extension, load_table_file, Dataset, DatasetSummary};
 use crate::db::SqliteStore;
 use crate::error::{CoreError, CoreResult};
 use crate::evidence::{parse_csv_evidence, scan_workspace_artifacts};
 use crate::explainer::generate_advisory_explanation;
-use crate::export_docs::{generate_apa_docx_bytes, generate_printable_html, DocxInput};
+use crate::export_docs::{
+    generate_apa_docx_bytes, generate_printable_html, simple_docx, DocxInput, SimpleDoc,
+};
 use crate::gates::evaluate_analysis_gates;
 use crate::lineage::{build_lineage_graph, trace_lineage};
 use crate::models::*;
@@ -18,8 +22,8 @@ use crate::runner::{
     BoundedLogTailer, LogSummary,
 };
 use crate::runtime::{
-    audit_workspace_environment, detect_r_runtime, measure_host_telemetry, read_renv_lock,
-    recommend_workers,
+    audit_workspace_environment, detect_r_runtime, find_rscript_executable, measure_host_telemetry,
+    read_renv_lock, recommend_workers,
 };
 use crate::search::search_workspace_evidence;
 use crate::security::{
@@ -41,6 +45,8 @@ pub struct AppService {
     cancel_flags: Arc<Mutex<BTreeMap<String, ActiveCancelFlag>>>,
     tailers: Arc<Mutex<BTreeMap<String, BoundedLogTailer>>>,
     smoke_step_delay: Duration,
+    /// The file opened under "Analyse my data". Kept in memory only.
+    dataset: Mutex<Option<Arc<Dataset>>>,
 }
 
 /// What the exit watcher needs to finalize an `rscript` run.
@@ -105,6 +111,7 @@ impl AppService {
             cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
             smoke_step_delay: Duration::from_millis(260),
+            dataset: Mutex::new(None),
         };
         svc.recover_all_orphaned_runs()?;
         Ok(svc)
@@ -120,11 +127,56 @@ impl AppService {
             cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
             smoke_step_delay: Duration::from_millis(20),
+            dataset: Mutex::new(None),
         })
     }
 
     pub fn set_smoke_step_delay(&mut self, delay: Duration) {
         self.smoke_step_delay = delay;
+    }
+
+    fn rscript(&self) -> CoreResult<PathBuf> {
+        let configured = self
+            .rscript_override
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        find_rscript_executable(configured.as_deref())
+            .ok_or_else(|| CoreError::data("r_missing", ""))
+    }
+
+    /// Reads a data file into memory, replacing the one opened before.
+    pub fn open_dataset(&self, path: &str, sheet: Option<&str>) -> CoreResult<DatasetSummary> {
+        let path = Path::new(path);
+        let dataset = if extension(path) == "sav" {
+            import_sav(path, &self.rscript()?)?
+        } else {
+            load_table_file(path, sheet)?
+        };
+        let summary = dataset.summary.clone();
+        *self.dataset.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(dataset));
+        Ok(summary)
+    }
+
+    pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
+        let dataset = self
+            .dataset
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| CoreError::data("file_changed", ""))?;
+        run_analysis(&dataset, req, &self.rscript()?)
+    }
+
+    pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc) -> CoreResult<()> {
+        let dest = Path::new(dest);
+        if extension(dest) != "docx" {
+            return Err(CoreError::InvalidArgument(
+                "The Word file name must end in .docx".into(),
+            ));
+        }
+        let bytes = simple_docx(doc).map_err(CoreError::UnsupportedFormat)?;
+        fs::write(dest, bytes).map_err(|e| CoreError::data("save_failed", e.to_string()))
     }
 
     pub fn set_rscript_path(&self, path: Option<String>) -> CoreResult<RuntimeSnapshot> {

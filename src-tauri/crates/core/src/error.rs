@@ -28,6 +28,10 @@ pub enum CoreError {
     Collision(String),
     #[error("Process control or identity verification failed: {0}")]
     ProcessControl(String),
+    /// A problem with the user's data or choices. The screen translates `code`; `detail` is
+    /// usually a column name. See `src/i18n/dataAnalysis.ts` for the codes.
+    #[error("data_error|{code}|{detail}")]
+    Data { code: String, detail: String },
     #[error("Database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("I/O error: {0}")]
@@ -38,6 +42,15 @@ pub enum CoreError {
     Csv(#[from] csv::Error),
     #[error("Archive error: {0}")]
     Zip(#[from] zip::result::ZipError),
+}
+
+impl CoreError {
+    pub fn data(code: &str, detail: impl Into<String>) -> Self {
+        Self::Data {
+            code: code.into(),
+            detail: detail.into(),
+        }
+    }
 }
 
 impl From<CoreError> for String {

@@ -1,0 +1,340 @@
+# Thesis Studio: the analyses behind "Analyse my data".
+#
+# Contract with src-tauri/crates/core/src/data_analysis.rs:
+#   - Runs as: Rscript --vanilla analyze_data.R <mode> [key=value ...], inside a temporary folder.
+#   - Reads data.csv: numbers only, columns named V1..Vn. Real names and texts never reach R.
+#   - Writes result.csv: table,row,col,value. Row and column names are either words that the
+#     screen translates, or references to the data: "V3", "V3=2", "V3=2|V3=1".
+#   - A problem the person can fix is reported as fail(code, reference), never as an R message.
+#   - Uses only packages that ship with R. No eval(parse()), no system(), no installs.
+
+args <- commandArgs(trailingOnly = TRUE)
+mode <- args[[1L]]
+opts <- list()
+for (a in args[-1L]) {
+  parts <- strsplit(a, "=", fixed = TRUE)[[1L]]
+  opts[[parts[[1L]]]] <- strsplit(parts[[2L]], ",", fixed = TRUE)[[1L]]
+}
+
+out <- list()
+# The dots stop a statistic such as t = ... from partially matching an argument name.
+put <- function(.table, .row, ...) {
+  cells <- list(...)
+  for (col in names(cells)) {
+    value <- cells[[col]]
+    text <- if (length(value) != 1L || is.na(value)) "" else if (is.character(value)) value
+            else if (is.infinite(value)) (if (value > 0) "Inf" else "-Inf")
+            else sprintf("%.17g", value)
+    out[[length(out) + 1L]] <<- c(.table, .row, col, text)
+  }
+}
+note <- function(code, ref = "") put("_note", code, value = as.character(ref))
+write_result <- function() {
+  m <- do.call(rbind, out)
+  colnames(m) <- c("table", "row", "col", "value")
+  write.csv(m, "result.csv", row.names = FALSE, fileEncoding = "UTF-8")
+}
+fail <- function(code, ref = "") {
+  out <<- list()
+  put("_error", code, value = as.character(ref))
+  write_result()
+  quit(save = "no", status = 0L)
+}
+
+is_constant <- function(x) length(x) == 0L || diff(range(x)) == 0
+level_ref <- function(key, level) sprintf("%s=%s", key, format(level, digits = 15, trim = TRUE))
+
+# Rows with a missing value in any chosen column are left out, as SPSS does by default.
+complete_rows <- function(data) {
+  keep <- stats::complete.cases(data)
+  if (!all(keep)) note("excluded_rows", sum(!keep))
+  put("_n", "used", value = sum(keep))
+  data[keep, , drop = FALSE]
+}
+
+descriptives <- function(data) {
+  put("_n", "used", value = nrow(data))
+  for (v in opts$numeric) {
+    x <- data[[v]][!is.na(data[[v]])]
+    if (length(x) == 0L) fail("no_values", v)
+    put("descriptives", v,
+      n = length(x), missing = nrow(data) - length(x), mean = mean(x), sd = sd(x),
+      min = min(x), median = median(x), max = max(x)
+    )
+  }
+  for (v in opts$categorical) {
+    x <- data[[v]]
+    if (all(is.na(x))) fail("no_values", v)
+    table_id <- paste0("frequencies:", v)
+    for (level in sort(unique(x[!is.na(x)]))) {
+      n <- sum(x == level, na.rm = TRUE)
+      put(table_id, level_ref(v, level),
+        n = n, percent = 100 * n / length(x), valid_percent = 100 * n / sum(!is.na(x))
+      )
+    }
+    if (anyNA(x)) {
+      put(table_id, "missing", n = sum(is.na(x)), percent = 100 * mean(is.na(x)), valid_percent = NA_real_)
+    }
+    put(table_id, "total", n = length(x), percent = 100, valid_percent = 100)
+  }
+}
+
+compare_groups <- function(data) {
+  yv <- opts$outcome
+  gv <- opts$group
+  data <- complete_rows(data[c(yv, gv)])
+  y <- data[[yv]]
+  levels <- sort(unique(data[[gv]]))
+  k <- length(levels)
+  if (k < 2L) fail("need_two_groups", gv)
+  if (k > 20L) fail("too_many_groups", gv)
+  g <- factor(data[[gv]], levels = levels)
+  refs <- vapply(levels, function(l) level_ref(gv, l), "")
+  n <- as.numeric(tapply(y, g, length))
+  if (any(n < 2)) fail("group_too_small", refs[[which(n < 2)[[1L]]]])
+  m <- as.numeric(tapply(y, g, mean))
+  s <- as.numeric(tapply(y, g, sd))
+  if (all(s == 0)) fail("constant_column", yv)
+  for (i in seq_len(k)) {
+    put("group_stats", refs[[i]], n = n[[i]], mean = m[[i]], sd = s[[i]], se = s[[i]] / sqrt(n[[i]]))
+  }
+  if (any(n < 10)) note("small_groups")
+
+  # Levene's test around the group means, as in the SPSS t-test table. It is reported only:
+  # choosing the main test by its p-value would distort that test's error rate.
+  dev <- abs(y - m[as.integer(g)])
+  lev <- suppressWarnings(anova(lm(dev ~ g)))
+
+  if (k == 2L) {
+    for (kind in c("welch", "equal")) {
+      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = kind == "equal")
+      put("t_test", kind,
+        t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value,
+        diff = m[[1L]] - m[[2L]], ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]]
+      )
+    }
+    # First group minus second, divided by the pooled standard deviation.
+    pooled <- sqrt(sum((n - 1) * s^2) / (sum(n) - 2))
+    ci <- cohen_d_ci(tt$statistic[[1L]], n)
+    put("effect_size", "cohen_d", value = (m[[1L]] - m[[2L]]) / pooled, ci_low = ci[[1L]], ci_high = ci[[2L]])
+  } else {
+    se2 <- s^2 / n
+    if (all(s > 0)) {
+      w <- oneway.test(y ~ g, var.equal = FALSE)
+      put("welch_anova", "welch", f = w$statistic[[1L]], df1 = w$parameter[[1L]], df2 = w$parameter[[2L]], p = w$p.value)
+    } else {
+      note("group_without_spread", refs[[which(s == 0)[[1L]]]])
+    }
+    pairwise("games_howell", refs, m, function(i, j) {
+      c(sqrt((se2[[i]] + se2[[j]]) / 2),
+        (se2[[i]] + se2[[j]])^2 / (se2[[i]]^2 / (n[[i]] - 1) + se2[[j]]^2 / (n[[j]] - 1)))
+    })
+    a <- anova(lm(y ~ g))
+    ss <- a[["Sum Sq"]]
+    ms <- a[["Mean Sq"]]
+    put("anova", "between", ss = ss[[1L]], df = a$Df[[1L]], ms = ms[[1L]], f = a[["F value"]][[1L]], p = a[["Pr(>F)"]][[1L]])
+    put("anova", "within", ss = ss[[2L]], df = a$Df[[2L]], ms = ms[[2L]], f = NA_real_, p = NA_real_)
+    put("anova", "total", ss = sum(ss), df = sum(a$Df), ms = NA_real_, f = NA_real_, p = NA_real_)
+    pairwise("tukey", refs, m, function(i, j) c(sqrt(ms[[2L]] / 2 * (1 / n[[i]] + 1 / n[[j]])), a$Df[[2L]]))
+    put("effect_size", "eta_squared", value = ss[[1L]] / sum(ss))
+  }
+  put("levene", "levene", f = lev[["F value"]][[1L]], df1 = lev$Df[[1L]], df2 = lev$Df[[2L]], p = lev[["Pr(>F)"]][[1L]])
+}
+
+# 95% interval of Cohen's d from the noncentral t distribution.
+cohen_d_ci <- function(t, n) {
+  df <- sum(n) - 2
+  bound <- function(prob) {
+    tryCatch(
+      suppressWarnings(uniroot(function(ncp) pt(t, df, ncp) - prob, t + c(-1, 1) * (5 + abs(t)), extendInt = "downX", tol = 1e-9)$root),
+      error = function(e) NA_real_
+    )
+  }
+  # R computes this distribution accurately only for moderate values.
+  if (abs(t) > 30) return(c(NA_real_, NA_real_))
+  c(bound(0.975), bound(0.025)) * sqrt(sum(1 / n))
+}
+
+# Every pair of groups; se_df(i, j) gives the standard error for ptukey and its df.
+pairwise <- function(table_id, refs, m, se_df) {
+  k <- length(m)
+  for (i in seq_len(k - 1L)) {
+    for (j in seq(i + 1L, k)) {
+      sd <- se_df(i, j)
+      if (!is.finite(sd[[2L]]) || sd[[1L]] == 0) next
+      d <- m[[i]] - m[[j]]
+      half <- qtukey(0.95, k, sd[[2L]]) * sd[[1L]]
+      put(table_id, paste(refs[[i]], refs[[j]], sep = "|"),
+        diff = d, p = ptukey(abs(d) / sd[[1L]], k, sd[[2L]], lower.tail = FALSE), ci_low = d - half, ci_high = d + half
+      )
+    }
+  }
+}
+
+correlation <- function(data) {
+  vars <- opts$variables
+  put("_n", "used", value = sum(rowSums(!is.na(data[vars])) >= 2L))
+  r <- diag(length(vars))
+  pairs <- list()
+  for (i in seq_len(length(vars) - 1L)) {
+    for (j in seq(i + 1L, length(vars))) {
+      ok <- !is.na(data[[vars[[i]]]]) & !is.na(data[[vars[[j]]]])
+      x <- data[[vars[[i]]]][ok]
+      y <- data[[vars[[j]]]][ok]
+      n <- length(x)
+      if (n < 3L) fail("too_few_rows", paste(vars[[i]], vars[[j]], sep = "|"))
+      if (is_constant(x)) fail("constant_column", vars[[i]])
+      if (is_constant(y)) fail("constant_column", vars[[j]])
+      ct <- suppressWarnings(cor.test(x, y, method = opts$method, exact = FALSE))
+      est <- max(-1, min(1, ct$estimate[[1L]]))
+      perfect <- 1 - abs(est) < 1e-12
+      # Fisher z; for Spearman with the Bonett and Wright standard error.
+      ci <- c(NA_real_, NA_real_)
+      if (n > 3L && !perfect) {
+        se <- if (opts$method == "pearson") 1 / sqrt(n - 3) else sqrt((1 + est^2 / 2) / (n - 3))
+        ci <- tanh(atanh(est) + c(-1, 1) * qnorm(0.975) * se)
+      }
+      r[i, j] <- r[j, i] <- est
+      pairs[[length(pairs) + 1L]] <- list(
+        ref = paste(vars[[i]], vars[[j]], sep = "|"), r = est, ci = ci, p = if (perfect) 0 else ct$p.value, n = n
+      )
+    }
+  }
+  if (length(vars) > 2L) {
+    for (i in seq_along(vars)) {
+      do.call(put, c(list("correlation_matrix", vars[[i]]), stats::setNames(as.list(r[i, ]), vars)))
+    }
+  }
+  holm <- p.adjust(vapply(pairs, function(q) q$p, 0), "holm")
+  for (i in seq_along(pairs)) {
+    q <- pairs[[i]]
+    cells <- list("correlation_pairs", q$ref, r = q$r, ci_low = q$ci[[1L]], ci_high = q$ci[[2L]], p = q$p)
+    if (length(pairs) > 1L) cells$p_holm <- holm[[i]]
+    do.call(put, c(cells, n = q$n))
+  }
+}
+
+regression <- function(data) {
+  yv <- opts$outcome
+  xs <- opts$predictors
+  data <- complete_rows(data[c(yv, xs)])
+  if (nrow(data) < 3L) fail("too_few_rows")
+  if (is_constant(data[[yv]])) fail("constant_column", yv)
+  y <- data[[yv]]
+  X <- list()
+  for (v in xs) {
+    x <- data[[v]]
+    if (is_constant(x)) fail("constant_column", v)
+    if (v %in% opts$categorical) {
+      levels <- sort(unique(x))
+      if (length(levels) > 20L) fail("too_many_groups", v)
+      for (l in levels[-1L]) X[[level_ref(v, l)]] <- as.numeric(x == l)
+      note("reference_group", level_ref(v, levels[[1L]]))
+    } else {
+      X[[v]] <- x
+    }
+  }
+  X <- do.call(cbind, X)
+  p <- ncol(X)
+  n <- length(y)
+  if (n <= p + 1L) fail("too_few_rows")
+  fit <- lm(y ~ X)
+  if (anyNA(coef(fit))) fail("overlapping_predictors", colnames(X)[which(is.na(coef(fit)[-1L]))[[1L]]])
+  sm <- suppressWarnings(summary(fit))
+  ci <- confint(fit)
+  put("model", "model", r = sqrt(sm$r.squared), r2 = sm$r.squared, adj_r2 = sm$adj.r.squared, see = sm$sigma, n = n)
+  ss_total <- sum((y - mean(y))^2)
+  ss_res <- sum(residuals(fit)^2)
+  f <- sm$fstatistic
+  put("anova", "regression", ss = ss_total - ss_res, df = p, ms = (ss_total - ss_res) / p,
+    f = f[[1L]], p = pf(f[[1L]], p, n - p - 1L, lower.tail = FALSE))
+  put("anova", "residual", ss = ss_res, df = n - p - 1L, ms = ss_res / (n - p - 1L), f = NA_real_, p = NA_real_)
+  put("anova", "total", ss = ss_total, df = n - 1L, ms = NA_real_, f = NA_real_, p = NA_real_)
+  vif <- if (p > 1L) diag(solve(cor(X))) else 1
+  for (i in seq_len(p + 1L)) {
+    row <- if (i == 1L) "constant" else colnames(X)[[i - 1L]]
+    put("coefficients", row,
+      b = sm$coefficients[i, 1L], se = sm$coefficients[i, 2L],
+      beta = if (i == 1L) NA_real_ else sm$coefficients[i, 1L] * sd(X[, i - 1L]) / sd(y),
+      t = sm$coefficients[i, 3L], p = sm$coefficients[i, 4L],
+      ci_low = ci[i, 1L], ci_high = ci[i, 2L], vif = if (i == 1L) NA_real_ else vif[[i - 1L]]
+    )
+  }
+  if (any(vif > 10)) note("high_vif", colnames(X)[[which.max(vif)]])
+  if (n < 10 * p) note("few_rows_per_predictor")
+}
+
+alpha_of <- function(X) {
+  k <- ncol(X)
+  k / (k - 1) * (1 - sum(apply(X, 2L, var)) / var(rowSums(X)))
+}
+
+reliability <- function(data) {
+  items <- opts$variables
+  data <- complete_rows(data[items])
+  if (nrow(data) < 3L) fail("too_few_rows")
+  for (v in items) if (is_constant(data[[v]])) fail("constant_column", v)
+  X <- as.matrix(data)
+  k <- ncol(X)
+  if (var(rowSums(X)) == 0) fail("constant_total")
+  r <- cor(X)
+  mean_r <- mean(r[lower.tri(r)])
+  alpha <- alpha_of(X)
+  n <- nrow(X)
+  # Feldt's interval.
+  ci <- 1 - (1 - alpha) * qf(c(0.975, 0.025), n - 1, (n - 1) * (k - 1))
+  put("reliability", "scale", alpha = alpha, ci_low = ci[[1L]], ci_high = ci[[2L]], alpha_std = k * mean_r / (1 + (k - 1) * mean_r), items = k)
+  for (i in seq_len(k)) {
+    rest <- rowSums(X[, -i, drop = FALSE])
+    item_r <- if (is_constant(rest)) NA_real_ else cor(X[, i], rest)
+    put("items", items[[i]],
+      mean = mean(X[, i]), sd = sd(X[, i]), item_total_r = item_r,
+      alpha_if_deleted = if (k > 2L) alpha_of(X[, -i, drop = FALSE]) else NA_real_
+    )
+    if (!is.na(item_r) && item_r < 0) note("reversed_item", items[[i]])
+  }
+}
+
+import_sav <- function() {
+  data <- tryCatch(
+    suppressWarnings(foreign::read.spss("input.sav", use.value.labels = FALSE, to.data.frame = TRUE,
+      use.missings = TRUE, trim_values = TRUE, stringsAsFactors = FALSE)),
+    error = function(e) fail("sav_unreadable")
+  )
+  if (nrow(data) == 0L) fail("file_empty")
+  if (nrow(data) > 200000L || ncol(data) > 1000L) fail("too_many_cells")
+  descriptions <- attr(data, "variable.labels")
+  for (i in seq_along(data)) {
+    v <- names(data)[[i]]
+    put("_column", as.character(i), name = v)
+    if (v %in% names(descriptions) && nzchar(descriptions[[v]])) {
+      put("_column", as.character(i), description = as.character(descriptions[[v]]))
+    }
+    labels <- attr(data[[v]], "value.labels")
+    if (is.numeric(data[[v]])) {
+      for (j in seq_along(labels)) {
+        put("_label", as.character(i), code = as.character(labels[[j]]), text = names(labels)[[j]])
+      }
+      data[[v]] <- ifelse(is.finite(data[[v]]), sprintf("%.17g", data[[v]]), "")
+    } else {
+      data[[v]] <- trimws(as.character(data[[v]]))
+    }
+  }
+  write.csv(data, "imported.csv", row.names = FALSE, na = "", fileEncoding = "UTF-8")
+}
+
+if (mode == "import_sav") {
+  import_sav()
+} else {
+  data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "")
+  switch(mode,
+    descriptives = descriptives(data),
+    compare_groups = compare_groups(data),
+    correlation = correlation(data),
+    regression = regression(data),
+    reliability = reliability(data),
+    stop("Unknown mode: ", mode)
+  )
+}
+put("_r", "version", value = as.character(getRversion()))
+write_result()

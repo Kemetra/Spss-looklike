@@ -18,6 +18,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 sysinfo = "0.33"
 walkdir = "2"
+calamine = "0.41"
+encoding_rs = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
