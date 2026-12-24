@@ -21,7 +21,9 @@ async function connect() {
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await connect();
-  const page = browser.contexts()[0].pages()[0];
+  // The debugging port can open a moment before the window has its page.
+  const context = browser.contexts()[0];
+  const page = context.pages()[0] ?? (await context.waitForEvent("page", { timeout: 30000 }));
   page.setDefaultTimeout(15000);
   await page.locator(".app-shell").waitFor();
   await page.screenshot({ path: `${out}/0-start.png` });
