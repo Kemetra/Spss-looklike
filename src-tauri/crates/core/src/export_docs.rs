@@ -242,10 +242,10 @@ fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) -> String {
     };
     let mut rpr = String::new();
     if bold {
-        rpr.push_str("<w:b/>");
+        rpr.push_str("<w:b/><w:bCs/>");
     }
     if italic {
-        rpr.push_str("<w:i/>");
+        rpr.push_str("<w:i/><w:iCs/>");
     }
     if rtl {
         rpr.push_str("<w:rtl/>");
@@ -673,6 +673,11 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         false,
     ));
 
+    Ok((package_docx(&body)?, pub_tables.len(), excluded_restricted))
+}
+
+/// Wraps document body XML in a complete .docx package.
+fn package_docx(body: &str) -> Result<Vec<u8>, String> {
     let document_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -709,22 +714,22 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
     <w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>
     <w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr>
-    <w:rPr><w:b/><w:color w:val="1F2933"/><w:sz w:val="32"/></w:rPr>
+    <w:rPr><w:b/><w:color w:val="1F2933"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/>
     <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
-    <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/></w:rPr>
+    <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Subtitle">
     <w:name w:val="Subtitle"/>
     <w:pPr><w:spacing w:after="160"/></w:pPr>
-    <w:rPr><w:i/><w:color w:val="52606D"/><w:sz w:val="22"/></w:rPr>
+    <w:rPr><w:i/><w:color w:val="52606D"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
   </w:style>
 </w:styles>"#;
 
@@ -748,7 +753,58 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         }
         zip.finish().map_err(|e| format!("ZIP finish error: {e}"))?;
     }
-    Ok((cursor.into_inner(), pub_tables.len(), excluded_restricted))
+    Ok(cursor.into_inner())
+}
+
+/// One result of "Analyse my data", already translated and formatted by the screen, so that the
+/// Word file says exactly what the person saw.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimpleDoc {
+    pub locale: String,
+    pub title: String,
+    pub paragraphs: Vec<String>,
+    pub tables: Vec<SimpleTable>,
+    pub footnotes: Vec<String>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimpleTable {
+    pub title: String,
+    pub headers: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+}
+
+pub fn simple_docx(doc: &SimpleDoc) -> Result<Vec<u8>, String> {
+    let rtl = doc.locale.eq_ignore_ascii_case("ar");
+    // Without direction marks, right-to-left text shows "-0.5" as "0.5-".
+    let cell = |text: &String| {
+        if rtl && !text.is_empty() && !text.chars().any(char::is_alphabetic) {
+            format!("\u{200e}{text}\u{200e}")
+        } else {
+            text.clone()
+        }
+    };
+    let mut body = w_p(&doc.title, "Heading1", rtl, false, true);
+    for text in &doc.paragraphs {
+        body.push_str(&w_p(text, "", rtl, false, false));
+    }
+    for table in &doc.tables {
+        body.push_str(&w_p(&table.title, "Heading2", rtl, false, true));
+        let rows: Vec<Vec<String>> = table
+            .rows
+            .iter()
+            .map(|row| row.iter().map(cell).collect())
+            .collect();
+        body.push_str(&w_apa_table(&table.headers, &rows, rtl));
+        // Word joins two tables that touch.
+        body.push_str(&w_p("", "", rtl, false, false));
+    }
+    for text in &doc.footnotes {
+        body.push_str(&w_p(text, "", rtl, true, false));
+    }
+    package_docx(&body)
 }
 
 /// Self-contained printable HTML5 publication report with APA 7 CSS and zero external URLs.

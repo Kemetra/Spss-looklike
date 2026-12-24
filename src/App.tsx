@@ -13,6 +13,7 @@ import type {
   WorkspaceOverview,
 } from "./types/domain";
 import { AppShell } from "./components/AppShell";
+import { DataAnalysisView, useDataAnalysis } from "./views/DataAnalysisView";
 import { ResearchView } from "./views/ResearchView";
 import { AnalysisMonitorView } from "./views/AnalysisMonitorView";
 import { ResultsCompareView } from "./views/ResultsCompareView";
@@ -20,6 +21,7 @@ import { EvidenceReportsView } from "./views/EvidenceReportsView";
 import { SettingsView } from "./views/SettingsView";
 
 const WorkspaceApp: React.FC = () => {
+  const dataAnalysis = useDataAnalysis();
   const { t, tx, tb } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -145,8 +147,9 @@ const WorkspaceApp: React.FC = () => {
         })
       }
     >
-      {!overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
-      {!overview && loadState === "failed" && (
+      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} />}
+      {activeSection !== "data" && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
+      {activeSection !== "data" && !overview && loadState === "failed" && (
         <div className="callout callout-err" role="alert" style={{ marginBottom: 24 }}>
           <AlertTriangle size={16} aria-hidden="true" />
           <div className="stack" style={{ gap: 8 }}>

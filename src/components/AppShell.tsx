@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { shortNameById, shortName } from "../study/names";
 import {
   GROUP_LABELS,
@@ -69,6 +70,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const navItems: { id: NavSection; label: string }[] = [
     { id: "research", label: t.nav.research },
+    { id: "data", label: dataAnalysisText[locale].nav },
     { id: "analysis", label: t.nav.analysis },
     { id: "results", label: t.nav.results },
     { id: "evidence", label: t.nav.evidence },

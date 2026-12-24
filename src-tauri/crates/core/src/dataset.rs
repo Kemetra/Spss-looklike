@@ -1,0 +1,428 @@
+//! Reads a person's own data file (Excel or CSV) into memory. The file is never modified and its
+//! contents are never written to app storage.
+
+use crate::error::{CoreError, CoreResult};
+use calamine::{open_workbook_auto_from_rs, Data, Reader};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Cursor;
+use std::path::Path;
+
+pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
+pub const MAX_ROWS: usize = 200_000;
+pub const MAX_COLUMNS: usize = 1_000;
+pub const MAX_CELLS: usize = 5_000_000;
+const PREVIEW_ROWS: usize = 50;
+/// Numeric columns with at most this many different values can also be read as categories.
+pub const MAX_CATEGORY_CODES: usize = 10;
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ColumnKind {
+    Numeric,
+    Text,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnSummary {
+    /// `V1`, `V2`...: the only name R ever sees.
+    pub key: String,
+    pub name: String,
+    /// The question text that SPSS files keep next to the short name.
+    pub description: Option<String>,
+    pub kind: ColumnKind,
+    pub valid: usize,
+    pub missing: usize,
+    pub distinct: usize,
+    /// Set when most cells are numbers but some are not, so the column had to be read as text.
+    pub stray_text: Vec<String>,
+    /// Counting each value makes sense, so a number here may be a code (1 = Cairo) or a quantity.
+    pub categorical: bool,
+    /// Whether SPSS gave names to the values.
+    pub labelled: bool,
+    /// Values such as 99 or 999 that stand far from the rest and may mean "no answer".
+    pub suspect_codes: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatasetSummary {
+    /// Identifies this opened file, so that a result can never come from a file opened later.
+    pub token: String,
+    pub file_name: String,
+    pub sheet: Option<String>,
+    pub sheets: Vec<String>,
+    pub rows: usize,
+    pub columns: Vec<ColumnSummary>,
+    pub preview: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Column {
+    pub values: Vec<Option<f64>>,
+    /// Display text of a code: every group of a text column, or the labels of an SPSS column.
+    pub labels: BTreeMap<i64, String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Dataset {
+    pub summary: DatasetSummary,
+    pub columns: Vec<Column>,
+    pub sha256: String,
+}
+
+impl Dataset {
+    pub fn index_of(&self, key: &str) -> Option<usize> {
+        self.summary.columns.iter().position(|c| c.key == key)
+    }
+
+    /// Display text of one value of a column.
+    pub fn value_text(&self, index: usize, value: f64) -> String {
+        let label = (value.fract() == 0.0)
+            .then(|| self.columns[index].labels.get(&(value as i64)))
+            .flatten();
+        match label {
+            Some(text) => text.clone(),
+            None => format!("{value}"),
+        }
+    }
+
+    /// Whether counting each value makes sense, as for gender codes or a 1 to 5 scale.
+    pub fn is_categorical(&self, index: usize) -> bool {
+        let col = &self.summary.columns[index];
+        col.kind == ColumnKind::Text
+            || !self.columns[index].labels.is_empty()
+            || (col.distinct <= MAX_CATEGORY_CODES
+                && self.columns[index]
+                    .values
+                    .iter()
+                    .flatten()
+                    .all(|v| v.fract() == 0.0))
+    }
+}
+
+/// Labels that come with SPSS files, by column position.
+#[derive(Debug, Default)]
+pub struct SpssLabels {
+    pub descriptions: Vec<Option<String>>,
+    pub values: Vec<BTreeMap<i64, String>>,
+}
+
+pub fn extension(path: &Path) -> String {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// Opens an Excel, OpenDocument or CSV file. SPSS files go through `data_analysis::import_sav`.
+pub fn load_table_file(path: &Path, sheet: Option<&str>) -> CoreResult<Dataset> {
+    let bytes = read_limited(path)?;
+    let (grid, sheet, sheets, decimal_comma) = match extension(path).as_str() {
+        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => read_workbook(&bytes, sheet)?,
+        "csv" | "txt" | "tsv" => {
+            let (grid, decimal_comma) = read_delimited(&bytes)?;
+            (grid, None, vec![], decimal_comma)
+        }
+        other => return Err(CoreError::data("unsupported_file", other)),
+    };
+    let mut dataset = build_dataset(
+        grid,
+        file_name(path),
+        crate::security::sha256_bytes(&bytes),
+        decimal_comma,
+        SpssLabels::default(),
+    )?;
+    dataset.summary.sheet = sheet;
+    dataset.summary.sheets = sheets;
+    Ok(dataset)
+}
+
+pub fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+pub fn read_limited(path: &Path) -> CoreResult<Vec<u8>> {
+    let meta = std::fs::metadata(path)
+        .map_err(|_| CoreError::data("file_not_found", path.display().to_string()))?;
+    if !meta.is_file() {
+        return Err(CoreError::data(
+            "file_not_found",
+            path.display().to_string(),
+        ));
+    }
+    if meta.len() > MAX_FILE_BYTES {
+        return Err(CoreError::data("file_too_large", ""));
+    }
+    std::fs::read(path).map_err(|e| CoreError::data("file_unreadable", e.to_string()))
+}
+
+type Workbook = (Vec<Vec<String>>, Option<String>, Vec<String>, bool);
+
+fn read_workbook(bytes: &[u8], sheet: Option<&str>) -> CoreResult<Workbook> {
+    let unreadable = |e: calamine::Error| CoreError::data("file_unreadable", e.to_string());
+    let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(unreadable)?;
+    let sheets = book.sheet_names().to_vec();
+    if let Some(wanted) = sheet {
+        if !sheets.iter().any(|s| s == wanted) {
+            return Err(CoreError::data("file_unreadable", wanted));
+        }
+    }
+    // Without a choice, take the first sheet that has something in it.
+    let candidates: Vec<String> = match sheet {
+        Some(s) => vec![s.to_string()],
+        None => sheets.clone(),
+    };
+    for name in candidates {
+        // Chart sheets are listed too, but have no cells.
+        let Ok(range) = book.worksheet_range(&name) else {
+            continue;
+        };
+        if range.height() > MAX_ROWS + 1
+            || range.width() > MAX_COLUMNS
+            || range.height() * range.width() > MAX_CELLS
+        {
+            return Err(CoreError::data("too_many_cells", ""));
+        }
+        let grid: Vec<Vec<String>> = range
+            .rows()
+            .map(|row| row.iter().map(cell_text).collect())
+            .collect();
+        if grid.iter().flatten().any(|c| !c.is_empty()) {
+            return Ok((grid, Some(name), sheets, false));
+        }
+    }
+    Err(CoreError::data("file_empty", ""))
+}
+
+fn cell_text(cell: &Data) -> String {
+    match cell {
+        Data::Empty | Data::Error(_) => String::new(),
+        Data::Float(f) => format!("{f}"),
+        Data::Bool(b) => (if *b { "TRUE" } else { "FALSE" }).into(),
+        Data::DateTime(d) if d.is_datetime() => {
+            let (year, month, day, ..) = d.to_ymd_hms_milli();
+            format!("{year:04}-{month:02}-{day:02}")
+        }
+        other => other.to_string().trim().to_string(),
+    }
+}
+
+fn read_delimited(bytes: &[u8]) -> CoreResult<(Vec<Vec<String>>, bool)> {
+    // Arabic Excel saves plain CSV as Windows-1256; "Unicode text" is UTF-16 with a mark.
+    let text = match encoding_rs::Encoding::for_bom(bytes) {
+        Some((encoding, _)) => encoding.decode(bytes).0,
+        None => match std::str::from_utf8(bytes) {
+            Ok(s) => s.into(),
+            Err(_) => encoding_rs::WINDOWS_1256.decode(bytes).0,
+        },
+    };
+    let header = text
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or_default();
+    let delimiter = (*b",;\t")
+        .into_iter()
+        .max_by_key(|d| (header.bytes().filter(|b| b == d).count(), *d == b','))
+        .unwrap_or(b',');
+    let mut grid = Vec::new();
+    let mut cells = 0;
+    for record in csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .delimiter(delimiter)
+        .from_reader(text.as_bytes())
+        .records()
+    {
+        let row: Vec<String> = record?.iter().map(|c| c.trim().to_string()).collect();
+        cells += row.len();
+        if row.len() > MAX_COLUMNS || grid.len() > MAX_ROWS || cells > MAX_CELLS {
+            return Err(CoreError::data("too_many_cells", ""));
+        }
+        grid.push(row);
+    }
+    // Regional settings that separate columns with ";" write decimals with ",".
+    Ok((grid, delimiter == b';'))
+}
+
+fn is_missing(cell: &str) -> bool {
+    matches!(cell, "" | "." | "NA" | "N/A" | "#N/A" | "#NULL!" | "NaN")
+}
+
+fn parse_number(cell: &str, decimal_comma: bool) -> Option<f64> {
+    let ascii: String = cell
+        .chars()
+        .filter(|c| *c != '٬')
+        .map(|c| match c {
+            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+            '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
+            '٫' => '.',
+            ',' if decimal_comma => '.',
+            other => other,
+        })
+        .collect();
+    // `parse` alone would also accept words such as "inf" and "nan".
+    if !ascii.starts_with(|c: char| c.is_ascii_digit() || "+-.".contains(c))
+        || !ascii.ends_with(|c: char| c.is_ascii_digit() || c == '.')
+    {
+        return None;
+    }
+    ascii.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+/// Common "no answer" codes that lie well outside the range of all other values. They are only
+/// pointed out; the person decides.
+fn suspect_codes(values: &[Option<f64>]) -> Vec<f64> {
+    const CODES: [f64; 12] = [
+        -1.0, 9.0, 88.0, 98.0, 99.0, 888.0, 998.0, 999.0, 9999.0, -9.0, -99.0, -999.0,
+    ];
+    let present = |code: &f64| values.iter().flatten().any(|v| v == code);
+    let found: Vec<f64> = CODES.into_iter().filter(present).collect();
+    let rest: Vec<f64> = values
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|v| !found.contains(v))
+        .collect();
+    if rest.is_empty() {
+        return vec![];
+    }
+    let low = rest.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = rest.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    found
+        .into_iter()
+        .filter(|c| (*c > 0.0 && high * 1.5 < *c) || (*c < 0.0 && low >= 0.0))
+        .collect()
+}
+
+/// Turns a grid whose first filled row holds the headings into typed columns.
+pub fn build_dataset(
+    mut grid: Vec<Vec<String>>,
+    file_name: String,
+    sha256: String,
+    decimal_comma: bool,
+    spss: SpssLabels,
+) -> CoreResult<Dataset> {
+    grid.retain(|row| row.iter().any(|c| !c.is_empty()));
+    if grid.len() < 2 {
+        return Err(CoreError::data("file_empty", ""));
+    }
+    let header = grid.remove(0);
+    let width = grid
+        .iter()
+        .map(|r| r.len())
+        .max()
+        .unwrap_or(0)
+        .max(header.len());
+    let cell = |row: &Vec<String>, i: usize| row.get(i).cloned().unwrap_or_default();
+
+    let mut used_names = BTreeSet::new();
+    let mut summaries = Vec::new();
+    let mut columns = Vec::new();
+    let mut kept = Vec::new();
+    for i in 0..width {
+        let heading = header.get(i).map(|h| h.trim()).unwrap_or_default();
+        let cells: Vec<String> = grid.iter().map(|r| cell(r, i)).collect();
+        if heading.is_empty() && cells.iter().all(|c| is_missing(c)) {
+            continue;
+        }
+        let base = if heading.is_empty() {
+            format!("({})", i + 1)
+        } else {
+            heading.to_string()
+        };
+        let mut name = base.clone();
+        let mut copy = 2;
+        while !used_names.insert(name.clone()) {
+            name = format!("{base} ({copy})");
+            copy += 1;
+        }
+
+        let numbers: Vec<Option<f64>> = cells
+            .iter()
+            .map(|c| parse_number(c, decimal_comma))
+            .collect();
+        let valid = cells.iter().filter(|c| !is_missing(c)).count();
+        let numeric = numbers.iter().flatten().count();
+        let kind = if valid > 0 && numeric == valid {
+            ColumnKind::Numeric
+        } else {
+            ColumnKind::Text
+        };
+        let mut stray_text = Vec::new();
+        let (values, labels) = if kind == ColumnKind::Numeric {
+            (numbers, spss.values.get(i).cloned().unwrap_or_default())
+        } else {
+            let texts = || cells.iter().filter(|c| !is_missing(c));
+            if numeric * 10 >= valid * 8 && numeric > 0 {
+                let strays: BTreeSet<&String> = texts()
+                    .filter(|c| parse_number(c, decimal_comma).is_none())
+                    .collect();
+                stray_text = strays.into_iter().take(3).cloned().collect();
+            }
+            let levels: BTreeSet<&String> = texts().collect();
+            let codes: BTreeMap<&String, i64> = levels.into_iter().zip(1..).collect();
+            let values = cells
+                .iter()
+                .map(|c| codes.get(c).map(|code| *code as f64))
+                .collect();
+            let labels = codes.into_iter().map(|(t, c)| (c, t.clone())).collect();
+            (values, labels)
+        };
+        let distinct = values
+            .iter()
+            .flatten()
+            .map(|v: &f64| v.to_bits())
+            .collect::<BTreeSet<_>>()
+            .len();
+        kept.push(i);
+        summaries.push(ColumnSummary {
+            key: format!("V{}", summaries.len() + 1),
+            name,
+            description: spss.descriptions.get(i).cloned().flatten(),
+            kind,
+            valid,
+            missing: grid.len() - valid,
+            distinct,
+            stray_text,
+            categorical: false,
+            labelled: kind == ColumnKind::Numeric && !labels.is_empty(),
+            suspect_codes: if kind == ColumnKind::Numeric {
+                suspect_codes(&values)
+            } else {
+                vec![]
+            },
+        });
+        columns.push(Column { values, labels });
+    }
+
+    let mut dataset = Dataset {
+        summary: DatasetSummary {
+            token: uuid::Uuid::new_v4().to_string(),
+            file_name,
+            sheet: None,
+            sheets: vec![],
+            rows: grid.len(),
+            columns: summaries,
+            preview: vec![],
+        },
+        columns,
+        sha256,
+    };
+    for i in 0..dataset.columns.len() {
+        dataset.summary.columns[i].categorical = dataset.is_categorical(i);
+    }
+    dataset.summary.preview = (0..grid.len().min(PREVIEW_ROWS))
+        .map(|r| {
+            (0..kept.len())
+                .map(|c| match dataset.columns[c].values[r] {
+                    Some(v) => dataset.value_text(c, v),
+                    None => String::new(),
+                })
+                .collect()
+        })
+        .collect();
+    Ok(dataset)
+}

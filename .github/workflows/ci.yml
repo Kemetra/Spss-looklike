@@ -79,6 +79,9 @@ jobs:
           pnpm build
 
       - name: Rust clippy & tests (Windows MSVC + Job Object cfg(windows))
+        env:
+          # GitHub's Windows image has R, so skipping the R tests would hide a problem.
+          THESIS_STUDIO_REQUIRE_R: 1
         run: |
           cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
           cargo test --manifest-path src-tauri/Cargo.toml --workspace

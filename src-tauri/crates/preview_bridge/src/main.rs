@@ -9,6 +9,8 @@ use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use thesis_studio_core::data_analysis::DataAnalysisRequest;
+use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::{
     ComparisonSpec, ExplainerRequest, ManifestGenerationRequest, RunRequest,
 };
@@ -259,6 +261,26 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                     .map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())
+        }
+        "open_dataset" => serde_json::to_value(
+            svc.open_dataset(&req_s("path")?, s("sheet").as_deref())
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "run_data_analysis" => {
+            let req: DataAnalysisRequest =
+                serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
+                    .map_err(|e| e.to_string())?;
+            serde_json::to_value(svc.run_data_analysis(&req).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())
+        }
+        "export_analysis_docx" => {
+            let doc: SimpleDoc =
+                serde_json::from_value(args.get("doc").cloned().ok_or("Missing doc")?)
+                    .map_err(|e| e.to_string())?;
+            svc.export_analysis_docx(&req_s("destPath")?, &doc)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
         }
         other => Err(format!("Unknown bridge command: {other}")),
     };

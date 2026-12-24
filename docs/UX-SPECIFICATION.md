@@ -22,6 +22,7 @@ One coloured frame (section bar, study outline, status line) holds one white wor
 | Section | Pages | Primary researcher job |
 |---|---|---|
 | **Study** | Start page, study summary, prepare a new folder | Open a study, see where it stands and the next step, search, read hypotheses and scales, check file integrity. |
+| **Analyse my data** | One page | Open an Excel, CSV or SPSS file, choose an analysis and columns, read the result in words and tables, save it to Word. |
 | **Analyses** | List, one page per analysis | See each state and what it waits for, read unmet conditions first, run with explicit confirmation, follow or cancel a run. |
 | **Results** | Results, all files, compare two sources | Read the hypothesis figure and values, open any aggregate file, check two sources number by number. Restricted files stay hidden. |
 | **Report** | Report, explain results, where results come from, backup or move | Preview and save the Word draft, get a plain explanation, trace a result, save or open a copy. |

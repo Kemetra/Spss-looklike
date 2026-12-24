@@ -2,6 +2,9 @@ mod demo;
 
 use std::sync::Arc;
 use tauri::{Manager, State, WindowEvent};
+use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
+use thesis_studio_core::dataset::DatasetSummary;
+use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::*;
 use thesis_studio_core::AppService;
 
@@ -381,6 +384,42 @@ fn generate_advisory_explanation(
         .map_err(Into::into)
 }
 
+// The three commands below read files and wait for R, so they also stay off the main thread.
+#[tauri::command(async)]
+fn open_dataset(
+    state: State<'_, AppState>,
+    path: String,
+    sheet: Option<String>,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .open_dataset(&path, sheet.as_deref())
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn run_data_analysis(
+    state: State<'_, AppState>,
+    request: DataAnalysisRequest,
+) -> Result<DataAnalysisResult, String> {
+    state
+        .service
+        .run_data_analysis(&request)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn export_analysis_docx(
+    state: State<'_, AppState>,
+    dest_path: String,
+    doc: SimpleDoc,
+) -> Result<(), String> {
+    state
+        .service
+        .export_analysis_docx(&dest_path, &doc)
+        .map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -445,6 +484,9 @@ pub fn run() {
             get_lineage_graph,
             search_workspace_evidence,
             generate_advisory_explanation,
+            open_dataset,
+            run_data_analysis,
+            export_analysis_docx,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Thesis Studio");

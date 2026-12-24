@@ -1,0 +1,154 @@
+.da-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.da-open .input {
+  width: min(60ch, 70vw);
+}
+
+.da-preview {
+  margin-top: var(--sp-3);
+}
+
+.da-preview summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+
+.da-preview .table-scroll {
+  max-height: 320px;
+  margin-top: var(--sp-2);
+}
+
+.da-setup {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: var(--sp-8);
+  align-items: start;
+}
+
+.da-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+}
+
+.da-kind {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: flex-start;
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.da-kind:hover {
+  background: var(--surface-subtle);
+}
+
+.da-kind:has(input:checked) {
+  background: var(--accent-soft);
+}
+
+.da-kind strong,
+.da-kind .sheet-meta {
+  display: block;
+}
+
+.da-field,
+.da-question {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.da-field > .select {
+  width: min(100%, 52ch);
+}
+
+.da-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--sp-1) var(--sp-4);
+  max-height: 280px;
+  overflow-y: auto;
+  margin-top: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+}
+
+.da-check {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  padding: 3px 0;
+  font-size: var(--text-base);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.da-question {
+  padding: var(--sp-4);
+  background: var(--surface-subtle);
+  border-radius: var(--r-md);
+}
+
+.da-question legend {
+  float: inline-start;
+  width: 100%;
+  margin-bottom: var(--sp-2);
+  font-weight: 600;
+}
+
+.da-question legend + * {
+  clear: both;
+}
+
+.da-role {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) auto auto;
+  gap: var(--sp-4);
+  align-items: baseline;
+}
+
+.da-result-header {
+  margin-bottom: 0;
+}
+
+.da-summary {
+  max-width: 75ch;
+  font-size: var(--text-md);
+  line-height: 1.8;
+}
+
+.da-table-title {
+  margin-bottom: var(--sp-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+@media (max-width: 1100px) {
+  .da-setup {
+    grid-template-columns: 1fr;
+  }
+}
+
+.da-kind input,
+.da-check input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.da-field > legend {
+  padding: 0;
+}
+
+.da-question .btn-sm {
+  margin: var(--sp-2) 0;
+}
