@@ -1,0 +1,327 @@
+//! DEV / E2E ONLY local JSON bridge bound strictly to 127.0.0.1.
+//! Dispatches to the exact same `thesis_studio_core::AppService` used by Tauri commands
+//! so Playwright Chromium verification tests the real React UI + real Rust core + real SQLite.
+//! Never compiled into or started by the main desktop Tauri executable.
+
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use thesis_studio_core::models::{ComparisonSpec, RunRequest};
+use thesis_studio_core::AppService;
+
+fn env_or(key: &str, default: &str) -> String {
+    std::env::var(key).unwrap_or_else(|_| default.to_string())
+}
+
+fn demo_fixtures() -> Vec<Value> {
+    let raw = env_or("THESIS_STUDIO_DEMO_FIXTURES", "");
+    if raw.trim().is_empty() {
+        return vec![];
+    }
+    raw.split(';')
+        .filter_map(|entry| {
+            let (label, path) = entry.split_once('=')?;
+            Some(json!({ "label": label.trim(), "path": path.trim() }))
+        })
+        .collect()
+}
+
+fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> {
+    let s = |k: &str| args.get(k).and_then(|v| v.as_str()).map(|x| x.to_string());
+    let req_s = |k: &str| s(k).ok_or_else(|| format!("Missing arg '{k}'"));
+    let out: Result<Value, String> = match cmd {
+        "list_workspaces" => {
+            serde_json::to_value(svc.list_workspaces().map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())
+        }
+        "list_demo_fixtures" => Ok(Value::Array(demo_fixtures())),
+        "register_workspace" => serde_json::to_value(
+            svc.register_workspace(&req_s("rootPath")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "get_workspace_overview" => serde_json::to_value(
+            svc.get_workspace_overview(&req_s("workspaceId")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "get_runtime_snapshot" => {
+            serde_json::to_value(svc.get_runtime_snapshot(s("adapterId").as_deref()))
+                .map_err(|e| e.to_string())
+        }
+        "set_rscript_path" => {
+            serde_json::to_value(svc.set_rscript_path(s("path")).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())
+        }
+        "list_adapters" => Ok(Value::Array(svc.list_adapters())),
+        "get_active_run" => serde_json::to_value(svc.active_run().map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string()),
+        "preview_command" => {
+            let workers = args.get("workers").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+            serde_json::to_value(
+                svc.preview_command(
+                    &req_s("workspaceId")?,
+                    &req_s("analysisId")?,
+                    workers,
+                    s("resumeFrom").as_deref(),
+                )
+                .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
+        "launch_run" => {
+            let req: RunRequest =
+                serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
+                    .map_err(|e| e.to_string())?;
+            serde_json::to_value(svc.launch_run(req).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())
+        }
+        "get_run_logs" => serde_json::to_value(
+            svc.get_run_logs(&req_s("runId")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "cancel_run" => {
+            let confirmed = args
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            serde_json::to_value(
+                svc.cancel_run(&req_s("runId")?, confirmed)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
+        "read_artifact_table" => {
+            let inc = args
+                .get("includeRestricted")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            serde_json::to_value(
+                svc.read_artifact_table(&req_s("artifactId")?, inc)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
+        "get_lineage" => serde_json::to_value(
+            svc.get_lineage(
+                &req_s("workspaceId")?,
+                &req_s("rootType")?,
+                &req_s("rootId")?,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "add_plan_revision" => serde_json::to_value(
+            svc.add_plan_revision(
+                &req_s("workspaceId")?,
+                &req_s("versionLabel")?,
+                &req_s("title")?,
+                &req_s("notes")?,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "add_manual_evidence_link" => serde_json::to_value(
+            svc.add_manual_evidence_link(
+                &req_s("workspaceId")?,
+                &req_s("sourceType")?,
+                &req_s("sourceId")?,
+                &req_s("targetType")?,
+                &req_s("targetId")?,
+                &req_s("rationale")?,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "diff_passports" => serde_json::to_value(
+            svc.diff_passports(
+                &req_s("workspaceId")?,
+                &req_s("leftId")?,
+                &req_s("rightId")?,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "run_comparison" => {
+            let spec: ComparisonSpec =
+                serde_json::from_value(args.get("spec").cloned().ok_or("Missing spec")?)
+                    .map_err(|e| e.to_string())?;
+            serde_json::to_value(svc.run_comparison(spec).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())
+        }
+        "add_annotation" => serde_json::to_value(
+            svc.add_annotation(
+                &req_s("workspaceId")?,
+                &req_s("targetType")?,
+                &req_s("targetId")?,
+                &req_s("authorLabel")?,
+                &req_s("body")?,
+            )
+            .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "generate_report" => serde_json::to_value(
+            svc.generate_report(&req_s("workspaceId")?, &req_s("reportState")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "export_report_to_path" => svc
+            .export_report_to_path(&req_s("workspaceId")?, &req_s("destDir")?)
+            .map_err(|e| e.to_string()),
+        "export_archive" => {
+            let inc = args
+                .get("includeSensitivePrivate")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let ack = args
+                .get("warningAcknowledged")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            serde_json::to_value(
+                svc.export_archive(&req_s("workspaceId")?, &req_s("destZip")?, inc, ack)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
+        "import_archive" => serde_json::to_value(
+            svc.import_archive(&req_s("zipPath")?, &req_s("targetDir")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "get_host_telemetry" => {
+            serde_json::to_value(svc.get_host_telemetry()).map_err(|e| e.to_string())
+        }
+        other => Err(format!("Unknown bridge command: {other}")),
+    };
+    out
+}
+
+fn send_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {
+    let header = format!(
+        "HTTP/1.1 {status}\r\n\
+Content-Type: {content_type}\r\n\
+Access-Control-Allow-Origin: *\r\n\
+Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n\
+Access-Control-Allow-Headers: Content-Type\r\n\
+Content-Length: {}\r\n\
+Connection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
+
+fn handle_client(mut stream: TcpStream, svc: Arc<AppService>) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    });
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+        return;
+    }
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
+    if parts.len() < 2 {
+        send_response(&mut stream, "400 Bad Request", "text/plain", b"Bad request");
+        return;
+    }
+    let method = parts[0];
+    let path = parts[1];
+
+    let mut content_len = 0usize;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+        let lower = line.to_ascii_lowercase();
+        if let Some(val) = lower.strip_prefix("content-length:") {
+            content_len = val.trim().parse().unwrap_or(0);
+        }
+    }
+
+    if method == "OPTIONS" {
+        send_response(&mut stream, "204 No Content", "text/plain", b"");
+        return;
+    }
+
+    if path == "/health" {
+        send_response(&mut stream, "200 OK", "application/json", br#"{"ok":true}"#);
+        return;
+    }
+
+    if method == "POST" && path == "/rpc" {
+        if content_len > 2 * 1024 * 1024 {
+            send_response(
+                &mut stream,
+                "413 Payload Too Large",
+                "application/json",
+                br#"{"ok":false,"error":"payload too large"}"#,
+            );
+            return;
+        }
+        let mut body = vec![0u8; content_len];
+        if reader.read_exact(&mut body).is_err() {
+            send_response(
+                &mut stream,
+                "400 Bad Request",
+                "application/json",
+                br#"{"ok":false,"error":"truncated body"}"#,
+            );
+            return;
+        }
+        let req: Value = match serde_json::from_slice(&body) {
+            Ok(v) => v,
+            Err(e) => {
+                let err = json!({"ok": false, "error": e.to_string()}).to_string();
+                send_response(
+                    &mut stream,
+                    "400 Bad Request",
+                    "application/json",
+                    err.as_bytes(),
+                );
+                return;
+            }
+        };
+        let cmd = req.get("cmd").and_then(|v| v.as_str()).unwrap_or("");
+        let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
+        let reply = match dispatch(&svc, cmd, &args) {
+            Ok(data) => json!({ "ok": true, "data": data }),
+            Err(err) => json!({ "ok": false, "error": err }),
+        };
+        let bytes = serde_json::to_vec(&reply).unwrap_or_default();
+        send_response(&mut stream, "200 OK", "application/json", &bytes);
+        return;
+    }
+
+    send_response(&mut stream, "404 Not Found", "text/plain", b"Not found");
+}
+
+fn main() {
+    let port = env_or("THESIS_STUDIO_BRIDGE_PORT", "1421");
+    let db_path = PathBuf::from(env_or(
+        "THESIS_STUDIO_DB_PATH",
+        "/tmp/thesis-studio-preview.sqlite",
+    ));
+    let bridge_script = std::env::var("THESIS_STUDIO_R_BRIDGE")
+        .ok()
+        .map(PathBuf::from);
+    let mut service = AppService::open(&db_path, bridge_script)
+        .expect("Failed to initialize AppService for preview_bridge");
+    service.set_smoke_step_delay(Duration::from_millis(320));
+    let svc = Arc::new(service);
+
+    let addr = format!("127.0.0.1:{port}");
+    let listener = TcpListener::bind(&addr).expect("Failed to bind preview_bridge to 127.0.0.1");
+    eprintln!("preview_bridge listening on http://{addr} (dev/E2E only, bound to loopback)");
+    for stream in listener.incoming().flatten() {
+        let s = Arc::clone(&svc);
+        std::thread::spawn(move || handle_client(stream, s));
+    }
+}

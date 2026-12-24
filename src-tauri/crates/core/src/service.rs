@@ -1,0 +1,1490 @@
+use crate::adapters::AdapterRegistry;
+use crate::archive;
+use crate::comparison::reconcile_artifacts;
+use crate::db::SqliteStore;
+use crate::error::{CoreError, CoreResult};
+use crate::evidence::{parse_csv_evidence, scan_workspace_artifacts};
+use crate::gates::evaluate_analysis_gates;
+use crate::lineage::trace_lineage;
+use crate::models::*;
+use crate::passport::{build_passport, compare_passports};
+use crate::report::compose_deterministic_report;
+use crate::runner::{
+    recover_orphaned_run, run_smoke_fixture_thread, spawn_rscript_direct,
+    terminate_verified_process_group, ActiveCancelFlag, BoundedLogTailer,
+};
+use crate::runtime::{detect_r_runtime, measure_host_telemetry, recommend_workers};
+use crate::security::{
+    canonicalize_within, sha256_file, validate_identifier, validate_worker_count, MAX_HASH_BYTES,
+};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+pub struct AppService {
+    db: Arc<Mutex<SqliteStore>>,
+    registry: AdapterRegistry,
+    rscript_override: Arc<Mutex<Option<PathBuf>>>,
+    bridge_script_path: Option<PathBuf>,
+    cancel_flags: Arc<Mutex<BTreeMap<String, ActiveCancelFlag>>>,
+    tailers: Arc<Mutex<BTreeMap<String, BoundedLogTailer>>>,
+    smoke_step_delay: Duration,
+}
+
+impl AppService {
+    pub fn open(db_path: &Path, bridge_script_path: Option<PathBuf>) -> CoreResult<Self> {
+        let store = SqliteStore::open(db_path)?;
+        let svc = Self {
+            db: Arc::new(Mutex::new(store)),
+            registry: AdapterRegistry::new(),
+            rscript_override: Arc::new(Mutex::new(None)),
+            bridge_script_path,
+            cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
+            tailers: Arc::new(Mutex::new(BTreeMap::new())),
+            smoke_step_delay: Duration::from_millis(260),
+        };
+        svc.recover_all_orphaned_runs()?;
+        Ok(svc)
+    }
+
+    pub fn open_in_memory(bridge_script_path: Option<PathBuf>) -> CoreResult<Self> {
+        let store = SqliteStore::open_in_memory()?;
+        Ok(Self {
+            db: Arc::new(Mutex::new(store)),
+            registry: AdapterRegistry::new(),
+            rscript_override: Arc::new(Mutex::new(None)),
+            bridge_script_path,
+            cancel_flags: Arc::new(Mutex::new(BTreeMap::new())),
+            tailers: Arc::new(Mutex::new(BTreeMap::new())),
+            smoke_step_delay: Duration::from_millis(20),
+        })
+    }
+
+    pub fn set_smoke_step_delay(&mut self, delay: Duration) {
+        self.smoke_step_delay = delay;
+    }
+
+    pub fn set_rscript_path(&self, path: Option<String>) -> CoreResult<RuntimeSnapshot> {
+        let p = match path {
+            Some(s) if !s.trim().is_empty() => Some(PathBuf::from(s.trim())),
+            _ => None,
+        };
+        *self
+            .rscript_override
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = p;
+        Ok(self.get_runtime_snapshot(None))
+    }
+
+    pub fn get_runtime_snapshot(&self, adapter_id: Option<&str>) -> RuntimeSnapshot {
+        let cfg = self
+            .rscript_override
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let req = adapter_id
+            .and_then(|id| self.registry.get(id))
+            .map(|a| a.required_packages())
+            .unwrap_or(&[]);
+        detect_r_runtime(cfg.as_deref(), req)
+    }
+
+    pub fn list_adapters(&self) -> Vec<serde_json::Value> {
+        self.registry
+            .list_meta()
+            .into_iter()
+            .map(|(id, ver, name, analyses)| {
+                serde_json::json!({
+                    "adapterId": id,
+                    "adapterVersion": ver,
+                    "displayName": name,
+                    "analysisCount": analyses.len(),
+                    "analysisIds": analyses,
+                })
+            })
+            .collect()
+    }
+
+    pub fn list_workspaces(&self) -> CoreResult<Vec<Workspace>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .list_workspaces()
+    }
+
+    pub fn active_run(&self) -> CoreResult<Option<RunRecord>> {
+        let runs = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .list_all_runs()?;
+        Ok(runs.into_iter().find(|r| {
+            matches!(
+                r.process_status,
+                ProcessStatus::Queued | ProcessStatus::Starting | ProcessStatus::Running
+            )
+        }))
+    }
+
+    pub fn recover_all_orphaned_runs(&self) -> CoreResult<Vec<RunRecord>> {
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        let mut recovered = Vec::new();
+        for mut run in db.list_all_runs()? {
+            if recover_orphaned_run(&mut run) {
+                db.upsert_run(&run)?;
+                recovered.push(run);
+            }
+        }
+        Ok(recovered)
+    }
+
+    fn verify_root_manifest(
+        &self,
+        workspace_id: &str,
+        root: &Path,
+    ) -> (WorkspaceIntegrityReport, Option<serde_json::Value>) {
+        let checked_at = chrono::Utc::now().to_rfc3339();
+        let manifest_path = root.join("manifest.json");
+        if !manifest_path.is_file() {
+            return (
+                WorkspaceIntegrityReport {
+                    workspace_id: workspace_id.into(),
+                    health: WorkspaceHealth::Incomplete,
+                    checked_at,
+                    manifest_sha256: None,
+                    files: vec![],
+                    notes: vec!["No manifest.json found at workspace root.".into()],
+                },
+                None,
+            );
+        }
+
+        let (m_sha, _) = match sha256_file(&manifest_path, MAX_HASH_BYTES) {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    WorkspaceIntegrityReport {
+                        workspace_id: workspace_id.into(),
+                        health: WorkspaceHealth::Incomplete,
+                        checked_at,
+                        manifest_sha256: None,
+                        files: vec![],
+                        notes: vec![format!("Failed reading manifest.json: {e}")],
+                    },
+                    None,
+                )
+            }
+        };
+
+        let raw = fs::read_to_string(&manifest_path).unwrap_or_default();
+        let parsed: serde_json::Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    WorkspaceIntegrityReport {
+                        workspace_id: workspace_id.into(),
+                        health: WorkspaceHealth::Hold,
+                        checked_at,
+                        manifest_sha256: Some(m_sha),
+                        files: vec![],
+                        notes: vec![format!("Malformed manifest.json: {e}")],
+                    },
+                    None,
+                )
+            }
+        };
+
+        let mut files = Vec::new();
+        let mut modified = false;
+        let mut missing = false;
+        let mut escaped = false;
+
+        if let Some(obj) = parsed
+            .get("frozen_files_sha256")
+            .and_then(|v| v.as_object())
+        {
+            for (rel, exp_val) in obj {
+                let expected = exp_val.as_str().unwrap_or("").to_string();
+                match canonicalize_within(root, Path::new(rel)) {
+                    Ok(canon) => match sha256_file(&canon, MAX_HASH_BYTES) {
+                        Ok((actual, size)) => {
+                            let status = if actual == expected {
+                                "match"
+                            } else {
+                                modified = true;
+                                "modified"
+                            };
+                            files.push(FileVerificationEntry {
+                                relative_path: rel.clone(),
+                                expected_sha256: expected,
+                                actual_sha256: Some(actual),
+                                status: status.into(),
+                                size_bytes: Some(size),
+                            });
+                        }
+                        Err(_) => {
+                            missing = true;
+                            files.push(FileVerificationEntry {
+                                relative_path: rel.clone(),
+                                expected_sha256: expected,
+                                actual_sha256: None,
+                                status: "missing".into(),
+                                size_bytes: None,
+                            });
+                        }
+                    },
+                    Err(CoreError::SymlinkEscape(_)) | Err(CoreError::PathEscape(_)) => {
+                        escaped = true;
+                        files.push(FileVerificationEntry {
+                            relative_path: rel.clone(),
+                            expected_sha256: expected,
+                            actual_sha256: None,
+                            status: "escape_rejected".into(),
+                            size_bytes: None,
+                        });
+                    }
+                    Err(_) => {
+                        missing = true;
+                        files.push(FileVerificationEntry {
+                            relative_path: rel.clone(),
+                            expected_sha256: expected,
+                            actual_sha256: None,
+                            status: "missing".into(),
+                            size_bytes: None,
+                        });
+                    }
+                }
+            }
+        }
+
+        let health = if escaped || modified {
+            WorkspaceHealth::Hold
+        } else if missing || files.is_empty() {
+            WorkspaceHealth::Incomplete
+        } else {
+            WorkspaceHealth::Ready
+        };
+        let mut notes = vec![format!(
+            "Checked {} manifest-tracked files read-only.",
+            files.len()
+        )];
+        if escaped {
+            notes.push(
+                "SECURITY HOLD: One or more manifest entries attempted path/symlink escape.".into(),
+            );
+        }
+        if modified {
+            notes.push(
+                "INTEGRITY HOLD: One or more frozen files differ from manifest SHA256.".into(),
+            );
+        }
+        if missing {
+            notes.push("One or more manifest files are missing.".into());
+        }
+
+        (
+            WorkspaceIntegrityReport {
+                workspace_id: workspace_id.into(),
+                health,
+                checked_at,
+                manifest_sha256: Some(m_sha),
+                files,
+                notes,
+            },
+            Some(parsed),
+        )
+    }
+
+    pub fn register_workspace(&self, root_path_str: &str) -> CoreResult<WorkspaceOverview> {
+        let canon = fs::canonicalize(root_path_str).map_err(|e| {
+            CoreError::NotFound(format!(
+                "Workspace directory unavailable '{root_path_str}': {e}"
+            ))
+        })?;
+        if !canon.is_dir() {
+            return Err(CoreError::InvalidArgument(
+                "Selected workspace path is not a directory.".into(),
+            ));
+        }
+        let canon_str = canon.display().to_string();
+
+        // Reuse existing ID if already registered.
+        let existing = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .find_workspace_by_root(&canon_str)?;
+
+        let ws_id = existing.as_ref().map(|w| w.id.clone()).unwrap_or_else(|| {
+            format!(
+                "ws:{}",
+                &crate::security::sha256_bytes(canon_str.as_bytes())[..10]
+            )
+        });
+
+        let (integrity, manifest_opt) = self.verify_root_manifest(&ws_id, &canon);
+
+        let adapter_id = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("adapter_id").and_then(|v| v.as_str()))
+            .unwrap_or("thesis_v38")
+            .to_string();
+
+        let adapter = self.registry.get(&adapter_id).ok_or_else(|| {
+            CoreError::UnsupportedFormat(format!("Unknown adapter '{adapter_id}'"))
+        })?;
+
+        let study_id = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("study_id").and_then(|v| v.as_str()))
+            .unwrap_or("unregistered_study")
+            .to_string();
+        let title = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("title").and_then(|v| v.as_str()))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| {
+                canon
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Research Workspace".into())
+            });
+        let title_ar = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("title_ar").and_then(|v| v.as_str()))
+            .map(|s| s.to_string());
+        let synthetic_fixture = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("synthetic_fixture").and_then(|v| v.as_bool()))
+            .unwrap_or(false);
+        let freeze_id = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("freeze_id").and_then(|v| v.as_str()))
+            .map(|s| s.to_string());
+        let fieldwork_window = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("fieldwork_window").and_then(|v| v.as_str()))
+            .map(|s| s.to_string());
+
+        let mut expected_counts = BTreeMap::new();
+        if let Some(obj) = manifest_opt
+            .as_ref()
+            .and_then(|m| m.get("expected_counts").and_then(|v| v.as_object()))
+        {
+            for (k, v) in obj {
+                if let Some(n) = v.as_i64() {
+                    expected_counts.insert(k.clone(), n);
+                }
+            }
+        }
+        let observed_counts = adapter.read_observed_counts(&canon);
+        let now = chrono::Utc::now().to_rfc3339();
+
+        let ws = Workspace {
+            id: ws_id.clone(),
+            study_id,
+            title,
+            title_ar,
+            root_path: canon_str,
+            adapter_id: adapter.adapter_id().into(),
+            adapter_version: adapter.adapter_version().into(),
+            synthetic_fixture,
+            freeze_id,
+            manifest_sha256: integrity.manifest_sha256.clone(),
+            health: integrity.health.clone(),
+            fieldwork_window,
+            expected_counts,
+            observed_counts,
+            registered_at: existing
+                .map(|w| w.registered_at)
+                .unwrap_or_else(|| now.clone()),
+            last_verified_at: Some(now),
+        };
+
+        // Read-only approvals from config file (never mutated).
+        let approvals = adapter.read_approvals(&ws_id, &canon);
+
+        // Discover historical outputs cleanly (preserving original directories verbatim).
+        let mut dir_to_run: BTreeMap<String, String> = BTreeMap::new();
+        let mut historical_runs = Vec::new();
+        let out_dir = canon.join("outputs");
+        if out_dir.is_dir() {
+            let mut dirs: Vec<_> = fs::read_dir(&out_dir)?
+                .flatten()
+                .filter(|e| e.path().is_dir())
+                .collect();
+            dirs.sort_by_key(|e| e.file_name());
+            for entry in dirs {
+                let dname = entry.file_name().to_string_lossy().to_string();
+                let rel_dir = format!("outputs/{dname}");
+                let run_id = format!(
+                    "{ws_id}:hist:{}",
+                    &crate::security::sha256_bytes(dname.as_bytes())[..8]
+                );
+                if let Some((analysis_id, sci_status, warns)) =
+                    adapter.classify_historical_output(&dname)
+                {
+                    let log_path_rel = if entry.path().join("run.log").is_file() {
+                        Some(format!("{rel_dir}/run.log"))
+                    } else {
+                        None
+                    };
+                    let mut block_progress = BTreeMap::new();
+                    let mut markers = Vec::new();
+                    let mut cp_cur = None;
+                    let mut cp_tot = None;
+                    if let Some(ref lp) = log_path_rel {
+                        if let Ok(log_raw) = fs::read_to_string(canon.join(lp)) {
+                            for line in log_raw.lines() {
+                                let (m, b, cp) = adapter.parse_log_markers(line);
+                                if let Some(mk) = m {
+                                    if !markers.contains(&mk) {
+                                        markers.push(mk);
+                                    }
+                                }
+                                if let Some((bk, st)) = b {
+                                    block_progress.insert(bk, st);
+                                }
+                                if let Some((c, t)) = cp {
+                                    cp_cur = Some(c);
+                                    cp_tot = Some(t);
+                                }
+                            }
+                        }
+                    }
+                    dir_to_run.insert(rel_dir.clone(), run_id.clone());
+                    historical_runs.push(RunRecord {
+                        id: run_id,
+                        workspace_id: ws_id.clone(),
+                        analysis_id,
+                        adapter_version: adapter.adapter_version().into(),
+                        origin: "imported_historical".into(),
+                        process_status: ProcessStatus::FinishedProcess,
+                        scientific_status: sci_status,
+                        runner_mode: "imported_historical".into(),
+                        workers: 1,
+                        pid: None,
+                        process_start_time: None,
+                        executable_path: None,
+                        output_dir_rel: Some(rel_dir),
+                        output_association: "historical".into(),
+                        log_path_rel,
+                        exit_code: None,
+                        started_at: dname.clone(),
+                        finished_at: Some(dname),
+                        elapsed_ms: None,
+                        purpose: "Read-only historical imported evidence".into(),
+                        block_progress,
+                        checkpoint_count: cp_cur,
+                        checkpoint_total: cp_tot,
+                        status_markers: markers,
+                        warnings: warns,
+                        parent_run_id: None,
+                        resume_from_rel: None,
+                        cancellation_supported: false,
+                        cancellation_note: "Historical run — not active.".into(),
+                        error_message: None,
+                    });
+                }
+            }
+        }
+
+        let artifacts = scan_workspace_artifacts(&ws_id, &canon, &|rel_path: &str| {
+            dir_to_run
+                .iter()
+                .find(|(dir, _)| rel_path.starts_with(&format!("{dir}/")))
+                .map(|(_, rid)| rid.clone())
+        })?;
+
+        let (plans, hyps, constructs, seed_links) =
+            adapter.seed_knowledge(&ws_id, ws.manifest_sha256.as_deref());
+        let run_links = adapter.seed_artifact_links(&ws_id, &historical_runs);
+        let runtime = self.get_runtime_snapshot(Some(adapter.adapter_id()));
+        let src_hashes = self.current_source_hashes(&canon);
+
+        {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            db.upsert_workspace(&ws)?;
+            for a in approvals {
+                db.upsert_approval(&a)?;
+            }
+            for r in &historical_runs {
+                if db.get_run(&r.id)?.is_none() {
+                    db.upsert_run(r)?;
+                }
+            }
+            for art in &artifacts {
+                db.upsert_artifact(art)?;
+            }
+            for p in plans {
+                db.upsert_plan_revision_seed(&p)?;
+            }
+            for h in hyps {
+                db.upsert_hypothesis_seed(&h)?;
+            }
+            for c in constructs {
+                db.upsert_construct_seed(&c)?;
+            }
+            for l in seed_links.into_iter().chain(run_links) {
+                db.upsert_evidence_link(&l)?;
+            }
+            for r in &historical_runs {
+                let pass = build_passport(
+                    &ws,
+                    r,
+                    &runtime,
+                    adapter.required_packages(),
+                    &artifacts,
+                    src_hashes.clone(),
+                    format!("imported_historical:{}", r.analysis_id),
+                    "imported_historical",
+                );
+                db.upsert_passport(&pass)?;
+            }
+        }
+
+        self.get_workspace_overview(&ws_id)
+    }
+
+    fn current_source_hashes(&self, root: &Path) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        let manifest_path = root.join("manifest.json");
+        if let Ok(raw) = fs::read_to_string(manifest_path) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if let Some(obj) = val.get("frozen_files_sha256").and_then(|v| v.as_object()) {
+                    for (k, v) in obj {
+                        if let Some(s) = v.as_str() {
+                            out.insert(k.clone(), s.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn current_config_sha256(&self, root: &Path) -> Option<String> {
+        let cfg = root.join("R").join("config.R");
+        if cfg.is_file() {
+            sha256_file(&cfg, MAX_HASH_BYTES).ok().map(|(h, _)| h)
+        } else {
+            None
+        }
+    }
+
+    pub fn get_workspace_overview(&self, workspace_id: &str) -> CoreResult<WorkspaceOverview> {
+        let (
+            ws,
+            runs,
+            artifacts,
+            approvals,
+            plan_revisions,
+            hypotheses,
+            constructs,
+            evidence_links,
+            passports,
+            comparisons,
+            annotations,
+        ) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let ws = db
+                .get_workspace(workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(format!("Workspace '{workspace_id}'")))?;
+            (
+                ws,
+                db.list_runs(workspace_id)?,
+                db.list_artifacts(workspace_id)?,
+                db.list_approvals(workspace_id)?,
+                db.list_plan_revisions(workspace_id)?,
+                db.list_hypotheses(workspace_id)?,
+                db.list_constructs(workspace_id)?,
+                db.list_evidence_links(workspace_id)?,
+                db.list_passports(workspace_id)?,
+                db.list_comparisons(workspace_id)?,
+                db.list_annotations(workspace_id)?,
+            )
+        };
+
+        let root = PathBuf::from(&ws.root_path);
+        let (integrity, _) = self.verify_root_manifest(&ws.id, &root);
+        let mut ws_live = ws.clone();
+        ws_live.health = integrity.health.clone();
+
+        let adapter = self.registry.get(&ws.adapter_id).ok_or_else(|| {
+            CoreError::UnsupportedFormat(format!("Unknown adapter '{}'", ws.adapter_id))
+        })?;
+        let runtime = self.get_runtime_snapshot(Some(adapter.adapter_id()));
+        let active_id = self.active_run()?.map(|r| r.id);
+        let cfg_sha = self.current_config_sha256(&root);
+
+        let catalog = adapter
+            .analyses()
+            .into_iter()
+            .map(|def| {
+                let gate = evaluate_analysis_gates(
+                    &ws_live,
+                    &def,
+                    adapter,
+                    &runtime,
+                    &approvals,
+                    &runs,
+                    active_id.as_deref(),
+                    None,
+                    cfg_sha.as_deref(),
+                );
+                let rec_workers =
+                    recommend_workers(def.default_workers, def.max_workers, &runtime.host);
+                let latest = runs.iter().rfind(|r| r.analysis_id == def.id);
+                let sci = if def.disabled_permanent && latest.is_none() {
+                    ScientificStatus::Disabled
+                } else {
+                    latest
+                        .map(|r| r.scientific_status.clone())
+                        .unwrap_or(ScientificStatus::NotRun)
+                };
+                AnalysisCatalogItem {
+                    definition: def,
+                    gate,
+                    recommended_workers: rec_workers,
+                    scientific_status: sci,
+                    latest_run_id: latest.map(|r| r.id.clone()),
+                    latest_process_status: latest.map(|r| r.process_status.clone()),
+                }
+            })
+            .collect();
+
+        Ok(WorkspaceOverview {
+            workspace: ws_live,
+            integrity,
+            catalog,
+            runs,
+            artifacts,
+            approvals,
+            plan_revisions,
+            hypotheses,
+            constructs,
+            evidence_links,
+            passports,
+            comparisons,
+            annotations,
+        })
+    }
+
+    pub fn preview_command(
+        &self,
+        workspace_id: &str,
+        analysis_id: &str,
+        workers: u32,
+        resume_from: Option<&str>,
+    ) -> CoreResult<CommandPreview> {
+        validate_identifier(analysis_id, "analysis_id")?;
+        let (ws, runs, approvals) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let ws = db
+                .get_workspace(workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(format!("Workspace '{workspace_id}'")))?;
+            (
+                ws,
+                db.list_runs(workspace_id)?,
+                db.list_approvals(workspace_id)?,
+            )
+        };
+        let root = PathBuf::from(&ws.root_path);
+        let (integrity, _) = self.verify_root_manifest(&ws.id, &root);
+        let mut ws_live = ws.clone();
+        ws_live.health = integrity.health;
+
+        let adapter = self
+            .registry
+            .get(&ws.adapter_id)
+            .ok_or_else(|| CoreError::UnsupportedFormat("Unknown adapter".into()))?;
+        let def = adapter
+            .analyses()
+            .into_iter()
+            .find(|a| a.id == analysis_id)
+            .ok_or_else(|| {
+                CoreError::InvalidArgument(format!(
+                    "Disallowed or unknown analysis '{analysis_id}'"
+                ))
+            })?;
+        validate_worker_count(workers, def.max_workers)?;
+
+        let resume_abs = if let Some(rel) = resume_from {
+            let c = canonicalize_within(&root, Path::new(rel))?;
+            Some(c.display().to_string())
+        } else {
+            None
+        };
+
+        let runtime = self.get_runtime_snapshot(Some(adapter.adapter_id()));
+        let active_id = self.active_run()?.map(|r| r.id);
+        let cfg_sha = self.current_config_sha256(&root);
+
+        let gate = evaluate_analysis_gates(
+            &ws_live,
+            &def,
+            adapter,
+            &runtime,
+            &approvals,
+            &runs,
+            active_id.as_deref(),
+            resume_from,
+            cfg_sha.as_deref(),
+        );
+
+        let (runner_mode, executable, args, safety_notice) = if !runtime.r_available
+            && def.is_smoke_test
+            && ws_live.synthetic_fixture
+        {
+            (
+                "deterministic_smoke_fixture".into(),
+                "internal-deterministic-smoke-runner".into(),
+                vec![
+                    "--fixture-only".into(),
+                    "--analysis".into(),
+                    def.id.clone(),
+                    "--workers".into(),
+                    workers.to_string(),
+                ],
+                "Rscript not detected: runs synthetic fixture smoke test only. Zero inferential calculations or real data access.".into(),
+            )
+        } else {
+            let bridge = self
+                .bridge_script_path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "resources/r_bridge/invoke_approved.R".into());
+            let mut full_args = vec!["--vanilla".into(), bridge];
+            full_args.extend(adapter.build_bridge_args(
+                &def,
+                &ws_live.root_path,
+                workers,
+                resume_abs.as_deref(),
+            ));
+            (
+                "rscript".into(),
+                runtime.rscript_path.unwrap_or_else(|| "Rscript".into()),
+                full_args,
+                "Direct subprocess invocation via static audited invoke_approved.R (zero shell interpolation, zero eval/parse).".into(),
+            )
+        };
+
+        Ok(CommandPreview {
+            analysis_id: def.id,
+            runner_mode,
+            executable,
+            args,
+            working_dir: ws_live.root_path,
+            workers,
+            resume_from: resume_from.map(|s| s.to_string()),
+            can_launch: gate.can_launch,
+            gate,
+            safety_notice,
+        })
+    }
+
+    pub fn launch_run(&self, req: RunRequest) -> CoreResult<RunRecord> {
+        if !req.confirmed {
+            return Err(CoreError::GateBlocked(
+                "Explicit researcher confirmation is required before launching any job.".into(),
+            ));
+        }
+        validate_identifier(&req.analysis_id, "analysis_id")?;
+        if let Some(active) = self.active_run()? {
+            return Err(CoreError::CompetingRun(active.id));
+        }
+
+        let preview = self.preview_command(
+            &req.workspace_id,
+            &req.analysis_id,
+            req.workers,
+            req.resume_from.as_deref(),
+        )?;
+        if !preview.can_launch {
+            let blockers: Vec<String> = preview
+                .gate
+                .checks
+                .iter()
+                .filter(|c| !matches!(c.status, GateStatus::Pass))
+                .map(|c| c.title.clone())
+                .collect();
+            return Err(CoreError::GateBlocked(blockers.join("; ")));
+        }
+
+        let ws = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_workspace(&req.workspace_id)?
+            .ok_or_else(|| CoreError::NotFound(req.workspace_id.clone()))?;
+        let adapter = self
+            .registry
+            .get(&ws.adapter_id)
+            .ok_or_else(|| CoreError::UnsupportedFormat("Unknown adapter".into()))?;
+        let def = adapter
+            .analyses()
+            .into_iter()
+            .find(|a| a.id == req.analysis_id)
+            .ok_or_else(|| CoreError::InvalidArgument("Unknown analysis".into()))?;
+
+        let run_id = format!("run:{}", &uuid::Uuid::new_v4().to_string()[..10]);
+        let short_id = &run_id[4..12];
+        let ts_slug = chrono::Utc::now().format("%Y%m%d_%H%M%S").to_string();
+        let output_dir_rel = format!("outputs/{ts_slug}_{}_{short_id}", req.analysis_id);
+        let log_path_rel = format!("{output_dir_rel}/run.log");
+        let started_at = chrono::Utc::now().to_rfc3339();
+        let ws_root = PathBuf::from(&ws.root_path);
+        fs::create_dir_all(ws_root.join(&output_dir_rel))?;
+
+        let run = RunRecord {
+            id: run_id.clone(),
+            workspace_id: ws.id.clone(),
+            analysis_id: req.analysis_id.clone(),
+            adapter_version: adapter.adapter_version().into(),
+            origin: if preview.runner_mode == "deterministic_smoke_fixture" {
+                "smoke_fixture".into()
+            } else {
+                "launched".into()
+            },
+            process_status: ProcessStatus::Starting,
+            scientific_status: ScientificStatus::Unknown,
+            runner_mode: preview.runner_mode.clone(),
+            workers: req.workers,
+            pid: None,
+            process_start_time: None,
+            executable_path: Some(preview.executable.clone()),
+            output_dir_rel: Some(output_dir_rel.clone()),
+            output_association: "exact".into(),
+            log_path_rel: Some(log_path_rel.clone()),
+            exit_code: None,
+            started_at: started_at.clone(),
+            finished_at: None,
+            elapsed_ms: Some(0),
+            purpose: if req.purpose.trim().is_empty() {
+                "Explicitly confirmed run".into()
+            } else {
+                req.purpose.trim().to_string()
+            },
+            block_progress: BTreeMap::new(),
+            checkpoint_count: None,
+            checkpoint_total: None,
+            status_markers: vec![],
+            warnings: vec![],
+            parent_run_id: None,
+            resume_from_rel: req.resume_from.clone(),
+            cancellation_supported: true,
+            cancellation_note: if preview.runner_mode == "deterministic_smoke_fixture" {
+                "Cooperative cancellation flag supported for fixture smoke runner.".into()
+            } else if cfg!(windows) {
+                "Windows Job Object tree ownership enabled (verified kill on confirmation).".into()
+            } else {
+                "Unix process-group cancellation with PID identity verification.".into()
+            },
+            error_message: None,
+        };
+
+        let runtime = self.get_runtime_snapshot(Some(adapter.adapter_id()));
+        let src_hashes = self.current_source_hashes(&ws_root);
+        let init_passport = build_passport(
+            &ws,
+            &run,
+            &runtime,
+            adapter.required_packages(),
+            &[],
+            src_hashes.clone(),
+            format!("{} {}", preview.executable, preview.args.join(" ")),
+            "running_unsealed",
+        );
+
+        {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            db.upsert_run(&run)?;
+            db.upsert_passport(&init_passport)?;
+            db.upsert_evidence_link(&EvidenceLink {
+                id: format!("{}:lnk:an:{}:{}", ws.id, run.analysis_id, run.id),
+                workspace_id: ws.id.clone(),
+                source_type: "analysis".into(),
+                source_id: run.analysis_id.clone(),
+                target_type: "run".into(),
+                target_id: run.id.clone(),
+                relation: "executed_as".into(),
+                origin: "run_orchestrator".into(),
+                verification_state: "pending_review".into(),
+                rationale: run.purpose.clone(),
+                created_at: started_at,
+            })?;
+        }
+
+        if preview.runner_mode == "deterministic_smoke_fixture" {
+            let Some((_, lines, files)) = adapter.smoke_log_script(&req.analysis_id) else {
+                return Err(CoreError::InvalidArgument(
+                    "No smoke script for analysis".into(),
+                ));
+            };
+            let flag = ActiveCancelFlag {
+                cancelled: Arc::new(Mutex::new(false)),
+            };
+            self.cancel_flags
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(run_id.clone(), flag.clone());
+
+            let db_arc = Arc::clone(&self.db);
+            let run_id_cb = run_id.clone();
+            let ws_clone = ws.clone();
+            let ws_root_cb = ws_root.clone();
+            let out_rel_cb = output_dir_rel.clone();
+            let req_pkgs: Vec<String> = adapter
+                .required_packages()
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect();
+            let rt_clone = runtime.clone();
+            let cmd_sum = format!("{} {}", preview.executable, preview.args.join(" "));
+            let start_instant = std::time::Instant::now();
+            let cancel_map = Arc::clone(&self.cancel_flags);
+
+            run_smoke_fixture_thread(
+                run_id.clone(),
+                ws_root,
+                output_dir_rel,
+                lines,
+                files,
+                flag,
+                self.smoke_step_delay,
+                move |proc_st, sci_st, blocks, cp_c, cp_t, markers, warns, exit_code| {
+                    let is_done = matches!(
+                        proc_st,
+                        ProcessStatus::FinishedProcess
+                            | ProcessStatus::Cancelled
+                            | ProcessStatus::Error
+                    );
+                    let elapsed = start_instant.elapsed().as_millis() as u64;
+                    let finished = if is_done {
+                        Some(chrono::Utc::now().to_rfc3339())
+                    } else {
+                        None
+                    };
+
+                    let new_arts = if is_done {
+                        let scanned = scan_workspace_artifacts(&ws_clone.id, &ws_root_cb, &|rel| {
+                            if rel.starts_with(&format!("{out_rel_cb}/")) {
+                                Some(run_id_cb.clone())
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or_default();
+                        scanned
+                            .into_iter()
+                            .filter(|a| a.run_id.as_deref() == Some(run_id_cb.as_str()))
+                            .collect::<Vec<Artifact>>()
+                    } else {
+                        Vec::new()
+                    };
+
+                    {
+                        let db = db_arc.lock().unwrap_or_else(|e| e.into_inner());
+                        if let Ok(Some(mut cur)) = db.get_run(&run_id_cb) {
+                            cur.process_status = proc_st.clone();
+                            cur.scientific_status = sci_st.clone();
+                            cur.block_progress = blocks.clone();
+                            cur.checkpoint_count = cp_c;
+                            cur.checkpoint_total = cp_t;
+                            cur.status_markers = markers.clone();
+                            cur.warnings = warns.clone();
+                            cur.exit_code = exit_code;
+                            cur.elapsed_ms = Some(elapsed);
+                            cur.finished_at = finished.clone();
+                            if is_done {
+                                for a in &new_arts {
+                                    let _ = db.upsert_artifact(a);
+                                }
+                                let req_refs: Vec<&str> =
+                                    req_pkgs.iter().map(|s| s.as_str()).collect();
+                                let sealed = build_passport(
+                                    &ws_clone,
+                                    &cur,
+                                    &rt_clone,
+                                    &req_refs,
+                                    &new_arts,
+                                    src_hashes.clone(),
+                                    cmd_sum.clone(),
+                                    "smoke_sealed",
+                                );
+                                let _ = db.upsert_passport(&sealed);
+                            }
+                            let _ = db.upsert_run(&cur);
+                        }
+                    }
+
+                    if is_done {
+                        cancel_map
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .remove(&run_id_cb);
+                    }
+                },
+            );
+        } else {
+            // Real Rscript direct process invocation (never via shell).
+            let bridge = self.bridge_script_path.clone().ok_or_else(|| {
+                CoreError::ProcessControl(
+                    "Static invoke_approved.R bridge script path not configured.".into(),
+                )
+            })?;
+            let log_abs = ws_root.join(&log_path_rel);
+            let r_path = PathBuf::from(&preview.executable);
+            let bridge_args = adapter.build_bridge_args(
+                &def,
+                &ws.root_path,
+                req.workers,
+                req.resume_from
+                    .as_deref()
+                    .and_then(|rel| canonicalize_within(&ws_root, Path::new(rel)).ok())
+                    .map(|p| p.display().to_string())
+                    .as_deref(),
+            );
+            let (mut child, start_time, exe) =
+                spawn_rscript_direct(&r_path, &bridge, &bridge_args, &ws_root, &log_abs)?;
+            let pid = child.id();
+            let mut running = run.clone();
+            running.process_status = ProcessStatus::Running;
+            running.pid = Some(pid);
+            running.process_start_time = start_time;
+            running.executable_path = Some(exe);
+            self.db
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .upsert_run(&running)?;
+
+            let db_arc = Arc::clone(&self.db);
+            let run_id_cb = run_id.clone();
+            let start_instant = std::time::Instant::now();
+            std::thread::spawn(move || {
+                let status = child.wait();
+                let db = db_arc.lock().unwrap_or_else(|e| e.into_inner());
+                if let Ok(Some(mut cur)) = db.get_run(&run_id_cb) {
+                    cur.elapsed_ms = Some(start_instant.elapsed().as_millis() as u64);
+                    cur.finished_at = Some(chrono::Utc::now().to_rfc3339());
+                    match status {
+                        Ok(es) => {
+                            cur.exit_code = es.code();
+                            cur.process_status = if es.success() {
+                                ProcessStatus::FinishedProcess
+                            } else {
+                                ProcessStatus::Error
+                            };
+                            cur.scientific_status = if es.success() {
+                                ScientificStatus::ReviewRequired
+                            } else {
+                                ScientificStatus::Unknown
+                            };
+                        }
+                        Err(e) => {
+                            cur.process_status = ProcessStatus::Error;
+                            cur.error_message = Some(e.to_string());
+                        }
+                    }
+                    let _ = db.upsert_run(&cur);
+                }
+            });
+            return Ok(running);
+        }
+
+        Ok(run)
+    }
+
+    pub fn get_run_logs(&self, run_id: &str) -> CoreResult<LogSnapshot> {
+        let (run, ws) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let run = db
+                .get_run(run_id)?
+                .ok_or_else(|| CoreError::NotFound(format!("Run '{run_id}'")))?;
+            let ws = db
+                .get_workspace(&run.workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(run.workspace_id.clone()))?;
+            (run, ws)
+        };
+        let adapter = self.registry.get(&ws.adapter_id);
+        let Some(ref lp_rel) = run.log_path_rel else {
+            return Ok(LogSnapshot {
+                run_id: run_id.into(),
+                log_path_rel: None,
+                lines: vec![],
+                total_bytes: 0,
+                truncated: false,
+                has_partial_line: false,
+                silent_seconds: 0,
+                status_markers: run.status_markers,
+                warnings: run.warnings,
+                note: Some("No log file associated with this run.".into()),
+            });
+        };
+        let log_abs = canonicalize_within(Path::new(&ws.root_path), Path::new(lp_rel))
+            .unwrap_or_else(|_| Path::new(&ws.root_path).join(lp_rel));
+        let mut map = self.tailers.lock().unwrap_or_else(|e| e.into_inner());
+        let tailer = map.entry(run_id.to_string()).or_default();
+        let mut snap = tailer.poll_file(&log_abs, adapter);
+        snap.run_id = run_id.into();
+        snap.log_path_rel = Some(lp_rel.clone());
+        Ok(snap)
+    }
+
+    pub fn cancel_run(&self, run_id: &str, confirmed: bool) -> CoreResult<RunRecord> {
+        if !confirmed {
+            return Err(CoreError::GateBlocked(
+                "Explicit confirmation required to cancel a running job.".into(),
+            ));
+        }
+        let mut run = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_run(run_id)?
+            .ok_or_else(|| CoreError::NotFound(run_id.into()))?;
+
+        if !matches!(
+            run.process_status,
+            ProcessStatus::Queued | ProcessStatus::Starting | ProcessStatus::Running
+        ) {
+            return Err(CoreError::InvalidArgument("Run is not active.".into()));
+        }
+
+        if let Some(flag) = self
+            .cancel_flags
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(run_id)
+            .cloned()
+        {
+            *flag.cancelled.lock().unwrap_or_else(|e| e.into_inner()) = true;
+            run.process_status = ProcessStatus::Cancelled;
+            run.scientific_status = ScientificStatus::NotRun;
+            run.finished_at = Some(chrono::Utc::now().to_rfc3339());
+            run.warnings
+                .push("Cancellation requested with explicit confirmation.".into());
+            self.db
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .upsert_run(&run)?;
+            return Ok(run);
+        }
+
+        if let (Some(pid), Some(start)) = (run.pid, run.process_start_time) {
+            terminate_verified_process_group(pid, start, run.executable_path.as_deref())?;
+            run.process_status = ProcessStatus::Cancelled;
+            run.scientific_status = ScientificStatus::Unknown;
+            run.finished_at = Some(chrono::Utc::now().to_rfc3339());
+            run.warnings.push(
+                "Verified owned process terminated after confirmation; inspect partial outputs."
+                    .into(),
+            );
+            self.db
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .upsert_run(&run)?;
+            return Ok(run);
+        }
+
+        Err(CoreError::ProcessControl(
+            "Cancellation refused: no verified PID/start_time or cooperative flag available."
+                .into(),
+        ))
+    }
+
+    pub fn read_artifact_table(
+        &self,
+        artifact_id: &str,
+        include_restricted: bool,
+    ) -> CoreResult<ParsedTable> {
+        let (art, ws) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let art = db
+                .get_artifact(artifact_id)?
+                .ok_or_else(|| CoreError::NotFound(artifact_id.into()))?;
+            let ws = db
+                .get_workspace(&art.workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(art.workspace_id.clone()))?;
+            (art, ws)
+        };
+        parse_csv_evidence(Path::new(&ws.root_path), &art, include_restricted)
+    }
+
+    pub fn add_plan_revision(
+        &self,
+        workspace_id: &str,
+        version_label: &str,
+        title: &str,
+        notes: &str,
+    ) -> CoreResult<ResearchPlanRevision> {
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        let existing = db.list_plan_revisions(workspace_id)?;
+        let supersedes_id = existing.last().map(|p| p.id.clone());
+        let rev = ResearchPlanRevision {
+            id: format!(
+                "{workspace_id}:plan:{}",
+                &uuid::Uuid::new_v4().to_string()[..8]
+            ),
+            workspace_id: workspace_id.into(),
+            version_label: version_label.trim().to_string(),
+            title: title.trim().to_string(),
+            source_ref: "manual_append_only_revision".into(),
+            source_sha256: None,
+            notes: notes.trim().to_string(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+            created_by: "researcher_manual".into(),
+            supersedes_id,
+        };
+        // Append-only: never modifies prior plan revisions or links!
+        db.insert_plan_revision_append_only(&rev)?;
+        Ok(rev)
+    }
+
+    pub fn add_manual_evidence_link(
+        &self,
+        workspace_id: &str,
+        source_type: &str,
+        source_id: &str,
+        target_type: &str,
+        target_id: &str,
+        rationale: &str,
+    ) -> CoreResult<EvidenceLink> {
+        if rationale.trim().is_empty() {
+            return Err(CoreError::InvalidArgument(
+                "Manual evidence link requires an explicit rationale.".into(),
+            ));
+        }
+        let link = EvidenceLink {
+            id: format!(
+                "{workspace_id}:mlnk:{}",
+                &uuid::Uuid::new_v4().to_string()[..8]
+            ),
+            workspace_id: workspace_id.into(),
+            source_type: source_type.into(),
+            source_id: source_id.into(),
+            target_type: target_type.into(),
+            target_id: target_id.into(),
+            relation: "linked_manual".into(),
+            origin: "manual_review".into(),
+            verification_state: "pending_review".into(),
+            rationale: rationale.trim().to_string(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+        };
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .upsert_evidence_link(&link)?;
+        Ok(link)
+    }
+
+    pub fn get_lineage(
+        &self,
+        workspace_id: &str,
+        root_type: &str,
+        root_id: &str,
+    ) -> CoreResult<LineageTrace> {
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        let links = db.list_evidence_links(workspace_id)?;
+        let plans = db.list_plan_revisions(workspace_id)?;
+        let hyps = db.list_hypotheses(workspace_id)?;
+        let runs = db.list_runs(workspace_id)?;
+        let arts = db.list_artifacts(workspace_id)?;
+        Ok(trace_lineage(
+            root_type, root_id, &links, &plans, &hyps, &runs, &arts,
+        ))
+    }
+
+    pub fn diff_passports(
+        &self,
+        workspace_id: &str,
+        left_id: &str,
+        right_id: &str,
+    ) -> CoreResult<PassportDiff> {
+        let passports = self
+            .db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .list_passports(workspace_id)?;
+        let l = passports
+            .iter()
+            .find(|p| p.id == left_id)
+            .ok_or_else(|| CoreError::NotFound(left_id.into()))?;
+        let r = passports
+            .iter()
+            .find(|p| p.id == right_id)
+            .ok_or_else(|| CoreError::NotFound(right_id.into()))?;
+        Ok(compare_passports(l, r))
+    }
+
+    pub fn run_comparison(&self, spec: ComparisonSpec) -> CoreResult<ComparisonResult> {
+        let (ws, left, right) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let ws = db
+                .get_workspace(&spec.workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(spec.workspace_id.clone()))?;
+            let left = db
+                .get_artifact(&spec.left_artifact_id)?
+                .ok_or_else(|| CoreError::NotFound(spec.left_artifact_id.clone()))?;
+            let right = db
+                .get_artifact(&spec.right_artifact_id)?
+                .ok_or_else(|| CoreError::NotFound(spec.right_artifact_id.clone()))?;
+            (ws, left, right)
+        };
+        let res = reconcile_artifacts(Path::new(&ws.root_path), &spec, &left, &right)?;
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert_comparison(&res)?;
+        Ok(res)
+    }
+
+    pub fn add_annotation(
+        &self,
+        workspace_id: &str,
+        target_type: &str,
+        target_id: &str,
+        author_label: &str,
+        body: &str,
+    ) -> CoreResult<HumanAnnotation> {
+        if body.trim().is_empty() {
+            return Err(CoreError::InvalidArgument(
+                "Annotation body cannot be empty.".into(),
+            ));
+        }
+        let ann = HumanAnnotation {
+            id: format!("ann:{}", &uuid::Uuid::new_v4().to_string()[..8]),
+            workspace_id: workspace_id.into(),
+            target_type: target_type.into(),
+            target_id: target_id.into(),
+            author_label: if author_label.trim().is_empty() {
+                "Researcher".into()
+            } else {
+                author_label.trim().to_string()
+            },
+            body: body.trim().to_string(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+        };
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert_annotation(&ann)?;
+        Ok(ann)
+    }
+
+    pub fn generate_report(&self, workspace_id: &str, state: &str) -> CoreResult<ReportDocument> {
+        let valid_state = match state {
+            "draft" | "reviewed" | "exported" => state,
+            _ => "draft",
+        };
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        let ws = db
+            .get_workspace(workspace_id)?
+            .ok_or_else(|| CoreError::NotFound(workspace_id.into()))?;
+        let plans = db.list_plan_revisions(workspace_id)?;
+        let hyps = db.list_hypotheses(workspace_id)?;
+        let runs = db.list_runs(workspace_id)?;
+        let arts = db.list_artifacts(workspace_id)?;
+        let cmps = db.list_comparisons(workspace_id)?;
+        let anns = db.list_annotations(workspace_id)?;
+        Ok(compose_deterministic_report(
+            &ws,
+            &plans,
+            &hyps,
+            &runs,
+            &arts,
+            &cmps,
+            &anns,
+            valid_state,
+        ))
+    }
+
+    pub fn export_report_to_path(
+        &self,
+        workspace_id: &str,
+        dest_dir: &str,
+    ) -> CoreResult<serde_json::Value> {
+        let report = self.generate_report(workspace_id, "exported")?;
+        let out_dir = PathBuf::from(dest_dir);
+        fs::create_dir_all(&out_dir)?;
+        let md_path = out_dir.join(format!(
+            "thesis_studio_report_{}.md",
+            &report.content_sha256[..8]
+        ));
+        let csv_path = out_dir.join(format!(
+            "thesis_studio_evidence_{}.csv",
+            &report.content_sha256[..8]
+        ));
+        fs::write(&md_path, &report.markdown)?;
+        fs::write(&csv_path, &report.csv_summary)?;
+        Ok(serde_json::json!({
+            "report": report,
+            "markdownPath": md_path.display().to_string(),
+            "csvPath": csv_path.display().to_string(),
+        }))
+    }
+
+    pub fn export_archive(
+        &self,
+        workspace_id: &str,
+        dest_zip: &str,
+        include_sensitive_private: bool,
+        warning_acknowledged: bool,
+    ) -> CoreResult<ExportManifest> {
+        let (ws, arts, runs, passports, plans, hyps, links) = {
+            let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+            let ws = db
+                .get_workspace(workspace_id)?
+                .ok_or_else(|| CoreError::NotFound(workspace_id.into()))?;
+            (
+                ws,
+                db.list_artifacts(workspace_id)?,
+                db.list_runs(workspace_id)?,
+                db.list_passports(workspace_id)?,
+                db.list_plan_revisions(workspace_id)?,
+                db.list_hypotheses(workspace_id)?,
+                db.list_evidence_links(workspace_id)?,
+            )
+        };
+        archive::export_archive(
+            &ws,
+            &arts,
+            &runs,
+            &passports,
+            &plans,
+            &hyps,
+            &links,
+            Path::new(dest_zip),
+            include_sensitive_private,
+            warning_acknowledged,
+        )
+    }
+
+    pub fn import_archive(
+        &self,
+        zip_path: &str,
+        target_dir: &str,
+    ) -> CoreResult<ArchiveImportResult> {
+        archive::import_archive(Path::new(zip_path), Path::new(target_dir))
+    }
+
+    pub fn get_host_telemetry(&self) -> HostTelemetry {
+        measure_host_telemetry()
+    }
+
+    pub fn db_table_names(&self) -> CoreResult<Vec<String>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .table_names()
+    }
+
+    pub fn insert_run_for_test(&self, run: &RunRecord) -> CoreResult<()> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .upsert_run(run)
+    }
+}

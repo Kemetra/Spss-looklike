@@ -1,0 +1,6 @@
+construct,icc_model,statistic_type,estimate,ci_lower,ci_upper,n_pairs,warning
+LSQ_TIME,"ICC(2,1)",absolute_agreement,0.41250000,0.31200000,0.50480000,248,Weak inter-rater agreement observed in fictional pair fixture
+LSQ_INFO,"ICC(2,1)",absolute_agreement,0.38810000,0.28520000,0.48340000,248,Weak inter-rater agreement observed in fictional pair fixture
+LSQ_DISC,"ICC(2,1)",absolute_agreement,0.45190000,0.35410000,0.54010000,248,Review aggregation assumption before Stage 06
+LSQ_CONT,"ICC(2,1)",absolute_agreement,0.36940000,0.26400000,0.46710000,248,Weak inter-rater agreement observed
+OP_REL,"ICC(2,1)",absolute_agreement,0.49320000,0.39900000,0.57740000,248,Moderate-low agreement; review required

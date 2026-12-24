@@ -1,0 +1,4 @@
+construct,n_students,mean,sd,missing_n,scale
+ADV_FREQ,1240,3.42000000,0.98000000,14,1_to_5_visits
+BELONG,1240,3.78000000,0.76000000,8,likert_1_5
+RETENTION,1240,4.11000000,0.82000000,0,likert_1_5

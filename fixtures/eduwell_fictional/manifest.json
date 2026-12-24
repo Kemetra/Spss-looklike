@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "adapter_id": "eduwell_2026",
+  "adapter_version": "1.0.0",
+  "study_id": "eduwell_fictional_cohort",
+  "title": "EduWell-2026: Advising & Student Retention (Synthetic Study)",
+  "title_ar": "إيديوويل-2026: الإرشاد الأكاديمي واستبقاء الطلاب (دراسة افتراضية)",
+  "synthetic_fixture": true,
+  "freeze_id": "FRZ-EDUWELL-2026-12",
+  "frozen_files_sha256": {
+    "R/run_eduwell.R": "f44bf1f27407fb4f6d087823aae94d4727e3a1b06d9c95fdc665ca9dbd59e6d2",
+    "docs/EduWell_SAP_v1.md": "55832890180c76603d49bfee449af7b58e64b7a835d5aabf199ddd7d9b41a265"
+  },
+  "expected_counts": {
+    "total_cohorts": 6,
+    "eligible_students": 1280,
+    "participating_students": 1240
+  },
+  "fieldwork_window": "2026-09-01 to 2026-11-30 (fictional)"
+}

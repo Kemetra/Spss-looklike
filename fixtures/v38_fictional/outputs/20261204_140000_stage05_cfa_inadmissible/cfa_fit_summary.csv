@@ -1,0 +1,3 @@
+model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning
+CFA_8F_ORIG,Scaled,WLSMV,642.18400000,247,0.91840000,0.90210000,0.06840000,0.06120000,610,FALSE,Heywood case: negative residual variance on OP_ITEM4 (-0.041)
+CFA_8F_ORIG,Robust,WLSMV,589.41200000,247,0.89230000,0.87440000,0.07910000,0.06120000,610,FALSE,Non-positive definite latent covariance matrix (fictional)

@@ -1,0 +1,35 @@
+# ADR-001: Thesis Studio V1 Architecture
+
+**Status:** Accepted  
+**Date:** 2026-12-24  
+**Scope:** Local-first Windows desktop research workspace (V1 vertical slice through R3 P4)
+
+## Context
+Thesis Studio orchestrates an existing, researcher-installed R runtime and previously approved statistical scripts without becoming a statistical engine itself. It must preserve confidential research artifacts locally on disk, prevent arbitrary command execution, expose exact provenance and scientific gates, and remain reusable across unrelated studies beyond its first adapter (`thesis_v38`).
+
+## Decision
+1. **Desktop shell:** **Tauri 2** (`src-tauri/`) with a minimal capability set (`core:default`, `dialog:allow-open`, `dialog:allow-save` — **no** unrestricted `fs` or `shell` permissions). Zero web server, zero Electron runtime, zero Docker, zero cloud backend, and zero telemetry in V1.
+2. **Presentation layer:** **React 19 + TypeScript + Vanilla CSS + ECharts + lucide-react**, bundled by Vite and managed with `pnpm`. Vanilla CSS with logical properties provides full EN/AR RTL layout control without framework bloat. ECharts renders accessible, data-backed visual intelligence plots with mandatory tabular alternatives.
+3. **Shared pure Rust core:** `src-tauri/crates/core` implements all domain logic, security guards, SQLite metadata persistence, gate evaluation, adapter registry, process execution, bounded log tailing, CSV evidence parsing, lineage, reproducibility passports, comparison reconciliation, archive import/export, and deterministic reporting.
+4. **Metadata-only SQLite:** `rusqlite` (`0.38`, `bundled` feature — explicitly avoiding `0.44`'s default `ffi-sqlite-wasm-rs` feature) stores **only** application metadata, workspace registrations, run pointers, approval references, lineage links, passports, annotations, and comparison records in the app data directory. Raw observations, RDS binaries, and full statistical output files stay read-only in the owner-selected workspace directory.
+5. **Process execution boundary:**
+   - `RealRscriptRunner` spawns `Rscript --vanilla <invoke_approved.R>` directly via `std::process::Command` with typed arguments and **zero shell interpolation**. On Windows it assigns children to a Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) for verified process-tree ownership and cancellation; on Unix it spawns into a dedicated process group (`setpgid(0, 0)`).
+   - `DeterministicSmokeRunner` exists strictly for `synthetic_fixture == true` workspaces and allowlisted smoke tests (`parallel_preflight`, `ew00_smoke`) so environments without R (such as this Linux CI/dev VM) can prove the full orchestration, log-tailing, artifact discovery, passport sealing, and UI workflows without inventing statistical results or unlocking inferential stages.
+6. **Development/E2E preview bridge:** `src-tauri/src/bin/preview_bridge.rs` is a separate binary (never linked into or started by the main Tauri executable) bound strictly to `127.0.0.1` that dispatches JSON requests to the exact same `AppService` methods used by Tauri commands. This ensures automated Playwright visual/E2E verification runs against the real React UI + real Rust core + real SQLite + real filesystem rather than a divergent mock layer.
+
+## Layer Boundaries
+```text
+React Presentation (src/)
+  -> Typed Gateway (src/api/client.ts)
+    -> Tauri 2 Commands (src-tauri/src/lib.rs) [desktop]
+       OR Dev Preview Bridge (src-tauri/src/bin/preview_bridge.rs) [E2E only]
+      -> AppService (src-tauri/crates/core/src/service.rs)
+        -> AdapterRegistry (v38, eduwell) + GateEvaluator + JobManager
+          -> RealRscriptRunner -> invoke_approved.R -> Rscript
+          -> DeterministicSmokeRunner (synthetic fixture smoke ONLY)
+        -> SqliteStore (metadata only) + Read-only EvidenceScanner
+```
+
+## Consequences & Trade-offs
+- **Pros:** Lightweight Windows footprint, strong OS-level process/path boundary, single source of truth shared between desktop binary and E2E verification, zero R script mutations, trivial second-study reuse via `StudyAdapter` trait.
+- **Cons / Known Environment Limits:** On Linux without R or Windows hardware, native Windows Job Object termination, R 4.6.2 invocation, real Thesis V38 bundle verification, and MSI/NSIS packaging remain explicitly recorded as `NOT RUN` until verified on the target Windows machine.

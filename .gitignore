@@ -1,0 +1,47 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-ssr/
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+*.tsbuildinfo
+
+# Local application metadata databases (never commit)
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# Confidential / research data & R artifacts (NO-DATA-IN-GIT policy)
+*.rds
+*.RDS
+*.RData
+*.rda
+*.sav
+*.zsav
+*.dta
+*.sas7bdat
+*.xlsx
+*.xls
+
+# Local environment, secrets, logs, exports & scratch runs
+.env
+.env.*
+!.env.example
+logs/
+exports/
+local_runs/
+e2e/sandbox/
+*.log
+*.zip
+*.tar.gz
+*.tmp
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

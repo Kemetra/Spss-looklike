@@ -1,0 +1,4 @@
+stage,label,process_status,scientific_status,n_branches,n_responses,warnings
+stage_00,Data Freeze Audit,finished,verified,410,610,none
+stage_01,Exclusion Screening,finished,verified,380,610,30 fictional ineligible branches excluded
+stage_02,Participation & Pairing,finished,verified,362,610,248 matched pairs identified

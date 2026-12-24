@@ -1,0 +1,10 @@
+model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning
+M_PRIMARY,LSQ_TIME,Timeliness,conventional_OLS,OLS,0.2841920144,0.0512041180,0.1834821011,0.3849019277,0.00000006,0.00000024,362,std_beta,standardized,0.95,fictional_demo_only
+M_PRIMARY,LSQ_INFO,Information Accuracy,conventional_OLS,OLS,0.1934018821,0.0488119203,0.0973961024,0.2894076618,0.00008910,0.00026730,362,std_beta,standardized,0.95,fictional_demo_only
+M_PRIMARY,LSQ_DISC,Discrepancy Handling,conventional_OLS,OLS,-0.0418203315,0.0531048822,-0.1462679910,0.0626273280,0.43150000,0.86300000,362,std_beta,standardized,0.95,fictional_negative_nonsig
+M_PRIMARY,LSQ_CONT,Contact Quality,conventional_OLS,OLS,0.0681140029,0.0499182041,-0.0300661144,0.1662941202,0.17320000,0.34640000,362,std_beta,standardized,0.95,fictional_nonsig
+M_PRIMARY,LSQ_TIME,Timeliness,HC3,OLS,0.2841920144,0.0618442290,0.1625551281,0.4058289007,0.00000610,0.00002440,362,std_beta,standardized,0.95,fictional_hc3
+M_PRIMARY,LSQ_INFO,Information Accuracy,HC3,OLS,0.1934018821,0.0574011022,0.0805031102,0.3063006540,0.00084000,0.00252000,362,std_beta,standardized,0.95,fictional_hc3
+M_PRIMARY,LSQ_DISC,Discrepancy Handling,HC3,OLS,-0.0418203315,0.0629124401,-0.1655589012,0.0819182382,0.50670000,1.00000000,362,std_beta,standardized,0.95,fictional_hc3_nonsig
+M_PRIMARY,LSQ_CONT,Contact Quality,HC3,OLS,0.0681140029,0.0558201134,-0.0416740120,0.1779020178,0.22310000,0.44620000,362,std_beta,standardized,0.95,fictional_hc3_nonsig
+M_PRIMARY,CONTROL_AGE,Branch Tenure,conventional_OLS,OLS,NA,NA,NA,NA,NA,NA,362,std_beta,standardized,0.95,missing_in_fictional_spec

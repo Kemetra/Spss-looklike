@@ -1,0 +1,183 @@
+import type {
+  AdapterSummary,
+  ArchiveImportResult,
+  CommandPreview,
+  ComparisonResult,
+  ComparisonSpec,
+  DemoFixture,
+  EvidenceLink,
+  ExportManifest,
+  HostTelemetry,
+  HumanAnnotation,
+  LineageTrace,
+  LogSnapshot,
+  ParsedTable,
+  PassportDiff,
+  ReportDocument,
+  ResearchPlanRevision,
+  RunRecord,
+  RunRequest,
+  RuntimeSnapshot,
+  Workspace,
+  WorkspaceOverview,
+} from "../types/domain";
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+  }
+}
+
+function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
+}
+
+function bridgeUrl(): string {
+  if (typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("bridge");
+    if (q) return q;
+  }
+  const envUrl = import.meta.env.VITE_PREVIEW_BRIDGE_URL as string | undefined;
+  return envUrl || "http://127.0.0.1:1421";
+}
+
+async function callBackend<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<T>(cmd, args);
+  }
+  const res = await fetch(`${bridgeUrl()}/rpc`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cmd, args }),
+  });
+  if (!res.ok) {
+    throw new Error(`Preview bridge HTTP ${res.status}`);
+  }
+  const payload = (await res.json()) as { ok: boolean; data?: T; error?: string };
+  if (!payload.ok) {
+    throw new Error(payload.error ?? "Backend error");
+  }
+  return payload.data as T;
+}
+
+export async function pickDirectoryDialog(title: string): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const chosen = await open({ directory: true, multiple: false, title });
+    return typeof chosen === "string" ? chosen : null;
+  }
+  return null;
+}
+
+export async function pickOpenFileDialog(title: string, ext: string): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const chosen = await open({
+      multiple: false,
+      title,
+      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    });
+    return typeof chosen === "string" ? chosen : null;
+  }
+  return null;
+}
+
+export async function pickSaveFileDialog(title: string, defaultPath: string, ext: string): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    return save({
+      title,
+      defaultPath,
+      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    });
+  }
+  return null;
+}
+
+export const api = {
+  isTauri: isTauriRuntime,
+  listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
+  listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
+  registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),
+  getWorkspaceOverview: (workspaceId: string) =>
+    callBackend<WorkspaceOverview>("get_workspace_overview", { workspaceId }),
+  getRuntimeSnapshot: (adapterId?: string) =>
+    callBackend<RuntimeSnapshot>("get_runtime_snapshot", { adapterId: adapterId ?? null }),
+  setRscriptPath: (path: string | null) => callBackend<RuntimeSnapshot>("set_rscript_path", { path }),
+  listAdapters: () => callBackend<AdapterSummary[]>("list_adapters"),
+  getActiveRun: () => callBackend<RunRecord | null>("get_active_run"),
+  previewCommand: (workspaceId: string, analysisId: string, workers: number, resumeFrom?: string | null) =>
+    callBackend<CommandPreview>("preview_command", {
+      workspaceId,
+      analysisId,
+      workers,
+      resumeFrom: resumeFrom ?? null,
+    }),
+  launchRun: (request: RunRequest) => callBackend<RunRecord>("launch_run", { request }),
+  getRunLogs: (runId: string) => callBackend<LogSnapshot>("get_run_logs", { runId }),
+  cancelRun: (runId: string, confirmed: boolean) =>
+    callBackend<RunRecord>("cancel_run", { runId, confirmed }),
+  readArtifactTable: (artifactId: string, includeRestricted = false) =>
+    callBackend<ParsedTable>("read_artifact_table", { artifactId, includeRestricted }),
+  getLineage: (workspaceId: string, rootType: string, rootId: string) =>
+    callBackend<LineageTrace>("get_lineage", { workspaceId, rootType, rootId }),
+  addPlanRevision: (workspaceId: string, versionLabel: string, title: string, notes: string) =>
+    callBackend<ResearchPlanRevision>("add_plan_revision", { workspaceId, versionLabel, title, notes }),
+  addManualEvidenceLink: (
+    workspaceId: string,
+    sourceType: string,
+    sourceId: string,
+    targetType: string,
+    targetId: string,
+    rationale: string,
+  ) =>
+    callBackend<EvidenceLink>("add_manual_evidence_link", {
+      workspaceId,
+      sourceType,
+      sourceId,
+      targetType,
+      targetId,
+      rationale,
+    }),
+  diffPassports: (workspaceId: string, leftId: string, rightId: string) =>
+    callBackend<PassportDiff>("diff_passports", { workspaceId, leftId, rightId }),
+  runComparison: (spec: ComparisonSpec) => callBackend<ComparisonResult>("run_comparison", { spec }),
+  addAnnotation: (
+    workspaceId: string,
+    targetType: string,
+    targetId: string,
+    authorLabel: string,
+    body: string,
+  ) =>
+    callBackend<HumanAnnotation>("add_annotation", {
+      workspaceId,
+      targetType,
+      targetId,
+      authorLabel,
+      body,
+    }),
+  generateReport: (workspaceId: string, reportState: string) =>
+    callBackend<ReportDocument>("generate_report", { workspaceId, reportState }),
+  exportReportToPath: (workspaceId: string, destDir: string) =>
+    callBackend<{ report: ReportDocument; markdownPath: string; csvPath: string }>(
+      "export_report_to_path",
+      { workspaceId, destDir },
+    ),
+  exportArchive: (
+    workspaceId: string,
+    destZip: string,
+    includeSensitivePrivate: boolean,
+    warningAcknowledged: boolean,
+  ) =>
+    callBackend<ExportManifest>("export_archive", {
+      workspaceId,
+      destZip,
+      includeSensitivePrivate,
+      warningAcknowledged,
+    }),
+  importArchive: (zipPath: string, targetDir: string) =>
+    callBackend<ArchiveImportResult>("import_archive", { zipPath, targetDir }),
+  getHostTelemetry: () => callBackend<HostTelemetry>("get_host_telemetry"),
+};

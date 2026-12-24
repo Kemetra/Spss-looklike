@@ -1,0 +1,7 @@
+model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning
+MD01_JOINT6,Scaled,WLSMV,418.91200000,231,0.95820000,0.95010000,0.04890000,0.04620000,610,TRUE,Technical screen passed; academic review pending
+MD01_JOINT6,Robust,WLSMV,382.10400000,231,0.94120000,0.93140000,0.05640000,0.04620000,610,TRUE,Technical screen passed; academic review pending
+MD01_LSQ5,Scaled,WLSMV,296.44000000,160,0.96140000,0.95420000,0.04610000,0.04280000,610,TRUE,Technical screen passed; academic review pending
+MD01_LSQ5,Robust,WLSMV,274.82100000,160,0.94880000,0.94010000,0.05230000,0.04280000,610,TRUE,Technical screen passed; academic review pending
+MD01_OP1,Scaled,WLSMV,41.22000000,14,0.97100000,0.95650000,0.05620000,0.03190000,610,TRUE,Technical screen passed; academic review pending
+MD01_OP1,Robust,WLSMV,38.90500000,14,0.96240000,0.94420000,0.06180000,0.03190000,610,TRUE,Technical screen passed; academic review pending

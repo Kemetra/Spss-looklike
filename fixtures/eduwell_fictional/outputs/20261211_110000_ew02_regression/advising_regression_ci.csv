@@ -1,0 +1,4 @@
+model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning
+EW_M1,ADV_FREQ,Advising Frequency,HC3,OLS,0.2215000000,0.0312000000,0.1603000000,0.2827000000,0.00000100,0.00000200,1240,std_beta,standardized,0.95,fictional_eduwell
+EW_M1,BELONG,Sense of Belonging,HC3,OLS,0.3489000000,0.0289000000,0.2922000000,0.4056000000,0.00000010,0.00000030,1240,std_beta,standardized,0.95,fictional_eduwell
+EW_M1,COMMUTER,Commuter Status,HC3,OLS,-0.0214000000,0.0355000000,-0.0910000000,0.0482000000,0.54680000,0.54680000,1240,std_beta,standardized,0.95,fictional_nonsig

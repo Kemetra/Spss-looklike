@@ -1,0 +1,321 @@
+use std::sync::Arc;
+use tauri::{Manager, State, WindowEvent};
+use thesis_studio_core::models::*;
+use thesis_studio_core::AppService;
+
+pub struct AppState {
+    pub service: Arc<AppService>,
+}
+
+#[tauri::command]
+fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<Workspace>, String> {
+    state.service.list_workspaces().map_err(Into::into)
+}
+
+#[tauri::command]
+fn register_workspace(
+    state: State<'_, AppState>,
+    root_path: String,
+) -> Result<WorkspaceOverview, String> {
+    state
+        .service
+        .register_workspace(&root_path)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn get_workspace_overview(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<WorkspaceOverview, String> {
+    state
+        .service
+        .get_workspace_overview(&workspace_id)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn get_runtime_snapshot(state: State<'_, AppState>, adapter_id: Option<String>) -> RuntimeSnapshot {
+    state.service.get_runtime_snapshot(adapter_id.as_deref())
+}
+
+#[tauri::command]
+fn set_rscript_path(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<RuntimeSnapshot, String> {
+    state.service.set_rscript_path(path).map_err(Into::into)
+}
+
+#[tauri::command]
+fn list_adapters(state: State<'_, AppState>) -> Vec<serde_json::Value> {
+    state.service.list_adapters()
+}
+
+#[tauri::command]
+fn get_active_run(state: State<'_, AppState>) -> Result<Option<RunRecord>, String> {
+    state.service.active_run().map_err(Into::into)
+}
+
+#[tauri::command]
+fn preview_command(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    analysis_id: String,
+    workers: u32,
+    resume_from: Option<String>,
+) -> Result<CommandPreview, String> {
+    state
+        .service
+        .preview_command(&workspace_id, &analysis_id, workers, resume_from.as_deref())
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn launch_run(state: State<'_, AppState>, request: RunRequest) -> Result<RunRecord, String> {
+    state.service.launch_run(request).map_err(Into::into)
+}
+
+#[tauri::command]
+fn get_run_logs(state: State<'_, AppState>, run_id: String) -> Result<LogSnapshot, String> {
+    state.service.get_run_logs(&run_id).map_err(Into::into)
+}
+
+#[tauri::command]
+fn cancel_run(
+    state: State<'_, AppState>,
+    run_id: String,
+    confirmed: bool,
+) -> Result<RunRecord, String> {
+    state
+        .service
+        .cancel_run(&run_id, confirmed)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn read_artifact_table(
+    state: State<'_, AppState>,
+    artifact_id: String,
+    include_restricted: bool,
+) -> Result<ParsedTable, String> {
+    state
+        .service
+        .read_artifact_table(&artifact_id, include_restricted)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn get_lineage(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    root_type: String,
+    root_id: String,
+) -> Result<LineageTrace, String> {
+    state
+        .service
+        .get_lineage(&workspace_id, &root_type, &root_id)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn add_plan_revision(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    version_label: String,
+    title: String,
+    notes: String,
+) -> Result<ResearchPlanRevision, String> {
+    state
+        .service
+        .add_plan_revision(&workspace_id, &version_label, &title, &notes)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn add_manual_evidence_link(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    source_type: String,
+    source_id: String,
+    target_type: String,
+    target_id: String,
+    rationale: String,
+) -> Result<EvidenceLink, String> {
+    state
+        .service
+        .add_manual_evidence_link(
+            &workspace_id,
+            &source_type,
+            &source_id,
+            &target_type,
+            &target_id,
+            &rationale,
+        )
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn diff_passports(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    left_id: String,
+    right_id: String,
+) -> Result<PassportDiff, String> {
+    state
+        .service
+        .diff_passports(&workspace_id, &left_id, &right_id)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn run_comparison(
+    state: State<'_, AppState>,
+    spec: ComparisonSpec,
+) -> Result<ComparisonResult, String> {
+    state.service.run_comparison(spec).map_err(Into::into)
+}
+
+#[tauri::command]
+fn add_annotation(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    target_type: String,
+    target_id: String,
+    author_label: String,
+    body: String,
+) -> Result<HumanAnnotation, String> {
+    state
+        .service
+        .add_annotation(
+            &workspace_id,
+            &target_type,
+            &target_id,
+            &author_label,
+            &body,
+        )
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn generate_report(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    report_state: String,
+) -> Result<ReportDocument, String> {
+    state
+        .service
+        .generate_report(&workspace_id, &report_state)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn export_report_to_path(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    dest_dir: String,
+) -> Result<serde_json::Value, String> {
+    state
+        .service
+        .export_report_to_path(&workspace_id, &dest_dir)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn export_archive(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    dest_zip: String,
+    include_sensitive_private: bool,
+    warning_acknowledged: bool,
+) -> Result<ExportManifest, String> {
+    state
+        .service
+        .export_archive(
+            &workspace_id,
+            &dest_zip,
+            include_sensitive_private,
+            warning_acknowledged,
+        )
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn import_archive(
+    state: State<'_, AppState>,
+    zip_path: String,
+    target_dir: String,
+) -> Result<ArchiveImportResult, String> {
+    state
+        .service
+        .import_archive(&zip_path, &target_dir)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn get_host_telemetry(state: State<'_, AppState>) -> HostTelemetry {
+    state.service.get_host_telemetry()
+}
+
+#[tauri::command]
+fn list_demo_fixtures() -> Vec<serde_json::Value> {
+    vec![]
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let app_data = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("thesis-studio"));
+            let db_path = app_data.join("thesis_studio_metadata.sqlite");
+            let bridge = app.path().resource_dir().ok().map(|d| {
+                d.join("resources")
+                    .join("r_bridge")
+                    .join("invoke_approved.R")
+            });
+            let service = Arc::new(AppService::open(&db_path, bridge)?);
+            app.manage(AppState { service });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                if let Ok(Some(_active)) = state.service.active_run() {
+                    // Block silent close while an owned analysis job is actively running.
+                    api.prevent_close();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_workspaces,
+            register_workspace,
+            get_workspace_overview,
+            get_runtime_snapshot,
+            set_rscript_path,
+            list_adapters,
+            get_active_run,
+            preview_command,
+            launch_run,
+            get_run_logs,
+            cancel_run,
+            read_artifact_table,
+            get_lineage,
+            add_plan_revision,
+            add_manual_evidence_link,
+            diff_passports,
+            run_comparison,
+            add_annotation,
+            generate_report,
+            export_report_to_path,
+            export_archive,
+            import_archive,
+            get_host_telemetry,
+            list_demo_fixtures,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Thesis Studio");
+}

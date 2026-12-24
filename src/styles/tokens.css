@@ -1,0 +1,86 @@
+/* Thesis Studio — "Archival Monograph" Design Token System (R3 Lane C) */
+:root {
+  /* Neutral archival paper surfaces */
+  --surface-canvas: #F7F6F2;
+  --surface-paper: #FFFFFF;
+  --surface-subtle: #F0EEE8;
+  --surface-hover: #EAE6DC;
+  --surface-ink-band: #181D24;
+
+  /* Ink & typography colors */
+  --text-primary: #181D24;
+  --text-secondary: #434C59;
+  --text-muted: #5F6978;
+  --text-on-accent: #FFFFFF;
+
+  /* Structural hairlines */
+  --border-subtle: #E2DFD7;
+  --border-strong: #C8C3B8;
+  --border-focus: #1E4E79;
+
+  /* Primary scholarly accent */
+  --accent: #1E4E79;
+  --accent-hover: #173E61;
+  --accent-soft: #EBF2F8;
+
+  /* Semantic states (ALWAYS paired with text label + icon) */
+  --state-ok-fg: #1F5E3B;
+  --state-ok-bg: #EBF5EE;
+  --state-ok-border: #B7DEC5;
+
+  --state-warn-fg: #854D0E;
+  --state-warn-bg: #FEF6E7;
+  --state-warn-border: #ECCB84;
+
+  --state-err-fg: #991B1B;
+  --state-err-bg: #FDEEEE;
+  --state-err-border: #EBB4B4;
+
+  --state-info-fg: #1E4E79;
+  --state-info-bg: #EBF2F8;
+  --state-info-border: #B8D2E8;
+
+  --state-muted-fg: #475467;
+  --state-muted-bg: #F2F4F7;
+  --state-muted-border: #D0D5DD;
+
+  /* Chart palette (restrained, colorblind-friendly) */
+  --chart-series-1: #1E4E79;
+  --chart-series-2: #B45309;
+  --chart-series-3: #1F5E3B;
+  --chart-series-4: #6B7280;
+  --chart-ref-line: #374151;
+  --chart-grid: #E8E5DC;
+
+  /* Typography */
+  --font-sans: "Inter", "IBM Plex Sans Arabic", "Segoe UI", "Tahoma", system-ui, -apple-system, sans-serif;
+  --font-serif: "Georgia", "Cambria", "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.4375rem;
+
+  /* Spacing scale (4px grid) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Radii & restrained elevation */
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --shadow-dialog: 0 12px 32px rgba(24, 29, 36, 0.16);
+  --shadow-subtle: 0 1px 2px rgba(24, 29, 36, 0.04);
+
+  /* Shell dimensions */
+  --nav-width: 224px;
+  --header-height: 58px;
+}

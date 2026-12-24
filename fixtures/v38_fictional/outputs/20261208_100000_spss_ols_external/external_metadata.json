@@ -1,0 +1,14 @@
+{
+  "source_software": "SPSS Statistics 20 (fictional export)",
+  "estimand": "conventional_OLS",
+  "unit_of_analysis": "branch",
+  "n_obs": 362,
+  "controls": [
+    "region",
+    "size_band"
+  ],
+  "scale": "standardized",
+  "ci_level": 0.95,
+  "declared_tolerance": 1e-08,
+  "synthetic_fixture": true
+}

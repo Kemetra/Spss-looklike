@@ -1,0 +1,12 @@
+{
+  "source_software": "SmartPLS 4 (fictional external reference)",
+  "estimand": "PLS-SEM composite path",
+  "unit_of_analysis": "individual_response",
+  "n_obs": 610,
+  "controls": [
+    "none"
+  ],
+  "scale": "composite",
+  "ci_level": 0.95,
+  "synthetic_fixture": true
+}

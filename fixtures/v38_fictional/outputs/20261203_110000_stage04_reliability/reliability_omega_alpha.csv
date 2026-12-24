@@ -1,0 +1,7 @@
+construct,statistic_type,estimate,ci_lower,ci_upper,n_responses,scale,warning
+LSQ_TIME,McDonald_Omega_t,0.88410000,0.86120000,0.90450000,610,ordinal_1_5,none
+LSQ_TIME,Cronbach_Alpha,0.87120000,0.84810000,0.89200000,610,ordinal_1_5,none
+LSQ_INFO,McDonald_Omega_t,0.85900000,0.83420000,0.88100000,610,ordinal_1_5,none
+LSQ_DISC,McDonald_Omega_t,0.84220000,0.81510000,0.86690000,610,ordinal_1_5,none
+LSQ_CONT,McDonald_Omega_t,0.83150000,0.80280000,0.85780000,610,ordinal_1_5,none
+OP_REL,McDonald_Omega_t,0.90120000,0.88200000,0.91810000,610,ordinal_1_5,High overlap reported among fictional OP facets

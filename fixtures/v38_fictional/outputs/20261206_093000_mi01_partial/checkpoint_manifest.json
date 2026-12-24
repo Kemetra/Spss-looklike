@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "analysis_id": "mi01_resume",
+  "synthetic_fixture": true,
+  "completed_blocks": [
+    "JOINT6_configural",
+    "JOINT6_threshold",
+    "LSQ5_configural",
+    "LSQ5_threshold",
+    "OP1_configural"
+  ],
+  "pending_blocks": [
+    "JOINT6_loading_constrained",
+    "LSQ5_loading_constrained",
+    "OP1_loading_constrained"
+  ],
+  "checkpoint_file": "mi01_checkpoint.dat",
+  "source_config_sha256": "642be6ebd38a0314bb146bbabe2d50c205bd3a3e69a01234adc20cd4165df1a6"
+}
