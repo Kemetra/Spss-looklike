@@ -11,6 +11,7 @@ pub mod export_docs;
 pub mod gates;
 pub mod lineage;
 pub mod models;
+pub mod number_checks;
 pub mod onboarding;
 pub mod passport;
 pub mod report;

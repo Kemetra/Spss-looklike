@@ -53,6 +53,9 @@ pub struct DatasetSummary {
     pub file_name: String,
     pub sheet: Option<String>,
     pub sheets: Vec<String>,
+    /// How the letters of a CSV file were read; `None` for other files.
+    pub encoding: Option<String>,
+    pub sha256: String,
     pub rows: usize,
     pub columns: Vec<ColumnSummary>,
     pub preview: Vec<Vec<String>>,
@@ -116,13 +119,21 @@ pub fn extension(path: &Path) -> String {
 }
 
 /// Opens an Excel, OpenDocument or CSV file. SPSS files go through `data_analysis::import_sav`.
-pub fn load_table_file(path: &Path, sheet: Option<&str>) -> CoreResult<Dataset> {
+/// `encoding` replaces the automatic choice for a CSV file whose letters look wrong.
+pub fn load_table_file(
+    path: &Path,
+    sheet: Option<&str>,
+    encoding: Option<&str>,
+) -> CoreResult<Dataset> {
     let bytes = read_limited(path)?;
-    let (grid, sheet, sheets, decimal_comma) = match extension(path).as_str() {
-        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => read_workbook(&bytes, sheet)?,
+    let (grid, sheet, sheets, decimal_comma, encoding) = match extension(path).as_str() {
+        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
+            let (grid, sheet, sheets) = read_workbook(&bytes, sheet)?;
+            (grid, sheet, sheets, false, None)
+        }
         "csv" | "txt" | "tsv" => {
-            let (grid, decimal_comma) = read_delimited(&bytes)?;
-            (grid, None, vec![], decimal_comma)
+            let (grid, decimal_comma, used) = read_delimited(&bytes, encoding)?;
+            (grid, None, vec![], decimal_comma, Some(used.to_string()))
         }
         other => return Err(CoreError::data("unsupported_file", other)),
     };
@@ -135,7 +146,20 @@ pub fn load_table_file(path: &Path, sheet: Option<&str>) -> CoreResult<Dataset> 
     )?;
     dataset.summary.sheet = sheet;
     dataset.summary.sheets = sheets;
+    dataset.summary.encoding = encoding;
     Ok(dataset)
+}
+
+/// Opens a CSV file that ships inside the app.
+pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
+    let (grid, decimal_comma, _) = read_delimited(bytes, None)?;
+    build_dataset(
+        grid,
+        name.to_string(),
+        crate::security::sha256_bytes(bytes),
+        decimal_comma,
+        SpssLabels::default(),
+    )
 }
 
 pub fn file_name(path: &Path) -> String {
@@ -159,9 +183,12 @@ pub fn read_limited(path: &Path) -> CoreResult<Vec<u8>> {
     std::fs::read(path).map_err(|e| CoreError::data("file_unreadable", e.to_string()))
 }
 
-type Workbook = (Vec<Vec<String>>, Option<String>, Vec<String>, bool);
+type Grid = Vec<Vec<String>>;
 
-fn read_workbook(bytes: &[u8], sheet: Option<&str>) -> CoreResult<Workbook> {
+fn read_workbook(
+    bytes: &[u8],
+    sheet: Option<&str>,
+) -> CoreResult<(Grid, Option<String>, Vec<String>)> {
     let unreadable = |e: calamine::Error| CoreError::data("file_unreadable", e.to_string());
     let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(unreadable)?;
     let sheets = book.sheet_names().to_vec();
@@ -186,12 +213,12 @@ fn read_workbook(bytes: &[u8], sheet: Option<&str>) -> CoreResult<Workbook> {
         {
             return Err(CoreError::data("too_many_cells", ""));
         }
-        let grid: Vec<Vec<String>> = range
+        let grid: Grid = range
             .rows()
             .map(|row| row.iter().map(cell_text).collect())
             .collect();
         if grid.iter().flatten().any(|c| !c.is_empty()) {
-            return Ok((grid, Some(name), sheets, false));
+            return Ok((grid, Some(name), sheets));
         }
     }
     Err(CoreError::data("file_empty", ""))
@@ -210,15 +237,20 @@ fn cell_text(cell: &Data) -> String {
     }
 }
 
-fn read_delimited(bytes: &[u8]) -> CoreResult<(Vec<Vec<String>>, bool)> {
-    // Arabic Excel saves plain CSV as Windows-1256; "Unicode text" is UTF-16 with a mark.
-    let text = match encoding_rs::Encoding::for_bom(bytes) {
-        Some((encoding, _)) => encoding.decode(bytes).0,
-        None => match std::str::from_utf8(bytes) {
-            Ok(s) => s.into(),
-            Err(_) => encoding_rs::WINDOWS_1256.decode(bytes).0,
+/// The rows, whether decimals use a comma, and the name of the encoding.
+fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, bool, &'static str)> {
+    use encoding_rs::{Encoding, UTF_8, WINDOWS_1256};
+    let encoding = match encoding {
+        Some(name) => Encoding::for_label(name.as_bytes())
+            .ok_or_else(|| CoreError::InvalidArgument(format!("Unknown encoding '{name}'")))?,
+        // Arabic Excel saves plain CSV as Windows-1256; "Unicode text" is UTF-16 with a mark.
+        None => match Encoding::for_bom(bytes) {
+            Some((marked, _)) => marked,
+            None if std::str::from_utf8(bytes).is_ok() => UTF_8,
+            None => WINDOWS_1256,
         },
     };
+    let text = encoding.decode_with_bom_removal(bytes).0;
     let header = text
         .lines()
         .find(|l| !l.trim().is_empty())
@@ -244,7 +276,7 @@ fn read_delimited(bytes: &[u8]) -> CoreResult<(Vec<Vec<String>>, bool)> {
         grid.push(row);
     }
     // Regional settings that separate columns with ";" write decimals with ",".
-    Ok((grid, delimiter == b';'))
+    Ok((grid, delimiter == b';', encoding.name()))
 }
 
 fn is_missing(cell: &str) -> bool {
@@ -404,6 +436,8 @@ pub fn build_dataset(
             file_name,
             sheet: None,
             sheets: vec![],
+            encoding: None,
+            sha256: sha256.clone(),
             rows: grid.len(),
             columns: summaries,
             preview: vec![],
