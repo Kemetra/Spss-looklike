@@ -189,8 +189,8 @@ export const api = {
   importArchive: (zipPath: string, targetDir: string) =>
     callBackend<ArchiveImportResult>("import_archive", { zipPath, targetDir }),
   getHostTelemetry: () => callBackend<HostTelemetry>("get_host_telemetry"),
-  exportAcademicBundle: (workspaceId: string, destDir: string, locale: "en" | "ar") =>
-    callBackend<AcademicExportResult>("export_academic_bundle", { workspaceId, destDir, locale }),
+  exportAcademicBundle: (workspaceId: string, destDir: string, locale: "en" | "ar", reportState: "draft" | "reviewed") =>
+    callBackend<AcademicExportResult>("export_academic_bundle", { workspaceId, destDir, locale, reportState }),
   previewPrintableHtml: (workspaceId: string, locale: "en" | "ar", reportState: string) =>
     callBackend<string>("preview_printable_html", { workspaceId, locale, reportState }),
   scanDirectoryForOnboarding: (rootPath: string) =>

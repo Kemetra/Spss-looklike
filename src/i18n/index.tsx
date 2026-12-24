@@ -1,44 +1,69 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { en } from "./en";
 import { ar } from "./ar";
+import { plainEnglish, translateBackendText } from "./backend";
 
 export type Locale = "en" | "ar";
 
-interface I18nContextValue {
+const STORAGE_KEY = "thesis-studio-locale";
+
+/** The researcher's saved language; Arabic until they choose otherwise. */
+export function savedLocale(): Locale {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "ar";
+  } catch {
+    return "ar";
+  }
+}
+
+interface I18nValue {
   locale: Locale;
   dir: "ltr" | "rtl";
   setLocale: (l: Locale) => void;
   t: typeof en | typeof ar;
+  /** Inline copy that lives next to the element it labels. */
+  tx: (english: string, arabic: string) => string;
+  /** Text produced by the Rust core, which always writes English. */
+  tb: (text: string) => string;
 }
 
-const I18nContext = createContext<I18nContextValue>({
-  locale: "en",
-  dir: "ltr",
-  setLocale: () => {},
-  t: en,
-});
+function buildValue(locale: Locale, setLocale: (l: Locale) => void): I18nValue {
+  const isAr = locale === "ar";
+  return {
+    locale,
+    dir: isAr ? "rtl" : "ltr",
+    setLocale,
+    t: isAr ? ar : en,
+    tx: (english, arabic) => (isAr ? arabic : english),
+    tb: (text) => (isAr ? translateBackendText(text) : plainEnglish(text)),
+  };
+}
 
-export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [locale, setLocaleState] = useState<Locale>("en");
-  const dir = locale === "ar" ? "rtl" : "ltr";
+const I18nContext = createContext<I18nValue>(buildValue("en", () => {}));
+
+export const I18nProvider: React.FC<{ children: React.ReactNode; initialLocale?: Locale }> = ({
+  children,
+  initialLocale = "en",
+}) => {
+  const [locale, setLocaleState] = useState<Locale>(initialLocale);
+
+  const setLocale = useCallback((next: Locale) => {
+    setLocaleState(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Private storage unavailable: the choice lasts for this session only.
+    }
+  }, []);
+
+  const value = useMemo(() => buildValue(locale, setLocale), [locale, setLocale]);
 
   useEffect(() => {
-    document.documentElement.lang = locale;
-    document.documentElement.dir = dir;
-  }, [locale, dir]);
+    document.documentElement.lang = value.locale;
+    document.documentElement.dir = value.dir;
+  }, [value]);
 
-  return (
-    <I18nContext.Provider
-      value={{
-        locale,
-        dir,
-        setLocale: setLocaleState,
-        t: locale === "ar" ? ar : en,
-      }}
-    >
-      {children}
-    </I18nContext.Provider>
-  );
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 };
 
 export function useI18n() {

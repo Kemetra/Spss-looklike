@@ -1,20 +1,24 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as echarts from "echarts";
 import { Download } from "lucide-react";
 import type { LineageGraph } from "../../types/domain";
 import { useI18n } from "../../i18n";
+import { fileLabel, shortNameById } from "../../study/names";
 import { StatusBadge } from "../StatusBadge";
+import { CHART, CHART_FONT, CHART_TEXT, escapeHtml } from "./theme";
 
-const COL_LABELS_EN = ["Plan", "Hypothesis", "Analysis", "Run", "Artifact"];
-const COL_LABELS_AR = ["الخطة", "الفرضية", "التحليل", "التشغيل", "المخرج"];
+const COL_LABELS_EN = ["Plan", "Hypothesis", "Analysis", "Run", "File"];
+const COL_LABELS_AR = ["الخطة", "الفرضية", "التحليل", "التشغيل", "الملف"];
+
+const shorten = (text: string) => (text.length > 22 ? `${text.slice(0, 20)}…` : text);
 
 function statusBorder(status: string): string {
   const s = status.toLowerCase();
-  if (s === "verified" || s === "pass" || s === "parsed") return "#2d6a4f";
-  if (s === "inadmissible" || s === "blocked" || s === "malformed") return "#a62b2b";
-  if (s === "review_required" || s === "pending_review" || s === "restricted_hidden") return "#a66318";
-  if (s === "disabled" || s === "not_run") return "#7b8794";
-  return "#1e4b6e";
+  if (s === "verified" || s === "pass" || s === "parsed") return CHART.accent;
+  if (s === "inadmissible" || s === "blocked" || s === "malformed") return CHART.err;
+  if (s === "review_required" || s === "pending_review" || s === "restricted_hidden") return CHART.amber;
+  if (s === "disabled" || s === "not_run") return CHART.line;
+  return CHART.muted;
 }
 
 export const LineageGraphChart: React.FC<{
@@ -22,7 +26,15 @@ export const LineageGraphChart: React.FC<{
   selectedKey?: string;
   onSelectNode: (entityType: string, entityId: string) => void;
 }> = ({ graph, selectedKey, onSelectNode }) => {
-  const { locale, t } = useI18n();
+  const { locale, t, tx } = useI18n();
+  const nodeName = useCallback(
+    (n: LineageGraph["nodes"][number]) => {
+      if (n.entityType === "analysis") return shortNameById(n.entityId, locale) ?? n.label;
+      if (n.entityType === "artifact") return fileLabel(n.label, locale);
+      return n.label;
+    },
+    [locale],
+  );
   const [mode, setMode] = useState<"chart" | "table">("chart");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
@@ -52,7 +64,7 @@ export const LineageGraphChart: React.FC<{
       const border = statusBorder(n.status);
       return {
         id: n.key,
-        name: n.label.length > 20 ? `${n.label.slice(0, 18)}…` : n.label,
+        name: n.key,
         value: `${n.entityType} · ${n.status}`,
         x: colVisual * colStep + 80,
         y: 235 + offsetY,
@@ -63,14 +75,15 @@ export const LineageGraphChart: React.FC<{
         rawLabel: n.label,
         rawSublabel: n.sublabel,
         itemStyle: {
-          color: isSelected ? "#e8f0f7" : "#ffffff",
-          borderColor: isSelected ? "#1e4b6e" : border,
+          color: isSelected ? CHART.soft : "#ffffff",
+          borderColor: isSelected ? CHART.accent : border,
           borderWidth: isSelected ? 2.5 : 1.3,
         },
         label: {
           show: true,
-          fontSize: maxPerCol > 12 ? 9 : 10,
-          color: "#1f2933",
+          formatter: shorten(nodeName(n)),
+          fontSize: 11,
+          color: CHART.ink,
           fontWeight: isSelected ? ("bold" as const) : ("normal" as const),
         },
       };
@@ -81,7 +94,7 @@ export const LineageGraphChart: React.FC<{
       target: e.targetKey,
       relation: e.relation,
       lineStyle: {
-        color: e.verificationState === "incomplete" ? "#a66318" : "#9fb3c8",
+        color: e.verificationState === "incomplete" ? CHART.amber : CHART.line,
         width: 1.3,
         curveness: 0.12,
         opacity: 0.85,
@@ -95,8 +108,8 @@ export const LineageGraphChart: React.FC<{
       top: 8,
       style: {
         text: lbl,
-        fill: "#52606d",
-        font: "600 11px system-ui, sans-serif",
+        fill: CHART.muted,
+        font: `600 13px ${CHART_FONT}`,
       },
     }));
 
@@ -109,9 +122,9 @@ export const LineageGraphChart: React.FC<{
             data?: { rawLabel?: string; rawSublabel?: string; value?: string; relation?: string };
           };
           if (p.dataType === "edge") {
-            return `Relation: <strong>${p.data?.relation ?? ""}</strong>`;
+            return escapeHtml(p.data?.relation ?? "");
           }
-          return `<strong>${p.data?.rawLabel ?? ""}</strong><br/>${p.data?.rawSublabel ?? ""}<br/>${p.data?.value ?? ""}`;
+          return `<strong>${escapeHtml(p.data?.rawLabel ?? "")}</strong><br/>${escapeHtml(p.data?.rawSublabel ?? "")}`;
         },
       },
       graphic,
@@ -126,7 +139,7 @@ export const LineageGraphChart: React.FC<{
           links: edges,
           emphasis: {
             focus: "adjacency",
-            lineStyle: { width: 2.4, color: "#1e4b6e" },
+            lineStyle: { width: 2.4, color: CHART.accent },
           },
           left: 68,
           right: 84,
@@ -135,13 +148,13 @@ export const LineageGraphChart: React.FC<{
         },
       ],
     };
-  }, [graph, locale, selectedKey]);
+  }, [graph, locale, nodeName, selectedKey]);
 
   useEffect(() => {
     if (mode !== "chart" || !containerRef.current) return;
     const chart = echarts.init(containerRef.current, undefined, { renderer: "svg" });
     instanceRef.current = chart;
-    chart.setOption(option);
+    chart.setOption({ textStyle: CHART_TEXT, ...option });
     chart.on("click", (params: unknown) => {
       const p = params as { dataType?: string; data?: { entityType?: string; entityId?: string } };
       if (p.dataType === "node" && p.data?.entityType && p.data?.entityId) {
@@ -169,11 +182,10 @@ export const LineageGraphChart: React.FC<{
 
   return (
     <div className="chart-frame">
-      <div className="row-wrap" style={{ justifyContent: "space-between", alignItems: "center" }}>
+      <div className="row-wrap row-between">
         <div>
-          <h3 className="sheet-title">{t.evidence.visualGraph}</h3>
           <div className="sheet-meta">
-            {graph.nodes.length} nodes · {graph.edges.length} directed edges · Click any node to inspect upstream &amp; downstream links
+            {tx("Select a box to see its links above.", "اضغط على أي مربع لترى روابطه في الأعلى.")}
           </div>
         </div>
         <div className="row-wrap" style={{ gap: 6 }}>
@@ -183,7 +195,7 @@ export const LineageGraphChart: React.FC<{
               {t.results.exportSvg}
             </button>
           )}
-          <div className="tabs" role="tablist" aria-label="Lineage display mode">
+          <div className="tabs" role="tablist" aria-label={tx("Display", "طريقة العرض")}>
             <button
               type="button"
               role="tab"
@@ -211,31 +223,32 @@ export const LineageGraphChart: React.FC<{
           ref={containerRef}
           className="lineage-canvas"
           role="img"
-          aria-label="Interactive 5-column lineage graph showing Plan, Hypothesis, Analysis, Run, and Artifact nodes."
+          aria-label={tx(
+            "Links from the plan through hypotheses, analyses and runs to result files. The table shows the same links.",
+            "الروابط من الخطة إلى الفرضيات والتحليلات والتشغيل وملفات النتائج، والجدول يعرض العناصر نفسها.",
+          )}
         />
       ) : (
         <div className="table-scroll">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Column</th>
-                <th>Type</th>
-                <th>Label</th>
-                <th>Status</th>
+                <th>{tx("Type", "النوع")}</th>
+                <th>{tx("Name", "الاسم")}</th>
+                <th>{tx("State", "الحالة")}</th>
               </tr>
             </thead>
             <tbody>
               {graph.nodes.map((n) => (
                 <tr key={n.key}>
-                  <td className="num">{n.column + 1}</td>
-                  <td className="mono">{n.entityType}</td>
+                  <td>{(locale === "ar" ? COL_LABELS_AR : COL_LABELS_EN)[n.column]}</td>
                   <td>
                     <button
                       type="button"
-                      className="prov-link"
+                      className="row-button"
                       onClick={() => onSelectNode(n.entityType, n.entityId)}
                     >
-                      {n.label}
+                      <bdi dir="auto">{nodeName(n)}</bdi>
                     </button>
                   </td>
                   <td>

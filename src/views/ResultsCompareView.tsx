@@ -1,23 +1,56 @@
-import React, { useEffect, useState } from "react";
-import { AlertTriangle, Download, GitCompare, ShieldAlert } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ShieldAlert } from "lucide-react";
 import type {
+  Artifact,
   ComparisonResult,
   FocusTarget,
   ParsedTable,
+  ScientificStatus,
   WorkspaceOverview,
 } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
-import { StatusBadge } from "../components/StatusBadge";
-import { EvidenceTable } from "../components/EvidenceTable";
+import { fileLabel, shortNameById } from "../study/names";
+import {
+  analysisOfArtifact,
+  hypothesisTable,
+  publicTables,
+  tablesForAnalysis,
+  type StudyState,
+} from "../study/outline";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Disclosure } from "../components/Disclosure";
 import { EmptyState } from "../components/EmptyState";
-import { ProvenanceLink } from "../components/ProvenanceLink";
+import { EvidenceTable } from "../components/EvidenceTable";
+import { HypothesisFigure, intervalHeadline, readHypotheses } from "../components/HypothesisFigure";
+import { PageTabs } from "../components/PageTabs";
+import { StateIcon } from "../components/StateIcon";
+import { StatusBadge } from "../components/StatusBadge";
+import { ChartStateNote } from "../components/charts/ChartFrame";
+import { ComparisonSensitivityChart } from "../components/charts/ComparisonSensitivityChart";
+import { DiagnosticOverviewChart } from "../components/charts/DiagnosticOverviewChart";
 import { FitComparisonChart } from "../components/charts/FitComparisonChart";
 import { ForestPlotChart } from "../components/charts/ForestPlotChart";
 import { ReliabilityProfileChart } from "../components/charts/ReliabilityProfileChart";
-import { ComparisonSensitivityChart } from "../components/charts/ComparisonSensitivityChart";
-import { DiagnosticOverviewChart } from "../components/charts/DiagnosticOverviewChart";
+
+type Tab = "explorer" | "files" | "compare";
+
+/** Scale codes (LSQ_TIME) as the study names them in the reader's language. */
+function useScaleName(overview: WorkspaceOverview): (code: string) => string {
+  const { locale } = useI18n();
+  return useCallback(
+    (code: string) => {
+      const c = overview.constructs.find((x) => x.code === code);
+      return (locale === "ar" && c?.labelAr) || c?.label || code;
+    },
+    [overview.constructs, locale],
+  );
+}
+
+interface ViewProps {
+  overview: WorkspaceOverview;
+  onNavigate: (target: FocusTarget) => void;
+}
 
 export const ResultsCompareView: React.FC<{
   overview: WorkspaceOverview | null;
@@ -26,156 +59,158 @@ export const ResultsCompareView: React.FC<{
   onNavigate: (target: FocusTarget) => void;
 }> = ({ overview, focusTarget, onRefresh, onNavigate }) => {
   const { t } = useI18n();
-  const [tab, setTab] = useState<"explorer" | "compare">("explorer");
-  const [selectedArtId, setSelectedArtId] = useState<string>("");
-  const [artifactFilter, setArtifactFilter] = useState("");
-  const [parsedTable, setParsedTable] = useState<ParsedTable | null>(null);
-  const [revealAckOpen, setRevealAckOpen] = useState(false);
-  const [includeRestricted, setIncludeRestricted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Comparison state
-  const [leftId, setLeftId] = useState("");
-  const [rightId, setRightId] = useState("");
-  const [leftSe, setLeftSe] = useState("conventional_OLS");
-  const [rightSe, setRightSe] = useState("conventional_OLS");
-  const [tolerance, setTolerance] = useState("1e-8");
-  const [purpose, setPurpose] = useState("Sequential vs parallel coefficient reconciliation");
-  const [latestCmp, setLatestCmp] = useState<ComparisonResult | null>(null);
-
-  const csvArts = overview?.artifacts.filter((a) => a.artifactType === "csv_table") ?? [];
-  const publicCsvArts = csvArts.filter((a) => a.sensitivity !== "restricted_confidential");
-  const af = artifactFilter.trim().toLowerCase();
-  const filteredArtifacts =
-    overview?.artifacts.filter(
-      (a) =>
-        !af ||
-        a.relativePath.toLowerCase().includes(af) ||
-        (a.schemaKind ?? "").toLowerCase().includes(af) ||
-        a.parserStatus.toLowerCase().includes(af),
-    ) ?? [];
-
-  useEffect(() => {
-    if (focusTarget?.tab === "compare") setTab("compare");
-    else if (focusTarget?.tab === "explorer") setTab("explorer");
-  }, [focusTarget]);
-
-  useEffect(() => {
-    if (!overview) return;
-    if (focusTarget?.artifactId) {
-      setSelectedArtId(focusTarget.artifactId);
-      setIncludeRestricted(false);
-    } else if (!selectedArtId && publicCsvArts.length > 0) {
-      const preferred =
-        publicCsvArts.find((a) => a.relativePath.includes("stage06_seq")) ??
-        publicCsvArts.find((a) => a.relativePath.includes("md01_fit")) ??
-        publicCsvArts[0];
-      setSelectedArtId(preferred.id);
-    }
-    if (!leftId && publicCsvArts.length > 0) {
-      const seq = publicCsvArts.find((a) => a.relativePath.includes("stage06_seq")) ?? publicCsvArts[0];
-      setLeftId(seq.id);
-    }
-    if (!rightId && publicCsvArts.length > 1) {
-      const par = publicCsvArts.find((a) => a.relativePath.includes("stage06_par")) ?? publicCsvArts[1];
-      setRightId(par.id);
-    }
-    if (overview.comparisons.length > 0 && !latestCmp) {
-      setLatestCmp(overview.comparisons[0]);
-    }
-  }, [overview, focusTarget]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!selectedArtId) {
-      setParsedTable(null);
-      return;
-    }
-    const art = overview?.artifacts.find((a) => a.id === selectedArtId);
-    if (!art || art.artifactType !== "csv_table") {
-      setParsedTable(null);
-      return;
-    }
-    if (art.sensitivity === "restricted_confidential" && !includeRestricted) {
-      setParsedTable(null);
-      return;
-    }
-    setError(null);
-    api
-      .readArtifactTable(selectedArtId, includeRestricted)
-      .then(setParsedTable)
-      .catch((e) => {
-        setParsedTable(null);
-        setError(String(e));
-      });
-  }, [selectedArtId, includeRestricted, overview]);
 
   if (!overview) {
     return (
       <EmptyState
-        title="No workspace selected"
-        description="Open a research workspace first to explore aggregate tables and reconcile evidence."
+        title={t.noStudyTitle}
+        description={t.noStudyDesc}
+        action={
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate({ section: "research" })}>
+            {t.goToStart}
+          </button>
+        }
       />
     );
   }
 
-  const selectedArt = overview.artifacts.find((a) => a.id === selectedArtId) ?? null;
-
-  const handleRunCompare = async () => {
-    if (!leftId || !rightId) return;
-    setError(null);
-    try {
-      const parsedTol = Number(tolerance);
-      const res = await api.runComparison({
-        workspaceId: overview.workspace.id,
-        purpose,
-        leftArtifactId: leftId,
-        rightArtifactId: rightId,
-        declaredTolerance: Number.isFinite(parsedTol) && parsedTol > 0 ? parsedTol : null,
-        leftSeFilter: leftSe.trim() || null,
-        rightSeFilter: rightSe.trim() || null,
-      });
-      setLatestCmp(res);
-      await onRefresh();
-    } catch (e) {
-      setError(String(e));
-    }
-  };
-
-  const traceSelected = () => {
-    if (!selectedArt) return;
-    onNavigate({
-      section: "evidence",
-      tab: "lineage",
-      lineageType: "artifact",
-      lineageId: selectedArt.id,
-    });
-  };
+  const tab: Tab =
+    focusTarget?.tab === "compare" || focusTarget?.tab === "files" ? focusTarget.tab : "explorer";
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "explorer", label: t.results.tabExplorer },
+    { id: "files", label: t.results.tabFiles },
+    { id: "compare", label: t.results.tabCompare },
+  ];
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <PageTabs
+      label={t.results.title}
+      tabs={tabs}
+      current={tab}
+      onSelect={(id) => onNavigate({ section: "results", tab: id === "explorer" ? undefined : id })}
+    >
+      {tab === "explorer" && (
+        <ResultPage
+          key={`${focusTarget?.analysisId ?? ""}|${focusTarget?.artifactId ?? ""}`}
+          overview={overview}
+          focusTarget={focusTarget}
+          onNavigate={onNavigate}
+        />
+      )}
+      {tab === "files" && <FileList overview={overview} onNavigate={onNavigate} />}
+      {tab === "compare" && <ComparePage overview={overview} onRefresh={onRefresh} />}
+    </PageTabs>
+  );
+};
+
+const STATE_OF: Partial<Record<ScientificStatus, StudyState>> = {
+  verified: "verified",
+  inadmissible: "inadmissible",
+};
+
+const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
+  overview,
+  focusTarget,
+  onNavigate,
+}) => {
+  const { locale, t, tx, tb } = useI18n();
+  const nameOf = useScaleName(overview);
+  const focused = overview.artifacts.find((a) => a.id === focusTarget?.artifactId) ?? null;
+  const analysisId = focusTarget?.analysisId ?? (focused ? analysisOfArtifact(overview, focused.id) : null);
+  const siblings = useMemo(
+    () => (analysisId ? tablesForAnalysis(overview, analysisId) : []),
+    [overview, analysisId],
+  );
+  const initial = focused ?? siblings[0] ?? (analysisId ? null : (hypothesisTable(overview) ?? publicTables(overview)[0])) ?? null;
+
+  const [artifactId, setArtifactId] = useState(initial?.id ?? null);
+  const [table, setTable] = useState<ParsedTable | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [revealOpen, setRevealOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const artifact = overview.artifacts.find((a) => a.id === artifactId) ?? null;
+  const isHidden = artifact?.sensitivity === "restricted_confidential" && !revealed;
+  const isTable = artifact?.artifactType === "csv_table";
+
+  useEffect(() => {
+    setTable(null);
+    setError(null);
+    if (!artifactId || !isTable || isHidden) return;
+    let live = true;
+    api
+      .readArtifactTable(artifactId, revealed)
+      .then((x) => live && setTable(x))
+      .catch((e) => live && setError(String(e)));
+    return () => {
+      live = false;
+    };
+  }, [artifactId, isTable, isHidden, revealed]);
+
+  if (!artifact) {
+    return (
+      <EmptyState
+        title={tx("No results yet", "لا توجد نتائج بعد")}
+        description={tx(
+          "Results appear here after the analysis runs, or when its files are in the study folder.",
+          "تظهر النتائج هنا بعد تشغيل التحليل، أو عند وجود ملفاتها في مجلد الدراسة.",
+        )}
+        action={
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate({ section: "analysis" })}>
+            {tx("See the analyses", "اعرض التحليلات")}
+          </button>
+        }
+      />
+    );
+  }
+
+  const run = overview.runs.find((r) => r.id === artifact.runId) ?? null;
+  const status = run?.scientificStatus;
+  const state = (status && STATE_OF[status]) ?? "review";
+  const pageName = (run && shortNameById(run.analysisId, locale)) ?? fileLabel(artifact.relativePath, locale);
+  const hyp = table?.schemaKind === "coefficients" ? readHypotheses(table, overview, locale) : null;
+  const headline = hyp && hyp.rows.length > 0 ? intervalHeadline(hyp, locale) : "";
+  const outcomes = overview.constructs.filter((c) => c.role === "outcome");
+  const outcome = outcomes.length === 1 ? (locale === "ar" && outcomes[0].labelAr) || outcomes[0].label : null;
+
+  const trace = () =>
+    onNavigate({ section: "evidence", tab: "lineage", lineageType: "artifact", lineageId: artifact.id });
+
+  const stateLine =
+    state === "verified"
+      ? tx("Confirmed in the study's own record.", "نتيجة مؤكَّدة في سجل الدراسة.")
+      : state === "inadmissible"
+        ? tx("Not acceptable: do not build on these numbers.", "نتيجة غير مقبولة، فلا تبنِ على هذه الأرقام.")
+        : status === "unknown"
+          ? tx("Incomplete results, not reviewed. Do not rely on them in the thesis.", "نتائج غير مكتملة ولم تُراجَع. لا تعتمدها في الرسالة.")
+          : tx("Preliminary results, not reviewed yet. Do not rely on them in the thesis.", "نتائج أولية لم تُراجَع بعد. لا تعتمدها في الرسالة.");
+
+  return (
+    <div className="stack stack-page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t.results.title}</h1>
-          <p className="page-subtitle">{t.results.subtitle}</p>
+          <h1 className="page-title">{headline || pageName}</h1>
+          {isTable && (
+            <p className="page-state">
+              <StateIcon state={state} />
+              <span>{stateLine}</span>
+              {state !== "verified" && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() =>
+                    onNavigate(run ? { section: "analysis", analysisId: run.analysisId } : { section: "research" })
+                  }
+                >
+                  {tx("What is needed?", "ما المطلوب؟")}
+                </button>
+              )}
+            </p>
+          )}
         </div>
-        <div className="tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === "explorer"}
-            onClick={() => setTab("explorer")}
-          >
-            {t.results.tabExplorer}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === "compare"}
-            onClick={() => setTab("compare")}
-          >
-            {t.results.tabCompare}
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={() => onNavigate({ section: "evidence" })}>
+            {tx("Open the report draft", "افتح مسودة التقرير")}
           </button>
         </div>
       </div>
@@ -183,423 +218,529 @@ export const ResultsCompareView: React.FC<{
       {error && (
         <div className="callout callout-err" role="alert">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>{error}</span>
+          <span>
+            {tx("This file could not be read.", "تعذّرت قراءة هذا الملف.")} <bdi dir="auto">{tb(error)}</bdi>
+          </span>
         </div>
       )}
 
-      {tab === "explorer" ? (
-        <div className="split-analysis">
-          <section className="sheet artifact-sidebar">
-            <div className="sheet-header">
-              <h2 className="sheet-title">{t.results.artifactsList}</h2>
-              <span className="sheet-meta">{filteredArtifacts.length} / {overview.artifacts.length}</span>
-            </div>
-            <input
-              type="search"
-              className="input"
-              style={{ width: "100%", marginBottom: 10, paddingBlock: 5, fontSize: "var(--text-xs)" }}
-              aria-label={t.results.filterArtifacts}
-              placeholder={t.results.filterArtifacts}
-              value={artifactFilter}
-              onChange={(e) => setArtifactFilter(e.target.value)}
-            />
-            <div className="stack" style={{ gap: 7 }}>
-              {filteredArtifacts.map((art) => (
-                <button
-                  key={art.id}
-                  type="button"
-                  className="catalog-btn"
-                  aria-pressed={selectedArtId === art.id}
-                  onClick={() => {
-                    setIncludeRestricted(false);
-                    setSelectedArtId(art.id);
-                  }}
-                >
-                  <div className="row-wrap" style={{ justifyContent: "space-between", width: "100%" }}>
-                    <span className="catalog-code">{art.artifactType}</span>
-                    <StatusBadge status={art.parserStatus} />
-                  </div>
-                  <div className="mono" style={{ fontSize: "0.73rem", wordBreak: "break-all" }}>
-                    {art.relativePath.replace(/^outputs\//, "")}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <div className="stack" style={{ gap: 16 }}>
-            {selectedArt?.sensitivity === "restricted_confidential" && !includeRestricted ? (
-              <section className="sheet">
-                <div className="callout callout-warn">
-                  <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-                  <div className="stack" style={{ gap: 8 }}>
-                    <strong>{t.results.restrictedNotice}</strong>
-                    <div className="mono" style={{ fontSize: "0.75rem" }}>
-                      {selectedArt.relativePath} · SHA256: {selectedArt.sha256.slice(0, 16)}
-                    </div>
-                    <div>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => setRevealAckOpen(true)}
-                      >
-                        {t.results.showRestricted}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            ) : selectedArt && selectedArt.artifactType !== "csv_table" ? (
-              <section className="sheet">
-                <div className="sheet-header">
-                  <h2 className="sheet-title">Metadata-Only Artifact Attachment</h2>
-                  <StatusBadge status={selectedArt.parserStatus} />
-                </div>
-                <div className="stack" style={{ gap: 6, fontSize: "var(--text-sm)" }}>
-                  <div>
-                    Path: <span className="mono">{selectedArt.relativePath}</span>
-                  </div>
-                  <div>
-                    SHA256: <span className="mono">{selectedArt.sha256}</span>
-                  </div>
-                  <div>
-                    Size: <span className="tabular">{selectedArt.sizeBytes.toLocaleString()} bytes</span>
-                  </div>
-                  <p className="sheet-meta">
-                    {selectedArt.parserNote ??
-                      "Binary or non-tabular evidence is tracked by SHA256 only. RDS files are never deserialized in Thesis Studio."}
-                  </p>
-                  <div style={{ marginTop: 6 }}>
-                    <ProvenanceLink label="Trace Lineage" onClick={traceSelected} />
-                  </div>
-                </div>
-              </section>
-            ) : parsedTable ? (
-              <>
-                {parsedTable.schemaKind === "cfa_fit" && (
-                  <FitComparisonChart table={parsedTable} onTraceSource={traceSelected} />
-                )}
-                {parsedTable.schemaKind === "coefficients" && (
-                  <ForestPlotChart table={parsedTable} onTraceSource={traceSelected} />
-                )}
-                {(parsedTable.schemaKind === "icc" || parsedTable.schemaKind === "reliability") && (
-                  <ReliabilityProfileChart table={parsedTable} onTraceSource={traceSelected} />
-                )}
-                {(parsedTable.schemaKind === "invariance" ||
-                  parsedTable.schemaKind === "htmt2" ||
-                  parsedTable.schemaKind === "nested_steps" ||
-                  parsedTable.schemaKind === "diagnostics") && (
-                  <DiagnosticOverviewChart table={parsedTable} onTraceSource={traceSelected} />
-                )}
-                <section className="sheet">
-                  <div className="sheet-header">
-                    <h2 className="sheet-title">Source Aggregate Table</h2>
-                    <StatusBadge status={selectedArt?.parserStatus ?? "parsed"} />
-                  </div>
-                  <EvidenceTable table={parsedTable} onInspectSource={traceSelected} />
-                </section>
-              </>
-            ) : (
-              <EmptyState
-                title="Select a CSV artifact"
-                description="Choose an aggregate result table from the left to inspect exact rows, warnings, and linked visualizations."
-              />
-            )}
+      {!hyp &&
+        run?.warnings.map((w) => (
+          <div key={w} className="callout callout-warn">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{tb(w)}</span>
           </div>
+        ))}
+
+      {siblings.length > 1 && siblings.some((s) => s.id === artifact.id) && (
+        <div className="row-wrap">
+          {siblings.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="pill-filter"
+              aria-pressed={s.id === artifact.id}
+              title={s.relativePath}
+              onClick={() => setArtifactId(s.id)}
+            >
+              {siblingLabel(s, siblings, locale)}
+            </button>
+          ))}
         </div>
-      ) : (
-        <div className="stack" style={{ gap: 16 }}>
-          <section className="sheet">
-            <div className="sheet-header">
-              <div className="row-wrap">
-                <GitCompare size={18} aria-hidden="true" />
-                <h2 className="sheet-title">{t.results.compareTitle}</h2>
-              </div>
-              <span className="sheet-meta">Comparability gate runs BEFORE numerical diff</span>
-            </div>
+      )}
 
-            <div className="grid-2" style={{ marginBottom: 12 }}>
-              <div>
-                <label className="field-label" htmlFor="cmp-left">
-                  {t.results.compareLeft}
-                </label>
-                <select
-                  id="cmp-left"
-                  className="select"
-                  style={{ width: "100%" }}
-                  value={leftId}
-                  onChange={(e) => setLeftId(e.target.value)}
-                >
-                  {publicCsvArts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.relativePath.replace(/^outputs\//, "")}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="field-label" htmlFor="cmp-right">
-                  {t.results.compareRight}
-                </label>
-                <select
-                  id="cmp-right"
-                  className="select"
-                  style={{ width: "100%" }}
-                  value={rightId}
-                  onChange={(e) => setRightId(e.target.value)}
-                >
-                  {publicCsvArts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.relativePath.replace(/^outputs\//, "")}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid-4" style={{ marginBottom: 12 }}>
-              <div>
-                <label className="field-label" htmlFor="cmp-lse">
-                  {t.results.compareLeftSe}
-                </label>
-                <input
-                  id="cmp-lse"
-                  className="input mono"
-                  style={{ width: "100%" }}
-                  value={leftSe}
-                  onChange={(e) => setLeftSe(e.target.value)}
-                  placeholder="conventional_OLS | HC3"
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="cmp-rse">
-                  {t.results.compareRightSe}
-                </label>
-                <input
-                  id="cmp-rse"
-                  className="input mono"
-                  style={{ width: "100%" }}
-                  value={rightSe}
-                  onChange={(e) => setRightSe(e.target.value)}
-                  placeholder="conventional_OLS | HC3 | bootstrap_BCA"
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="cmp-tol">
-                  {t.results.compareTolerance}
-                </label>
-                <input
-                  id="cmp-tol"
-                  className="input mono"
-                  style={{ width: "100%" }}
-                  value={tolerance}
-                  onChange={(e) => setTolerance(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="cmp-purpose">
-                  Purpose
-                </label>
-                <input
-                  id="cmp-purpose"
-                  className="input"
-                  style={{ width: "100%" }}
-                  value={purpose}
-                  onChange={(e) => setPurpose(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-              <div className="row-wrap">
-                {/* Quick honest presets pointing to actual registered files */}
-                {publicCsvArts.some((a) => a.relativePath.includes("spss")) && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const seq = publicCsvArts.find((a) => a.relativePath.includes("stage06_seq"));
-                      const spss = publicCsvArts.find((a) => a.relativePath.includes("spss"));
-                      if (seq && spss) {
-                        setLeftId(seq.id);
-                        setRightId(spss.id);
-                        setLeftSe("conventional_OLS");
-                        setRightSe("conventional_OLS");
-                        setPurpose("R conventional OLS vs external SPSS 20 OLS");
-                      }
-                    }}
-                  >
-                    Preset: R vs SPSS 20
-                  </button>
-                )}
-                {publicCsvArts.some((a) => a.relativePath.includes("smartpls")) && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const seq = publicCsvArts.find((a) => a.relativePath.includes("stage06_seq"));
-                      const pls = publicCsvArts.find((a) => a.relativePath.includes("smartpls"));
-                      if (seq && pls) {
-                        setLeftId(seq.id);
-                        setRightId(pls.id);
-                        setLeftSe("conventional_OLS");
-                        setRightSe("bootstrap_BCA");
-                        setPurpose("R OLS vs external SmartPLS composite (different estimands)");
-                      }
-                    }}
-                  >
-                    Preset: R OLS vs SmartPLS
-                  </button>
-                )}
-                {publicCsvArts.some((a) => a.relativePath.includes("stage06_seq")) && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const seq = publicCsvArts.find((a) => a.relativePath.includes("stage06_seq"));
-                      if (seq) {
-                        setLeftId(seq.id);
-                        setRightId(seq.id);
-                        setLeftSe("conventional_OLS");
-                        setRightSe("HC3");
-                        setPurpose("Conventional OLS SE vs HC3 robust SE");
-                      }
-                    }}
-                  >
-                    Preset: OLS vs HC3
-                  </button>
-                )}
-              </div>
-              <button type="button" className="btn btn-primary" onClick={handleRunCompare}>
-                {t.results.runCompare}
+      {isHidden && (
+        <div className="callout callout-warn">
+          <ShieldAlert size={18} aria-hidden="true" />
+          <div className="stack">
+            <span>{t.results.restrictedNotice}</span>
+            <div>
+              <button type="button" className="btn btn-sm" onClick={() => setRevealOpen(true)}>
+                {t.results.showRestricted}
               </button>
             </div>
-          </section>
-
-          {latestCmp && (
-            <section className="sheet">
-              <div className="sheet-header">
-                <div>
-                  <h2 className="sheet-title">{t.results.comparabilityGate}</h2>
-                  <div className="sheet-meta">{latestCmp.purpose}</div>
-                </div>
-                <div className="row-wrap">
-                  <StatusBadge status={latestCmp.category} />
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const lines: string[] = [
-                        `# Comparison Record — ${latestCmp.purpose}`,
-                        "",
-                        `- **Comparison ID:** \`${latestCmp.id}\``,
-                        `- **Category:** \`${latestCmp.category}\``,
-                        `- **Left Source:** \`${latestCmp.leftSource}\` (SHA256: \`${latestCmp.leftSha256}\`)`,
-                        `- **Right Source:** \`${latestCmp.rightSource}\` (SHA256: \`${latestCmp.rightSha256}\`)`,
-                        `- **Declared Tolerance:** ${latestCmp.declaredTolerance ?? "suppressed / none"}`,
-                        `- **Created:** ${latestCmp.createdAt}`,
-                        "",
-                        "## Metadata Differences",
-                        ...(latestCmp.metadataDifferences.length > 0
-                          ? latestCmp.metadataDifferences.map((d) => `- ${d}`)
-                          : ["- None detected across estimator, SE type, N, unit, scale, and CI level."]),
-                        "",
-                        "## Aligned Rows (Stored Precision)",
-                        "| Model | Term | Statistic | Left | Right | |Diff| | Match |",
-                        "|---|---|---|---|---|---:|---|",
-                        ...latestCmp.rows.map(
-                          (r) =>
-                            `| \`${r.modelId}\` | ${r.termLabel} (\`${r.termId}\`) | \`${r.statisticKey}\` | ${r.leftRaw ?? "—"} | ${r.rightRaw ?? "—"} | ${r.absDiff !== null && r.absDiff !== undefined ? r.absDiff.toExponential(6) : "—"} | \`${r.matchStatus}\` |`,
-                        ),
-                        "",
-                        "## Limitations",
-                        ...latestCmp.limitations.map((l) => `- ${l}`),
-                        "",
-                      ];
-                      const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement("a");
-                      a.href = url;
-                      a.download = `comparison_${latestCmp.id.replace(/[^a-zA-Z0-9_-]/g, "_")}.md`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                    }}
-                  >
-                    <Download size={13} aria-hidden="true" />
-                    Export Comparison Record (Markdown)
-                  </button>
-                </div>
-              </div>
-
-              {latestCmp.metadataDifferences.length > 0 && (
-                <div className="callout callout-warn" style={{ marginBottom: 14 }}>
-                  <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-                  <div className="stack" style={{ gap: 2 }}>
-                    <strong>Metadata / Estimand Differences Detected:</strong>
-                    {latestCmp.metadataDifferences.map((d, i) => (
-                      <div key={i} className="mono" style={{ fontSize: "0.75rem" }}>
-                        {d}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <ComparisonSensitivityChart comparison={latestCmp} />
-
-              <div className="table-scroll" style={{ marginTop: 14 }}>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Model</th>
-                      <th>Term</th>
-                      <th>Statistic</th>
-                      <th className="num">Left (Stored)</th>
-                      <th className="num">Right (Stored)</th>
-                      <th className="num">|Diff|</th>
-                      <th>Result</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {latestCmp.rows.map((row, idx) => (
-                      <tr key={idx}>
-                        <td className="mono">{row.modelId}</td>
-                        <td>
-                          <strong>{row.termLabel}</strong> <span className="sheet-meta mono">({row.termId})</span>
-                        </td>
-                        <td className="mono">{row.statisticKey}</td>
-                        <td className="num">{row.leftRaw ?? "—"}</td>
-                        <td className="num">{row.rightRaw ?? "—"}</td>
-                        <td className="num">{row.absDiff !== null && row.absDiff !== undefined ? row.absDiff.toExponential(3) : "—"}</td>
-                        <td>
-                          <StatusBadge status={row.matchStatus} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="sheet-meta" style={{ marginTop: 10 }}>
-                {latestCmp.limitations.join(" · ")}
-              </div>
-            </section>
-          )}
+          </div>
         </div>
       )}
 
+      {!isTable && (
+        <p>
+          {tx(
+            "This file is kept for the record. The app notes its fingerprint and does not open its content.",
+            "هذا الملف محفوظ للتوثيق. البرنامج يسجّل بصمته ولا يفتح محتواه.",
+          )}
+        </p>
+      )}
+
+      {isTable && !isHidden && !table && !error && <p role="status">{t.common.loading}</p>}
+
+      {table && hyp && hyp.rows.length > 0 && (
+        <ChartStateNote.Provider value={stateLine}>
+          <HypothesisFigure data={hyp} outcome={outcome} verified={state === "verified"} />
+          <Disclosure title={tx("Chart to save, and the full table", "الرسم القابل للحفظ والجدول الكامل")}>
+            <ForestPlotChart table={table} data={hyp} verified={state === "verified"} onTraceSource={trace} />
+          </Disclosure>
+        </ChartStateNote.Provider>
+      )}
+      {table && !(hyp && hyp.rows.length > 0) && (
+        <ChartStateNote.Provider value={stateLine}>
+          <TableFigure table={table} nameOf={nameOf} onTrace={trace} />
+        </ChartStateNote.Provider>
+      )}
+
+      <Disclosure title={tx("About this file", "معلومات الملف")}>
+        <div className="stack">
+          <span className="mono">{artifact.relativePath}</span>
+          <span className="sheet-meta">
+            {tx("Size:", "الحجم:")} {artifact.sizeBytes.toLocaleString("en")} {t.common.bytes}
+          </span>
+          <span className="sheet-meta">
+            {tx("Fingerprint (SHA256):", "البصمة (SHA256):")} <span className="mono">{artifact.sha256}</span>
+          </span>
+          {artifact.parserNote && <span className="sheet-meta">{tb(artifact.parserNote)}</span>}
+          <div>
+            <button type="button" className="link" onClick={trace}>
+              {t.research.traceLineage}
+            </button>
+          </div>
+        </div>
+      </Disclosure>
+
       <ConfirmDialog
-        open={revealAckOpen}
-        title="Reveal Restricted Confidential Artifact"
-        description="This file contains branch-level, influence, or CV records that are hidden by default and excluded from standard reports and portable archives."
-        confirmLabel="Reveal Temporarily"
-        requireAckLabel="I confirm I am authorized to view this restricted artifact locally and will not share screenshots or exports containing individual rows."
+        open={revealOpen}
+        title={tx("Show the restricted file?", "إظهار الملف السري؟")}
+        description={tx(
+          "It holds records about individual branches. It stays out of reports and saved copies.",
+          "يحتوي على بيانات فروع بعينها، ولن يدخل في التقارير أو النسخ المحفوظة.",
+        )}
+        confirmLabel={tx("Show it now", "أظهره الآن")}
+        requireAckLabel={tx(
+          "I am allowed to see this file and will not share its individual rows.",
+          "مسموح لي بالاطلاع على هذا الملف، ولن أشارك صفوفه الفردية.",
+        )}
         onConfirm={() => {
-          setRevealAckOpen(false);
-          setIncludeRestricted(true);
+          setRevealOpen(false);
+          setRevealed(true);
         }}
-        onCancel={() => setRevealAckOpen(false)}
+        onCancel={() => setRevealOpen(false)}
       />
+    </div>
+  );
+};
+
+function siblingLabel(file: Artifact, all: Artifact[], locale: "en" | "ar"): string {
+  const label = fileLabel(file.relativePath, locale);
+  const twins = all.filter((a) => fileLabel(a.relativePath, locale) === label);
+  return twins.length > 1 ? `${label} (${twins.indexOf(file) + 1})` : label;
+}
+
+const TableFigure: React.FC<{
+  table: ParsedTable;
+  nameOf: (code: string) => string;
+  onTrace: () => void;
+}> = ({ table, nameOf, onTrace }) => {
+  const kind = table.schemaKind;
+  const hasEstimates = table.headers.some((h) => h.toLowerCase() === "estimate");
+  if (kind === "cfa_fit") return <FitComparisonChart table={table} onTraceSource={onTrace} />;
+  if ((kind === "icc" || kind === "reliability") && hasEstimates) {
+    return <ReliabilityProfileChart table={table} nameOf={nameOf} onTraceSource={onTrace} />;
+  }
+  if (["reliability", "invariance", "htmt2", "nested_steps", "diagnostics"].includes(kind)) {
+    return <DiagnosticOverviewChart table={table} nameOf={nameOf} onTraceSource={onTrace} />;
+  }
+  return <EvidenceTable table={table} onInspectSource={onTrace} />;
+};
+
+const FileList: React.FC<ViewProps> = ({ overview, onNavigate }) => {
+  const { locale, t, tx } = useI18n();
+  const [filter, setFilter] = useState("");
+  const q = filter.trim().toLowerCase();
+  const files = overview.artifacts.filter(
+    (a) => !q || a.relativePath.toLowerCase().includes(q) || fileLabel(a.relativePath, locale).toLowerCase().includes(q),
+  );
+
+  return (
+    <div className="stack">
+      <div className="page-header">
+        <h1 className="page-title">{t.results.artifactsList}</h1>
+        <input
+          type="search"
+          className="input"
+          style={{ width: 260 }}
+          aria-label={t.results.filterArtifacts}
+          placeholder={t.results.filterArtifacts}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+      </div>
+      {files.length === 0 ? (
+        <p className="sheet-meta">{tx("No file has this name.", "لا يوجد ملف بهذا الاسم.")}</p>
+      ) : (
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>{tx("Contents", "المحتوى")}</th>
+              <th>{tx("Analysis", "التحليل")}</th>
+              <th>{tx("File", "الملف")}</th>
+              <th>{tx("File reading", "قراءة الملف")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {files.map((a) => {
+              const id = analysisOfArtifact(overview, a.id);
+              return (
+                <tr key={a.id}>
+                  <td>
+                    <button
+                      type="button"
+                      className="row-button"
+                      onClick={() => onNavigate({ section: "results", artifactId: a.id })}
+                    >
+                      <bdi>{fileLabel(a.relativePath, locale)}</bdi>
+                    </button>
+                  </td>
+                  <td>{id ? (shortNameById(id, locale) ?? id) : "—"}</td>
+                  <td className="mono">{a.relativePath.replace(/^outputs\//, "")}</td>
+                  <td>
+                    <StatusBadge status={a.parserStatus} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+};
+
+function exportComparison(cmp: ComparisonResult) {
+  const lines: string[] = [
+    `# Comparison Record — ${cmp.purpose}`,
+    "",
+    `- **Comparison ID:** \`${cmp.id}\``,
+    `- **Category:** \`${cmp.category}\``,
+    `- **Left Source:** \`${cmp.leftSource}\` (SHA256: \`${cmp.leftSha256}\`)`,
+    `- **Right Source:** \`${cmp.rightSource}\` (SHA256: \`${cmp.rightSha256}\`)`,
+    `- **Declared Tolerance:** ${cmp.declaredTolerance ?? "suppressed / none"}`,
+    `- **Created:** ${cmp.createdAt}`,
+    "",
+    "## Metadata Differences",
+    ...(cmp.metadataDifferences.length > 0
+      ? cmp.metadataDifferences.map((d) => `- ${d}`)
+      : ["- None detected across estimator, SE type, N, unit, scale, and CI level."]),
+    "",
+    "## Aligned Rows (Stored Precision)",
+    "| Model | Term | Statistic | Left | Right | |Diff| | Match |",
+    "|---|---|---|---|---|---:|---|",
+    ...cmp.rows.map(
+      (r) =>
+        `| \`${r.modelId}\` | ${r.termLabel} (\`${r.termId}\`) | \`${r.statisticKey}\` | ${r.leftRaw ?? "—"} | ${r.rightRaw ?? "—"} | ${r.absDiff !== null && r.absDiff !== undefined ? r.absDiff.toExponential(6) : "—"} | \`${r.matchStatus}\` |`,
+    ),
+    "",
+    "## Limitations",
+    ...cmp.limitations.map((l) => `- ${l}`),
+    "",
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `comparison_${cmp.id.replace(/[^a-zA-Z0-9_-]/g, "_")}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const STAT_LABELS: Record<string, { en: string; ar: string }> = {
+  estimate: { en: "Estimate", ar: "التقدير" },
+  std_error: { en: "Standard error", ar: "الخطأ المعياري" },
+  ci_lower: { en: "Interval, lower", ar: "بداية الفترة" },
+  ci_upper: { en: "Interval, upper", ar: "نهاية الفترة" },
+  p_value: { en: "p value", ar: "قيمة p" },
+  p_holm: { en: "p after Holm", ar: "p بعد Holm" },
+};
+
+const ComparePage: React.FC<{ overview: WorkspaceOverview; onRefresh: () => Promise<void> }> = ({
+  overview,
+  onRefresh,
+}) => {
+  const { locale, t, tx, tb } = useI18n();
+  const nameOf = useScaleName(overview);
+  const rowLabel = useCallback(
+    (row: ComparisonResult["rows"][number]) => {
+      const named = nameOf(row.termId);
+      return `${named === row.termId ? row.termLabel : named} (${STAT_LABELS[row.statisticKey]?.[locale] ?? row.statisticKey})`;
+    },
+    [nameOf, locale],
+  );
+  const tables = publicTables(overview).filter((a) => a.schemaKind === "coefficients" || a.schemaKind === "cfa_fit");
+  const find = (part: string) => tables.find((a) => a.relativePath.includes(part));
+  const seq = find("stage06_seq");
+  const spss = find("spss");
+  const pls = find("smartpls");
+
+  const [leftId, setLeftId] = useState((seq ?? tables[0])?.id ?? "");
+  const [rightId, setRightId] = useState((find("stage06_par") ?? tables[1] ?? tables[0])?.id ?? "");
+  const [leftSe, setLeftSe] = useState("conventional_OLS");
+  const [rightSe, setRightSe] = useState("conventional_OLS");
+  const [tolerance, setTolerance] = useState("1e-8");
+  const [purpose, setPurpose] = useState("Sequential vs parallel coefficient reconciliation");
+  const [latest, setLatest] = useState<ComparisonResult | null>(overview.comparisons[0] ?? null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (tables.length < 2) {
+    return (
+      <EmptyState
+        title={t.results.compareTitle}
+        description={tx(
+          "You need two result tables in the study folder, for example one from R and one from SPSS.",
+          "تحتاج إلى جدولي نتائج في مجلد الدراسة، مثل جدول من R وآخر من SPSS.",
+        )}
+      />
+    );
+  }
+
+  const optionLabel = (a: Artifact) => {
+    const id = analysisOfArtifact(overview, a.id);
+    const twins = tables.filter((x) => analysisOfArtifact(overview, x.id) === id && fileLabel(x.relativePath, locale) === fileLabel(a.relativePath, locale));
+    const suffix = twins.length > 1 ? ` (${twins.indexOf(a) + 1})` : "";
+    return `${(id && shortNameById(id, locale)) || fileLabel(a.relativePath, locale)}${suffix}`;
+  };
+  const pathOf = (id: string) => tables.find((a) => a.id === id)?.relativePath.replace(/^outputs\//, "") ?? "";
+
+  const compare = async (spec: { left: string; right: string; leftSe: string; rightSe: string; purpose: string }) => {
+    setError(null);
+    try {
+      const parsedTol = Number(tolerance);
+      const res = await api.runComparison({
+        workspaceId: overview.workspace.id,
+        purpose: spec.purpose,
+        leftArtifactId: spec.left,
+        rightArtifactId: spec.right,
+        declaredTolerance: Number.isFinite(parsedTol) && parsedTol > 0 ? parsedTol : null,
+        leftSeFilter: spec.leftSe.trim() || null,
+        rightSeFilter: spec.rightSe.trim() || null,
+      });
+      setLatest(res);
+      await onRefresh();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const applyPreset = (right: Artifact, rse: string, why: string) => {
+    if (!seq) return;
+    setLeftId(seq.id);
+    setRightId(right.id);
+    setLeftSe("conventional_OLS");
+    setRightSe(rse);
+    setPurpose(why);
+    compare({ left: seq.id, right: right.id, leftSe: "conventional_OLS", rightSe: rse, purpose: why });
+  };
+
+  const presets = seq
+    ? [
+        spss && {
+          label: tx("R against SPSS", "R مقابل SPSS"),
+          run: () => applyPreset(spss, "conventional_OLS", "R conventional OLS vs external SPSS 20 OLS"),
+        },
+        pls && {
+          label: tx("R against SmartPLS", "R مقابل SmartPLS"),
+          run: () => applyPreset(pls, "bootstrap_BCA", "R OLS vs external SmartPLS composite (different estimands)"),
+        },
+        {
+          label: tx("Conventional against robust (HC3)", "الخطأ التقليدي مقابل المتين HC3"),
+          run: () => applyPreset(seq, "HC3", "Conventional OLS SE vs HC3 robust SE"),
+        },
+      ].filter((x) => Boolean(x))
+    : [];
+
+  const counts = latest
+    ? {
+        same: latest.rows.filter((r) => r.matchStatus === "within_tolerance").length,
+        differs: latest.rows.filter((r) => r.matchStatus === "out_of_tolerance").length,
+      }
+    : null;
+
+  const isConfirmed = (path: string) => {
+    const runId = overview.artifacts.find((a) => a.relativePath === path)?.runId;
+    return overview.runs.find((r) => r.id === runId)?.scientificStatus === "verified";
+  };
+  const sourcesNote =
+    latest && isConfirmed(latest.leftSource) && isConfirmed(latest.rightSource)
+      ? null
+      : tx("At least one source is not reviewed yet.", "أحد المصدرين على الأقل لم يُراجَع بعد.");
+
+  const sourceField = (id: string, label: string, value: string, set: (v: string) => void) => (
+    <div>
+      <label className="field-label" htmlFor={id}>
+        {label}
+      </label>
+      <select id={id} className="select full" value={value} onChange={(e) => set(e.target.value)}>
+        {tables.map((a) => (
+          <option key={a.id} value={a.id}>
+            {optionLabel(a)}
+          </option>
+        ))}
+      </select>
+      <div className="sheet-meta mono" style={{ marginTop: 4 }}>
+        {pathOf(value)}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="stack stack-page">
+      <div>
+        <h1 className="page-title">{t.results.compareTitle}</h1>
+        <p className="page-subtitle">
+          {tx(
+            "First we check that the two sources measure the same thing, then we compare number by number.",
+            "نتأكد أولًا أن المصدرين يقيسان الشيء نفسه، ثم نقارن رقمًا برقم.",
+          )}
+        </p>
+      </div>
+
+      {error && (
+        <div className="callout callout-err" role="alert">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <bdi dir="auto">{tb(error)}</bdi>
+        </div>
+      )}
+
+      <div className="stack" style={{ gap: 16 }}>
+        <div className="grid-2">
+          {sourceField("cmp-left", t.results.compareLeft, leftId, setLeftId)}
+          {sourceField("cmp-right", t.results.compareRight, rightId, setRightId)}
+        </div>
+        <div className="row-wrap">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!leftId || !rightId}
+            onClick={() => compare({ left: leftId, right: rightId, leftSe, rightSe, purpose })}
+          >
+            {t.results.runCompare}
+          </button>
+          {presets.length > 0 && <span className="sheet-meta">{tx("or choose a ready comparison:", "أو اختر مقارنة جاهزة:")}</span>}
+          {presets.map(
+            (x) =>
+              x && (
+                <button key={x.label} type="button" className="pill-filter" onClick={x.run}>
+                  {x.label}
+                </button>
+              ),
+          )}
+        </div>
+        <Disclosure title={tx("Comparison settings", "إعدادات المقارنة")}>
+          <div className="grid-4">
+            {(
+              [
+                ["cmp-lse", t.results.compareLeftSe, leftSe, setLeftSe, true],
+                ["cmp-rse", t.results.compareRightSe, rightSe, setRightSe, true],
+                ["cmp-tol", t.results.compareTolerance, tolerance, setTolerance, true],
+                ["cmp-purpose", tx("Reason for comparing", "سبب المقارنة"), purpose, setPurpose, false],
+              ] as [string, string, string, (v: string) => void, boolean][]
+            ).map(([id, label, value, set, code]) => (
+              <div key={id}>
+                <label className="field-label" htmlFor={id}>
+                  {label}
+                </label>
+                <input
+                  id={id}
+                  dir={code ? "ltr" : "auto"}
+                  className={`input full ${code ? "mono" : ""}`}
+                  value={value}
+                  onChange={(e) => set(e.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+        </Disclosure>
+      </div>
+
+      {latest && counts && (
+        <section className="sheet stack" style={{ gap: 18 }}>
+          <div className="page-header">
+            <div>
+              <h2 className="sheet-title">{t.results.comparabilityGate}</h2>
+              <p className="page-state">
+                <StatusBadge status={latest.category} />
+                {latest.category === "directly_comparable" && (
+                  <span>
+                    {tx(
+                      `${counts.same} numbers match, ${counts.differs} differ`,
+                      `الأرقام المتطابقة: ${counts.same}، والمختلفة: ${counts.differs}`,
+                    )}
+                  </span>
+                )}
+              </p>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => exportComparison(latest)}>
+              {tx("Save comparison (Markdown)", "احفظ المقارنة (Markdown)")}
+            </button>
+          </div>
+
+          {latest.metadataDifferences.length > 0 && (
+            <div className="callout callout-warn">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <div className="stack" style={{ gap: 2 }}>
+                <strong>{tx("The two sources differ in:", "المصدران يختلفان في:")}</strong>
+                {latest.metadataDifferences.map((d) => (
+                  <bdi key={d} dir="ltr">
+                    {d}
+                  </bdi>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <ChartStateNote.Provider value={sourcesNote}>
+            <ComparisonSensitivityChart comparison={latest} labelOf={rowLabel} />
+          </ChartStateNote.Provider>
+
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{tx("Scale", "البُعد")}</th>
+                  <th>{tx("Number", "الرقم")}</th>
+                  <th>{tx("First", "الأول")}</th>
+                  <th>{tx("Second", "الثاني")}</th>
+                  <th>{tx("Difference", "الفرق")}</th>
+                  <th>{tx("Result", "النتيجة")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latest.rows.map((row, idx) => {
+                  const named = nameOf(row.termId);
+                  return (
+                    <tr key={idx}>
+                      <td>{named === row.termId ? row.termLabel : named}</td>
+                      <td>{STAT_LABELS[row.statisticKey]?.[locale] ?? row.statisticKey}</td>
+                      <td className="tabular">
+                        <bdi dir="ltr">{row.leftRaw ?? "—"}</bdi>
+                      </td>
+                      <td className="tabular">
+                        <bdi dir="ltr">{row.rightRaw ?? "—"}</bdi>
+                      </td>
+                      <td className="tabular">
+                        <bdi dir="ltr">
+                          {row.absDiff !== null && row.absDiff !== undefined ? row.absDiff.toExponential(3) : "—"}
+                        </bdi>
+                      </td>
+                      <td>
+                        <StatusBadge status={row.matchStatus} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="sheet-meta">{latest.limitations.map(tb).join(" ")}</p>
+        </section>
+      )}
     </div>
   );
 };

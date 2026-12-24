@@ -33,8 +33,9 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "resources": [
-      "resources/r_bridge/invoke_approved.R"
-    ]
+    "resources": {
+      "resources/r_bridge/invoke_approved.R": "resources/r_bridge/invoke_approved.R",
+      "../fixtures/v38_fictional/": "demo/v38_fictional/"
+    }
   }
 }

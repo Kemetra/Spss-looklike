@@ -931,10 +931,10 @@ fn t17_academic_docx_and_printable_html_export() {
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
 
     let en1 = svc
-        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "en")
+        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "en", "draft")
         .unwrap();
     let en2 = svc
-        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "en")
+        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "en", "draft")
         .unwrap();
     assert_eq!(
         en1.docx_sha256, en2.docx_sha256,
@@ -960,7 +960,7 @@ fn t17_academic_docx_and_printable_html_export() {
 
     // Export AR bundle and verify bidi tags
     let ar = svc
-        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "ar")
+        .export_academic_bundle(&ov.workspace.id, out_dir.to_str().unwrap(), "ar", "draft")
         .unwrap();
     let f_ar = File::open(&ar.docx_path).unwrap();
     let mut za_ar = zip::ZipArchive::new(f_ar).unwrap();
@@ -971,6 +971,35 @@ fn t17_academic_docx_and_printable_html_export() {
         .read_to_string(&mut doc_xml_ar)
         .unwrap();
     assert!(doc_xml_ar.contains("<w:bidi/>"));
+
+    // The Arabic report carries no English labels, and the English one stays as it was.
+    let html_ar = fs::read_to_string(&ar.html_path).unwrap();
+    for text in [&doc_xml_ar, &html_ar] {
+        for english in [
+            "Study ID",
+            "Expected<",
+            "Scientific Status",
+            "Rows shown",
+            "Weak inter-rater ICC agreement observed; review required",
+            "ReviewRequired",
+        ] {
+            assert!(
+                !text.contains(english),
+                "English label left in Arabic: {english}"
+            );
+        }
+        for arabic in [
+            "رمز الدراسة",
+            "المتوقع",
+            "حالة النتيجة",
+            "الصفوف المعروضة",
+            "ينتظر المراجعة",
+        ] {
+            assert!(text.contains(arabic), "missing Arabic label: {arabic}");
+        }
+    }
+    assert!(doc_xml.contains("State: draft") && doc_xml_ar.contains("مسودة"));
+    assert!(doc_xml.contains("Study ID") && doc_xml.contains("Scientific Status"));
 
     let html = fs::read_to_string(&en1.html_path).unwrap();
     assert!(html.contains("@media print"));
@@ -1392,6 +1421,7 @@ fn t24_academic_export_includes_every_public_table_and_names_unreadable_ones() {
             &ov.workspace.id,
             tmp.path().join("out").to_str().unwrap(),
             "en",
+            "draft",
         )
         .unwrap();
     let docx = docx_part(&out.docx_path, "word/document.xml");
@@ -1426,6 +1456,7 @@ fn t25_docx_follows_open_xml_element_order() {
             &ov.workspace.id,
             tmp.path().join("out").to_str().unwrap(),
             "ar",
+            "draft",
         )
         .unwrap();
     let doc = docx_part(&out.docx_path, "word/document.xml");

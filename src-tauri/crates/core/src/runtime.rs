@@ -4,7 +4,8 @@ use std::process::Command;
 use sysinfo::System;
 
 pub fn measure_host_telemetry() -> HostTelemetry {
-    let mut sys = System::new_all();
+    // Memory and processors only: listing every process takes Windows much longer.
+    let mut sys = System::new();
     sys.refresh_memory();
     sys.refresh_cpu_usage();
     let total_mib = sys.total_memory() / (1024 * 1024);
@@ -73,13 +74,110 @@ fn find_rscript_executable(configured: Option<&Path>) -> Option<PathBuf> {
             }
         }
     }
+    // The Windows R installer does not add R to PATH.
+    if cfg!(windows) {
+        return ["ProgramFiles", "LOCALAPPDATA"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from)
+            .flat_map(|base| [base.join("R"), base.join("Programs").join("R")])
+            .find_map(|dir| newest_installed_rscript(&dir));
+    }
     None
 }
 
-/// Read-only detection of Rscript version and installed packages. Never installs or modifies R.
+/// Newest `R-x.y.z/bin/Rscript.exe` under a Windows R install folder.
+fn newest_installed_rscript(r_dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(r_dir)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let version = name
+                .strip_prefix("R-")?
+                .split('.')
+                .map(|part| part.parse::<u32>().ok())
+                .collect::<Option<Vec<_>>>()?;
+            let rscript = entry.path().join("bin").join("Rscript.exe");
+            rscript.is_file().then_some((version, rscript))
+        })
+        .max()
+        .map(|(_, rscript)| rscript)
+}
+
+/// What the installed R says about itself. Asking takes R two start-ups, so callers may keep the answer.
+#[derive(Debug, Clone, Default)]
+pub struct RProbe {
+    pub version: Option<String>,
+    pub blas_info: Option<String>,
+    pub lapack_info: Option<String>,
+    pub packages: Vec<RPackageInfo>,
+}
+
+/// Rscript without the console window Windows would otherwise flash over the app.
+fn quiet_command(program: &Path) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Read-only: asks Rscript for its version and installed packages. Never installs or modifies R.
+pub fn probe_r(rscript: &Path) -> RProbe {
+    let mut probe = RProbe::default();
+    // Rscript --version writes to stderr on older R and stdout on newer R.
+    if let Ok(out) = quiet_command(rscript).arg("--version").output() {
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let line = combined.lines().next().unwrap_or("").trim();
+        if !line.is_empty() {
+            probe.version = Some(line.to_string());
+        }
+    }
+
+    let pkg_expr = "ip <- installed.packages()[,c('Package','Version'),drop=FALSE]; cat(paste0(ip[,1],'=',ip[,2]), sep='\\n'); cat('__BLAS__=', extSoftVersion()[['BLAS']], '\\n', sep=''); cat('__LAPACK__=', La_library(), '\\n', sep='')";
+    let Ok(out) = quiet_command(rscript)
+        .args(["--vanilla", "-e", pkg_expr])
+        .output()
+    else {
+        return probe;
+    };
+    if !out.status.success() {
+        return probe;
+    }
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        if let Some(v) = line.strip_prefix("__BLAS__=") {
+            if !v.trim().is_empty() {
+                probe.blas_info = Some(v.trim().to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("__LAPACK__=") {
+            if !v.trim().is_empty() {
+                probe.lapack_info = Some(v.trim().to_string());
+            }
+        } else if let Some((name, ver)) = line.split_once('=') {
+            if !name.trim().is_empty() {
+                probe.packages.push(RPackageInfo {
+                    name: name.trim().to_string(),
+                    version: ver.trim().to_string(),
+                });
+            }
+        }
+    }
+    probe
+}
+
+/// The state of R on this computer, using `probe` to question the Rscript that was found.
 pub fn detect_r_runtime(
     configured_path: Option<&Path>,
     required_packages: &[&str],
+    probe: impl FnOnce(&Path) -> RProbe,
 ) -> RuntimeSnapshot {
     let host = measure_host_telemetry();
     let measured_at = chrono::Utc::now().to_rfc3339();
@@ -92,62 +190,18 @@ pub fn detect_r_runtime(
             lapack_info: None,
             packages: vec![],
             missing_required_packages: required_packages.iter().map(|s| (*s).to_string()).collect(),
-            detection_note: "Rscript not found on PATH. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.".into(),
+            detection_note: "Rscript not found. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.".into(),
             measured_at,
             host,
         };
     };
 
-    // Rscript --version writes to stderr on older R and stdout on newer R.
-    let ver_out = Command::new(&rscript).arg("--version").output();
-    let r_version = match ver_out {
-        Ok(out) => {
-            let combined = format!(
-                "{}{}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            );
-            let line = combined.lines().next().unwrap_or("").trim().to_string();
-            if line.is_empty() {
-                None
-            } else {
-                Some(line)
-            }
-        }
-        Err(_) => None,
-    };
-
-    let pkg_expr = "ip <- installed.packages()[,c('Package','Version'),drop=FALSE]; cat(paste0(ip[,1],'=',ip[,2]), sep='\\n'); cat('__BLAS__=', extSoftVersion()[['BLAS']], '\\n', sep=''); cat('__LAPACK__=', La_library(), '\\n', sep='')";
-    let pkg_out = Command::new(&rscript)
-        .args(["--vanilla", "-e", pkg_expr])
-        .output();
-
-    let mut packages = Vec::new();
-    let mut blas_info = None;
-    let mut lapack_info = None;
-
-    if let Ok(out) = pkg_out {
-        if out.status.success() {
-            for line in String::from_utf8_lossy(&out.stdout).lines() {
-                if let Some(v) = line.strip_prefix("__BLAS__=") {
-                    if !v.trim().is_empty() {
-                        blas_info = Some(v.trim().to_string());
-                    }
-                } else if let Some(v) = line.strip_prefix("__LAPACK__=") {
-                    if !v.trim().is_empty() {
-                        lapack_info = Some(v.trim().to_string());
-                    }
-                } else if let Some((name, ver)) = line.split_once('=') {
-                    if !name.trim().is_empty() {
-                        packages.push(RPackageInfo {
-                            name: name.trim().to_string(),
-                            version: ver.trim().to_string(),
-                        });
-                    }
-                }
-            }
-        }
-    }
+    let RProbe {
+        version: r_version,
+        blas_info,
+        lapack_info,
+        packages,
+    } = probe(&rscript);
 
     let missing_required_packages: Vec<String> = required_packages
         .iter()
@@ -321,5 +375,28 @@ pub fn audit_workspace_environment(
         suggested_r_commands,
         safety_notice: "Read-only audit. Thesis Studio never auto-installs or modifies R packages; review and run commands manually in your R console if desired.".into(),
         audited_at,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_newest_complete_r_install() {
+        let root = std::env::temp_dir().join(format!("thesis-studio-r-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for version in ["R-4.6.2", "R-4.10.0", "R-devel"] {
+            let bin = root.join(version).join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::write(bin.join("Rscript.exe"), "").unwrap();
+        }
+        // Uninstalled versions can leave an empty folder behind.
+        std::fs::create_dir_all(root.join("R-5.0.0")).unwrap();
+
+        let found = newest_installed_rscript(&root).unwrap();
+        assert_eq!(found, root.join("R-4.10.0").join("bin").join("Rscript.exe"));
+        assert!(newest_installed_rscript(&root.join("absent")).is_none());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

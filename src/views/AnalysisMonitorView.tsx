@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Play, Square, Terminal } from "lucide-react";
+import { AlertTriangle, ChevronRight } from "lucide-react";
 import type {
+  AnalysisCatalogItem,
   CommandPreview,
   FocusTarget,
   HostTelemetry,
@@ -10,13 +11,33 @@ import type {
 } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
-import { StatusBadge } from "../components/StatusBadge";
-import { GateCard } from "../components/GateCard";
-import { MetricCard } from "../components/MetricCard";
-import { LogViewer } from "../components/LogViewer";
+import { shortName, shortNameById } from "../study/names";
+import {
+  GROUP_LABELS,
+  STATE_LABELS,
+  groupOf,
+  lockReason,
+  studyState,
+  type OutlineGroupId,
+} from "../study/outline";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Disclosure } from "../components/Disclosure";
 import { EmptyState } from "../components/EmptyState";
-import { ProvenanceLink } from "../components/ProvenanceLink";
+import { GateCard } from "../components/GateCard";
+import { LogViewer } from "../components/LogViewer";
+import { MetricCard } from "../components/MetricCard";
+import { ReviewSteps } from "../components/ReviewSteps";
+import { StateIcon } from "../components/StateIcon";
+import { StatusBadge } from "../components/StatusBadge";
+
+const GROUP_ORDER: OutlineGroupId[] = ["sample", "measurement", "hypotheses", "tools"];
+
+const formatTime = (iso: string, locale: string) => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+};
 
 export const AnalysisMonitorView: React.FC<{
   overview: WorkspaceOverview | null;
@@ -25,116 +46,256 @@ export const AnalysisMonitorView: React.FC<{
   onRefresh: () => Promise<void>;
   onNavigate: (target: FocusTarget) => void;
 }> = ({ overview, focusTarget, activeRun, onRefresh, onNavigate }) => {
-  const { locale, t } = useI18n();
-  const [selectedId, setSelectedId] = useState<string>("");
-  const [workers, setWorkers] = useState<number>(1);
-  const [resumeFrom, setResumeFrom] = useState<string>("");
-  const [purpose, setPurpose] = useState<string>("Routine verified execution");
+  const { t } = useI18n();
+
+  if (!overview) {
+    return (
+      <EmptyState
+        title={t.noStudyTitle}
+        description={t.noStudyDesc}
+        action={
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate({ section: "research" })}>
+            {t.goToStart}
+          </button>
+        }
+      />
+    );
+  }
+
+  const focusRun = overview.runs.find((r) => r.id === focusTarget?.runId);
+  const selectedId = focusTarget?.analysisId ?? focusRun?.analysisId;
+  const item = overview.catalog.find((c) => c.definition.id === selectedId);
+
+  return item ? (
+    <AnalysisDetail
+      key={item.definition.id}
+      item={item}
+      overview={overview}
+      focusRunId={focusTarget?.runId ?? null}
+      activeRun={activeRun}
+      onRefresh={onRefresh}
+      onNavigate={onNavigate}
+    />
+  ) : (
+    <AnalysisList overview={overview} onNavigate={onNavigate} />
+  );
+};
+
+const AnalysisList: React.FC<{
+  overview: WorkspaceOverview;
+  onNavigate: (target: FocusTarget) => void;
+}> = ({ overview, onNavigate }) => {
+  const { locale, t, tx } = useI18n();
+  const items = [...overview.catalog].sort((a, b) => a.definition.orderIndex - b.definition.orderIndex);
+  const listed = items.filter((i) => studyState(i) !== "unavailable");
+  const unavailable = items.filter((i) => studyState(i) === "unavailable");
+
+  const row = (item: AnalysisCatalogItem) => {
+    const state = studyState(item);
+    return (
+      <tr key={item.definition.id}>
+        <td>
+          <button
+            type="button"
+            className="row-button"
+            onClick={() => onNavigate({ section: "analysis", analysisId: item.definition.id })}
+          >
+            {shortName(item.definition, locale)}
+          </button>
+        </td>
+        <td>
+          <span className="status-badge">
+            <StateIcon state={state} size={15} />
+            {STATE_LABELS[state][locale]}
+          </span>
+        </td>
+        <td>{state === "locked" ? lockReason(item, overview.catalog, locale) : ""}</td>
+      </tr>
+    );
+  };
+
+  return (
+    <div className="stack stack-page">
+      <div>
+        <h1 className="page-title">{t.analysis.title}</h1>
+        <p className="page-subtitle">{t.analysis.subtitle}</p>
+      </div>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th style={{ width: "34%" }}>{tx("Analysis", "التحليل")}</th>
+            <th style={{ width: "20%" }}>{tx("State", "الحالة")}</th>
+            <th>{tx("What it waits for", "ما ينقصه")}</th>
+          </tr>
+        </thead>
+        {GROUP_ORDER.map((group) => {
+          const members = listed.filter((i) => groupOf(i) === group);
+          return (
+            members.length > 0 && (
+              <tbody key={group}>
+                <tr className="group-row">
+                  <th colSpan={3} scope="rowgroup">
+                    {GROUP_LABELS[group][locale]}
+                  </th>
+                </tr>
+                {members.map(row)}
+              </tbody>
+            )
+          );
+        })}
+      </table>
+      {unavailable.length > 0 && (
+        <Disclosure
+          title={tx("Methods this study does not use yet", "طرق لا تستخدمها الدراسة حاليًا")}
+          hint={String(unavailable.length)}
+        >
+          <table className="data-table">
+            <tbody>{unavailable.map(row)}</tbody>
+          </table>
+        </Disclosure>
+      )}
+      <Disclosure title={t.analysis.runHistory} hint={String(overview.runs.length)}>
+        <RunTable runs={overview.runs} onNavigate={onNavigate} />
+      </Disclosure>
+    </div>
+  );
+};
+
+const RunTable: React.FC<{
+  runs: RunRecord[];
+  onNavigate: (target: FocusTarget) => void;
+}> = ({ runs, onNavigate }) => {
+  const { locale, tx, t } = useI18n();
+  if (runs.length === 0) {
+    return <p className="sheet-meta">{tx("It has not run yet.", "لم يعمل من قبل.")}</p>;
+  }
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{tx("Analysis", "التحليل")}</th>
+            <th>{tx("When", "الوقت")}</th>
+            <th>{t.analysis.processStatus}</th>
+            <th>{t.analysis.scientificStatus}</th>
+            <th>{tx("Results folder", "مجلد النتائج")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...runs].reverse().map((r) => (
+            <tr key={r.id}>
+              <td>
+                <button
+                  type="button"
+                  className="row-button"
+                  onClick={() => onNavigate({ section: "analysis", analysisId: r.analysisId, runId: r.id })}
+                >
+                  {shortNameById(r.analysisId, locale) ?? r.analysisId}
+                </button>
+              </td>
+              <td>
+                {r.origin === "imported_historical"
+                  ? tx("Earlier, outside the app", "سابق، من خارج البرنامج")
+                  : formatTime(r.startedAt, locale)}
+              </td>
+              <td>
+                <StatusBadge status={r.processStatus} />
+              </td>
+              <td>
+                <StatusBadge status={r.scientificStatus} />
+              </td>
+              <td className="mono">{r.outputDirRel ?? "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+const AnalysisDetail: React.FC<{
+  item: AnalysisCatalogItem;
+  overview: WorkspaceOverview;
+  focusRunId: string | null;
+  activeRun: RunRecord | null;
+  onRefresh: () => Promise<void>;
+  onNavigate: (target: FocusTarget) => void;
+}> = ({ item, overview, focusRunId, activeRun, onRefresh, onNavigate }) => {
+  const { locale, t, tx, tb } = useI18n();
+  const def = item.definition;
+  const workspaceId = overview.workspace.id;
+  const [workers, setWorkers] = useState(item.recommendedWorkers);
+  const [resumeFrom, setResumeFrom] = useState("");
+  const [purpose, setPurpose] = useState(tx("Run from the app", "تشغيل من البرنامج"));
   const [preview, setPreview] = useState<CommandPreview | null>(null);
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [launchedRunId, setLaunchedRunId] = useState<string | null>(null);
   const [logSnap, setLogSnap] = useState<LogSnapshot | null>(null);
   const [host, setHost] = useState<HostTelemetry | null>(null);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!overview) return;
-    if (focusTarget?.analysisId) {
-      setSelectedId(focusTarget.analysisId);
-    } else if (!selectedId && overview.catalog.length > 0) {
-      setSelectedId(overview.catalog[0].definition.id);
-    }
-    if (focusTarget?.runId) {
-      setSelectedRunId(focusTarget.runId);
-    } else if (activeRun && activeRun.workspaceId === overview.workspace.id) {
-      setSelectedRunId(activeRun.id);
-    } else if (!selectedRunId && overview.runs.length > 0) {
-      setSelectedRunId(overview.runs[overview.runs.length - 1].id);
-    }
-  }, [overview, focusTarget, activeRun, selectedId, selectedRunId]);
-
-  const selectedItem = overview?.catalog.find((c) => c.definition.id === selectedId) ?? null;
+  const clampedWorkers = Math.min(Math.max(1, workers), def.maxWorkers);
+  const runs = overview.runs.filter((r) => r.analysisId === def.id);
+  const liveRun = activeRun?.analysisId === def.id && activeRun.workspaceId === workspaceId ? activeRun : null;
+  const run =
+    liveRun ?? runs.find((r) => r.id === (launchedRunId ?? focusRunId)) ?? runs[runs.length - 1] ?? null;
+  const runId = run?.id ?? null;
+  const isLive = Boolean(liveRun);
+  const state = studyState(item);
 
   useEffect(() => {
-    if (!selectedItem) return;
-    setWorkers(selectedItem.recommendedWorkers);
-    setResumeFrom("");
-  }, [selectedItem?.definition.id, selectedItem?.recommendedWorkers]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!overview || !selectedItem) {
-      setPreview(null);
-      return;
-    }
-    const clamped = Math.min(Math.max(1, workers), selectedItem.definition.maxWorkers);
+    if (def.disabledPermanent) return;
+    let live = true;
     api
-      .previewCommand(
-        overview.workspace.id,
-        selectedItem.definition.id,
-        clamped,
-        resumeFrom.trim() || null,
-      )
-      .then(setPreview)
+      .previewCommand(workspaceId, def.id, clampedWorkers, resumeFrom.trim() || null)
+      .then((p) => live && setPreview(p))
       .catch((e) => {
+        if (!live) return;
         setPreview(null);
         setError(String(e));
       });
-  }, [overview, selectedItem, workers, resumeFrom]);
-
-  // Poll live logs and host telemetry while viewing monitor.
-  useEffect(() => {
-    const refreshTelemetry = () => {
-      api.getHostTelemetry().then(setHost).catch(() => {});
+    return () => {
+      live = false;
     };
-    refreshTelemetry();
-    const tId = setInterval(refreshTelemetry, 2500);
-    return () => clearInterval(tId);
-  }, []);
+  }, [overview, workspaceId, def.id, def.disabledPermanent, clampedWorkers, resumeFrom]);
 
+  // Live log and computer load only while something is running.
   useEffect(() => {
-    const targetRun = activeRun?.id ?? selectedRunId;
-    if (!targetRun) {
+    if (!runId) {
       setLogSnap(null);
       return;
     }
     const fetchLog = () => {
-      api.getRunLogs(targetRun).then(setLogSnap).catch(() => {});
+      api.getRunLogs(runId).then(setLogSnap).catch(() => {});
     };
     fetchLog();
-    if (activeRun && activeRun.id === targetRun) {
-      const iv = setInterval(fetchLog, 300);
-      return () => clearInterval(iv);
-    }
-  }, [selectedRunId, activeRun]);
-
-  if (!overview) {
-    return (
-      <EmptyState
-        title="No workspace selected"
-        description="Register or open a study in Research before inspecting the analysis catalog."
-      />
-    );
-  }
-
-  const displayedRun =
-    overview.runs.find((r) => r.id === (selectedRunId ?? activeRun?.id)) ??
-    (activeRun?.workspaceId === overview.workspace.id ? activeRun : null);
+    if (!isLive) return;
+    const fetchHost = () => {
+      api.getHostTelemetry().then(setHost).catch(() => {});
+    };
+    fetchHost();
+    const logTimer = setInterval(fetchLog, 300);
+    const hostTimer = setInterval(fetchHost, 2500);
+    return () => {
+      clearInterval(logTimer);
+      clearInterval(hostTimer);
+    };
+  }, [runId, isLive]);
 
   const handleConfirmLaunch = async () => {
-    if (!selectedItem) return;
     setError(null);
     setLaunchOpen(false);
     try {
       const launched = await api.launchRun({
-        workspaceId: overview.workspace.id,
-        analysisId: selectedItem.definition.id,
-        workers: Math.min(Math.max(1, workers), selectedItem.definition.maxWorkers),
+        workspaceId,
+        analysisId: def.id,
+        workers: clampedWorkers,
         resumeFrom: resumeFrom.trim() || null,
         purpose,
         confirmed: true,
       });
-      setSelectedRunId(launched.id);
+      setLaunchedRunId(launched.id);
       await onRefresh();
     } catch (e) {
       setError(String(e));
@@ -153,302 +314,220 @@ export const AnalysisMonitorView: React.FC<{
     }
   };
 
-  const runArtifacts = displayedRun
-    ? overview.artifacts.filter((a) => a.runId === displayedRun.id && a.artifactType === "csv_table")
-    : [];
+  const checks = [...(preview?.gate.checks ?? item.gate.checks)];
+  const unmet = checks.filter((c) => c.status !== "pass");
+  const met = checks.filter((c) => c.status === "pass");
+  const hasResults = overview.artifacts.some((a) => a.runId === runId && a.artifactType === "csv_table");
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{t.analysis.title}</h1>
-          <p className="page-subtitle">{t.analysis.subtitle}</p>
+    <div className="stack stack-page">
+      <div>
+        <button type="button" className="back-link" onClick={() => onNavigate({ section: "analysis" })}>
+          <ChevronRight size={16} className="flip-ltr" aria-hidden="true" />
+          {t.analysis.catalog}
+        </button>
+        <div className="page-header" style={{ marginTop: 6 }}>
+          <div>
+            <h1 className="page-title">{shortName(def, locale)}</h1>
+            <p className="page-subtitle">{tb(def.description)}</p>
+            <p className="page-state">
+              {isLive ? (
+                <StatusBadge status="running" />
+              ) : (
+                <>
+                  <StateIcon state={state} />
+                  <span>{STATE_LABELS[state][locale]}</span>
+                </>
+              )}
+              {state === "locked" && !isLive && <span>· {lockReason(item, overview.catalog, locale)}</span>}
+            </p>
+          </div>
+          <div className="page-actions">
+            {hasResults && (
+              <button
+                type="button"
+                className={state === "ready" ? "btn" : "btn btn-primary"}
+                onClick={() => onNavigate({ section: "results", analysisId: def.id })}
+              >
+                {tx("See results", "اعرض النتائج")}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {error && (
         <div className="callout callout-err" role="alert">
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>{error}</span>
+          <bdi dir="auto">{tb(error)}</bdi>
         </div>
       )}
 
-      <div className="split-analysis">
-        {/* Catalog list */}
+      {!isLive && (state === "review" || state === "inadmissible") && groupOf(item) !== "tools" && (
+        <ReviewSteps item={item} overview={overview} />
+      )}
+
+      {!def.disabledPermanent && !isLive && (
         <section className="sheet">
           <div className="sheet-header">
-            <h2 className="sheet-title">{t.analysis.catalog}</h2>
-            <span className="sheet-meta">{overview.catalog.length} entries</span>
+            <h2 className="sheet-title">{t.analysis.gateTitle}</h2>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!preview?.canLaunch}
+              onClick={() => setLaunchOpen(true)}
+            >
+              {preview?.canLaunch ? t.analysis.launchBtn : t.analysis.launchBlocked}
+            </button>
           </div>
-          <div className="stack" style={{ gap: 8 }}>
-            {overview.catalog.map((item) => {
-              const title = locale === "ar" ? item.definition.titleAr : item.definition.title;
-              return (
-                <button
-                  key={item.definition.id}
-                  type="button"
-                  className="catalog-btn"
-                  aria-pressed={selectedId === item.definition.id}
-                  onClick={() => setSelectedId(item.definition.id)}
-                >
-                  <div className="row-wrap" style={{ justifyContent: "space-between", width: "100%" }}>
-                    <span className="catalog-code">{item.definition.stageCode}</span>
-                    <StatusBadge status={item.gate.overallStatus} />
-                  </div>
-                  <div style={{ fontWeight: 600, fontSize: "var(--text-sm)" }}>{title}</div>
-                  <div className="row-wrap" style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                    <span>Sci: {item.scientificStatus.replaceAll("_", " ")}</span>
-                    <span>·</span>
-                    <span>Max {item.definition.maxWorkers}w</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Gate detail + Preview + Live Monitor */}
-        <div className="stack" style={{ gap: 16 }}>
-          {selectedItem && (
-            <section className="sheet">
-              <div className="sheet-header">
-                <div>
-                  <span className="catalog-code">{selectedItem.definition.id}</span>
-                  <h2 className="sheet-title">
-                    {locale === "ar" ? selectedItem.definition.titleAr : selectedItem.definition.title}
-                  </h2>
-                  <p className="sheet-meta" style={{ marginTop: 2 }}>
-                    {selectedItem.definition.description}
-                  </p>
-                </div>
-                <StatusBadge status={selectedItem.gate.overallStatus} />
-              </div>
-
-              <div className="stack" style={{ gap: 8, marginBottom: 16 }}>
-                {(preview?.gate.checks ?? selectedItem.gate.checks).map((ch, idx) => (
-                  <GateCard key={idx} check={ch} />
-                ))}
-              </div>
-
-              <div className="grid-2" style={{ marginBottom: 12 }}>
+          <ul className="gate-list">
+            {unmet.map((c) => (
+              <GateCard key={c.category} check={c} />
+            ))}
+          </ul>
+          {met.length > 0 && (
+            <div style={{ marginTop: unmet.length > 0 ? 16 : 0 }}>
+              <Disclosure title={tx(`Conditions already met (${met.length})`, `شروط مستوفاة (${met.length})`)}>
+                <ul className="gate-list">
+                  {met.map((c) => (
+                    <GateCard key={c.category} check={c} />
+                  ))}
+                </ul>
+              </Disclosure>
+            </div>
+          )}
+          <Disclosure title={tx("Advanced run settings", "إعدادات تشغيل متقدمة")}>
+            <div className="stack">
+              <div className="grid-2">
                 <div>
                   <label className="field-label" htmlFor="worker-input">
-                    {t.analysis.workerCount} (1–{selectedItem.definition.maxWorkers}; recommended{" "}
-                    {selectedItem.recommendedWorkers})
+                    {t.analysis.workerCount} (
+                    {tx(
+                      `1 to ${def.maxWorkers}, ${item.recommendedWorkers} suits this computer`,
+                      `من 1 إلى ${def.maxWorkers}، والمناسب لجهازك ${item.recommendedWorkers}`,
+                    )}
+                    )
                   </label>
                   <input
                     id="worker-input"
                     type="number"
-                    className="input tabular"
-                    style={{ width: "100%" }}
+                    className="input full"
                     min={1}
-                    max={selectedItem.definition.maxWorkers}
-                    disabled={selectedItem.definition.disabledPermanent}
+                    max={def.maxWorkers}
                     value={workers}
                     onChange={(e) => setWorkers(Number(e.target.value) || 1)}
                   />
                 </div>
                 <div>
                   <label className="field-label" htmlFor="purpose-input">
-                    Run Purpose (audit log)
+                    {tx("Why you are running it (kept in the history)", "سبب التشغيل (يُحفظ في السجل)")}
                   </label>
                   <input
                     id="purpose-input"
-                    className="input"
-                    style={{ width: "100%" }}
-                    disabled={selectedItem.definition.disabledPermanent}
+                    dir="auto"
+                    className="input full"
                     value={purpose}
                     onChange={(e) => setPurpose(e.target.value)}
                   />
                 </div>
               </div>
-
-              {selectedItem.definition.supportsResume && (
-                <div style={{ marginBottom: 12 }}>
+              {def.supportsResume && (
+                <div>
                   <label className="field-label" htmlFor="resume-input">
                     {t.analysis.resumePath}
                   </label>
                   <input
                     id="resume-input"
-                    className="input mono"
-                    style={{ width: "100%" }}
+                    className="input mono full"
                     placeholder="outputs/20261206_093000_mi01_partial"
                     value={resumeFrom}
                     onChange={(e) => setResumeFrom(e.target.value)}
                   />
                 </div>
               )}
-
               {preview && (
-                <div className="stack" style={{ gap: 6, marginBottom: 14 }}>
-                  <div className="field-label" style={{ marginBottom: 0 }}>
-                    <Terminal size={12} style={{ marginInlineEnd: 5, verticalAlign: "-2px" }} aria-hidden="true" />
-                    {t.analysis.commandPreview} ({preview.runnerMode})
-                  </div>
+                <div>
+                  <div className="field-label">{t.analysis.commandPreview}</div>
                   <div className="cmd-preview">
                     {preview.executable} {preview.args.join(" ")}
                   </div>
-                  <div className="sheet-meta">{preview.safetyNotice}</div>
                 </div>
-              )}
-
-              <div className="row-wrap" style={{ justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!preview?.canLaunch}
-                  onClick={() => setLaunchOpen(true)}
-                >
-                  <Play size={14} aria-hidden="true" />
-                  {preview?.canLaunch ? t.analysis.launchBtn : t.analysis.launchBlocked}
-                </button>
-              </div>
-            </section>
-          )}
-
-          {/* Live Execution Monitor */}
-          <section className="sheet">
-            <div className="sheet-header">
-              <h2 className="sheet-title">{t.analysis.liveMonitor}</h2>
-              {activeRun && (
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  onClick={() => setCancelOpen(true)}
-                >
-                  <Square size={12} aria-hidden="true" />
-                  {t.analysis.cancelBtn}
-                </button>
               )}
             </div>
+          </Disclosure>
+        </section>
+      )}
 
-            {displayedRun ? (
-              <div className="stack" style={{ gap: 14 }}>
-                <div className="grid-4">
-                  <MetricCard
-                    label={t.analysis.processStatus}
-                    value={displayedRun.processStatus.replaceAll("_", " ")}
-                    sublabel={displayedRun.exitCode !== null && displayedRun.exitCode !== undefined ? `Exit code: ${displayedRun.exitCode}` : displayedRun.runnerMode}
-                  />
-                  <MetricCard
-                    label={t.analysis.scientificStatus}
-                    value={displayedRun.scientificStatus.replaceAll("_", " ")}
-                    sublabel="Never inferred from exit 0"
-                  />
-                  <MetricCard
-                    label={t.analysis.checkpoints}
-                    value={
-                      displayedRun.checkpointTotal
-                        ? `${displayedRun.checkpointCount ?? 0} / ${displayedRun.checkpointTotal}`
-                        : "—"
-                    }
-                    sublabel={displayedRun.outputAssociation}
-                  />
-                  <MetricCard
-                    label="Host RAM Available"
-                    value={host ? host.availableMemoryMib : null}
-                    unit="MiB"
-                    sublabel={host ? `${host.physicalCores} cores · ${t.analysis.hostScopeNote}` : ""}
-                  />
-                </div>
-
-                {displayedRun.processStatus === "running" && (
-                  <div className="indeterminate-bar" aria-label="Job active (indeterminate unless checkpoints reported)" />
-                )}
-
-                <div className="row-wrap">
-                  <StatusBadge status={displayedRun.processStatus} />
-                  <StatusBadge status={displayedRun.scientificStatus} />
-                  <span className="mono" style={{ fontSize: "0.75rem" }}>
-                    {displayedRun.id}
-                  </span>
-                  {Object.entries(displayedRun.blockProgress).map(([blk, st]) => (
-                    <span key={blk} className="na-chip">
-                      {blk}: {st}
-                    </span>
-                  ))}
-                  {runArtifacts.map((art) => (
-                    <ProvenanceLink
-                      key={art.id}
-                      label={art.relativePath.split("/").pop() ?? art.id}
-                      onClick={() =>
-                        onNavigate({ section: "results", tab: "explorer", artifactId: art.id })
-                      }
-                    />
-                  ))}
-                </div>
-
-                {displayedRun.warnings.length > 0 && (
-                  <div className="callout callout-warn">
-                    <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-                    <div className="stack" style={{ gap: 2 }}>
-                      {displayedRun.warnings.map((w, i) => (
-                        <div key={i}>{w}</div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <LogViewer snapshot={logSnap} />
-              </div>
-            ) : (
-              <p className="sheet-meta">{t.analysis.noActiveRun}</p>
+      {run && (
+        <section className="sheet">
+          <div className="sheet-header">
+            <h2 className="sheet-title">{isLive ? t.activeJobBanner : t.analysis.liveMonitor}</h2>
+            {liveRun && (
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => setCancelOpen(true)}>
+                {t.analysis.cancelBtn}
+              </button>
             )}
-          </section>
-        </div>
-      </div>
+          </div>
+          <div className="stack" style={{ gap: 18 }}>
+            {isLive && <div className="indeterminate-bar" />}
+            <div className="row-wrap" style={{ gap: "8px 48px" }}>
+              <div className="metric-card">
+                <span className="metric-label">{t.analysis.processStatus}</span>
+                <StatusBadge status={run.processStatus} />
+              </div>
+              <div className="metric-card">
+                <span className="metric-label">{t.analysis.scientificStatus}</span>
+                <StatusBadge status={run.scientificStatus} />
+              </div>
+              {run.checkpointTotal ? (
+                <MetricCard label={t.analysis.checkpoints} value={`${run.checkpointCount ?? 0} / ${run.checkpointTotal}`} />
+              ) : null}
+              {isLive && host && (
+                <MetricCard label={tx("Free memory on this computer", "الذاكرة المتاحة في الجهاز")} value={host.availableMemoryMib} unit="MiB" />
+              )}
+            </div>
+            {run.warnings.map((w) => (
+              <div key={w} className="callout callout-warn">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>{tb(w)}</span>
+              </div>
+            ))}
+            {run.origin === "imported_historical" ? (
+              <p className="sheet-meta">
+                {tx(
+                  "This run was done before, outside the app, so it has no log here.",
+                  "نُفِّذ هذا التشغيل من قبل خارج البرنامج، لذلك لا يوجد له سجل هنا.",
+                )}
+              </p>
+            ) : isLive || launchedRunId === run.id ? (
+              <LogViewer snapshot={logSnap} />
+            ) : (
+              <Disclosure title={tx("Run log", "سجل التشغيل")}>
+                <LogViewer snapshot={logSnap} />
+              </Disclosure>
+            )}
+          </div>
+        </section>
+      )}
 
-      {/* Full-width execution history table */}
-      <section className="sheet">
-        <div className="sheet-header">
-          <h2 className="sheet-title">{t.analysis.runHistory}</h2>
-          <span className="sheet-meta">{overview.runs.length} recorded run(s)</span>
-        </div>
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Run ID</th>
-                <th>Analysis</th>
-                <th>Origin</th>
-                <th>Process</th>
-                <th>Scientific</th>
-                <th>Output</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...overview.runs].reverse().map((r) => (
-                <tr
-                  key={r.id}
-                  style={{
-                    cursor: "pointer",
-                    background: displayedRun?.id === r.id ? "var(--accent-soft)" : undefined,
-                  }}
-                  onClick={() => setSelectedRunId(r.id)}
-                >
-                  <td className="mono">{r.id}</td>
-                  <td className="mono">{r.analysisId}</td>
-                  <td>{r.origin}</td>
-                  <td>
-                    <StatusBadge status={r.processStatus} />
-                  </td>
-                  <td>
-                    <StatusBadge status={r.scientificStatus} />
-                  </td>
-                  <td className="mono">{r.outputDirRel ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {runs.length > 1 && (
+        <Disclosure title={t.analysis.runHistory} hint={String(runs.length)}>
+          <RunTable runs={runs} onNavigate={onNavigate} />
+        </Disclosure>
+      )}
 
       <ConfirmDialog
         open={launchOpen}
-        title="Confirm Allowlisted Run Launch"
-        description="Thesis Studio will launch the previewed entrypoint directly without a shell and will preserve all prior outputs untouched."
-        confirmLabel="Confirm & Launch"
-        requireAckLabel="I have inspected the gate evaluation, worker count, and command preview above and confirm this execution."
+        title={tx(`Run: ${shortName(def, locale)}?`, `تشغيل ${shortName(def, locale)}؟`)}
+        description={tx(
+          "It runs on this computer. Earlier results stay as they are.",
+          "سيعمل على جهازك، والنتائج السابقة تبقى كما هي.",
+        )}
+        confirmLabel={tx("Run now", "شغّل الآن")}
+        requireAckLabel={tx(
+          "I read the conditions and the command, and I want to run it.",
+          "قرأت الشروط والأمر، وأريد التشغيل.",
+        )}
         onConfirm={handleConfirmLaunch}
         onCancel={() => setLaunchOpen(false)}
       >
@@ -461,11 +540,14 @@ export const AnalysisMonitorView: React.FC<{
 
       <ConfirmDialog
         open={cancelOpen}
-        title="Confirm Job Cancellation"
-        description="Cancelling terminates only Thesis Studio's verified owned job. Partial checkpoints may remain incomplete and must be reviewed."
-        confirmLabel="Confirm Cancel Job"
+        title={tx("Cancel this run?", "إلغاء هذا التشغيل؟")}
+        description={tx(
+          "R stops now. Results saved so far may be incomplete.",
+          "سيتوقف R الآن، وقد تكون النتائج المحفوظة حتى هذه اللحظة ناقصة.",
+        )}
+        confirmLabel={tx("Cancel the run", "ألغِ التشغيل")}
+        cancelLabel={tx("Keep running", "أكمل التشغيل")}
         tone="danger"
-        requireAckLabel="I understand this stops the active job and marks its scientific outcome incomplete."
         onConfirm={handleConfirmCancel}
         onCancel={() => setCancelOpen(false)}
       />

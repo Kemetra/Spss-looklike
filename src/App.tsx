@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { I18nProvider } from "./i18n";
+import { AlertTriangle } from "lucide-react";
+import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { api } from "./api/client";
 import type {
   AdapterSummary,
@@ -19,6 +20,7 @@ import { EvidenceReportsView } from "./views/EvidenceReportsView";
 import { SettingsView } from "./views/SettingsView";
 
 const WorkspaceApp: React.FC = () => {
+  const { t, tx, tb } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -27,6 +29,8 @@ const WorkspaceApp: React.FC = () => {
   const [runtime, setRuntime] = useState<RuntimeSnapshot | null>(null);
   const [adapters, setAdapters] = useState<AdapterSummary[]>([]);
   const [demoFixtures, setDemoFixtures] = useState<DemoFixture[]>([]);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadError, setLoadError] = useState("");
   const [activeRun, setActiveRun] = useState<RunRecord | null>(null);
 
   const loadWorkspaceOverview = useCallback(async (id: string) => {
@@ -48,27 +52,37 @@ const WorkspaceApp: React.FC = () => {
     }
   }, [activeWorkspaceId, loadWorkspaceOverview]);
 
-  useEffect(() => {
+  const loadApp = useCallback(() => {
+    setLoadState("loading");
     Promise.all([
       api.listWorkspaces(),
       api.listAdapters(),
       api.listDemoFixtures(),
-      api.getRuntimeSnapshot(),
       api.getActiveRun(),
     ])
-      .then(([wsList, ads, demos, rt, run]) => {
+      .then(async ([wsList, ads, demos, run]) => {
         setWorkspaces(wsList);
         setAdapters(ads);
         setDemoFixtures(demos);
-        setRuntime(rt);
         setActiveRun(run);
         if (wsList.length > 0) {
           setActiveWorkspaceId(wsList[0].id);
-          loadWorkspaceOverview(wsList[0].id).catch(() => {});
+          await loadWorkspaceOverview(wsList[0].id);
         }
+        setLoadState("ready");
       })
-      .catch(() => {});
+      .catch((e) => {
+        setLoadError(String(e));
+        setLoadState("failed");
+      });
   }, [loadWorkspaceOverview]);
+
+  useEffect(loadApp, [loadApp]);
+
+  // R can take a few seconds to answer. The start page does not wait for it.
+  useEffect(() => {
+    api.getRuntimeSnapshot().then((rt) => setRuntime((known) => known ?? rt)).catch(() => {});
+  }, []);
 
   // Keep persistent active-job status synchronized across all views.
   useEffect(() => {
@@ -98,6 +112,7 @@ const WorkspaceApp: React.FC = () => {
     const rt = await api.getRuntimeSnapshot(ov.workspace.adapterId);
     setRuntime(rt);
     setActiveSection("research");
+    setFocusTarget(null);
   };
 
   const handleSelectWorkspace = async (id: string) => {
@@ -114,17 +129,44 @@ const WorkspaceApp: React.FC = () => {
   return (
     <AppShell
       activeSection={activeSection}
-      onSelectSection={setActiveSection}
+      onSelectSection={(section) => handleNavigate({ section })}
+      onNavigate={handleNavigate}
+      focusTarget={focusTarget}
       workspaces={workspaces}
-      activeWorkspace={overview?.workspace ?? null}
+      overview={overview}
       onSelectWorkspace={handleSelectWorkspace}
       activeRun={activeRun}
-      rAvailable={runtime?.rAvailable ?? false}
+      rAvailable={runtime?.rAvailable ?? null}
       onOpenMonitor={() =>
-        handleNavigate({ section: "analysis", runId: activeRun?.id })
+        handleNavigate({
+          section: "analysis",
+          analysisId: activeRun?.analysisId,
+          runId: activeRun?.id,
+        })
       }
     >
-      {activeSection === "research" && (
+      {!overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
+      {!overview && loadState === "failed" && (
+        <div className="callout callout-err" role="alert" style={{ marginBottom: 24 }}>
+          <AlertTriangle size={16} aria-hidden="true" />
+          <div className="stack" style={{ gap: 8 }}>
+            <strong>{tx("Your study could not be loaded", "لم نتمكن من فتح دراستك")}</strong>
+            <span>
+              {tx(
+                "Your files are where you left them, and nothing was changed.",
+                "ملفاتك في مكانها ولم يتغير فيها شيء.",
+              )}{" "}
+              <bdi dir="auto">{tb(loadError)}</bdi>
+            </span>
+            <div>
+              <button type="button" className="btn" onClick={loadApp}>
+                {tx("Try again", "حاول مرة أخرى")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {activeSection === "research" && (overview || loadState === "ready" || (loadState === "failed" && adapters.length > 0)) && (
         <ResearchView
           key={activeWorkspaceId ?? "none"}
           overview={overview}
@@ -175,7 +217,7 @@ const WorkspaceApp: React.FC = () => {
 };
 
 export const App: React.FC = () => (
-  <I18nProvider>
+  <I18nProvider initialLocale={savedLocale()}>
     <WorkspaceApp />
   </I18nProvider>
 );
