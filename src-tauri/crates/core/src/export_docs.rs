@@ -1,0 +1,824 @@
+use crate::evidence::parse_csv_evidence;
+use crate::models::{
+    Artifact, ArtifactSensitivity, ComparisonResult, HumanAnnotation, ReproducibilityPassport,
+    ResearchHypothesis, ResearchPlanRevision, RunRecord, Workspace,
+};
+use std::fmt::Write as _;
+use std::io::{Cursor, Write};
+use std::path::Path;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, DateTime, ZipWriter};
+
+fn xml_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c if c.is_control() && c != '\n' && c != '\r' && c != '\t' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+pub struct DocxInput<'a> {
+    pub workspace: &'a Workspace,
+    pub root_path: &'a Path,
+    pub plans: &'a [ResearchPlanRevision],
+    pub hypotheses: &'a [ResearchHypothesis],
+    pub runs: &'a [RunRecord],
+    pub artifacts: &'a [Artifact],
+    pub comparisons: &'a [ComparisonResult],
+    pub passports: &'a [ReproducibilityPassport],
+    pub annotations: &'a [HumanAnnotation],
+    pub locale: &'a str,
+    pub report_state: &'a str,
+}
+
+fn collect_public_tables(
+    root_path: &Path,
+    artifacts: &[Artifact],
+) -> (Vec<crate::models::ParsedTable>, usize) {
+    let mut tables = Vec::new();
+    let mut excluded_restricted = 0usize;
+    for a in artifacts {
+        if a.sensitivity == ArtifactSensitivity::RestrictedConfidential {
+            excluded_restricted += 1;
+            continue;
+        }
+        if a.artifact_type != "csv_table" || tables.len() >= 6 {
+            continue;
+        }
+        if let Ok(parsed) = parse_csv_evidence(root_path, a, false) {
+            tables.push(parsed);
+        }
+    }
+    (tables, excluded_restricted)
+}
+
+fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) -> String {
+    let bidi = if rtl { "<w:bidi/>" } else { "" };
+    let p_style = if style.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<w:pStyle w:val="{style}"/>"#)
+    };
+    let mut rpr = String::new();
+    if bold {
+        rpr.push_str("<w:b/>");
+    }
+    if italic {
+        rpr.push_str("<w:i/>");
+    }
+    if rtl {
+        rpr.push_str("<w:rtl/>");
+    }
+    let rpr_tag = if rpr.is_empty() {
+        String::new()
+    } else {
+        format!("<w:rPr>{rpr}</w:rPr>")
+    };
+    format!(
+        r#"<w:p><w:pPr>{p_style}{bidi}</w:pPr><w:r>{rpr_tag}<w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+        xml_escape(text)
+    )
+}
+
+/// APA 7 OpenXML table: top rule, header bottom rule, table bottom rule, ZERO vertical rules.
+fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
+    if headers.is_empty() {
+        return String::new();
+    }
+    let bidi_tbl = if rtl { "<w:bidiVisual/>" } else { "" };
+    let mut xml = String::new();
+    let _ = write!(
+        xml,
+        r#"<w:tbl><w:tblPr>{bidi_tbl}<w:tblW w:w="5000" w:type="pct"/><w:tblBorders>
+        <w:top w:val="single" w:sz="8" w:space="0" w:color="1F2933"/>
+        <w:bottom w:val="single" w:sz="8" w:space="0" w:color="1F2933"/>
+        <w:left w:val="none"/><w:right w:val="none"/>
+        <w:insideH w:val="none"/><w:insideV w:val="none"/>
+        </w:tblBorders></w:tblPr><w:tr>"#
+    );
+    for h in headers {
+        let _ = write!(
+            xml,
+            r#"<w:tc><w:tcPr><w:tcBorders>
+            <w:top w:val="single" w:sz="8" w:space="0" w:color="1F2933"/>
+            <w:bottom w:val="single" w:sz="6" w:space="0" w:color="1F2933"/>
+            <w:left w:val="none"/><w:right w:val="none"/>
+            </w:tcBorders></w:tcPr>{}</w:tc>"#,
+            w_p(h, "", rtl, false, true)
+        );
+    }
+    xml.push_str("</w:tr>");
+    for row in rows {
+        xml.push_str("<w:tr>");
+        for (i, cell) in row.iter().enumerate() {
+            let _ = i;
+            let _ = write!(
+                xml,
+                r#"<w:tc><w:tcPr><w:tcBorders><w:top w:val="none"/><w:bottom w:val="none"/><w:left w:val="none"/><w:right w:val="none"/></w:tcBorders></w:tcPr>{}</w:tc>"#,
+                w_p(cell, "", rtl, false, false)
+            );
+        }
+        xml.push_str("</w:tr>");
+    }
+    xml.push_str("</w:tbl>");
+    xml
+}
+
+/// Generates a deterministic, valid OpenXML Word (.docx) archive using pure Rust (`zip 2.6`).
+/// Returns `(bytes, included_table_count, excluded_restricted_count)`.
+pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize, usize), String> {
+    let rtl = input.locale.eq_ignore_ascii_case("ar");
+    let (pub_tables, excluded_restricted) = collect_public_tables(input.root_path, input.artifacts);
+
+    let mut body = String::new();
+    let title = if rtl {
+        input
+            .workspace
+            .title_ar
+            .as_deref()
+            .unwrap_or(&input.workspace.title)
+    } else {
+        &input.workspace.title
+    };
+    body.push_str(&w_p(title, "Heading1", rtl, false, true));
+    let subtitle = if rtl {
+        "ملخص الأدلة الأكاديمية الموثّقة — Thesis Studio (جداول APA 7، مجمّعة فقط)"
+    } else {
+        "Thesis Studio Evidence Summary — APA 7 Aggregate Tables (Non-Sensitive Only)"
+    };
+    body.push_str(&w_p(subtitle, "Subtitle", rtl, true, false));
+    body.push_str(&w_p(
+        &format!(
+            "Study ID: {} | Adapter: {} v{} | Freeze ID: {} | Health: {:?} | State: {}",
+            input.workspace.study_id,
+            input.workspace.adapter_id,
+            input.workspace.adapter_version,
+            input
+                .workspace
+                .freeze_id
+                .as_deref()
+                .unwrap_or("unspecified"),
+            input.workspace.health,
+            input.report_state
+        ),
+        "",
+        false,
+        false,
+        false,
+    ));
+    let conf_msg = if rtl {
+        format!("تنبيه السرية: يشتمل هذا المستند على جداول مجمّعة غير حساسة فقط. تم استبعاد {excluded_restricted} ملف/ملفات مقيّدة وجميع البيانات الخام وملفات RDS.")
+    } else {
+        format!("CONFIDENTIALITY NOTICE: Aggregate non-sensitive evidence only. {excluded_restricted} restricted artifact(s), raw data, and RDS binaries are unconditionally excluded.")
+    };
+    body.push_str(&w_p(&conf_msg, "", rtl, true, false));
+
+    // Table 1: Expected vs Observed counts
+    body.push_str(&w_p(
+        if rtl { "الجدول 1" } else { "Table 1" },
+        "",
+        rtl,
+        false,
+        true,
+    ));
+    body.push_str(&w_p(
+        if rtl {
+            "ملخص الأعداد الوصفية (المتوقع مقابل المرصود)"
+        } else {
+            "Expected vs. Observed Study Metadata Counts"
+        },
+        "",
+        rtl,
+        true,
+        false,
+    ));
+    let count_rows: Vec<Vec<String>> = input
+        .workspace
+        .expected_counts
+        .iter()
+        .map(|(k, exp)| {
+            let obs = input
+                .workspace
+                .observed_counts
+                .get(k)
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "NA".into());
+            vec![k.clone(), exp.to_string(), obs]
+        })
+        .collect();
+    if !count_rows.is_empty() {
+        body.push_str(&w_apa_table(
+            &["Metric".into(), "Expected".into(), "Observed".into()],
+            &count_rows,
+            rtl,
+        ));
+    }
+
+    // Section 2: Plan & Hypotheses
+    body.push_str(&w_p(
+        if rtl {
+            "2. مراجعات خطة البحث والفرضيات"
+        } else {
+            "2. Research Plan Revisions & Hypotheses"
+        },
+        "Heading2",
+        rtl,
+        false,
+        true,
+    ));
+    for p in input.plans {
+        body.push_str(&w_p(
+            &format!("{} — {} ({})", p.version_label, p.title, p.source_ref),
+            "",
+            rtl,
+            false,
+            false,
+        ));
+    }
+    for h in input.hypotheses {
+        let stmt = if rtl {
+            h.statement_ar.as_deref().unwrap_or(&h.statement)
+        } else {
+            &h.statement
+        };
+        body.push_str(&w_p(
+            &format!(
+                "{} [{}]: {} ({})",
+                h.code, h.status_label, stmt, h.source_ref
+            ),
+            "",
+            rtl,
+            false,
+            false,
+        ));
+    }
+
+    // Section 3: Execution History
+    body.push_str(&w_p(
+        if rtl {
+            "3. سجل التنفيذ والحالة العلمية (جميع النتائج محفوظة)"
+        } else {
+            "3. Execution History & Scientific Status (All Outcomes Preserved)"
+        },
+        "Heading2",
+        rtl,
+        false,
+        true,
+    ));
+    let run_rows: Vec<Vec<String>> = input
+        .runs
+        .iter()
+        .map(|r| {
+            vec![
+                r.analysis_id.clone(),
+                r.origin.clone(),
+                format!("{:?}", r.process_status),
+                format!("{:?}", r.scientific_status),
+                if r.warnings.is_empty() {
+                    "none".into()
+                } else {
+                    r.warnings.join("; ")
+                },
+            ]
+        })
+        .collect();
+    body.push_str(&w_apa_table(
+        &[
+            "Analysis".into(),
+            "Origin".into(),
+            "Process".into(),
+            "Scientific Status".into(),
+            "Warnings".into(),
+        ],
+        &run_rows,
+        rtl,
+    ));
+
+    // Section 4: Aggregate CSV tables
+    body.push_str(&w_p(
+        if rtl {
+            "4. جداول النتائج الإحصائية المجمّعة (APA 7)"
+        } else {
+            "4. Aggregate Statistical Evidence Tables (APA 7)"
+        },
+        "Heading2",
+        rtl,
+        false,
+        true,
+    ));
+    for (idx, tbl) in pub_tables.iter().enumerate() {
+        let tnum = idx + 2;
+        body.push_str(&w_p(
+            &format!("{} {tnum}", if rtl { "الجدول" } else { "Table" }),
+            "",
+            rtl,
+            false,
+            true,
+        ));
+        body.push_str(&w_p(
+            &format!(
+                "{} ({})",
+                tbl.relative_path,
+                tbl.schema_kind.replace('_', " ")
+            ),
+            "",
+            false,
+            true,
+            false,
+        ));
+        let preview_rows: Vec<Vec<String>> = tbl
+            .rows
+            .iter()
+            .take(40)
+            .map(|r| {
+                r.iter()
+                    .map(|c| if c.is_na { "NA".into() } else { c.raw.clone() })
+                    .collect()
+            })
+            .collect();
+        body.push_str(&w_apa_table(&tbl.headers, &preview_rows, false));
+        let note = format!(
+            "Note. Source SHA256: {}. Rows shown: {} of {}. Missing values preserved verbatim as NA (never zero).",
+            &tbl.sha256[..tbl.sha256.len().min(16)],
+            preview_rows.len(),
+            tbl.total_rows
+        );
+        body.push_str(&w_p(&note, "", false, true, false));
+    }
+
+    // Section 5: Comparisons
+    if !input.comparisons.is_empty() {
+        body.push_str(&w_p(
+            if rtl {
+                "5. سجلات المطابقة والمقارنة"
+            } else {
+                "5. Reconciliation & Comparison Records"
+            },
+            "Heading2",
+            rtl,
+            false,
+            true,
+        ));
+        for c in input.comparisons {
+            body.push_str(&w_p(
+                &format!(
+                    "{} [{:?}]: {} vs {} — {}",
+                    c.id, c.category, c.left_source, c.right_source, c.purpose
+                ),
+                "",
+                false,
+                false,
+                false,
+            ));
+            for lim in &c.limitations {
+                body.push_str(&w_p(&format!("Limitation: {lim}"), "", false, true, false));
+            }
+        }
+    }
+
+    // Section 6: Passports
+    body.push_str(&w_p(
+        if rtl {
+            "6. جوازات قابلية إعادة الإنتاج وملخص البيئة"
+        } else {
+            "6. Reproducibility Passports & Environment Summary"
+        },
+        "Heading2",
+        rtl,
+        false,
+        true,
+    ));
+    let pass_rows: Vec<Vec<String>> = input
+        .passports
+        .iter()
+        .map(|p| {
+            vec![
+                p.analysis_id.clone(),
+                p.origin.clone(),
+                p.r_version.clone().unwrap_or_else(|| "UNKNOWN".into()),
+                p.renv_lock_sha256
+                    .as_deref()
+                    .map(|s| s[..s.len().min(12)].to_string())
+                    .unwrap_or_else(|| "none".into()),
+                p.passport_sha256[..p.passport_sha256.len().min(12)].to_string(),
+            ]
+        })
+        .collect();
+    if !pass_rows.is_empty() {
+        body.push_str(&w_apa_table(
+            &[
+                "Analysis".into(),
+                "Origin".into(),
+                "R Version".into(),
+                "renv.lock SHA".into(),
+                "Passport SHA".into(),
+            ],
+            &pass_rows,
+            false,
+        ));
+    }
+
+    // Section 7: Human Annotations
+    body.push_str(&w_p(
+        if rtl {
+            "7. التعليقات البشرية (مفصولة عن الأدلة الخام)"
+        } else {
+            "7. Human-Authored Annotations (Separate From Raw Evidence)"
+        },
+        "Heading2",
+        rtl,
+        false,
+        true,
+    ));
+    if input.annotations.is_empty() {
+        body.push_str(&w_p(
+            if rtl {
+                "لا توجد تعليقات بشرية مسجّلة."
+            } else {
+                "No human annotations recorded."
+            },
+            "",
+            rtl,
+            true,
+            false,
+        ));
+    } else {
+        for ann in input.annotations {
+            body.push_str(&w_p(
+                &format!("{} ({}): {}", ann.author_label, ann.created_at, ann.body),
+                "",
+                rtl,
+                false,
+                false,
+            ));
+        }
+    }
+
+    // Section 8: Methodological Qualifications
+    body.push_str(&w_p(
+        if rtl {
+            "8. التحفظات والقيود المنهجية"
+        } else {
+            "8. Methodological Qualifications & Limitations"
+        },
+        "Heading2",
+        rtl,
+        false,
+        true,
+    ));
+    body.push_str(&w_p(
+        if rtl {
+            "لا يقوم Thesis Studio بإعادة تقدير النماذج الإحصائية أو اختيار الفرضيات حسب قيمة p أو إخفاء النتائج غير المقبولة أو غير المنفّذة. رمز الخروج 0 لا يعني التحقق العلمي تلقائيًا."
+        } else {
+            "Thesis Studio never re-estimates statistical models, selects hypotheses by p-value, or hides failed, inadmissible, or NOT_RUN outcomes. Process exit code 0 never implies scientific verification."
+        },
+        "",
+        rtl,
+        false,
+        false,
+    ));
+
+    let document_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    {body}
+    <w:sectPr>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>
+    </w:sectPr>
+  </w:body>
+</w:document>"#
+    );
+
+    let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>"#;
+
+    let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"#;
+
+    let doc_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>"#;
+
+    let styles_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/></w:rPr>
+    <w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="1F2933"/></w:rPr>
+    <w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="1E4B6E"/></w:rPr>
+    <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Subtitle">
+    <w:name w:val="Subtitle"/>
+    <w:rPr><w:i/><w:sz w:val="22"/><w:color w:val="52606D"/></w:rPr>
+    <w:pPr><w:spacing w:after="160"/></w:pPr>
+  </w:style>
+</w:styles>"#;
+
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut zip = ZipWriter::new(&mut cursor);
+        let opts = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .last_modified_time(DateTime::default());
+        for (name, data) in [
+            ("[Content_Types].xml", content_types),
+            ("_rels/.rels", rels),
+            ("word/_rels/document.xml.rels", doc_rels),
+            ("word/styles.xml", styles_xml),
+            ("word/document.xml", document_xml.as_str()),
+        ] {
+            zip.start_file(name, opts)
+                .map_err(|e| format!("ZIP write error on {name}: {e}"))?;
+            zip.write_all(data.as_bytes())
+                .map_err(|e| format!("ZIP payload error on {name}: {e}"))?;
+        }
+        zip.finish().map_err(|e| format!("ZIP finish error: {e}"))?;
+    }
+    Ok((cursor.into_inner(), pub_tables.len(), excluded_restricted))
+}
+
+/// Self-contained printable HTML5 publication report with APA 7 CSS and zero external URLs.
+pub fn generate_printable_html(input: &DocxInput<'_>) -> String {
+    let rtl = input.locale.eq_ignore_ascii_case("ar");
+    let dir = if rtl { "rtl" } else { "ltr" };
+    let lang = if rtl { "ar" } else { "en" };
+    let (pub_tables, excluded_restricted) = collect_public_tables(input.root_path, input.artifacts);
+
+    let title = if rtl {
+        input
+            .workspace
+            .title_ar
+            .as_deref()
+            .unwrap_or(&input.workspace.title)
+    } else {
+        &input.workspace.title
+    };
+
+    let mut sections = String::new();
+    let _ = writeln!(
+        sections,
+        "<p class=\"notice\"><strong>{}</strong> {}</p>",
+        if rtl {
+            "تنبيه السرية:"
+        } else {
+            "CONFIDENTIALITY NOTICE:"
+        },
+        if rtl {
+            format!("ملخص أدلة مجمّعة غير حساسة فقط. تم استبعاد {excluded_restricted} ملف/ملفات مقيّدة وجميع البيانات الخام وملفات RDS.")
+        } else {
+            format!("Aggregate non-sensitive evidence only. {excluded_restricted} restricted artifact(s), raw data, and RDS binaries are excluded.")
+        }
+    );
+
+    // Table 1 counts
+    if !input.workspace.expected_counts.is_empty() {
+        let _ = writeln!(
+            sections,
+            "<section><h2>{}</h2><p class=\"tbl-num\">{}</p><p class=\"tbl-title\">{}</p><table class=\"apa\"><thead><tr><th>Metric</th><th class=\"num\">Expected</th><th class=\"num\">Observed</th></tr></thead><tbody>",
+            if rtl { "1. الأعداد الوصفية" } else { "1. Sample & Metadata Counts" },
+            if rtl { "الجدول 1" } else { "Table 1" },
+            if rtl { "المتوقع مقابل المرصود" } else { "Expected vs. Observed Metadata Counts" }
+        );
+        for (k, exp) in &input.workspace.expected_counts {
+            let obs = input
+                .workspace
+                .observed_counts
+                .get(k)
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "NA".into());
+            let _ = writeln!(
+                sections,
+                "<tr><td><code>{}</code></td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+                html_escape(k),
+                exp,
+                html_escape(&obs)
+            );
+        }
+        sections.push_str("</tbody></table></section>");
+    }
+
+    // Section 2 hypotheses
+    let _ = writeln!(
+        sections,
+        "<section><h2>{}</h2><ul>",
+        if rtl {
+            "2. مراجعات خطة البحث والفرضيات"
+        } else {
+            "2. Research Plan Revisions & Hypotheses"
+        }
+    );
+    for h in input.hypotheses {
+        let stmt = if rtl {
+            h.statement_ar.as_deref().unwrap_or(&h.statement)
+        } else {
+            &h.statement
+        };
+        let _ = writeln!(
+            sections,
+            "<li><strong>{}</strong> [<code>{}</code>]: {} <span class=\"meta\">({})</span></li>",
+            html_escape(&h.code),
+            html_escape(&h.status_label),
+            html_escape(stmt),
+            html_escape(&h.source_ref)
+        );
+    }
+    sections.push_str("</ul></section>");
+
+    // Section 3 runs
+    let _ = writeln!(
+        sections,
+        "<section><h2>{}</h2><table class=\"apa\"><thead><tr><th>Analysis</th><th>Origin</th><th>Process</th><th>Scientific Status</th><th>Warnings</th></tr></thead><tbody>",
+        if rtl {
+            "3. سجل التنفيذ والحالة العلمية"
+        } else {
+            "3. Execution History & Scientific Status (All Outcomes Preserved)"
+        }
+    );
+    for r in input.runs {
+        let warn = if r.warnings.is_empty() {
+            "none".into()
+        } else {
+            r.warnings.join("; ")
+        };
+        let _ = writeln!(
+            sections,
+            "<tr><td><code>{}</code></td><td>{}</td><td>{:?}</td><td>{:?}</td><td>{}</td></tr>",
+            html_escape(&r.analysis_id),
+            html_escape(&r.origin),
+            r.process_status,
+            r.scientific_status,
+            html_escape(&warn)
+        );
+    }
+    sections.push_str("</tbody></table></section>");
+
+    // Section 4 aggregate tables
+    let _ = writeln!(
+        sections,
+        "<section><h2>{}</h2>",
+        if rtl {
+            "4. جداول النتائج الإحصائية المجمّعة (APA 7)"
+        } else {
+            "4. Aggregate Statistical Evidence Tables (APA 7)"
+        }
+    );
+    for (idx, tbl) in pub_tables.iter().enumerate() {
+        let _ = writeln!(
+            sections,
+            "<p class=\"tbl-num\">{} {}</p><p class=\"tbl-title\">{}</p><table class=\"apa\"><thead><tr>",
+            if rtl { "الجدول" } else { "Table" },
+            idx + 2,
+            html_escape(&tbl.relative_path)
+        );
+        for h in &tbl.headers {
+            let _ = write!(sections, "<th>{}</th>", html_escape(h));
+        }
+        sections.push_str("</tr></thead><tbody>");
+        for row in tbl.rows.iter().take(40) {
+            sections.push_str("<tr>");
+            for cell in row {
+                let cls = if cell.numeric.is_some() {
+                    " class=\"num\""
+                } else {
+                    ""
+                };
+                let val = if cell.is_na { "NA" } else { &cell.raw };
+                let _ = write!(sections, "<td{cls}>{}</td>", html_escape(val));
+            }
+            sections.push_str("</tr>");
+        }
+        let _ = writeln!(
+            sections,
+            "</tbody></table><p class=\"tbl-note\"><em>Note.</em> Source SHA256: <code>{}</code> · Rows: {}/{} · Missing values preserved as <code>NA</code>.</p>",
+            html_escape(&tbl.sha256[..tbl.sha256.len().min(16)]),
+            tbl.rows.len().min(40),
+            tbl.total_rows
+        );
+    }
+    sections.push_str("</section>");
+
+    // Section 5 annotations
+    let _ = writeln!(
+        sections,
+        "<section><h2>{}</h2>",
+        if rtl {
+            "5. التعليقات البشرية والقيود المنهجية"
+        } else {
+            "5. Human Annotations & Methodological Qualifications"
+        }
+    );
+    if !input.annotations.is_empty() {
+        sections.push_str("<ul>");
+        for a in input.annotations {
+            let _ = writeln!(
+                sections,
+                "<li><strong>{}</strong> ({}): {}</li>",
+                html_escape(&a.author_label),
+                html_escape(&a.created_at),
+                html_escape(&a.body)
+            );
+        }
+        sections.push_str("</ul>");
+    }
+    let _ = writeln!(
+        sections,
+        "<p class=\"meta\">{}</p></section>",
+        if rtl {
+            "لا يقوم Thesis Studio بإعادة تقدير النماذج أو اختيار الفرضيات حسب قيمة p أو إخفاء النتائج السلبية أو غير المنفّذة. رمز الخروج 0 لا يعني التحقق العلمي."
+        } else {
+            "Thesis Studio never re-estimates models, selects hypotheses by p-value, or hides failed, inadmissible, or NOT_RUN outcomes. Process exit code 0 never implies scientific verification."
+        }
+    );
+
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="{lang}" dir="{dir}">
+<head>
+<meta charset="utf-8"/>
+<title>{}</title>
+<style>
+  @page {{ size: A4; margin: 18mm; }}
+  * {{ box-sizing: border-box; }}
+  body {{ font-family: "Georgia", "Times New Roman", "Segoe UI", serif; color: #1f2933; background: #fff; margin: 0 auto; max-width: 920px; padding: 28px 24px; line-height: 1.5; }}
+  header {{ border-bottom: 2px solid #1e4b6e; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }}
+  h1 {{ font-size: 1.5rem; margin: 0 0 4px 0; }}
+  h2 {{ font-size: 1.12rem; color: #1e4b6e; margin: 22px 0 8px 0; border-bottom: 1px solid #d9e2ec; padding-bottom: 3px; }}
+  .meta {{ font-size: 0.85rem; color: #52606d; }}
+  .notice {{ background: #fef7e6; border: 1px solid #e0b45c; padding: 8px 12px; font-size: 0.85rem; border-radius: 4px; }}
+  .tbl-num {{ font-weight: 700; margin: 14px 0 2px 0; font-size: 0.9rem; }}
+  .tbl-title {{ font-style: italic; margin: 0 0 6px 0; font-size: 0.9rem; color: #334e68; }}
+  .tbl-note {{ font-size: 0.78rem; color: #52606d; margin: 4px 0 14px 0; }}
+  table.apa {{ width: 100%; border-collapse: collapse; font-size: 0.82rem; border-top: 2px solid #1f2933; border-bottom: 2px solid #1f2933; margin-bottom: 4px; }}
+  table.apa thead tr {{ border-bottom: 1px solid #1f2933; }}
+  table.apa th, table.apa td {{ text-align: start; padding: 5px 8px; border: none; vertical-align: top; }}
+  table.apa th.num, table.apa td.num {{ text-align: end; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }}
+  code {{ font-family: ui-monospace, Menlo, monospace; font-size: 0.85em; background: #f0f4f8; padding: 1px 4px; border-radius: 3px; }}
+  .print-btn {{ padding: 6px 14px; background: #1e4b6e; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85rem; white-space: nowrap; }}
+  @media print {{ .no-print {{ display: none !important; }} body {{ padding: 0; max-width: none; }} }}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>{}</h1>
+    <div class="meta">Study ID: <code>{}</code> · Adapter: <code>{}</code> v{} · Freeze: <code>{}</code> · State: <code>{}</code></div>
+  </div>
+  <button class="print-btn no-print" onclick="window.print()">{}</button>
+</header>
+{sections}
+</body>
+</html>"#,
+        html_escape(title),
+        html_escape(title),
+        html_escape(&input.workspace.study_id),
+        html_escape(&input.workspace.adapter_id),
+        html_escape(&input.workspace.adapter_version),
+        html_escape(
+            input
+                .workspace
+                .freeze_id
+                .as_deref()
+                .unwrap_or("unspecified")
+        ),
+        html_escape(input.report_state),
+        if rtl {
+            "طباعة / حفظ PDF"
+        } else {
+            "Print / Save PDF"
+        },
+    )
+}

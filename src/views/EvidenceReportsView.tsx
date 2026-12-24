@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Archive, FileText, GitFork, Plus } from "lucide-react";
+import { AlertTriangle, Archive, Copy, FileText, GitFork, Plus, Printer, Sparkles } from "lucide-react";
 import type {
+  AdvisoryExplanation,
   ArchiveImportResult,
   ExportManifest,
   FocusTarget,
+  LineageGraph,
   LineageTrace,
   PassportDiff,
   ReportDocument,
@@ -14,6 +16,7 @@ import { useI18n } from "../i18n";
 import { StatusBadge } from "../components/StatusBadge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
+import { LineageGraphChart } from "../components/charts/LineageGraphChart";
 
 export const EvidenceReportsView: React.FC<{
   overview: WorkspaceOverview | null;
@@ -21,11 +24,12 @@ export const EvidenceReportsView: React.FC<{
   onRefresh: () => Promise<void>;
   onNavigate: (target: FocusTarget) => void;
 }> = ({ overview, focusTarget, onRefresh }) => {
-  const { t } = useI18n();
-  const [tab, setTab] = useState<"lineage" | "reports" | "archive">("lineage");
+  const { locale, t } = useI18n();
+  const [tab, setTab] = useState<"lineage" | "reports" | "archive" | "explainer">("lineage");
   const [rootType, setRootType] = useState("hypothesis");
   const [rootId, setRootId] = useState("");
   const [trace, setTrace] = useState<LineageTrace | null>(null);
+  const [graph, setGraph] = useState<LineageGraph | null>(null);
   const [leftPassId, setLeftPassId] = useState("");
   const [rightPassId, setRightPassId] = useState("");
   const [passDiff, setPassDiff] = useState<PassportDiff | null>(null);
@@ -33,8 +37,10 @@ export const EvidenceReportsView: React.FC<{
   // Reports state
   const [report, setReport] = useState<ReportDocument | null>(null);
   const [reportState, setReportState] = useState<"draft" | "reviewed">("draft");
+  const [exportLocale, setExportLocale] = useState<"en" | "ar">(locale);
   const [reportDest, setReportDest] = useState("");
   const [reportExportMsg, setReportExportMsg] = useState<string | null>(null);
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [annAuthor, setAnnAuthor] = useState("Researcher");
   const [annBody, setAnnBody] = useState("");
 
@@ -46,11 +52,23 @@ export const EvidenceReportsView: React.FC<{
   const [importZip, setImportZip] = useState("");
   const [importTarget, setImportTarget] = useState("");
   const [lastImport, setLastImport] = useState<ArchiveImportResult | null>(null);
+
+  // V3 Advisory Explainer state
+  const [expTargetType, setExpTargetType] = useState<"workspace" | "artifact" | "comparison">("workspace");
+  const [expTargetId, setExpTargetId] = useState("");
+  const [expLocale, setExpLocale] = useState<"en" | "ar">(locale);
+  const [expMode, setExpMode] = useState<"deterministic_offline" | "local_ollama_http">("deterministic_offline");
+  const [expLlmUrl, setExpLlmUrl] = useState("http://127.0.0.1:11434/v1/chat/completions");
+  const [expLlmModel, setExpLlmModel] = useState("llama3.2");
+  const [expOptInAck, setExpOptInAck] = useState(false);
+  const [explanation, setExplanation] = useState<AdvisoryExplanation | null>(null);
+  const [expMsg, setExpMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (focusTarget?.tab === "reports") setTab("reports");
     else if (focusTarget?.tab === "archive") setTab("archive");
+    else if (focusTarget?.tab === "explainer") setTab("explainer");
     else if (focusTarget?.tab === "lineage") setTab("lineage");
   }, [focusTarget]);
 
@@ -66,6 +84,7 @@ export const EvidenceReportsView: React.FC<{
     if (!leftPassId && overview.passports.length > 0) setLeftPassId(overview.passports[0].id);
     if (!rightPassId && overview.passports.length > 1) setRightPassId(overview.passports[1].id);
     api.generateReport(overview.workspace.id, reportState).then(setReport).catch(() => {});
+    api.getLineageGraph(overview.workspace.id).then(setGraph).catch(() => setGraph(null));
   }, [overview, focusTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -80,10 +99,14 @@ export const EvidenceReportsView: React.FC<{
     return (
       <EmptyState
         title="No workspace selected"
-        description="Select a workspace in Research to inspect lineage, passports, reports, and portable archives."
+        description="Select a workspace in Research to inspect lineage, passports, reports, portable archives, and advisory explanations."
       />
     );
   }
+
+  const publicCsvArts = overview.artifacts.filter(
+    (a) => a.artifactType === "csv_table" && a.sensitivity !== "restricted_confidential",
+  );
 
   const rootOptions =
     rootType === "hypothesis"
@@ -145,6 +168,41 @@ export const EvidenceReportsView: React.FC<{
     }
   };
 
+  const handleExportAcademicBundle = async () => {
+    setError(null);
+    let dest = reportDest.trim();
+    if (!dest) {
+      const picked = await pickDirectoryDialog("Choose local directory for Academic Bundle (DOCX/HTML/MD/CSV)");
+      if (picked) {
+        dest = picked;
+        setReportDest(picked);
+      }
+    }
+    if (!dest) {
+      setError("Enter or select a local export destination directory.");
+      return;
+    }
+    try {
+      const res = await api.exportAcademicBundle(overview.workspace.id, dest, exportLocale);
+      setReport(res.report);
+      setReportExportMsg(
+        `Academic bundle exported (${res.locale.toUpperCase()}): DOCX (${res.includedTableCount} APA tables, ${res.excludedRestrictedCount} restricted excluded) at ${res.docxPath} · Printable HTML at ${res.htmlPath}`,
+      );
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handlePreviewPrintable = async () => {
+    setError(null);
+    try {
+      const html = await api.previewPrintableHtml(overview.workspace.id, exportLocale, reportState);
+      setPreviewHtml(html);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const performArchiveExport = async (withPrivate: boolean, ack: boolean) => {
     setError(null);
     let dest = archiveDest.trim();
@@ -199,6 +257,44 @@ export const EvidenceReportsView: React.FC<{
     }
   };
 
+  const handleGenerateExplanation = async () => {
+    setError(null);
+    setExpMsg(null);
+    try {
+      const res = await api.generateAdvisoryExplanation({
+        workspaceId: overview.workspace.id,
+        targetType: expTargetType,
+        targetId: expTargetType === "workspace" ? null : expTargetId || null,
+        locale: expLocale,
+        mode: expMode,
+        localLlmUrl: expMode === "local_ollama_http" ? expLlmUrl : null,
+        localLlmModel: expMode === "local_ollama_http" ? expLlmModel : null,
+        optInAcknowledged: expOptInAck,
+      });
+      setExplanation(res);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleSaveDraftAsAnnotation = async () => {
+    if (!explanation) return;
+    setError(null);
+    try {
+      await api.addAnnotation(
+        overview.workspace.id,
+        explanation.targetType,
+        expTargetType === "workspace" ? overview.workspace.id : expTargetId,
+        "Advisory Draft (Human-Reviewed)",
+        explanation.academicDraftParagraph,
+      );
+      setExpMsg("Saved draft paragraph as a separate human-authored annotation.");
+      await onRefresh();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="page-header">
@@ -234,6 +330,15 @@ export const EvidenceReportsView: React.FC<{
           >
             {t.evidence.tabArchive}
           </button>
+          <button
+            type="button"
+            role="tab"
+            className="tab-btn"
+            aria-selected={tab === "explainer"}
+            onClick={() => setTab("explainer")}
+          >
+            {t.evidence.tabExplainer}
+          </button>
         </div>
       </div>
 
@@ -246,6 +351,19 @@ export const EvidenceReportsView: React.FC<{
 
       {tab === "lineage" && (
         <div className="stack" style={{ gap: 16 }}>
+          {graph && (
+            <LineageGraphChart
+              graph={graph}
+              selectedKey={`${rootType}:${rootId}`}
+              onSelectNode={(et, eid) => {
+                if (["hypothesis", "run", "artifact"].includes(et)) {
+                  setRootType(et);
+                  setRootId(eid);
+                }
+              }}
+            />
+          )}
+
           <section className="sheet">
             <div className="sheet-header">
               <div className="row-wrap">
@@ -463,7 +581,8 @@ export const EvidenceReportsView: React.FC<{
                     <th>Origin</th>
                     <th>OS / Arch</th>
                     <th>R Version</th>
-                    <th>Unknown Fields</th>
+                    <th>renv.lock SHA</th>
+                    <th>Unknown</th>
                     <th>Passport SHA256</th>
                   </tr>
                 </thead>
@@ -475,8 +594,9 @@ export const EvidenceReportsView: React.FC<{
                       <td>{p.origin}</td>
                       <td className="mono">{p.osArch}</td>
                       <td className="mono">{p.rVersion ?? "UNKNOWN"}</td>
+                      <td className="mono">{p.renvLockSha256?.slice(0, 10) ?? "—"}</td>
                       <td className="num">{p.unknownFields.length}</td>
-                      <td className="mono">{p.passportSha256.slice(0, 14)}</td>
+                      <td className="mono">{p.passportSha256.slice(0, 12)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -495,6 +615,15 @@ export const EvidenceReportsView: React.FC<{
                 <h2 className="sheet-title">{t.evidence.reportTitle}</h2>
               </div>
               <div className="row-wrap">
+                <select
+                  aria-label="Export language"
+                  className="select"
+                  value={exportLocale}
+                  onChange={(e) => setExportLocale(e.target.value as "en" | "ar")}
+                >
+                  <option value="en">APA 7: English (LTR)</option>
+                  <option value="ar">APA 7: العربية (RTL)</option>
+                </select>
                 <select
                   aria-label="Report workflow state"
                   className="select"
@@ -516,6 +645,10 @@ export const EvidenceReportsView: React.FC<{
                   }
                 >
                   {t.evidence.generateReport}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={handlePreviewPrintable}>
+                  <Printer size={13} aria-hidden="true" />
+                  {t.evidence.printablePreview}
                 </button>
               </div>
             </div>
@@ -546,8 +679,11 @@ export const EvidenceReportsView: React.FC<{
                     value={reportDest}
                     onChange={(e) => setReportDest(e.target.value)}
                   />
-                  <button type="button" className="btn btn-primary" onClick={handleExportReport}>
+                  <button type="button" className="btn" onClick={handleExportReport}>
                     {t.evidence.exportReport}
+                  </button>
+                  <button type="button" className="btn btn-primary" onClick={handleExportAcademicBundle}>
+                    {t.evidence.exportAcademicBundle}
                   </button>
                 </div>
                 {reportExportMsg && (
@@ -694,6 +830,241 @@ export const EvidenceReportsView: React.FC<{
               )}
             </div>
           </section>
+        </div>
+      )}
+
+      {tab === "explainer" && (
+        <div className="stack" style={{ gap: 16 }}>
+          <div className="callout callout-info">
+            <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+            <div>
+              <strong>Advisory Only · Public Aggregate Evidence Only · Zero Cloud Upload.</strong> Never alters scientific gates, hypotheses, or runs. Restricted confidential files and raw datasets are strictly blocked.
+            </div>
+          </div>
+
+          <section className="sheet">
+            <div className="sheet-header">
+              <h2 className="sheet-title">{t.evidence.explainerTitle}</h2>
+              <StatusBadge status="advisory_only" />
+            </div>
+
+            <div className="grid-4" style={{ marginBottom: 12 }}>
+              <div>
+                <label className="field-label" htmlFor="exp-target-type">Target Scope</label>
+                <select
+                  id="exp-target-type"
+                  className="select"
+                  style={{ width: "100%" }}
+                  value={expTargetType}
+                  onChange={(e) => {
+                    const nt = e.target.value as "workspace" | "artifact" | "comparison";
+                    setExpTargetType(nt);
+                    if (nt === "artifact") setExpTargetId(publicCsvArts[0]?.id ?? "");
+                    else if (nt === "comparison") setExpTargetId(overview.comparisons[0]?.id ?? "");
+                    else setExpTargetId("");
+                  }}
+                >
+                  <option value="workspace">Workspace Overview</option>
+                  <option value="artifact">Public Aggregate CSV</option>
+                  <option value="comparison">Comparison Record</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label" htmlFor="exp-target-id">Target Item</label>
+                <select
+                  id="exp-target-id"
+                  className="select mono"
+                  style={{ width: "100%" }}
+                  disabled={expTargetType === "workspace"}
+                  value={expTargetId}
+                  onChange={(e) => setExpTargetId(e.target.value)}
+                >
+                  {expTargetType === "workspace" && <option value="">Current workspace</option>}
+                  {expTargetType === "artifact" &&
+                    publicCsvArts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.relativePath.replace(/^outputs\//, "")}
+                      </option>
+                    ))}
+                  {expTargetType === "comparison" &&
+                    overview.comparisons.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.purpose}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="field-label" htmlFor="exp-locale">Draft Language</label>
+                <select
+                  id="exp-locale"
+                  className="select"
+                  style={{ width: "100%" }}
+                  value={expLocale}
+                  onChange={(e) => setExpLocale(e.target.value as "en" | "ar")}
+                >
+                  <option value="en">English (APA 7)</option>
+                  <option value="ar">العربية (صياغة أكاديمية)</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label" htmlFor="exp-mode">Engine Mode</label>
+                <select
+                  id="exp-mode"
+                  className="select"
+                  style={{ width: "100%" }}
+                  value={expMode}
+                  onChange={(e) =>
+                    setExpMode(e.target.value as "deterministic_offline" | "local_ollama_http")
+                  }
+                >
+                  <option value="deterministic_offline">Offline Deterministic (Default)</option>
+                  <option value="local_ollama_http">Local Loopback LLM (127.0.0.1)</option>
+                </select>
+              </div>
+            </div>
+
+            {expMode === "local_ollama_http" && (
+              <div className="gate-item" style={{ marginBottom: 12 }}>
+                <div className="grid-2">
+                  <div>
+                    <label className="field-label" htmlFor="exp-llm-url">Loopback Endpoint (127.0.0.1 / localhost only)</label>
+                    <input
+                      id="exp-llm-url"
+                      className="input mono"
+                      style={{ width: "100%" }}
+                      value={expLlmUrl}
+                      onChange={(e) => setExpLlmUrl(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label" htmlFor="exp-llm-model">Local Model Name</label>
+                    <input
+                      id="exp-llm-model"
+                      className="input mono"
+                      style={{ width: "100%" }}
+                      value={expLlmModel}
+                      onChange={(e) => setExpLlmModel(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <label className="row-wrap" style={{ fontSize: "var(--text-xs)", marginTop: 8, cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={expOptInAck}
+                    onChange={(e) => setExpOptInAck(e.target.checked)}
+                  />
+                  <span>I acknowledge this sanitized aggregate summary will be sent only to my local loopback server (127.0.0.1).</span>
+                </label>
+              </div>
+            )}
+
+            <button type="button" className="btn btn-primary" onClick={handleGenerateExplanation}>
+              <Sparkles size={14} aria-hidden="true" />
+              {t.evidence.explainerGenerate}
+            </button>
+          </section>
+
+          {explanation && (
+            <div className="stack" style={{ gap: 14 }}>
+              <div className="explainer-card">
+                <div className="row-wrap" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+                  <strong>{explanation.locale === "ar" ? "الشرح المبسط" : "Plain Explanation"}</strong>
+                  <StatusBadge status={explanation.mode} />
+                </div>
+                <p dir={explanation.locale === "ar" ? "rtl" : "ltr"} style={{ margin: 0 }}>
+                  {explanation.plainExplanation}
+                </p>
+              </div>
+
+              <div className="explainer-card">
+                <div className="row-wrap" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+                  <strong>{explanation.locale === "ar" ? "مسودة فقرة نتائج أكاديمية (APA 7)" : "Draft APA 7 Results Paragraph"}</strong>
+                  <div className="row-wrap" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => navigator.clipboard?.writeText(explanation.academicDraftParagraph)}
+                    >
+                      <Copy size={12} aria-hidden="true" />
+                      {t.evidence.copyText}
+                    </button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveDraftAsAnnotation}>
+                      {t.evidence.saveAsAnnotation}
+                    </button>
+                  </div>
+                </div>
+                <p dir={explanation.locale === "ar" ? "rtl" : "ltr"} style={{ margin: 0 }}>
+                  {explanation.academicDraftParagraph}
+                </p>
+                {expMsg && <div className="sheet-meta" style={{ marginTop: 8 }}>{expMsg}</div>}
+              </div>
+
+              <div className="sheet">
+                <div className="sheet-header">
+                  <h3 className="sheet-title">Methodological Caveats &amp; Verified Citations</h3>
+                  <span className="sheet-meta">{explanation.privacyGuardSummary}</span>
+                </div>
+                <ul
+                  dir={explanation.locale === "ar" ? "rtl" : "ltr"}
+                  style={{ marginInlineStart: 18, fontSize: "var(--text-sm)", marginBottom: 12 }}
+                >
+                  {explanation.methodologicalCaveats.map((c, i) => (
+                    <li key={i}>{c}</li>
+                  ))}
+                </ul>
+                <div className="row-wrap" style={{ marginBottom: 12 }}>
+                  {explanation.citations.map((c, i) => (
+                    <span key={i} className="na-chip mono">
+                      {c.entityType}:{c.relativePath ?? c.entityId}
+                      {c.sha256Prefix ? ` (${c.sha256Prefix})` : ""}
+                    </span>
+                  ))}
+                </div>
+                <details>
+                  <summary style={{ cursor: "pointer", fontSize: "var(--text-xs)", fontWeight: 600 }}>
+                    Sanitized Prompt (Copy for External Review — Zero Raw Data / Scrubbed Paths)
+                  </summary>
+                  <pre className="code-block" style={{ marginTop: 8 }}>
+                    {explanation.sanitizedPrompt}
+                  </pre>
+                </details>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {previewHtml && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Printable APA 7 Report Preview">
+          <div className="modal modal-wide">
+            <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+              <strong>Printable Publication Preview ({exportLocale.toUpperCase()})</strong>
+              <div className="row-wrap" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    const frame = document.getElementById("printable-preview-frame") as HTMLIFrameElement | null;
+                    frame?.contentWindow?.print();
+                  }}
+                >
+                  <Printer size={12} aria-hidden="true" />
+                  Print / Save PDF
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => setPreviewHtml(null)}>
+                  {t.common.close}
+                </button>
+              </div>
+            </div>
+            <iframe
+              id="printable-preview-frame"
+              className="preview-iframe"
+              title="Printable APA 7 Report"
+              sandbox="allow-modals allow-same-origin"
+              srcDoc={previewHtml.replace(/\s*<button class="print-btn no-print"[^>]*>.*?<\/button>/s, "")}
+            />
+          </div>
         </div>
       )}
 

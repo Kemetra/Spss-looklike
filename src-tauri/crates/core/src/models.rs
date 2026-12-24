@@ -444,6 +444,10 @@ pub struct ReproducibilityPassport {
     pub started_at: String,
     pub sealed_at: Option<String>,
     pub unknown_fields: Vec<String>,
+    #[serde(default)]
+    pub renv_lock_sha256: Option<String>,
+    #[serde(default)]
+    pub locked_packages_count: Option<usize>,
     pub passport_sha256: String,
 }
 
@@ -596,4 +600,189 @@ pub struct WorkspaceOverview {
     pub passports: Vec<ReproducibilityPassport>,
     pub comparisons: Vec<ComparisonResult>,
     pub annotations: Vec<HumanAnnotation>,
+}
+
+// --- V2.1 Academic Export (DOCX + Printable HTML) ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcademicExportResult {
+    pub report: ReportDocument,
+    pub markdown_path: String,
+    pub csv_path: String,
+    pub docx_path: String,
+    pub html_path: String,
+    pub docx_sha256: String,
+    pub html_sha256: String,
+    pub locale: String,
+    pub included_table_count: usize,
+    pub excluded_restricted_count: usize,
+}
+
+// --- V2.1 Onboarding & Manifest Wizard ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnboardingCandidateFile {
+    pub relative_path: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+    pub category: String, // "r_script" | "document" | "config" | "renv_lock"
+    pub recommended: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnboardingScanResult {
+    pub root_path: String,
+    pub suggested_adapter_id: String,
+    pub has_existing_manifest: bool,
+    pub has_study_config: bool,
+    pub has_renv_lock: bool,
+    pub output_dir_count: usize,
+    pub candidate_files: Vec<OnboardingCandidateFile>,
+    pub excluded_notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestGenerationRequest {
+    pub root_path: String,
+    pub study_id: String,
+    pub title: String,
+    pub title_ar: Option<String>,
+    pub adapter_id: String,
+    pub freeze_id: Option<String>,
+    pub fieldwork_window: Option<String>,
+    pub frozen_relative_paths: Vec<String>,
+    pub expected_counts: BTreeMap<String, i64>,
+    pub overwrite: bool,
+    pub create_starter_study_config: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestGenerationResult {
+    pub manifest_path: String,
+    pub manifest_sha256: String,
+    pub study_config_path: Option<String>,
+    pub hashed_file_count: usize,
+    pub preview_json: String,
+}
+
+// --- V2.1 R & renv Environment Doctor ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageAuditItem {
+    pub name: String,
+    pub required_version: Option<String>,
+    pub installed_version: Option<String>,
+    pub source: String,
+    pub status: String, // "match" | "version_mismatch" | "missing"
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentAuditReport {
+    pub workspace_id: String,
+    pub r_available: bool,
+    pub r_version_installed: Option<String>,
+    pub r_version_locked: Option<String>,
+    pub r_version_status: String, // "match" | "mismatch" | "r_not_detected" | "no_lockfile"
+    pub renv_lock_path: Option<String>,
+    pub renv_lock_sha256: Option<String>,
+    pub packages: Vec<PackageAuditItem>,
+    pub matched_count: usize,
+    pub mismatch_count: usize,
+    pub missing_count: usize,
+    pub suggested_r_commands: Vec<String>,
+    pub safety_notice: String,
+    pub audited_at: String,
+}
+
+// --- V2.2 Visual Lineage Graph & Global Evidence Search ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineageGraphNode {
+    pub key: String,
+    pub entity_type: String,
+    pub entity_id: String,
+    pub label: String,
+    pub sublabel: String,
+    pub status: String,
+    pub column: u8, // 0=plan_revision, 1=hypothesis, 2=analysis, 3=run, 4=artifact
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineageGraphEdge {
+    pub source_key: String,
+    pub target_key: String,
+    pub relation: String,
+    pub verification_state: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineageGraph {
+    pub workspace_id: String,
+    pub nodes: Vec<LineageGraphNode>,
+    pub edges: Vec<LineageGraphEdge>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub status: String,
+    pub snippet: String,
+    pub nav_section: String,
+    pub nav_tab: Option<String>,
+}
+
+// --- V3 Advisory AI Explainer (Aggregate-Only, Loopback/Offline) ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExplainerRequest {
+    pub workspace_id: String,
+    pub target_type: String, // "workspace" | "artifact" | "comparison"
+    pub target_id: Option<String>,
+    pub locale: String, // "en" | "ar"
+    pub mode: String,   // "deterministic_offline" | "local_ollama_http"
+    pub local_llm_url: Option<String>,
+    pub local_llm_model: Option<String>,
+    pub opt_in_acknowledged: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExplainerCitation {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub relative_path: Option<String>,
+    pub sha256_prefix: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvisoryExplanation {
+    pub id: String,
+    pub advisory_only: bool,
+    pub mode: String,
+    pub locale: String,
+    pub target_type: String,
+    pub target_label: String,
+    pub plain_explanation: String,
+    pub academic_draft_paragraph: String,
+    pub methodological_caveats: Vec<String>,
+    pub citations: Vec<ExplainerCitation>,
+    pub privacy_guard_summary: String,
+    pub sanitized_prompt: String,
+    pub generated_at: String,
 }

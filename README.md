@@ -14,11 +14,13 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - [Adapter Authoring Guide](docs/ADAPTER-AUTHORING-GUIDE.md)
 
 ## Structure
-- `src-tauri/crates/core/` — Pure Rust domain core (`security`, `db`, `runtime`, `gates`, `runner`, `evidence`, `lineage`, `passport`, `comparison`, `archive`, `report`, `adapters/{v38,eduwell}`, `service`).
-- `src-tauri/` — Tauri 2 desktop binary with minimal permissions (`core:default`, `dialog:allow-open`, `dialog:allow-save`), static audited `resources/r_bridge/invoke_approved.R`, and dev/E2E-only `src/bin/preview_bridge.rs`.
-- `src/` — Unified 5-area bilingual (EN/AR RTL) React frontend with Archival Monograph design tokens and ECharts visual intelligence (with mandatory tabular toggles).
-- `fixtures/v38_fictional/` & `fixtures/eduwell_fictional/` — Clearly fictional synthetic study fixtures with SHA256 manifests.
-- `e2e/verify_ui.py` — Playwright E2E and visual screenshot inspection suite (runs against isolated sandbox copies).
+- `src-tauri/crates/core/` — Pure Rust domain core (`security`, `db`, `runtime` + `renv.lock` Environment Doctor, `gates`, `runner`, `evidence`, `lineage` + 5-column `LineageGraph`, `passport`, `comparison`, `archive`, `report`, `export_docs` [pure-Rust APA 7 `.docx` + printable HTML5], `onboarding` [read-only scanner + manifest generator], `search` [global evidence search], `explainer` [V3 advisory offline EN/AR + opt-in loopback-only local LLM], `adapters/{v38,eduwell,generic}`, `service`).
+- `src-tauri/` — Tauri 2 desktop binary with minimal permissions (`core:default`, `dialog:allow-open`, `dialog:allow-save`), static audited `resources/r_bridge/invoke_approved.R` (incl. validated `custom_r_entrypoint`), and dev/E2E-only `src/bin/preview_bridge.rs`.
+- `src/` — Unified 5-area bilingual (EN/AR RTL) React frontend with Archival Monograph design tokens, ECharts visual intelligence (Forest, Fit, Reliability, Diagnostics, Comparison Sensitivity, and interactive 5-column Lineage Graph with SVG/3× PNG export and mandatory tabular toggles), Onboarding Manifest Wizard, Quick Evidence Search, Environment Doctor, Academic Export Bundle + Printable Preview, and Advisory Explainer.
+- `fixtures/v38_fictional/`, `fixtures/eduwell_fictional/`, & `fixtures/custom_study_fictional/` — Clearly fictional synthetic study fixtures with SHA256 manifests and synthetic `renv.lock` files.
+- `scripts/generate_manifest.py` — Standalone Python stdlib CLI for generating read-only SHA256 `manifest.json` files locally.
+- `.github/workflows/ci.yml` — Automated `ubuntu-latest` + `windows-latest` CI verification workflow.
+- `e2e/verify_ui.py` — Playwright E2E, `.docx` XML validation, and visual screenshot inspection suite (runs against isolated sandbox copies).
 
 ## Quality Commands
 ```bash
@@ -26,6 +28,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --workspace
+python3 scripts/generate_manifest.py --help
 python3 e2e/verify_ui.py
 ```
 

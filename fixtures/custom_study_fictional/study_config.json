@@ -1,0 +1,136 @@
+{
+  "schema_version": "1.0",
+  "approval_config_rel": "R/config.R",
+  "plan_title": "Custom Health Survey Analysis Plan (Synthetic)",
+  "plan_source_ref": "docs/Custom_Study_Plan.md",
+  "required_packages": [
+    "lme4",
+    "sandwich"
+  ],
+  "analyses": [
+    {
+      "id": "custom_smoke",
+      "stage_code": "CH-00",
+      "category": "operational_smoke",
+      "title": "Custom Adapter Preflight Smoke",
+      "title_ar": "فحص جاهزية المحوّل العام",
+      "scientific_reference": "R/run_custom.R",
+      "r_script_rel": "R/run_custom.R",
+      "function_name": "custom_smoke",
+      "is_smoke_test": true,
+      "default_workers": 1,
+      "max_workers": 2,
+      "description": "Zero-code generic study adapter smoke check.",
+      "hypothesis_codes": []
+    },
+    {
+      "id": "custom_diag",
+      "stage_code": "CH-01",
+      "category": "diagnostics",
+      "title": "Missingness & Variable Diagnostics",
+      "title_ar": "تشخيص القيم المفقودة والمتغيرات",
+      "scientific_reference": "docs/Custom_Study_Plan.md",
+      "r_script_rel": "R/run_custom.R",
+      "function_name": "custom_smoke",
+      "disabled_permanent": true,
+      "disabled_reason": "Historical diagnostic output imported read-only.",
+      "default_workers": 1,
+      "max_workers": 1,
+      "description": "Missingness profile and descriptive screening."
+    },
+    {
+      "id": "custom_multilevel",
+      "stage_code": "CH-02",
+      "category": "multilevel",
+      "title": "Hospital-Nested Multilevel Burnout Model",
+      "title_ar": "نموذج الإرهاق متعدد المستويات",
+      "scientific_reference": "docs/Custom_Study_Plan.md#CH1",
+      "r_script_rel": "R/run_custom.R",
+      "function_name": "custom_multilevel",
+      "required_packages": [
+        "lme4"
+      ],
+      "default_workers": 2,
+      "max_workers": 2,
+      "approval_flag": "approval_multilevel",
+      "description": "Gated multilevel model configured declaratively via study_config.json.",
+      "hypothesis_codes": [
+        "CH1",
+        "CH2"
+      ]
+    }
+  ],
+  "hypotheses": [
+    {
+      "code": "CH1",
+      "question_code": "CRQ1",
+      "statement": "Higher sleep quality (SLEEP_Q) associates with lower burnout (BURNOUT).",
+      "statement_ar": "يرتبط تحسن جودة النوم (SLEEP_Q) بانخفاض الإرهاق (BURNOUT).",
+      "source_ref": "docs/Custom_Study_Plan.md#CH1",
+      "constructs": [
+        "SLEEP_Q",
+        "BURNOUT"
+      ],
+      "analysis_ids": [
+        "custom_diag",
+        "custom_multilevel"
+      ]
+    },
+    {
+      "code": "CH2",
+      "question_code": "CRQ1",
+      "statement": "Longer shift duration (SHIFT_HRS) associates with higher burnout (BURNOUT).",
+      "statement_ar": "يرتبط طول ساعات المناوبة (SHIFT_HRS) بارتفاع الإرهاق (BURNOUT).",
+      "source_ref": "docs/Custom_Study_Plan.md#CH2",
+      "constructs": [
+        "SHIFT_HRS",
+        "BURNOUT"
+      ],
+      "analysis_ids": [
+        "custom_multilevel"
+      ]
+    }
+  ],
+  "constructs": [
+    {
+      "code": "SLEEP_Q",
+      "label": "Sleep Quality Index",
+      "label_ar": "مؤشر جودة النوم",
+      "role": "predictor",
+      "scale_note": "1-7 self-report index",
+      "scoring_ref": "docs/Custom_Study_Plan.md",
+      "item_count": 4
+    },
+    {
+      "code": "BURNOUT",
+      "label": "Staff Burnout Score",
+      "label_ar": "درجة الإرهاق الوظيفي",
+      "role": "outcome",
+      "scale_note": "0-100 composite",
+      "scoring_ref": "docs/Custom_Study_Plan.md",
+      "item_count": 8
+    }
+  ],
+  "historical_dir_rules": [
+    {
+      "contains": "diag",
+      "analysis_id": "custom_diag",
+      "scientific_status": "review_required",
+      "warnings": [
+        "Missingness on SHIFT_HRS exceeds 5% in fictional fixture."
+      ]
+    },
+    {
+      "contains": "models",
+      "analysis_id": "custom_multilevel",
+      "scientific_status": "review_required",
+      "warnings": [
+        "Synthetic generic adapter output; review required."
+      ]
+    }
+  ],
+  "observed_counts": {
+    "hospitals": 12,
+    "respondents": 480
+  }
+}

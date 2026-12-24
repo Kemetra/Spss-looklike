@@ -876,3 +876,97 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* V2/V3 additions (overflow-safe, Archival Monograph light palette) */
+.lineage-canvas {
+  width: 100%;
+  height: 460px;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+}
+
+.code-block {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  direction: ltr;
+  text-align: left;
+}
+
+.pill-filter {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-paper);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.pill-filter[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--state-info-border);
+  font-weight: 600;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin-top: var(--sp-2);
+}
+
+.search-hit {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+  cursor: pointer;
+  text-align: start;
+  width: 100%;
+}
+
+.search-hit:hover {
+  border-color: var(--accent);
+  background: var(--surface-subtle);
+}
+
+.explainer-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  padding: var(--sp-4);
+  background: var(--surface-paper);
+  line-height: 1.6;
+}
+
+.modal-wide {
+  width: min(980px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.preview-iframe {
+  width: 100%;
+  height: 68vh;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: #ffffff;
+}

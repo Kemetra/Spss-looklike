@@ -1,8 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as echarts from "echarts";
+import { Download } from "lucide-react";
 import type { ParsedTable } from "../../types/domain";
 import { EvidenceTable } from "../EvidenceTable";
 import { useI18n } from "../../i18n";
+
+function sanitizeFilename(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48) || "thesis_studio_chart";
+}
+
+function triggerDownload(url: string, filename: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+}
 
 export const ChartFrame: React.FC<{
   title: string;
@@ -36,6 +52,36 @@ export const ChartFrame: React.FC<{
     };
   }, [mode, option]);
 
+  const handleExportSvg = () => {
+    const chart = instanceRef.current;
+    if (!chart) return;
+    const svgUrl = chart.getDataURL({ type: "svg", backgroundColor: "#ffffff" });
+    triggerDownload(svgUrl, `${sanitizeFilename(title)}.svg`);
+  };
+
+  const handleExportPng = () => {
+    const chart = instanceRef.current;
+    const el = containerRef.current;
+    if (!chart || !el) return;
+    const svgUrl = chart.getDataURL({ type: "svg", backgroundColor: "#ffffff" });
+    const img = new Image();
+    const scale = 3;
+    const width = Math.max(el.clientWidth || 800, 400);
+    const height = Math.max(el.clientHeight || 340, 260);
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      triggerDownload(canvas.toDataURL("image/png"), `${sanitizeFilename(title)}_3x.png`);
+    };
+    img.src = svgUrl;
+  };
+
   return (
     <div className="chart-frame">
       <div className="row-wrap" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -45,25 +91,39 @@ export const ChartFrame: React.FC<{
             {subtitle} · Source: <span className="mono">{sourcePath}</span>
           </div>
         </div>
-        <div className="tabs" role="tablist" aria-label={`Display mode for ${title}`}>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={mode === "chart"}
-            onClick={() => setMode("chart")}
-          >
-            {t.results.chartToggle}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={mode === "table"}
-            onClick={() => setMode("table")}
-          >
-            {t.results.tableToggle}
-          </button>
+        <div className="row-wrap" style={{ gap: 6 }}>
+          {mode === "chart" && (
+            <>
+              <button type="button" className="btn btn-sm" onClick={handleExportSvg}>
+                <Download size={12} aria-hidden="true" />
+                {t.results.exportSvg}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={handleExportPng}>
+                <Download size={12} aria-hidden="true" />
+                {t.results.exportPng}
+              </button>
+            </>
+          )}
+          <div className="tabs" role="tablist" aria-label={`Display mode for ${title}`}>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={mode === "chart"}
+              onClick={() => setMode("chart")}
+            >
+              {t.results.chartToggle}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="tab-btn"
+              aria-selected={mode === "table"}
+              onClick={() => setMode("table")}
+            >
+              {t.results.tableToggle}
+            </button>
+          </div>
         </div>
       </div>
 

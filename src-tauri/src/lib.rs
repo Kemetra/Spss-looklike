@@ -262,6 +262,106 @@ fn list_demo_fixtures() -> Vec<serde_json::Value> {
     vec![]
 }
 
+#[tauri::command]
+fn export_academic_bundle(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    dest_dir: String,
+    locale: String,
+) -> Result<AcademicExportResult, String> {
+    state
+        .service
+        .export_academic_bundle(&workspace_id, &dest_dir, &locale)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn preview_printable_html(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    locale: String,
+    report_state: String,
+) -> Result<String, String> {
+    state
+        .service
+        .preview_printable_html(&workspace_id, &locale, &report_state)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn scan_directory_for_onboarding(
+    state: State<'_, AppState>,
+    root_path: String,
+) -> Result<OnboardingScanResult, String> {
+    state
+        .service
+        .scan_directory_for_onboarding(&root_path)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn generate_study_manifest(
+    state: State<'_, AppState>,
+    request: ManifestGenerationRequest,
+) -> Result<ManifestGenerationResult, String> {
+    state
+        .service
+        .generate_study_manifest(request)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn audit_workspace_environment(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<EnvironmentAuditReport, String> {
+    state
+        .service
+        .audit_workspace_environment(&workspace_id)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn get_lineage_graph(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<LineageGraph, String> {
+    state
+        .service
+        .get_lineage_graph(&workspace_id)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn search_workspace_evidence(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    query: String,
+    entity_filter: Option<String>,
+    status_filter: Option<String>,
+) -> Result<Vec<SearchHit>, String> {
+    state
+        .service
+        .search_workspace_evidence(
+            &workspace_id,
+            &query,
+            entity_filter.as_deref(),
+            status_filter.as_deref(),
+        )
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+fn generate_advisory_explanation(
+    state: State<'_, AppState>,
+    request: ExplainerRequest,
+) -> Result<AdvisoryExplanation, String> {
+    state
+        .service
+        .generate_advisory_explanation(request)
+        .map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -315,6 +415,14 @@ pub fn run() {
             import_archive,
             get_host_telemetry,
             list_demo_fixtures,
+            export_academic_bundle,
+            preview_printable_html,
+            scan_directory_for_onboarding,
+            generate_study_manifest,
+            audit_workspace_environment,
+            get_lineage_graph,
+            search_workspace_evidence,
+            generate_advisory_explanation,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Thesis Studio");

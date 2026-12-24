@@ -6,10 +6,17 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub mod eduwell;
+pub mod generic;
 pub mod v38;
 
 pub type LogMarkerResult = (Option<String>, Option<(String, String)>, Option<(u32, u32)>);
 pub type SmokeScript = (String, Vec<String>, Vec<(String, String)>);
+pub type KnowledgeSeed = (
+    Vec<ResearchPlanRevision>,
+    Vec<ResearchHypothesis>,
+    Vec<ConstructDefinition>,
+    Vec<EvidenceLink>,
+);
 
 /// Versioned contract for a study-specific adapter.
 /// Keeps all study constants (V38, EduWell, future studies) out of the generic core.
@@ -20,26 +27,49 @@ pub trait StudyAdapter: Send + Sync {
     fn required_packages(&self) -> &'static [&'static str];
     fn analyses(&self) -> Vec<AnalysisDefinition>;
 
+    /// Root-aware analyses lookup (used by data-driven adapters such as `custom_r_study`).
+    fn analyses_for_root(&self, _root: &Path) -> Vec<AnalysisDefinition> {
+        self.analyses()
+    }
+
+    /// Root-aware required packages lookup.
+    fn required_packages_for_root(&self, _root: &Path) -> Vec<String> {
+        self.required_packages()
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect()
+    }
+
     /// Parse read-only external approval flags (e.g. R/config.R) without modifying source files.
     fn read_approvals(&self, workspace_id: &str, root: &Path) -> Vec<ApprovalEvidence>;
 
     /// Seed descriptive research plan revisions, hypotheses, constructs, and planned links.
-    fn seed_knowledge(
+    fn seed_knowledge(&self, workspace_id: &str, manifest_sha256: Option<&str>) -> KnowledgeSeed;
+
+    /// Root-aware research knowledge seed.
+    fn seed_knowledge_for_root(
         &self,
         workspace_id: &str,
+        _root: &Path,
         manifest_sha256: Option<&str>,
-    ) -> (
-        Vec<ResearchPlanRevision>,
-        Vec<ResearchHypothesis>,
-        Vec<ConstructDefinition>,
-        Vec<EvidenceLink>,
-    );
+    ) -> KnowledgeSeed {
+        self.seed_knowledge(workspace_id, manifest_sha256)
+    }
 
     /// Map historical output directory names into immutable imported RunRecords.
     fn classify_historical_output(
         &self,
         dir_name: &str,
     ) -> Option<(String, crate::models::ScientificStatus, Vec<String>)>;
+
+    /// Root-aware historical output classifier.
+    fn classify_historical_output_for_root(
+        &self,
+        _root: &Path,
+        dir_name: &str,
+    ) -> Option<(String, crate::models::ScientificStatus, Vec<String>)> {
+        self.classify_historical_output(dir_name)
+    }
 
     /// Parse adapter-specific progress/status markers from a log line.
     fn parse_log_markers(&self, line: &str) -> LogMarkerResult;
@@ -61,6 +91,11 @@ pub trait StudyAdapter: Send + Sync {
     /// Derive deterministic synthetic smoke output files (ONLY called when synthetic_fixture == true).
     fn smoke_log_script(&self, analysis_id: &str) -> Option<SmokeScript>;
 
+    /// Root-aware deterministic synthetic smoke script.
+    fn smoke_log_script_for_root(&self, _root: &Path, analysis_id: &str) -> Option<SmokeScript> {
+        self.smoke_log_script(analysis_id)
+    }
+
     /// Build bridge command args for an allowlisted analysis.
     fn build_bridge_args(
         &self,
@@ -69,6 +104,17 @@ pub trait StudyAdapter: Send + Sync {
         workers: u32,
         resume_abs: Option<&str>,
     ) -> Vec<String>;
+
+    /// Root-aware bridge args builder.
+    fn build_bridge_args_for_root(
+        &self,
+        analysis: &AnalysisDefinition,
+        root: &Path,
+        workers: u32,
+        resume_abs: Option<&str>,
+    ) -> Vec<String> {
+        self.build_bridge_args(analysis, &root.display().to_string(), workers, resume_abs)
+    }
 
     /// Helper to link historical runs back to hypotheses cleanly.
     fn seed_artifact_links(&self, _workspace_id: &str, _runs: &[RunRecord]) -> Vec<EvidenceLink> {
@@ -89,7 +135,11 @@ impl Default for AdapterRegistry {
 impl AdapterRegistry {
     pub fn new() -> Self {
         Self {
-            adapters: vec![Box::new(v38::V38Adapter), Box::new(eduwell::EduWellAdapter)],
+            adapters: vec![
+                Box::new(v38::V38Adapter),
+                Box::new(eduwell::EduWellAdapter),
+                Box::new(generic::GenericStudyAdapter),
+            ],
         }
     }
 

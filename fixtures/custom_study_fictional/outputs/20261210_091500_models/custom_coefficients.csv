@@ -1,0 +1,3 @@
+model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,n_obs,warning
+CH_M1,SLEEP_Q,Sleep Quality,cluster_robust,REML,-0.34120000,0.04850000,-0.43626000,-0.24614000,0.00000100,480,fictional_custom_adapter
+CH_M1,SHIFT_HRS,Shift Duration,cluster_robust,REML,0.21940000,0.05210000,0.11728400,0.32151600,0.00003200,480,fictional_custom_adapter

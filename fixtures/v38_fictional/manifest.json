@@ -11,7 +11,8 @@
     "R/config.R": "642be6ebd38a0314bb146bbabe2d50c205bd3a3e69a01234adc20cd4165df1a6",
     "R/run_parallel.R": "52fab5fd84210e71ffa24aa3ae7c7a9c5b44075abdd4e009ae4534cde9abf90c",
     "docs/Fictional_SAP_v1.md": "cdd2c4832ecb2a7d40c555c769aa96817aa46de6595e5de42883f9ebfcebbd21",
-    "docs/Fictional_Freeze_Record.md": "8a236ae49a45e1ba0199caeee8923058a1caaa4972740e34ff6722388ce2aaba"
+    "docs/Fictional_Freeze_Record.md": "8a236ae49a45e1ba0199caeee8923058a1caaa4972740e34ff6722388ce2aaba",
+    "renv.lock": "969799e26dc0148a2c5150472e019260011d388ad06c5a683ef304e78b44784c"
   },
   "expected_counts": {
     "total_branches": 410,

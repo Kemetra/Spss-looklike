@@ -1,6 +1,12 @@
 import React, { useState } from "react";
-import { AlertTriangle, FolderOpen, Plus, RefreshCw, ShieldCheck } from "lucide-react";
-import type { DemoFixture, FocusTarget, WorkspaceOverview } from "../types/domain";
+import { AlertTriangle, FolderOpen, Plus, RefreshCw, Search, ShieldCheck, Wand2 } from "lucide-react";
+import type {
+  DemoFixture,
+  FocusTarget,
+  OnboardingScanResult,
+  SearchHit,
+  WorkspaceOverview,
+} from "../types/domain";
 import { api, pickDirectoryDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { StatusBadge } from "../components/StatusBadge";
@@ -8,6 +14,8 @@ import { MetricCard } from "../components/MetricCard";
 import { StageTimeline } from "../components/StageTimeline";
 import { ProvenanceLink } from "../components/ProvenanceLink";
 import { EmptyState } from "../components/EmptyState";
+
+const SEARCH_FILTERS = ["all", "hypothesis", "construct", "analysis", "run", "artifact", "comparison"];
 
 export const ResearchView: React.FC<{
   overview: WorkspaceOverview | null;
@@ -25,6 +33,25 @@ export const ResearchView: React.FC<{
   const [revNotes, setRevNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  // V2.1 Manifest Wizard state
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizPath, setWizPath] = useState("");
+  const [wizScan, setWizScan] = useState<OnboardingScanResult | null>(null);
+  const [wizSelected, setWizSelected] = useState<string[]>([]);
+  const [wizStudyId, setWizStudyId] = useState("my_study_v1");
+  const [wizTitle, setWizTitle] = useState("Local Research Study");
+  const [wizTitleAr, setWizTitleAr] = useState("");
+  const [wizAdapter, setWizAdapter] = useState("custom_r_study");
+  const [wizFreezeId, setWizFreezeId] = useState("");
+  const [wizStarterCfg, setWizStarterCfg] = useState(true);
+  const [wizOverwrite, setWizOverwrite] = useState(false);
+  const [wizMsg, setWizMsg] = useState<string | null>(null);
+
+  // V2.2 Quick Evidence Search state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFilter, setSearchFilter] = useState("all");
+  const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null);
+
   const handleRegisterClick = async () => {
     setError(null);
     const chosen = await pickDirectoryDialog("Select local research analysis root");
@@ -37,6 +64,89 @@ export const ResearchView: React.FC<{
     } else {
       setShowPathBox(true);
     }
+  };
+
+  const handleScanFolder = async () => {
+    setError(null);
+    setWizMsg(null);
+    let target = wizPath.trim();
+    if (!target) {
+      const picked = await pickDirectoryDialog("Choose study folder to scan read-only");
+      if (picked) {
+        target = picked;
+        setWizPath(picked);
+      }
+    }
+    if (!target) {
+      setError("Enter or select a local study folder path to scan.");
+      return;
+    }
+    try {
+      const res = await api.scanDirectoryForOnboarding(target);
+      setWizScan(res);
+      setWizAdapter(res.suggestedAdapterId);
+      setWizSelected(res.candidateFiles.filter((f) => f.recommended).map((f) => f.relativePath));
+      setWizStarterCfg(res.suggestedAdapterId === "custom_r_study" && !res.hasStudyConfig);
+      setWizOverwrite(false);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleGenerateManifest = async () => {
+    if (!wizScan) return;
+    setError(null);
+    setWizMsg(null);
+    try {
+      const res = await api.generateStudyManifest({
+        rootPath: wizScan.rootPath,
+        studyId: wizStudyId.trim(),
+        title: wizTitle.trim(),
+        titleAr: wizTitleAr.trim() || null,
+        adapterId: wizAdapter,
+        freezeId: wizFreezeId.trim() || null,
+        fieldworkWindow: null,
+        frozenRelativePaths: wizSelected,
+        expectedCounts: {},
+        overwrite: wizOverwrite,
+        createStarterStudyConfig: wizStarterCfg,
+      });
+      setWizMsg(`Generated manifest.json (${res.hashedFileCount} files hashed, SHA256 ${res.manifestSha256.slice(0, 12)}).`);
+      await onRegisterPath(wizScan.rootPath);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleSearch = async (qOverride?: string, fOverride?: string) => {
+    if (!overview) return;
+    const q = qOverride ?? searchQuery;
+    const f = fOverride ?? searchFilter;
+    if (!q.trim() && f === "all") {
+      setSearchHits(null);
+      return;
+    }
+    try {
+      const hits = await api.searchWorkspaceEvidence(
+        overview.workspace.id,
+        q,
+        f === "all" ? undefined : f,
+      );
+      setSearchHits(hits);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleNavigateHit = (hit: SearchHit) => {
+    const target: FocusTarget = {
+      section: hit.navSection,
+      tab: hit.navTab ?? undefined,
+    };
+    if (hit.entityType === "analysis") target.analysisId = hit.entityId;
+    else if (hit.entityType === "run") target.runId = hit.entityId;
+    else if (hit.entityType === "artifact") target.artifactId = hit.entityId;
+    onNavigate(target);
   };
 
   const handleAppendRevision = async (e: React.FormEvent) => {
@@ -54,6 +164,175 @@ export const ResearchView: React.FC<{
     }
   };
 
+  const wizardPanel = wizardOpen ? (
+    <section className="sheet" aria-label="Study Onboarding and Manifest Wizard">
+      <div className="sheet-header">
+        <div className="row-wrap">
+          <Wand2 size={16} aria-hidden="true" />
+          <h2 className="sheet-title">{t.research.manifestWizard} (Read-Only Scan)</h2>
+        </div>
+        <button type="button" className="btn btn-sm" onClick={() => setWizardOpen(false)}>
+          {t.common.close}
+        </button>
+      </div>
+      <div className="stack">
+        <p className="sheet-meta">
+          Scans scripts, <code>docs/</code>, <code>renv.lock</code>, and <code>study_config.json</code> read-only. Raw datasets (<code>.csv</code>, <code>.sav</code>, <code>.rds</code>) and sensitive filenames are automatically excluded from frozen SHA256 hashes.
+        </p>
+        <div className="row-wrap">
+          <input
+            aria-label="Study folder path to scan"
+            className="input mono"
+            style={{ flex: 1, minWidth: 260 }}
+            placeholder="C:\Research\My_Study or /path/to/study"
+            value={wizPath}
+            onChange={(e) => setWizPath(e.target.value)}
+          />
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleScanFolder}>
+            Scan Folder (Read-Only)
+          </button>
+        </div>
+
+        {wizScan && (
+          <div className="stack" style={{ gap: 12, marginTop: 6 }}>
+            <div className="row-wrap" style={{ fontSize: "var(--text-xs)" }}>
+              <StatusBadge status="ready" labelOverride={`Suggested: ${wizScan.suggestedAdapterId}`} />
+              {wizScan.hasRenvLock && <StatusBadge status="match" labelOverride="renv.lock detected" />}
+              <span className="sheet-meta">{wizScan.outputDirCount} output directory(ies) detected</span>
+              {wizScan.hasExistingManifest && (
+                <StatusBadge status="pending_review" labelOverride="manifest.json exists" />
+              )}
+            </div>
+            {wizScan.excludedNotes.length > 0 && (
+              <div className="callout callout-info" style={{ fontSize: "var(--text-xs)" }}>
+                {wizScan.excludedNotes.join(" · ")}
+              </div>
+            )}
+            <div className="grid-4">
+              <div>
+                <label className="field-label" htmlFor="wiz-study-id">Study ID</label>
+                <input
+                  id="wiz-study-id"
+                  className="input mono"
+                  style={{ width: "100%" }}
+                  value={wizStudyId}
+                  onChange={(e) => setWizStudyId(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="wiz-title">Title (EN)</label>
+                <input
+                  id="wiz-title"
+                  className="input"
+                  style={{ width: "100%" }}
+                  value={wizTitle}
+                  onChange={(e) => setWizTitle(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="wiz-title-ar">Title (AR, optional)</label>
+                <input
+                  id="wiz-title-ar"
+                  className="input"
+                  style={{ width: "100%" }}
+                  value={wizTitleAr}
+                  onChange={(e) => setWizTitleAr(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="wiz-adapter">Adapter</label>
+                <select
+                  id="wiz-adapter"
+                  className="select"
+                  style={{ width: "100%" }}
+                  value={wizAdapter}
+                  onChange={(e) => setWizAdapter(e.target.value)}
+                >
+                  <option value="thesis_v38">thesis_v38</option>
+                  <option value="eduwell_2026">eduwell_2026</option>
+                  <option value="custom_r_study">custom_r_study (Generic)</option>
+                </select>
+              </div>
+            </div>
+            <div className="row-wrap" style={{ gap: 16 }}>
+              <input
+                aria-label="Freeze ID (optional)"
+                className="input mono"
+                style={{ width: 220 }}
+                placeholder="Freeze ID (optional)"
+                value={wizFreezeId}
+                onChange={(e) => setWizFreezeId(e.target.value)}
+              />
+              {wizAdapter === "custom_r_study" && !wizScan.hasStudyConfig && (
+                <label className="row-wrap" style={{ fontSize: "var(--text-xs)", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={wizStarterCfg}
+                    onChange={(e) => setWizStarterCfg(e.target.checked)}
+                  />
+                  <span>Create starter <code>study_config.json</code></span>
+                </label>
+              )}
+              {wizScan.hasExistingManifest && (
+                <label className="row-wrap" style={{ fontSize: "var(--text-xs)", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={wizOverwrite}
+                    onChange={(e) => setWizOverwrite(e.target.checked)}
+                  />
+                  <span>Allow overwriting existing <code>manifest.json</code></span>
+                </label>
+              )}
+            </div>
+            <div className="table-scroll" style={{ maxHeight: 240 }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Include</th>
+                    <th>Path</th>
+                    <th>Category</th>
+                    <th>SHA256</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {wizScan.candidateFiles.map((cf) => {
+                    const checked = wizSelected.includes(cf.relativePath);
+                    return (
+                      <tr key={cf.relativePath}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setWizSelected((prev) =>
+                                e.target.checked
+                                  ? [...prev, cf.relativePath]
+                                  : prev.filter((p) => p !== cf.relativePath),
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="mono">{cf.relativePath}</td>
+                        <td>{cf.category}</td>
+                        <td className="mono">{cf.sha256.slice(0, 12)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="row-wrap">
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleGenerateManifest}>
+                Generate Manifest &amp; Register
+              </button>
+              {wizMsg && <span className="sheet-meta">{wizMsg}</span>}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  ) : null;
+
   if (!overview) {
     return (
       <div className="stack">
@@ -69,6 +348,7 @@ export const ResearchView: React.FC<{
             <span>{error}</span>
           </div>
         )}
+        {wizardPanel}
         <EmptyState
           title={t.research.emptyTitle}
           description={t.research.emptyDesc}
@@ -78,6 +358,10 @@ export const ResearchView: React.FC<{
                 <button type="button" className="btn btn-primary" onClick={handleRegisterClick}>
                   <FolderOpen size={15} aria-hidden="true" />
                   {t.research.registerFolder}
+                </button>
+                <button type="button" className="btn" onClick={() => setWizardOpen((v) => !v)}>
+                  <Wand2 size={15} aria-hidden="true" />
+                  {t.research.manifestWizard}
                 </button>
                 {demoFixtures.map((df) => (
                   <button
@@ -151,6 +435,10 @@ export const ResearchView: React.FC<{
             <FolderOpen size={15} aria-hidden="true" />
             {t.research.registerFolder}
           </button>
+          <button type="button" className="btn" onClick={() => setWizardOpen((v) => !v)}>
+            <Wand2 size={14} aria-hidden="true" />
+            {t.research.manifestWizard}
+          </button>
           {demoFixtures.map((df) => (
             <button
               key={df.path}
@@ -167,6 +455,72 @@ export const ResearchView: React.FC<{
           </button>
         </div>
       </div>
+
+      {wizardPanel}
+
+      {/* V2.2 Quick Evidence Search */}
+      <section className="sheet" style={{ paddingBlock: 12 }}>
+        <div className="row-wrap" style={{ gap: 8 }}>
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t.research.searchTitle}
+            className="input"
+            style={{ flex: 1, minWidth: 220 }}
+            placeholder={t.research.searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => {
+              const v = e.target.value;
+              setSearchQuery(v);
+              handleSearch(v, searchFilter);
+            }}
+          />
+          <button type="button" className="btn btn-sm" onClick={() => handleSearch()}>
+            Search
+          </button>
+        </div>
+        <div className="row-wrap" style={{ gap: 6, marginTop: 8 }}>
+          {SEARCH_FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              className="pill-filter"
+              aria-pressed={searchFilter === f}
+              onClick={() => {
+                setSearchFilter(f);
+                handleSearch(searchQuery, f);
+              }}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+        {searchHits && (
+          <div className="search-results" role="region" aria-label="Search results">
+            {searchHits.length === 0 ? (
+              <div className="sheet-meta">No matching evidence items found.</div>
+            ) : (
+              searchHits.map((hit) => (
+                <button
+                  key={`${hit.entityType}:${hit.entityId}`}
+                  type="button"
+                  className="search-hit"
+                  onClick={() => handleNavigateHit(hit)}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row-wrap" style={{ gap: 6 }}>
+                      <span className="catalog-code">{hit.entityType}</span>
+                      <strong style={{ fontSize: "var(--text-sm)" }}>{hit.title}</strong>
+                    </div>
+                    <div className="sheet-meta">{hit.snippet}</div>
+                  </div>
+                  <StatusBadge status={hit.status} />
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </section>
 
       {showPathBox && (
         <div className="sheet">

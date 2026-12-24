@@ -70,6 +70,14 @@ const STATUS_META: Record<string, { label: string; tone: Tone }> = {
   skipped_oversize: { label: "Skipped (Oversize)", tone: "warn" },
   same: { label: "Same", tone: "ok" },
   different: { label: "Different", tone: "warn" },
+  // Environment doctor & advisory explainer
+  version_mismatch: { label: "Version Mismatch", tone: "warn" },
+  r_not_detected: { label: "R Not Detected", tone: "warn" },
+  no_lockfile: { label: "No renv.lock", tone: "muted" },
+  mismatch: { label: "Version Mismatch", tone: "warn" },
+  advisory_only: { label: "Advisory Only", tone: "info" },
+  deterministic_offline: { label: "Offline Deterministic", tone: "info" },
+  local_ollama_http: { label: "Local Loopback LLM", tone: "info" },
 };
 
 function renderIcon(tone: Tone, status: string) {

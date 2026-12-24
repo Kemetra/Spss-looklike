@@ -89,10 +89,23 @@ pub fn build_passport(
             }
         }),
         unknown_fields,
+        renv_lock_sha256: None,
+        locked_packages_count: None,
         passport_sha256: String::new(),
     };
     p.passport_sha256 = compute_passport_sha256(&p);
     p
+}
+
+/// Attach read-only renv.lock hash & count and recompute the sealed passport SHA256.
+pub fn attach_renv_metadata(
+    passport: &mut ReproducibilityPassport,
+    renv_lock_sha256: Option<String>,
+    locked_packages_count: Option<usize>,
+) {
+    passport.renv_lock_sha256 = renv_lock_sha256;
+    passport.locked_packages_count = locked_packages_count;
+    passport.passport_sha256 = compute_passport_sha256(passport);
 }
 
 /// Compare two reproducibility passports read-only.
@@ -152,6 +165,15 @@ pub fn compare_passports(
         right.r_version.as_deref(),
         false,
     );
+    push_field(
+        "renv_lock_sha256",
+        left.renv_lock_sha256.as_deref(),
+        right.renv_lock_sha256.as_deref(),
+        false,
+    );
+    let lp = serde_json::to_string(&left.relevant_packages).unwrap_or_default();
+    let rp = serde_json::to_string(&right.relevant_packages).unwrap_or_default();
+    push_field("relevant_packages", Some(&lp), Some(&rp), false);
     push_field("os_arch", Some(&left.os_arch), Some(&right.os_arch), false);
     push_field(
         "blas_lapack",
