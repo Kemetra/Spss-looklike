@@ -100,6 +100,15 @@ fn counts_missing_cells_and_skips_blank_rows() {
     assert_eq!(data.summary.columns[1].missing, 1);
 }
 
+/// A spreadsheet shows the same row numbers, whichever program ended the lines.
+#[test]
+fn rows_have_the_same_numbers_on_windows() {
+    let text = "a,b\n1,x\n\n2,\"two\nlines\"\n3,y\n,\n4,z";
+    for text in [text.to_string(), text.replace('\n', "\r\n")] {
+        assert_eq!(open_csv(&text).row_numbers, [2, 4, 5, 7], "{text:?}");
+    }
+}
+
 #[test]
 fn refuses_empty_and_unknown_files() {
     assert_eq!(error_code(open_bytes("a.csv", b"")), "file_empty");

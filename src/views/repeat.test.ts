@@ -53,6 +53,14 @@ describe("repeating one result", () => {
     expect(notices).toEqual([]);
   });
 
+  it("asks the same after the app was closed, when the saved fields come back in another order", async () => {
+    now = old;
+    const s = step({ kind: "mediation", outcome: "V2", focal: "V1", mediators: ["V3"] });
+    const turned = <T,>(x: T): T => JSON.parse(JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v)));
+    await again({ ...s, made: turned(s.made) });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it("follows columns to another place and another name", async () => {
     now = file(["new", "Score", "age"], "new");
     const s = step({});

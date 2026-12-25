@@ -124,7 +124,14 @@ export function suggestRenames(gone: string[], free: string[]): Renames {
 
 /** Only what decides the question. Codes for "no answer" and the test after a group comparison follow the data. */
 const questionOf = (request: DataAnalysisRequest | null) =>
-  JSON.stringify(request && { ...request, token: "", missingCodes: [], scheffe: false }, (k, v) => (k === "x" || k === "y" ? undefined : v));
+  JSON.stringify(request && { ...request, token: "", missingCodes: [], scheffe: false }, (k, v) =>
+    k === "x" || k === "y"
+      ? undefined
+      : // Saved results come back with their fields in another order.
+        isObject(v) && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+        : v,
+  );
 
 /** Replaces texts that are the old name of a column, also with an addition as in "Age (number)". */
 export function renamed<T>(x: T, renames: Renames): T {
