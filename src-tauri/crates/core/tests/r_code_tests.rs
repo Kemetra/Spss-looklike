@@ -256,6 +256,11 @@ fn newer_questions() {
         json!({"analysis": "factorial", "outcome": "V19", "group": "V3", "second": "V1", "variables": ["V17"], "robust": true}),
         json!({"analysis": "find_factors", "variables": ["V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"], "factoring": {}}),
         json!({"analysis": "checkup", "outcome": "V19", "variables": ["V17", "V18"], "robust": true}),
+        json!({"analysis": "raters", "variables": ["V4", "V5", "V6"], "rating": {"task": "names"}}),
+        json!({"analysis": "raters", "variables": ["V4", "V5"], "rating": {"task": "amounts"}}),
+        json!({"analysis": "raters", "variables": ["V4", "V5"], "rating": {"task": "experts", "accepted": ["4", "5"]}}),
+        json!({"analysis": "outcomes", "group": "V1", "variables": ["V17", "V18", "V19"]}),
+        json!({"analysis": "outcomes", "group": "V17", "variables": ["V18", "V19"]}),
     ] {
         repeats(&data, nothing(), request, false);
     }

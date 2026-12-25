@@ -484,6 +484,7 @@ fn analyse(
         event: None,
         second: None,
         factoring: None,
+        rating: None,
         leave_out: vec![],
     };
     Some(run_analysis(data, &request, &rscript).unwrap())

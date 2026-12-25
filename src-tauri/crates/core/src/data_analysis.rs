@@ -40,8 +40,10 @@ const FACTORIAL: &str = include_str!("../../../resources/r_bridge/factorial.R");
 const CHECKUP: &str = include_str!("../../../resources/r_bridge/checkup.R");
 /// The axes behind a set of items.
 const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
+const RATERS: &str = include_str!("../../../resources/r_bridge/raters.R");
+const OUTCOMES: &str = include_str!("../../../resources/r_bridge/outcomes.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 14] = [
+pub(crate) const PARTS: [(&str, &str); 16] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("pls.R", PLS),
@@ -56,6 +58,8 @@ pub(crate) const PARTS: [(&str, &str); 14] = [
     ("factorial.R", FACTORIAL),
     ("checkup.R", CHECKUP),
     ("factors.R", FACTORS),
+    ("raters.R", RATERS),
+    ("outcomes.R", OUTCOMES),
 ];
 pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(120);
@@ -108,6 +112,12 @@ pub enum AnalysisKind {
     Factorial,
     /// Which axes lie behind the items in `variables` (exploratory factor analysis).
     FindFactors,
+    /// Do several people who judged the same things agree? `variables` are the judges, or the items
+    /// that experts judged.
+    Raters,
+    /// One comparison (`group` is a category) or one relationship (`group` is an amount), repeated for
+    /// every column in `variables`.
+    Outcomes,
     /// Numbers typed from a published study; see `published.rs`.
     Published,
     /// How different is the expected result at two values of one factor of a regression?
@@ -145,6 +155,8 @@ impl AnalysisKind {
             Self::Logistic => "logistic",
             Self::Factorial => "factorial",
             Self::FindFactors => "find_factors",
+            Self::Raters => "raters",
+            Self::Outcomes => "outcomes",
             Self::Checkup => "checkup",
         }
     }
@@ -222,9 +234,35 @@ pub struct DataAnalysisRequest {
     /// `FindFactors` only.
     #[serde(default)]
     pub factoring: Option<Factoring>,
+    /// `Raters` only.
+    #[serde(default)]
+    pub rating: Option<Rating>,
     /// Rows of the file, as the spreadsheet counts them, that this run alone does without.
     #[serde(default)]
     pub leave_out: Vec<usize>,
+}
+
+/// What judges gave to each thing they judged.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Rating {
+    pub task: RatingTask,
+    /// Experts only: the answers, as people read them, that accept an item.
+    #[serde(default)]
+    pub accepted: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RatingTask {
+    /// Answers without an order, such as types.
+    Names,
+    /// Answers with an order, such as low, middle and high.
+    Ordered,
+    /// Amounts, such as marks.
+    Amounts,
+    /// The opinions of experts on the items of a questionnaire; each row is an expert.
+    Experts,
 }
 
 /// How axes are looked for behind a set of items.
@@ -491,6 +529,7 @@ pub struct DataAnalysisResult {
     pub matters: Option<f64>,
     pub second: Option<String>,
     pub factoring: Option<Factoring>,
+    pub rating: Option<Rating>,
     /// The rows of the file that only this run does without.
     pub left_out: Vec<usize>,
     /// Regression only.
@@ -927,6 +966,89 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("extraction", &[&extraction.to_string()]);
             push("rotation", &[&rotation.to_string()]);
         }
+        AnalysisKind::Raters => {
+            let rating =
+                (req.rating.as_ref()).ok_or_else(|| CoreError::data("choose_columns", ""))?;
+            let experts = rating.task == RatingTask::Experts;
+            at_least(if experts { 1 } else { 2 })?;
+            let limit = if experts { 300 } else { MAX_JUDGES };
+            if variables.len() > limit {
+                return Err(CoreError::data("too_many_columns", limit.to_string()));
+            }
+            let task = match rating.task {
+                RatingTask::Names => "names",
+                RatingTask::Ordered => "ordered",
+                RatingTask::Amounts => "amounts",
+                RatingTask::Experts => "experts",
+            };
+            push("task", &[&task.to_string()]);
+            push("variables", &variables);
+            match rating.task {
+                RatingTask::Ordered | RatingTask::Amounts => {
+                    for v in &variables {
+                        quantity(v)?;
+                    }
+                }
+                RatingTask::Names => {
+                    // The same word can have another code in each column, and R sees codes only.
+                    let mut levels: Vec<(String, String)> = Vec::new();
+                    for v in &variables {
+                        let (mut codes, mut places) = (vec![], vec![]);
+                        for (code, text) in answers_of(data, req, v)? {
+                            let known = levels.iter().position(|(t, _)| *t == text);
+                            let place = known.unwrap_or_else(|| {
+                                levels.push((text, format!("{v}:{code}")));
+                                levels.len() - 1
+                            });
+                            codes.push(code.to_string());
+                            places.push((place + 1).to_string());
+                        }
+                        push(&format!("codes_{v}"), &codes.iter().collect::<Vec<_>>());
+                        push(&format!("place_{v}"), &places.iter().collect::<Vec<_>>());
+                    }
+                    let levels: Vec<&String> = levels.iter().map(|(_, r)| r).collect();
+                    push("levels", &levels);
+                }
+                RatingTask::Experts => {
+                    let mut any = false;
+                    for v in &variables {
+                        let codes: Vec<String> = answers_of(data, req, v)?
+                            .into_iter()
+                            .filter(|(_, text)| rating.accepted.contains(text))
+                            .map(|(code, _)| code.to_string())
+                            .collect();
+                        any |= !codes.is_empty();
+                        push(&format!("accept_{v}"), &codes.iter().collect::<Vec<_>>());
+                    }
+                    if !any {
+                        return Err(CoreError::data("choose_accepted", ""));
+                    }
+                }
+            }
+        }
+        AnalysisKind::Outcomes => {
+            at_least(2)?;
+            if variables.len() > MAX_OUTCOMES {
+                return Err(CoreError::data(
+                    "too_many_columns",
+                    MAX_OUTCOMES.to_string(),
+                ));
+            }
+            let by = chosen(&req.group)?;
+            if variables.contains(&&by) {
+                return Err(CoreError::data("same_column_twice", ""));
+            }
+            for v in &variables {
+                quantity(v)?;
+            }
+            let category = data.summary.columns[known_column(data, &by)?].kind == ColumnKind::Text
+                || req.categories.contains(&by);
+            push(if category { "group" } else { "factor" }, &[&by]);
+            push("variables", &variables);
+            if req.complete_rows {
+                push("rows", &[&"complete".to_string()]);
+            }
+        }
         AnalysisKind::ItemTable => {
             at_least(1)?;
             if variables.len() > 30 {
@@ -1216,10 +1338,37 @@ fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
 
 /// Every set of factors is estimated, and each factor doubles the sets.
 const MAX_SHARED_FACTORS: usize = 10;
+const MAX_JUDGES: usize = 30;
+const MAX_OUTCOMES: usize = 60;
+/// More different answers than this are not categories to agree on.
+const MAX_ANSWERS: usize = 50;
 /// Fewer items than this show no pattern of answering.
 const MIN_SIGN_ITEMS: usize = 8;
 /// The most groups or factors that the two theories may speak about.
 const MAX_THEORY_PARTS: usize = 10;
+
+/// The answers in a column that count in this analysis: the code that R sees and the text.
+fn answers_of(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    key: &str,
+) -> CoreResult<Vec<(f64, String)>> {
+    let i = known_column(data, key)?;
+    let mut codes: Vec<f64> = (data.columns[i].values.iter().flatten().copied())
+        .filter(|v| !is_left_out(data, req, i, *v))
+        .collect();
+    codes.sort_by(f64::total_cmp);
+    codes.dedup();
+    if codes.len() > MAX_ANSWERS {
+        return Err(CoreError::data(
+            "too_many_values",
+            &data.summary.columns[i].name,
+        ));
+    }
+    Ok((codes.into_iter())
+        .map(|c| (c, data.value_text(i, c)))
+        .collect())
+}
 
 /// The codes of the two answers that both columns share, in the same order. R sees codes only, and
 /// the same word can have another code in the other column.
@@ -1231,20 +1380,9 @@ fn same_two_answers(
 ) -> CoreResult<([f64; 2], [f64; 2])> {
     let answers = |key: &str| -> CoreResult<Vec<(String, f64)>> {
         let i = known_column(data, key)?;
-        let mut codes: Vec<f64> = data.columns[i]
-            .values
-            .iter()
-            .flatten()
-            .copied()
-            .filter(|v| !is_left_out(data, req, i, *v))
-            .collect();
-        codes.sort_by(f64::total_cmp);
-        codes.dedup();
-        match codes[..] {
-            [_, _] => Ok(codes
-                .into_iter()
-                .map(|c| (data.value_text(i, c), c))
-                .collect()),
+        let found = answers_of(data, req, key)?;
+        match found[..] {
+            [_, _] => Ok(found.into_iter().map(|(c, text)| (text, c)).collect()),
             _ => Err(CoreError::data(
                 "two_answers_needed",
                 &data.summary.columns[i].name,
@@ -1614,6 +1752,7 @@ pub fn run_analysis(
             .filter(|_| req.analysis == AnalysisKind::Factorial)
             .map(|k| column_name(data, k)),
         factoring: (req.factoring).filter(|_| req.analysis == AnalysisKind::FindFactors),
+        rating: (req.rating.clone()).filter(|_| req.analysis == AnalysisKind::Raters),
         left_out: {
             let mut rows = req.leave_out.clone();
             rows.sort_unstable();
@@ -1658,7 +1797,7 @@ pub fn run_analysis(
     }
     if matches!(
         req.analysis,
-        AnalysisKind::AnswerSigns | AnalysisKind::Checkup
+        AnalysisKind::AnswerSigns | AnalysisKind::Checkup | AnalysisKind::Raters
     ) {
         name_rows(data, &mut result.tables);
     }

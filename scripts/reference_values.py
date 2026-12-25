@@ -812,7 +812,118 @@ def checkup(rows, check):
     return out
 
 
+def raters(rows, check):
+    names, task = check["variables"], check["rating"]["task"]
+    out = {}
+    if task == "experts":
+        for i, v in enumerate(names):
+            n, yes = len(rows), sum(r[v] in check["rating"]["accepted"] for r in rows)
+            luck = stats.binom.pmf(yes, n, 0.5)
+            out["content_items", i, "cvr"] = (yes - n / 2) / (n / 2)
+            out["content_items", i, "kappa_modified"] = (yes / n - luck) / (1 - luck)
+            out["content_items", i, "p"] = stats.binomtest(yes, n, 0.5, alternative="greater").pvalue
+        return out
+    if task == "amounts":
+        # The parts of the spread by projecting on the rows and on the judges.
+        x = np.column_stack([column(rows, v) for v in names])
+        n, k = x.shape
+        everyone = np.full(n * k, x.mean())
+        of_row, of_judge = np.repeat(x.mean(axis=1), k), np.tile(x.mean(axis=0), n)
+        row, judge = ((of_row - everyone) ** 2).sum() / (n - 1), ((of_judge - everyone) ** 2).sum() / (k - 1)
+        error = ((x.ravel() - of_row - of_judge + everyone) ** 2).sum() / ((n - 1) * (k - 1))
+        # Shares of variance, from the expected mean squares.
+        v_row, v_judge = (row - error) / k, (judge - error) / n
+        exact, alike = v_row / (v_row + v_judge + error), v_row / (v_row + error)
+        out["icc", 0, "icc"], out["icc", 1, "icc"] = exact, v_row / (v_row + (v_judge + error) / k)
+        out["icc", 2, "icc"], out["icc", 3, "icc"] = alike, v_row / (v_row + error / k)
+        out["icc", 2, "f"] = row / error
+        low = row / error / stats.f.ppf(0.975, n - 1, (n - 1) * (k - 1))
+        out["icc", 2, "ci_low"] = (low - 1) / (low + k - 1)
+        # Satterthwaite's degrees of freedom for a mixture of two mean squares.
+        ratio = exact / (1 - exact)
+        parts = np.array([ratio * k / n * judge, (1 + ratio * k * (n - 1) / n) * error])
+        v = parts.sum() ** 2 / (parts[0] ** 2 / (k - 1) + parts[1] ** 2 / ((n - 1) * (k - 1)))
+        f = stats.f.ppf(0.975, n - 1, v)
+        out["icc", 0, "ci_low"] = n * (row - f * error) / (f * (k * judge + (k * n - k - n) * error) + n * row)
+        return out
+    answers = [[r[v] for r in rows] for v in names]
+    values = sorted({a for x in answers for a in x})
+    n, m = len(rows), len(names)
+    if m > 2:
+        share = {a: sum(x.count(a) for x in answers) / (n * m) for a in values}
+        met = np.mean([np.mean([a == b for a, b in combinations(r, 2)]) for r in zip(*answers)])
+        chance = sum(s * s for s in share.values())
+        kappa = (met - chance) / (1 - chance)
+        out["fleiss", 0, "kappa"] = kappa
+        # The interval's error, by moving the weight of each row a little.
+        table = np.array([[r.count(a) for a in values] for r in zip(*answers)])
+
+        def weighted(w):
+            p = w @ table / m
+            each = (table * (table - 1)).sum(axis=1) / (m * (m - 1))
+            return (w @ each - p @ p) / (1 - p @ p)
+
+        pull = []
+        for i in range(n):
+            step = np.full(n, 1 / n) * (1 - 1e-6)
+            step[i] += 1e-6
+            back = np.full(n, 1 / n) * (1 + 1e-6)
+            back[i] -= 1e-6
+            pull.append((weighted(step) - weighted(back)) / 2e-6)
+        out["fleiss", 0, "se"] = np.sqrt(np.square(pull).sum() / (n * (n - 1)))
+        return out
+    for row, power in enumerate([0] if task == "names" else [1, 2]):
+        score = {a: float(a) for a in values} if power else {}
+        top = max(score.values()) - min(score.values()) if power else 1
+        cost = np.array([[abs(score[a] - score[b]) ** power / top**power if power else float(a != b) for b in values] for a in values])
+        t = np.array([[sum(p == (a, b) for p in zip(*answers)) for b in values] for a in values]) / n
+        kappa = lambda t: 1 - (t * cost).sum() / (np.outer(t.sum(axis=1), t.sum(axis=0)) * cost).sum()
+        out["kappa", row, "kappa"] = kappa(t)
+        # The delta method with slopes taken by small steps.
+        slope = np.zeros_like(t)
+        for at in np.ndindex(t.shape):
+            step = np.zeros_like(t)
+            step[at] = 1e-6
+            slope[at] = (kappa(t + step) - kappa(t - step)) / 2e-6
+        out["kappa", row, "se"] = np.sqrt(((t * slope**2).sum() - (t * slope).sum() ** 2) / n)
+    return out
+
+
+def outcomes(rows, check):
+    out, ps = {}, []
+    by = [r[check["group"]] for r in rows]
+    groups = sorted(set(by))
+    for i, v in enumerate(check["variables"]):
+        y = column(rows, v)
+        parts = [y[[b == g for b in by]] for g in groups]
+        a, b = parts[0], parts[1]
+        if len(groups) == 2:
+            t = stats.ttest_ind(a, b, equal_var=False)
+            out["outcome_tests", i, "t"] = t.statistic
+            pooled = np.sqrt((a.var(ddof=1) * (len(a) - 1) + b.var(ddof=1) * (len(b) - 1)) / (len(y) - 2))
+            out["outcome_tests", i, "cohen_d"] = (a.mean() - b.mean()) / pooled
+            ps.append(t.pvalue)
+        else:
+            f = stats.f_oneway(*parts, equal_var=False)
+            out["outcome_tests", i, "f"] = f.statistic
+            ps.append(f.pvalue)
+    for i, p in enumerate(holm(ps)):
+        out["outcome_tests", i, "p_holm"] = p
+    return out
+
+
+def holm(ps):
+    """Each p-value times the number of results that are not smaller, and never below an earlier one."""
+    out, last = [0.0] * len(ps), 0.0
+    for place, i in enumerate(np.argsort(ps)):
+        last = max(last, min(1.0, ps[i] * (len(ps) - place)))
+        out[i] = last
+    return np.array(out)
+
+
 METHODS = {
+    "raters": raters,
+    "outcomes": outcomes,
     "descriptives": describe,
     "compare_groups": compare,
     "repeated": repeated,
@@ -838,15 +949,18 @@ METHODS = {
 
 
 def main():
-    with (RESOURCES / "sample" / "questionnaire_en.csv").open(encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
+    def read(file):
+        path = RESOURCES / "sample" / "questionnaire_en.csv" if file == "sample" else RESOURCES / "checks" / f"{file}.csv"
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            return list(csv.DictReader(f))
+
     wrong = 0
     for check in json.loads((RESOURCES / "checks" / "checks.json").read_text(encoding="utf-8")):
         if check["source"] != "python":
             continue
         methods = RANK_METHODS if check.get("ranks") else METHODS
         method = pls_more if check["analysis"] == "pls" and check.get("group") else methods[check["analysis"]]
-        values = method(rows, check)
+        values = method(read(check["file"]), check)
         for v in check["values"]:
             digits = len(v["expected"].partition(".")[2])
             got = f"{values[v['table'], v['row'], v['col']]:.{digits}f}"

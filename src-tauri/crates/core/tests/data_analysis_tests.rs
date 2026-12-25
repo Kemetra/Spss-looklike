@@ -224,6 +224,7 @@ fn request(
         event: None,
         second: None,
         factoring: None,
+        rating: None,
         leave_out: vec![],
     }
 }

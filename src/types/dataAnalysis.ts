@@ -21,12 +21,21 @@ export type AnalysisKind =
   | "logistic"
   | "factorial"
   | "find_factors"
+  | "raters"
+  | "outcomes"
   | "published"
   | "ask"
   | "prediction"
   | "checkup";
 /** Asked about a regression on the page rather than chosen from the list. */
 export type FollowUpKind = "ask" | "prediction" | "checkup";
+/** What judges gave: answers without an order, with one, amounts, or opinions of experts on items. */
+export type RatingTask = "names" | "ordered" | "amounts" | "experts";
+export interface Rating {
+  task: RatingTask;
+  /** Experts only: the answers that accept an item, as people read them. */
+  accepted: string[];
+}
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -233,6 +242,8 @@ export interface DataAnalysisRequest {
   /** Two groupings together: the second one. */
   second?: string | null;
   factoring?: Factoring | null;
+  /** Several people who judged the same things. */
+  rating?: Rating | null;
   /** Rows of the file that this run alone does without. */
   leaveOut?: number[];
 }
@@ -315,6 +326,7 @@ export interface DataAnalysisResult {
   /** The second grouping column. Missing in results of an older version, as is the next one. */
   second?: string | null;
   factoring?: Factoring | null;
+  rating?: Rating | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
   leftOut?: number[];
   /** Regression only; missing in results of an older version. */
@@ -427,6 +439,14 @@ export type ReportFigure =
       groups: string[];
       /** One line for each group of the second column, or a single one without a name. */
       lines: { name: string; points: { value: number; low: number; high: number }[] }[];
+    }
+  | {
+      type: "forest";
+      caption: string;
+      x: string;
+      /** The value that means no difference or no relationship. */
+      none: number;
+      rows: { name: string; value: number; low: number | null; high: number | null; text: string; clear: boolean }[];
     }
   | {
       type: "scree";

@@ -22,7 +22,7 @@ const en = {
     },
     spss: {
       title: "Answers printed by SPSS",
-      text: "Most examples come from a statistics textbook (Hays, 1974), for which the JASP team published the output of SPSS 26. The others come from two universities (UCLA and Portland State) that published the output of their own copy of SPSS. Our numbers must agree in every digit they printed. For the t-test between two groups the JASP team published only the averages, spreads and group sizes, so we built two groups with exactly those values.",
+      text: "Most examples come from a statistics textbook (Hays, 1974), for which the JASP team published the output of SPSS 26. The others come from two universities (UCLA and Portland State) and a statistics help site that published the output of their own copy of SPSS. Our numbers must agree in every digit they printed. For the t-test between two groups the JASP team published only the averages, spreads and group sizes, so we built two groups with exactly those values.",
     },
     amos: {
       title: "Answers printed by AMOS",
@@ -65,7 +65,7 @@ const ar: typeof en = {
     },
     spss: {
       title: "إجابات أخرجها برنامج SPSS",
-      text: "معظم الأمثلة من كتاب إحصاء (Hays, 1974) نشر فريق برنامج JASP نتائجها من SPSS 26. وباقي الأمثلة من جامعتي UCLA وبورتلاند ستيت، نشرتا نتائجهما من نسخة SPSS لديهما. يجب أن تتطابق أرقامنا في كل رقم عشري نشروه. في اختبار ت بين مجموعتين نشر فريق JASP المتوسطات والانحرافات وأعداد المجموعتين فقط، فكوّنّا مجموعتين لهما هذه القيم نفسها بالضبط.",
+      text: "معظم الأمثلة من كتاب إحصاء (Hays, 1974) نشر فريق برنامج JASP نتائجها من SPSS 26. وباقي الأمثلة من جامعتي UCLA وبورتلاند ستيت ومن موقع يشرح الإحصاء، وكلهم نشروا نتائج نسخة SPSS لديهم. يجب أن تتطابق أرقامنا في كل رقم عشري نشروه. في اختبار ت بين مجموعتين نشر فريق JASP المتوسطات والانحرافات وأعداد المجموعتين فقط، فكوّنّا مجموعتين لهما هذه القيم نفسها بالضبط.",
     },
     amos: {
       title: "إجابات مطبوعة في دليل برنامج AMOS",

@@ -382,6 +382,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         matters: req.matters,
         second: None,
         factoring: None,
+        rating: None,
         left_out: vec![],
         factors: vec![],
         tables: vec![],
