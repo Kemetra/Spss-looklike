@@ -145,6 +145,27 @@ fn marks_never_speak_by_colour_alone() {
 }
 
 #[test]
+fn drawings_side_by_side_say_the_same_thing_once() {
+    let of = |title: &str, reading: &str, tab: &str| serde_json::json!({"data": DOT, "width": 60, "height": 20, "title": title, "reading": [reading], "place": place("Card", tab, 1)});
+    let html = page(
+        &[doc(serde_json::json!({"pictures": [
+            of("One", "Reach the line.", ""), of("Two", "Reach the line.", ""), of("Three", "Half of it.", ""),
+            of("Four", "In a tab.", "Tab"), of("Five", "In a tab.", "Tab"),
+        ]}))],
+        "",
+    );
+    let body = body(&html);
+    assert_eq!(body.matches("Reach the line.").count(), 1);
+    assert!(body.contains("<p class=\"reading for-all\">Reach the line.</p></div>"));
+    assert!(body.contains("<p class=\"reading\">Half of it.</p></figure>"));
+    // Under a tab they follow one another, so each keeps its own.
+    assert_eq!(
+        body.matches("<p class=\"reading\">In a tab.</p>").count(),
+        2
+    );
+}
+
+#[test]
 fn the_top_says_what_the_report_is_about() {
     let sources = serde_json::json!(["Author, A. (2020). *Title*."]);
     let result = |more: serde_json::Value| {

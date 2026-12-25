@@ -19,16 +19,19 @@ function column(x: number, w: number, from: number, to: number): string {
 export const LevelsFigure: React.FC<{ figure: Levels }> = ({ figure: { caption, x: about, guides, rows } }) => {
   const { locale } = useI18n();
   const ar = locale === "ar";
-  const w = rows.length > 6 ? 720 : 560;
-  const h = 300;
-  const area = { left: 46, right: w - (guides.length > 0 ? 116 : 12), top: 20, bottom: h - 58 };
+  // One guide is named over the drawing, so that the columns have all of its width. Several stand beside their lines.
+  const beside = guides.length > 1;
+  // A page shows two of them side by side, so a drawing of few columns is narrow and its letters stay large.
+  const w = rows.length > 6 ? 720 : beside ? 560 : 460;
+  const h = 330;
+  const area = { left: 46, right: w - (beside ? 116 : 12), top: 20, bottom: h - 58 };
   const values = rows.map((r) => r.value);
   const ys = ticks(Math.min(0, ...values), Math.max(...values, guides[0]?.value ?? 0));
   const y = (v: number) => area.bottom + ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.top - area.bottom);
   const step = (area.right - area.left) / rows.length;
   // Arabic reads the columns from the right.
   const x = (i: number) => (ar ? area.right - step * (i + 0.5) : area.left + step * (i + 0.5));
-  const bar = Math.min(28, step * 0.5);
+  const bar = Math.min(56, step * 0.62);
   /** Over the bar, or over a guide that would run through the number. */
   const above = (value: number) => {
     if (value < 0) return y(value) + 16;
@@ -36,7 +39,7 @@ export const LevelsFigure: React.FC<{ figure: Levels }> = ({ figure: { caption, 
     return Math.min(y(value), ...crossed) - 6;
   };
   return (
-    <Chart w={w} h={h} label={caption} y={about}>
+    <Chart w={w} h={h} label={caption} y={about} keys={beside ? [] : guides.map((g) => ({ name: g.name, colour: "var(--text-secondary)", dash: "6 4" }))}>
       {ys.map((v) => (
         <g key={v}>
           <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
@@ -61,9 +64,11 @@ export const LevelsFigure: React.FC<{ figure: Levels }> = ({ figure: { caption, 
         .map((g) => (
           <g key={g.value}>
             <line x1={area.left} x2={area.right} y1={y(g.value)} y2={y(g.value)} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="6 4" />
-            <text x={area.right + 6} y={y(g.value) + 4} textAnchor={ar ? "end" : "start"} direction={ar ? "rtl" : "ltr"}>
-              {g.name}
-            </text>
+            {beside && (
+              <text x={area.right + 6} y={y(g.value) + 4} textAnchor={ar ? "end" : "start"} direction={ar ? "rtl" : "ltr"}>
+                {g.name}
+              </text>
+            )}
           </g>
         ))}
       {rows.map((r, i) => (

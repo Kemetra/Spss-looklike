@@ -576,6 +576,22 @@ fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
     if tabs > 1 && !below {
         let _ = write!(out, "<h4 class=\"pane-title\">{}</h4>", text(&pane.tab));
     }
+    // What is said under several drawings that stand side by side is said once, under all of them.
+    let read = |p: &Picture| p.reading.join(" ");
+    let mut shared: Vec<String> = Vec::new();
+    if below {
+        let all: Vec<String> = (pane.parts.iter())
+            .filter_map(|part| match part {
+                Part::Picture(p) if !p.reading.is_empty() => Some(read(p)),
+                _ => None,
+            })
+            .collect();
+        for line in &all {
+            if !shared.contains(line) && all.iter().filter(|l| *l == line).count() > 1 {
+                shared.push(line.clone());
+            }
+        }
+    }
     for part in &pane.parts {
         // One table or drawing under a tab is named by the tab, and one in a card by the card.
         let named =
@@ -593,16 +609,23 @@ fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
             // A drawing that cannot be read is left out, as in the other files.
             Part::Picture(p) => {
                 if let Some(plot) = Plot::of(p) {
+                    let reading = match shared.contains(&read(p)) {
+                        true => &[][..],
+                        false => &p.reading,
+                    };
                     out.push_str(&drawing(
                         &p.data,
                         plot.width,
                         &p.title,
                         named(&p.title).as_deref(),
-                        &p.reading,
+                        reading,
                     ));
                 }
             }
         }
+    }
+    for line in &shared {
+        let _ = write!(out, "<p class=\"reading for-all\">{}</p>", text(line));
     }
     out + "</div>"
 }
