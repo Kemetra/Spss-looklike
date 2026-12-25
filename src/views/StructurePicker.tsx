@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { ItemPairs } from "./ItemPairs";
 import { StructureDiagram } from "../components/StructureDiagram";
@@ -9,13 +9,49 @@ import { MAX_CONSTRUCTS, leadsTo, withoutConstruct, type Choices, type readChoic
 
 type Form = NonNullable<ReturnType<typeof readChoices>["structure"]>;
 
+/** Two numbers that count only together. Saved when the person leaves a box. */
+const RangeInputs: React.FC<{ name: string; range: Construct["range"]; onChange: (range: [number, number] | null) => void }> = ({ name, range, onChange }) => {
+  const { locale } = useI18n();
+  const s = dataAnalysisText[locale].structure;
+  const [typed, setTyped] = useState(() => (range ?? ["", ""]).map(String));
+  const [low, high] = typed.map((v) => (v.trim() === "" ? NaN : Number(v)));
+  const empty = typed.every((v) => v.trim() === "");
+  const good = low < high;
+  const save = () => {
+    const next: [number, number] | null = good ? [low, high] : null;
+    if (JSON.stringify(next) !== JSON.stringify(range ?? null)) onChange(next);
+  };
+  return (
+    <div className="stack">
+      <span>{s.range}</span>
+      <div className="row-wrap">
+        {[s.low(name), s.high(name)].map((label, i) => (
+          <input
+            key={i}
+            className="input da-number"
+            type="number"
+            step="any"
+            aria-label={label}
+            title={label}
+            value={typed[i]}
+            onChange={(e) => setTyped(typed.map((v, j) => (j === i ? e.target.value : v)))}
+            onBlur={save}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        ))}
+      </div>
+      <p className="sheet-meta">{empty || good ? s.rangeHint : s.rangeWrong}</p>
+    </div>
+  );
+};
+
 /** The constructs of a PLS-SEM or CB-SEM model, the items of each, and what leads to what. */
 export const StructurePicker: React.FC<{
   form: Form;
   choices: Choices;
   change: (patch: Partial<Choices>) => void;
   /** Axes from the preparation, so nobody enters them twice. */
-  axes: { name: string; items: string[] }[];
+  axes: { name: string; items: string[]; range: [number, number] | null }[];
 }> = ({ form, choices, change, axes }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
@@ -82,6 +118,7 @@ export const StructurePicker: React.FC<{
                     </span>
                   </label>
                 )}
+                {!form.sem && <RangeInputs key={String(c.range)} name={nameOf(i)} range={c.range} onChange={(range) => edit(i, { range })} />}
               </details>
             </div>
           );
@@ -101,7 +138,7 @@ export const StructurePicker: React.FC<{
               type="button"
               className="btn btn-sm"
               onClick={() =>
-                change({ constructs: [...constructs, ...missingAxes.map(({ name, items }) => ({ name, items, formative: false }))].slice(0, MAX_CONSTRUCTS) })
+                change({ constructs: [...constructs, ...missingAxes.map(({ name, items, range }) => ({ name, items, range, formative: false }))].slice(0, MAX_CONSTRUCTS) })
               }
             >
               {s.useAxes(missingAxes.length)}
@@ -140,6 +177,23 @@ export const StructurePicker: React.FC<{
       )}
 
       {form.sem && <ItemPairs form={form} change={(errors) => change({ errors })} />}
+
+      {!form.sem && paths.length > 0 && form.groups.length > 0 && (
+        <div className="da-field stack">
+          <label className="field-label" htmlFor="da-model-group">
+            {s.compare}
+          </label>
+          <select id="da-model-group" className="select" value={form.group} onChange={(e) => change({ modelGroup: e.target.value })}>
+            <option value="">{s.compareNone}</option>
+            {form.groups.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <p className="sheet-meta">{s.compareHint}</p>
+        </div>
+      )}
 
       {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{s.unfinished}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}

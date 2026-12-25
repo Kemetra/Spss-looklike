@@ -434,8 +434,8 @@ item_table <- function(data) {
 
 if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem")) source("models.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
-if (mode %in% c("pls", "sem")) source("pls.R", encoding = "UTF-8")
-if (mode == "sem") source("sem.R", encoding = "UTF-8")
+if (mode == "pls") for (part in c("pls.R", "pls_more.R")) source(part, encoding = "UTF-8")
+if (mode == "sem") for (part in c("pls.R", "sem.R")) source(part, encoding = "UTF-8")
 if (mode == "theories") source("theories.R", encoding = "UTF-8")
 if (mode == "cause_map") source("cause_map.R", encoding = "UTF-8")
 source("tests.R", encoding = "UTF-8")

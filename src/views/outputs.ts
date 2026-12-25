@@ -1,6 +1,6 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
-import { KINDS, isObject, readSession, type SavedSession } from "./analysisChoices";
+import { KINDS, isObject, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
   id: string;
@@ -8,7 +8,8 @@ interface Common {
   title: string | null;
   addedAt: string;
 }
-export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null };
+/** `made` is null for results of an older version. */
+export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null; made: Made | null };
 export type TextItem = Common & { kind: "text"; text: string };
 /** Files that a script wrote are kept only until the next run, so they are not part of the entry. */
 export type KeptScript = Omit<ScriptResult, "files">;
@@ -177,7 +178,7 @@ export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSes
   if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
   if (new Set(raw.items.map((i) => i.id)).size !== raw.items.length) return null;
   const items = raw.items.map((i) =>
-    i.kind === "analysis" ? { ...i, result: { ...i.result, preparation: i.result.preparation ?? { codings: [], reversed: [], scores: [] } } } : i,
+    i.kind === "analysis" ? { ...i, made: readMade(i.made), result: { ...i.result, preparation: i.result.preparation ?? { codings: [], reversed: [], scores: [] } } } : i,
   );
   return { items, work: readSession(raw.work) };
 }

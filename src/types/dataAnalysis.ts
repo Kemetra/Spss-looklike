@@ -153,6 +153,8 @@ export interface Construct {
   items: string[];
   /** The items make up the construct instead of reflecting it. */
   formative: boolean;
+  /** The lowest and highest answer that the items allow. Without it, those that were given. */
+  range?: [low: number, high: number] | null;
 }
 
 export interface Structure {
@@ -358,6 +360,15 @@ export type ReportFigure =
       perfect: string;
       /** Averages of groups of people; `low` to `high` holds the middle 80% of a group. */
       groups: { guess: number; real: number; low: number | null; high: number | null; text: string }[];
+    }
+  | {
+      type: "priorities";
+      caption: string;
+      x: string;
+      y: string;
+      /** The averages of the points, which divide the drawing in four. */
+      middle: { importance: number; performance: number };
+      points: { name: string; importance: number; performance: number; clear: boolean }[];
     }
   | { type: "map"; caption: string; nodes: DiagramNode[]; arrows: DiagramArrow[] };
 

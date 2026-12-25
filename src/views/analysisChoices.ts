@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, FollowUpKind, Preparation, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, FollowUpKind, Preparation, Structure } from "../types/dataAnalysis";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
@@ -50,6 +50,8 @@ export interface Choices extends TheoryChoices {
   paths: Structure["paths"];
   /** CB-SEM only: pairs of items whose errors may be correlated. */
   errors: [string, string][];
+  /** Two groups whose PLS-SEM models are compared; empty for one model of everybody. */
+  modelGroup: string;
   /** Compare ranks instead of averages. */
   ranks: boolean;
   scheffe: boolean;
@@ -77,6 +79,7 @@ export const NO_CHOICES: Choices = {
   constructs: [],
   paths: [],
   errors: [],
+  modelGroup: "",
   theoryAbout: "groups",
   theories: [NO_THEORY, NO_THEORY],
   ranks: false,
@@ -132,22 +135,28 @@ export const usablePairs = (errors: Choices["errors"], constructs: Construct[]) 
 };
 
 /** The PLS-SEM or CB-SEM model of the form: only columns that can be items, each in one construct. */
-function readStructure(columns: DataColumn[], { kind, constructs, paths, errors }: Choices) {
+function readStructure(columns: DataColumn[], { kind, constructs, paths, errors, modelGroup, noAnswer }: Choices) {
   const sem = kind === "sem";
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
   const usable = constructs.map((c) => {
     const items = c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
     items.forEach((k) => taken.add(k));
-    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem };
+    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem ? undefined : c.range };
   });
+  // Columns with two answers, not counting codes that may stand for no answer.
+  const groups = categoryColumns(columns).filter((c) => {
+    const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
+    return real.length === 2 && !taken.has(c.key);
+  });
+  const group = !sem && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
   const unfinished = usable.some((c) => c.items.length === 0 || c.name === "");
   const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
   const sameName = new Set(names).size < names.length;
   // Without arrows CB-SEM is a confirmatory factor analysis, which also works for one construct.
   const enough = sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
-  return { sem, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, complete: enough && !unfinished && !sameName };
+  return { sem, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
@@ -234,7 +243,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           : columns;
   const options = listed.filter((c) => c.valid > 0 && !(asRegression && c.key === outcome));
   const variables = cause ? (cause.chosen?.hold ?? []) : model ? model.covariates : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
-  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...(structure ? structure.constructs.flatMap((c) => c.items) : []), ...(cause ? cause.graph.nodes : variables)]
+  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...(structure ? [...structure.constructs.flatMap((c) => c.items), structure.group] : []), ...(cause ? cause.graph.nodes : variables)]
     .map((k) => byKey.get(k))
     .filter((c): c is DataColumn => c !== undefined);
 
@@ -275,7 +284,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           token: data.token,
           analysis: kind,
           outcome: single || model || cause ? outcome : null,
-          group: grouped ? group : null,
+          group: grouped ? group : structure?.group || null,
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
@@ -315,6 +324,36 @@ export interface SavedSession {
   savedAt: string;
 }
 
+/** Everything that made one result, so that it can be made again. It holds no rows of the file. */
+export interface Made {
+  /** The data file, how it was prepared, and the choices, as they were when the analysis ran. */
+  work: SavedSession;
+  /** Set for something that was asked about a result; `work` then describes that result. */
+  followUp: { kind: FollowUpKind; question: AnalysisQuestion | null } | null;
+}
+
+/** The request that repeats a result on `data`, which must be prepared as `made.work` says. */
+export function requestAgain(data: DatasetSummary, { work, followUp }: Made): DataAnalysisRequest | null {
+  const { request } = readChoices(data, work.choices);
+  return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined } : request;
+}
+
+/** The open file and the choices, without any rows. */
+export const sessionOf = (data: DatasetSummary, source: DataSource, choices: Choices, preparation: Preparation, showResult: boolean, autoUpdate: boolean): SavedSession => ({
+  v: 1,
+  source,
+  fileName: data.fileName,
+  sheet: data.sheet,
+  encoding: data.encoding,
+  sha256: data.sha256,
+  columns: fileColumnNames(data),
+  choices,
+  preparation,
+  showResult,
+  autoUpdate,
+  savedAt: new Date().toISOString(),
+});
+
 export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const isStrings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === "string");
 
@@ -335,12 +374,14 @@ function readPreparation(raw: unknown): Preparation {
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
 }
 
+const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
+
 const isStructure = ({ constructs, paths, errors }: Record<string, unknown>) =>
   (errors === undefined || (Array.isArray(errors) && errors.every((p) => isStrings(p) && p.length === 2))) &&
   ((constructs === undefined && paths === undefined) ||
   (Array.isArray(constructs) &&
     Array.isArray(paths) &&
-    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean") &&
+    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range)) &&
     paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length))));
 
 /** Saved work that this version of the app cannot read counts as no saved work. */
@@ -360,6 +401,19 @@ export function readSession(raw: unknown): SavedSession | null {
       (drawing.hold === null || isStrings(drawing.hold)));
   if (!known || !usable || !drawn || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
   return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices) }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
+}
+
+/** What made a result; null when it is not there or this version cannot repeat it. The result itself can still be shown. */
+export function readMade(raw: unknown): Made | null {
+  if (!isObject(raw)) return null;
+  const work = readSession(raw.work);
+  const { followUp } = raw;
+  if (!work || followUp === undefined) return null;
+  if (followUp === null) return { work, followUp };
+  if (!isObject(followUp)) return null;
+  const q = followUp.question;
+  const asked = isObject(q) && typeof q.factor === "string" && typeof q.from === "number" && typeof q.to === "number" && (q.matters === null || typeof q.matters === "number");
+  return (followUp.kind === "ask" && asked) || (followUp.kind === "prediction" && q === null) ? { work, followUp: followUp as unknown as Made["followUp"] } : null;
 }
 
 /** A total averages the scores of axes instead of items. */
@@ -428,6 +482,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
     ...choices,
     outcome: newKey(choices.outcome),
     group: newKey(choices.group),
+    modelGroup: newKey(choices.modelGroup),
     chosen: choices.chosen.map(newKey).filter(Boolean),
     focal: newKey(choices.focal),
     mediators: choices.mediators.map(newKey).filter(Boolean),
@@ -454,6 +509,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     ...choices,
     outcome: keep(choices.outcome),
     group: keep(choices.group),
+    modelGroup: keep(choices.modelGroup),
     chosen: all(choices.chosen),
     focal: keep(choices.focal),
     mediators: all(choices.mediators),

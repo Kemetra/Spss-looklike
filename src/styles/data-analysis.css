@@ -480,3 +480,15 @@
   font-weight: 600;
   stroke: none;
 }
+
+.da-number {
+  width: 7rem;
+}
+
+.line-figure .priority-name {
+  fill: var(--text-primary);
+  paint-order: stroke;
+  stroke: var(--surface-paper);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}

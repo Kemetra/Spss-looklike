@@ -107,6 +107,22 @@ def main():
             settled()
             expect(arrows).to_have_count(3)
             shot("7-pls-changed")
+            # Two groups, and the lowest and highest possible answer.
+            page.get_by_label("هل النموذج واحد في مجموعتين؟ (اختياري)").select_option(label="النوع")
+            settled()
+            page.get_by_role("heading", name="العلاقات في كل مجموعة").wait_for()
+            first = page.locator(".da-construct").first
+            if not first.locator("details").evaluate("d => d.open"):
+                first.locator("summary").click()
+            for name, value in (("أقل إجابة في «السهولة»", "0"), ("أعلى إجابة في «السهولة»", "10")):
+                first.get_by_label(name).fill(value)
+                first.get_by_label(name).blur()
+            settled()
+            importance = result.locator("h3", has_text="الأهمية والمستوى").first.locator("..").locator("tbody")
+            expect(importance).to_contain_text("10.000")
+            page.set_viewport_size({"width": 1280, "height": 7000})
+            result.screenshot(path=SHOTS / "7-pls-groups.png")
+            page.set_viewport_size({"width": 1280, "height": 860})
 
             # 5. The same axes as a confirmatory factor analysis, then with an arrow and a pair of items.
             button("هل تقيس الفقرات محاورها الثلاثة فعلًا؟").click()
