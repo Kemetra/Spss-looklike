@@ -33,14 +33,14 @@ choices <- function(data) {
     }
     for (code in codes) {
       at <- which(d$levels[, a] == code)
-      put("choice_counts", named(parts[[a]], code), shown = length(at), chosen = sum(d$chosen[at]), percent = 100 * mean(d$chosen[at]))
+      put("offer_counts", named(parts[[a]], code), shown = length(at), chosen = sum(d$chosen[at]), percent = 100 * mean(d$chosen[at]))
     }
   }
   if (any(d$none)) {
     X <- cbind(X, as.numeric(d$none))
     owner <- c(owner, 0L)
     refs <- c(refs, "none")
-    put("choice_counts", "none", shown = sum(d$none), chosen = sum(d$chosen[d$none]), percent = 100 * mean(d$chosen[d$none]))
+    put("offer_counts", "none", shown = sum(d$none), chosen = sum(d$chosen[d$none]), percent = 100 * mean(d$chosen[d$none]))
   }
   places <- sort(unique(d$place))
   if (length(places) > 1L) {
@@ -133,6 +133,7 @@ choice_rows <- function(data) {
   parts <- opts$variables
   data <- data[!is.na(data[[opts$person]]) & !is.na(data[[opts$question]]) & !is.na(data[[opts$chosen]]), , drop = FALSE]
   if (nrow(data) == 0L) fail("no_full_sets")
+  note("event", level_ref(opts$chosen, as.numeric(opts$event)))
   chosen <- as.numeric(data[[opts$chosen]] == as.numeric(opts$event))
   levels <- as.matrix(data[parts])
   blank <- rowSums(is.na(levels))

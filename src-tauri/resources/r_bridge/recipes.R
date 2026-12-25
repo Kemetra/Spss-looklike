@@ -111,6 +111,7 @@ recipe_set <- function(x, v) {
   code <- opts[[paste0("is_", v)]]
   if (!is.null(code)) {
     s <- as.numeric(x == as.numeric(code))
+    note("set_member", level_ref(v, as.numeric(code)))
     if (is_constant(s)) fail("constant_column", v)
     put("recipe_sets", paste0(v, "|", level_ref(v, as.numeric(code))), inside_n = sum(s), outside_n = sum(1 - s))
     return(s)

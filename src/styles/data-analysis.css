@@ -514,6 +514,38 @@
   white-space: normal;
 }
 
+.published-measures {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+
+.published-measures .input {
+  width: min(100%, 22rem);
+}
+
+.published-arrows {
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.published-arrows fieldset {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  margin: 0;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.published-arrows label {
+  align-items: center;
+  display: flex;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1);
+}
+
 .published-sample {
   margin: 0;
   overflow-x: auto;

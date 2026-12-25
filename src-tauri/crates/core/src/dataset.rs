@@ -52,6 +52,9 @@ pub struct ColumnSummary {
     /// The lowest and the highest number; `None` for text.
     pub low: Option<f64>,
     pub high: Option<f64>,
+    /// A low, a middle and a high number for these people: a tenth, a half and nine tenths of them lie
+    /// at or below. `None` for text.
+    pub usual: Option<[f64; 3]>,
     /// Every different answer with its count; empty when there are many.
     pub answers: Vec<AnswerCount>,
     /// How the app made this column; `None` for the columns of the file.
@@ -143,6 +146,18 @@ impl Dataset {
             let col = &mut self.summary.columns[i];
             col.low = ends(counts.first());
             col.high = ends(counts.last());
+            col.usual = (numbers && !counts.is_empty()).then(|| {
+                let people: usize = counts.iter().map(|c| c.1).sum();
+                [0.1, 0.5, 0.9].map(|part| {
+                    let place = (part * people as f64).ceil() as usize;
+                    let mut seen = 0;
+                    let found = counts.iter().find(|c| {
+                        seen += c.1;
+                        seen >= place
+                    });
+                    found.map_or(f64::NAN, |c| c.0)
+                })
+            });
             col.valid = valid;
             col.missing = self.summary.rows - valid;
             col.distinct = counts.len();
@@ -560,6 +575,7 @@ pub(crate) fn build_dataset(
             suspect_codes: vec![],
             low: None,
             high: None,
+            usual: None,
             answers: vec![],
             origin: None,
         });

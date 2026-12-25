@@ -294,7 +294,7 @@ fn choices_read_from_the_titles() {
         ]
     );
     assert_eq!(effects.rows[5].label.key, "none");
-    assert_eq!(cell(&result, "choice_counts", "A1|A1=3", "chosen"), 4.0);
+    assert_eq!(cell(&result, "offer_counts", "A1|A1=3", "chosen"), 4.0);
 
     // The same answers, written in full or with a word before the letter.
     let written = open(&choosers(["الاختيار أ", "ب: أي وصف", "لا شيء منها"]));

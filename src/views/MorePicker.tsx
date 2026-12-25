@@ -6,7 +6,7 @@ import { moreText } from "../i18n/more";
 import type { CorrelationMethod, DataColumn } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { MAX_HIDDEN_GROUPS } from "./analysisChoices";
-import { MANY_ANSWERS, MAX_STEPS, TASKS, readKey, stepOf, type MoreForm } from "./moreChoices";
+import { MANY_ANSWERS, MAX_STEPS, TASKS, USUAL_CUT, markId, readKey, stepOf, type MoreForm } from "./moreChoices";
 
 type Part = { form: MoreForm; columns: DataColumn[]; choices: Choices; change: (patch: Partial<Choices>) => void };
 const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((k) => k !== x) : [...list, x]);
@@ -127,8 +127,8 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
             <label key={task} className="da-check">
               <input type="radio" name="da-task" checked={form.task === task} onChange={() => change({ task })} />
               <span>
-                {t.tasks[task][0]}
-                <span className="sheet-meta"> {t.tasks[task][1]}</span>
+                {(t.tasks[`${form.kind}_${task}`] ?? t.tasks[task])[0]}
+                <span className="sheet-meta"> {(t.tasks[`${form.kind}_${task}`] ?? t.tasks[task])[1]}</span>
               </span>
             </label>
           ))}
@@ -145,7 +145,7 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
       {form.task === "shares" && <Shares form={form} columns={columns} choices={choices} change={change} />}
       {form.answers.length > 0 && (
         <fieldset className="da-question">
-          <legend>{form.kind === "waiting" ? t.happened : t.event}</legend>
+          <legend>{form.kind === "waiting" ? t.happened : form.kind === "choices" ? t.picked : t.event}</legend>
           {form.answers.map((a) => (
             <label key={a.value} className="da-check">
               <input type="radio" name="da-event" checked={form.event?.value === a.value} onChange={() => change({ event: String(a.value) })} />
@@ -224,6 +224,65 @@ const RightAnswers: React.FC<Part> = ({ form, columns, choices, change }) => {
   );
 };
 
+/** Who belongs to the set of the result and of each factor, and when a combination counts. */
+const Sets: React.FC<Part> = ({ form, columns, choices, change }) => {
+  const { locale } = useI18n();
+  const t = moreText[locale];
+  return (
+    <fieldset className="da-question">
+      <legend>{t.sets}</legend>
+      <p className="sheet-meta">{t.setsHint}</p>
+      {form.sets.map(({ key, answers, member, typed, right }) => {
+        const name = columns.find((c) => c.key === key)?.name ?? key;
+        return (
+          <fieldset key={key} className="da-question">
+            <legend>
+              <bdi>{name}</bdi>
+            </legend>
+            <div className="ask-sentence">
+              {answers ? (
+                <label className="ask-part">
+                  <span>{t.member}</span>
+                  <select className="select" value={member === null ? "" : String(member)} onChange={(e) => change({ members: { ...choices.members, [key]: e.target.value } })}>
+                    <option value="">{dataAnalysisText[locale].choose}</option>
+                    {answers.map((a) => <option key={a.value} value={a.value}>{a.text}</option>)}
+                  </select>
+                </label>
+              ) : (
+                typed.map((value, i) => (
+                  <label key={i} className="ask-part">
+                    <span>{t.marks[i]}</span>
+                    <input className="input ask-number" type="number" step="any" dir="ltr" value={value} onChange={(e) => change({ marks: { ...choices.marks, [markId(key, i)]: e.target.value } })} />
+                  </label>
+                ))
+              )}
+            </div>
+            {!answers && !right && <p role="status">{t.marksWrong}</p>}
+            {key !== form.outcome && (
+              <label className="da-check">
+                <input type="checkbox" checked={form.expected.includes(key)} onChange={(e) => change({ expected: { ...choices.expected, [key]: e.target.checked } })} />
+                {t.helps}
+              </label>
+            )}
+          </fieldset>
+        );
+      })}
+      <p className="sheet-meta">{t.helpsHint}</p>
+      <div className="ask-sentence">
+        <label className="ask-part">
+          <span>{t.cut}</span>
+          <input className="input ask-number" type="number" step="any" min="50" max="100" dir="ltr" value={choices.cut || String(USUAL_CUT)} onChange={(e) => change({ cut: e.target.value })} />%
+        </label>
+        <label className="ask-part">
+          <span>{t.leastPeople}</span>
+          <input className="input ask-number" type="number" step="1" min="1" dir="ltr" value={choices.least || String(form.leastPeople)} onChange={(e) => change({ least: e.target.value })} />
+        </label>
+      </div>
+      {form.limitsWrong && <p role="status">{t.limitsWrong}</p>}
+    </fieldset>
+  );
+};
+
 /** What the list of columns needs beside it: steps, columns to hold constant, and the answers that mean "chosen". */
 export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) => {
   const { locale } = useI18n();
@@ -272,6 +331,7 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
           </div>
         </>
       )}
+      {form.variables.length > 0 && form.sets.length > 0 && <Sets form={form} columns={columns} choices={choices} change={change} />}
       {form.items.length > 0 && <RightAnswers form={form} columns={columns} choices={choices} change={change} />}
       {form.opinions.length > 0 && (
         <fieldset className="da-question">
