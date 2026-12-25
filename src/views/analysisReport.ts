@@ -19,6 +19,7 @@ const TITLES: Record<string, Pair> = {
   item_table: ["Items of the axes", "فقرات المحاور"],
   mediation: ["Mediation", "الوساطة"],
   moderation: ["Moderation", "المتغير المعدِّل"],
+  ask: ["Question about the result", "سؤال عن النتيجة"],
 };
 
 const TABLES: Record<string, Pair> = {
@@ -36,6 +37,7 @@ const TABLES: Record<string, Pair> = {
   correlation_pairs: ["Correlation details", "تفاصيل الارتباط"],
   model: ["Model summary", "ملخص النموذج"],
   coefficients: ["Coefficients", "معاملات الانحدار"],
+  robust_test: ["Test of the whole model, robust (HC3)", "اختبار النموذج كله بأخطاء متينة (HC3)"],
   reliability: ["Cronbach's alpha", "معامل ألفا كرونباخ"],
   items: ["Items", "الفقرات"],
   item_counts: ["Answers to each item", "إجابات كل فقرة"],
@@ -47,6 +49,8 @@ const TABLES: Record<string, Pair> = {
   interaction: ["Does the relationship change? (interaction)", "هل تتغير العلاقة؟ (التفاعل)"],
   conditional: ["The relationship at different values (conditional effects)", "العلاقة عند قيم مختلفة (الأثر المشروط)"],
   lines: ["The points of the drawing", "نقاط الرسم"],
+  answer: ["The difference", "الفرق"],
+  expected: ["The expected average", "المتوسط المتوقع"],
   regions: ["Where the relationship is clear (Johnson-Neyman)", "أين تكون العلاقة واضحة (جونسون-نيمان)"],
 };
 
@@ -131,6 +135,8 @@ const WORDS: Record<string, Pair> = {
   region3: ["Range 3", "المدى 3"],
   from: ["From", "من"],
   to: ["To", "إلى"],
+  difference: ["Difference", "الفرق"],
+  expected: ["Expected average", "المتوسط المتوقع"],
   direction: ["Relationship", "العلاقة"],
   alpha_if_deleted: ["Alpha if deleted", "ألفا عند حذف الفقرة"],
 };
@@ -322,7 +328,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   if (result.analysis === "regression") {
     const r2 = at(find("model"), 0, "r2");
-    const p = at(find("anova"), 0, "p");
+    const p = at(find(result.robust ? "robust_test" : "anova"), 0, "p");
     if (r2 !== null && p !== null) {
       const share = ltr(`${(100 * r2).toFixed(1)}%`, locale);
       if (p < 0.05) {
@@ -482,6 +488,51 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     }
   }
 
+  const question = result.analysis === "ask" ? result.question : null;
+  /** The two values in the words of the question. */
+  const ends = question ? [question.from, question.to].map((v) => (question.groups ? v : ltr(v, locale))) : [];
+  if (question) {
+    const answer = find("answer");
+    const expected = find("expected");
+    const [b, low, high] = ["diff", "ci_low", "ci_high"].map((c) => at(answer, 0, c) ?? 0);
+    const [before, after] = [0, 1].map((i) => num("mean", at(expected, i, "expected")));
+    const [from, to] = question.groups ? ends.map((v) => `“${v}”`) : ends;
+    const [arFrom, arTo] = question.groups ? ends.map((v) => `«${v}»`) : ends;
+    const interval = [`${num("b", low)} to ${num("b", high)}`, `من ${num("b", low)} إلى ${num("b", high)}`] as const;
+    const size = num("b", Math.abs(b));
+    const alike = question.others.length > 0;
+    say(
+      `When “${question.factor}” is ${to} instead of ${from}${alike ? ", with the other factors alike" : ""}, the expected average of “${outcome}” is ${b < 0 ? "lower" : "higher"} by ${size} (95% interval of the difference: ${interval[0]}).`,
+      `عندما يكون «${question.factor}» ${arTo} بدلًا من ${arFrom}${alike ? "، مع تساوي باقي العوامل" : ""}، يكون المتوسط المتوقع لـ«${outcome}» ${b < 0 ? "أقل" : "أعلى"} بمقدار ${size} (فترة الثقة 95% للفرق: ${interval[1]}).`,
+    );
+    say(`The expected average is ${before} at ${from}, and ${after} at ${to}.`, `المتوسط المتوقع عند ${arFrom} هو ${before}، وعند ${arTo} هو ${after}.`);
+    if (low <= 0 && high >= 0) {
+      say("The interval includes zero, so there may be no difference, or one in the other direction.", "فترة الثقة تشمل الصفر، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
+    }
+    const limit = question.matters;
+    if (limit !== null) {
+      const l = ltr(String(limit), locale);
+      if (low >= limit || high <= -limit) {
+        say(`The difference matters: the whole interval is beyond ${l}, the smallest difference you care about.`, `الفرق مهم: فترة الثقة كلها أكبر من ${l}، وهو أصغر فرق يهمك.`);
+      } else if (low > -limit && high < limit) {
+        say(`The difference is too small to matter: the whole interval is within ${l}, the smallest difference you care about.`, `الفرق أصغر من أن يهمك: فترة الثقة كلها أقل من ${l}، وهو أصغر فرق يهمك.`);
+      } else {
+        say(
+          `There is not enough information to say whether the difference reaches ${l}, the smallest difference you care about.`,
+          `المعلومات لا تكفي للحكم: هل يصل الفرق إلى ${l}، وهو أصغر فرق يهمك، أم لا.`,
+        );
+      }
+    }
+    say("This compares different people. It does not show that changing the factor would change the result.", "هذه مقارنة بين أشخاص مختلفين، ولا تثبت أن تغيير العامل سيغيّر النتيجة.");
+    figures.push({
+      type: "change",
+      caption: L(["The expected average at each value. The bars are 95% intervals.", "المتوسط المتوقع عند كل قيمة. الخطوط الرأسية هي فترات الثقة 95%."]),
+      x: question.factor,
+      y: outcome,
+      points: [0, 1].map((i) => ({ name: ends[i], value: at(expected, i, "expected") ?? 0, low: at(expected, i, "ci_low") ?? 0, high: at(expected, i, "ci_high") ?? 0 })),
+    });
+  }
+
   const noteNames = (code: string) =>
     result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
@@ -490,7 +541,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     group_without_spread: (x) => [`Everyone in “${x}” has the same value, so Welch's test is not available.`, `كل القيم في مجموعة «${x}» متساوية، لذلك لا يتوفر اختبار ولش.`],
     reversed_item: (x) => [`These items go against the rest: ${x}. They may be worded in reverse, so check their text.`, `هذه الفقرات تسير عكس باقي الفقرات: ${x}. قد تكون صياغتها عكسية، فراجع نصها.`],
     weak_item: (x) => [`These items are only weakly linked to the rest: ${x}. Review their meaning.`, `هذه الفقرات ارتباطها بالباقي ضعيف: ${x}. راجع معناها.`],
-    reference_group: (x) => [`Text groups are compared with: ${x}.`, `تتم مقارنة الفئات بالفئة المرجعية: ${x}.`],
+    ...(question ? {} : { reference_group: (x: string): Pair => [`Text groups are compared with: ${x}.`, `تتم مقارنة الفئات بالفئة المرجعية: ${x}.`] }),
     raised_vif: (x) => [`“${x}” overlaps with the other factors.`, `عامل «${x}» يتداخل مع العوامل الأخرى.`],
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],
@@ -511,7 +562,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       title: `${TABLES[t.id] ? L(TABLES[t.id]) : t.id}${subject}`,
       headers: ["", ...t.columns.map(heading)],
       rows: t.rows.map((row) => [
-        rowLabel(t, row.label),
+        t.id === "expected" && question ? `${question.factor}: ${ends[row.label.key === "from" ? 0 : 1]}` : rowLabel(t, row.label),
         ...row.cells.map((v, i) => (t.columns[i].key === "direction" ? L(DIRECTIONS[String(v ?? 0)]) : t.columns[i].key === "level" ? levelText(label(t.subject ?? row.label), v) : formatNumber(t.columns[i].key, v))),
       ]),
     };
@@ -537,6 +588,27 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       ? L(["Only people who answered every chosen column are included.", "الحساب لمن أجاب عن كل الأعمدة المختارة فقط."])
       : L(["Each pair uses everyone who answered both.", "كل زوج محسوب لكل من أجاب عن العمودين."]);
     footnotes.push(`${name} ${rows}`);
+  }
+  if (result.robust && result.analysis === "regression") {
+    footnotes.push(
+      L([
+        "The standard errors, t, p and intervals of the coefficients are robust (HC3), and allow the spread to differ between people. The analysis of variance table is the usual one.",
+        "الأخطاء المعيارية وقيم ت والقيم الاحتمالية وفترات الثقة في جدول المعاملات متينة (HC3)، ولا تفترض تساوي التشتت بين الأشخاص. أما جدول تحليل التباين فهو الجدول المعتاد.",
+      ]),
+    );
+  }
+  if (question) {
+    footnotes.push(
+      L([
+        "Answered by the linear regression. It assumes a straight-line relationship that is the same for everyone.",
+        "الإجابة من نموذج الانحدار الخطي، وهو يفترض أن العلاقة خط مستقيم وأنها واحدة عند الجميع.",
+      ]),
+    );
+    if (question.others.length > 0) {
+      const names = question.others.join(locale === "ar" ? "، " : ", ");
+      footnotes.push(L([`Other factors, kept at the averages of these people: ${names}.`, `العوامل الأخرى، وهي ثابتة عند متوسطات هؤلاء الأشخاص: ${names}.`]));
+    }
+    if (result.robust) footnotes.push(L(["Standard errors: HC3, which allow for unequal spread.", "الأخطاء المعيارية بطريقة HC3، وهي لا تفترض تساوي التشتت."]));
   }
   if (result.analysis === "descriptives" && find("descriptives")) {
     footnotes.push(L(["Quartiles use definition 6, the one SPSS documents.", "الربيعات محسوبة بالتعريف السادس، وهو المذكور في وثائق SPSS."]));
@@ -659,6 +731,6 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   const about = model
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
-    : [result.outcome, result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");
+    : [result.outcome, question ? question.factor : result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");
   return { locale, title: about ? `${L(TITLES[result.analysis])}: ${about}` : L(TITLES[result.analysis]), paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
 }

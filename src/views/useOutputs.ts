@@ -31,7 +31,7 @@ export function useOutputs() {
   );
 
   const add = useCallback(
-    (result: DataAnalysisResult, how: "new" | "update") => {
+    (result: DataAnalysisResult, how: "new" | "update" | "beside") => {
       const { items, liveId } = now.current;
       setRemoved(null);
       if (how === "update" && items.some((i) => i.id === liveId)) {
@@ -40,7 +40,7 @@ export function useOutputs() {
         return;
       }
       const item: OutputItem = { ...stamp(), kind: "analysis", result, aiDraft: null };
-      edit((all) => [...all, item], item.id);
+      edit((all) => [...all, item], how === "beside" ? liveId : item.id);
       setSelectedId(item.id);
     },
     [edit],
