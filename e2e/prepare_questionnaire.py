@@ -18,6 +18,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -145,14 +146,14 @@ def main():
             done = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
 
             page.goto(url)
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
             page.get_by_text("إجابات مكتوبة بالكلام").wait_for()
 
             # 1. The check points at what was planted, by spreadsheet row, and changes nothing by itself.
-            tab("راجع البيانات").click()
+            shell.side(page, "راجع البيانات")
             check = page.locator("section[aria-label='ما وجدناه']")
             check.wait_for()
             shot("1-check")
@@ -164,7 +165,7 @@ def main():
             expect(check.get_by_text("القيمة ⁦250⁩")).to_have_count(0)
 
             # 2. The app suggests numbers; "I don't know" has none.
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             number = lambda word: page.get_by_label(f"الرقم: {word}", exact=True)
             for value, word in WORDS.items():
                 assert number(word).input_value() == str(value)
@@ -208,14 +209,14 @@ def main():
             shot("5-table")
 
             # 5. Reliability of the axis uses the turned item.
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             button("الثبات").first.click()
             button("شغّل التحليل").click()
             done()
             assert table("معامل الثبات (Reliability Statistics)")[0][1] == f"{alpha(rows, 3, 5, {4}):.3f}"
 
             # 6. The score works like any column, without a question about codes.
-            page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+            shell.pick(page, "compare_groups")
             page.locator("#da-outcome").select_option("S1")
             page.locator("#da-group").select_option("V2")
             page.locator("input[name=da-paired]").first.check()
@@ -228,14 +229,14 @@ def main():
             # 7. After a restart the preparation is back, and no answers were stored.
             page.wait_for_timeout(900)
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             done()
             assert result.locator("table").all_inner_texts() == numbers
             stored = "".join(str(r) for r in sqlite3.connect(db).iterdump())
             assert "موافق بشدة" in stored and "2026-01-01 10:5" not in stored
 
             # 8. A decision that is still in use cannot be undone; an axis can be deleted.
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             expect(button("تراجع")).to_be_disabled()
             for _ in range(2):
                 button("احذف").first.click()
@@ -249,8 +250,8 @@ def main():
             page.get_by_role("button", name=re.compile("راجع «الرضا»")).click()
             assert not overflow()
             page.locator("[data-language-switch]").click()
-            for name in ("Check the data", "Prepare the questionnaire", "Analyse"):
-                tab(name).click()
+            for name in ("Check the data", "Prepare the questionnaire", "Analysis"):
+                shell.analyses(page) if name == "Analysis" else shell.side(page, name)
                 page.wait_for_timeout(400)
                 assert not overflow(), name
                 shot("7-" + name.split()[0].lower())
@@ -268,7 +269,7 @@ def main():
             button("افتح").click()
             button("استخدم هذا الملف").click()
             page.get_by_text("إجابات مكتوبة بالكلام").wait_for()
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             for value, word in WORDS.items():
                 assert number(f"{value} - {word}").input_value() == str(value)
             button("اعتمد هذه الأرقام").click()
@@ -298,10 +299,10 @@ def main():
                 assert words in seen, (words, seen)
             assert not overflow()
             shot("10-joined")
-            tab("راجع البيانات").click()
+            shell.side(page, "راجع البيانات")
             page.get_by_text("ارجع أولًا إلى صف لكل شخص").wait_for()
-            tab("حلّل").click()
-            page.locator('input[name="analysis-kind"][value="descriptives"]').check()
+            nav("التحليل")
+            shell.pick(page, "descriptives")
             button("مسح").click()
             want = paired_scores(people)
             order = [("الكل", want["both"][2]), (f"الكل ({PEOPLE[0]})", want[PEOPLE[0]][2]), (f"الكل ({PEOPLE[1]})", want[PEOPLE[1]][2]), ("ST", want["both"][1])]
@@ -319,15 +320,15 @@ def main():
             page.wait_for_timeout(900)
             before = result.locator("table").all_inner_texts()
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             done()
             assert result.locator("table").all_inner_texts() == before
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             button("ارجع إلى صف لكل شخص").click()
             button("درجة كلية من المحاور").wait_for()
 
             # 11. Whole people left out, by an answer and by row, and the difference between the two people.
-            tab("راجع البيانات").click()
+            shell.side(page, "راجع البيانات")
             page.get_by_label("كل من كانت إجابته في").select_option("V3")
             low = min(r[2] for r in people)
             page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").locator("select").last.select_option(f"{low} - {WORDS[low]}")
@@ -344,7 +345,7 @@ def main():
             assert not overflow()
             page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").scroll_into_view_if_needed()
             shot("12-left-out")
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             page.get_by_text("٣. شخصان لكل وحدة").click()
             page.get_by_label("العمود الذي فيه اسم الوحدة أو رقمها").select_option("V1")
             page.get_by_label("العمود الذي يبيّن صفة الشخص").select_option("V2")
@@ -352,7 +353,7 @@ def main():
             button("اجمعهما في صف واحد").click()
             want = paired_scores([r for i, r in enumerate(people) if i not in out])
             page.get_by_text(f"كل صف الآن وحدة واحدة من «المكتبة». عدد الوحدات: {len(want['both'][0])}").wait_for()
-            tab("حلّل").click()
+            nav("التحليل")
             button("مسح").click()
             gap = [b - a for a, b in zip(want[PEOPLE[0]][2], want[PEOPLE[1]][2])]
             order = [("الكل (الفرق)", gap), ("الكل (حجم الفرق)", [abs(g) for g in gap])]

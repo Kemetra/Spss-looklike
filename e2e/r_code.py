@@ -12,6 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, SHOTS, wait
 
 
@@ -37,9 +38,9 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"r-code-{name}.png")
-            entries = page.locator(".sidebar .outline-item:not(.out-table)")
+            entries = page.locator(".sidepanel .outline-item:not(.out-table)")
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
             panel = page.locator(".rc-panel")
@@ -47,12 +48,12 @@ def main():
 
             if part == "every_kind":
                 # 1. Every ready example on the sample questionnaire gives code that repeats all its numbers.
-                nav("تحليل بياناتي")
+                nav("التحليل")
                 button("جرّب استبيانًا جاهزًا").click()
-                names = [n for n in page.locator(".btn-sm").all_inner_texts() if len(n) > 12]
+                names = page.locator(".da-examples button").all_text_contents()
                 assert len(names) > 10, names
                 for name in names:
-                    button(name).click()
+                    shell.example(page, name)
                     settled()
                 nav("المخرجات")
                 expect(entries).to_have_count(len(names), timeout=60000)
@@ -78,11 +79,11 @@ def main():
                 page.locator("[data-language-switch]").click()
             else:
                 # 1. A file that changed after the result: no code, and the reason in words.
-                nav("تحليل بياناتي")
+                nav("التحليل")
                 page.get_by_label("مكان الملف").fill(str(answers))
                 button("افتح").click()
                 button("استخدم هذا الملف").click()
-                page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+                shell.pick(page, "compare_groups")
                 page.locator("#da-outcome").select_option("V2")
                 page.locator("#da-group").select_option("V1")
                 page.locator("input[name=da-paired]").first.check()

@@ -291,7 +291,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setChoices(next);
     setPreparation(prepared);
     setLostSteps(0);
-    setTab("analyse");
+    // A file that was just opened stays on the page where it was opened. Work that comes back goes on with its analysis.
+    if (next !== NO_CHOICES) setTab("analyse");
     // Work that never came to an analysis begins with the list again.
     setPicking(next.kind === NO_CHOICES.kind && !next.outcome && !next.group && next.chosen.length === 0);
     setLook(null);

@@ -15,6 +15,7 @@ from pathlib import Path
 from docx import Document
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
 BRIDGE, UI = 14531, 14532
@@ -38,7 +39,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"chapter-{name}.png")
 
             def whole(name):
@@ -53,11 +54,11 @@ def main():
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
 
             # 1. Real results from the sample questionnaire, and the reason for one of them.
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("جرّب استبيانًا جاهزًا").click()
             page.get_by_text("هذه إجابات خيالية").wait_for()
             for question in ("صف الطلاب", "هل فقرات محور التفاعل ثابتة؟", "هل يختلف الرضا بين الذكور والإناث؟", "هل يختلف الرضا بين السنوات الدراسية؟", "هل يرتبط الرضا بسهولة الاستخدام؟"):
-                button(question).click()
+                shell.example(page, question)
                 page.wait_for_timeout(200)
                 expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             nav("المخرجات")
@@ -66,9 +67,9 @@ def main():
 
             # 2. Hypotheses are pasted, and each is linked to the result that is suggested for it.
             page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(saved)])
-            nav("تحليل بياناتي")
+            nav("التحليل")
             nav("المخرجات")
-            button("اكتب فصل النتائج").click()
+            shell.thesis(page, "اكتب فصل النتائج")
             page.get_by_label("أضف فروضك").fill(
                 "الفرض الأول: توجد علاقة بين سهولة الاستخدام والرضا\n"
                 "٢) لا توجد فروق في الرضا بين الذكور والإناث\n"
@@ -127,14 +128,14 @@ def main():
             # 4. The chapter comes back after a restart.
             page.reload()
             nav("المخرجات")
-            button("اكتب فصل النتائج").click()
+            shell.thesis(page, "اكتب فصل النتائج")
             expect(cards).to_have_count(4)
             expect(cards.nth(0).get_by_label("تفسيرك")).to_have_value("كلام الباحث هنا.")
 
             # 5. A deleted result is named, and nothing breaks.
             page.locator(".ch-link .link").first.click()
             page.locator(".out-head").get_by_role("button", name="احذف").click()
-            button("اكتب فصل النتائج").click()
+            shell.thesis(page, "اكتب فصل النتائج")
             expect(cards.nth(0)).to_contain_text("نتيجة مرتبطة حُذفت من القائمة")
 
             # 6. Both languages, every supported size.

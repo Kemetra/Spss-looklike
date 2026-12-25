@@ -13,6 +13,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 from prepare_questionnaire import SATISFACTION, USE, WORDS, alpha, questionnaire
 
@@ -141,12 +142,12 @@ def main():
             expect(page.get_by_text("وهمية")).to_have_count(0)
 
             # 4. A file with the same questions: found, numbered, turned and scored in one step.
-            nav("تحليل بياناتي")
+            nav("التحليل")
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
             page.get_by_text("إجابات مكتوبة بالكلام").wait_for()
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             page.get_by_text("وجدنا «تقييم موقع» في هذا الملف: 9 من فقراته وعددها 9.").wait_for()
             shot("7-found")
             button("راجعه واستخدمه").click()
@@ -164,7 +165,7 @@ def main():
             assert f"{alpha(rows, 3, 5, {4}):.3f}" in clean(result.inner_text()), clean(result.inner_text())
 
             # 5. The axes of the file go back to the library under another name.
-            tab("جهّز الاستبيان").click()
+            shell.side(page, "جهّز الاستبيان")
             button("احفظ هذه المحاور في مكتبة المقاييس").click()
             page.get_by_role("group", name="محاور المقياس").get_by_label("الرضا").uncheck()
             button("أكمل").click()

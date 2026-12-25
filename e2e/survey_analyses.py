@@ -15,6 +15,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -66,7 +67,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            kind = lambda name: page.locator(".da-kinds").get_by_role("radio", name=name).check()
+            kind = lambda name: shell.choose(page, name)
             task = lambda name: page.locator("label", has_text=name).get_by_role("radio").check()
             result = page.get_by_role("region", name="النتيجة", exact=True)
             wide = lambda: page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
@@ -94,7 +95,7 @@ def main():
                 result.screenshot(path=SHOTS / f"{shot}.png")
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
@@ -147,6 +148,7 @@ def main():
             button("شغّل التحليل").click()
             expect(result).to_contain_text("بيرسون")
 
+            shell.analyses(page)
             button("حلّل بحثًا منشورًا").click()
             task("عدة دراسات معًا")
             button("اكتب مثالًا").click()
@@ -157,7 +159,7 @@ def main():
             run("8-ratios", "بتجميع الدراسات", press="احسب")
 
             page.locator(".nav-item", has_text="المخرجات").click()
-            button("كل النتائج في صورة واحدة").click()
+            shell.more(page, "كل النتائج في صورة واحدة")
             picture = page.get_by_role("region", name="كل النتائج في صورة واحدة", exact=True)
             expect(picture).to_contain_text("d كوهين")
             expect(picture).to_contain_text("«النوم» مع «الحركة»")
@@ -180,7 +182,7 @@ def main():
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
                 target = Path(folder) / f"survey.{ending}"
                 page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(target)])
-                page.get_by_role("group", name="Put the whole list in:").get_by_role("button", name=name).click()
+                shell.export_all(page, name)
                 expect(page.locator("[role=status]", has_text=f".{ending}")).to_be_visible()
                 with zipfile.ZipFile(target) as z:
                     inside = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))

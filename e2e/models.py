@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -43,11 +44,11 @@ def main():
                 expect(page.get_by_role("alert")).to_have_count(0)
 
             page.goto(url)
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             button("جرّب استبيانًا جاهزًا").click()
 
             # 1. One route, from the ready question.
-            button("هل ترتبط السهولة بالرضا من خلال التفاعل؟").click()
+            shell.example(page, "هل ترتبط السهولة بالرضا من خلال التفاعل؟")
             settled()
             page.get_by_text("لا توجد أدلة كافية على وجود علاقة غير مباشرة").wait_for()
             expect(result.locator(".path-box")).to_have_count(3)
@@ -70,7 +71,7 @@ def main():
             shot("3-serial")
 
             # 3. A text moderator, then a number.
-            button("هل تختلف هذه العلاقة بين الذكور والإناث؟").click()
+            shell.example(page, "هل تختلف هذه العلاقة بين الذكور والإناث؟")
             settled()
             expect(result.locator(".line-figure")).to_have_count(1)
             shot("4-moderation-groups")
@@ -82,7 +83,7 @@ def main():
             shot("5-moderation-number")
 
             # 4. A model of three axes; then an arrow less, a circle that is not offered, and one more axis.
-            button("كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟").click()
+            shell.example(page, "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟")
             settled()
             expect(result.locator(".path-construct")).to_have_count(3)
             page.get_by_role("heading", name="الصدق التمايزي: مؤشر HTMT").wait_for()
@@ -125,7 +126,7 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 860})
 
             # 5. The same axes as a confirmatory factor analysis, then with an arrow and a pair of items.
-            button("هل تقيس الفقرات محاورها الثلاثة فعلًا؟").click()
+            shell.example(page, "هل تقيس الفقرات محاورها الثلاثة فعلًا؟")
             settled(60_000)
             expect(result.locator(".path-construct")).to_have_count(3)
             expect(result.locator(".path-item")).to_have_count(12)
@@ -154,7 +155,7 @@ def main():
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             settled()
             assert result.locator("table").all_inner_texts() == numbers
 
@@ -165,7 +166,7 @@ def main():
             page.get_by_role("heading", name="Discriminant validity: HTMT").wait_for()
             assert not overflow()
             shot("10-english-small")
-            button("Is ease related to satisfaction through interaction?").click()
+            shell.example(page, "Is ease related to satisfaction through interaction?")
             settled()
             page.get_by_role("group", name="What may lie between them").get_by_role("checkbox").last.check()
             settled()

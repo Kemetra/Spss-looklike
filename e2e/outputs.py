@@ -14,6 +14,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
 SCRIPT = """# مقارنة الدرجات
@@ -45,9 +46,9 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"out-{name}.png")
-            entries = page.locator(".sidebar .outline-item:not(.out-table)")
+            entries = page.locator(".sidepanel .outline-item:not(.out-table)")
             numbers = lambda: page.locator(".main-content table").all_inner_texts()
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
@@ -63,13 +64,13 @@ def main():
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
-            page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+            shell.pick(page, "compare_groups")
             page.locator("#da-outcome").select_option("V1")
             page.locator("#da-group").select_option("V2")
             page.locator("input[name=da-paired]").first.check()
             button("شغّل التحليل").click()
             settled()
-            page.locator('input[name="analysis-kind"][value="descriptives"]').check()
+            shell.pick(page, "descriptives")
             page.locator(".da-columns input").first.check()
             button("شغّل التحليل").click()
             settled()
@@ -105,7 +106,7 @@ def main():
             assert numbers() == before
 
             # 3. Continuing the work repeats its last calculation, which has its entry already.
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("أكمل من حيث توقفت").click()
             settled()
             nav("المخرجات")
@@ -113,7 +114,7 @@ def main():
 
             # 4. Saved to a file, emptied, opened again: the same numbers, and the data opens with it.
             desktop()
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("احفظ البيانات بصيغة SPSS").click()
             page.get_by_text("ملفك الأصلي لم يتغير").wait_for()
             sav = saved.with_suffix(".sav").read_bytes()
@@ -125,7 +126,7 @@ def main():
             text = saved.read_text(encoding="utf-8")
             assert "ROWMARKER" not in text and len(json.loads(text)["items"]) == 3
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
-                page.get_by_role("group", name="ضع القائمة كلها في:").get_by_role("button", name=name).click()
+                shell.export_all(page, name)
                 page.get_by_text(f"تم الحفظ: مخرجات.{ending}").wait_for()
                 with zipfile.ZipFile(saved.with_suffix(f".{ending}")) as z:
                     inside = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
@@ -134,19 +135,19 @@ def main():
                 if os.environ.get("KEEP"):
                     shutil.copy(saved.with_suffix(f".{ending}"), os.environ["KEEP"])
             shot("6-export")
-            button("ابدأ قائمة فارغة").click()
+            shell.more(page, "ابدأ قائمة فارغة")
             expect(entries).to_have_count(0)
             page.wait_for_timeout(900)
             page.goto(url)
-            nav("تحليل بياناتي")
-            button("احذف الاختيارات المحفوظة").click()
+            nav("التحليل")
+            shell.forget(page)
             desktop()
             nav("المخرجات")
-            button("افتح ملف مخرجات").click()
+            shell.more(page, "افتح ملف مخرجات")
             expect(entries).to_have_count(3)
             entries.first.click()
             assert numbers() == before
-            nav("تحليل بياناتي")
+            nav("التحليل")
             page.locator(".main-content").get_by_text("درجات.csv").first.wait_for()
             expect(result).to_have_count(0)
 
@@ -157,7 +158,7 @@ def main():
             expect(entries).to_have_count(2)
             button("تراجع").click()
             expect(entries.first).to_have_text("الفرق بين الذكور والإناث")
-            button("ابدأ قائمة فارغة").click()
+            shell.more(page, "ابدأ قائمة فارغة")
             page.get_by_role("dialog").wait_for()
             shot("3-question")
             page.keyboard.press("Escape")
@@ -167,7 +168,7 @@ def main():
             # 6. The data file changed: the results say so. Then the file is gone: the results are still there.
             data.write_text(data.read_text(encoding="utf-8") + "99.5,ذكر,x\n", encoding="utf-8")
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             page.get_by_text("هذا الملف مختلف عن المرة السابقة").wait_for()
             nav("المخرجات")
             entries.first.click()
@@ -175,18 +176,18 @@ def main():
             shot("4-out-of-date")
             page.wait_for_timeout(900)
             page.goto(url)
-            button("احذف الاختيارات المحفوظة").click()
+            shell.forget(page)
             page.wait_for_timeout(500)
             data.unlink()
             desktop()
             nav("المخرجات")
-            button("افتح ملف مخرجات").click()
+            shell.more(page, "افتح ملف مخرجات")
             button("استبدلها").click()
             page.get_by_text("تعذر فتح ملف بياناتها").wait_for()
             entries.first.click()
             assert numbers() == before
             saved.write_text("{}")
-            button("افتح ملف مخرجات").click()
+            shell.more(page, "افتح ملف مخرجات")
             page.get_by_role("alert").filter(has_text="ليس ملف مخرجات").wait_for()
             expect(entries).to_have_count(3)
 

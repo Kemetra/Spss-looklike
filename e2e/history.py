@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, SHOTS, wait
 
 BRIDGE, UI = 14527, 14528
@@ -33,23 +34,23 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
             tab = lambda name: page.get_by_role("tab", name=name, exact=True).click()
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"history-{name}.png")
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
             steps = page.locator(".hist-step")
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("جرّب استبيانًا جاهزًا").click()
-            button("هل يرتبط الرضا بسهولة الاستخدام؟").click()
+            shell.example(page, "هل يرتبط الرضا بسهولة الاستخدام؟")
             settled()
             before = result.locator(".result-table").all_inner_texts()
-            button("هل يختلف الرضا بين الذكور والإناث؟").click()
+            shell.example(page, "هل يختلف الرضا بين الذكور والإناث؟")
             settled()
 
             # 1. Two runs and the opening, the latest first, with a reason.
-            tab("ارجع بالزمن")
+            shell.side(page, "ارجع بالزمن")
             expect(steps).to_have_count(3)
             expect(steps.first).to_contain_text("أنت هنا الآن")
             steps.nth(1).locator("input").fill("المشرف طلب العلاقة الأول")
@@ -60,7 +61,7 @@ def main():
             steps.nth(1).get_by_role("button").click()
             settled()
             assert result.locator(".result-table").all_inner_texts() == before
-            tab("ارجع بالزمن")
+            shell.side(page, "ارجع بالزمن")
             expect(steps).to_have_count(4)
             expect(steps.nth(1)).to_contain_text("المقارنة بين المجموعات")
             shot("2-back")
@@ -68,10 +69,10 @@ def main():
             # 3. The steps and the reason survive a restart.
             page.wait_for_timeout(1000)
             page.reload()
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("أكمل من حيث توقفت").click()
             settled()
-            tab("ارجع بالزمن")
+            shell.side(page, "ارجع بالزمن")
             expect(steps).to_have_count(4)
             expect(steps.nth(2).locator("input")).to_have_value("المشرف طلب العلاقة الأول")
             page.locator("[data-language-switch]").click()

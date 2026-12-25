@@ -17,6 +17,7 @@ from pathlib import Path
 from docx import Document
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
 BRIDGE, UI = 14601, 14602
@@ -65,7 +66,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name, full=False: page.screenshot(path=SHOTS / f"desk-{name}.png", full_page=full)
             dialogs = lambda save, file: page.evaluate(DIALOGS, [f"http://127.0.0.1:{BRIDGE}", str(save), str(file)])
 
@@ -84,12 +85,12 @@ def main():
 
             # 1. Results to link to.
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("جرّب استبيانًا جاهزًا").click()
             page.get_by_text("هذه إجابات خيالية").wait_for()
             result = page.locator("section[aria-label='النتيجة']")
             for question in ("هل يختلف الرضا بين الذكور والإناث؟", "هل يرتبط الرضا بسهولة الاستخدام؟"):
-                button(question).click()
+                shell.example(page, question)
                 page.wait_for_timeout(200)
                 expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             items = draft()["items"]
@@ -104,7 +105,7 @@ def main():
             # 2. Every comment is a card. The one on the title of a table is linked to the result behind its numbers.
             dialogs(replies, first)
             nav("المخرجات")
-            button("تعليقات المشرف").click()
+            shell.thesis(page, "تعليقات المشرف")
             button("افتح الملف الذي عليه التعليقات").click()
             cards = page.locator("article")
             expect(cards).to_have_count(3)
@@ -157,7 +158,7 @@ def main():
             # 6. Earlier studies beside the relationship: one agrees, one differs.
             page.set_viewport_size({"width": 1280, "height": 860})
             nav("المخرجات")
-            button("الدراسات السابقة").click()
+            shell.thesis(page, "الدراسات السابقة")
             choose = page.get_by_label("أضف نتيجة من نتائجك")
             choose.select_option(index=[o.strip() for o in choose.locator("option").all_inner_texts()].index(next(o.strip() for o in choose.locator("option").all_inner_texts() if " و" in o and "مقابل" not in o)))
             question = page.locator("article")
@@ -228,11 +229,11 @@ def main():
             page.wait_for_timeout(900)
             page.reload()
             nav("المخرجات")
-            button("الدراسات السابقة").click()
+            shell.thesis(page, "الدراسات السابقة")
             expect(page.locator("article")).to_have_count(2)
             expect(page.get_by_text("يختلف الحجمان أكثر مما تفسره الصدفة")).to_have_count(1)
             nav("المخرجات")
-            button("تعليقات المشرف").click()
+            shell.thesis(page, "تعليقات المشرف")
             expect(page.locator("article")).to_have_count(6)
             expect(page.get_by_text("انتهيت من 1 من 6")).to_be_visible()
             assert not errors, errors

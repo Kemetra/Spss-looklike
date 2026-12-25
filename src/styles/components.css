@@ -1647,6 +1647,77 @@ ul.prose {
   min-width: 150px;
 }
 
+/* A very narrow window: the menu becomes one line that slides sideways. */
+@media (max-width: 760px) {
+  .app-shell {
+    grid-template:
+      "top" auto
+      "nav" auto
+      "main" minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    padding-block: 6px;
+  }
+
+  .topbar-end {
+    flex: 1 1 100%;
+  }
+
+  .find {
+    flex: 1;
+  }
+
+  .find-list {
+    width: 100%;
+  }
+
+  .brand {
+    width: auto;
+  }
+
+  .sidebar {
+    padding-block: 0;
+    overflow: auto hidden;
+  }
+
+  .nav-list {
+    flex-direction: row;
+  }
+
+  .nav-item {
+    flex: none;
+    margin: 0;
+    border-radius: var(--r-md) var(--r-md) 0 0;
+  }
+
+  .nav-list hr,
+  .nav-space,
+  .statusbar {
+    display: none;
+  }
+
+  .work-area {
+    border-radius: 0;
+  }
+
+  .work-body {
+    flex-direction: column;
+  }
+
+  .sidepanel {
+    width: auto;
+    max-height: 30%;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .writing-group {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- Large text ---------- */
 /* The top bar takes the lines it needs, and the page keeps the rest. */
 [data-large-text] .app-shell {

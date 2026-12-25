@@ -17,6 +17,7 @@ from pathlib import Path
 import openpyxl
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -91,7 +92,7 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
             tab = lambda name: page.get_by_role("tab", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             pick = lambda path: page.evaluate("(p) => { window.pick = p }", str(path))
             look = page.get_by_role("region", name="قبل الإضافة")
             reached = page.get_by_role("region", name="إلى أين وصلت؟")
@@ -164,10 +165,10 @@ def main():
             expect(page.get_by_role("alert")).to_contain_text("لا يوجد سؤال مشترك")
 
             # 6. In the analysis, what was prepared is still there after more responses came.
-            button("افتحه في تحليل بياناتي").click()
+            button("افتحه للتحليل").click()
             button("استخدم هذا الملف").click()
             page.get_by_text("عدد الصفوف: 40").first.wait_for()
-            tab("راجع البيانات").click()
+            shell.side(page, "راجع البيانات")
             page.get_by_label("كل من كانت إجابته في").select_option(label="الفرع")
             page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").locator("select").last.select_option("غرب")
             button("اتركهم خارج التحليل").first.click()
@@ -179,8 +180,8 @@ def main():
             button("أضف ملف ردود جديدًا").click()
             button("أضف").click()
             expect(reached).to_contain_text("45 من 80")
-            button("افتحه في تحليل بياناتي").click()
-            tab("راجع البيانات").click()
+            button("افتحه للتحليل").click()
+            shell.side(page, "راجع البيانات")
             page.get_by_text(f"خارج التحليل: {west(45)}، وداخله: {45 - west(45)}").wait_for()
             assert west(45) > west(40)
 

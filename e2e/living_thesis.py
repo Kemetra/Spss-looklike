@@ -16,6 +16,7 @@ from docx import Document
 from docx.shared import Pt
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 from repeat import table
 
@@ -43,7 +44,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"living-{name}.png")
             result = page.locator("section[aria-label='النتيجة']")
 
@@ -59,11 +60,11 @@ def main():
 
             # 1. A comparison on the first file, written into a thesis as people write it.
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            nav("تحليل بياناتي")
+            nav("التحليل")
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
-            page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+            shell.pick(page, "compare_groups")
             page.locator("#da-outcome").select_option("V1")
             page.locator("#da-group").select_option("V2")
             page.locator("input[name=da-paired]").first.check()
@@ -100,7 +101,7 @@ def main():
             # 2. The answers change, and the same analysis is repeated.
             answers(2)
             nav("المخرجات")
-            button("كرّرها على ملف آخر").click()
+            shell.more(page, "كرّرها على ملف آخر")
             panel = page.locator("section[aria-label='كرّر هذه التحليلات']")
             button("اقرأ نفس الملف من جديد").click()
             page.get_by_role("button", name="كرّر ").last.click()
@@ -110,9 +111,9 @@ def main():
 
             # 3. The old numbers are found, each with its new value. Nothing is ticked before the person does it.
             page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|open'"), [f"http://127.0.0.1:{BRIDGE}", str(thesis)])
-            nav("تحليل بياناتي")
+            nav("التحليل")
             nav("المخرجات")
-            button("راجع أرقام رسالتي").click()
+            shell.thesis(page, "راجع أرقام رسالتي")
             button("افتح ملف الوورد").click()
             wanted = write(new)
             changed = sum(a != b for x, y in zip(rows, wanted) for a, b in zip(x, y))
@@ -129,7 +130,7 @@ def main():
             shot("2-copy")
             # The ticks are still there after a look at the result.
             page.locator("article").get_by_role("button", name="المقارنة").first.click()
-            button("راجع أرقام رسالتي").click()
+            shell.thesis(page, "راجع أرقام رسالتي")
             expect(page.locator("article .th-pick input:checked")).to_have_count(changed)
 
             # 4. The thesis itself is refused as the place of the copy.

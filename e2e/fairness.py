@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -52,9 +53,9 @@ def main():
                 expect(page.get_by_role("alert")).to_have_count(0)
 
             # 1. The question about the sample.
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("جرّب استبيانًا جاهزًا").click()
-            button("هل مقارنة الذكور والإناث في المحاور الثلاثة عادلة؟").click()
+            shell.example(page, "هل مقارنة الذكور والإناث في المحاور الثلاثة عادلة؟")
             settled()
             result.get_by_text("تساوي التشبعات:").first.wait_for()
             assert not overflow()
@@ -63,12 +64,12 @@ def main():
             # 2. Two schools; one item works differently in one of them.
             page.wait_for_timeout(700)
             page.goto(url)
-            button("احذف الاختيارات المحفوظة").click()
+            shell.forget(page)
             page.get_by_label("مكان الملف").fill(str(CHECKS / "two_schools.csv"))
             button("افتح").click()
             button("استخدم هذا الملف").click()
-            page.locator("[role=tab]", has_text="حلّل").click()
-            page.get_by_role("radio", name="هل المقارنة عادلة؟").check()
+            shell.go(page, shell.ANALYSIS)
+            shell.pick(page, "fairness")
             for i, (axis, word) in enumerate((("الانتماء", "belong"), ("الجهد", "effort"))):
                 button("أضف محورًا").click()
                 box = page.locator(".da-construct").nth(i)
@@ -100,20 +101,20 @@ def main():
             result.get_by_text("«الانتماء»: «South» أعلى من «North»").wait_for()
             assert not overflow()
             shot("3-fair", result)
-            shot("3-form", page.locator(".da-setup"))
+            shot("3-form", page.locator(".an-form"))
             button("أضف إلى المخرجات").or_(button("اعرضها في المخرجات")).first.wait_for()
 
             # 4. After a restart everything is there, and a repeat gives the same numbers.
             before = result.locator("table").all_inner_texts()
             page.wait_for_timeout(1000)
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             settled()
             assert result.locator("table").all_inner_texts() == before
             nav("المخرجات")
-            total = page.locator(".sidebar .outline-item:not(.out-table)").count()
+            total = page.locator(".sidepanel .outline-item:not(.out-table)").count()
             assert total >= 3, total
-            nav("تحليل بياناتي")
+            nav("التحليل")
 
             # 5. English, in a small window.
             page.locator("[data-language-switch]").click()

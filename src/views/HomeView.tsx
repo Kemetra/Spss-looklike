@@ -54,14 +54,14 @@ export const HomeView: React.FC<{
     <div className="stack home">
       <div>
         <h1 className="page-title">{file ? tx("Continue where you stopped", "أكمل من حيث توقفت") : tx("Start with your data file", "ابدأ بملف بياناتك")}</h1>
-        <p className="page-subtitle">{t.subtitle}</p>
+        <p className="page-subtitle">{file ? t.work.saved : t.subtitle}</p>
       </div>
 
       <section className="home-file" aria-label={file ? tx("Your file", "ملفك") : t.openFile}>
         <FileSpreadsheet size={26} aria-hidden="true" />
         <div>
           <strong><bdi>{file ?? tx("Excel, CSV or SPSS", "Excel أو CSV أو SPSS")}</bdi></strong>
-          <p>{file ? (last ? tx(`Last result: ${titleOf(last, locale)}`, `آخر نتيجة: ${titleOf(last, locale)}`) : t.work.saved) : t.sample.hint}</p>
+          <p>{file ? (last ? tx(`Last result: ${titleOf(last, locale)}`, `آخر نتيجة: ${titleOf(last, locale)}`) : t.subtitle) : t.sample.hint}</p>
         </div>
         <div className="row-wrap">
           {file && (

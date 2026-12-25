@@ -15,6 +15,7 @@ from pathlib import Path
 from docx import Document
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
 BRIDGE, UI = 14535, 14536
@@ -39,7 +40,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"viva-{name}.png")
             card = page.locator("article")
 
@@ -47,17 +48,17 @@ def main():
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
             nav("المخرجات")
             expect(button("استعد للمناقشة")).to_have_count(0)
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("جرّب استبيانًا جاهزًا").click()
             page.get_by_text("هذه إجابات خيالية").wait_for()
             result = page.locator("section[aria-label='النتيجة']")
             for question in ("هل فقرات محور التفاعل ثابتة؟", "هل يختلف الرضا بين الذكور والإناث؟", "هل يرتبط الرضا بسهولة الاستخدام؟"):
-                button(question).click()
+                shell.example(page, question)
                 page.clock.run_for(1000)
                 expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(saved)])
             nav("المخرجات")
-            button("استعد للمناقشة").click()
+            shell.thesis(page, "استعد للمناقشة")
             expect(card.get_by_role("heading").first).to_contain_text("نتائجك مبنية على 120 حالة")
             expect(page.get_by_text("الأسئلة عن كل نتائجك المحفوظة")).to_be_visible()
             shot("1-first")
@@ -82,7 +83,7 @@ def main():
             # 3. A look at the result, and back to the same question.
             card.get_by_role("button", name=re.compile("المقارنة بين المجموعات")).click()
             expect(page.locator(".out-title")).to_have_value(re.compile("المقارنة بين المجموعات"))
-            button("استعد للمناقشة").click()
+            shell.thesis(page, "استعد للمناقشة")
             expect(card.get_by_role("heading").first).to_contain_text("لماذا استخدمت طريقة ولش")
             card.get_by_label("أنا جاهز لهذا السؤال").check()
             expect(page.get_by_text(re.compile("^جاهز: 1 من "))).to_be_visible()
@@ -105,13 +106,13 @@ def main():
 
             # 5. With hypotheses, the questions follow them.
             nav("المخرجات")
-            button("اكتب فصل النتائج").click()
+            shell.thesis(page, "اكتب فصل النتائج")
             page.get_by_label("أضف فروضك").fill("توجد فروق في الرضا بين الذكور والإناث\nتوجد علاقة بين سهولة الاستخدام والرضا")
             button("أضف").click()
             for n in range(2):
                 page.locator("article").nth(n).get_by_role("button", name=re.compile("^اربط: ")).first.click()
             nav("المخرجات")
-            button("استعد للمناقشة").click()
+            shell.thesis(page, "استعد للمناقشة")
             expect(page.get_by_text("الأسئلة عن النتائج الموجودة في فصل النتائج")).to_be_visible()
             page.get_by_role("button", name=re.compile("لم توجد أدلة كافية عند اختبار «توجد فروق")).click()
             button("اعرض الأرقام وما ينبغي ذكره").click()
@@ -134,7 +135,7 @@ def main():
             page.wait_for_timeout(500)
             page.reload()
             nav("المخرجات")
-            button("استعد للمناقشة").click()
+            shell.thesis(page, "استعد للمناقشة")
             page.get_by_role("button", name=re.compile("لماذا استخدمت طريقة ولش")).click()
             expect(card.get_by_label("إجابتك")).to_have_value("لأنها لا تفترض تساوي التباين.")
             expect(card.get_by_label("أنا جاهز لهذا السؤال")).to_be_checked()

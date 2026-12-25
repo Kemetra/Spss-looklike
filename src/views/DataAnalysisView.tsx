@@ -8,6 +8,7 @@ import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { Chooser } from "../components/Chooser";
 import { ReportBody } from "../components/ReportBody";
 import { RCodePanel } from "./RCodePanel";
+import { aiText } from "../i18n/ai";
 import { rCodeText } from "../i18n/rCode";
 import { CataloguePanel } from "./CataloguePanel";
 import { rememberKind } from "./catalogue";
@@ -128,10 +129,22 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   /** The list or the work of one analysis: a new page begins at its top. */
   const page = useRef<HTMLDivElement | null>(null);
   // Braces: a new Chromium answers scrollTo with a promise, which is no clean-up for an effect.
+  const moved = useRef(false);
   useEffect(() => {
     page.current?.parentElement?.scrollTo?.({ top: 0 });
+    // The button that was pressed is gone, so the keyboard and the reader go on from the new title.
+    if (moved.current && (!document.activeElement || document.activeElement === document.body)) {
+      const title = page.current?.querySelector<HTMLElement>("h1, h2");
+      title?.setAttribute("tabindex", "-1");
+      title?.focus({ preventScroll: true });
+    }
+    moved.current = true;
   }, [picking, tab]);
 
+  /** The choices that few people need. */
+  const [moreOpen, setMoreOpen] = useState(false);
+  /** Why the assistant chose the analysis that is open. */
+  const [advice, setAdvice] = useState<string | null>(null);
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
   const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
@@ -261,6 +274,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       // Only the person knows whether the same people were measured twice.
       paired: null,
     });
+    setAdvice(s.reason);
     return true;
   };
 
@@ -344,6 +358,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
       <CataloguePanel
         onPick={(next) => {
+          setAdvice(null);
           rememberKind(next);
           change({ kind: next, others: [] });
         }}
@@ -357,6 +372,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <Chooser
             start={startChooser}
             onUse={({ kind: next, set }) => {
+              setAdvice(null);
               rememberKind(next);
               change({ others: [], ...set, kind: next });
             }}
@@ -378,6 +394,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
               <p className="sheet-meta">{t.kinds[kind][1]}</p>
             </div>
+            {advice !== null && (
+              <div className="callout callout-info" role="status">
+                <div>
+                  {advice && <p dir="auto">{advice}</p>}
+                  <p>{aiText[locale].filled}</p>
+                </div>
+              </div>
+            )}
             {kind === "item_table" && axes.length === 0 && (
               <div className="row-wrap">
                 <span>{q.noAxes}</span>
@@ -571,7 +595,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
 
             {asksWhatMatters(choices) && (form.outcome || form.variables.length > 1) && !(kind === "compare_groups" && paired) && (
-              <details className="an-more" open={choices.matters !== "" || undefined}>
+              <details className="an-more" open={moreOpen || choices.matters !== ""} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
                 <summary>
                   {tx("More choices", "اختيارات إضافية")} <span className="sheet-meta">{tx("the smallest size you care about", "أصغر مقدار يهمك")}</span>
                 </summary>

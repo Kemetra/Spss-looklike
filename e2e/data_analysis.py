@@ -15,6 +15,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
+
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
 BRIDGE, UI = 14491, 14492
@@ -62,17 +64,18 @@ def main():
             page.goto(url)
 
             # 1. The sample: one press opens it, one press answers a question.
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             shot("1-open")
             button("جرّب استبيانًا جاهزًا").click()
             page.get_by_text("هذه إجابات خيالية").wait_for()
             result = page.locator("section[aria-label='النتيجة']")
-            for example in page.locator(".da-examples button").all():
-                example.click()
+            page.locator(".da-examples button").first.wait_for(state="attached")
+            for question in page.locator(".da-examples button").all_text_contents():
+                shell.example(page, question)
                 page.wait_for_timeout(150)
                 expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
                 expect(page.get_by_role("alert")).to_have_count(0)
-            button("هل يختلف الرضا بين السنوات الدراسية؟").click()
+            shell.example(page, "هل يختلف الرضا بين السنوات الدراسية؟")
             page.get_by_text("ليس متساويًا في كل المجموعات").wait_for(timeout=30000)
             expect(result).to_be_in_viewport()
             shot("2-sample")
@@ -90,7 +93,7 @@ def main():
 
             # 3. A look at a file before it opens. Wrong letters are visible and can be put right.
             page.reload()
-            button("احذف الاختيارات المحفوظة").click()
+            shell.forget(page)
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             look = page.locator("section[aria-label='ألقِ نظرة على الملف أولًا']")
@@ -105,22 +108,23 @@ def main():
             button("استخدم هذا الملف").click()
 
             # 4. The app is killed after an analysis. The choices and the result come back; no rows were stored.
-            page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+            shell.pick(page, "compare_groups")
             page.locator("#da-outcome").select_option("V1")
             page.locator("#da-group").select_option("V2")
             page.locator("input[name=da-paired]").first.check()
             button("شغّل التحليل").click()
             expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             numbers = result.locator("table").all_inner_texts()
+            shell.go(page, shell.DATA)
             page.get_by_text("اختياراتك محفوظة تلقائيًا").wait_for()
             started[0].kill()
             started[0].wait()
             started[0] = bridge()
             wait(f"http://127.0.0.1:{BRIDGE}/health")
             page.goto(url)
-            button("أكمل من حيث توقفت").wait_for()
+            button("أكمل التحليل").wait_for()
             shot("5-continue")
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             assert result.locator("table").all_inner_texts() == numbers
             shot("6-restored")
@@ -131,24 +135,24 @@ def main():
             # 5. The file changed since: choices stay, the person is told, nothing runs by itself.
             data.write_bytes(data.read_bytes() + "99.5,ذكر,x\n".encode("cp1256"))
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             page.get_by_text("هذا الملف مختلف عن المرة السابقة").wait_for()
             expect(button("شغّل التحليل")).to_be_enabled()
             expect(result).to_have_count(0)
             page.wait_for_timeout(800)
             data.unlink()
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             page.get_by_role("alert").filter(has_text="الملف غير موجود").wait_for()
             shot("7-missing")
 
             # 6. The numbers page, run with this computer's R and saved to Word.
-            page.locator(".statusbar").get_by_role("button", name="كيف تأكدنا من الأرقام").click()
+            shell.go(page, "checks")
             shot("8-checks-before")
             word = work / "checks.docx"
             page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(word)])
             button("أعد المقارنة على هذا الجهاز").click()
-            page.get_by_text("كل الأرقام متطابقة").wait_for(timeout=90000)
+            page.get_by_text("كل الأرقام متطابقة").wait_for(timeout=240000)
             expect(page.locator(".checks-differs")).to_have_count(0)
             shot("9-checks-after")
             button("احفظ في Word").click()
@@ -163,9 +167,9 @@ def main():
                 page.locator("[data-language-switch]").click()
             page.goto(url)
             page.locator("[data-language-switch]").click()
-            button("Delete the saved choices").click()
+            shell.forget(page)
             button("Try a sample questionnaire").click()
-            button("Does satisfaction differ between study years?").click()
+            shell.example(page, "Does satisfaction differ between study years?")
             page.get_by_text("is not the same in all groups").wait_for(timeout=30000)
             page.set_viewport_size({"width": 1024, "height": 680})
             assert not overflow()

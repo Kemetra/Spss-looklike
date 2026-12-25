@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -43,7 +44,7 @@ def main():
                 page.set_viewport_size({"width": width, "height": 860})
 
             def analyse(kind, columns, outcome=None, group=None):
-                page.get_by_role("radio", name=kind).first.check()
+                shell.pick(page, kind)
                 if outcome:
                     page.locator("#da-outcome").select_option(outcome)
                 if group:
@@ -57,15 +58,16 @@ def main():
                 if group:
                     page.locator("input[name=da-paired]").first.check()
                 button("شغّل التحليل").click()
+                shell.about(page, "رج النتيجة")
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             button("جرّب استبيانًا جاهزًا").click()
             panel = page.locator(".shake")
             run = button("ثبّت السبب وجرّب الطرق")
 
             # 1. A regression. Nothing is tried before the reason is written.
-            analyse("الانحدار", ["متوسط السهولة", "متوسط التفاعل", "النوع"], outcome="V19")
+            analyse("regression", ["متوسط السهولة", "متوسط التفاعل", "النوع"], outcome="V19")
             panel.wait_for()
             expect(run).to_be_disabled()
             expect(panel).to_contain_text("اكتب السبب أولًا")
@@ -94,7 +96,7 @@ def main():
             page.locator("[data-language-switch]").click()
 
             # 3. Two groups, and then a correlation. The reason of one analysis is not carried to another.
-            analyse("المقارنة بين المجموعات", [], outcome="V19", group="V1")
+            analyse("compare_groups", [], outcome="V19", group="V1")
             expect(panel).to_contain_text("اختبار ولش، اختبار ت المعتاد")
             expect(run).to_be_disabled()
             expect(panel.locator("textarea")).to_have_value("")
@@ -102,7 +104,7 @@ def main():
             run.click()
             expect(panel).to_contain_text("هودجز-ليمان")
             shot(panel, "4-groups-arabic")
-            analyse("العلاقة بين الأعمدة", ["متوسط السهولة", "متوسط التفاعل", "العمر"])
+            analyse("correlation", ["متوسط السهولة", "متوسط التفاعل", "العمر"])
             expect(panel).to_contain_text("ارتباط بيرسون، ارتباط سبيرمان")
             panel.locator("select").wait_for()
             panel.locator("select").select_option(index=1)
