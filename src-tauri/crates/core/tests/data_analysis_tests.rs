@@ -1,6 +1,7 @@
 //! "Analyse my data": opening files, and results checked against published values of R's own
 //! example data. Tests that need R are skipped where R is not installed.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -1290,6 +1291,60 @@ fn the_data_goes_to_an_spss_file_and_comes_back_the_same() {
         "cat(x[[1]]); cat('|', attr(x, 'missings')[[1]]$value)",
     );
     assert_eq!(ages.trim(), "21.5 99 NA| 99");
+}
+
+#[test]
+fn two_people_in_a_row_keep_their_own_no_answer_codes_in_an_spss_file() {
+    let Some(r) = rscript() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("families.csv");
+    // The rows of the file are in another order than the rows of the families.
+    fs::write(
+        &path,
+        "family,who,age,rooms,q1,q2\n\
+         F9,Mother,99,99,1,1\n\
+         F1,Father,41,3,4,4\n\
+         F2,Mother,99,99,5,3\n\
+         F2,Father,52,99,3,3\n\
+         F1,Mother,33,3,2,4\n",
+    )
+    .unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let opened = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    let preparation = serde_json::from_value(serde_json::json!({
+        "missing": [{"column": "V3", "value": 99.0}, {"column": "V4", "value": 99.0}],
+        "axes": [{"key": "S1", "name": "Care", "items": ["V5", "V6"], "reversed": [], "min": 1, "max": 5, "minAnswered": 1.0}],
+        "joined": {"unit": "V1", "role": "V2", "first": "Mother", "second": "Father"},
+    }))
+    .unwrap();
+    let data = svc.prepare_dataset(&opened.token, &preparation).unwrap();
+    let sav = dir.path().join("joined.sav");
+    svc.save_dataset(&data.token, sav.to_str().unwrap())
+        .unwrap();
+
+    let names: Vec<_> = open_sav(&sav)
+        .unwrap()
+        .summary
+        .columns
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
+    for name in ["Care", "Care_Mother", "Care_Father", "age_Mother", "rooms"] {
+        assert!(names.contains(&name.to_string()), "{name}: {names:?}");
+    }
+    assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
+    // Families in the order of the file: F1, then F2. The mean of two ages has no code.
+    let seen = seen_by_r(
+        &r,
+        &sav,
+        "for (v in c('V3', 'age_Mother', 'age_Father', 'rooms', 'Care')) cat(v, x[[v]], '')",
+    );
+    assert_eq!(
+        seen.trim(),
+        "V3 37 NA age_Mother 33 99 age_Father 41 52 rooms 3 99 Care 3.5 3.5"
+    );
 }
 
 #[test]

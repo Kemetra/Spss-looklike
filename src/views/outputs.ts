@@ -62,13 +62,17 @@ function isTable(x: unknown): boolean {
 
 const isCount = (x: unknown) => typeof x === "number";
 
+const isJoinedRecord = (x: unknown) =>
+  isObject(x) && isText(x.unit) && Array.isArray(x.roles) && x.roles.length === 2 && x.roles.every(isText) && [x.units, x.leftOut, x.otherRows].every(isCount);
+
 /** How the answers were prepared. Results saved before that existed have none. */
 function isPreparationRecord(x: unknown): boolean {
   if (!isObject(x) || !Array.isArray(x.codings) || !Array.isArray(x.reversed) || !Array.isArray(x.scores)) return false;
   return (
     x.codings.every((c) => Array.isArray(c) && c.every((a) => isObject(a) && isText(a.text) && (a.value === null || isCount(a.value)))) &&
     x.reversed.every((r) => isObject(r) && isText(r.name) && isCount(r.min) && isCount(r.max)) &&
-    x.scores.every((s) => isObject(s) && isText(s.name) && [s.items, s.min, s.max, s.minAnswered, s.partial, s.unscored].every(isCount))
+    x.scores.every((s) => isObject(s) && isText(s.name) && [s.items, s.min, s.max, s.minAnswered, s.partial, s.unscored].every(isCount) && (s.total === undefined || typeof s.total === "boolean")) &&
+    (x.joined === undefined || x.joined === null || isJoinedRecord(x.joined))
   );
 }
 

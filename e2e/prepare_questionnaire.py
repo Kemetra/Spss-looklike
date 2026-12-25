@@ -81,6 +81,38 @@ def alpha(rows, first, count, reverse):
     return count / (count - 1) * (1 - items / statistics.variance(sum(p) for p in full))
 
 
+GRID = "ما رأيك فيما يلي"
+ITEMS = {"QU": ["المكان هادئ", "الإضاءة جيدة"], "ST": ["الموظف متعاون", "الموظف يعرف الكتب", "الرد سريع"]}
+PEOPLE = ("أمين المكتبة", "المساعد")
+
+
+def two_people():
+    """Made-up answers of two people in each of 30 libraries. Three libraries cannot be paired."""
+    rnd = random.Random(11)
+    rows = []
+    for i in range(30):
+        level = rnd.gauss(0, 0.8)
+        for who in PEOPLE:
+            rows.append([f"مكتبة {i + 1}", who, *(min(5, max(1, round(3.4 + level + rnd.gauss(0, 0.7)))) for _ in range(5))])
+    rows[1][1] = PEOPLE[0]  # library 1: the same role twice
+    del rows[41], rows[6]  # libraries 21 and 4: one person each
+    rnd.shuffle(rows)
+    return rows
+
+
+def paired_scores(rows):
+    """For each library with both people: the two axes and the total of each person, then the means of both."""
+    units = {}
+    for name, who, *a in rows:
+        axes = [statistics.mean(a[:2]), statistics.mean(a[2:])]
+        units.setdefault(name, []).append((who, [*axes, statistics.mean(axes)]))
+    full = [dict(u) for u in units.values() if sorted(w for w, _ in u) == sorted(PEOPLE)]
+    return {
+        **{who: list(zip(*(u[who] for u in full))) for who in PEOPLE},
+        "both": list(zip(*([statistics.mean(pair) for pair in zip(*u.values())] for u in full))),
+    }
+
+
 def main():
     work = Path(tempfile.mkdtemp())
     db = work / "db.sqlite"
@@ -222,6 +254,77 @@ def main():
                 page.wait_for_timeout(400)
                 assert not overflow(), name
                 shot("7-" + name.split()[0].lower())
+
+            # 10. Another file: numbered words, one grid title for all questions, a total, and two people in one row.
+            page.locator("[data-language-switch]").click()
+            page.set_viewport_size({"width": 1280, "height": 860})
+            people = two_people()
+            second = work / "مكتبات.csv"
+            codes = [f"{GRID} [{code}{n}: {text}]" for code, texts in ITEMS.items() for n, text in enumerate(texts, 1)]
+            lines = [["المكتبة", "الصفة", *codes], *([r[0], r[1], *(f"{a} - {WORDS[a]}" for a in r[2:])] for r in people)]
+            second.write_text("\ufeff" + "\n".join(",".join(line) for line in lines) + "\n", encoding="utf-8")
+            page.goto(url)
+            page.get_by_label("مكان الملف").fill(str(second))
+            button("افتح").click()
+            button("استخدم هذا الملف").click()
+            page.get_by_text("إجابات مكتوبة بالكلام").wait_for()
+            tab("جهّز الاستبيان").click()
+            for value, word in WORDS.items():
+                assert number(f"{value} - {word}").input_value() == str(value)
+            button("اعتمد هذه الأرقام").click()
+            for name, count in (("QU", 2), ("ST", 3)):
+                button(f"راجع «{name}» (الفقرات: {count})").click()
+                button("احفظ المحور").click()
+                expect(button("جدول الفقرات")).to_have_count(1 if name == "QU" else 2)
+            button("درجة كلية من المحاور").click()
+            page.locator("form, .qn").get_by_role("textbox").first.fill("الكل")
+            for name in ("QU", "ST"):
+                page.get_by_label(name, exact=True).check()
+            shot("8-total")
+            page.get_by_role("button", name=re.compile("^احفظ")).click()
+            page.get_by_text("داخل في «الكل»").first.wait_for()
+            page.get_by_text("٣. شخصان لكل وحدة").click()
+            page.get_by_label("العمود الذي فيه اسم الوحدة أو رقمها").select_option("V1")
+            page.get_by_label("العمود الذي يبيّن صفة الشخص").select_option("V2")
+            # Both are filled in already; choosing the other person's role swaps them.
+            for first, second in (PEOPLE[::-1], PEOPLE):
+                page.get_by_label("الشخص الأول").select_option(first)
+                assert page.get_by_label("الشخص الثاني").input_value() == second
+            shot("9-pair")
+            button("اجمعهما في صف واحد").click()
+            page.get_by_text("كل صف الآن وحدة واحدة من «المكتبة». عدد الوحدات: 27").wait_for()
+            seen = clean(page.locator(".qn").inner_text())
+            for words in ("لكل صفة: 3", "مكتبة 1 ", "مكتبة 4 ", "مكتبة 21 "):
+                assert words in seen, (words, seen)
+            assert not overflow()
+            shot("10-joined")
+            tab("راجع البيانات").click()
+            page.get_by_text("ارجع أولًا إلى صف لكل شخص").wait_for()
+            tab("حلّل").click()
+            page.get_by_role("radio", name="المتوسطات والنسب").check()
+            button("مسح").click()
+            want = paired_scores(people)
+            order = [("الكل", want["both"][2]), (f"الكل ({PEOPLE[0]})", want[PEOPLE[0]][2]), (f"الكل ({PEOPLE[1]})", want[PEOPLE[1]][2]), ("ST", want["both"][1])]
+            for name, _ in order:
+                page.get_by_label(name, exact=True).check()
+            button("شغّل التحليل").click()
+            done()
+            cells = [[clean(c) for c in r.locator("th, td").all_inner_texts()] for r in result.locator("tbody tr").all()]
+            shown = {c[0]: c[1:] for c in cells}
+            for name, scores in order:
+                for figure in (rounded(statistics.mean(scores), 3), rounded(statistics.stdev(scores), 3)):
+                    assert figure in shown[name], (name, figure, shown)
+            assert "عدد الوحدات: 27" in clean(result.inner_text())
+            shot("11-joined-result")
+            page.wait_for_timeout(900)
+            before = result.locator("table").all_inner_texts()
+            page.goto(url)
+            button("أكمل من حيث توقفت").click()
+            done()
+            assert result.locator("table").all_inner_texts() == before
+            tab("جهّز الاستبيان").click()
+            button("ارجع إلى صف لكل شخص").click()
+            button("درجة كلية من المحاور").wait_for()
             assert not errors, errors
         print("Preparing a questionnaire: all checks passed. Screenshots:", SHOTS)
     finally:

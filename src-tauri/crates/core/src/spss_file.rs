@@ -175,7 +175,12 @@ fn names(data: &Dataset) -> Vec<String> {
         .iter()
         .map(|c| {
             // Columns that the app made from one item keep its key, as in C4 for V4.
-            let own = matches!(c.origin, None | Some(Origin::Score { .. }));
+            // So do means of two people, except for scores.
+            let own = match &c.origin {
+                None | Some(Origin::Score { .. }) => true,
+                Some(Origin::Pair { items, .. }) => !items.is_empty(),
+                _ => false,
+            };
             let base = own
                 .then(|| as_name(&c.name))
                 .flatten()
@@ -195,6 +200,31 @@ fn names(data: &Dataset) -> Vec<String> {
 fn missing_codes(data: &Dataset, key: &str) -> Vec<f64> {
     let rules = data.preparation.missing.iter().filter(|m| m.column == key);
     rules.map(|m| m.value).take(MISSING_CODES).collect()
+}
+
+/// The column as the file has it, row by row as in `data`, with the codes for "no answer" still in
+/// it. The mean of two people has no such code.
+fn original(data: &Dataset, key: &str) -> Option<(Vec<f64>, Vec<Option<f64>>)> {
+    let base = data.base.as_ref()?;
+    let Some(pairs) = &data.pairs else {
+        let codes = missing_codes(data, key);
+        return Some((codes, base.columns[base.index_of(key)?].values.clone()));
+    };
+    if let Some(i) = base.index_of(key) {
+        // One column for both people: the code stays only when it is the same for both.
+        let joined = &data.summary.columns[data.index_of(key)?];
+        let before = &base.columns[i].values;
+        let same = |p: &[usize; 2]| before[p[0]].filter(|v| before[p[1]] == Some(*v));
+        return joined
+            .origin
+            .is_none()
+            .then(|| (missing_codes(data, key), pairs.iter().map(same).collect()));
+    }
+    let side = usize::from(key.ends_with('b'));
+    let file_key = key.strip_suffix(['a', 'b'])?;
+    let before = &base.columns[base.index_of(file_key)?].values;
+    let own = pairs.iter().map(|p| before[p[side]]).collect();
+    Some((missing_codes(data, file_key), own))
 }
 
 pub fn save(data: &Dataset, dest: &Path) -> CoreResult<()> {
@@ -241,13 +271,13 @@ fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
             continue;
         }
 
-        let codes = missing_codes(data, &about.key);
-        let original = data.base.as_ref().filter(|_| !codes.is_empty());
-        let values: Vec<Option<f64>> = match original.and_then(|b| b.columns.get(i)) {
-            Some(before) => (column.values.iter().zip(&before.values))
+        let (codes, before) = original(data, &about.key).unwrap_or_default();
+        let values: Vec<Option<f64>> = if codes.is_empty() {
+            column.values.clone()
+        } else {
+            (column.values.iter().zip(before))
                 .map(|(now, before)| now.or(before.filter(|v| codes.contains(v))))
-                .collect(),
-            None => column.values.clone(),
+                .collect()
         };
         if !codes.is_empty() {
             let specs = codes.into_iter().map(MissingSpec::Value).collect();

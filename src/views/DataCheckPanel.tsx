@@ -14,11 +14,12 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
   const t = questionnaireText[locale].check;
   const { data, preparation, prepare, busy } = session;
   const token = data?.token;
+  const joined = Boolean(data?.joined);
   const [found, setFound] = useState<DataCheck | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || joined) return;
     let current = true;
     api.checkDataset(token).then(
       (check) => current && setFound(check),
@@ -27,9 +28,10 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     return () => {
       current = false;
     };
-  }, [token]);
+  }, [token, joined]);
 
   if (!data) return null;
+  if (data.joined) return <p className="callout">{questionnaireText[locale].joined.locked}</p>;
   const list = (parts: string[]) => parts.join(locale === "ar" ? "، " : ", ");
   const some = (parts: string[], total = parts.length) =>
     list(parts.slice(0, LISTED)) + (total > LISTED ? `${locale === "ar" ? "، " : ", "}${t.more(total - Math.min(LISTED, parts.length))}` : "");

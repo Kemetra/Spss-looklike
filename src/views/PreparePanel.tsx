@@ -5,9 +5,9 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
 import type { Axis, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, readChoices } from "./analysisChoices";
+import { NO_CHOICES, fileColumns, isTotal, readChoices } from "./analysisChoices";
 import {
-  blankCoding, guessRange, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
+  axisScores, blankCoding, guessRange, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
 } from "./questionnaire";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
@@ -121,12 +121,12 @@ const CodingForm: React.FC<{ data: DatasetSummary; draft: CodingDraft; busy: boo
   );
 };
 
-const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onSave: (axis: Axis) => Promise<unknown>; onCancel: () => void }> = ({
-  data, start, busy, onSave, onCancel,
+const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; busy: boolean; onSave: (axis: Axis) => Promise<unknown>; onCancel: () => void }> = ({
+  data, start, total, busy, onSave, onCancel,
 }) => {
   const { locale } = useI18n();
-  const t = questionnaireText[locale].axis;
-  const eligible = itemColumns(data);
+  const t = { ...questionnaireText[locale].axis, ...(total ? questionnaireText[locale].total : {}) };
+  const eligible = total ? axisScores(data) : itemColumns(data);
   const [axis, setAxis] = useState(start);
   // The range follows the chosen items until the person writes one.
   const [rangeWritten, setRangeWritten] = useState(start.items.length > 0);
@@ -140,7 +140,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onS
     const items = axis.items.includes(key) ? axis.items.filter((k) => k !== key) : eligible.map((c) => c.key).filter((k) => k === key || axis.items.includes(k));
     setAxis({ ...axis, items, reversed: axis.reversed.filter((k) => items.includes(k)) });
     setAgainst(null);
-    if (!rangeWritten) setEnds(guessRange(eligible.filter((c) => items.includes(c.key))).map(String));
+    if (!rangeWritten && !total) setEnds(guessRange(eligible.filter((c) => items.includes(c.key))).map(String));
   };
   const turn = (key: string) =>
     setAxis({ ...axis, reversed: axis.reversed.includes(key) ? axis.reversed.filter((k) => k !== key) : [...axis.reversed, key] });
@@ -181,7 +181,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onS
       <fieldset className="da-field">
         <legend className="field-label">{t.items}</legend>
         <p className="sheet-meta">
-          {t.selected(axis.items.length)}. {t.reversedHint}
+          {t.selected(axis.items.length)}. {total ? t.hint : t.reversedHint}
         </p>
         <div className="qn-items">
           {eligible.map((c) => {
@@ -196,7 +196,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onS
                     {c.description && <span className="sheet-meta"> {c.description}</span>}
                   </span>
                 </label>
-                {chosen && (
+                {chosen && !total && (
                   <label className="da-check qn-reversed">
                     <input type="checkbox" aria-label={`${t.reversed}: ${name}`} checked={axis.reversed.includes(c.key)} onChange={() => turn(c.key)} />
                     <span>{t.reversed}</span>
@@ -207,29 +207,33 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onS
           })}
         </div>
       </fieldset>
-      <div className="row-wrap">
-        <button type="button" className="btn btn-sm" disabled={busy || against === "looking" || axis.items.length < 3} onClick={lookForReversed}>
-          {against === "looking" ? t.directionRunning : t.direction}
-        </button>
-        <span role="status">
-          {Array.isArray(against) &&
-            (unmarked.length > 0
-              ? t.directionFound(unmarked.map((k) => questionName(data, data.columns.find((c) => c.key === k)!)).join(locale === "ar" ? "، " : ", "))
-              : against.length === 0 && t.directionNone)}
-        </span>
-      </div>
-      <fieldset className="da-field">
-        <legend className="field-label">{t.range}</legend>
-        <div className="row-wrap">
-          {[t.from, t.to].map((label, i) => (
-            <label key={label} className="row-wrap sheet-meta">
-              {label}
-              <input className="input qn-number" inputMode="numeric" dir="ltr" value={ends[i]} onChange={(e) => write(i, e.target.value)} />
-            </label>
-          ))}
-        </div>
-        <p className="sheet-meta">{t.rangeHint}</p>
-      </fieldset>
+      {!total && (
+        <>
+          <div className="row-wrap">
+            <button type="button" className="btn btn-sm" disabled={busy || against === "looking" || axis.items.length < 3} onClick={lookForReversed}>
+              {against === "looking" ? t.directionRunning : t.direction}
+            </button>
+            <span role="status">
+              {Array.isArray(against) &&
+                (unmarked.length > 0
+                  ? t.directionFound(unmarked.map((k) => questionName(data, data.columns.find((c) => c.key === k)!)).join(locale === "ar" ? "، " : ", "))
+                  : against.length === 0 && t.directionNone)}
+            </span>
+          </div>
+          <fieldset className="da-field">
+            <legend className="field-label">{t.range}</legend>
+            <div className="row-wrap">
+              {[t.from, t.to].map((label, i) => (
+                <label key={label} className="row-wrap sheet-meta">
+                  {label}
+                  <input className="input qn-number" inputMode="numeric" dir="ltr" value={ends[i]} onChange={(e) => write(i, e.target.value)} />
+                </label>
+              ))}
+            </div>
+            <p className="sheet-meta">{t.rangeHint}</p>
+          </fieldset>
+        </>
+      )}
       <label className="row-wrap sheet-meta">
         {t.enough}
         <select className="select" value={String(axis.minAnswered)} onChange={(e) => setAxis({ ...axis, minAnswered: Number(e.target.value) })}>
@@ -258,12 +262,72 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onS
   );
 };
 
+/** One row for each unit that two people answered about. */
+const JoinSection: React.FC<{ data: DatasetSummary; busy: boolean; apply: Apply }> = ({ data, busy, apply }) => {
+  const { locale } = useI18n();
+  const t = questionnaireText[locale].joined;
+  const [keys, setKeys] = useState({ unit: "", role: "" });
+  const [people, setPeople] = useState(["", ""]);
+  const [error, setError] = useState<unknown>(null);
+  const file = fileColumns(data);
+  const roles = file.find((c) => c.key === keys.role)?.answers.map((a) => a.text) ?? [];
+  const pick = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
+    <label className="row-wrap sheet-meta">
+      {label}
+      <select className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t.choose}</option>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const names = (columns: DatasetSummary["columns"]): [string, string][] => columns.map((c) => [c.key, c.name]);
+
+  return (
+    <details className="sheet qn-join" aria-label={t.title}>
+      <summary className="sheet-title">{t.title}</summary>
+      <div className="stack">
+        <p className="sheet-meta">{t.hint}</p>
+        {pick(t.unit, keys.unit, names(file.filter((c) => c.distinct > 1 && c.key !== keys.role)), (unit) => setKeys({ ...keys, unit }))}
+        {pick(t.role, keys.role, names(file.filter((c) => c.distinct > 1 && c.distinct <= 10 && c.answers.length > 0 && c.key !== keys.unit)), (role) => {
+          setKeys({ ...keys, role });
+          const texts = file.find((c) => c.key === role)?.answers.map((a) => a.text) ?? [];
+          setPeople(texts.length === 2 ? texts : ["", ""]);
+        })}
+        {roles.length > 0 &&
+          [t.first, t.second].map((label, i) => (
+            <React.Fragment key={label}>
+              {/* Choosing the other person's role swaps the two. */}
+              {pick(label, people[i], roles.map((r) => [r, r]), (v) => setPeople(people.map((p, n) => (n === i ? v : v !== "" && p === v ? people[i] : p))))}
+            </React.Fragment>
+          ))}
+        <p className="sheet-meta">{t.gives}</p>
+        <ErrorText error={error} />
+        <div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy || !keys.unit || !keys.role || people.includes("")}
+            onClick={async () => setError(await apply({ joined: { ...keys, first: people[0], second: people[1] } }))}
+          >
+            {t.apply}
+          </button>
+        </div>
+      </div>
+    </details>
+  );
+};
+
 export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
   const { locale } = useI18n();
   const q = questionnaireText[locale];
   const { data, preparation, prepare, busy, change, setTab } = session;
   const [byHand, setByHand] = useState<string | null>(null);
   const [editing, setEditing] = useState<Axis | null>(null);
+  const [editingTotal, setEditingTotal] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const suggested = useMemo(() => (data ? suggestCodings(data, preparation) : []), [data, preparation]);
   const axes = useMemo(() => (data ? suggestAxes(data, preparation) : []), [data, preparation]);
@@ -275,6 +339,34 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
     return prepare({ ...preparation, ...patch, words: q.words });
   };
   const list = (parts: string[]) => parts.join(locale === "ar" ? "، " : ", ");
+  if (data.joined) {
+    const t = q.joined;
+    const { unit, units, leftOut, leftOutTotal, otherRows } = data.joined;
+    return (
+      <div className="stack qn">
+        <ErrorText error={error} />
+        <section className="sheet stack" aria-label={t.title}>
+          <h2 className="sheet-title">{t.done(units, unit)}</h2>
+          {leftOutTotal > 0 && (
+            <div>
+              <p>{t.leftOut(leftOutTotal)}</p>
+              <p className="sheet-meta">
+                {list(leftOut.map((u) => t.leftOutUnit(u.unit, u.rows.join(locale === "ar" ? "، " : ", "))))}
+                {leftOutTotal > leftOut.length && "..."}
+              </p>
+            </div>
+          )}
+          {otherRows > 0 && <p>{t.otherRows(otherRows)}</p>}
+          <p className="sheet-meta">{t.locked}</p>
+          <div>
+            <button type="button" className="btn" disabled={working} onClick={async () => setError(await apply({ joined: null }))}>
+              {t.undo}
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
   const others = otherTextColumns(data, preparation, suggested);
   const columnOf = (key: string) => data.columns.find((c) => c.key === key);
   const itemsOf = (key: string) => {
@@ -291,6 +383,11 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
     if (problem === null) setEditing(null);
     return problem;
   };
+  const edit = (axis: Axis, total: boolean) => {
+    setEditing(axis);
+    setEditingTotal(total);
+  };
+  const empty = (minAnswered: number): Axis => ({ key: nextAxisKey(preparation.axes), name: "", items: [], reversed: [], min: 1, max: 5, minAnswered });
   const codedKeys = (columns: string[]) => columns.map((k) => `C${k.slice(1)}`);
 
   return (
@@ -367,6 +464,8 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
             {preparation.axes.map((a) => {
               const column = columnOf(a.key);
               const origin = column?.origin?.type === "score" ? column.origin : null;
+              const total = isTotal(a);
+              const partOf = preparation.axes.filter((x) => x.items.includes(a.key));
               return (
                 <li key={a.key}>
                   <div>
@@ -374,26 +473,29 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
                       <bdi>{a.name}</bdi>
                     </strong>
                     <p className="sheet-meta">
-                      {q.axis.summary(a.items.length, a.min, a.max)}. {origin && q.axis.scored(column!.valid, origin.partial, origin.unscored)}
+                      {total ? q.total.summary(list(a.items.map((k) => columnOf(k)?.name ?? k))) : q.axis.summary(a.items.length, a.min, a.max)}. {origin && (total ? q.total : q.axis).scored(column!.valid, origin.partial, origin.unscored)}
                     </p>
+                    {partOf.length > 0 && <p className="sheet-meta">{q.total.inUse(list(partOf.map((x) => `«${x.name}»`)))}</p>}
                     {a.reversed.length > 0 && (
                       <p className="sheet-meta">{q.axis.reversedItems(list(a.reversed.map((k) => questionName(data, columnOf(k)!))))}</p>
                     )}
                   </div>
                   <div className="row-wrap">
-                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => analyse("item_table", [a.key])}>
-                      {q.axis.table}
+                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => analyse("item_table", total ? [...a.items, a.key] : [a.key])}>
+                      {total ? q.total.table : q.axis.table}
                     </button>
-                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => analyse("reliability", itemsOf(a.key))}>
-                      {q.axis.reliability}
-                    </button>
-                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => setEditing(a)}>
+                    {!total && (
+                      <button type="button" className="btn btn-sm" disabled={working} onClick={() => analyse("reliability", itemsOf(a.key))}>
+                        {q.axis.reliability}
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => edit(a, total)}>
                       {q.axis.edit}
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      disabled={working}
+                      disabled={working || partOf.length > 0}
                       onClick={async () => {
                         if (editing?.key === a.key) setEditing(null);
                         setError(await apply({ axes: preparation.axes.filter((x) => x !== a) }));
@@ -409,7 +511,7 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
         )}
         {preparation.axes.length > 0 && !editing && <p className="sheet-meta">{q.axis.used}</p>}
         {editing ? (
-          <AxisForm key={editing.key + editing.name} data={data} start={editing} busy={working} onSave={saveAxis} onCancel={() => setEditing(null)} />
+          <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} onSave={saveAxis} onCancel={() => setEditing(null)} />
         ) : itemColumns(data).length < 2 ? (
           <p className="sheet-meta">{q.axis.needNumbers}</p>
         ) : (
@@ -419,27 +521,34 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
                 <p>{q.axis.suggested}</p>
                 <div className="row-wrap">
                   {axes.map((a) => (
-                    <button key={a.name} type="button" className="btn" disabled={working} onClick={() => setEditing(a)}>
+                    <button key={a.name} type="button" className="btn" disabled={working} onClick={() => edit(a, false)}>
                       {q.axis.review(a.name, a.items.length)}
                     </button>
                   ))}
                 </div>
               </div>
             )}
-            <div>
+            <div className="row-wrap">
               <button
                 type="button"
                 className="btn"
                 disabled={working}
-                onClick={() => setEditing({ key: nextAxisKey(preparation.axes), name: "", items: [], reversed: [], min: 1, max: 5, minAnswered: 0.8 })}
+                onClick={() => edit(empty(0.8), false)}
               >
                 <Plus size={15} aria-hidden="true" />
                 {q.axis.create}
               </button>
+              {axisScores(data).length > 1 && (
+                <button type="button" className="btn" disabled={working} onClick={() => edit(empty(1), true)}>
+                  <Plus size={15} aria-hidden="true" />
+                  {q.total.create}
+                </button>
+              )}
             </div>
           </>
         )}
       </section>
+      <JoinSection data={data} busy={working} apply={apply} />
     </div>
   );
 };

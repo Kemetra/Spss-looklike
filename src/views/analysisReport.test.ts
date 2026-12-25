@@ -129,6 +129,16 @@ it("reads the items of an axis: mean, weight, level, highest and lowest", () => 
   expect(text).toContain("Its highest item is “أ” (4.500), and its lowest is “ب” (2.250).");
 });
 
+it("says that a row is a unit of two people, and how many units were left out", () => {
+  const joined = { unit: "Family", roles: ["Mother", "Father"], units: 40, leftOut: 3, otherRows: 1 };
+  const result = { ...tTest(0.5, 0), preparation: { codings: [], reversed: [], scores: [{ name: "All", items: 3, min: 1, max: 5, minAnswered: 1, total: true, partial: 0, unscored: 2 }], joined } } as DataAnalysisResult;
+  const text = JSON.stringify(buildReport(result, "en"));
+  expect(text).toContain("one unit of “Family” with two people: Mother and Father. Units: 40.");
+  expect(text).toContain("one person in each role: 3.");
+  expect(text).toContain("“All”: the mean of the scores of 3 axes");
+  expect(JSON.stringify(buildReport(result, "ar"))).toContain("عدد الوحدات: 40");
+});
+
 it("rounds halves the way people do", () => {
   expect(["3.4125", "-3.4125", "28.75", "2.0004", "123456.785"].map((v) => formatNumber("mean", Number(v)))).toEqual(["3.413", "-3.413", "28.750", "2.000", "123456.79"]);
   expect(formatNumber("percent", 28.75)).toBe("28.8");

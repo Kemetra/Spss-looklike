@@ -33,4 +33,11 @@ Missing per column and row, repeated rows, the same answer to every item, values
 - [x] Tabs *Check*, *Prepare*, *Analyse*; suggestions in `questionnaire.ts`; saved work
 - [x] Browser test in Arabic and English
 
-Not included: total scores (sum instead of mean), knowledge cut-offs, leaving out whole people, editing cells.
+## Added after trying a real form export
+
+- **Numbered answers.** "3 - Neutral" keeps the number the form wrote. Text with other digits, such as "1 - 3 years", is not read this way.
+- **Codes inside one grid.** When every question of a grid carries a code ("Rate the library [QU1: ...]", "[ST1: ...]"), the letters of the code name the axis, and two questions are enough for one.
+- **Total score.** The mean of axis scores, so each axis has the same weight whatever its number of items. The axes must share one answer range. By default a person needs a score in every axis.
+- **Two people for one unit.** Optional last step (`join.rs`): the person names the unit column, the role column and the two roles. Units with exactly one person in each role become one row. The others are left out, counted and listed. For each number and score the row holds the mean of both people (`S1`) and each person's own value (`S1a`, `S1b`); the mean needs both. Each person's score is made first, then the two scores are averaged. Every result of joined rows says how many units there are and how many were left out. Steps 1 and 2 and the data check are locked until the joining is undone.
+
+Not included: sums instead of means, more than two people for one unit, agreement between the two people, knowledge cut-offs, leaving out whole people, editing cells.
