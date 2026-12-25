@@ -40,6 +40,7 @@ python3 e2e/verify_ui.py
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model
 python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks
 python3 e2e/models.py  # needs R; mediation and moderation, their drawings, saved choices
+python3 e2e/group_tests.py  # needs R; rank, paired and category tests
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```

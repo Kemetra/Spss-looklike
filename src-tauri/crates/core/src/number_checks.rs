@@ -32,6 +32,12 @@ pub struct NumberCheck {
     #[serde(default)]
     variables: Vec<String>,
     model: Option<Model>,
+    #[serde(default)]
+    ranks: bool,
+    #[serde(default)]
+    scheffe: bool,
+    #[serde(default)]
+    paired: bool,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -145,6 +151,9 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         method: check.method,
         complete_rows: false,
         robust: false,
+        ranks: check.ranks,
+        scheffe: check.scheffe,
+        paired: check.paired,
         categories: vec![],
         missing_codes: vec![],
         model: match &check.model {

@@ -80,7 +80,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     offer, restore, forget, fileChanged, autosaved,
     preparation, lostSteps, tab, setTab,
   } = session;
-  const { kind, outcome, group, method, completeRows, paired, roles, noAnswer } = choices;
+  const { kind, method, completeRows, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
 
   const [ai] = useState(loadAiSettings);
@@ -163,10 +163,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     const allowed = (key: string, list: DataColumn[]) => list.some((c) => c.key === key && c.valid > 0);
     const numeric = columns.filter((c) => c.kind === "numeric");
     const scores = columns.filter((c) => c.origin?.type === "score");
-    const needsNumbers = next === "correlation" || next === "reliability";
+    const needsNumbers = next === "repeated" || next === "correlation" || next === "reliability";
     if (
       !next ||
-      (s.outcome !== null && !allowed(s.outcome, numeric)) ||
+      (s.outcome !== null && !allowed(s.outcome, next === "association" ? groupOptions(columns, "") : numeric)) ||
       (s.group !== null && !allowed(s.group, groupOptions(columns, s.outcome ?? ""))) ||
       !s.variables.every((v) => allowed(v, next === "item_table" ? scores : needsNumbers ? numeric : columns))
     ) {
@@ -254,17 +254,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && <p className="callout callout-warn">{t.noNumeric}</p>}
-            {form.single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, form.numeric, "outcome")}
-            {kind === "compare_groups" &&
-              columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
+            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
+            {(kind === "compare_groups" || kind === "association") &&
+              columnSelect("da-group", kind === "association" ? t.pick.second : t.pick.group, form.group, form.groups, "group")}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : t.pick.variables}
+                  {kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : t.pick.variables}
                 </legend>
                 {kind === "reliability" && axes.length > 0 && (
                   <div className="row-wrap sheet-meta">
@@ -293,6 +293,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                       <span>
                         <bdi>{c.name}</bdi>
+                        {kind === "repeated" && form.variables.includes(c.key) && <span className="sheet-meta"> ({form.variables.indexOf(c.key) + 1})</span>}
                         {c.description && <span className="sheet-meta"> {c.description}</span>}
                       </span>
                     </label>
@@ -318,7 +319,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
 
-            {kind === "compare_groups" && outcome && group && (
+            {kind === "compare_groups" && form.outcome && form.group && (
               <fieldset className="da-question">
                 <legend>{t.pairedQuestion}</legend>
                 {[false, true].map((v) => (
@@ -327,7 +328,47 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     <span>{v ? t.pairedYes : t.pairedNo}</span>
                   </label>
                 ))}
-                {paired && <p className="callout callout-warn">{t.pairedStop}</p>}
+                {paired && (
+                  <div className="callout callout-info qn-hint">
+                    <span>{t.pairedStop}</span>
+                    <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
+                      {t.pairedGo}
+                    </button>
+                  </div>
+                )}
+              </fieldset>
+            )}
+
+            {form.maybeTwice && (
+              <fieldset className="da-question">
+                <legend>{t.twiceQuestion}</legend>
+                {[false, true].map((v) => (
+                  <label key={String(v)} className="da-check">
+                    <input type="radio" name="da-twice" checked={choices.askedTwice === v} onChange={() => change({ askedTwice: v })} />
+                    <span>{v ? t.twiceYes : t.twiceNo}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
+            {((kind === "compare_groups" && form.group && !paired) || kind === "repeated") && (
+              <fieldset className="da-question">
+                <legend>{t.compareBy}</legend>
+                {[false, true].map((v) => (
+                  <label key={String(v)} className="da-check">
+                    <input type="radio" name="da-ranks" checked={choices.ranks === v} onChange={() => change({ ranks: v })} />
+                    <span>
+                      {v ? t.ranks : t.averages}
+                      <span className="sheet-meta"> {v ? t.ranksHint : t.averagesHint}</span>
+                    </span>
+                  </label>
+                ))}
+                {kind === "compare_groups" && !choices.ranks && form.threeGroups && (
+                  <label className="da-check">
+                    <input type="checkbox" checked={choices.scheffe} onChange={(e) => change({ scheffe: e.target.checked })} />
+                    <span>{t.scheffe}</span>
+                  </label>
+                )}
               </fieldset>
             )}
 

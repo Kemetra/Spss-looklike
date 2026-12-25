@@ -145,9 +145,96 @@ def moderation(rows, check):
     return out
 
 
+def by_group(rows, check):
+    names = sorted({r[check["group"]] for r in rows})
+    return [np.array([float(r[check["outcome"]]) for r in rows if r[check["group"]] == g]) for g in names]
+
+
+def compare_ranks(rows, check):
+    groups = by_group(rows, check)
+    if len(groups) == 2:
+        test = stats.mannwhitneyu(*groups, use_continuity=False, method="asymptotic")
+        pairs = len(groups[0]) * len(groups[1])
+        return {
+            ("mann_whitney", 0, "u"): min(test.statistic, pairs - test.statistic),
+            ("mann_whitney", 0, "p"): test.pvalue,
+            ("effect_size", 0, "value"): 2 * test.statistic / pairs - 1,
+        }
+    h, p = stats.kruskal(*groups)
+    everyone = np.concatenate(groups)
+    n = len(everyone)
+    out = {("kruskal", 0, "h"): h, ("kruskal", 0, "p"): p, ("effect_size", 0, "value"): h / (n - 1)}
+    # Dunn's comparisons, from the formula.
+    ranks = np.split(stats.rankdata(everyone), np.cumsum([len(g) for g in groups])[:-1])
+    ties = np.unique(everyone, return_counts=True)[1]
+    spread = n * (n + 1) / 12 - (ties**3 - ties).sum() / (12 * (n - 1))
+    for row, (a, b) in enumerate(combinations(ranks, 2)):
+        z = (a.mean() - b.mean()) / np.sqrt(spread * (1 / len(a) + 1 / len(b)))
+        out["dunn", row, "p"] = 2 * stats.norm.sf(abs(z))
+    return out
+
+
+def repeated(rows, check):
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    n, k = x.shape
+    if k == 2:
+        t = stats.ttest_rel(x[:, 0], x[:, 1])
+        ci = t.confidence_interval()
+        d = x[:, 0] - x[:, 1]
+        cells = dict(t=t.statistic, p=t.pvalue, ci_low=ci.low, ci_high=ci.high)
+        out = {("paired_test", 0, c): v for c, v in cells.items()}
+        out["effect_size", 0, "value"] = d.mean() / d.std(ddof=1)
+        return out
+    rest = x - x.mean(axis=1, keepdims=True) - x.mean(axis=0) + x.mean()
+    f = n * ((x.mean(axis=0) - x.mean()) ** 2).sum() / (rest**2).sum() * (n - 1)
+    centre = np.eye(k) - 1 / k
+    spread = np.linalg.eigvalsh(centre @ np.cov(x.T) @ centre)
+    epsilon = spread.sum() ** 2 / ((k - 1) * (spread**2).sum())
+    return {
+        ("repeated_anova", 0, "f"): f,
+        ("repeated_anova", 0, "epsilon"): epsilon,
+        ("repeated_anova", 0, "p"): stats.f.sf(f, epsilon * (k - 1), epsilon * (k - 1) * (n - 1)),
+        ("effect_size", 0, "value"): f / (f + n - 1),
+    }
+
+
+def repeated_ranks(rows, check):
+    # Averages that are equal on paper must tie.
+    x = np.column_stack([column(rows, v) for v in check["variables"]]).round(9)
+    if x.shape[1] > 2:
+        test = stats.friedmanchisquare(*x.T)
+        w = test.statistic / (len(x) * (x.shape[1] - 1))
+        return {("friedman", 0, "chi2"): test.statistic, ("friedman", 0, "p"): test.pvalue, ("effect_size", 0, "value"): w}
+    d = (x[:, 0] - x[:, 1]).round(9)
+    d = d[d != 0]
+    ranks = stats.rankdata(abs(d))
+    test = stats.wilcoxon(d, correction=False, method="asymptotic")
+    return {
+        ("wilcoxon", 0, "z"): -stats.norm.isf(test.pvalue / 2),
+        ("wilcoxon", 0, "p"): test.pvalue,
+        ("effect_size", 0, "value"): (ranks[d > 0].sum() - ranks[d < 0].sum()) / ranks.sum(),
+    }
+
+
+def association(rows, check):
+    pairs = [(r[check["outcome"]], r[check["group"]]) for r in rows]
+    first, second = (sorted(set(x)) for x in zip(*pairs))
+    counts = np.array([[pairs.count((a, b)) for b in second] for a in first])
+    test = stats.chi2_contingency(counts, correction=False)
+    row = 1 if counts.shape == (2, 2) else 0
+    return {
+        ("chi_square", row, "chi2"): test.statistic,
+        ("chi_square", row, "p"): test.pvalue,
+        ("effect_size", 0, "value"): stats.contingency.association(counts),
+    }
+
+
+RANK_METHODS = {"compare_groups": compare_ranks, "repeated": repeated_ranks}
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
+    "repeated": repeated,
+    "association": association,
     "correlation": correlation,
     "regression": regression,
     "reliability": reliability,
@@ -163,7 +250,8 @@ def main():
     for check in json.loads((RESOURCES / "checks" / "checks.json").read_text(encoding="utf-8")):
         if check["source"] != "python":
             continue
-        values = METHODS[check["analysis"]](rows, check)
+        methods = RANK_METHODS if check.get("ranks") else METHODS
+        values = methods[check["analysis"]](rows, check)
         for v in check["values"]:
             digits = len(v["expected"].partition(".")[2])
             got = f"{values[v['table'], v['row'], v['col']]:.{digits}f}"

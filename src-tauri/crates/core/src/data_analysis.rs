@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 /// Mediation and moderation, read by the script above.
 const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
+/// Rank tests, repeated measures and tests for categories, read by the script above.
+const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -35,6 +37,10 @@ pub enum AnalysisKind {
     Mediation,
     /// Does the relationship change with a third column? `variables` are held constant.
     Moderation,
+    /// Two or more columns measured on the same people, such as before and after.
+    Repeated,
+    /// Two columns of categories: `outcome` in the rows of the table and `group` in its columns.
+    Association,
 }
 
 impl AnalysisKind {
@@ -48,6 +54,8 @@ impl AnalysisKind {
             Self::ItemTable => "item_table",
             Self::Mediation => "mediation",
             Self::Moderation => "moderation",
+            Self::Repeated => "repeated",
+            Self::Association => "association",
         }
     }
 }
@@ -82,6 +90,15 @@ pub struct DataAnalysisRequest {
     /// Mediation and moderation: standard errors that allow uneven spread (HC3).
     #[serde(default)]
     pub robust: bool,
+    /// Group comparison and repeated measures: compare ranks instead of averages.
+    #[serde(default)]
+    pub ranks: bool,
+    /// Group comparison of averages: add Scheffé's comparisons.
+    #[serde(default)]
+    pub scheffe: bool,
+    /// Association: both columns are the same question, asked twice of the same people.
+    #[serde(default)]
+    pub paired: bool,
     /// Number columns whose values are codes of categories, not quantities.
     #[serde(default)]
     pub categories: Vec<String>,
@@ -258,6 +275,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     let log = dir.join("r.log");
     fs::write(dir.join(script), SCRIPT)?;
     fs::write(dir.join("models.R"), MODELS)?;
+    fs::write(dir.join("tests.R"), TESTS)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -385,7 +403,13 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             variables.push(v);
         }
     }
-    let mut args = vec![req.analysis.mode().to_string()];
+    let mode = match (req.analysis, req.ranks, req.paired) {
+        (AnalysisKind::CompareGroups, true, _) => "compare_ranks",
+        (AnalysisKind::Repeated, true, _) => "repeated_ranks",
+        (AnalysisKind::Association, _, true) => "mcnemar",
+        (kind, _, _) => kind.mode(),
+    };
+    let mut args = vec![mode.to_string()];
     let mut push = |name: &str, keys: &[&String]| {
         if !keys.is_empty() {
             let keys: Vec<&str> = keys.iter().map(|k| k.as_str()).collect();
@@ -449,6 +473,34 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             }
             push("outcome", &[&outcome]);
             push("group", &[&group]);
+            if req.scheffe {
+                push("scheffe", &[&"yes".to_string()]);
+            }
+        }
+        AnalysisKind::Repeated => {
+            at_least(2)?;
+            if variables.len() > 20 {
+                return Err(CoreError::data("too_many_columns", "20"));
+            }
+            for v in &variables {
+                quantity(v)?;
+            }
+            push("variables", &variables);
+        }
+        AnalysisKind::Association => {
+            let first = chosen(&req.outcome)?;
+            let second = chosen(&req.group)?;
+            if first == second {
+                return Err(CoreError::data("same_column_twice", ""));
+            }
+            if req.paired {
+                let (a, b) = same_two_answers(data, req, &first, &second)?;
+                let text = |codes: [f64; 2]| codes.map(|c| c.to_string());
+                push("first_codes", &text(a).iter().collect::<Vec<_>>());
+                push("second_codes", &text(b).iter().collect::<Vec<_>>());
+            }
+            push("outcome", &[&first]);
+            push("group", &[&second]);
         }
         AnalysisKind::Correlation | AnalysisKind::Reliability => {
             at_least(2)?;
@@ -541,6 +593,51 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
     Ok(args)
 }
 
+/// The codes of the two answers that both columns share, in the same order. R sees codes only, and
+/// the same word can have another code in the other column.
+fn same_two_answers(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    first: &str,
+    second: &str,
+) -> CoreResult<([f64; 2], [f64; 2])> {
+    let answers = |key: &str| -> CoreResult<Vec<(String, f64)>> {
+        let i = known_column(data, key)?;
+        let mut codes: Vec<f64> = data.columns[i]
+            .values
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|v| !is_left_out(data, req, i, *v))
+            .collect();
+        codes.sort_by(f64::total_cmp);
+        codes.dedup();
+        match codes[..] {
+            [_, _] => Ok(codes
+                .into_iter()
+                .map(|c| (data.value_text(i, c), c))
+                .collect()),
+            _ => Err(CoreError::data(
+                "two_answers_needed",
+                &data.summary.columns[i].name,
+            )),
+        }
+    };
+    let (a, b) = (answers(first)?, answers(second)?);
+    let other = |text: &str| b.iter().find(|(t, _)| t == text).map(|(_, code)| *code);
+    match (other(&a[0].0), other(&a[1].0)) {
+        (Some(x), Some(y)) => Ok(([a[0].1, a[1].1], [x, y])),
+        _ => Err(CoreError::data("same_answers_needed", "")),
+    }
+}
+
+/// Whether the person said that this value means "no answer" in this analysis.
+fn is_left_out(data: &Dataset, req: &DataAnalysisRequest, column: usize, value: f64) -> bool {
+    req.missing_codes
+        .iter()
+        .any(|m| m.value == value && m.column == data.summary.columns[column].key)
+}
+
 /// Every indirect route is one more bootstrap interval, and mediators in sequence double the
 /// routes each time.
 const MAX_MEDIATORS: usize = 10;
@@ -606,16 +703,11 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
         })
         .collect();
     writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
-    let left_out = |column: usize, value: f64| {
-        req.missing_codes
-            .iter()
-            .any(|m| m.value == value && m.column == data.summary.columns[column].key)
-    };
     // One row is read across several columns, so no single column can be iterated instead.
     #[allow(clippy::needless_range_loop)]
     for row in 0..data.summary.rows {
         writer.write_record(used.iter().map(|&i| match data.columns[i].values[row] {
-            Some(v) if !left_out(i, v) => format!("{v}"),
+            Some(v) if !is_left_out(data, req, i, v) => format!("{v}"),
             // A lone empty field would become a blank line, which R skips.
             _ => "NA".to_string(),
         }))?;

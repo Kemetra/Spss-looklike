@@ -204,6 +204,9 @@ fn request(
         method: Default::default(),
         complete_rows: false,
         robust: false,
+        ranks: false,
+        scheffe: false,
+        paired: false,
         categories: vec![],
         missing_codes: vec![],
         model: None,
@@ -899,4 +902,253 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
     assert_eq!(svc.load_analysis_session().unwrap(), None);
+}
+
+/// Runs one of the rank, repeated or category analyses with extra choices.
+fn run_with(
+    data: &Dataset,
+    req: DataAnalysisRequest,
+    set: impl Fn(&mut DataAnalysisRequest),
+) -> CoreResult<DataAnalysisResult> {
+    let mut req = req;
+    set(&mut req);
+    run_analysis(data, &req, &rscript().expect("checked by the test"))
+}
+
+/// Expected values are printed in R's documentation of `t.test`, `kruskal.test`, `friedman.test`,
+/// `mcnemar.test` and `fisher.test`, for data from published books.
+#[test]
+fn paired_and_rank_tests_match_published_examples() {
+    if rscript().is_none() {
+        return;
+    }
+    let close = |a: f64, b: f64, tol: f64| assert!((a - b).abs() < tol, "{a} is not {b}");
+
+    // Student's sleep data (1908).
+    let data = open_csv(
+        "a,b\n0.7,1.9\n-1.6,0.8\n-0.2,1.1\n-1.2,0.1\n-0.1,-0.1\n3.4,4.4\n3.7,5.5\n0.8,1.6\n0,4.6\n2,3.4\n",
+    );
+    let req = || request(&data, AnalysisKind::Repeated, "", "", &["a", "b"]);
+    let res = run_with(&data, req(), |_| {}).unwrap();
+    close(cell(&res, "paired_test", 0, "t"), -4.0621, 5e-5);
+    close(cell(&res, "paired_test", 0, "p"), 0.002833, 5e-7);
+    close(cell(&res, "paired_test", 0, "diff"), -1.58, 1e-12);
+    close(cell(&res, "paired_test", 0, "ci_low"), -2.4598858, 5e-8);
+    let res = run_with(&data, req(), |r| r.ranks = true).unwrap();
+    // Nine people changed, all in one direction: 2 of the 512 patterns are as extreme.
+    close(cell(&res, "wilcoxon", 0, "p_exact"), 2.0 / 512.0, 1e-12);
+    close(cell(&res, "effect_size", 0, "value"), -1.0, 1e-12);
+
+    // Hollander and Wolfe (1973), rounding first base.
+    let times = [
+        [5.40, 5.50, 5.55],
+        [5.85, 5.70, 5.75],
+        [5.20, 5.60, 5.50],
+        [5.55, 5.50, 5.40],
+        [5.90, 5.85, 5.70],
+        [5.45, 5.55, 5.60],
+        [5.40, 5.40, 5.35],
+        [5.45, 5.50, 5.35],
+        [5.25, 5.15, 5.00],
+        [5.85, 5.80, 5.70],
+        [5.25, 5.20, 5.10],
+        [5.65, 5.55, 5.45],
+        [5.60, 5.35, 5.45],
+        [5.05, 5.00, 4.95],
+        [5.50, 5.50, 5.40],
+        [5.45, 5.55, 5.50],
+        [5.55, 5.55, 5.35],
+        [5.45, 5.50, 5.55],
+        [5.50, 5.45, 5.25],
+        [5.65, 5.60, 5.40],
+        [5.70, 5.65, 5.55],
+        [6.30, 6.30, 6.25],
+    ];
+    let mut text = "a,b,c\n".to_string();
+    for [a, b, c] in times {
+        text += &format!("{a},{b},{c}\n");
+    }
+    let data = open_csv(&text);
+    let req = request(&data, AnalysisKind::Repeated, "", "", &["a", "b", "c"]);
+    let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+    close(cell(&res, "friedman", 0, "chi2"), 11.143, 5e-4);
+    close(cell(&res, "friedman", 0, "p"), 0.003805, 5e-7);
+
+    // Hollander and Wolfe (1973), mucociliary efficiency.
+    let data = open_csv(
+        "y,g\n2.9,1\n3.0,1\n2.5,1\n2.6,1\n3.2,1\n3.8,2\n2.7,2\n4.0,2\n2.4,2\n2.8,3\n3.4,3\n3.7,3\n2.2,3\n2.0,3\n",
+    );
+    let req = request(&data, AnalysisKind::CompareGroups, "y", "g", &[]);
+    let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+    close(cell(&res, "kruskal", 0, "h"), 0.77143, 5e-6);
+    close(cell(&res, "kruskal", 0, "p"), 0.68, 5e-4);
+}
+
+fn pairs_csv(counts: &[(&str, &str, usize)]) -> String {
+    let mut text = "first,second\n".to_string();
+    for (a, b, n) in counts {
+        text += &format!("{a},{b}\n").repeat(*n);
+    }
+    text
+}
+
+#[test]
+fn category_tests_match_published_examples() {
+    if rscript().is_none() {
+        return;
+    }
+    let close = |a: f64, b: f64, tol: f64| assert!((a - b).abs() < tol, "{a} is not {b}");
+
+    // Agresti (1990), approval of a president in two surveys of the same people.
+    let approval = [
+        ("Approve", "Approve", 794),
+        ("Approve", "Disapprove", 150),
+        ("Disapprove", "Approve", 86),
+        ("Disapprove", "Disapprove", 570),
+    ];
+    let data = open_csv(&pairs_csv(&approval));
+    let req = || request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req(), |r| r.paired = true).unwrap();
+    // R prints 34.71 with the continuity correction; without it the value is (150 - 86)^2 / 236.
+    close(cell(&res, "mcnemar", 0, "chi2"), 4096.0 / 236.0, 1e-9);
+    assert_eq!(res.rows_used, 1600);
+    assert_eq!(res.tables[0].rows[0].label.names, ["Approve"]);
+
+    // Fisher's tea drinker: p = 0.4857.
+    let data = open_csv(&pairs_csv(&[
+        ("Milk", "Milk", 3),
+        ("Milk", "Tea", 1),
+        ("Tea", "Milk", 1),
+        ("Tea", "Tea", 3),
+    ]));
+    let req = request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req, |_| {}).unwrap();
+    close(cell(&res, "chi_square", 3, "p"), 0.4857, 5e-5);
+    close(cell(&res, "chi_square", 1, "chi2"), 2.0, 1e-12);
+
+    // Agresti (2002), job satisfaction: p = 0.7827. Low expected counts, so Fisher's test leads.
+    let table = [[1, 2, 1, 0], [3, 3, 6, 1], [10, 10, 14, 9], [6, 7, 12, 11]];
+    let mut counts = vec![];
+    let levels = ["a", "b", "c", "d"];
+    for (i, row) in table.iter().enumerate() {
+        for (j, n) in row.iter().enumerate() {
+            counts.push((levels[i], levels[j], *n));
+        }
+    }
+    let data = open_csv(&pairs_csv(&counts));
+    let req = request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req, |_| {}).unwrap();
+    close(cell(&res, "chi_square", 1, "p"), 0.7827, 0.005);
+    assert!(res.notes.iter().any(|n| n.code == "fisher_leads"));
+}
+
+#[test]
+fn the_same_answer_is_found_under_another_code() {
+    if rscript().is_none() {
+        return;
+    }
+    // Codes follow the order of appearance or the alphabet, so each column may number its words alone.
+    let mut text = "first,second\n".to_string();
+    for (a, b, n) in [
+        ("نعم", "لا", 9),
+        ("لا", "نعم", 2),
+        ("نعم", "نعم", 5),
+        ("لا", "لا", 4),
+    ] {
+        text += &format!("{a},{b}\n").repeat(n);
+    }
+    let data = open_csv(&text);
+    let req = || request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req(), |r| r.paired = true).unwrap();
+    // 11 people changed, 2 of them one way: 2 * (1 + 11 + 55) / 2^11.
+    let p = cell(&res, "mcnemar", 1, "p");
+    assert!((p - 134.0 / 2048.0).abs() < 1e-12, "{p}");
+    let change = res.tables.iter().find(|t| t.id == "share_change").unwrap();
+    let share = change.rows[0].cells[0].unwrap();
+    let expected = if change.subject.as_ref().unwrap().names == ["نعم"] {
+        70.0
+    } else {
+        30.0
+    };
+    assert!((share - expected).abs() < 1e-9, "{share}");
+
+    let other = open_csv("first,second\nyes,Yes\nno,No\nyes,No\n");
+    let req = request(&other, AnalysisKind::Association, "first", "second", &[]);
+    let refused = run_with(&other, req, |r| r.paired = true);
+    assert_eq!(error_code(refused), "same_answers_needed");
+    let other = open_csv("first,second\na,a\nb,b\nc,a\n");
+    let req = request(&other, AnalysisKind::Association, "first", "second", &[]);
+    let refused = run_with(&other, req, |r| r.paired = true);
+    assert_eq!(error_code(refused), "two_answers_needed");
+}
+
+#[test]
+fn tests_for_the_same_people_say_when_nothing_changed() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = open_csv("a,b,c,d\n1.1,1.1,2.1,5\n2.3,2.3,3.3,5\n4.7,4.7,5.7,6\n5,5,6,9\n");
+    let run = |columns: &[&str], ranks: bool| {
+        let req = request(&data, AnalysisKind::Repeated, "", "", columns);
+        run_with(&data, req, |r| r.ranks = ranks)
+    };
+    assert_eq!(error_code(run(&["a", "b"], false)), "no_differences");
+    assert_eq!(error_code(run(&["a", "b"], true)), "no_differences");
+    assert_eq!(error_code(run(&["a", "c"], false)), "constant_difference");
+    assert_eq!(error_code(run(&["a"], false)), "choose_columns");
+    // One pair without a spread does not hide the other pairs.
+    let res = run(&["a", "b", "d"], false).unwrap();
+    let pairs = res
+        .tables
+        .iter()
+        .find(|t| t.id == "repeated_pairs")
+        .unwrap();
+    assert_eq!(pairs.rows.len(), 3);
+    assert!(run(&["a", "b", "d"], true).is_ok());
+}
+
+#[test]
+fn scheffe_is_shown_only_when_asked_for() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = open_csv("y,g\n1,a\n2,a\n4,a\n3,b\n5,b\n6,b\n7,c\n9,c\n8,c\n");
+    let req = || request(&data, AnalysisKind::CompareGroups, "y", "g", &[]);
+    let has = |r: &DataAnalysisResult| r.tables.iter().any(|t| t.id == "scheffe");
+    assert!(!has(&run_with(&data, req(), |_| {}).unwrap()));
+    let res = run_with(&data, req(), |r| r.scheffe = true).unwrap();
+    assert!(has(&res));
+    let (scheffe, tukey) = (cell(&res, "scheffe", 1, "p"), cell(&res, "tukey", 1, "p"));
+    assert!(scheffe > tukey, "Scheffé is the more cautious one");
+}
+
+/// Averages of averages, such as 3.3888..., must tie exactly where the whole numbers behind them do.
+#[test]
+fn averages_that_are_equal_on_paper_keep_their_ties() {
+    if rscript().is_none() {
+        return;
+    }
+    let (mut whole, mut averages) = ("a,b\n".to_string(), "a,b\n".to_string());
+    let mut seed = 7u64;
+    let mut next = || {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        18 + (seed >> 16) % 73
+    };
+    for _ in 0..300 {
+        let (a, b) = (next(), next());
+        whole += &format!("{a},{b}\n");
+        averages += &format!("{},{}\n", a as f64 / 18.0, b as f64 / 18.0);
+    }
+    let p = |text: &str| {
+        let data = open_csv(text);
+        let req = request(&data, AnalysisKind::Repeated, "", "", &["a", "b"]);
+        let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+        (
+            cell(&res, "wilcoxon", 0, "z"),
+            cell(&res, "sign_test", 0, "p"),
+        )
+    };
+    let (one, two) = (p(&whole), p(&averages));
+    assert!((one.0 - two.0).abs() < 1e-12, "{one:?} {two:?}");
+    assert_eq!(one.1, two.1);
 }

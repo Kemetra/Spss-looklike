@@ -7,7 +7,9 @@ export type AnalysisKind =
   | "reliability"
   | "item_table"
   | "mediation"
-  | "moderation";
+  | "moderation"
+  | "repeated"
+  | "association";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -107,6 +109,11 @@ export interface DataAnalysisRequest {
   completeRows: boolean;
   /** Standard errors that allow uneven spread (HC3). */
   robust: boolean;
+  /** Compare ranks instead of averages. */
+  ranks: boolean;
+  scheffe: boolean;
+  /** Association: the same question asked twice of the same people. */
+  paired: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;

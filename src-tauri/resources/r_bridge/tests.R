@@ -1,0 +1,370 @@
+# Thesis Studio: rank tests, tests for the same people measured several times, and tests for
+# categories. Read by analyze_data.R, which defines put(), note(), fail() and the other helpers,
+# and describes the contract with the app.
+#
+# Differences are always the first column minus the second. When a table has two p-values for one
+# question, which one leads depends on the size of the sample or on the expected counts, never on
+# the p-values.
+
+# Exact p-values are calculated up to this many people; beyond it the usual approximation is good.
+EXACT_LIMIT <- 50L
+SIMULATION_SEED <- 20251225L
+SIMULATIONS <- 100000L
+
+# Averages that are equal on paper differ in the 16th digit and would lose their tie.
+on_paper <- function(x) signif(x, 12L)
+
+# Differences for ranking: 4.4 - 4.2 and 2.2 - 2.0 must tie, and 0.3 - (0.1 + 0.2) must be 0.
+# Averages use the plain difference, which is more exact.
+differences <- function(a, b) {
+  scale <- max(abs(c(a, b)))
+  if (scale == 0) return(a - b)
+  # Coarser than on_paper(). The columns must not be rounded before this: two roundings can
+  # break a tie that one keeps.
+  round((a - b) / scale, 10L) * scale
+}
+
+# Everyone changed by the same amount, apart from rounding, so there is no spread to test against.
+no_spread <- function(d, a) sd(d) <= 1e-10 * max(abs(c(a, d)))
+
+tie_sum <- function(ranks) sum(vapply(split(ranks, ranks), function(t) length(t)^3 - length(t), 0))
+two_sided <- function(z) 2 * pnorm(-abs(z))
+quartile <- function(x, p) quantile(x, p, type = 6)[[1L]]
+
+# P(the rank sum of m people is at least this far from its mean), over every way to pick m of them.
+# Ranks with ties are halves, so sums are counted in half steps.
+exact_rank_sum <- function(ranks, m, observed) {
+  r <- as.integer(round(2 * ranks))
+  size <- sum(r)
+  ways <- matrix(0, m + 1L, size + 1L)
+  ways[1L, 1L] <- 1
+  for (x in r) {
+    for (j in seq(m, 1L)) {
+      to <- seq(x + 1L, size + 1L)
+      ways[j + 1L, to] <- ways[j + 1L, to] + ways[j, to - x]
+    }
+  }
+  middle <- m * mean(r)
+  far <- abs(seq(0, size) - middle) >= abs(2 * observed - middle) - 1e-6
+  min(1, sum(ways[m + 1L, far]) / sum(ways[m + 1L, ]))
+}
+
+# The same for the sum of the positive ranks, over every choice of signs.
+exact_signed_rank <- function(ranks, observed) {
+  r <- as.integer(round(2 * ranks))
+  size <- sum(r)
+  ways <- c(1, numeric(size))
+  for (x in r) {
+    to <- seq(x + 1L, size + 1L)
+    ways[to] <- ways[to] + ways[to - x]
+  }
+  far <- abs(seq(0, size) - size / 2) >= abs(2 * observed - size / 2) - 1e-6
+  min(1, sum(ways[far]) / sum(ways))
+}
+
+compare_ranks <- function(data) {
+  yv <- opts$outcome
+  gv <- opts$group
+  data <- complete_rows(data[c(yv, gv)])
+  levels <- sort(unique(data[[gv]]))
+  k <- length(levels)
+  if (k < 2L) fail("need_two_groups", gv)
+  if (k > 20L) fail("too_many_groups", gv)
+  y <- on_paper(data[[yv]])
+  if (is_constant(y)) fail("constant_column", yv)
+  g <- factor(data[[gv]], levels = levels)
+  refs <- vapply(levels, function(l) level_ref(gv, l), "")
+  n <- as.numeric(table(g))
+  if (any(n < 2)) fail("group_too_small", refs[[which(n < 2)[[1L]]]])
+  if (any(n < 5)) note("tiny_groups")
+  ranks <- rank(y)
+  sums <- as.numeric(tapply(ranks, g, sum))
+  means <- sums / n
+  for (i in seq_len(k)) {
+    put("group_ranks", refs[[i]], n = n[[i]], median = median(y[g == levels[[i]]]), mean_rank = means[[i]], sum_ranks = sums[[i]])
+  }
+  total <- sum(n)
+  # The variance of one rank, less what ties take away.
+  spread <- total * (total + 1) / 12 - tie_sum(ranks) / (12 * (total - 1))
+  if (k == 2L) {
+    u <- sums[[1L]] - n[[1L]] * (n[[1L]] + 1) / 2
+    pairs <- n[[1L]] * n[[2L]]
+    smaller <- min(u, pairs - u)
+    z <- (smaller - pairs / 2) / sqrt(spread * pairs / total)
+    put("mann_whitney", "mann_whitney", u = smaller, z = z, p = two_sided(z),
+      p_exact = if (total <= EXACT_LIMIT) exact_rank_sum(ranks, n[[1L]], sums[[1L]]) else NA_real_)
+    put("effect_size", "rank_biserial", value = 2 * u / pairs - 1)
+    return(invisible())
+  }
+  h <- sum(n * (means - (total + 1) / 2)^2) / spread
+  put("kruskal", "kruskal", h = h, df = k - 1, p = pchisq(h, k - 1, lower.tail = FALSE))
+  put("effect_size", "epsilon_squared", value = h / (total - 1))
+  # Dunn's comparisons use the ranks of the main test, so they answer the same question as it does.
+  pairs <- utils::combn(k, 2L)
+  gap <- means[pairs[1L, ]] - means[pairs[2L, ]]
+  z <- gap / sqrt(spread * (1 / n[pairs[1L, ]] + 1 / n[pairs[2L, ]]))
+  holm <- p.adjust(two_sided(z), "holm")
+  for (i in seq_along(z)) {
+    put("dunn", paste(refs[pairs[, i]], collapse = "|"), rank_diff = gap[[i]], z = z[[i]], p = two_sided(z[[i]]), p_holm = holm[[i]])
+  }
+}
+
+# Scheffe's comparisons, shown when asked for. They are the most cautious of the usual ones.
+scheffe <- function(refs, n, m, mse, df) {
+  k <- length(m)
+  for (i in seq_len(k - 1L)) {
+    for (j in seq(i + 1L, k)) {
+      d <- m[[i]] - m[[j]]
+      se <- sqrt(mse * (1 / n[[i]] + 1 / n[[j]]))
+      half <- sqrt((k - 1) * qf(0.95, k - 1, df)) * se
+      put("scheffe", paste(refs[[i]], refs[[j]], sep = "|"),
+        diff = d, p = pf(d^2 / se^2 / (k - 1), k - 1, df, lower.tail = FALSE), ci_low = d - half, ci_high = d + half)
+    }
+  }
+}
+
+# The chosen columns of the people who have all of them.
+repeated_columns <- function(data) {
+  data <- complete_rows(data[opts$variables])
+  n <- nrow(data)
+  if (n < 2L) fail("too_few_rows")
+  if (n < 5L) note("tiny_sample")
+  data
+}
+
+repeated <- function(data) {
+  vars <- opts$variables
+  data <- repeated_columns(data)
+  n <- nrow(data)
+  k <- length(vars)
+  if (n >= 5L && n < 10L) note("small_sample")
+  for (v in vars) put("repeated_stats", v, mean = mean(data[[v]]), n = n, sd = sd(data[[v]]), se = sd(data[[v]]) / sqrt(n))
+  if (k == 2L) {
+    a <- data[[1L]]
+    b <- data[[2L]]
+    d <- a - b
+    if (all(differences(a, b) == 0)) fail("no_differences")
+    if (no_spread(d, a)) fail("constant_difference")
+    ref <- paste(vars, collapse = "|")
+    if (n > 2L && !is_constant(a) && !is_constant(b)) {
+      ct <- suppressWarnings(cor.test(a, b))
+      put("paired_correlation", ref, n = n, r = ct$estimate[[1L]], p = ct$p.value)
+    }
+    tt <- t.test(d)
+    put("paired_test", ref, diff = mean(d), sd = sd(d), se = sd(d) / sqrt(n), ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]],
+      t = tt$statistic[[1L]], df = n - 1, p = tt$p.value)
+    ci <- t_noncentrality_ci(tt$statistic[[1L]], n - 1) / sqrt(n)
+    put("effect_size", "cohen_dz", value = mean(d) / sd(d), ci_low = ci[[1L]], ci_high = ci[[2L]])
+    return(invisible())
+  }
+
+  x <- as.matrix(data)
+  grand <- mean(x)
+  ss_effect <- n * sum((colMeans(x) - grand)^2)
+  rest <- x - outer(rowMeans(x), colMeans(x), "+") + grand
+  ss_error <- sum(rest^2)
+  if (ss_error <= 1e-20 * max(1, sum(x^2))) fail(if (ss_effect <= 1e-20 * max(1, sum(x^2))) "no_differences" else "constant_difference")
+  df1 <- k - 1
+  df2 <- (n - 1) * (k - 1)
+  f <- (ss_effect / df1) / (ss_error / df2)
+  # How far the spreads of the differences are from equal: 1 is equal, 1 / (k - 1) the farthest.
+  centre <- diag(k) - 1 / k
+  s <- centre %*% cov(x) %*% centre
+  gg <- sum(diag(s))^2 / (df1 * sum(s^2))
+  hf <- (n * df1 * gg - 2) / (df1 * (n - 1 - df1 * gg))
+  if (!is.finite(hf) || hf > 1 || hf < gg) hf <- 1
+  epsilon <- c(greenhouse_geisser = gg, huynh_feldt = hf, sphericity = 1)
+  for (row in names(epsilon)) {
+    e <- epsilon[[row]]
+    put("repeated_anova", row, f = f, df1 = e * df1, df2 = e * df2, epsilon = e, p = pf(f, e * df1, e * df2, lower.tail = FALSE))
+  }
+  put("effect_size", "partial_eta_squared", value = ss_effect / (ss_effect + ss_error))
+  pairs <- utils::combn(k, 2L)
+  tests <- lapply(seq_len(ncol(pairs)), function(i) {
+    a <- x[, pairs[1L, i]]
+    b <- x[, pairs[2L, i]]
+    d <- a - b
+    se <- sd(d) / sqrt(n)
+    if (no_spread(d, a)) return(c(mean(d), 0, NA, if (all(differences(a, b) == 0)) 1 else NA))
+    c(mean(d), se, mean(d) / se, 2 * pt(-abs(mean(d) / se), n - 1))
+  })
+  p <- vapply(tests, function(t) t[[4L]], 0)
+  holm <- p.adjust(p, "holm", n = length(p))
+  for (i in seq_along(tests)) {
+    t <- tests[[i]]
+    half <- qt(0.975, n - 1) * t[[2L]]
+    put("repeated_pairs", paste(vars[pairs[, i]], collapse = "|"), diff = t[[1L]], se = t[[2L]],
+      ci_low = t[[1L]] - half, ci_high = t[[1L]] + half, t = t[[3L]], p = p[[i]], p_holm = holm[[i]])
+  }
+}
+
+# Wilcoxon's signed ranks. People with no difference are left out, as in SPSS.
+signed_ranks <- function(a, b) {
+  d <- differences(a, b)
+  moved <- d[d != 0]
+  n <- length(moved)
+  if (n == 0L) return(list(n = 0L, first = numeric(), second = numeric(), z = NA_real_, p = 1, p_exact = NA_real_, effect = 0))
+  ranks <- rank(on_paper(abs(moved)))
+  first <- ranks[moved > 0]
+  second <- ranks[moved < 0]
+  z <- (min(sum(first), sum(second)) - n * (n + 1) / 4) / sqrt(n * (n + 1) * (2 * n + 1) / 24 - tie_sum(ranks) / 48)
+  list(n = n, first = first, second = second, z = z, p = two_sided(z),
+    p_exact = if (n <= EXACT_LIMIT) exact_signed_rank(ranks, sum(first)) else NA_real_,
+    effect = (sum(first) - sum(second)) / sum(ranks))
+}
+
+repeated_ranks <- function(data) {
+  vars <- opts$variables
+  data <- repeated_columns(data)
+  n <- nrow(data)
+  k <- length(vars)
+  ranks <- t(apply(on_paper(as.matrix(data)), 1L, rank))
+  for (i in seq_len(k)) {
+    x <- data[[i]]
+    cells <- list("repeated_medians", vars[[i]], n = n, median = median(x), q1 = quartile(x, 0.25), q3 = quartile(x, 0.75))
+    if (k > 2L) cells$mean_rank <- mean(ranks[, i])
+    do.call(put, cells)
+  }
+  if (k == 2L) {
+    w <- signed_ranks(data[[1L]], data[[2L]])
+    if (w$n == 0L) fail("no_differences")
+    table_id <- paste0("signed_ranks:", paste(vars, collapse = "|"))
+    average <- function(x) if (length(x)) mean(x) else NA_real_
+    put(table_id, "first_higher", n = length(w$first), mean_rank = average(w$first), sum_ranks = sum(w$first))
+    put(table_id, "second_higher", n = length(w$second), mean_rank = average(w$second), sum_ranks = sum(w$second))
+    put(table_id, "same_value", n = n - w$n)
+    put(table_id, "total", n = n)
+    put("wilcoxon", "wilcoxon", z = w$z, p = w$p, p_exact = w$p_exact)
+    changed <- c(length(w$first), length(w$second))
+    put("sign_test", "sign_test", n = sum(changed), p = min(1, 2 * pbinom(min(changed), sum(changed), 0.5)))
+    put("effect_size", "matched_rank_biserial", value = w$effect)
+    return(invisible())
+  }
+  ties <- sum(apply(ranks, 1L, tie_sum))
+  if (ties == n * (k^3 - k)) fail("no_differences")
+  chi2 <- 12 * n * sum((colMeans(ranks) - (k + 1) / 2)^2) / (k * (k + 1) - ties / (n * (k - 1)))
+  put("friedman", "friedman", chi2 = chi2, df = k - 1, p = pchisq(chi2, k - 1, lower.tail = FALSE))
+  put("effect_size", "kendall_w", value = chi2 / (n * (k - 1)))
+  pairs <- utils::combn(k, 2L)
+  tests <- lapply(seq_len(ncol(pairs)), function(i) signed_ranks(data[[pairs[1L, i]]], data[[pairs[2L, i]]]))
+  # One kind of p-value for the whole table, by the number of people.
+  p <- vapply(tests, function(w) if (n <= EXACT_LIMIT && w$n > 0L) w$p_exact else w$p, 0)
+  holm <- p.adjust(p, "holm")
+  for (i in seq_along(tests)) {
+    put("signed_rank_pairs", paste(vars[pairs[, i]], collapse = "|"), z = tests[[i]]$z, p = p[[i]], p_holm = holm[[i]], rank_r = tests[[i]]$effect)
+  }
+  note("pair_method", if (n <= EXACT_LIMIT) "exact" else "approximate")
+}
+
+# Counts with the share of each row.
+put_counts <- function(counts, rows, cols) {
+  line <- function(row, x) {
+    cells <- list("crosstab", row)
+    for (j in seq_along(cols)) {
+      cells[[paste0("count|", cols[[j]])]] <- x[[j]]
+      cells[[paste0("percent|", cols[[j]])]] <- 100 * x[[j]] / sum(x)
+    }
+    do.call(put, c(cells, n = sum(x)))
+  }
+  for (i in seq_along(rows)) line(rows[[i]], counts[i, ])
+  line("total", colSums(counts))
+}
+
+put_matrix <- function(table_id, values, rows, cols) {
+  for (i in seq_along(rows)) do.call(put, c(list(table_id, rows[[i]]), stats::setNames(as.list(values[i, ]), cols)))
+}
+
+wilson <- function(x, n) {
+  z <- qnorm(0.975)
+  middle <- (x + z^2 / 2) / (n + z^2)
+  half <- z / (n + z^2) * sqrt(x * (n - x) / n + z^2 / 4)
+  c(middle - half, middle + half)
+}
+
+association <- function(data) {
+  rv <- opts$outcome
+  cv <- opts$group
+  data <- complete_rows(data[c(rv, cv)])
+  levels <- lapply(c(rv, cv), function(v) {
+    l <- sort(unique(data[[v]]))
+    if (length(l) < 2L) fail("need_two_groups", v)
+    if (length(l) > 20L) fail("too_many_groups", v)
+    l
+  })
+  counts <- unclass(table(factor(data[[rv]], levels[[1L]]), factor(data[[cv]], levels[[2L]])))
+  rows <- vapply(levels[[1L]], function(l) level_ref(rv, l), "")
+  cols <- vapply(levels[[2L]], function(l) level_ref(cv, l), "")
+  n <- sum(counts)
+  expected <- outer(rowSums(counts), colSums(counts)) / n
+  put_counts(counts, rows, cols)
+  put_matrix("expected", expected, rows, cols)
+
+  square <- length(counts) == 4L
+  df <- (nrow(counts) - 1) * (ncol(counts) - 1)
+  chi2 <- sum((counts - expected)^2 / expected)
+  test <- function(row, x) put("chi_square", row, chi2 = x, df = df, p = pchisq(x, df, lower.tail = FALSE))
+  low <- 100 * sum(expected < 5) / length(expected)
+  if (square) {
+    fisher_leads <- any(expected < 1)
+    test("n_minus_1", chi2 * (n - 1) / n)
+    test("pearson_chi2", chi2)
+    gap <- abs(counts - expected)
+    test("continuity", sum((gap - min(0.5, gap))^2 / expected))
+    put("chi_square", "fisher", chi2 = NA_real_, df = NA_real_, p = fisher.test(counts, conf.int = FALSE)$p.value)
+  } else {
+    fisher_leads <- low > 20 || any(expected < 1)
+    test("pearson_chi2", chi2)
+    if (fisher_leads) {
+      set.seed(SIMULATION_SEED)
+      put("chi_square", "fisher_simulated", chi2 = NA_real_, df = NA_real_,
+        p = fisher.test(counts, simulate.p.value = TRUE, B = SIMULATIONS)$p.value)
+      note("simulation_seed", SIMULATION_SEED)
+    }
+    # Which cells stand out: far from 0 means more or fewer people than expected.
+    put_matrix("residuals", (counts - expected) / sqrt(expected * outer(1 - rowSums(counts) / n, 1 - colSums(counts) / n)), rows, cols)
+  }
+  if (fisher_leads) note("fisher_leads", sprintf("%.1f", low))
+  put("effect_size", "cramer_v", value = sqrt(chi2 / (n * (min(dim(counts)) - 1))))
+  if (square) {
+    each <- rowSums(counts)
+    share <- counts[, 2L] / each
+    a <- wilson(counts[1L, 2L], each[[1L]])
+    b <- wilson(counts[2L, 2L], each[[2L]])
+    d <- share[[1L]] - share[[2L]]
+    # Newcombe's interval, which stays sensible when a share is near 0 or 100%.
+    put(paste0("share_difference:", cols[[2L]]), paste(rows, collapse = "|"),
+      first_percent = 100 * share[[1L]], second_percent = 100 * share[[2L]], diff_percent = 100 * d,
+      ci_low_percent = 100 * (d - sqrt((share[[1L]] - a[[1L]])^2 + (b[[2L]] - share[[2L]])^2)),
+      ci_high_percent = 100 * (d + sqrt((a[[2L]] - share[[1L]])^2 + (share[[2L]] - b[[1L]])^2)))
+  }
+}
+
+# The same two answers given twice by the same people. The app pairs the codes of the two columns,
+# because a word can have a different number in each.
+mcnemar <- function(data) {
+  first <- opts$outcome
+  second <- opts$group
+  data <- complete_rows(data[c(first, second)])
+  if (nrow(data) < 2L) fail("too_few_rows")
+  codes <- list(as.numeric(opts$first_codes), as.numeric(opts$second_codes))
+  counts <- unclass(table(factor(data[[first]], codes[[1L]]), factor(data[[second]], codes[[2L]])))
+  rows <- vapply(codes[[1L]], function(l) level_ref(first, l), "")
+  cols <- vapply(codes[[2L]], function(l) level_ref(second, l), "")
+  rows_seen <- rowSums(counts) > 0
+  if (sum(counts[1L, 2L], counts[2L, 1L]) == 0) fail("no_differences")
+  put_counts(counts[rows_seen, , drop = FALSE], rows[rows_seen], cols)
+  dropped <- counts[2L, 1L]
+  gained <- counts[1L, 2L]
+  n <- sum(counts)
+  chi2 <- (dropped - gained)^2 / (dropped + gained)
+  put("mcnemar", "mcnemar", chi2 = chi2, df = 1, p = pchisq(chi2, 1, lower.tail = FALSE))
+  put("mcnemar", "mcnemar_exact", chi2 = NA_real_, df = NA_real_, p = min(1, 2 * pbinom(min(dropped, gained), dropped + gained, 0.5)))
+  if (dropped + gained < 25) note("exact_leads", dropped + gained)
+  # Bonett and Price's interval: one imaginary person in each changing cell.
+  hi <- (dropped + 1) / (n + 2)
+  lo <- (gained + 1) / (n + 2)
+  half <- qnorm(0.975) * sqrt((hi + lo - (hi - lo)^2) / (n + 2))
+  put(paste0("share_change:", rows[[2L]]), paste(first, second, sep = "|"),
+    first_percent = 100 * sum(counts[2L, ]) / n, second_percent = 100 * sum(counts[, 2L]) / n, diff_percent = 100 * (dropped - gained) / n,
+    ci_low_percent = 100 * (hi - lo - half), ci_high_percent = 100 * (hi - lo + half))
+}

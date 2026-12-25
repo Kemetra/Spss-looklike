@@ -1,4 +1,5 @@
 import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -11,6 +12,7 @@ const HIGH_ALPHA = 0.95;
 const MANY_EXCLUDED = 0.05;
 
 const TITLES: Record<string, Pair> = {
+  ...TEST_TITLES,
   descriptives: ["Means and percentages", "المتوسطات والنسب"],
   compare_groups: ["Comparison between groups", "المقارنة بين المجموعات"],
   correlation: ["Relationship between columns", "العلاقة بين الأعمدة"],
@@ -22,6 +24,7 @@ const TITLES: Record<string, Pair> = {
 };
 
 const TABLES: Record<string, Pair> = {
+  ...TEST_TABLES,
   descriptives: ["Descriptive statistics", "الإحصاء الوصفي"],
   frequencies: ["Frequencies", "التكرارات"],
   group_stats: ["Groups", "المجموعات"],
@@ -57,6 +60,7 @@ const LEVELS: Record<number, Pair[]> = {
 };
 
 const WORDS: Record<string, Pair> = {
+  ...TEST_WORDS,
   n: ["N", "العدد"],
   missing: ["Missing", "القيم المفقودة"],
   mean: ["Mean", "المتوسط الحسابي"],
@@ -143,7 +147,7 @@ const DIRECTIONS: Record<string, Pair> = {
 };
 
 const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count"]);
-const PROBABILITIES = new Set(["p", "p_holm"]);
+const PROBABILITIES = new Set(["p", "p_holm", "p_exact"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
 const ltr = (s: string, locale: Locale) => (locale === "ar" ? `\u200e${s}\u200e` : s);
@@ -170,7 +174,7 @@ export function formatNumber(key: string, value: number | null): string {
   key = key.split("|")[0];
   if (PROBABILITIES.has(key)) return formatP(value);
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
-  if (key === "percent" || key === "valid_percent" || key === "weight") return fixed(value, 1);
+  if (key.endsWith("percent") || key === "weight") return fixed(value, 1);
   const size = Math.abs(value);
   if (size > 0 && size < 0.001) return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
   const text = fixed(value, size >= 100 ? 2 : 3);
@@ -482,9 +486,13 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     }
   }
 
+  const tests = describeTests(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
+  paragraphs.push(...tests.paragraphs);
+
   const noteNames = (code: string) =>
     result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
+    ...TEST_NOTES,
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
     small_groups: () => ["A group has fewer than 10 people. The confidence interval matters more than the p-value.", "توجد مجموعة فيها أقل من 10 أشخاص. فترة الثقة هنا أهم من القيمة الاحتمالية."],
     group_without_spread: (x) => [`Everyone in “${x}” has the same value, so Welch's test is not available.`, `كل القيم في مجموعة «${x}» متساوية، لذلك لا يتوفر اختبار ولش.`],
@@ -528,6 +536,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]),
     );
   }
+  footnotes.push(...tests.footnotes);
   if (find("effect_size")?.rows.some((r) => r.label.key === "cohen_d")) {
     footnotes.push(L(["Cohen's d: first group minus second, divided by the pooled standard deviation.", "كوهين د: المجموعة الأولى ناقص الثانية، مقسومًا على الانحراف المعياري المشترك."]));
   }
@@ -659,6 +668,9 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   const about = model
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
-    : [result.outcome, result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");
-  return { locale, title: about ? `${L(TITLES[result.analysis])}: ${about}` : L(TITLES[result.analysis]), paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
+    : result.analysis === "repeated"
+      ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
+      : [result.outcome, result.group].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ");
+  const title = L(TITLES[find("share_change") ? "change" : result.analysis]);
+  return { locale, title: about ? `${title}: ${about}` : title, paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
 }

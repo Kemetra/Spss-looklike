@@ -1,6 +1,6 @@
 import type { AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 
-export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "reliability"];
+export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "regression", "mediation", "moderation", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
@@ -27,6 +27,11 @@ export interface Choices {
   covariates: string[];
   serial: boolean;
   robust: boolean;
+  /** Compare ranks instead of averages. */
+  ranks: boolean;
+  scheffe: boolean;
+  /** Two columns of categories: whether they are one question asked twice of the same people. */
+  askedTwice: boolean | null;
 }
 
 export const NO_CHOICES: Choices = {
@@ -45,10 +50,16 @@ export const NO_CHOICES: Choices = {
   covariates: [],
   serial: false,
   robust: false,
+  ranks: false,
+  scheffe: false,
+  askedTwice: null,
 };
 
 export const groupOptions = (columns: DataColumn[], outcome: string) =>
   columns.filter((c) => c.key !== outcome && c.valid > 0 && c.distinct >= 2 && c.distinct <= 20);
+
+/** Columns that sort people into a few categories. */
+const categoryColumns = (columns: DataColumn[]) => groupOptions(columns, "").filter((c) => c.origin?.type !== "score");
 
 /** The model of the form: only columns that can take their place, none of them twice. */
 function readModel(columns: DataColumn[], choices: Choices) {
@@ -78,37 +89,50 @@ function readModel(columns: DataColumn[], choices: Choices) {
 
 /** What the form shows for these choices, and the request they make once nothing is left to answer. */
 export function readChoices(data: DatasetSummary, choices: Choices) {
-  const { kind, group, chosen, method, completeRows, paired, roles, noAnswer } = choices;
+  const { kind, chosen, method, completeRows, paired, roles, noAnswer } = choices;
   const { columns } = data;
   const model = isModel(kind) ? readModel(columns, choices) : null;
-  const outcome = model ? model.outcome : choices.outcome;
   const byKey = new Map(columns.map((c) => [c.key, c]));
-  const single = kind === "compare_groups" || kind === "regression";
-  const many = kind !== "compare_groups" && !model;
+  const association = kind === "association";
+  const grouped = kind === "compare_groups" || association;
+  const single = grouped || kind === "regression";
+  const many = !grouped && !model;
   const numeric = columns.filter((c) => c.kind === "numeric");
+  // A column chosen for another analysis may not fit this one.
+  const outcomes = association ? categoryColumns(columns) : numeric;
+  const outcome = model ? model.outcome : outcomes.some((c) => c.key === choices.outcome) ? choices.outcome : "";
+  const groups = association ? outcomes.filter((c) => c.key !== outcome) : groupOptions(columns, outcome);
+  const group = groups.some((c) => c.key === choices.group) ? choices.group : "";
   const listed =
     kind === "item_table"
       ? columns.filter((c) => c.origin?.type === "score")
       : kind === "reliability"
         ? numeric.filter((c) => c.origin?.type !== "score")
-        : kind === "correlation"
+        : kind === "correlation" || kind === "repeated"
           ? numeric
           : columns;
   const options = listed.filter((c) => c.valid > 0 && !(kind === "regression" && c.key === outcome));
   const variables = model ? model.covariates : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
-  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(kind === "compare_groups" && group ? [group] : []), ...variables]
+  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...variables]
     .map((k) => byKey.get(k))
     .filter((c): c is DataColumn => c !== undefined);
 
   // Reliability items are scores by definition, and a grouping column is a category by definition.
   // Columns made during preparation are amounts: the person gave their numbers.
-  const askRole = kind === "reliability" ? [] : used.filter((c) => c.kind === "numeric" && c.categorical && !c.origin && !(kind === "compare_groups" && c.key === group));
+  const askRole = kind === "reliability" || association ? [] : used.filter((c) => c.kind === "numeric" && c.categorical && !c.origin && !(kind === "compare_groups" && c.key === group));
   const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
+  const answersOf = (key: string) => (byKey.get(key)?.answers ?? []).filter((a) => !noAnswer[`${key}:${a.value}`]).map((a) => a.text).sort();
+  const [first, second] = [answersOf(outcome), answersOf(group)];
+  /** Only two columns with the same two answers can be one question asked twice. */
+  const maybeTwice = association && first.length === 2 && second.length === 2 && first.every((a, i) => a === second[i]);
+  const threeGroups = answersOf(group).length > 2;
   const enough = model
     ? model.complete
     : kind === "compare_groups"
       ? Boolean(outcome && group) && paired === false
-      : variables.length >= (kind === "correlation" || kind === "reliability" ? 2 : 1) && (kind !== "regression" || Boolean(outcome));
+      : association
+        ? Boolean(outcome && group) && (!maybeTwice || choices.askedTwice !== null)
+      : variables.length >= (kind === "correlation" || kind === "reliability" || kind === "repeated" ? 2 : 1) && (kind !== "regression" || Boolean(outcome));
 
   const request: DataAnalysisRequest | null =
     enough && askRole.every((c) => roles[c.key])
@@ -116,18 +140,21 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           token: data.token,
           analysis: kind,
           outcome: single || model ? outcome : null,
-          group: kind === "compare_groups" ? group : null,
+          group: grouped ? group : null,
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
           robust: Boolean(model) && choices.robust,
+          ranks: (kind === "compare_groups" || kind === "repeated") && choices.ranks,
+          scheffe: kind === "compare_groups" && !choices.ranks && threeGroups && choices.scheffe,
+          paired: maybeTwice && choices.askedTwice === true,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },
         }
       : null;
 
-  return { single, many, model, numeric, listed, options, variables, askRole, suspects, request };
+  return { single, many, model, outcome, outcomes, group, groups, maybeTwice, threeGroups, numeric, listed, options, variables, askRole, suspects, request };
 }
 
 export type DataSource = { type: "file"; path: string } | { type: "sample"; locale: "ar" | "en" };
@@ -251,11 +278,13 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
 const amounts = (...keys: string[]): Record<string, Role> => Object.fromEntries(keys.map((k) => [k, "amount" as const]));
 
 /** Questions to try on the sample questionnaire. Its columns never change, so keys are safe here. */
-export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation"; choices: Choices }[] = [
+export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "repeated" | "association"; choices: Choices }[] = [
   { id: "describe", choices: { ...NO_CHOICES, chosen: ["V1", "V2", "V3", "V19"], roles: amounts("V2", "V19"), noAnswer: { "V2:99": true } } },
   { id: "gender", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V1", paired: false, roles: amounts("V19") } },
   { id: "year", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V3", paired: false, roles: amounts("V19") } },
   { id: "relationship", choices: { ...NO_CHOICES, kind: "correlation", chosen: ["V17", "V19"], roles: amounts("V17", "V19") } },
+  { id: "repeated", choices: { ...NO_CHOICES, kind: "repeated", chosen: ["V17", "V18"], roles: amounts("V17", "V18") } },
+  { id: "association", choices: { ...NO_CHOICES, kind: "association", outcome: "V1", group: "V3" } },
   {
     id: "mediation",
     choices: { ...NO_CHOICES, kind: "mediation", outcome: "V19", focal: "V17", mediators: ["V18"], roles: amounts("V17", "V18", "V19") },
