@@ -93,7 +93,7 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 | A person's own Windows 10 or Windows 11 computer | `NOT RUN` |
 | The blue SmartScreen page, an antivirus program, or a computer managed by a university | `NOT RUN` |
 | Pressing the **Download R** button and going through R's own pages by hand; R installed for all users during the journey | `NOT RUN` |
-| R 4.0 to 4.2, and an R too old for the app, on Windows | `NOT RUN` (the messages are checked on Linux) |
+| R 4.0 to 4.2, and an R too old for the app, on Windows | `NOT RUN` (recognising an R that is too old is checked on Linux) |
 | The saved file in Microsoft Word itself | `NOT RUN` |
 | Screen scaling of 125% or 150% on Windows, and a screen reader | `NOT RUN` |
 | Windows on ARM | `NOT RUN` |
