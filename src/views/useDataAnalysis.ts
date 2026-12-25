@@ -19,11 +19,13 @@ import {
 } from "./analysisChoices";
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
+import type { HistoryStep, Run, StepKind } from "./history";
+
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
 const SAVE_DELAY = 400;
 
-export type DataTab = "check" | "prepare" | "analyse";
+export type DataTab = "check" | "prepare" | "analyse" | "history";
 
 /** Replays saved decisions one after another, so that one that no longer fits does not take the others with it. */
 async function replay(opened: DatasetSummary, wanted: Preparation) {
@@ -79,6 +81,8 @@ export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. */
   onResult: (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => void;
   onDraft: (text: string | null) => void;
+  /** The person did something that they may want to return to. */
+  onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
 }
 
 /** Lives in the app, not in the page, so an open file and its result survive a visit to another section. */
@@ -170,6 +174,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setShown({ key: asked, result });
       if (request.analysis !== "answer_signs") setMain({ request, result, work });
       setLive(true);
+      if (work) sink.current?.onStep?.("run", work, { request, result });
       sink.current?.onResult(result, how, work && { work, request: { ...request, token: "" }, followUp: null });
     } catch (e) {
       // A failure belongs to its own choices only.
@@ -259,7 +264,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     return () => clearTimeout(timer);
   }, [updating, request, busy, execute, snapshot]);
 
-  const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION) => {
+  const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION, back?: HistoryStep) => {
+    sink.current?.onStep?.(back ? "back" : "open", sessionOf(opened, from, next, prepared, false, autoUpdate), back && { title: back.title });
     startOver();
     setMain(null);
     setData(opened);
@@ -321,6 +327,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setMain(null);
       setPreparation(next);
       setChoices((prev) => keepKnown(prev, prepared));
+      if (source) sink.current?.onStep?.("prepare", sessionOf(prepared, source, keepKnown(choices, prepared), next, false, autoUpdate));
       setAiDraft(null);
       setError(null);
       setFailed(null);
@@ -348,20 +355,20 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (offer) await resume(offer, path);
     });
 
-  const resume = async (saved: SavedSession, path?: string) => {
+  const resume = async (saved: SavedSession, path?: string, back?: HistoryStep) => {
     const from: DataSource = path ? { type: "file", path } : saved.source;
     const opened =
       from.type === "file" ? await api.openDataset(from.path, saved.sheet, saved.encoding) : await api.openSampleDataset(from.locale);
     const same = isSameData(saved, opened);
     const { data: prepared, preparation: kept, lost } = await replay(opened, same ? (saved.preparation ?? NO_PREPARATION) : movePreparation(saved, opened));
     const next = keepKnown(same ? saved.choices : moveChoices(saved, opened), prepared);
-    adopt(prepared, from, next, kept);
+    adopt(prepared, from, next, kept, back);
     setLostSteps(lost);
     setAutoUpdate(saved.autoUpdate);
     setFileChanged(!same);
     // The person had already run exactly this on exactly this file.
     const again = same && lost === 0 && saved.showResult ? readChoices(prepared, next).request : null;
-    if (again) await execute(again, "update", sessionOf(prepared, from, next, kept, true, saved.autoUpdate));
+    if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, from, next, kept, true, saved.autoUpdate));
   };
 
   /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. */
@@ -371,6 +378,14 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setData(null);
     setOffer(work);
     return opening(() => resume(work));
+  };
+
+  /** Returns to an earlier step. What is on the page now becomes a step too, so nothing is lost. */
+  const goBackTo = (step: HistoryStep) => {
+    const { what, work } = step;
+    const now = snapshot();
+    if (now) sink.current?.onStep?.("choices", now);
+    return opening(() => resume({ ...work, showResult: what === "run" || work.showResult, autoUpdate }, undefined, step));
   };
 
   // Writes follow one another, so an older state can never land after a newer one.
@@ -430,7 +445,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, startOver,
-    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, snapshot, forget, fileChanged, autosaved,
+    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, goBackTo, snapshot, forget, fileChanged, autosaved,
     preparation, prepare, lostSteps, tab, setTab,
   };
 }

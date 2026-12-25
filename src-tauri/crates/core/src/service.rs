@@ -52,6 +52,7 @@ use std::time::{Duration, Instant};
 const ANALYSIS_SESSION: &str = "data_analysis";
 const MAX_SESSION_BYTES: usize = 1024 * 1024;
 const OUTPUTS_DRAFT: &str = "outputs";
+const ANALYSIS_HISTORY: &str = "analysis_history";
 
 pub struct AppService {
     db: Arc<Mutex<SqliteStore>>,
@@ -381,6 +382,21 @@ impl AppService {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .load_state(OUTPUTS_DRAFT)
+    }
+
+    /// Every step of the work on data files, so that the person can return to an earlier one.
+    pub fn save_analysis_history(&self, steps: &serde_json::Value) -> CoreResult<()> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .save_state(ANALYSIS_HISTORY, Some(steps))
+    }
+
+    pub fn load_analysis_history(&self) -> CoreResult<Option<serde_json::Value>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load_state(ANALYSIS_HISTORY)
     }
 
     pub fn save_output_file(&self, path: &str, doc: &serde_json::Value) -> CoreResult<()> {

@@ -526,3 +526,44 @@
   stroke-width: 4px;
   stroke-linejoin: round;
 }
+
+/* The steps of the work, each with its time. */
+.hist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hist-day {
+  padding-block: var(--sp-4) var(--sp-2);
+  font-weight: 600;
+}
+
+.hist-step {
+  display: flex;
+  gap: var(--sp-4);
+  align-items: flex-start;
+  padding-block: var(--sp-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hist-step > time {
+  min-width: 72px;
+}
+
+.hist-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.hist-reason {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin-top: var(--sp-2);
+}
+
+.hist-here {
+  font-weight: 600;
+  color: var(--accent);
+}
