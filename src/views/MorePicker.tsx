@@ -78,14 +78,16 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
         <fieldset className="da-question">
           <legend>{t.steps}</legend>
           <p className="sheet-meta">{t.stepsHint}</p>
-          {form.variables.map((key) => (
-            <label key={key} className="ask-part">
-              <bdi>{nameOf(key)}</bdi>
-              <select className="select ask-number" value={stepOf(choices.steps, key)} onChange={(e) => change({ steps: { ...choices.steps, [key]: e.target.value } })}>
-                {Array.from({ length: MAX_STEPS }, (_, i) => <option key={i} value={i + 1}>{t.step(i + 1)}</option>)}
-              </select>
-            </label>
-          ))}
+          <div className="ask-sentence">
+            {form.variables.map((key) => (
+              <label key={key} className="ask-part">
+                <bdi>{nameOf(key)}</bdi>
+                <select className="select ask-number" value={stepOf(choices.steps, key)} onChange={(e) => change({ steps: { ...choices.steps, [key]: e.target.value } })}>
+                  {Array.from({ length: MAX_STEPS }, (_, i) => <option key={i} value={i + 1}>{t.step(i + 1)}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
           {form.stepsWrong && <p role="status">{t.stepsWrong}</p>}
         </fieldset>
       )}

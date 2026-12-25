@@ -402,7 +402,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     </label>
                   ))}
                 </div>
-                {kind !== "item_table" && kind !== "many_choices" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text") && form.listed.length < columns.length && <p className="sheet-meta">{t.textHidden}</p>}
+                {kind !== "item_table" && kind !== "many_choices" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text" && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c)) && <p className="sheet-meta">{t.textHidden}</p>}
               </fieldset>
             )}
 
