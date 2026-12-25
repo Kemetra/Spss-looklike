@@ -233,7 +233,7 @@ pub fn load_table_file(
     let bytes = read_limited(path)?;
     let (grid, sheet, sheets, decimal_comma, encoding) = match extension(path).as_str() {
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
-            let (grid, sheet, sheets) = read_workbook(&bytes, sheet)?;
+            let (grid, sheet, sheets) = read_workbook(&bytes, sheet, cell_text)?;
             (grid, sheet, sheets, false, None)
         }
         "csv" | "txt" | "tsv" => {
@@ -294,6 +294,7 @@ pub(crate) type Grid = Vec<(usize, Vec<String>)>;
 fn read_workbook(
     bytes: &[u8],
     sheet: Option<&str>,
+    cell_text: fn(&Data) -> String,
 ) -> CoreResult<(Grid, Option<String>, Vec<String>)> {
     let unreadable = |e: calamine::Error| CoreError::data("file_unreadable", e.to_string());
     let mut book = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(unreadable)?;
@@ -344,6 +345,34 @@ fn cell_text(cell: &Data) -> String {
             format!("{year:04}-{month:02}-{day:02}")
         }
         other => other.to_string().trim().to_string(),
+    }
+}
+
+/// Like `cell_text`, but keeps the time of the day.
+fn cell_text_with_time(cell: &Data) -> String {
+    let Data::DateTime(d) = cell else {
+        return cell_text(cell);
+    };
+    let (_, _, _, hour, minute, second, _) = d.to_ymd_hms_milli();
+    match (d.is_datetime(), hour, minute, second) {
+        (false, ..) | (_, 0, 0, 0) => cell_text(cell),
+        _ => format!("{} {hour:02}:{minute:02}:{second:02}", cell_text(cell)),
+    }
+}
+
+/// The cells of a table file as text, for work on whole responses instead of columns of answers.
+/// Also gives the sheet that was read and the names of all sheets.
+pub(crate) fn read_cells(
+    extension: &str,
+    bytes: &[u8],
+    sheet: Option<&str>,
+) -> CoreResult<(Grid, Option<String>, Vec<String>)> {
+    match extension {
+        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
+            read_workbook(bytes, sheet, cell_text_with_time)
+        }
+        "csv" | "txt" | "tsv" => Ok((read_delimited(bytes, None)?.0, None, vec![])),
+        other => Err(CoreError::data("unsupported_file", other)),
     }
 }
 

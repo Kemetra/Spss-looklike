@@ -535,6 +535,25 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .map(|v| json!(v))
             .map_err(|e| e.to_string())
         }
+        "responses_progress" => svc
+            .responses_progress(&req_s("path")?, args.get("group").and_then(Value::as_str))
+            .map(|v| json!(v))
+            .map_err(|e| e.to_string()),
+        "preview_responses" => {
+            let addition =
+                serde_json::from_value(args["addition"].clone()).map_err(|e| e.to_string())?;
+            svc.preview_responses(&addition)
+                .map(|v| json!(v))
+                .map_err(|e| e.to_string())
+        }
+        "add_responses" => {
+            let addition =
+                serde_json::from_value(args["addition"].clone()).map_err(|e| e.to_string())?;
+            let seen = serde_json::from_value(args["seen"].clone()).map_err(|e| e.to_string())?;
+            svc.add_responses(&addition, &seen)
+                .map(|v| json!(v))
+                .map_err(|e| e.to_string())
+        }
         other => Err(format!("Unknown bridge command: {other}")),
     };
     out

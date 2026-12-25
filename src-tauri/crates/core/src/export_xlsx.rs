@@ -25,7 +25,7 @@ fn number_format(text: &str) -> String {
 }
 
 /// Text that a cell can hold: Excel refuses more than 32,767 UTF-16 units, and signs that nobody sees.
-fn cell_text(text: &str) -> String {
+pub(crate) fn cell_text(text: &str) -> String {
     let mut room = 32_767;
     text.chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))

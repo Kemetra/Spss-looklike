@@ -21,6 +21,8 @@ const MAX_PEOPLE: u32 = 5000;
 pub enum Saved {
     Scales,
     Rehearsal,
+    /// Where the files of responses are, and what was added to them when. No answers.
+    Responses,
 }
 
 impl Saved {
@@ -28,6 +30,7 @@ impl Saved {
         match self {
             Self::Scales => "scale_library",
             Self::Rehearsal => "study_rehearsal",
+            Self::Responses => "followed_responses",
         }
     }
 }

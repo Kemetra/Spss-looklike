@@ -28,6 +28,7 @@ pub mod r_code;
 pub mod r_commands;
 pub mod r_jobs;
 pub mod report;
+pub mod responses;
 pub mod runner;
 pub mod runtime;
 pub mod search;

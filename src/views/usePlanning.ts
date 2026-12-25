@@ -5,7 +5,7 @@ import { NO_SAMPLE, readRehearsal, readSample, readStudy, type SampleForm, type 
 import { readLibrary } from "./scales";
 
 const SAVE_DELAY = 400;
-export type PlanTab = "scales" | "sample" | "rehearsal";
+export type PlanTab = "scales" | "sample" | "rehearsal" | "responses";
 
 /** The scale library and the plans for a study. Lives in the app, so it survives a visit to another section. */
 export function usePlanning() {

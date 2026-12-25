@@ -109,3 +109,34 @@
   transform: rotate(-14deg);
   pointer-events: none;
 }
+
+/* The responses of an open questionnaire */
+.rs-count {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.rs-number {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.rs-bar {
+  width: min(100%, 42rem);
+  height: 1.1rem;
+  appearance: none;
+  border: 0;
+  background: var(--border-subtle);
+}
+
+.rs-bar::-webkit-progress-bar {
+  background: var(--border-subtle);
+}
+
+.rs-bar::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.rs-select {
+  max-width: min(100%, 44ch);
+}
