@@ -1,5 +1,5 @@
 import React from "react";
-import { BookOpenText, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenText, ChartColumn, CircleHelp, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2 } from "lucide-react";
 import { api, pickDataFileDialog } from "../api/client";
 import type { MenuId } from "../components/AppShell";
 import { ThesisBar } from "../components/ThesisBar";
@@ -29,7 +29,7 @@ export const HomeView: React.FC<{
   const { locale, tx, dir } = useI18n();
   const t = dataAnalysisText[locale];
   const { data, offer, busy } = analysis;
-  const Forward = dir === "rtl" ? ChevronLeft : ChevronRight;
+  const Forward = dir === "rtl" ? ArrowLeft : ArrowRight;
   const last = useItemsShown(outputs.items).filter((i) => i.kind === "analysis").at(-1);
   const axes = data?.columns.filter((c) => c.origin?.type === "score").length ?? 0;
   const scales = planning.library?.length ?? 0;
@@ -64,7 +64,7 @@ export const HomeView: React.FC<{
       </div>
 
       <section className="home-file" aria-label={file ? tx("Your file", "ملفك") : t.openFile}>
-        <FileSpreadsheet size={26} aria-hidden="true" />
+        <span className="tile"><FileSpreadsheet size={24} aria-hidden="true" /></span>
         <div>
           <strong><bdi>{file ?? tx("Excel, CSV or SPSS", "Excel أو CSV أو SPSS")}</bdi></strong>
           <p>{file ? (last ? tx(`Last result: ${titleOf(last, locale)}`, `آخر نتيجة: ${titleOf(last, locale)}`) : t.subtitle) : t.sample.hint}</p>
@@ -106,11 +106,13 @@ export const HomeView: React.FC<{
           {steps.map(({ id, icon: Icon, name, what, state }) => (
             <li key={id}>
               <button type="button" onClick={() => onOpen(id)}>
-                <Icon size={20} aria-hidden="true" />
+                <span className="tile"><Icon size={20} aria-hidden="true" /></span>
                 <strong>{name}</strong>
                 <span className="home-what">{what}</span>
-                <span className="home-state">{state}</span>
-                <Forward size={17} aria-hidden="true" />
+                <span className="home-foot">
+                  <span className="home-state">{state}</span>
+                  <Forward size={17} aria-hidden="true" />
+                </span>
               </button>
             </li>
           ))}
@@ -119,7 +121,8 @@ export const HomeView: React.FC<{
 
       {data && (
         <p className="row-wrap">
-          <button type="button" className="link" onClick={onChooser}>
+          <button type="button" className="btn" onClick={onChooser}>
+            <CircleHelp size={16} aria-hidden="true" />
             {tx("Which analysis do I need?", "أي تحليل أحتاج؟")}
           </button>
           <span className="sheet-meta">{tx("Four simple questions at the most take you to the right analysis.", "أربعة أسئلة بسيطة على الأكثر توصلك إلى التحليل المناسب.")}</span>

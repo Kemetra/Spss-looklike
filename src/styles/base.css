@@ -14,7 +14,7 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--frame);
+  background-color: var(--surface-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.65;
@@ -47,7 +47,7 @@ textarea {
 }
 
 :focus-visible {
-  outline: 3px solid var(--border-focus);
+  outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
 

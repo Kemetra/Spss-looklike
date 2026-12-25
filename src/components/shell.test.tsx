@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
-import { menuOf } from "./AppShell";
+import { AppShell, menuOf } from "./AppShell";
 import { FindBox } from "./FindBox";
 
 beforeEach(() => localStorage.clear());
@@ -16,6 +16,29 @@ describe("the menu", () => {
     ["results", false, "study"],
     ["settings", true, "settings"],
   ] as const)("shows %s (analysing: %s) under %s", (section, analysing, menu) => expect(menuOf(section, analysing)).toBe(menu));
+});
+
+describe("the folded menu", () => {
+  const shell = () =>
+    render(
+      <I18nProvider initialLocale="ar">
+        <AppShell activeSection="home" analysing={false} onOpenMenu={vi.fn()} file={null} results={2} find={null} onSelectSection={vi.fn()} onNavigate={vi.fn()} focusTarget={null} workspaces={[]} overview={null} onSelectWorkspace={vi.fn()} activeRun={null} rAvailable onOpenMonitor={vi.fn()}>
+          <h1>صفحة</h1>
+        </AppShell>
+      </I18nProvider>,
+    );
+
+  it("keeps the names for a screen reader, shows them on pointing, and is remembered", () => {
+    const { unmount } = shell();
+    const fold = screen.getByRole("button", { name: "أسماء القائمة" });
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "بياناتي" }).title).toBe("بياناتي");
+    unmount();
+    shell();
+    expect(screen.getByRole("button", { name: "أسماء القائمة" }).getAttribute("aria-expanded")).toBe("false");
+  });
 });
 
 describe("the box that finds everything", () => {

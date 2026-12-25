@@ -106,14 +106,6 @@
   justify-content: space-between;
 }
 
-/* The line under the tabs already separates the first section. */
-#page-tabpanel > .qn.sheet,
-#page-tabpanel > .qn > .sheet:first-child,
-#page-tabpanel > .stack-page > .da-setup:first-child > .sheet {
-  padding-top: 0;
-  border-top: 0;
-}
-
 .qn-join > summary {
   cursor: pointer;
 }

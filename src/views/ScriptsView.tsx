@@ -116,7 +116,7 @@ export const ScriptsView: React.FC<{
             <CommandScreens session={session} data={data} onOpenData={onOpenData} onShowOutputs={onShowOutputs} scriptUnsaved={unsaved} />
           ) : (
             <>
-              <section className="stack">
+              <section className="sheet stack">
                 <div className="row-wrap">
                   <span>{data ? t.withFile(`\u2068${data.fileName}\u2069`) : t.noFile}</span>
                   {!data && (

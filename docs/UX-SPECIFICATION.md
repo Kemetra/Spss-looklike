@@ -8,12 +8,16 @@
 - **Evidence basis:** No fabricated user interviews, surveys, or satisfaction scores. Flows are derived directly from the R3 master mandate and tested through deterministic task-based walkthroughs on fictional fixtures.
 - **Core design constraint:** **One Unified Experience** — no separate "simple/expert," "AI," or "owner" modes. Essential evidence and safety gates stay immediately visible; detailed statistics, raw logs, and hashes appear through progressive disclosure.
 
-## 2. Visual Direction: "The Teal Frame"
-One coloured frame (the menu at the side and a thin bar above) holds one white work surface. The researcher chose it from three drawn directions.
+## 2. Visual Direction: a light canvas with white cards
+A white menu and bar stand around a light canvas, and the work is on white cards. Teal is kept for what matters: the main button of a page, the chosen entry and the one strong band on Start. (Until 2026-12-25 the menu and the bar were dark teal.)
 
 - For a study in a folder, the outline beside the page lists the study's own path with one state icon per analysis, so the page itself never repeats status.
 - A page opens with what the numbers say, then what is still needed, then the values. Hashes, commands, logs and file paths sit in closed disclosures.
-- Sections are a heading and a hairline, not cards inside cards.
+- A section (`.sheet`) is one card. A section inside another is a heading and a hairline, never a card inside a card.
+- A page has one filled button, `btn btn-primary`, for its main step. Other buttons are white with a thin border, `btn`. A way back is a quiet button above the title. Buttons without words carry a name and a `title`.
+- Tabs of a page and switches of a view are one kind of control: a grey track with the chosen one in white.
+- Lists, ticks, dots and the arrows of folded parts are drawn by the app, and by Windows itself in its high contrast mode.
+- Movement is short (at most 180 ms), says what changed, and stops when Windows asks for less movement.
 - There is no success green. Confirmed is a filled mark, anything awaiting review stays hollow, and estimates in figures follow the same rule.
 - Page titles describe intervals ("2 intervals above zero"). They never say a hypothesis is supported or proved.
 
@@ -34,7 +38,7 @@ The menu follows the order of the work. Its names are the `data-menu` values tha
 | **How we checked the numbers** (`checks`) | One page | See below. |
 | **Settings** (`settings`) | One page | Language, text size, location of R, package check, the optional AI, the app inside Claude. |
 
-The bar above shows the open file on every page, the box that finds any page, analysis or saved result (Ctrl K), and the language switch.
+The menu folds to its icons for a wider page, and the app remembers it; each icon then says its name when it is pointed at. The bar above shows the open file on every page, the box that finds any page, analysis or saved result (Ctrl K), and the language switch.
 
 Rules for the **list of analyses**: every analysis has one place in `src/views/catalogue.ts`, with a short name and search words in both languages; one without a place does not compile. The whole list is one screen on an ordinary laptop. Rare choices of an analysis are folded under "More choices", which says so when one of them is in use.
 
@@ -72,14 +76,15 @@ The foot of the menu always says that files stay local and whether R was found. 
 6. **Second study reuse:** Switch to `EduWell-2026` — identical unified shell and workflows with zero V38 hardcoded counts or screens.
 
 ## 5. Design Tokens (`src/styles/tokens.css`)
-- **Frame:** `--frame: #00525A`, `--frame-ink: #E6F3F3`, `--frame-soft: #A9D0D2`
-- **Surfaces:** `--surface-paper: #FFFFFF`, `--surface-subtle: #F1F6F6`, `--surface-hover: #E3F1F1`
+- **Menu and bar:** `--shell` and its ink, line, hover and field colours; nothing else sets their colours
+- **Teal ink:** `--frame: #00525A`
+- **Surfaces:** `--surface-canvas: #F3F7F7`, `--surface-paper: #FFFFFF`, `--surface-subtle: #F1F6F6`, `--surface-hover: #E3F1F1`
 - **Text:** `--text-primary: #10292C`, `--text-secondary: #3D5659`, `--text-muted: #51676A`
-- **Lines:** `--border-subtle: #DBE4E5`, `--border-strong: #8BA3A6`, `--border-focus: #00747D` (white on the frame)
+- **Lines:** `--border-subtle: #DFE8E8`, `--border-button: #C5D4D5`, `--border-strong: #6F8A8D` (fields), `--border-focus: #00747D` (white on the band of Start)
 - **Accent:** `--accent: #00747D`, `--accent-hover: #00525A`, `--accent-soft: #E3F1F1`, `--accent-tint: #B5D9DA`
 - **States (always with an icon and words):** warning `#674500` on `#FDF4DE`, error `#8F2F1C` on `#FBEEEA`, information `#00525A` on `#E3F1F1`; confirmed and finished use ordinary ink.
 - **Type:** Alexandria (bundled, one family for Arabic and Latin), Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
-- **Shape:** radii 6, 9 and 14 px. Only dialogs cast a shadow.
+- **Shape:** radii 7, 10 and 16 px. Shadows rise with the layer: `--shadow-control`, `--shadow-card`, `--shadow-lift` (a card under the pointer), `--shadow-list` (menus), `--shadow-dialog`.
 - Charts repeat these colours in `src/components/charts/theme.ts`, because ECharts cannot read CSS variables.
 
 ## 6. Component & State Contract Map
