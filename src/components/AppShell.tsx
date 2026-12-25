@@ -88,7 +88,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       key={id}
       type="button"
       className="nav-item"
-      aria-current={activeSection === id || (id === "outputs" && activeSection === "thesis") ? "page" : undefined}
+      aria-current={activeSection === id || (id === "outputs" && ["thesis", "chapter"].includes(activeSection)) ? "page" : undefined}
       onClick={() => onSelectSection(id)}
     >
       {label}

@@ -89,12 +89,27 @@ impl Look {
             text + 2,
             bold,
         );
-        // The caption stays with its table.
+        for (id, name, size) in [
+            ("Heading2", "heading 2", text + 1),
+            ("Heading3", "heading 3", text),
+        ] {
+            let paragraph = r#"<w:keepNext/><w:spacing w:before="200" w:after="80"/>"#;
+            style(id, name, paragraph, size, bold);
+        }
+        let small = r#"<w:spacing w:after="80" w:line="240" w:lineRule="auto"/>"#;
+        style(
+            "Note",
+            "Table Note",
+            small,
+            table.min(text).saturating_sub(1).max(8),
+            "",
+        );
+        // The caption stays with its table. Word can make a list of tables from this name.
         let caption = format!(
             r#"<w:keepNext/><w:spacing w:before="200" w:after="80"/><w:jc w:val="{}"/>"#,
             if centred { "center" } else { "left" }
         );
-        style("TableTitle", "Table Title", &caption, text, "");
+        style("TableTitle", "caption", &caption, text, "");
         for (suffix, size) in [("", table), ("Dense", table.min(DENSE))] {
             let numbers = if self.style == LookStyle::Spss {
                 "right"

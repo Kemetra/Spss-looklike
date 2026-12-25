@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LookPicker } from "../components/LookPicker";
@@ -7,6 +7,7 @@ import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
+import { chapterText } from "../i18n/chapter";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { scriptText } from "../i18n/scripts";
 import { thesisText } from "../i18n/thesis";
@@ -64,7 +65,8 @@ export const OutputsView: React.FC<{
   analysis: ReturnType<typeof useDataAnalysis>;
   onAnalyse: () => void;
   onCheckThesis: () => void;
-}> = ({ outputs, analysis, onAnalyse, onCheckThesis }) => {
+  onWriteChapter: () => void;
+}> = ({ outputs, analysis, onAnalyse, onCheckThesis, onWriteChapter }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -88,7 +90,7 @@ export const OutputsView: React.FC<{
     // Data that is open already, or work that waits to be continued, is never replaced without asking.
     if (found && !analysis.data && !analysis.offer) await openData(found);
   };
-  const orAsk = (action: () => void) => () => (unsaved && items.length > 0 ? setAsked(() => action) : action());
+  const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || outputs.chapter !== null) ? setAsked(() => action) : action());
 
   const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -186,6 +188,10 @@ export const OutputsView: React.FC<{
               <FilePlus2 size={15} aria-hidden="true" />
               {t.startEmpty}
             </button>
+            <button type="button" className="btn" onClick={onWriteChapter}>
+              <FileText size={15} aria-hidden="true" />
+              {chapterText[locale].open}
+            </button>
             <button type="button" className="btn" onClick={onCheckThesis}>
               <FileSearch size={15} aria-hidden="true" />
               {thesisText[locale].open}
@@ -273,6 +279,10 @@ export const OutputsView: React.FC<{
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
+              <label className="da-field">
+                <span>{chapterText[locale].why}</span>
+                <textarea className="textarea" rows={2} placeholder={chapterText[locale].whyHint} value={selected.why ?? ""} onChange={(e) => outputs.setWhy(selected.id, e.target.value)} />
+              </label>
               {selected.aiDraft && (
                 <div>
                   <p className="sheet-meta">{t.aiDraft}</p>

@@ -285,7 +285,7 @@ export interface AnalysisReport {
   /** `numbers` has the full number behind each cell after the row's name, for Excel. */
   tables: { title: string; headers: string[]; rows: string[][]; numbers?: (number | null)[][] }[];
   footnotes: string[];
-  /** What a script showed, in its own order. Stands after the tables. */
+  /** What a script showed, or the parts of a chapter, in their own order. Stands after the tables. */
   blocks?: ReportBlock[];
   /** Drawn on the screen only; every number in them is also in a table. */
   figures?: ReportFigure[];
@@ -293,8 +293,12 @@ export interface AnalysisReport {
 
 type ReportTable = AnalysisReport["tables"][number];
 export type ReportBlock =
-  | { type: "text" | "code"; text: string }
-  | ({ type: "table" } & ReportTable)
+  | { type: "code"; text: string }
+  /** `tone`: a decision stands out, and a note is smaller. */
+  | { type: "text"; text: string; tone?: "strong" | "note" }
+  | { type: "heading"; level: 2 | 3; text: string }
+  /** `own`: a table of the app, which follows the direction of the document. The others are R's. */
+  | ({ type: "table"; own?: boolean } & ReportTable)
   | { type: "image"; data: string; alt: string };
 
 export interface PathModel {
