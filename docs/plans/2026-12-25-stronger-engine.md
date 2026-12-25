@@ -8,7 +8,7 @@ Every analysis that had no printed number from SPSS was compared with establishe
 
 Three differences were found and removed:
 
-- **Varimax** stops where SPSS stops (change of the criterion below 1e-5, Kaiser's normalisation, axes turned in pairs). This moves loadings in the third decimal. 17 rotations printed by SPSS 23 and 27 are reproduced.
+- **Varimax** stops where SPSS stops (a round of turning that gains less than .0001, Kaiser's normalisation, axes turned in pairs). This moves loadings in the third decimal. 17 rotations printed by SPSS 23 and 27 are reproduced.
 - **Negative binomial** errors come from the curve of the likelihood itself, as in SPSS and Stata, and not from its expected curve.
 - **Skewness and kurtosis** of regression errors use the formula that SPSS prints everywhere else.
 
