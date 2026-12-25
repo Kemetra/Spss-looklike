@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { MessageCircleQuestion, ChevronLeft, ChevronRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
+import { MessageCircleQuestion, ArrowLeft, ArrowRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
 import { useI18n } from "../i18n";
 import { loadAiSettings } from "../ai";
 import { assistantText } from "../i18n/assistant";
@@ -17,7 +17,7 @@ import "../styles/home.css";
 /** Everything that comes after the analysis, in the order of writing, checking and defending. */
 export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onOpen: (section: NavSection) => void; onSlides: () => void; onAnalyse: () => void }> = ({ outputs, onOpen, onSlides, onAnalyse }) => {
   const { locale, tx, dir } = useI18n();
-  const Forward = dir === "rtl" ? ChevronLeft : ChevronRight;
+  const Forward = dir === "rtl" ? ArrowLeft : ArrowRight;
   const some = outputs.items.some((i) => i.kind === "analysis");
   const [ai] = useState(loadAiSettings);
   const go = (section: NavSection) => () => onOpen(section);
@@ -68,7 +68,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
             {g.tools.map(({ icon: Icon, name, what, open, off }) => (
               <li key={name}>
                 <button type="button" onClick={open} disabled={off}>
-                  <Icon size={21} aria-hidden="true" />
+                  <span className="tile"><Icon size={20} aria-hidden="true" /></span>
                   <span className="writing-tool">
                     <strong>{name}</strong>
                     <span>{what}</span>

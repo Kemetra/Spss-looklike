@@ -75,49 +75,51 @@ export const SettingsView: React.FC<{
     <div className="stack stack-page">
       <h1 className="page-title">{t.settings.title}</h1>
 
-      <section className="row-wrap" style={{ gap: 16 }}>
-        <h2 className="sheet-title">{t.settings.language}</h2>
-        <div className="tabs" role="group" aria-label={t.settings.language}>
-          <button
-            type="button"
-            className="tab-btn"
-            lang="ar"
-            aria-pressed={locale === "ar"}
-            onClick={() => setLocale("ar")}
-          >
-            العربية
-          </button>
-          <button
-            type="button"
-            className="tab-btn"
-            lang="en"
-            aria-pressed={locale === "en"}
-            onClick={() => setLocale("en")}
-          >
-            English
-          </button>
-        </div>
-      </section>
-
-      <section className="row-wrap" style={{ gap: 16 }}>
-        <h2 className="sheet-title">{tx("Text size", "حجم الخط")}</h2>
-        <div className="tabs" role="group" aria-label={tx("Text size", "حجم الخط")}>
-          {TEXT_SIZES.map((s) => (
+      <div className="sheet settings-rows">
+        <section>
+          <h2 className="sheet-title">{t.settings.language}</h2>
+          <div className="tabs" role="group" aria-label={t.settings.language}>
             <button
-              key={s}
               type="button"
               className="tab-btn"
-              aria-pressed={size === s}
-              onClick={() => {
-                setSize(s);
-                saveTextSize(s);
-              }}
+              lang="ar"
+              aria-pressed={locale === "ar"}
+              onClick={() => setLocale("ar")}
             >
-              <bdi>{s}%</bdi>
+              العربية
             </button>
-          ))}
-        </div>
-      </section>
+            <button
+              type="button"
+              className="tab-btn"
+              lang="en"
+              aria-pressed={locale === "en"}
+              onClick={() => setLocale("en")}
+            >
+              English
+            </button>
+          </div>
+        </section>
+
+        <section>
+          <h2 className="sheet-title">{tx("Text size", "حجم الخط")}</h2>
+          <div className="tabs" role="group" aria-label={tx("Text size", "حجم الخط")}>
+            {TEXT_SIZES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="tab-btn"
+                aria-pressed={size === s}
+                onClick={() => {
+                  setSize(s);
+                  saveTextSize(s);
+                }}
+              >
+                <bdi>{s}%</bdi>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
 
       <section className="sheet stack">
         <h2 className="sheet-title">{t.settings.rRuntime}</h2>

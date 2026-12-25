@@ -1,12 +1,18 @@
-/* Thesis Studio — "Teal Frame": a coloured frame around one white work surface. */
+/* Thesis Studio — a quiet menu, a light canvas, and white cards that hold the work. */
 :root {
-  /* Frame */
+  /* Teal ink for headings and choices */
   --frame: #00525a;
-  --frame-ink: #e6f3f3;
-  --frame-soft: #a9d0d2;
+
+  /* The menu and the bar above */
+  --shell: #ffffff;
+  --shell-ink: #2c484b;
+  --shell-soft: #51676a;
+  --shell-line: #e1e9e9;
+  --shell-hover: #f0f5f5;
+  --shell-field: #f0f5f5;
 
   /* Work surface */
-  --surface-canvas: #ffffff;
+  --surface-canvas: #f3f7f7;
   --surface-paper: #ffffff;
   --surface-subtle: #f1f6f6;
   --surface-hover: #e3f1f1;
@@ -18,7 +24,8 @@
   --text-on-accent: #ffffff;
 
   /* Lines */
-  --border-subtle: #dbe4e5;
+  --border-subtle: #dfe8e8;
+  --border-button: #c5d4d5;
   --table-line: #c9d8d9;
   --border-strong: #6f8a8d;
   --border-focus: #00747d;
@@ -68,12 +75,19 @@
   --sp-8: 32px;
 
   /* Shape */
-  --r-sm: 6px;
-  --r-md: 9px;
-  --r-lg: 14px;
+  --r-sm: 7px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --shadow-control: 0 1px 2px rgb(16 41 44 / 0.06);
+  --shadow-card: 0 1px 2px rgb(16 41 44 / 0.04), 0 4px 14px rgb(16 41 44 / 0.04);
+  --shadow-lift: 0 2px 4px rgb(16 41 44 / 0.05), 0 10px 26px rgb(16 41 44 / 0.09);
+  --shadow-list: 0 4px 10px rgb(16 41 44 / 0.06), 0 16px 40px rgb(16 41 44 / 0.16);
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
   --shadow-dialog: 0 18px 48px rgba(0, 45, 50, 0.28);
 
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2351676a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+
   /* Shell */
-  --nav-width: calc(216px * var(--text-scale, 1));
-  --header-height: calc(52px * var(--text-scale, 1));
+  --nav-width: calc(224px * var(--text-scale, 1));
+  --header-height: calc(60px * var(--text-scale, 1));
 }

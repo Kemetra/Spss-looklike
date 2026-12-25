@@ -171,82 +171,84 @@ export const PapersView: React.FC<{
         }}
       >
         <div className="stack">
-          <p>{t.about[tab]}</p>
-          {tab !== "definitions" && all.length === 0 && <p className="callout callout-warn">{t.empty}</p>}
-          {tab !== "definitions" && all.length > 0 && (
-            <Disclosure title={t.chosen} hint={t.chosenCount(chosen.length, all.length)}>
-              <div className="pp-checks">
-                {all.map((i) => (
-                  <label key={i.id} className="da-check">
-                    <input
-                      type="checkbox"
-                      checked={!papers.without.includes(i.id)}
-                      onChange={(e) => change({ without: e.target.checked ? papers.without.filter((id) => id !== i.id) : [...papers.without, i.id] })}
-                    />
-                    <bdi>{titleShown(i)}</bdi>
-                  </label>
-                ))}
-              </div>
-            </Disclosure>
-          )}
-          {tab !== "definitions" && all.length > 0 && chosen.length === 0 && <p className="callout callout-warn">{t.noneChosen}</p>}
-          {tab !== "definitions" && mixesCopies(chosen) && <p className="callout callout-warn">{t.mixed}</p>}
-          {(tab === "plain" || deck) && chosen.length > 0 && (
-            <fieldset className="pp-details">
-              <legend className="sr-only">{t.details}</legend>
-              {field("study")}
-              {deck && field("author")}
-              {deck && field("place")}
-            </fieldset>
-          )}
-          {deck && (
-            <fieldset className="pp-details pp-checks">
-              <legend className="field-label">{t.onSlides(MOST_RESULT_SLIDES)}</legend>
-              {chosen.map((i) => {
-                const on = shown.includes(i.id);
-                return (
-                  <label key={i.id} className="da-check">
-                    <input type="checkbox" checked={on} disabled={on ? shown.length === 1 : shown.length >= MOST_RESULT_SLIDES} onChange={() => change({ slides: on ? shown.filter((id) => id !== i.id) : [...shown, i.id] })} />
-                    <bdi>{titleShown(i)}</bdi>
-                  </label>
-                );
-              })}
-            </fieldset>
-          )}
-          {tab === "definitions" &&
-            (data ? (
-              <p className="callout callout-info">{t.privacy}</p>
-            ) : (
-              <div className="callout callout-warn row-wrap">
-                <span>{t.noData}</span>
-                <button type="button" className="btn btn-sm" onClick={onOpenData}>
-                  {t.openData}
-                </button>
-              </div>
-            ))}
-          {(report || deck) && <FileLanguagePicker />}
-          {(report || deck) && (
-            <div className="row-wrap">
-              {api.isTauri() && (
-                <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
-                  <FileDown size={15} aria-hidden="true" />
-                  {saving ? t.saving : deck ? t.savePowerPoint : t.save}
-                </button>
-              )}
-                {report && !deck && api.isTauri() && (
-                  <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
-                    <FileDown size={16} aria-hidden="true" />
-                    PDF
+          <div className="sheet stack">
+            <p>{t.about[tab]}</p>
+            {tab !== "definitions" && all.length === 0 && <p className="callout callout-warn">{t.empty}</p>}
+            {tab !== "definitions" && all.length > 0 && (
+              <Disclosure title={t.chosen} hint={t.chosenCount(chosen.length, all.length)}>
+                <div className="pp-checks">
+                  {all.map((i) => (
+                    <label key={i.id} className="da-check">
+                      <input
+                        type="checkbox"
+                        checked={!papers.without.includes(i.id)}
+                        onChange={(e) => change({ without: e.target.checked ? papers.without.filter((id) => id !== i.id) : [...papers.without, i.id] })}
+                      />
+                      <bdi>{titleShown(i)}</bdi>
+                    </label>
+                  ))}
+                </div>
+              </Disclosure>
+            )}
+            {tab !== "definitions" && all.length > 0 && chosen.length === 0 && <p className="callout callout-warn">{t.noneChosen}</p>}
+            {tab !== "definitions" && mixesCopies(chosen) && <p className="callout callout-warn">{t.mixed}</p>}
+            {(tab === "plain" || deck) && chosen.length > 0 && (
+              <fieldset className="pp-details">
+                <legend className="sr-only">{t.details}</legend>
+                {field("study")}
+                {deck && field("author")}
+                {deck && field("place")}
+              </fieldset>
+            )}
+            {deck && (
+              <fieldset className="pp-details pp-checks">
+                <legend className="field-label">{t.onSlides(MOST_RESULT_SLIDES)}</legend>
+                {chosen.map((i) => {
+                  const on = shown.includes(i.id);
+                  return (
+                    <label key={i.id} className="da-check">
+                      <input type="checkbox" checked={on} disabled={on ? shown.length === 1 : shown.length >= MOST_RESULT_SLIDES} onChange={() => change({ slides: on ? shown.filter((id) => id !== i.id) : [...shown, i.id] })} />
+                      <bdi>{titleShown(i)}</bdi>
+                    </label>
+                  );
+                })}
+              </fieldset>
+            )}
+            {tab === "definitions" &&
+              (data ? (
+                <p className="callout callout-info">{t.privacy}</p>
+              ) : (
+                <div className="callout callout-warn row-wrap">
+                  <span>{t.noData}</span>
+                  <button type="button" className="btn btn-sm" onClick={onOpenData}>
+                    {t.openData}
+                  </button>
+                </div>
+              ))}
+            {(report || deck) && <FileLanguagePicker />}
+            {(report || deck) && (
+              <div className="row-wrap">
+                {api.isTauri() && (
+                  <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
+                    <FileDown size={15} aria-hidden="true" />
+                    {saving ? t.saving : deck ? t.savePowerPoint : t.save}
                   </button>
                 )}
-              {saved && "file" in saved && <span role="status">{t.saved(saved.file)}</span>}
-            </div>
-          )}
-          {saved && "error" in saved && (
-            <p className="callout callout-err" role="alert">
-              {explainOutputError(saved.error, locale)}
-            </p>
-          )}
+                  {report && !deck && api.isTauri() && (
+                    <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
+                      <FileDown size={16} aria-hidden="true" />
+                      PDF
+                    </button>
+                  )}
+                {saved && "file" in saved && <span role="status">{t.saved(saved.file)}</span>}
+              </div>
+            )}
+            {saved && "error" in saved && (
+              <p className="callout callout-err" role="alert">
+                {explainOutputError(saved.error, locale)}
+              </p>
+            )}
+          </div>
           {report && (
             <section className={`sheet pp-paper pp-${tab}`} aria-label={t.preview}>
               <FilePreview locale={inFile}>

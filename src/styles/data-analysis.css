@@ -180,17 +180,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 var(--sp-4);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.tabs-line .page-tabs {
-  margin-bottom: -1px;
-  border-bottom: 0;
-}
-
-.an-answer .tabs-line .page-tabs {
-  margin-top: 0;
+  gap: var(--sp-2) var(--sp-4);
 }
 
 @media (max-width: 1100px) {
@@ -798,23 +788,31 @@
 .an-work {
   display: grid;
   grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
-  gap: var(--sp-6);
+  gap: var(--sp-4);
   align-items: start;
+}
+/* The choices and the result are two cards side by side. */
+.an-form,
+.an-answer {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  background: #fff;
+  box-shadow: var(--shadow-card);
 }
 .an-form {
   position: sticky;
-  top: calc(-1 * var(--page-top));
-  max-height: calc(100vh - var(--header-height) - 8px);
-  margin: -8px -8px 0;
-  padding: 8px 8px var(--sp-4);
+  top: calc(-0.5 * var(--page-top));
+  max-height: calc(100vh - var(--header-height) - 28px);
+  margin-top: calc(-0.5 * var(--page-top));
+  padding: 14px 18px 0;
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.an-answer { min-width: 0; min-height: 60vh; padding-inline-start: var(--sp-6); border-inline-start: 1px solid var(--border-subtle); }
-.an-answer .page-tabs { flex-wrap: wrap; margin-top: -10px; column-gap: 24px; }
+.an-answer { min-width: 0; min-height: 60vh; margin-top: calc(-0.5 * var(--page-top)); padding: 18px 22px 24px; }
+.an-answer .page-tabs { flex-wrap: wrap; }
 .an-answer .sheet { border-top: 0; padding-top: 4px; }
+.an-answer > .sheet + .sheet { border-top: 1px solid var(--border-subtle); padding-top: 18px; }
 .an-answer [hidden] { display: none; }
-.an-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
 html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-title { font-size: var(--text-lg); }
 .an-result-title { font-size: var(--text-lg); }
@@ -827,17 +825,20 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-form .da-role > bdi { grid-column: 1 / -1; }
 .an-form .da-question { padding: 0; background: none; }
 .an-form .da-question legend { font-size: var(--text-sm); }
-.an-form .da-run { position: sticky; bottom: calc(-1 * var(--sp-4)); margin-top: auto; padding-block: var(--sp-3); background: #fff; }
+.an-form .da-run { position: sticky; bottom: 0; margin: auto -18px 0; padding: var(--sp-3) 18px; border-top: 1px solid var(--border-subtle); background: #fff; }
 .an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
 .an-wide .an-form .da-run .btn { flex: none; }
+/* The page scrolls here and not the card, so the bar goes down past the padding of the page. */
+.an-wide .an-form .da-run,
+[data-large-text] .an-form .da-run { bottom: calc(-1 * var(--page-end)); border-radius: 0 0 var(--r-lg) var(--r-lg); }
 .an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .an-more summary .sheet-meta { font-weight: 400; }
 .an-more[open] summary { margin-bottom: var(--sp-2); }
 
 /* A drawing or a list of axes takes the whole width, and the result comes below. */
 .an-wide { grid-template-columns: minmax(0, 1fr); }
-.an-wide .an-form { position: static; max-height: none; margin: 0; padding: 0; overflow: visible; }
-.an-wide .an-answer { min-height: 0; padding-inline-start: 0; border-inline-start: 0; border-top: 1px solid var(--border-subtle); padding-top: var(--sp-5); }
+.an-wide .an-form { position: static; max-height: none; overflow: visible; }
+.an-wide .an-answer { min-height: 0; margin-top: 0; }
 .an-wide .an-empty { padding: var(--sp-5); }
 .an-wide .da-columns { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 
@@ -847,9 +848,10 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 
 @media (max-width: 1100px) {
   .an-work { grid-template-columns: minmax(0, 1fr); }
-  .an-form { position: static; max-height: none; margin: 0; padding: 0; overflow: visible; }
-  .an-answer { padding-inline-start: 0; border-inline-start: 0; border-top: 1px solid var(--border-subtle); padding-top: var(--sp-5); min-height: 0; }
+  .an-form { position: static; max-height: none; overflow: visible; }
+  .an-form .da-run { bottom: calc(-1 * var(--page-end)); border-radius: 0 0 var(--r-lg) var(--r-lg); }
+  .an-answer { margin-top: 0; min-height: 0; }
 }
 [data-large-text] .an-work { grid-template-columns: minmax(0, 1fr); }
-[data-large-text] .an-form { position: static; max-height: none; margin: 0; padding: 0; overflow: visible; }
-[data-large-text] .an-answer { padding-inline-start: 0; border-inline-start: 0; }
+[data-large-text] .an-form { position: static; max-height: none; overflow: visible; }
+[data-large-text] .an-answer { margin-top: 0; }
