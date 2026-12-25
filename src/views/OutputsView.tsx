@@ -1,19 +1,22 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FolderOpen, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
 import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
+import { chapterText } from "../i18n/chapter";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
 import { thesisText } from "../i18n/thesis";
+import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
-import { reportsOf, titleOf } from "./outputExport";
+import { reportsOf, tablesBefore, titleOf } from "./outputExport";
 import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -68,7 +71,8 @@ export const OutputsView: React.FC<{
   repeat: ReturnType<typeof useRepeat>;
   onAnalyse: () => void;
   onCheckThesis: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis }) => {
+  onWriteChapter: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -80,6 +84,7 @@ export const OutputsView: React.FC<{
   const [dataMissing, setDataMissing] = useState(false);
   const fileName = path?.split(/[\\/]/).pop() ?? "";
   const index = items.findIndex((i) => i.id === selected?.id);
+  const look = useLook();
 
   const save = async (again: boolean) => {
     const dest = again && path ? path : await pickSaveFileDialog(t.save, path ?? `${t.defaultName}.${EXTENSION}`, EXTENSION, t.fileKind);
@@ -94,7 +99,7 @@ export const OutputsView: React.FC<{
     // Data that is open already, or work that waits to be continued, is never replaced without asking.
     if (found && !analysis.data && !analysis.offer) await openData(found);
   };
-  const orAsk = (action: () => void) => () => (unsaved && items.length > 0 ? setAsked(() => action) : action());
+  const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || outputs.chapter !== null) ? setAsked(() => action) : action());
 
   const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -104,7 +109,7 @@ export const OutputsView: React.FC<{
     if (!dest) return;
     setExporting(true);
     try {
-      await api.exportReports(dest, reportsOf(which, locale));
+      await api.exportReports(dest, reportsOf(which, locale, look, tablesBefore(items, which[0].id, locale)), look);
       setExported({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (e) {
       setExported({ error: e });
@@ -192,6 +197,10 @@ export const OutputsView: React.FC<{
               <FilePlus2 size={15} aria-hidden="true" />
               {t.startEmpty}
             </button>
+            <button type="button" className="btn" onClick={onWriteChapter}>
+              <FileText size={15} aria-hidden="true" />
+              {chapterText[locale].open}
+            </button>
             <button type="button" className="btn" onClick={onCheckThesis}>
               <FileSearch size={15} aria-hidden="true" />
               {thesisText[locale].open}
@@ -221,6 +230,12 @@ export const OutputsView: React.FC<{
               </button>
             </div>
           )}
+        </section>
+      )}
+
+      {items.length > 0 && (
+        <section className="sheet">
+          <LookPicker />
         </section>
       )}
 
@@ -280,7 +295,11 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
-              <ReportBody report={buildReport(selected.result, locale)} tableId={(i) => tableId(selected, i)} />
+              <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
+              <label className="da-field">
+                <span>{chapterText[locale].why}</span>
+                <textarea className="textarea" rows={2} placeholder={chapterText[locale].whyHint} value={selected.why ?? ""} onChange={(e) => outputs.setWhy(selected.id, e.target.value)} />
+              </label>
               {selected.earlier?.map((e, i, all) => (
                 <Disclosure key={e.replacedAt} title={repeatText[locale].earlier(new Date(e.replacedAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" }))}>
                   <Comparison before={e.result} after={selected.result} names={Object.assign({}, ...all.slice(i).map((x) => x.names))} />

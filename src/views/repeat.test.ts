@@ -65,6 +65,12 @@ describe("repeating one result", () => {
     expect(run.mock.lastCall![0].variables).toEqual(["V1", "V2"]);
   });
 
+  it("moves the items and the pairs of a covariance model with their columns", async () => {
+    now = file(["unused", "extra", "score", "age"], "new");
+    await again(step({ kind: "sem", constructs: [{ name: "X", items: ["V1", "V2", "V3"], formative: false }], errors: [["V1", "V3"]] }));
+    expect(run.mock.lastCall![0].structure).toMatchObject({ constructs: [{ items: ["V4", "V3", "V2"] }], errors: [["V4", "V2"]] });
+  });
+
   it("stops instead of running with fewer columns or another question", async () => {
     now = file(["age", "extra"], "new");
     await expect(again(step({ chosen: ["V1", "V2", "V3"] }))).rejects.toMatchObject({ code: "columns_gone", detail: "score" });
@@ -100,6 +106,20 @@ describe("repeating one result", () => {
     expect(made.work.preparation).toMatchObject({ excluded: [], missing: [{ column: "V1", value: 99 }] });
     prepare.mockReset().mockRejectedValue("data_error|not_numeric|age");
     await expect(again(s)).rejects.toBe("data_error|not_numeric|age");
+  });
+
+  it("repeats a result without some rows as it was, and with everyone on another file", async () => {
+    const s = step({});
+    s.made = { ...s.made, request: { ...s.made.request, leaveOut: [2, 5] }, leaveOut: [2, 5] };
+    now = old;
+    const here = await again(s);
+    expect(run.mock.lastCall![0].leaveOut).toEqual([2, 5]);
+    expect(here).toMatchObject({ notices: [], made: { leaveOut: [2, 5] } });
+    now = file(["age", "score"], "new");
+    const there = await again(s);
+    expect(run.mock.lastCall![0].leaveOut).toBeUndefined();
+    expect(there.made.leaveOut).toBeUndefined();
+    expect(there.notices).toEqual([{ code: "rows_kept", detail: "" }]);
   });
 });
 

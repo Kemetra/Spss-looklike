@@ -22,6 +22,9 @@ import { useHistory } from "./views/useHistory";
 import { useOutputs } from "./views/useOutputs";
 import { useRepeat } from "./views/useRepeat";
 import { ThesisView } from "./views/ThesisView";
+import { PlanView } from "./views/PlanView";
+import { usePlanning } from "./views/usePlanning";
+import { ChapterView } from "./views/ChapterView";
 import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
 import { outputsText } from "./i18n/outputs";
@@ -38,6 +41,7 @@ const WorkspaceApp: React.FC = () => {
   const repeat = useRepeat(outputs.addRepeated);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
+  const planning = usePlanning();
   const { t, tx, tb, locale } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -144,8 +148,16 @@ const WorkspaceApp: React.FC = () => {
     setFocusTarget({ ...target });
   };
 
+  /** Pages about the output list. They keep the list at their side. */
+  const besideOutputs = ["thesis", "chapter"].includes(activeSection);
+  const showOutputs = () => handleNavigate({ section: "outputs" });
+  const showResult = (id: string) => {
+    outputs.select(id);
+    showOutputs();
+  };
+
   /** These sections work on the person's own files, or on none. */
-  const needsStudy = !["data", "scripts", "outputs", "thesis", "checks"].includes(activeSection);
+  const needsStudy = !["plan", "data", "scripts", "outputs", "thesis", "chapter", "checks"].includes(activeSection);
 
   // Saved work is offered where it continues, unless the person already went somewhere.
   const hasSavedWork = dataAnalysis.offer !== null;
@@ -164,7 +176,11 @@ const WorkspaceApp: React.FC = () => {
       onSelectWorkspace={handleSelectWorkspace}
       activeRun={activeRun}
       rAvailable={runtime?.rAvailable ?? null}
-      sidebar={activeSection === "outputs" || activeSection === "thesis" ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} onLeave={activeSection === "thesis" ? () => handleNavigate({ section: "outputs" }) : undefined} /> } : undefined}
+      sidebar={
+        activeSection === "outputs" || besideOutputs
+          ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} onLeave={besideOutputs ? showOutputs : undefined} /> }
+          : undefined
+      }
       onOpenMonitor={() =>
         handleNavigate({
           section: "analysis",
@@ -173,25 +189,24 @@ const WorkspaceApp: React.FC = () => {
         })
       }
     >
-      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+      {activeSection === "plan" && <PlanView planning={planning} />}
+      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
       {activeSection === "scripts" && (
         <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
       )}
       {activeSection === "outputs" && (
-        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} />
+        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} onWriteChapter={() => handleNavigate({ section: "chapter" })} />
       )}
       {activeSection === "thesis" && (
         <ThesisView
           session={thesis}
           items={outputs.items}
           data={dataAnalysis.data}
-          onShowResult={(id) => {
-            outputs.select(id);
-            handleNavigate({ section: "outputs" });
-          }}
-          onBack={() => handleNavigate({ section: "outputs" })}
+          onShowResult={showResult}
+          onBack={showOutputs}
         />
       )}
+      {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showOutputs} />}
       {activeSection === "checks" && <NumberChecksView />}
       {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
       {needsStudy && !overview && loadState === "failed" && (
