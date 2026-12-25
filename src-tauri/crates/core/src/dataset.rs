@@ -374,7 +374,13 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         .records()
     {
         let record = record?;
-        let line = record.position().map_or(1, |p| p.line() as usize);
+        // The reader stops between the two characters that end a line on Windows, and before empty
+        // lines, so what is left of them belongs to the lines above this record.
+        let line = record.position().map_or(1, |p| {
+            let left = text.as_bytes()[p.byte() as usize..].iter();
+            let ends = left.take_while(|b| matches!(b, b'\r' | b'\n'));
+            p.line() as usize + ends.filter(|b| **b == b'\n').count()
+        });
         let number = line.saturating_sub(extra_lines);
         extra_lines += record
             .iter()

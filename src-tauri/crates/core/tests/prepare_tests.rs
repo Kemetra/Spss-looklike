@@ -480,6 +480,7 @@ fn analyse(
         theories: vec![],
         map: None,
         question: None,
+        further: Default::default(),
         matters: None,
         event: None,
         second: None,

@@ -14,6 +14,10 @@ export type AnalysisKind =
   | "repeated"
   | "association"
   | "cause_map"
+  | "nested"
+  | "growth"
+  | "missing_answers"
+  | "profiles"
   | "agreement"
   | "importance"
   | "turning"
@@ -212,6 +216,18 @@ export interface CauseMapRecord {
   claims: number[][];
 }
 
+/** Choices of the later analyses: `others` by key in a request, by name in a result. */
+export interface Further {
+  /** Places: separate the average of a place from the distance of a person from it. */
+  split: boolean;
+  /** Change over time: when each column was measured. */
+  times: number[];
+  /** What may explain the change; the columns that help to fill gaps; or the columns to compare hidden groups on. */
+  others: string[];
+  /** How many hidden groups; null for as many as fit best. */
+  count: number | null;
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -233,6 +249,7 @@ export interface DataAnalysisRequest {
   structure: Structure | null;
   theories: Theory[];
   map: CauseMapRecord | null;
+  further: Further;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
   /** The smallest difference, or correlation, that matters to the person. Changes no number. */
@@ -319,6 +336,8 @@ export interface DataAnalysisResult {
   /** Missing in results of an older version. */
   theories?: Theory[];
   map?: CauseMapRecord | null;
+  /** Missing in results of an older version. */
+  further?: Further;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Missing in results of an older version. */
@@ -361,7 +380,14 @@ export interface AnalysisReport {
   title: string;
   paragraphs: string[];
   /** `numbers` has the full number behind each cell after the row's name, for Excel. */
-  tables: { title: string; headers: string[]; rows: string[][]; numbers?: (number | null)[][] }[];
+  tables: {
+    title: string;
+    headers: string[];
+    rows: string[][];
+    numbers?: (number | null)[][];
+    /** Each row is one person of the file, so the table is never sent to the optional AI. */
+    onePerRow?: boolean;
+  }[];
   footnotes: string[];
   /** What a script showed, or the parts of a chapter, in their own order. Stands after the tables. */
   blocks?: ReportBlock[];
@@ -416,6 +442,15 @@ export type ReportFigure =
       /** Whether the lines stand for low, middle and high values or for separate groups. */
       ordered: boolean;
       lines: { name: string; from: [number, number]; to: [number, number] }[];
+    }
+  | {
+      type: "profiles";
+      caption: string;
+      y: string;
+      /** The chosen columns, from the start side. */
+      columns: string[];
+      /** One line for each group: how far its average lies from everyone's, in standard deviations. */
+      lines: { name: string; values: number[] }[];
     }
   | {
       type: "shares";
@@ -516,9 +551,23 @@ export interface NumberCheckResult {
 /** The tables of a Word file. Mirrors `thesis_file.rs`. */
 export interface ThesisFile {
   fileName: string;
+  /** Names these exact contents. */
+  sha256: string;
   tables: ThesisTable[];
+  /** The text outside the tables. */
+  paragraphs: { text: string }[];
+}
+/** One number to replace in a copy of the thesis. */
+export interface ThesisEdit {
+  place: { kind: "cell"; table: number; row: number; cell: number } | { kind: "paragraph"; paragraph: number };
+  start: number;
+  end: number;
+  old: string;
+  new: string;
 }
 export interface ThesisTable {
+  /** Its place in the file, where empty tables count too. */
+  index: number;
   /** The last paragraphs before the table, where its title usually is. */
   before: string[];
   after: string | null;

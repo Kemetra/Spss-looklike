@@ -1,0 +1,43 @@
+.vv-ask {
+  margin: 0;
+  font-size: 1.35rem;
+  line-height: 1.5;
+}
+
+.vv-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.vv-part {
+  margin: 0 0 var(--sp-2);
+  font-size: 1rem;
+}
+
+.vv-list {
+  margin: 0;
+  padding-inline-start: var(--sp-5);
+}
+
+.vv-list li {
+  margin-block-end: var(--sp-2);
+}
+
+.vv-source {
+  margin-block-end: var(--sp-3);
+}
+
+.vv-source .link,
+.vv-all .link {
+  text-align: start;
+}
+
+.vv-clock {
+  font-variant-numeric: tabular-nums;
+}
+
+.vv-ready {
+  margin-inline-start: var(--sp-2);
+  white-space: nowrap;
+}

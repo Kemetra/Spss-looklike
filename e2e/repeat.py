@@ -33,12 +33,13 @@ def every_kind(page, button, nav, shot):
     settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
     nav("تحليل بياناتي")
     button("جرّب استبيانًا جاهزًا").click()
+    expect(page.locator(".btn-sm").nth(10)).to_be_visible()
     names = [n for n in page.locator(".btn-sm").all_inner_texts() if len(n) > 12]
     assert len(names) > 10, names
     for name in names:
         button(name).click()
         settled()
-    page.get_by_role("radio", name="الانحدار").check()
+    page.get_by_role("radio", name="(الانحدار)").check()
     page.locator("#da-outcome").select_option("V19")
     columns = page.locator(".da-columns bdi").all_inner_texts()
     for box in page.locator(".da-columns input").all():

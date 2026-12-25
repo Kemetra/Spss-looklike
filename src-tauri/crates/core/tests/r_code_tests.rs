@@ -261,9 +261,16 @@ fn newer_questions() {
         json!({"analysis": "raters", "variables": ["V4", "V5"], "rating": {"task": "experts", "accepted": ["4", "5"]}}),
         json!({"analysis": "outcomes", "group": "V1", "variables": ["V17", "V18", "V19"]}),
         json!({"analysis": "outcomes", "group": "V17", "variables": ["V18", "V19"]}),
+        json!({"analysis": "nested", "outcome": "V19", "group": "V7", "variables": ["V17"], "further": {"split": true}}),
+        json!({"analysis": "growth", "variables": ["V17", "V18", "V19"], "further": {"times": [0, 1, 3], "others": ["V1"]}}),
+        json!({"analysis": "profiles", "variables": ["V17", "V18"], "further": {"count": 2, "others": ["V1"]}}),
     ] {
         repeats(&data, nothing(), request, false);
     }
+    let gaps = include_bytes!("../../../resources/checks/gaps.csv");
+    let gaps = Arc::new(load_built_in_csv("نقص.csv", gaps).unwrap());
+    let filled = json!({"analysis": "missing_answers", "outcome": "V4", "variables": ["V1", "V2"], "further": {"others": ["V3"]}});
+    repeats(&gaps, nothing(), filled, false);
     let all = json!({"analysis": "correlation", "variables": ["V17", "V18"]});
     let mut fewer = all.clone();
     fewer["leaveOut"] = json!([2, 5, 9]);

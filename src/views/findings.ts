@@ -62,6 +62,10 @@ const TESTS: Record<string, Pair> = {
   turning: ["Regression with a turning point (threshold regression)", "الانحدار بنقطة تحول (Threshold regression)"],
   importance: ["Relative importance of the factors in a multiple linear regression (LMG)", "الأهمية النسبية للعوامل في الانحدار الخطي المتعدد (LMG)"],
   answer_signs: ["Checks for signs of answering without reading", "فحص علامات الإجابة من غير قراءة"],
+  nested: ["Multilevel (mixed) model with a random average for each place, by REML", "النموذج متعدد المستويات بمتوسط عشوائي لكل مكان، بطريقة REML"],
+  growth: ["Growth model: a mixed model with a random start and change for each person, by REML", "نموذج النمو: نموذج مختلط ببداية وتغير عشوائيين لكل شخص، بطريقة REML"],
+  missing_answers: ["Linear regression after multiple imputation of the missing answers", "الانحدار الخطي بعد التعويض المتعدد للإجابات الناقصة"],
+  profiles: ["Latent profile analysis", "تحليل البروفايل الكامن (Latent profile analysis)"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -80,8 +84,8 @@ const TESTS: Record<string, Pair> = {
 };
 const ROBUST: Pair = [", with robust standard errors (HC3)", "، بأخطاء معيارية متينة (HC3)"];
 
-const find = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
-function cell(t: ResultTable | undefined, row: number | string, column: string): number | null {
+export const find = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
+export function cell(t: ResultTable | undefined, row: number | string, column: string): number | null {
   const c = t?.columns.findIndex((x) => x.key === column) ?? -1;
   const r = typeof row === "number" ? t?.rows[row] : t?.rows.find((x) => x.label.key === row);
   return c < 0 ? null : (r?.cells[c] ?? null);
@@ -273,7 +277,8 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     // With no arrows, the axes are only correlated. With arrows, such a pair is a part of the model, not its question.
     joined?.rows.forEach((row, i) => {
       const r = cell(joined, i, "r");
-      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
+      // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
+      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
   }
 
@@ -387,6 +392,53 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       byP(cell(relations, i, "p_holm"), { key: `outcome:${row.label.key}`, names: [by, y], label: L(`${quote(by)} with ${quote(y)}`, `${quote(by)} مع ${quote(y)}`), sign: signOf(r), directions: together }, part("r", "r", r, [(cell(relations, i, "n") ?? 2) - 2]));
     });
     adjusted(out);
+  }
+
+  /** One finding for each factor of a model, in the words of an ordinary regression. */
+  const factorRows = (t: ResultTable | undefined, held: string) =>
+    t?.rows.forEach((row, i) => {
+      if (row.label.key === "constant") return;
+      const [, side] = row.label.key.split("|");
+      const b = cell(t, i, "b");
+      const name = row.label.names.join(" - ");
+      const where = side === "within" ? L(", inside a place", "، داخل المكان") : side === "between" ? L(", between places", "، بين الأماكن") : "";
+      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, about: [result.analysis, side ?? "", name, outcome].join("|"), label: `${L(`${quote(name)} with ${quote(outcome)}`, `${quote(name)} مع ${quote(outcome)}`)}${where}${held}`, sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t"), [cell(t, i, "df")]));
+    });
+
+  if (result.analysis === "nested") {
+    const place = find(result, "place_share");
+    byP(cell(place, 0, "p"), { key: "places", names: [outcome, result.group ?? ""], label: L(`Differences in ${quote(outcome)} between the places (${quote(result.group ?? "")})`, `اختلاف ${quote(outcome)} بين الأماكن (${quote(result.group ?? "")})`) }, part("ICC", "icc", cell(place, 0, "icc")), part("χ²", "chi2", cell(place, 0, "chi2")));
+    factorRows(find(result, "nested_coefficients"), L(", allowing for the place", "، مع مراعاة المكان"));
+  }
+
+  if (result.analysis === "growth") {
+    const t = find(result, "growth_coefficients");
+    const numbers = (key: string) => [part("B", "b", cell(t, key, "b")), part("t", "t", cell(t, key, "t"), [cell(t, key, "df")])];
+    const waves = namesOf("growth_means");
+    // With reasons in the model, this is the change of the people that the others are compared with.
+    const base = result.notes.filter((n) => n.code === "reference_group").map((n) => n.detail.names.join(" - "));
+    byP(cell(t, "step", "p"), { key: "step", names: waves, label: `${L("Change with each unit of time", "التغير مع كل وحدة زمن")}${base.length > 0 ? ` (${base.map(quote).join(L(", ", "، "))})` : ""}`, sign: signOf(cell(t, "step", "b")), directions: [L("It goes down", "ينخفض"), L("It goes up", "يرتفع")] }, ...numbers("step"));
+    t?.rows.forEach(({ label }) => {
+      if (!label.key.endsWith("|time")) return;
+      const name = label.names.join(" - ");
+      byP(cell(t, label.key, "p"), { key: `reason:${label.key}`, names: [name], main: false, label: L(`The change differs with ${quote(name)}`, `التغير يختلف حسب ${quote(name)}`), sign: signOf(cell(t, label.key, "b")), directions: [L("A smaller rise, or a larger fall", "ارتفاع أقل أو انخفاض أكبر"), L("A larger rise, or a smaller fall", "ارتفاع أكبر أو انخفاض أقل")] }, ...numbers(label.key));
+    });
+  }
+
+  if (result.analysis === "missing_answers") {
+    const [model, t] = [find(result, "missing_model"), find(result, "missing_coefficients")];
+    const factors = t?.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names) ?? [];
+    byP(cell(model, "filled", "p"), { key: "model", names: [outcome, ...factors], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(model, "filled", "f"), [cell(model, "filled", "df1"), cell(model, "filled", "df2")]), part("R²", "r2", cell(model, "filled", "r2")));
+    factorRows(t, L(", the other factors held constant", "، بتثبيت باقي العوامل"));
+  }
+
+  if (result.analysis === "profiles") {
+    const [test, others] = [find(result, "profile_test"), find(result, "profile_differences")];
+    const k = find(result, "profile_sizes")?.rows.length ?? 1;
+    const names = namesOf("profile_means");
+    byP(cell(test, 0, "p"), { key: "groups", names, label: L(`${k} groups against ${k - 1}`, `${k} أنواع مقابل ${k - 1}`) });
+    const col = others?.columns.some((c) => c.key === "p_holm") ? "p_holm" : "p";
+    others?.rows.forEach((row, i) => byP(cell(others, i, col), { key: `other:${row.label.key}`, names: row.label.names, main: false, label: L(`The groups differ in ${quote(row.label.names.join(" - "))}`, `الأنواع تختلف في ${quote(row.label.names.join(" - "))}`) }, part("χ²", "chi2", cell(others, i, "chi2"), [cell(others, i, "df")])));
   }
 
   if (result.analysis === "cause_map" && result.map) {
