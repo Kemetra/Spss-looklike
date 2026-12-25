@@ -12,6 +12,7 @@ use std::path::Path;
 const MAX_GROUPS: usize = 20;
 const MAX_MEASURES: usize = 15;
 const MAX_CHECKS: usize = 200;
+const MAX_STUDIES: usize = 200;
 /// More people than any study has. Keeps typing errors away from the formulas.
 const MAX_PEOPLE: f64 = 1e8;
 
@@ -51,6 +52,34 @@ pub enum PublishedNumbers {
     },
     /// Printed results, one by one.
     Checks { checks: Vec<PublishedCheck> },
+    /// The results of several studies, to be put together.
+    Studies {
+        measure: String,
+        kind: StudyKind,
+        studies: Vec<PublishedStudy>,
+    },
+}
+
+/// What was taken from each study, and so what its `numbers` are.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StudyKind {
+    /// Mean, standard deviation and people of the first group, then of the second.
+    Means,
+    /// A correlation and its number of people.
+    Correlations,
+    /// How many had the event, of how many people, in each group.
+    Events,
+    /// A difference with its 95% interval.
+    Differences,
+    /// A ratio, such as an odds ratio, with its 95% interval.
+    Ratios,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PublishedStudy {
+    pub name: String,
+    pub numbers: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -314,12 +343,62 @@ fn prepare_checks(checks: &[PublishedCheck]) -> CoreResult<Prepared> {
     })
 }
 
+fn prepare_studies(kind: StudyKind, studies: &[PublishedStudy]) -> CoreResult<Prepared> {
+    if studies.len() < 2 {
+        return Err(CoreError::data("published_two_studies", ""));
+    }
+    if studies.len() > MAX_STUDIES {
+        return Err(CoreError::data("too_many_columns", MAX_STUDIES.to_string()));
+    }
+    let names = check_names(studies.iter().map(|s| &s.name))?;
+    let mut rows = vec![];
+    for s in studies {
+        let possible = s.numbers.iter().all(|n| n.is_finite())
+            && match (kind, &s.numbers[..]) {
+                (StudyKind::Means, [_, sd1, n1, _, sd2, n2]) => {
+                    *sd1 >= 0.0 && *sd2 >= 0.0 && is_people(*n1, 2.0) && is_people(*n2, 2.0)
+                }
+                // The error of a correlation needs more than three people.
+                (StudyKind::Correlations, [r, n]) => r.abs() < 1.0 && is_people(*n, 4.0),
+                (StudyKind::Events, [a, n1, c, n2]) => {
+                    [(*a, *n1), (*c, *n2)].iter().all(|(events, people)| {
+                        is_people(*people, 1.0) && is_people(*events, 0.0) && events <= people
+                    })
+                }
+                (StudyKind::Differences, [value, low, high]) => {
+                    low < high && (low..=high).contains(&value)
+                }
+                (StudyKind::Ratios, [value, low, high]) => {
+                    *low > 0.0 && low < high && (low..=high).contains(&value)
+                }
+                _ => false,
+            };
+        if !possible {
+            return Err(wrong(&s.name));
+        }
+        rows.push(s.numbers.iter().copied().map(Some).collect());
+    }
+    let kind = match kind {
+        StudyKind::Means => "means",
+        StudyKind::Correlations => "correlations",
+        StudyKind::Events => "events",
+        StudyKind::Differences => "differences",
+        StudyKind::Ratios => "ratios",
+    };
+    Ok(Prepared {
+        args: vec!["published_studies".into(), format!("kind={kind}")],
+        rows,
+        names,
+    })
+}
+
 /// `V1=2` is the second group, `V2` the second measure and `check2` the second printed result.
 fn resolve(kind: &PublishedNumbers, names: &[String], reference: &str) -> ResultLabel {
     let prefix = match kind {
         PublishedNumbers::Groups { .. } => "V1=",
         PublishedNumbers::Matrix { .. } => "V",
         PublishedNumbers::Checks { .. } => "check",
+        PublishedNumbers::Studies { .. } => "study",
     };
     let found: Option<Vec<String>> = reference
         .split('|')
@@ -349,6 +428,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
             people,
         } => prepare_matrix(names, correlations, sds, *people)?,
         PublishedNumbers::Checks { checks } => prepare_checks(checks)?,
+        PublishedNumbers::Studies { kind, studies, .. } => prepare_studies(*kind, studies)?,
     };
     let work = WorkDir::new(RUN_PREFIX)?;
     let mut writer = csv::Writer::from_path(work.0.join("data.csv"))?;
@@ -363,7 +443,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
     drop(writer);
 
     let outcome = match &req.numbers {
-        PublishedNumbers::Groups { measure, .. } => {
+        PublishedNumbers::Groups { measure, .. } | PublishedNumbers::Studies { measure, .. } => {
             Some(measure.trim().to_string()).filter(|m| !m.is_empty())
         }
         PublishedNumbers::Matrix { .. } => names.last().cloned(),

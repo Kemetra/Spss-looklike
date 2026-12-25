@@ -81,6 +81,14 @@ const TESTS: Record<string, Pair> = {
   known_share: ["Exact binomial test", "اختبار ذات الحدين الدقيق"],
   many_choices: ["Counts of a question with several answers", "تكرارات سؤال متعدد الإجابات"],
   many_choices_groups: ["Chi-square test for each choice, with the Holm correction for their number", "اختبار مربع كاي لكل اختيار، مع تصحيح هولم لعددها"],
+  test_items: ["Item analysis: difficulty, discrimination and KR-20", "تحليل أسئلة الاختبار: الصعوبة والتمييز ومعامل KR-20"],
+  preferences_rank: ["Friedman test, with the Plackett-Luce model for the strength of each option", "اختبار فريدمان، مع نموذج بلاكيت-لوس لقوة كل خيار"],
+  preferences_some: ["Plackett-Luce model for the strength of each option", "نموذج بلاكيت-لوس لقوة كل خيار"],
+  preferences_pairs: ["Paired comparisons (Bradley-Terry model)", "المقارنات الزوجية (نموذج برادلي-تيري)"],
+  answer_map: ["Correspondence analysis, with Pearson's chi-square test", "تحليل المراسلات (Correspondence analysis)، مع اختبار مربع كاي لبيرسون"],
+  trend_change: ["Interrupted time series: segmented regression with autocorrelated errors", "السلاسل الزمنية المتقطعة: انحدار مجزأ بأخطاء مترابطة عبر الزمن"],
+  clusters: ["Cluster analysis (Ward's method and k-means)", "التحليل العنقودي (طريقة وارد ثم k-means)"],
+  studies: ["Random-effects meta-analysis (REML, Knapp-Hartung)", "التحليل البعدي بنموذج الآثار العشوائية (REML, Knapp-Hartung)"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -130,6 +138,8 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
       : result.analysis === "partial" ? (result.method === "spearman" ? "partial_ranks" : "partial")
       : result.analysis === "known_number" ? (find(result, "known_share") ? "known_share" : "known_mean")
       : result.analysis === "many_choices" ? (find(result, "choice_tests") ? "many_choices_groups" : "many_choices")
+      : result.analysis === "preferences" ? (cell(find(result, "prefer_test"), "friedman", "p") !== null ? "preferences_rank" : find(result, "rank_summary") ? "preferences_some" : "preferences_pairs")
+      : find(result, "meta_model") ? "studies"
       : result.analysis === "raters"
       ? (judged ?? (result.rating?.task === "ordered" ? "weighted_kappa" : "kappa"))
       : result.analysis === "outcomes"
@@ -482,6 +492,47 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const name = row.label.names[0] ?? row.label.key;
       byP(cell(t, i, "p_holm"), { key: `choice:${row.label.key}`, names: [name, by], label: L(`${name} by ${by}`, `${name} حسب ${by}`) }, part("χ²", "chi2", cell(t, i, "chi2"), [cell(t, i, "df")]));
     });
+  }
+
+  if (result.analysis === "preferences") {
+    const [t, pairs] = [find(result, "prefer_test"), find(result, "prefer_pairs")];
+    const names = namesOf(find(result, "rank_summary") ? "rank_summary" : "worths");
+    byP(cell(t, 0, "p"), { key: "all_options", names, label: L("Differences in preference between all the options", "اختلاف التفضيل بين كل الخيارات") }, part("χ²", "chi2", cell(t, 0, "chi2"), [cell(t, 0, "df")]), part("F", "f", cell(t, 0, "f"), [cell(t, 0, "df1"), cell(t, 0, "df2")]));
+    pairs?.rows.forEach((row, i) => {
+      const [a = "", b = ""] = row.label.names;
+      const share = cell(pairs, i, "first_percent") ?? 50;
+      byP(cell(pairs, i, "p_holm"), { key: `prefer:${row.label.key}`, names: [a, b], main: false, label: L(`${quote(a)} or ${quote(b)}`, `${quote(a)} أم ${quote(b)}`), sign: signOf(share - 50), directions: [L(`${quote(b)} is preferred`, `تفضيل ${quote(b)}`), L(`${quote(a)} is preferred`, `تفضيل ${quote(a)}`)] }, `${formatNumber("percent", share)}%`);
+    });
+  }
+
+  if (result.analysis === "answer_map") {
+    const t = find(result, "crossmap_test");
+    const by = result.group ?? "";
+    byP(cell(t, 0, "p"), { key: "map", names: [outcome, by], label: L(`${quote(outcome)} with ${quote(by)}`, `${quote(outcome)} مع ${quote(by)}`) }, part("χ²", "chi2", cell(t, 0, "chi2"), [cell(t, 0, "df")]));
+  }
+
+  if (result.analysis === "trend_change") {
+    const t = find(result, "trend_coefficients");
+    const up: [string, string] = [L("It went down", "انخفض"), L("It went up", "ارتفع")];
+    for (const [key, label, main] of [
+      ["jump", L(`The jump in ${quote(outcome)} at the change`, `القفزة في ${quote(outcome)} عند التغيير`), true],
+      ["slope_change", L(`The trend of ${quote(outcome)} after the change against the one before`, `اتجاه ${quote(outcome)} بعد التغيير مقابل ما قبله`), false],
+    ] as const) {
+      const b = cell(t, key, "b");
+      byP(cell(t, key, "p"), { key: `trend:${key}`, names: [outcome], main, about: [result.analysis, key].join("|"), label, sign: signOf(b), directions: up }, part("B", "b", b), part("t", "t", cell(t, key, "t"), [cell(t, key, "df_real")]));
+    }
+  }
+
+  if (result.analysis === "clusters") {
+    const t = find(result, "cluster_check");
+    byP(cell(t, 0, "p"), { key: "groups_exist", names: namesOf("cluster_means"), label: L("People form separate groups", "وجود مجموعات منفصلة من الأشخاص") }, part(L("separation", "الانفصال"), "silhouette", cell(t, 0, "silhouette")));
+  }
+
+  const pooled = find(result, "meta_model");
+  if (pooled) {
+    const none = result.notes.some((n) => n.code === "study_kind" && ["events", "ratios"].includes(n.detail.names[0] ?? n.detail.key)) ? 1 : 0;
+    const effect = cell(pooled, 0, "effect") ?? none;
+    byP(cell(pooled, 0, "p"), { key: "studies", names: [outcome], label: L(`${quote(outcome)} in all the studies together`, `${quote(outcome)} في كل الدراسات معًا`), sign: signOf(effect - none), directions: [L(`Below ${none}`, `أقل من ${none}`), L(`Above ${none}`, `أكبر من ${none}`)] }, part(L("effect", "الأثر"), "effect", effect), part("t", "t", cell(pooled, 0, "t"), [cell(pooled, 0, "df")]));
   }
 
   if (result.analysis === "outcomes") {
