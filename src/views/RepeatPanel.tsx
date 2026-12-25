@@ -9,7 +9,7 @@ import { repeatText } from "../i18n/repeat";
 import { fileColumnNames } from "./analysisChoices";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
-import { CannotRepeat, columnsOf, isStep, placeOf, type Renames, type Reopened, type Step } from "./repeat";
+import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
 import { byFile, isOwnFile, questionsFor, type useRepeat } from "./useRepeat";
 
 type Repeat = ReturnType<typeof useRepeat>;
@@ -100,7 +100,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
           </div>
         )}
         {done.map((r) => (
-          <Disclosure key={r.id} title={r.title} defaultOpen={done.length === 1}>
+          <Disclosure key={r.id} title={r.title} hint={`${sameNumbers(r.before, r.after) ? t.identical : t.changed}${r.notices.length > 0 ? ` ${t.check}` : ""}`} defaultOpen={job.steps.length === 1}>
             {r.notices.map((n) => (
               <p key={n.code + n.detail} className="callout callout-warn">
                 {t.notices[n.code](n.detail)}
