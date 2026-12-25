@@ -115,3 +115,49 @@ it("rounds halves the way people do", () => {
   expect(formatNumber("mean", 1e25)).toBe((1e25).toFixed(2));
   expect([formatNumber("count|C4=5", 7), formatNumber("percent|C4=5", 31.25), formatNumber("rank", 1)]).toEqual(["7", "31.3", "1"]);
 });
+
+const cells = (key: string, names: string[], values: number[]) => ({ label: { key, names }, cells: values });
+const table = (id: string, about: string | null, columns: string[], rows: ReturnType<typeof cells>[]) => ({
+  id, subject: about === null ? null : { key: about, names: [about] }, columns: columns.map(word), rows,
+});
+const mediation = (low: number, high: number): DataAnalysisResult => ({
+  ...tTest(0.5, 0),
+  analysis: "mediation",
+  outcome: "Y",
+  group: null,
+  robust: true,
+  model: { focal: "X", mediators: ["M"], moderator: null, serial: false },
+  tables: [
+    table("coefficients", "M", ["b", "p"], [cells("constant", [], [1, 0.01]), cells("V1", ["X"], [0.48, 0.04])]),
+    table("coefficients", "Y", ["b", "p"], [cells("constant", [], [1, 0.01]), cells("V1", ["X"], [0.25, 0.32]), cells("V2", ["M"], [0.51, 0.001])]),
+    table("effects", null, ["b", "p"], [cells("total_effect", [], [0.5, 0.08]), cells("direct_effect", [], [0.25, 0.32])]),
+    table("indirect", null, ["b", "boot_low", "boot_high"], [cells("V1|V2|V3", ["X", "M", "Y"], [0.24, low, high])]),
+  ],
+  notes: [
+    { code: "boot_samples", detail: word("5000") },
+    { code: "boot_seed", detail: word("20251225") },
+  ],
+});
+
+describe("mediation report", () => {
+  it("takes the interval, not a p-value, as the evidence, and draws each path with its own number", () => {
+    const report = buildReport(mediation(0.01, 0.52), "en");
+    expect(report.paragraphs[0]).toContain("related to “Y” through “M”");
+    expect(report.paragraphs[1]).toContain("no sufficient evidence of a direct relationship");
+    expect(buildReport(mediation(-0.02, 0.52), "en").paragraphs[0]).toContain("no sufficient evidence of an indirect relationship");
+    const figure = report.figures![0];
+    expect(figure.type === "paths" && figure.paths).toEqual([
+      { from: 0, to: 1, text: "0.480", clear: true },
+      { from: 0, to: 2, text: "0.250", clear: false },
+      { from: 1, to: 2, text: "0.510", clear: true },
+    ]);
+    expect(report.footnotes.join(" ")).toContain("5000 samples, seed 20251225");
+    expect(report.footnotes.join(" ")).toContain("HC3");
+  });
+
+  it("keeps the direction of a route in both languages", () => {
+    const route = (locale: "ar" | "en") => buildReport(mediation(0.01, 0.52), locale).tables.at(-1)!.rows[0][0];
+    expect(route("en")).toBe("\u200eX \u200e→\u200e M \u200e→\u200e Y");
+    expect(route("ar")).toBe("\u200fX \u200f←\u200f M \u200f←\u200f Y");
+  });
+});

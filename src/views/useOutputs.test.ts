@@ -158,12 +158,16 @@ it("keeps the list when a save or an open fails", async () => {
 it("refuses files that would break the page", () => {
   const good = { format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: answer("A") }] };
   expect(readOutputs(good)?.items).toHaveLength(1);
+  const model = { focal: "a", mediators: ["b"], moderator: null, serial: false };
+  const mediation = { ...answer("A"), analysis: "mediation", model, robust: true };
+  expect(readOutputs({ ...good, items: [{ ...good.items[0], result: mediation }] })?.items[0]).toMatchObject({ result: { model, robust: true } });
   const table = answer("A").tables[0];
   for (const result of [
     { ...answer("A"), analysis: "other" },
     { ...answer("A"), tables: [{ ...table, rows: [{ label: { key: "V1", names: ["a"] }, cells: [] }] }] },
     { ...answer("A"), tables: [{ ...table, rows: [{ label: { key: "V1", names: ["a"] }, cells: ["1"] }] }] },
     { ...answer("A"), fileName: { a: 1 } },
+    { ...answer("A"), analysis: "mediation" },
   ]) {
     expect(readOutputs({ ...good, items: [{ ...good.items[0], result }] })).toBeNull();
   }

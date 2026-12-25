@@ -217,8 +217,10 @@ fn analyse(
         variables: strings(variables),
         method: CorrelationMethod::Pearson,
         complete_rows: false,
+        robust: false,
         categories: vec![],
         missing_codes: vec![],
+        model: None,
     };
     Some(run_analysis(data, &request, &rscript).unwrap())
 }

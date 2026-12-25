@@ -5,7 +5,9 @@ export type AnalysisKind =
   | "correlation"
   | "regression"
   | "reliability"
-  | "item_table";
+  | "item_table"
+  | "mediation"
+  | "moderation";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -86,6 +88,15 @@ export interface DatasetSummary {
   preview: string[][];
 }
 
+/** The parts of a mediation or moderation model: column keys in a request, names in a result. */
+export interface AnalysisModel {
+  focal: string;
+  mediators: string[];
+  moderator: string | null;
+  /** Each mediator may lead to the next one. */
+  serial: boolean;
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -94,8 +105,11 @@ export interface DataAnalysisRequest {
   variables: string[];
   method: CorrelationMethod;
   completeRows: boolean;
+  /** Standard errors that allow uneven spread (HC3). */
+  robust: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
+  model: AnalysisModel | null;
 }
 
 export interface ResultLabel {
@@ -115,9 +129,13 @@ export interface DataAnalysisResult {
   method: CorrelationMethod;
   outcome: string | null;
   group: string | null;
+  /** Missing in results of an older version. */
+  model?: AnalysisModel | null;
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
+  /** Missing in results of an older version. */
+  robust?: boolean;
   missingCodes: { column: string; value: number }[];
   preparation: {
     codings: CodedAnswer[][];
@@ -141,7 +159,34 @@ export interface AnalysisReport {
   paragraphs: string[];
   tables: { title: string; headers: string[]; rows: string[][] }[];
   footnotes: string[];
+  /** Drawn on the screen only; every number in them is also in a table. */
+  figures?: ReportFigure[];
 }
+
+export interface PathModel {
+  focal: string;
+  mediators: string[];
+  outcome: string;
+  serial: boolean;
+}
+
+export type ReportFigure =
+  | {
+      type: "paths";
+      caption: string;
+      model: PathModel;
+      /** Places count from the factor (0) through the mediators to the result. */
+      paths: { from: number; to: number; text: string; clear: boolean }[];
+    }
+  | {
+      type: "lines";
+      caption: string;
+      x: string;
+      y: string;
+      /** Whether the lines stand for low, middle and high values or for separate groups. */
+      ordered: boolean;
+      lines: { name: string; from: [number, number]; to: [number, number] }[];
+    };
 
 /** One example from `checks.json`, repeated on this computer. */
 export interface NumberCheckResult {

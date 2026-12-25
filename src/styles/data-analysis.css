@@ -244,3 +244,84 @@
   padding-inline-start: var(--sp-5);
   line-height: 1.8;
 }
+
+/* Drawings of a model */
+.da-figure {
+  max-width: 720px;
+  margin: 0;
+}
+
+.path-diagram,
+.line-figure {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.path-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 4px 8px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.path-box bdi {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.path-number {
+  fill: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--surface-paper);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+}
+
+.line-figure {
+  max-width: 560px;
+}
+
+.line-figure text {
+  fill: var(--text-secondary);
+  font-size: 13px;
+}
+
+.figure-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  margin-bottom: var(--sp-3);
+  font-size: var(--text-sm);
+}
+
+.figure-keys span {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.figure-x {
+  max-width: 560px;
+  text-align: center;
+}
+
+.da-stale .da-figure {
+  opacity: 0.45;
+}

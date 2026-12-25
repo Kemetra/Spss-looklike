@@ -1,0 +1,179 @@
+import React, { useId } from "react";
+import { useI18n } from "../i18n";
+import type { PathModel, ReportFigure } from "../types/dataAnalysis";
+
+type Paths = Extract<ReportFigure, { type: "paths" }>;
+type Lines = Extract<ReportFigure, { type: "lines" }>;
+type Point = readonly [x: number, y: number];
+
+const WIDTH = 720;
+const BOX = { w: 164, h: 58 };
+
+/** Centres of the boxes: the factor, the mediators in their order, the result. Read from the left. */
+function placeBoxes({ mediators, serial }: PathModel): { at: Point[]; height: number } {
+  const k = mediators.length;
+  const [left, right] = [BOX.w / 2 + 2, WIDTH - BOX.w / 2 - 2];
+  if (!serial) {
+    // One above another, over the direct arrow.
+    const at = mediators.map((_, i): Point => [WIDTH / 2, BOX.h / 2 + 2 + i * (BOX.h + 26)]);
+    const base = k * (BOX.h + 26) + BOX.h;
+    return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
+  }
+  // On an arc: a straight line between two of its points never runs through a third one.
+  const top = BOX.h / 2 + 2;
+  const middle: Point[] = k === 3 ? [[WIDTH / 2, top]] : [[WIDTH / 2 - 108, top], [WIDTH / 2 + 108, top]];
+  const at: Point[] = k === 2 ? middle : [[left + 16, top + 110], ...middle, [right - 16, top + 110]];
+  const base = top + (k === 2 ? 150 : 310);
+  return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
+}
+
+/** Where the line from the centre of a box towards `to` leaves the box, a little outside its border. */
+function edge(from: Point, to: Point, gap: number): Point {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const share = Math.min((BOX.w / 2 + gap) / Math.max(Math.abs(dx), 1e-9), (BOX.h / 2 + gap) / Math.max(Math.abs(dy), 1e-9));
+  return [from[0] + dx * share, from[1] + dy * share];
+}
+
+/** A place for the number of each arrow, away from the boxes and from the numbers already placed. */
+function placeNumbers(boxes: Point[], arrows: { from: number; to: number }[]): Point[] {
+  const placed: Point[] = [];
+  const far = ([x, y]: Point, [px, py]: Point, w: number, h: number) => Math.abs(x - px) >= w || Math.abs(y - py) >= h;
+  for (const { from, to } of arrows) {
+    const [a, b] = [edge(boxes[from], boxes[to], 2), edge(boxes[to], boxes[from], 3)];
+    const options = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18].map((s): Point => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]);
+    const free = options.find((o) => placed.every((p) => far(o, p, 58, 20)) && boxes.every((p) => far(o, p, BOX.w / 2 + 18, BOX.h / 2 + 8)));
+    placed.push(free ?? options[0]);
+  }
+  return placed;
+}
+
+/** Boxes and arrows of a mediation model. Without `paths` it shows only what will be estimated. */
+export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; label: string }> = ({ model, paths, label }) => {
+  const { locale } = useI18n();
+  const id = useId();
+  const { at, height } = placeBoxes(model);
+  // Arabic reads the model from the right.
+  const boxes = at.map(([x, y]): Point => [locale === "ar" ? WIDTH - x : x, y]);
+  const last = boxes.length - 1;
+  const names = [model.focal, ...model.mediators, model.outcome];
+  const all =
+    paths ??
+    boxes.flatMap((_, to) =>
+      Array.from({ length: to === last || model.serial ? to : Math.min(to, 1) }, (_, from) => ({ from, to, text: "", clear: true })),
+    );
+  const numbers = placeNumbers(boxes, all);
+  return (
+    <svg className="path-diagram" viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label={label}>
+      <defs>
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
+        </marker>
+      </defs>
+      {all.map(({ from, to, clear }) => {
+        const [a, b] = [edge(boxes[from], boxes[to], 2), edge(boxes[to], boxes[from], 3)];
+        return (
+          <line key={`${from}-${to}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--accent)" strokeWidth={2} strokeDasharray={clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
+        );
+      })}
+      {all.map(
+        ({ from, to, text }, i) =>
+          text && (
+            <text key={`${from}-${to}`} className="path-number" x={numbers[i][0]} y={numbers[i][1] + 5} direction="ltr">
+              {text}
+            </text>
+          ),
+      )}
+      {boxes.map(([x, y], i) => (
+        <foreignObject key={i} x={x - BOX.w / 2} y={y - BOX.h / 2} width={BOX.w} height={BOX.h}>
+          <div className="path-box" title={names[i]}>
+            <bdi>{names[i]}</bdi>
+          </div>
+        </foreignObject>
+      ))}
+    </svg>
+  );
+};
+
+/** Light to dark for low to high; for separate groups, colours that stay apart for colour-blind readers. */
+const ORDERED = ["#5fa9ae", "#00747d", "#003a40"];
+const SEPARATE = ["#257de0", "#f47230", "#00b894", "#f2a600"];
+const DASHES = [undefined, "9 5", "2 5", "12 4 2 4"];
+
+function ticks(low: number, high: number): number[] {
+  const rough = (high - low || Math.abs(high) || 1) / 4;
+  const unit = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((k) => k * unit).find((s) => s >= rough) ?? 10 * unit;
+  const first = Math.floor(low / step + 1e-9);
+  const count = Math.max(1, Math.ceil(high / step - 1e-9) - first);
+  return Array.from({ length: count + 1 }, (_, i) => Number(((first + i) * step).toPrecision(12)));
+}
+
+const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
+  const [w, h] = [560, 300];
+  const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
+  const points = figure.lines.flatMap((l) => [l.from, l.to]);
+  const [xs, ys] = [0, 1].map((i) => ticks(Math.min(...points.map((p) => p[i])), Math.max(...points.map((p) => p[i]))));
+  const scale = (v: number, t: number[], from: number, to: number) => from + ((v - t[0]) / (t[t.length - 1] - t[0])) * (to - from);
+  const x = (v: number) => scale(v, xs, area.left, area.right);
+  const y = (v: number) => scale(v, ys, area.bottom, area.top);
+  const colour = (i: number) => (figure.ordered ? ORDERED[figure.lines.length === 2 ? i + 1 : i] : SEPARATE[i]);
+  return (
+    <>
+      <div className="figure-keys">
+        {figure.lines.map((l, i) => (
+          <span key={l.name}>
+            <svg width="34" height="12" aria-hidden="true">
+              <path d="M0 6h34" stroke={colour(i)} strokeWidth={3} strokeDasharray={DASHES[i]} />
+            </svg>
+            <bdi>{l.name}</bdi>
+          </span>
+        ))}
+      </div>
+      <p className="sheet-meta">
+        <bdi>{figure.y}</bdi>
+      </p>
+      {/* Numbers grow to the right in both languages, as in every statistics program. */}
+      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={figure.caption}>
+        {ys.map((v) => (
+          <g key={v}>
+            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        {xs.map((v) => (
+          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+            {v}
+          </text>
+        ))}
+        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+        {figure.lines.map((l, i) => {
+          const shape = { x1: x(l.from[0]), y1: y(l.from[1]), x2: x(l.to[0]), y2: y(l.to[1]) };
+          return (
+            <g key={l.name}>
+              <line {...shape} stroke={colour(i)} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
+              <line {...shape} stroke="transparent" strokeWidth={16}>
+                <title>{`${l.name}: ${l.from[1].toFixed(2)} → ${l.to[1].toFixed(2)}`}</title>
+              </line>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{figure.x}</bdi>
+      </p>
+    </>
+  );
+};
+
+export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => (
+  <>
+    {figures.map((f) => (
+      <figure key={f.caption} className="da-figure">
+        {f.type === "paths" ? <PathDiagram model={f.model} paths={f.paths} label={f.caption} /> : <LineFigure figure={f} />}
+        <figcaption className="sheet-meta">{f.caption}</figcaption>
+      </figure>
+    ))}
+  </>
+);
