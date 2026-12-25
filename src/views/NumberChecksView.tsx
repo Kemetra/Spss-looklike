@@ -9,6 +9,7 @@ import { useLook } from "../look";
 import type { NumberCheckResult } from "../types/dataAnalysis";
 import { CHECKS, SOURCES, checksReport, showLike } from "./numberChecks";
 import "../styles/data-analysis.css";
+import { saveReports } from "./saveReports";
 
 const TOTAL = CHECKS.reduce((n, c) => n + c.values.length, 0);
 
@@ -61,7 +62,7 @@ export const NumberChecksView: React.FC = () => {
     if (!dest) return;
     setError(null);
     try {
-      await api.exportAnalysisDocx(dest, checksReport(results, summary, locale), look);
+      await saveReports(dest, [checksReport(results, summary, locale)], look);
       setSaved(true);
     } catch (e) {
       setError(e);

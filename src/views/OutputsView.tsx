@@ -21,7 +21,8 @@ import { versionsText } from "../i18n/versions";
 import { spssFilesText } from "../i18n/spssFiles";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
-import { cleanFileName, reportsOf, tablesBefore, titleOf } from "./outputExport";
+import { FILE_KINDS, saveReports, type FileKind } from "./saveReports";
+import { cleanFileName, figuresBefore, reportsOf, tablesBefore, titleOf } from "./outputExport";
 import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -122,13 +123,13 @@ export const OutputsView: React.FC<{
   const [codeOf, setCodeOf] = useState<string | null>(null);
   const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
   const [exporting, setExporting] = useState(false);
-  const exportTo = async (which: OutputItem[], name: string, ext: "docx" | "xlsx") => {
+  const exportTo = async (which: OutputItem[], name: string, ext: FileKind) => {
     const clean = cleanFileName(name) || t.defaultName;
     const dest = await pickSaveFileDialog(t.exportTitle, `${clean}.${ext}`, ext);
     if (!dest) return;
     setExporting(true);
     try {
-      await api.exportReports(dest, reportsOf(which, locale, look, tablesBefore(items, which[0].id, locale)), look);
+      await saveReports(dest, reportsOf(which, locale, look, tablesBefore(items, which[0].id, locale)), look, figuresBefore(items, which[0].id, locale));
       setExported({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (e) {
       setExported({ error: e });
@@ -140,10 +141,10 @@ export const OutputsView: React.FC<{
     api.isTauri() && (
       <div className="row-wrap" role="group" aria-label={label}>
         <span className="sheet-meta">{label}</span>
-        {(["docx", "xlsx"] as const).map((ext) => (
+        {(Object.keys(FILE_KINDS) as FileKind[]).map((ext) => (
           <button key={ext} type="button" className="btn btn-sm" onClick={() => exportTo(which, name, ext)} disabled={exporting}>
             <FileDown size={15} aria-hidden="true" />
-            {ext === "docx" ? "Word" : "Excel"}
+            {FILE_KINDS[ext]}
           </button>
         ))}
       </div>
@@ -224,10 +225,10 @@ export const OutputsView: React.FC<{
             )}
             {api.isTauri() && (
               <Menu icon={<FileDown size={15} aria-hidden="true" />} label={tx("Export all", "صدّر الكل")}>
-                {(["docx", "xlsx"] as const).map((ext) => (
+                {(Object.keys(FILE_KINDS) as FileKind[]).map((ext) => (
                   <button key={ext} type="button" className="btn" disabled={exporting} onClick={() => exportTo(items, fileName.replace(/\.[^.]+$/, "") || t.defaultName, ext)}>
                     <FileDown size={15} aria-hidden="true" />
-                    {ext === "docx" ? "Word" : "Excel"}
+                    {FILE_KINDS[ext]}
                   </button>
                 ))}
               </Menu>

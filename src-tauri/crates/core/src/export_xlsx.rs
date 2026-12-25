@@ -1,11 +1,10 @@
 //! Results as an Excel workbook: one sheet for each result. Numbers stay numbers, with all their
 //! digits, and are formatted to look like the screen.
 
-use crate::export_docs::{Plot, SimpleBlock, SimpleDoc, SimpleTable};
-use crate::look::{Look, LookStyle, Place};
-use rust_xlsxwriter::{
-    Color, Format, FormatAlign, FormatBorder, Image, Workbook, Worksheet, XlsxError,
-};
+use crate::export_docs::{Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable};
+use crate::look::{excel_color, head_rows, Down, Look, Place};
+use crate::table_shape::{has_two_rows, lowest_heads, plain, term_of, width, with_marks};
+use rust_xlsxwriter::{Format, FormatAlign, Image, Workbook, Worksheet, XlsxError};
 
 /// The Excel format under which a number looks like `text`, the way the screen shows it.
 fn number_format(text: &str) -> String {
@@ -73,10 +72,94 @@ fn sheet_name(index: usize, title: &str) -> String {
 
 struct Formats<'a> {
     look: &'a Look,
+    rtl: bool,
+    /// How many columns the longest text covers.
+    across: u16,
     plain: Format,
     number: Format,
-    table_title: Format,
-    header: Format,
+    title: Format,
+    note: Format,
+}
+
+impl Formats<'_> {
+    fn text(&self, text: &str) -> String {
+        cell_text(&if self.rtl {
+            with_marks(text)
+        } else {
+            text.to_string()
+        })
+    }
+}
+
+/// The widths of the columns of one sheet, in letters.
+struct Widths(Vec<f64>);
+
+impl Widths {
+    fn of(doc: &SimpleDoc) -> Widths {
+        let mut widths = vec![26.0_f64];
+        let blocks = doc.blocks.iter().filter_map(|b| match b {
+            SimpleBlock::Table(t) => Some(t),
+            _ => None,
+        });
+        // In Excel's unit, one digit.
+        let letters = |text: &str| width(&plain(text), true) / 0.556;
+        for table in doc.tables.iter().chain(blocks) {
+            let heads = lowest_heads(table);
+            for (c, head) in heads.iter().enumerate() {
+                let cells = table.rows.iter().filter_map(|r| r.get(c));
+                let longest = cells.map(|t| letters(t)).fold(0.0, f64::max);
+                let word = (head.split_whitespace().map(letters)).fold(0.0, f64::max);
+                let wanted = longest.max(word * 1.1).max(letters(head) / 1.7) + 3.0;
+                let (least, most) = if c == 0 { (26.0, 46.0) } else { (12.0, 34.0) };
+                if widths.len() <= c {
+                    widths.push(least);
+                }
+                widths[c] = widths[c].max(wanted.clamp(least, most));
+            }
+        }
+        // Sentences need room beside a narrow table.
+        while widths.iter().sum::<f64>() < 86.0 {
+            widths.push(12.0);
+        }
+        Widths(widths)
+    }
+
+    fn room(&self, columns: u16) -> f64 {
+        self.0.iter().take(usize::from(columns)).sum()
+    }
+}
+
+/// Excel allows 409 points for a row.
+const HIGHEST: f64 = 400.0;
+
+/// How many lines of a cell a text needs.
+fn lines(text: &str, room: f64) -> f64 {
+    text.split('\n')
+        .map(|l| {
+            (width(l, true) / 0.556 / (room - 2.0).max(4.0))
+                .ceil()
+                .max(1.0)
+        })
+        .sum()
+}
+
+/// A sentence over several columns, in a row as high as it needs.
+fn put_text(
+    sheet: &mut Worksheet,
+    at: u32,
+    text: &str,
+    format: &Format,
+    formats: &Formats,
+    widths: &Widths,
+) -> Result<(), XlsxError> {
+    let format = format.clone().set_text_wrap().set_align(FormatAlign::Top);
+    sheet.merge_range(at, 0, at, formats.across, "", &format)?;
+    sheet.write_string_with_format(at, 0, formats.text(text), &format)?;
+    // Always set: a program that chooses the height itself moves the pictures under it.
+    let high = lines(text, widths.room(formats.across + 1));
+    let size = f64::from(formats.look.sizes().0);
+    sheet.set_row_height(at, (high * size * 1.45 + 2.0).min(HIGHEST))?;
+    Ok(())
 }
 
 /// Writes a table from row `at`, and returns its last row.
@@ -85,53 +168,183 @@ fn put_table(
     mut at: u32,
     table: &SimpleTable,
     formats: &Formats,
+    widths: &Widths,
 ) -> Result<u32, XlsxError> {
+    let look = formats.look;
     if !table.title.is_empty() {
-        for line in table.title.split('\n') {
-            sheet.write_string_with_format(at, 0, cell_text(line), &formats.table_title)?;
+        for line in table.name().split('\n') {
+            put_text(sheet, at, line, &formats.title, formats, widths)?;
+            at += 1;
+        }
+        if let Some(term) = &table.term {
+            put_text(sheet, at, term, &formats.note, formats, widths)?;
             at += 1;
         }
     }
-    let place = |c: u16, row: Option<usize>| Place {
-        head: row.is_none(),
-        name: c == 0,
-        first_row: row == Some(0),
-        last_row: row.map_or(0, |r| r + 1) == table.rows.len(),
-        last_column: usize::from(c) + 1 == table.headers.len(),
-    };
-    for (c, text) in (0u16..).zip(&table.headers) {
-        let format = formats
-            .look
-            .excel_cell(formats.header.clone(), place(c, None));
-        sheet.write_string_with_format(at, c, cell_text(text), &format)?;
+    let size = f64::from(look.sizes().1);
+    let columns = table.headers.len();
+    let mut last = at;
+    let start = at;
+    for (n, (over, cells)) in (0u32..).zip(head_rows(table)) {
+        at = start + n;
+        last = at;
+        let mut high = 1.0_f64;
+        for head in cells {
+            let place = Place {
+                column: head.column,
+                columns,
+                row: None,
+                last_row: table.rows.is_empty() && !over,
+                over: over && head.down == Down::No,
+                part: !over && head.down == Down::No && has_two_rows(table),
+            };
+            let base = formats.plain.clone().set_text_wrap();
+            let format = look.excel_cell(base, place, head.span);
+            let room: f64 = widths.0.iter().skip(head.column).take(head.span).sum();
+            let room = room / 1.1;
+            let (name, term) = term_of(head.text);
+            let c = head.column as u16;
+            let words = match &term {
+                Some(term) => format!("{name}\n{term}"),
+                None => name.clone(),
+            };
+            let text = formats.text(&words);
+            // The English name under the Arabic one is not bold.
+            let rich = |sheet: &mut Worksheet| -> Result<(), XlsxError> {
+                if let Some(term) = &term {
+                    let letters = |bold: bool| look.excel_letters(bold && look.heads_bold());
+                    let (first, second) = (format!("{name}\n"), formats.text(term));
+                    let parts = [
+                        (&letters(true), first.as_str()),
+                        (&letters(false), second.as_str()),
+                    ];
+                    sheet.write_rich_string_with_format(at, c, &parts, &format)?;
+                }
+                Ok(())
+            };
+            let to = c + head.span as u16 - 1;
+            match head.down {
+                Down::Ends => continue,
+                // The heading goes on into the row below.
+                Down::Starts => {
+                    sheet.merge_range(at, c, at + 1, c, &text, &format)?;
+                    rich(sheet)?;
+                    // Two lines fit in the two rows of headings.
+                    continue;
+                }
+                Down::No if head.span > 1 => {
+                    sheet.merge_range(at, c, at, to, &text, &format)?;
+                }
+                Down::No => {
+                    sheet.write_string_with_format(at, c, text, &format)?;
+                }
+            }
+            rich(sheet)?;
+            high = high.max(lines(&words, room));
+        }
+        sheet.set_row_height(at, (high * size * 1.35 + 6.0).min(HIGHEST))?;
     }
+    at = last;
+    // How many letters stand after the point, so that the points stand under one another.
+    let after = |text: &str| {
+        let text = plain(text);
+        text.find('.').map_or(0, |p| text[p..].chars().count())
+    };
     for (r, row) in table.rows.iter().enumerate() {
         at += 1;
-        for (c, text) in (0u16..).zip(row) {
-            let styled = |base: &Format| formats.look.excel_cell(base.clone(), place(c, Some(r)));
+        let mut high = 1.0_f64;
+        for (column, c) in (0..columns).zip(0u16..) {
+            let text = row.get(column).map_or("", String::as_str);
+            let place = Place {
+                column,
+                columns,
+                row: Some(r),
+                last_row: r + 1 == table.rows.len(),
+                over: false,
+                part: false,
+            };
+            let styled = |base: Format| look.excel_cell(base, place, 1);
+            // The first column holds the row's name, so the numbers start at the second.
+            let value = |r: usize| {
+                let row = table.numbers.get(r)?;
+                row.get(column.checked_sub(1)?).copied().flatten()
+            };
             if text.is_empty() {
-                if formats.look.style != LookStyle::App {
-                    sheet.write_blank(at, c, &styled(&formats.plain))?;
-                }
+                sheet.write_blank(at, c, &styled(formats.plain.clone()))?;
                 continue;
             }
-            // The first column holds the row's name, so the numbers start at the second.
-            let number = usize::from(c)
-                .checked_sub(1)
-                .and_then(|i| table.numbers.get(r)?.get(i).copied().flatten());
-            match number {
-                Some(n) => {
-                    let format = formats.number.clone().set_num_format(number_format(text));
-                    sheet.write_number_with_format(at, c, n, &styled(&format))?
-                }
-                None => sheet.write_string_with_format(
-                    at,
-                    c,
-                    cell_text(text),
-                    &styled(&formats.plain),
-                )?,
+            let Some(n) = value(r) else {
+                let base = formats.plain.clone().set_text_wrap();
+                let base = match column {
+                    0 => base,
+                    _ => base.set_align(FormatAlign::Center),
+                };
+                sheet.write_string_with_format(at, c, formats.text(text), &styled(base))?;
+                high = high.max(lines(text, widths.0[column]));
+                continue;
             };
+            let others = table
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| value(*i).is_some());
+            let most = others.filter_map(|(_, row)| row.get(column).map(|t| after(t)));
+            let missing = most.max().unwrap_or(0) - after(text);
+            let mut shown = number_format(text);
+            // "_0" leaves the room of one digit, and "_." that of the point.
+            if missing > 0 && !shown.contains('E') {
+                let point = if after(text) == 0 { "_." } else { "" };
+                shown.push_str(point);
+                shown.push_str(&"_0".repeat(missing - point.len() / 2));
+            }
+            // Room at the right, as part of the number: programs do not agree on how far a cell
+            // is indented in a sheet that starts at the right.
+            if look.numbers_centred() {
+                shown.push_str("_0_0");
+            }
+            let base = formats
+                .number
+                .clone()
+                .set_num_format(shown)
+                .set_align(FormatAlign::Right);
+            sheet.write_number_with_format(at, c, n, &styled(base))?;
         }
+        sheet.set_row_height(at, (high * size * 1.35 + 5.0).min(HIGHEST))?;
+    }
+    Ok(at)
+}
+
+/// The height of an ordinary row in pixels.
+const ROW: f64 = 20.0;
+
+/// Puts a picture at row `at`, and returns the row under it.
+fn put_plot(sheet: &mut Worksheet, at: u32, plot: &Plot, alt: &str) -> Result<u32, XlsxError> {
+    let (width, height) = plot.fit(680.0, 680.0);
+    let image = Image::new_from_buffer(&plot.png)?
+        .set_scale_to_size(width, height, false)
+        .set_alt_text(alt);
+    sheet.insert_image(at, 0, &image)?;
+    Ok(at + (height / ROW).ceil() as u32)
+}
+
+fn put_picture(
+    sheet: &mut Worksheet,
+    mut at: u32,
+    picture: &Picture,
+    formats: &Formats,
+    widths: &Widths,
+) -> Result<u32, XlsxError> {
+    let Some(plot) = Plot::of(picture) else {
+        return Ok(at);
+    };
+    for line in picture.title.split('\n') {
+        put_text(sheet, at, line, &formats.title, formats, widths)?;
+        at += 1;
+    }
+    at = put_plot(sheet, at, &plot, &picture.title)?;
+    for text in &picture.reading {
+        at += 1;
+        put_text(sheet, at, text, &formats.note, formats, widths)?;
     }
     Ok(at)
 }
@@ -142,9 +355,8 @@ fn put_blocks(
     mut at: u32,
     blocks: &[SimpleBlock],
     formats: &Formats,
+    widths: &Widths,
 ) -> Result<u32, XlsxError> {
-    /// The height of an ordinary row in pixels.
-    const ROW: f64 = 20.0;
     let code = Format::new()
         .set_font_name("Courier New")
         .set_font_size(9)
@@ -152,32 +364,41 @@ fn put_blocks(
         .set_reading_direction(1);
     // R's own tables read from left to right in both languages.
     let left = Formats {
-        look: formats.look,
+        rtl: false,
         number: formats.number.clone(),
         plain: formats.plain.clone().set_reading_direction(1),
-        table_title: formats.table_title.clone(),
-        header: formats.header.clone().set_reading_direction(1),
+        title: formats.title.clone(),
+        note: formats.note.clone(),
+        ..*formats
     };
     for block in blocks {
         at += 2;
         match block {
             SimpleBlock::Text { text, .. } => {
-                sheet.write_string_with_format(at, 0, cell_text(text), &formats.plain)?;
+                put_text(sheet, at, text, &formats.plain, formats, widths)?;
             }
             SimpleBlock::Heading { text, .. } => {
-                sheet.write_string_with_format(at, 0, cell_text(text), &formats.table_title)?;
+                put_text(sheet, at, text, &formats.title, formats, widths)?;
             }
-            SimpleBlock::Table(table) if table.own => at = put_table(sheet, at, table, formats)?,
+            SimpleBlock::Table(table) if table.own => {
+                at = put_table(sheet, at, table, formats, widths)?;
+            }
             SimpleBlock::Code { text } => {
                 for (n, line) in (0u32..).zip(text.split('\n')) {
                     at += u32::from(n > 0);
                     sheet.write_string_with_format(at, 0, cell_text(line), &code)?;
                 }
             }
-            SimpleBlock::Table(table) => at = put_table(sheet, at, table, &left)?,
+            SimpleBlock::Table(table) => at = put_table(sheet, at, table, &left, widths)?,
             SimpleBlock::Source { text } => {
-                let text = text.replace('*', "");
-                sheet.write_string_with_format(at, 0, cell_text(&text), &left.plain)?;
+                put_text(
+                    sheet,
+                    at,
+                    &text.replace('*', ""),
+                    &left.plain,
+                    &left,
+                    widths,
+                )?;
             }
             SimpleBlock::Bars(bars) => {
                 sheet.write_string_with_format(at, 0, cell_text(&bars.caption), &formats.plain)?;
@@ -187,14 +408,12 @@ fn put_blocks(
                     sheet.write_number(at, 1, bar.value)?;
                 }
             }
+            SimpleBlock::Picture(picture) => {
+                at = put_picture(sheet, at, picture, formats, widths)?;
+            }
             SimpleBlock::Image { data, alt } => {
                 if let Some(plot) = Plot::read(data) {
-                    let (width, height) = plot.fit(640.0, 640.0);
-                    let image = Image::new_from_buffer(&plot.png)?
-                        .set_scale_to_size(width, height, false)
-                        .set_alt_text(alt);
-                    sheet.insert_image(at, 0, &image)?;
-                    at += (height / ROW).ceil() as u32;
+                    at = put_plot(sheet, at, &plot, alt)?;
                 }
             }
         }
@@ -207,56 +426,74 @@ pub fn workbook(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, XlsxError> {
     for (index, doc) in docs.iter().enumerate() {
         let rtl = doc.locale.eq_ignore_ascii_case("ar");
         // Without it, Excel puts an English name before the Arabic text it stands beside.
-        let mut plain = Format::new().set_reading_direction(if rtl { 2 } else { 0 });
-        let mut number = Format::new();
-        if look.style != LookStyle::App {
-            plain = plain
-                .set_font_name(look.font())
-                .set_font_size(look.sizes().0);
-            number = number.set_font_name(look.font());
-        }
+        let (size, _) = look.sizes();
+        let font = Format::new().set_font_name(look.font()).set_font_size(size);
+        let mut plain = font.clone().set_reading_direction(if rtl { 2 } else { 0 });
         // R writes from the left, and a sheet that starts at the right would cut its long lines off.
-        let from_right = rtl && doc.blocks.is_empty();
-        if rtl && !from_right {
-            plain = plain.set_align(FormatAlign::Left);
+        let from_right = rtl
+            && !doc
+                .blocks
+                .iter()
+                .any(|b| matches!(b, SimpleBlock::Code { .. }));
+        if rtl {
+            plain = plain.set_align(FormatAlign::Right);
         }
-        let title = plain.clone().set_bold().set_font_size(14);
-        let table_title = plain.clone().set_bold();
-        let note = plain.clone().set_font_color(Color::RGB(0x52606D));
-        let header = table_title
-            .clone()
-            .set_text_wrap()
-            .set_align(FormatAlign::Bottom)
-            .set_border_bottom(FormatBorder::Medium);
+        let (ink, small) = look.inks();
+        let title = plain.clone().set_bold().set_font_color(excel_color(ink));
+        let heading = title.clone().set_font_size(size + 4);
+        let widths = Widths::of(doc);
         let formats = Formats {
             look,
-            number,
+            rtl,
+            across: (widths.0.len() as u16).clamp(2, 8) - 1,
+            number: font,
+            note: plain
+                .clone()
+                .set_font_size(look.note_size())
+                .set_font_color(excel_color(small)),
             plain,
-            table_title,
-            header,
+            title,
         };
 
         let sheet = book.add_worksheet();
         sheet.set_name(sheet_name(index, &doc.title))?;
         sheet.set_right_to_left(from_right);
-        sheet.set_column_width(0, 34)?;
-        sheet.set_column_range_width(1, 12, 18)?;
+        // The tables have lines of their own. On paper, no column is cut off.
+        sheet.set_screen_gridlines(false);
+        sheet.set_paper_size(9);
+        sheet.set_print_fit_to_pages(1, 0);
+        if widths.0.iter().sum::<f64>() > 120.0 {
+            sheet.set_landscape();
+        }
+        for (c, width) in (0u16..).zip(&widths.0) {
+            sheet.set_column_width(c, *width)?;
+        }
 
         let mut at = 0;
-        sheet.write_string_with_format(at, 0, cell_text(&doc.title), &title)?;
-        for text in &doc.paragraphs {
+        put_text(sheet, at, &doc.title, &heading, &formats, &widths)?;
+        for (n, text) in doc.paragraphs.iter().enumerate() {
             at += 1;
-            sheet.write_string_with_format(at, 0, cell_text(text), &formats.plain)?;
+            let strong = formats.plain.clone().set_bold();
+            let format = if n == 0 && doc.answer {
+                &strong
+            } else {
+                &formats.plain
+            };
+            put_text(sheet, at, text, format, &formats, &widths)?;
+        }
+        for picture in &doc.pictures {
+            at += 2;
+            at = put_picture(sheet, at, picture, &formats, &widths)?;
         }
         for table in &doc.tables {
             at += 2;
-            at = put_table(sheet, at, table, &formats)?;
+            at = put_table(sheet, at, table, &formats, &widths)?;
         }
-        at = put_blocks(sheet, at, &doc.blocks, &formats)?;
+        at = put_blocks(sheet, at, &doc.blocks, &formats, &widths)?;
         at += 1;
         for text in &doc.footnotes {
             at += 1;
-            sheet.write_string_with_format(at, 0, cell_text(text), &note)?;
+            put_text(sheet, at, text, &formats.note, &formats, &widths)?;
         }
     }
     book.save_to_buffer()

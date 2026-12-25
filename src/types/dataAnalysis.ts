@@ -491,7 +491,7 @@ export interface AnalysisReport {
   footnotes: string[];
   /** What a script showed, or the parts of a chapter, in their own order. Stands after the tables. */
   blocks?: ReportBlock[];
-  /** Drawn on the screen only; every number in them is also in a table. */
+  /** Every number in them is also in a table. Files get them as pictures. */
   figures?: ReportFigure[];
 }
 
@@ -504,6 +504,8 @@ export type ReportBlock =
   /** `own`: a table of the app, which follows the direction of the document. The others are R's. */
   | ({ type: "table"; own?: boolean } & ReportTable)
   | { type: "image"; data: string; alt: string }
+  /** A drawing of a result, inside a chapter. `name`: what it is called there, such as "Figure 4-1". */
+  | { type: "figure"; figure: ReportFigure; name: string }
   /** One published source. Always English, read from left to right; the part between two asterisks is in italics. */
   | { type: "source"; text: string }
   /** Lengths beside one another, drawn from zero to `max`. */

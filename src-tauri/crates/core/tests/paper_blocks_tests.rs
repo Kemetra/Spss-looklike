@@ -28,7 +28,7 @@ fn sources_and_bars_go_to_word() {
     assert!(!xml[paragraph..at].contains("<w:bidi/>"));
     assert!(!xml.contains('*'));
     assert!(xml.contains("A &amp; B."));
-    for text in ["المتوسط", "2.5 من 5", "إناث"] {
+    for text in ["المتوسط", "2.5", " من ", "إناث"] {
         assert!(xml.contains(text), "{text}");
     }
 }

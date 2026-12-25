@@ -9,6 +9,7 @@ import { numberTables, useLook } from "../look";
 import type { AnalysisReport } from "../types/dataAnalysis";
 import { MAX_PARTS, TIRING, choiceTitles, peopleNeeded, readChoiceForm, timesShown, type ChoicePart, type ChoicePlan } from "./choiceQuestions";
 import type { Planning } from "./usePlanning";
+import { saveReports } from "./saveReports";
 
 /** The questions as people will see them, and how often each level appears. */
 function questionsReport(plan: ChoicePlan, locale: "ar" | "en"): AnalysisReport {
@@ -75,7 +76,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
     if (!dest) return;
     try {
       setFailed(null);
-      await api.exportAnalysisDocx(dest, numberTables(report, look), look);
+      await saveReports(dest, [numberTables(report, look)], look);
       setDone(t.saved);
     } catch (e) {
       setFailed(e);

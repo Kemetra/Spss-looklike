@@ -26,6 +26,11 @@ base64 = "0.23"
 rust_xlsxwriter = "0.107"
 # Writes SPSS files. They are read with R's own `foreign`, so each checks the other.
 ambers = "0.6"
+# Sets the pages of a PDF: Arabic from the right, tables that go on over pages, and the fonts of the computer.
+typst = "0.15"
+typst-layout = "0.15"
+typst-pdf = "0.15"
+typst-kit = { version = "0.15", features = ["scan-fonts"] }
 arrow = { version = "57", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

@@ -1,0 +1,133 @@
+//! The three files that are handed in hold the same titles, drawings and headings.
+
+use base64::Engine;
+use std::io::{Cursor, Read};
+use thesis_studio_core::export_docs::{simple_docx, SimpleDoc};
+use thesis_studio_core::export_pdf::pdf;
+use thesis_studio_core::export_xlsx::workbook;
+use thesis_studio_core::look::Look;
+
+/// One black dot.
+const DOT: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+
+fn report(locale: &str) -> SimpleDoc {
+    serde_json::from_value(serde_json::json!({
+        "locale": locale, "title": "المقارنة \"1\" #set", "answer": true,
+        "paragraphs": ["الفرق واضح (B = 0.5، p = .002).", "سطر ثان."],
+        "footnotes": ["ملاحظة", "الملف: a\\b.csv، Thesis Studio"],
+        "pictures": [{"data": DOT, "width": 600, "height": 200, "title": "شكل 1\nالمتوسطات", "reading": ["كل نقطة متوسط مجموعة."]}],
+        "tables": [{
+            "title": "جدول 1\nالمتوسطات (Means): العمر", "term": "Means",
+            "headers": ["", "العدد (N)", "فترة الثقة: من", "فترة الثقة: إلى"],
+            "heads": [{"text": ""}, {"text": "العدد (N)"}, {"text": "فترة الثقة", "parts": ["من", "إلى"]}],
+            "rows": [["ذكر", "40", "-0.5", "1.25"], ["أنثى", "41", "", "كلمة"]],
+            "numbers": [[40.0, -0.5, 1.25], [41.0, null, null]],
+        }],
+        "blocks": [
+            {"type": "picture", "data": "not a picture", "width": 10, "height": 10, "title": "x"},
+            {"type": "bars", "caption": "المتوسط", "max": 5.0, "bars": [{"name": "ذكور", "value": 2.5, "text": "2.5"}]},
+            {"type": "source", "text": "Welch (1947). *Biometrika*, 28."},
+            {"type": "code", "text": "x <- c(\"a\")"},
+        ],
+    }))
+    .unwrap()
+}
+
+fn looks() -> Vec<Look> {
+    ["app", "spss", "apa", "thesis"]
+        .map(|style| {
+            let look = serde_json::json!({"style": style, "font": "Arial", "textSize": 14, "tableSize": 12});
+            serde_json::from_value(look).unwrap()
+        })
+        .into()
+}
+
+fn part(bytes: &[u8], name: &str) -> String {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut data = Vec::new();
+    zip.by_name(name).unwrap().read_to_end(&mut data).unwrap();
+    String::from_utf8_lossy(&data).into_owned()
+}
+
+#[test]
+fn a_drawing_and_shared_headings_go_to_word() {
+    for look in looks() {
+        let bytes = simple_docx(&[report("ar")], &look).unwrap();
+        let xml = part(&bytes, "word/document.xml");
+        assert_eq!(xml.matches("<w:drawing>").count(), 1);
+        let place = |text: &str| xml.find(text).unwrap_or_else(|| panic!("{text}"));
+        assert!(place(">شكل ") < place("<w:drawing>"));
+        assert!(place("<w:drawing>") < place("كل نقطة"));
+        // The answer stands out, and an English name has a line of its own without brackets.
+        assert_eq!(xml.matches(r#"w:val="Answer"/>"#).count(), 1);
+        assert_eq!(xml.matches(r#"w:val="Source"/>"#).count(), 1);
+        assert!(xml.contains("(B\u{a0}=\u{a0}0.5,\u{a0}p\u{a0}=\u{a0}.002)"));
+        for text in ["المتوسطات: العمر", "Means", "N"] {
+            assert!(xml.contains(&format!(">{text}<")), "{text}");
+        }
+        // One heading over two columns, and the others go down over both rows of headings.
+        assert_eq!(xml.matches(r#"<w:gridSpan w:val="2"/>"#).count(), 1);
+        assert_eq!(xml.matches(r#"<w:vMerge w:val="restart"/>"#).count(), 2);
+        assert_eq!(xml.matches("<w:tblHeader/>").count(), 2);
+    }
+}
+
+#[test]
+fn a_drawing_and_shared_headings_go_to_excel() {
+    for look in looks() {
+        let bytes = workbook(&[report("ar")], &look).unwrap();
+        assert!(part(&bytes, "xl/media/image1.png").contains("PNG"));
+        let mut book: calamine::Xlsx<_> = calamine::Reader::new(Cursor::new(bytes)).unwrap();
+        let sheet = calamine::Reader::worksheet_range_at(&mut book, 0)
+            .unwrap()
+            .unwrap();
+        let at = |text: &str| {
+            let shown = |c: &calamine::Data| c.to_string();
+            let mut cells = sheet.used_cells();
+            let cell = cells.find(|c| shown(c.2) == text);
+            cell.map(|c| (c.0, c.1)).unwrap_or_else(|| panic!("{text}"))
+        };
+        // The drawing is 200 dots high, which is ten rows.
+        assert!(at("كل نقطة متوسط مجموعة.").0 >= at("المتوسطات").0 + 10);
+        // The English name is under the Arabic one.
+        assert_eq!(at("Means").0, at("المتوسطات: العمر").0 + 1);
+        assert_eq!(at("العدد\nN").0, at("Means").0 + 1);
+        let (over, from, to) = (at("فترة الثقة"), at("من"), at("إلى"));
+        assert_eq!((over.0 + 1, over.1), from);
+        assert_eq!((from.0, from.1 + 1), to);
+        assert_eq!(at("-0.5"), (from.0 + 1, from.1));
+    }
+}
+
+#[test]
+fn every_look_and_both_languages_go_to_pdf() {
+    for look in looks() {
+        for locale in ["ar", "en"] {
+            let bytes = pdf(&[report(locale), report(locale)], &look).unwrap();
+            assert!(bytes.starts_with(b"%PDF-"));
+            let count = |what: &[u8]| bytes.windows(what.len()).filter(|w| *w == what).count();
+            assert!(count(b"/Subtype /Image") + count(b"/Subtype/Image") > 0);
+        }
+    }
+}
+
+#[test]
+fn the_dot_is_a_picture() {
+    let engine = base64::engine::general_purpose::STANDARD;
+    assert!(engine.decode(DOT).unwrap().starts_with(b"\x89PNG"));
+}
+
+/// Excel allows 409 points for a row, and refuses to open a file with more.
+#[test]
+fn a_very_long_text_does_not_make_a_row_that_excel_refuses() {
+    let mut doc = report("ar");
+    doc.tables[0].rows[1][3] = "كلمة طويلة ".repeat(900);
+    let bytes = workbook(&[doc], &Look::default()).unwrap();
+    let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    let heights = sheet.split(" ht=\"").skip(1);
+    let highest = heights
+        .map(|h| h.split('"').next().unwrap().parse::<f64>().unwrap())
+        .fold(0.0, f64::max);
+    assert!((300.0..=409.0).contains(&highest), "{highest}");
+}

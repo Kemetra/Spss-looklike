@@ -614,20 +614,17 @@ impl AppService {
         write_script(Path::new(path), code)
     }
 
-    pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc, look: &Look) -> CoreResult<()> {
-        self.export_reports(dest, std::slice::from_ref(doc), look)
-    }
-
-    /// Writes results to one Word or Excel file, as the ending of the name says.
+    /// Writes results to one Word, Excel or PDF file, as the ending of the name says.
     pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc], look: &Look) -> CoreResult<()> {
         let dest = Path::new(dest);
         let bytes = match extension(dest).as_str() {
             "docx" => simple_docx(docs, look).map_err(CoreError::UnsupportedFormat)?,
+            "pdf" => crate::export_pdf::pdf(docs, look).map_err(CoreError::UnsupportedFormat)?,
             "xlsx" => crate::export_xlsx::workbook(docs, look)
                 .map_err(|e| CoreError::UnsupportedFormat(e.to_string()))?,
             _ => {
                 return Err(CoreError::InvalidArgument(
-                    "The file name must end in .docx or .xlsx".into(),
+                    "The file name must end in .docx, .xlsx or .pdf".into(),
                 ))
             }
         };
