@@ -26,6 +26,7 @@ const SEM: &str = include_str!("../../../resources/r_bridge/sem.R");
 const PLS_DETAIL: &str = include_str!("../../../resources/r_bridge/pls_detail.R");
 /// Everything a printed report of it has: matrices, scores, residuals, answers and settings.
 const PLS_PRINTOUT: &str = include_str!("../../../resources/r_bridge/pls_printout.R");
+const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printout.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Two theories against the same data, read after the models.
@@ -80,7 +81,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 43] = [
+pub(crate) const PARTS: [(&str, &str); 44] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -88,6 +89,7 @@ pub(crate) const PARTS: [(&str, &str); 43] = [
     ("sem.R", SEM),
     ("pls_detail.R", PLS_DETAIL),
     ("pls_printout.R", PLS_PRINTOUT),
+    ("sem_printout.R", SEM_PRINTOUT),
     ("pls_more.R", PLS_MORE),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),

@@ -34,6 +34,18 @@ The same three models were run in SmartPLS 4 by a person and here. All 645 numbe
 
 The tables on the page only were compared too: scores, residuals, answers, standardised answers and the squares of the items, about 27,000 numbers in each of the three files. None differed by more than rounding (0.0005).
 
+### CFA and CB-SEM
+
+Five more reports of the same person, three CB-SEM and two CFA models, were compared in the same way: about 18,000 numbers in each, from the estimates with their robust errors, t and p to the scores by three methods, the matrices of the items, every modification index and Mardia's test. All were equal in every printed digit, except where the two programs define a number differently:
+
+- **Chi-square** is multiplied here by n − 1, as in AMOS, and there by n. AIC, BIC, the p-value and the modification indices follow it. The table of all fit measures has a row with n, so that both can be read from it.
+- **What is left over** of a covariance is here the answers minus the model, and there the model minus the answers. A line under the table says so.
+- **t values** keep their sign here. There they are printed without it.
+- **rho_C** of the main table comes from standardised loadings, and there from the raw ones. The page has a table with both.
+- **Mardia's kurtosis** of the page allows for the number of people, as there. The table that other files get is the one of AMOS, which does not.
+
+Robust errors follow Huber (1967) and White (1980), with the curvature of the discrepancy as it is in the data, found by small steps to both sides of the solution. The scaled chi-square follows Yuan & Bentler (2000).
+
 ## Direction of arrows in files
 
 In Arabic files, a relationship between two English names ("A ← B") was written from the left in Word, Excel and PDF, so the arrow seemed to start at the wrong name. Each name is now a piece of its own in a line that runs from the right, and two short names with their arrow keep to one line.
@@ -46,6 +58,8 @@ The page in a real Microsoft Edge on Windows, and with a screen reader. Models w
 
 A model runs again whenever an arrow changes, so these tables must not slow it. For 325 people, 23 items and 5,000 samples it takes as long as before them (about 7.5 seconds): each round of the weights multiplies by the correlations once, and the 500 samples behind the fit are samples that the bootstrap had already drawn. Their mean is within 1% of a run with 4,000.
 
+For CB-SEM the page adds about a second: 1.2 seconds with 60 items and 400 people, the most items allowed.
+
 ## Checks
 
-`crates/core/tests/web_report_tests.rs`, `pls_shows_what_is_behind_the_model` and `pls_keeps_the_people_and_the_squares_for_the_page` in `data_analysis_tests.rs`, `src/views/webReport.test.ts`, and `e2e/saved_files.py`, which also opens the page and walks through it.
+`crates/core/tests/web_report_tests.rs`, `pls_shows_what_is_behind_the_model`, `pls_keeps_the_people_and_the_squares_for_the_page` and `sem_keeps_the_scores_and_the_matrices_for_the_page` in `data_analysis_tests.rs`, `src/views/webReport.test.ts`, and `e2e/saved_files.py`, which also opens the page and walks through it.

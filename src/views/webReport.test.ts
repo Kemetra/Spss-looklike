@@ -191,6 +191,71 @@ describe("everything behind a model, for the page in a browser", () => {
   });
 });
 
+describe("the page of a model fitted to covariances", () => {
+  const pair = (key: string, names: string[], cells: (number | null)[]) => row(key, names, cells);
+  const sem = {
+    ...model,
+    analysis: "sem",
+    structure: { constructs: ["A", "Y"].map((name) => ({ name, items: [`${name}1`, `${name}2`], formative: false })), paths: [[0, 1]] },
+    tables: [
+      table("sem_test", null, ["chi2", "df", "p", "chi2_df", "unknowns", "n"], [row("model", [], [1.5, 1, 0.22, 1.5, 9, 98])]),
+      table("sem_fit", null, ["value", "ci_low", "ci_high"], [row("cfi", [], [0.85, null, null]), row("rmsea", [], [0.05, 0, 0.2])]),
+      table("sem_loadings", axis(1, "A"), ["b", "se", "z", "p", "beta", "boot_low", "boot_high"], [row("V1", ["A1"], [1, null, null, null, 0.8, 0.7, 0.9]), row("V2", ["A2"], [0.9, 0.1, 9, 0.0001, 0.6, 0.5, 0.7])]),
+      table("sem_loadings", axis(2, "Y"), ["b", "se", "z", "p", "beta", "boot_low", "boot_high"], [row("V3", ["Y1"], [1, null, null, null, 0.9, 0.8, 1]), row("V4", ["Y2"], [1.1, 0.1, 11, 0.0001, 0.85, 0.7, 0.9])]),
+      table("sem_paths", null, ["b", "se", "z", "p", "beta", "boot_low", "boot_high"], [pair("L1|L2", ["A", "Y"], [0.6, 0.1, 6, 0.0001, 0.5, 0.3, 0.7])]),
+    ],
+    printout: [
+      table("sem_paths_robust", null, ["b", "se", "z", "p"], [pair("L1|L2", ["A", "Y"], [0.6, 0.4, 1.5, 0.13])]),
+      table("sem_loadings_robust", null, ["b", "se", "z", "p"], [
+        pair("L1|V1", ["A", "A1"], [1, null, null, null]), pair("L1|V2", ["A", "A2"], [0.9, 0.1, 9, 0.0001]),
+        pair("L2|V3", ["Y", "Y1"], [1, null, null, null]), pair("L2|V4", ["Y", "Y2"], [1.1, 0.1, 11, 0.0001]),
+      ]),
+      { ...table("sem_errors_covariance", null, ["V1", "V2"], [row("V1", ["A1"], [0.4, 0]), row("V2", ["A2"], [0, 0.5])]) },
+      table("sem_fit_all", null, ["model", "model_scaled", "none", "none_scaled"], [row("chi2", [], [1.5, 1.4, 200, 190]), row("cfi", [], [0.85, 0.95, null, null]), row("rmsea", [], [0.05, 0.05, 0.5, null])]),
+      table("sem_unknowns", null, ["matrix", "start", "b"], [
+        pair("L1|V2", ["A", "A2"], [1, 0.95, 0.9]), pair("L2|V4", ["Y", "Y2"], [1, 1, 1.1]), pair("L1|L2", ["A", "Y"], [2, 0.4, 0.6]), row("L1", ["A"], [3, 0.5, 0.45]), row("L2", ["Y"], [3, 0.5, 0.3]),
+        ...[1, 2, 3, 4].map((v) => row(`V${v}`, [["A1", "A2", "Y1", "Y2"][v - 1]], [4, 0.3, 0.2])),
+      ]),
+      table("sem_settings", null, ["value"], [row("most_rounds", [], [300]), row("rounds", [], [7])]),
+    ],
+  } as unknown as DataAnalysisResult;
+  const report = buildReport(sem, "en", true);
+  const found = (title: string) => report.printout!.tables.find((t) => t.title === title)!;
+
+  it("gives every table a place of its own", () => {
+    for (const locale of ["ar", "en"] as const) {
+      const page = buildReport(sem, locale, true);
+      const all = [...page.tables, ...page.figures!, ...page.more!.tables, ...page.more!.figures, ...page.printout!.tables, ...page.printout!.figures];
+      expect(all.filter((x) => x.place!.part === (locale === "ar" ? "الجداول" : "The tables")).map((x) => ("rows" in x ? "" : x.type) + ("title" in x ? x.title : ""))).toEqual([]);
+    }
+  });
+
+  it("sets each number of the model where the matrices have it", () => {
+    expect(found("Direct relationships").rows).toEqual([["A", "", "0.600"], ["Y", "", ""]]);
+    expect(found("Loadings, standardised")).toMatchObject({ rows: [["A1", "0.800", ""], ["A2", "0.600", ""], ["Y1", "", "0.900"], ["Y2", "", "0.850"]], marks: [["good", null], ["low", null], [null, "good"], [null, "good"]] });
+    expect(found("Λ (Lambda), loadings: design").rows).toEqual([["A1", "= 1", ""], ["A2", "1", ""], ["Y1", "", "= 1"], ["Y2", "", "2"]]);
+    expect(found("Β (Beta), arrows between the axes: estimated").rows[0]).toEqual(["A", "", "0.600"]);
+    expect(found("Free parameters").rows[2].slice(0, 2)).toEqual(["3", "Β (Beta)"]);
+    // Cells that the model does not have stay empty.
+    expect(found("Covariances of the errors").rows).toEqual([["A1", "0.400", ""], ["A2", "", "0.500"]]);
+    // Without an indirect route the total is the direct relationship.
+    expect(found("Total effects, standardised").rows[0]).toEqual(["A", "", "0.500"]);
+  });
+
+  it("marks the fit of this model, and not that of the model it is compared with", () => {
+    const fit = found("Fit of the model: all measures");
+    const at = (name: string) => fit.marks![fit.rows.findIndex((r) => r[0] === name)];
+    expect(at("CFI")).toEqual(["low", "good", null, null]);
+    expect(at("RMSEA")).toEqual(["good", "good", null, null]);
+    expect(report.tables.find((t) => t.title === "Fit measures")!.marks).toEqual([["low", null, null], ["good", null, null]]);
+  });
+
+  it("draws the t values with the errors that hold without the normal curve", () => {
+    const t = report.printout!.figures.find((f) => f.type === "structure")!;
+    expect(t).toMatchObject({ paths: [{ text: "1.500", clear: false }], items: [{ list: [{ name: "A1", text: "" }, { name: "A2", text: "9.000" }] }, { list: [{ name: "Y1", text: "" }, { name: "Y2", text: "11.000" }] }] });
+  });
+});
+
 describe("headings and names", () => {
   it("shares a heading between the numbers of people that a study needs", () => {
     expect(sharedHeadings(["", "العدد المطلوب: مستوى 5%", "العدد المطلوب: مستوى 1%", "فترة الثقة 95% للقيمة المعيارية: من", "فترة الثقة 95% للقيمة المعيارية: إلى"])).toEqual([

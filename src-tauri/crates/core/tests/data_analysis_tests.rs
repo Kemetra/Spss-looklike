@@ -1378,17 +1378,19 @@ const THREE_EACH: [&[&str]; 2] = [&["a1", "a2", "a3"], &["b1", "b2", "b3"]];
 const EASE: &str = "Ease 1: The platform is easy to use";
 const JOY: &str = "Satisfaction 1: I am satisfied with the experience";
 
+/// The first three items whose names start with this word.
+fn three_of<'a>(all: &[&'a str], word: &str) -> Vec<&'a str> {
+    let found = all.iter().filter(|n| n.starts_with(word));
+    found.copied().take(3).collect()
+}
+
 #[test]
 fn sem_tests_the_axes_with_and_without_arrows() {
     let Some(r) = rscript() else { return };
     let (name, bytes) = number_checks::sample_questionnaire("en");
     let data = load_built_in_csv(name, bytes).unwrap();
     let all = names(&data);
-    let starting = |word: &str| -> Vec<&str> {
-        let found = all.iter().filter(|n| n.starts_with(word));
-        found.map(|n| &**n).take(3).collect()
-    };
-    let (ease, joy) = (starting("Ease"), starting("Satisfaction"));
+    let (ease, joy) = (three_of(&all, "Ease"), three_of(&all, "Satisfaction"));
     let axes: [&[&str]; 2] = [&ease, &joy];
     let cfa = run_analysis(&data, &sem_request(&data, &[], &axes, &[]), &r).unwrap();
     let has = |res: &DataAnalysisResult, id: &str| res.tables.iter().any(|t| t.id == id);
@@ -1416,6 +1418,79 @@ fn sem_tests_the_axes_with_and_without_arrows() {
     };
     assert!((cell(&plain, "sem_paths", "beta") - cell(&cfa, "sem_joined", "r")).abs() < 1e-6);
     assert!((cell(&plain, "sem_test", "chi2") - cell(&cfa, "sem_test", "chi2")).abs() < 1e-6);
+}
+
+/// The printed report of a CB-SEM model: every table agrees with the others.
+#[test]
+fn sem_keeps_the_scores_and_the_matrices_for_the_page() {
+    let Some(r) = rscript() else { return };
+    let (name, bytes) = number_checks::sample_questionnaire("en");
+    let data = load_built_in_csv(name, bytes).unwrap();
+    let all = names(&data);
+    let (ease, joy) = (three_of(&all, "Ease"), three_of(&all, "Satisfaction"));
+    let axes: [&[&str]; 2] = [&ease, &joy];
+    let req = sem_request(&data, &[[0, 1]], &axes, &[[EASE, JOY]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert!(res.tables.iter().all(|t| !t.id.starts_with("full/")));
+    let printed = |id: &str| {
+        let found = res.printout.iter().find(|t| t.id == id);
+        found.unwrap_or_else(|| panic!("{id}"))
+    };
+    let main = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    let cell = |t: &ResultTable, row: usize, col: &str| {
+        let c = t.columns.iter().position(|c| c.key == col);
+        t.rows[row].cells[c.unwrap_or_else(|| panic!("{} {col}", t.id))]
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-5, "{a} {b}");
+
+    // The scores of ten Berge have the covariances that the model found for the axes.
+    let scores = printed("sem_scores_berge");
+    let n = res.rows_used as f64;
+    assert_eq!(scores.rows.len(), res.rows_used);
+    assert!(scores.rows[0].label.key.starts_with("row"));
+    let found = printed("sem_axes_covariance");
+    for (i, j) in [(0, 0), (0, 1), (1, 1)] {
+        let sum: f64 = (scores.rows.iter())
+            .map(|r| r.cells[i].unwrap() * r.cells[j].unwrap())
+            .sum();
+        same(sum / n, found.rows[i].cells[j].unwrap());
+    }
+    // What is left over is the answers minus the model.
+    for (i, j) in [(0, 0), (0, 3), (2, 5)] {
+        let at = |id: &str| printed(id).rows[i].cells[j].unwrap();
+        same(
+            at("sem_left"),
+            at("sem_items_covariance") - at("sem_items_given"),
+        );
+    }
+    // Robust errors go with the same estimates, and the scaled chi-square with the usual one.
+    let (usual, robust) = (main("sem_paths"), printed("sem_paths_robust"));
+    assert_eq!(cell(usual, 0, "b"), cell(robust, 0, "b"));
+    let error = cell(robust, 0, "se").unwrap() / cell(usual, 0, "se").unwrap();
+    assert!(error > 0.3 && error < 3.0 && error != 1.0, "{error}");
+    let fit = printed("sem_fit_all");
+    let row = |key: &str| fit.rows.iter().position(|r| r.label.key == key).unwrap();
+    let chi = |col: &str| cell(fit, row("chi2"), col).unwrap();
+    same(chi("model"), cell(main("sem_test"), 0, "chi2").unwrap());
+    same(
+        chi("model_scaled") * cell(fit, row("scaling"), "model_scaled").unwrap(),
+        chi("model"),
+    );
+    same(
+        cell(fit, row("chi2_n"), "model").unwrap(),
+        chi("model") * n / (n - 1.0),
+    );
+    // Two loadings of each axis are looked for, its first one is fixed.
+    let unknowns = printed("sem_unknowns").rows.len() as f64;
+    assert_eq!(cell(main("sem_test"), 0, "unknowns"), Some(unknowns));
+    assert_eq!(printed("sem_loadings_robust").rows.len(), 6);
+    assert_eq!(cell(printed("sem_loadings_robust"), 0, "se"), None);
+
+    // Without arrows there are no relationships to print.
+    let req = sem_request(&data, &[], &axes, &[]);
+    let cfa = run_analysis(&data, &req, &r).unwrap();
+    let ids: Vec<&str> = cfa.printout.iter().map(|t| t.id.as_str()).collect();
+    assert!(ids.contains(&"sem_scores_bartlett") && !ids.contains(&"sem_paths_robust"));
 }
 
 #[test]

@@ -60,7 +60,7 @@ export const plsDetailFormat = (table: string, column: string) =>
 
 /** The same column key means something else in these tables. */
 export function plsDetailHeading(table: string, column: string): Pair | undefined {
-  if (column === "kurtosis" && /^pls_.+_seen$/.test(table)) return ["Kurtosis", "التفرطح"];
+  if (column === "kurtosis" && /^(pls|sem)_.+_seen$/.test(table)) return ["Kurtosis", "التفرطح"];
   if (column !== "b") return undefined;
   if (table === "pls_loadings_boot") return ["Loading", "التشبع"];
   if (table === "pls_weights_boot") return ["Weight", "الوزن"];

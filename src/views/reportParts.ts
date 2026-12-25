@@ -10,8 +10,16 @@ const SCORES: Pair = ["Scores", "الدرجات"];
 const JOINED: Pair = ["Correlations", "الارتباطات"];
 const SEEN: Pair = ["Descriptives", "الوصف الإحصائي"];
 const DRAWN: Pair = ["Drawing", "رسم"];
+const RAW: Pair = ["Matrix, unstandardised", "مصفوفة غير معيارية"];
+const ROBUST: Pair = ["Robust errors (MLR)", "بأخطاء معيارية متينة (MLR)"];
 /** Drawings that stand under the tabs, always in sight. */
 const BELOW: Pair = ["", ""];
+/** One matrix of a model that is fitted to covariances. */
+const searched = (id: string): [tab: Pair, ...ids: string[]][] => [
+  [["Estimated", "القيم المقدَّرة"], `${id}_found`],
+  [["Design", "التصميم"], `${id}_numbers`],
+  [["Starting values", "قيم البداية"], `${id}_start`],
+];
 
 /**
  * The report of a model, in the order that programs for such models print it: the drawing, the results, their quality, the samples,
@@ -35,7 +43,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
   [
     ["Final results", "النتائج النهائية"],
     [
-      [["Path coefficients", "معاملات المسار (العلاقات المباشرة)"], [[MATRIX, "paths_square"], [LIST, "pls_paths", "sem_paths"], [SAMPLES, "pls_paths_boot"], [BELOW, "paths_forest"]]],
+      [["Path coefficients", "معاملات المسار (العلاقات المباشرة)"], [[MATRIX, "paths_square"], [RAW, "paths_raw_square"], [LIST, "pls_paths", "sem_paths"], [ROBUST, "sem_paths_robust"], [SAMPLES, "pls_paths_boot"], [BELOW, "paths_forest"]]],
       [
         ["Indirect effects", "العلاقات غير المباشرة"],
         [
@@ -45,10 +53,42 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [SAMPLES, "pls_indirect_boot", "pls_total_indirect_boot"],
         ],
       ],
-      [["Total effects", "العلاقات الكلية"], [[MATRIX, "total_square"], [LIST, "pls_total", "sem_total"], [SAMPLES, "pls_total_boot"], [BELOW, "total_forest"]]],
-      [["Relationships between the axes", "ارتباط المحاور ببعضها"], [[LIST, "sem_joined"]]],
+      [["Total effects", "العلاقات الكلية"], [[MATRIX, "total_square"], [RAW, "total_raw_square"], [LIST, "pls_total", "sem_total", "total_list"], [SAMPLES, "pls_total_boot"], [BELOW, "total_forest"]]],
       [["Outer loadings", "تشبعات الفقرات"], [[MATRIX, "loadings_square"], [LIST, "pls_loadings"], [SAMPLES, "pls_loadings_boot"], [DRAWN, "loadings_forest"]]],
-      [["Factor loadings", "تشبعات الفقرات على العوامل"], [[LIST, "sem_loadings"]]],
+      [["Factor loadings", "تشبعات الفقرات على العوامل"], [[MATRIX, "sem_loadings_square"], [RAW, "sem_loadings_raw_square"], [LIST, "sem_loadings"], [ROBUST, "sem_loadings_robust"], [DRAWN, "sem_loadings_forest"]]],
+      [
+        ["Factors", "المحاور (العوامل)"],
+        [
+          [["Relationships: list", "الارتباطات: قائمة"], "sem_joined"],
+          [["Relationships: matrix", "الارتباطات: مصفوفة"], "sem_axes_joined"],
+          [["Covariances: matrix", "التغاير: مصفوفة"], "sem_axes_covariance"],
+          [["Variances and covariances", "التباين والتغاير"], "sem_axes_robust"],
+          [["Scores: Thurstone", "الدرجات: Thurstone"], "sem_scores_thurstone"],
+          [["Scores: Bartlett", "الدرجات: Bartlett"], "sem_scores_bartlett"],
+          [["Scores: ten Berge", "الدرجات: ten Berge"], "sem_scores_berge"],
+        ],
+      ],
+      [
+        ["Indicator error terms", "أخطاء الفقرات"],
+        [
+          [LIST, "sem_errors_robust"],
+          [["Covariances", "التغاير"], "sem_errors_covariance"],
+          [JOINED, "errors_joined"],
+          [["Correlated errors", "الأخطاء المرتبطة"], "sem_errors"],
+          [["Usual errors (ML)", "بالأخطاء المعيارية المعتادة (ML)"], "sem_variances"],
+        ],
+      ],
+      [
+        ["Indicator data", "بيانات الفقرات والنموذج"],
+        [
+          [["Correlations in the answers", "الارتباطات في الإجابات"], "sem_items_joined"],
+          [["Correlations from the model", "الارتباطات من النموذج"], "sem_items_given_joined"],
+          [["Covariances in the answers", "التغاير في الإجابات"], "sem_items_covariance"],
+          [["Covariances from the model", "التغاير من النموذج"], "sem_items_given"],
+          [["Normality (Mardia)", "التوزيع الطبيعي (Mardia)"], "sem_mardia"],
+          [["Normality as in AMOS", "التوزيع الطبيعي كما في AMOS"], "sem_normality"],
+        ],
+      ],
       [["Outer weights", "أوزان الفقرات"], [[MATRIX, "weights_square"], [LIST, "pls_item_weights", "pls_weights"], [SAMPLES, "pls_weights_boot"], [DRAWN, "weights_forest"]]],
       [["Latent variables", "درجات المحاور"], [[SCORES, "pls_scores"], [JOINED, "pls_joined"], [SEEN, "pls_scores_seen"], [["Correlations: bootstrap", "الارتباطات: إعادة المعاينة"], "pls_joined_boot"]]],
       [
@@ -71,7 +111,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
       [["f-square", "حجم الأثر (f²)"], [[MATRIX, "f2_square"], [LIST, "f2_list"], [SAMPLES, "pls_f2_boot"], [BELOW, "f2_bars"]]],
       [
         ["Construct reliability and validity", "الثبات والصدق التقاربي"],
-        [[LIST, "pls_quality", "sem_quality"], [SAMPLES, "pls_quality_boot"], [BELOW, "alpha_bars", "rho_a_bars", "rho_c_bars", "ave_bars"]],
+        [[LIST, "pls_quality", "sem_quality"], [["Raw and standardised", "أصلي ومعياري"], "sem_quality_two"], [SAMPLES, "pls_quality_boot"], [BELOW, "alpha_bars", "rho_a_bars", "rho_c_bars", "ave_bars"]],
       ],
       [
         ["Discriminant validity", "الصدق التمايزي"],
@@ -97,7 +137,8 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
       [
         ["Model fit", "مطابقة النموذج للبيانات"],
         [
-          [["Fit measures", "مؤشرات المطابقة"], "sem_fit"],
+          [["All measures", "كل المؤشرات"], "sem_fit_all"],
+          [["Fit measures", "أهم المؤشرات"], "sem_fit"],
           [["Chi-square", "مربع كاي"], "sem_test"],
           [["This model", "هذا النموذج"], "pls_fit"],
           [["As common factors", "كعوامل مشتركة"], "pls_fit_factors"],
@@ -105,12 +146,16 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
         ],
       ],
       [["Model selection criteria", "معيار المفاضلة بين النماذج"], [[LIST, "bic_list"]]],
+      [["Residual covariance matrix", "البواقي: الفرق بين الإجابات والنموذج"], [[JOINED, "sem_left_joined"], [["Covariances", "التغاير"], "sem_left"]]],
       [
-        ["What the model leaves over", "ما لم يشرحه النموذج"],
+        ["Modification indices", "ما لم يشرحه النموذج (مؤشرات التعديل)"],
         [
-          [["Errors of two items", "أخطاء فقرتين"], "sem_add_errors"],
-          [["An item with another axis", "فقرة مع محور آخر"], "sem_add_loadings"],
-          [["Arrows", "أسهم"], "sem_add_paths"],
+          [["Largest: errors of two items", "الأكبر: أخطاء فقرتين"], "sem_add_errors"],
+          [["Largest: an item with another axis", "الأكبر: فقرة مع محور آخر"], "sem_add_loadings"],
+          [["Largest: arrows", "الأكبر: أسهم"], "sem_add_paths"],
+          [["All: an item with another axis", "الكل: فقرة مع محور آخر"], "sem_all_loadings"],
+          [["All: errors of two items", "الكل: أخطاء فقرتين"], "sem_all_errors"],
+          [["All: arrows", "الكل: أسهم"], "sem_all_paths"],
         ],
       ],
     ],
@@ -141,7 +186,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
     ["Algorithm", "طريقة الحساب"],
     [
       [["Settings", "الإعدادات"], [[["Data", "البيانات"], "data_settings"], [["Algorithm", "الحساب"], "run_settings"], [SAMPLES, "boot_settings"]]],
-      [["Stop criterion changes", "خطوات الحساب حتى التوقف"], [[LIST, "pls_rounds"]]],
+      [["Stop criterion changes", "خطوات الحساب حتى التوقف"], [[LIST, "pls_rounds", "sem_rounds"]]],
       [["Post-hoc power analysis", "هل كانت العينة كافية؟"], [[["Each relationship", "كل علاقة"], "pls_power"], [["Smallest relationship", "أصغر علاقة"], "pls_least"]]],
     ],
   ],
@@ -150,7 +195,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
     [
       [["Inner model", "النموذج الداخلي"], [[MATRIX, "inner_model"]]],
       [["Outer model", "النموذج الخارجي"], [[MATRIX, "outer_model"]]],
-      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers"], [SEEN, "pls_items_seen"], [["Normality", "التوزيع الطبيعي"], "sem_normality"]]],
+      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen"]]],
       [["Indicator data (standardized)", "إجابات الفقرات بعد المعايرة"], [[["Answers", "الإجابات"], "pls_answers_standard"]]],
       [
         ["Indicator data (correlations)", "ارتباطات الفقرات"],
@@ -161,7 +206,11 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["Covariances", "التغاير"], "pls_items_covariance"],
         ],
       ],
-      [["Variances and errors", "التباين والأخطاء"], [[["Variances", "التباين"], "sem_variances"], [["Correlated errors", "الأخطاء المرتبطة"], "sem_errors"]]],
+      [["Beta", "الأسهم بين المحاور"], searched("beta")],
+      [["Lambda", "تشبعات الفقرات في النموذج"], searched("lambda")],
+      [["Psi", "تباين المحاور وتغايرها في النموذج"], searched("psi")],
+      [["Theta", "تباين أخطاء الفقرات في النموذج"], searched("theta")],
+      [["Free parameters", "القيم التي يقدّرها النموذج"], [[LIST, "free_list"]]],
     ],
   ],
 ];
@@ -186,14 +235,18 @@ export const explainedIn = (analysis: AnalysisKind, locale: "ar" | "en"): Place 
   OF_MODELS.has(analysis) ? { part: locale === "ar" ? "شرح النتيجة" : "The result in words", card: locale === "ar" ? "الخلاصة" : "In short", at: MODEL_PLACES.size + 1 } : undefined;
 
 /** The usual guides: Cohen (1988), Hair et al. (2019), Henseler et al. (2015), Hu & Bentler (1999). Conventions, not laws. */
-const LOWEST: Record<string, number> = { loading: 0.7, rho_c: 0.7, rho_a: 0.7, alpha_std: 0.7, alpha: 0.7, ave: 0.5, f2: 0.02 };
-const HIGHEST: Record<string, number> = { htmt: 0.9, vif: 5, srmr: 0.08 };
+const LOWEST: Record<string, number> = { loading: 0.7, rho_c: 0.7, rho_a: 0.7, alpha_std: 0.7, alpha: 0.7, rho_c_std: 0.7, ave: 0.5, f2: 0.02, cfi: 0.9, tli: 0.9, cfi_robust: 0.9, tli_robust: 0.9 };
+const HIGHEST: Record<string, number> = { htmt: 0.9, vif: 5, srmr: 0.08, rmsea: 0.08, rmsea_robust: 0.08 };
 const GUIDED: Record<string, string[]> = {
   pls_loadings: ["loading", "vif"],
   loadings_square: ["loading"],
+  sem_loadings_square: ["loading"],
   sem_loadings: ["loading"],
   pls_quality: ["rho_c", "rho_a", "alpha_std", "ave"],
   sem_quality: ["rho_c", "alpha", "alpha_std", "ave"],
+  sem_quality_two: ["rho_c", "rho_c_std", "alpha", "alpha_std"],
+  sem_fit: ["cfi", "tli", "rmsea", "srmr"],
+  sem_fit_all: ["cfi", "tli", "rmsea", "srmr", "cfi_robust", "tli_robust", "rmsea_robust"],
   htmt: ["htmt"],
   htmt_square: ["htmt"],
   pls_paths: ["vif", "f2"],
@@ -208,7 +261,7 @@ const GUIDED: Record<string, string[]> = {
   coefficients: ["vif"],
 };
 /** Tables whose p-values are about the relationships themselves. In others, such as a test of normality, a low one is no good news. */
-const EFFECTS = /^(pls|sem)_(paths|indirect|total|total_indirect|loadings|weights|item_weights|joined)(_boot)?$/;
+const EFFECTS = /^(pls|sem)_(paths|indirect|total|total_indirect|loadings|weights|item_weights|joined|axes)(_boot|_robust)?$/;
 const NAMES: Record<string, Pair> = {
   loading: ["loading", "التشبع"],
   rho_c: ["rho_C", "rho_C"],
@@ -220,6 +273,13 @@ const NAMES: Record<string, Pair> = {
   htmt: ["HTMT", "HTMT"],
   vif: ["VIF", "VIF"],
   srmr: ["SRMR", "SRMR"],
+  rho_c_std: ["rho_C", "rho_C"],
+  cfi: ["CFI", "CFI"],
+  cfi_robust: ["CFI", "CFI"],
+  tli: ["TLI", "TLI"],
+  tli_robust: ["TLI", "TLI"],
+  rmsea: ["RMSEA", "RMSEA"],
+  rmsea_robust: ["RMSEA", "RMSEA"],
 };
 
 export interface Marks {

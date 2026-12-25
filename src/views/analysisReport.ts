@@ -16,6 +16,7 @@ import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailFormat, plsDetailHeading } from "./plsDetailReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
+import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
 import { explainedIn, marksOf, ownMarks, placeOf } from "./reportParts";
 
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
@@ -1034,7 +1035,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const subject = t.subject ? `: ${label(t.subject)}` : "";
     // The 1 of a column with itself is written as a word, but it is a number too.
     const numbers = t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v)));
-    const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" ? row.label.key : (row.format ?? c.format))));
+    const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" || (t.id === "sem_fit" && c.format === "value") ? row.label.key : (row.format ?? c.format))));
     return {
       title: `${tableName(t.id)}${subject}`,
       ...(term(t.id) ? { term: term(t.id) } : {}),
@@ -1072,12 +1073,12 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   };
   if (structure) figures.forEach((f, i) => (figures[i] = { ...f, place: placeOf(result.analysis, f.type, "", locale) }));
   const explained = explainedIn(result.analysis, locale);
-  const printed = all ? describePrintout(result, { locale, label, format: formatNumber, whole: behind.figures.find((f) => f.type === "structure") }) : null;
+  const printed = all ? (result.analysis === "sem" ? describeSemPrintout : describePrintout)(result, { locale, label, format: formatNumber, whole: behind.figures.find((f) => f.type === "structure") }) : null;
   const printout = printed && {
     tables: [
-      ...written((result.printout ?? []).filter((t) => t.id in PRINTOUT_TABLES).map(asItIs)),
+      ...written((result.printout ?? []).filter((t) => t.id in PRINTOUT_TABLES || t.id in SEM_PRINTOUT_TABLES).map(asItIs)),
       ...printed.tables.map(({ id, kind, ...t }) => {
-        const marked = kind ? marksOf(id, t.numbers ?? [], (t.numbers ?? []).map((r) => r.map(() => kind)), () => false, locale) : {};
+        const marked = kind ? marksOf(id, t.numbers ?? [], (t.numbers ?? []).map((r, i) => r.map((_, c) => (typeof kind === "string" ? kind : kind[i][c]))), () => false, locale) : {};
         const legend = [t.legend, marked.legend].filter(Boolean).join(" ");
         return { ...t, place: placeOf(result.analysis, id, t.title, locale), ...marked, ...(legend ? { legend } : {}) };
       }),
