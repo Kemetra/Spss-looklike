@@ -10,7 +10,7 @@ use crate::data_analysis::{
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::more::More;
+use crate::more::{More, Share};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -135,6 +135,8 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "pdx_recall" => include_bytes!("../../../resources/checks/pdx_recall.csv"),
         "two_coders" => include_bytes!("../../../resources/checks/two_coders.csv"),
         "four_judges" => include_bytes!("../../../resources/checks/four_judges.csv"),
+        "freireich" => include_bytes!("../../../resources/checks/freireich.csv"),
+        "absences" => include_bytes!("../../../resources/checks/absences.csv"),
         "test_answers" => include_bytes!("../../../resources/checks/test_answers.csv"),
         "drink_places" => include_bytes!("../../../resources/checks/drink_places.csv"),
         "drink_pairs" => include_bytes!("../../../resources/checks/drink_pairs.csv"),
@@ -259,7 +261,17 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         second: one(&check.second)?,
         factoring: check.factoring,
         rating: check.rating.clone(),
-        more: check.more.clone(),
+        more: More {
+            shares: (check.more.shares.iter())
+                .map(|s| {
+                    Ok(Share {
+                        column: key(&data, &s.column)?,
+                        ..s.clone()
+                    })
+                })
+                .collect::<CoreResult<_>>()?,
+            ..check.more.clone()
+        },
         leave_out: vec![],
     };
     let result = run_analysis(&data, &request, rscript)?;

@@ -1,11 +1,12 @@
 import React, { useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { moreText } from "../i18n/more";
 import type { CorrelationMethod, DataColumn } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { MAX_HIDDEN_GROUPS } from "./analysisChoices";
-import { MAX_STEPS, TASKS, readKey, stepOf, type MoreForm } from "./moreChoices";
+import { MANY_ANSWERS, MAX_STEPS, TASKS, readKey, stepOf, type MoreForm } from "./moreChoices";
 
 type Part = { form: MoreForm; columns: DataColumn[]; choices: Choices; change: (patch: Partial<Choices>) => void };
 const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((k) => k !== x) : [...list, x]);
@@ -20,8 +21,100 @@ const Select: React.FC<{ id: string; label: string; value: string; options: Data
   </div>
 );
 
+/** The answers of the result: their order, or the one that the others are compared with. */
+const Answers: React.FC<Pick<Part, "form" | "choices" | "change">> = ({ form, choices, change }) => {
+  const { locale } = useI18n();
+  const t = moreText[locale];
+  const { order, ranked } = form;
+  if (form.wrongNumber) return <p className="callout callout-warn">{t.answersWrong(...MANY_ANSWERS)}</p>;
+  if (ranked.length === 0) return null;
+  if (!order) {
+    // As they stand in the file, so that a choice does not move the list.
+    const answers = [...ranked].sort((a, b) => a.value - b.value);
+    return (
+      <fieldset className="da-question">
+        <legend>{t.against}</legend>
+        {answers.map((a) => (
+          <label key={a.value} className="da-check">
+            <input type="radio" name="da-against" checked={form.against?.value === a.value} onChange={() => change({ against: a.text })} />
+            <bdi>{a.text}</bdi>
+          </label>
+        ))}
+      </fieldset>
+    );
+  }
+  const swap = (i: number, j: number) => {
+    const texts = ranked.map((a) => a.text);
+    [texts[i], texts[j]] = [texts[j], texts[i]];
+    change({ order: texts });
+  };
+  return (
+    <fieldset className="da-question">
+      <legend>{t.order}</legend>
+      <p className="sheet-meta">{order.known ? t.orderKnown : t.orderHint}</p>
+      <ol className="answer-order">
+        {ranked.map((a, i) => (
+          <li key={a.value}>
+            <bdi>{a.text}</bdi>
+            <button type="button" className="btn btn-sm" disabled={i === 0} aria-label={t.up(a.text)} onClick={() => swap(i, i - 1)}>
+              <ArrowUp size={16} aria-hidden="true" />
+            </button>
+            <button type="button" className="btn btn-sm" disabled={i === ranked.length - 1} aria-label={t.down(a.text)} onClick={() => swap(i, i + 1)}>
+              <ArrowDown size={16} aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ol>
+      {!order.known && (
+        <label className="da-check">
+          <input type="checkbox" checked={choices.orderSure && choices.order.length > 0} onChange={(e) => change({ orderSure: e.target.checked, order: ranked.map((a) => a.text) })} />
+          {t.orderSure}
+        </label>
+      )}
+    </fieldset>
+  );
+};
+
+/** The columns whose percentages in the population are known, and the percentages. */
+const Shares: React.FC<Part> = ({ form, columns, choices, change }) => {
+  const { locale } = useI18n();
+  const t = moreText[locale];
+  const percent = (v: number) => `\u200e${v.toFixed(1).replace(/\.0$/, "")}%\u200e`;
+  return (
+    <fieldset className="da-field">
+      <legend className="field-label">{t.raked}</legend>
+      <p className="sheet-meta">{t.rakedHint}</p>
+      <div className="da-columns">
+        {form.otherOptions.map((c) => (
+          <label key={c.key} className="da-check">
+            <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => change({ others: flip(form.others, c.key) })} />
+            <bdi>{c.name}</bdi>
+          </label>
+        ))}
+      </div>
+      {form.raked.map((r) => (
+        <fieldset key={r.key} className="da-question">
+          <legend>
+            <bdi>{columns.find((c) => c.key === r.key)?.name}</bdi>
+          </legend>
+          {r.parts.map((p) => (
+            <label key={p.id} className="share-line">
+              <bdi>{p.text}</bdi>
+              <span className="ask-part">
+                <input className="input ask-number" type="number" step="any" min="0" max="100" dir="ltr" value={p.typed} onChange={(e) => change({ shares: { ...choices.shares, [p.id]: e.target.value } })} />%
+              </span>
+              <span className="sheet-meta">{t.sampleHas(percent(p.sample))}</span>
+            </label>
+          ))}
+          {r.filled && !r.right && <p role="status">{t.sum(percent(r.sum))}</p>}
+        </fieldset>
+      ))}
+    </fieldset>
+  );
+};
+
 /** Which form of the analysis, the column in question, and the groups: what stands above the list of columns. */
-export const MoreAbove: React.FC<Part> = ({ form, choices, change }) => {
+export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) => {
   const { locale } = useI18n();
   const t = moreText[locale];
   const tasks = TASKS[form.kind];
@@ -41,10 +134,18 @@ export const MoreAbove: React.FC<Part> = ({ form, choices, change }) => {
           ))}
         </fieldset>
       )}
-      {form.hasOutcome && <Select id="da-outcome" label={t.outcome[form.kind]!} value={form.outcome} options={form.outcomes} empty={dataAnalysisText[locale].choose} onPick={(outcome) => change({ outcome })} />}
+      {form.hasOutcome && <Select id="da-outcome" label={t.outcome[form.kind]!} value={form.outcome} options={form.outcomes} empty={dataAnalysisText[locale].choose} onPick={(outcome) => change({ outcome, order: [], orderSure: false, against: "" })} />}
+      {form.kind === "many_answers" && <Answers form={form} choices={choices} change={change} />}
+      {form.one && (
+        <>
+          <Select id="da-other" label={t.other[form.kind]!} value={form.others[0] ?? ""} options={form.otherOptions} empty={form.otherOptional ? t.sameForAll : dataAnalysisText[locale].choose} onPick={(key) => change({ others: key ? [key] : [], event: "" })} />
+          {t.otherHint[form.kind] && <p className="sheet-meta">{t.otherHint[form.kind]}</p>}
+        </>
+      )}
+      {form.task === "shares" && <Shares form={form} columns={columns} choices={choices} change={change} />}
       {form.answers.length > 0 && (
         <fieldset className="da-question">
-          <legend>{t.event}</legend>
+          <legend>{form.kind === "waiting" ? t.happened : t.event}</legend>
           {form.answers.map((a) => (
             <label key={a.value} className="da-check">
               <input type="radio" name="da-event" checked={form.event?.value === a.value} onChange={() => change({ event: String(a.value) })} />

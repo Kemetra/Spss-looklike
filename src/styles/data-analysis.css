@@ -674,3 +674,36 @@
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
 }
+
+/* The order of the answers, and the shares of a population. */
+.answer-order {
+  margin: var(--sp-2) 0;
+  padding-inline-start: var(--sp-5);
+}
+
+.answer-order li {
+  padding: 2px 0;
+}
+
+.answer-order li > bdi {
+  display: inline-block;
+  min-width: min(16rem, 50vw);
+}
+
+.da-question .answer-order .btn-sm {
+  margin: 0;
+  margin-inline-end: var(--sp-1);
+}
+
+.da-field .da-columns + .da-question,
+.da-field .da-question + .da-question {
+  margin-top: var(--sp-3);
+}
+
+.share-line {
+  display: grid;
+  grid-template-columns: minmax(100px, 16rem) auto 1fr;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: 3px 0;
+}

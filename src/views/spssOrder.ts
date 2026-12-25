@@ -193,6 +193,6 @@ export function inSpssOrder(result: DataAnalysisResult): ShownTable[] {
     }
     while ([...left.values()].some((t) => t.id === "frequencies")) add("frequencies");
   }
-  // A table this version does not know is still shown.
-  return [...shown, ...[...left.values()].map(asItIs)];
+  // A table this version does not know is still shown. The steps of a curve are only drawn.
+  return [...shown, ...[...left.values()].filter((t) => t.id !== "waiting_curve").map(asItIs)];
 }

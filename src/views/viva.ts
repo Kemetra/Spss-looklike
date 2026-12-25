@@ -802,6 +802,81 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     ],
   );
   method(
+    "many_answers",
+    kind("many_answers"),
+    L("Why this kind of regression, and what does its odds ratio mean?", "لماذا هذا النوع من الانحدار؟ وماذا تعني نسبة الأرجحية فيه؟"),
+    ({ result }) => {
+      const [counts, same, guesses] = ["answer_counts", "same_slopes", "answer_guesses"].map((id) => find(result, id));
+      return [
+        ...findingsOf(result, locale).filter((f) => f.main || f.clear).map(said),
+        ...rows(counts, (row) => `${num("n", cell(counts, row, "n"))} (${num("percent", cell(counts, row, "percent"))}%)`),
+        named(L("Brant's test of one slope for every limit", "اختبار برانت لتساوي العلاقة عند كل حد"), pIs(cell(same, 0, "p"))),
+        guesses ? named(L("Its guess is right for", "يصيب توقعه مع"), `${num("percent", cell(guesses, 0, "right_percent"))}%`) : null,
+      ];
+    },
+    [
+      L("The answers have an order, or they do not, and the model has to follow that.", "إما أن الإجابات لها ترتيب أو ليس لها، والنموذج يتبع ذلك."),
+      L("With an order: one odds ratio speaks of all limits between the answers, which has to be checked.", "مع الترتيب: نسبة أرجحية واحدة تصف كل الحدود بين الإجابات، ويجب فحص ذلك."),
+      L("Without an order: each number compares one answer with the reference answer only.", "بدون ترتيب: كل رقم يقارن إجابة واحدة بإجابة المقارنة فقط."),
+    ],
+  );
+  method(
+    "counts",
+    kind("counts"),
+    L("Why not an ordinary linear regression for this count?", "لماذا لم تستخدم الانحدار الخطي العادي مع هذا العدد؟"),
+    ({ result }) => {
+      const [about, spread] = ["count_result", "count_spread"].map((id) => find(result, id));
+      return [
+        ...findingsOf(result, locale).filter((f) => f.main || f.clear).map(said),
+        named(L("Average and variance of the count", "متوسط العدد وتباينه"), facts(num("mean", cell(about, 0, "mean")), num("variance", cell(about, 0, "variance")))),
+        named(L("Zeros", "الأصفار"), `${num("percent", cell(about, 0, "zeros_percent"))}%`),
+        spread ? named(L("More spread than the Poisson model allows", "تشتت أكبر مما يسمح به نموذج بواسون"), pIs(cell(spread, 0, "p"))) : null,
+      ];
+    },
+    [
+      L("A count cannot be below zero, and its spread grows with its size.", "العدد لا يقل عن صفر، وتشتته يزيد كلما زاد."),
+      L("When the variance is larger than the average, Poisson errors are too small and the negative binomial model is the usual answer.", "عندما يكون التباين أكبر من المتوسط تكون أخطاء بواسون أصغر من الحقيقة، والحل المعتاد هو نموذج ذي الحدين السالب."),
+      L("Whether everyone was counted over the same length of time.", "هل تم العد لكل الأشخاص خلال نفس المدة."),
+    ],
+  );
+  method(
+    "waiting",
+    kind("waiting"),
+    L("What did you do with the people to whom it had not happened yet?", "ماذا فعلت مع من لم يحدث لهم الأمر بعد؟"),
+    ({ result }) => {
+      const [people, same] = ["waiting_people", "same_hazards"].map((id) => find(result, id));
+      return [
+        ...findingsOf(result, locale).filter((f) => f.main || f.clear).map(said),
+        ...(people?.rows.map((r, row) => named(r.label.names[0] ?? L("Everyone", "الجميع"), facts(is("n", "n", cell(people, row, "n")), `${L("happened", "حدث")} = ${num("happened", cell(people, row, "happened"))}`, cell(people, row, "median") === null ? null : `${L("median", "الوسيط")} = ${num("median", cell(people, row, "median"))}`))) ?? []),
+        named(L("Does the relationship change with time?", "هل تتغير العلاقة مع الوقت؟"), pIs(cell(same, 0, "p"))),
+      ];
+    },
+    [
+      L("They stay in the calculation up to the last time they were seen. Leaving them out would make the time look shorter.", "يبقون في الحساب حتى آخر وقت لمتابعتهم. واستبعادهم يجعل المدة تبدو أقصر."),
+      L("Why people left the follow-up, and whether that has to do with what was waited for.", "لماذا خرج بعض الأشخاص من المتابعة، وهل لذلك علاقة بالأمر المنتظر."),
+      L("One hazard ratio describes the whole time only when it does not change with time.", "نسبة خطر واحدة تصف المدة كلها فقط إذا كانت لا تتغير مع الوقت."),
+    ],
+  );
+  method(
+    "weighted",
+    kind("weighted"),
+    L("Where do the weights come from, and what did they change?", "من أين جاءت الأوزان؟ وماذا غيّرت؟"),
+    ({ result }) => {
+      const [shares, summary, means] = ["weight_shares", "weight_summary", "weighted_means"].map((id) => find(result, id));
+      return [
+        ...(shares?.rows.map((r, row) => named(r.label.names.join(": "), `${num("percent", cell(shares, row, "sample_percent"))}% ${L("in the sample", "في العينة")}, ${num("percent", cell(shares, row, "population_percent"))}% ${L("in the population", "في المجتمع")}`)) ?? []),
+        named(L("Worth this many people without weights", "تعادل هذا العدد بدون أوزان"), num("effective_n", cell(summary, 0, "effective_n"))),
+        ...(means?.rows.map((r, row) => named(r.label.names[0] ?? r.label.key, `${num("mean", cell(means, row, "plain_mean"))} ${L("before", "قبل")}, ${num("mean", cell(means, row, "weighted_mean"))} ${L("after", "بعد")}`)) ?? []),
+        ...findingsOf(result, locale).filter((f) => f.main).map(said),
+      ];
+    },
+    [
+      L("The source of the real percentages, and its year.", "مصدر النسب الحقيقية وسنتها."),
+      L("Weights correct only the columns they were made from.", "الأوزان تصحح فقط الأعمدة التي بُنيت عليها."),
+      L("The price: a sample with weights says as much as a smaller one without.", "الثمن: العينة بالأوزان تعطي معلومات تعادل عينة أصغر بدونها."),
+    ],
+  );
+  method(
     "many_choices",
     kind("many_choices"),
     L("Why do these percentages add up to more than 100%?", "لماذا يزيد مجموع هذه النسب عن 100%؟"),
