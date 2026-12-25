@@ -44,11 +44,11 @@ const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.ite
 
 it("adds a result for every Run, and lets an automatic update replace the one it belongs to", async () => {
   const o = await started();
-  act(() => o.current.add(answer("A"), "new"));
-  act(() => o.current.add(answer("B"), "new"));
+  act(() => o.current.add(answer("A"), "new", null));
+  act(() => o.current.add(answer("B"), "new", null));
   const id = o.current.items[1].id;
   act(() => o.current.rename(id, "My title"));
-  act(() => o.current.add(answer("C"), "update"));
+  act(() => o.current.add(answer("C"), "update", null));
   expect(outcomes(o.current)).toEqual(["A", "C"]);
   expect(o.current.items[1]).toMatchObject({ id, title: "My title" });
   expect(o.current.selected?.id).toBe(id);
@@ -56,15 +56,15 @@ it("adds a result for every Run, and lets an automatic update replace the one it
 
 it("adds an automatic update again when its item was deleted", async () => {
   const o = await started();
-  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.add(answer("A"), "new", null));
   act(() => o.current.remove(o.current.items[0].id));
-  act(() => o.current.add(answer("B"), "update"));
+  act(() => o.current.add(answer("B"), "update", null));
   expect(outcomes(o.current)).toEqual(["B"]);
 });
 
 it("moves, deletes and brings back an item at its place", async () => {
   const o = await started();
-  for (const x of ["A", "B", "C"]) act(() => o.current.add(answer(x), "new"));
+  for (const x of ["A", "B", "C"]) act(() => o.current.add(answer(x), "new", null));
   act(() => o.current.move(o.current.items[2].id, -1));
   expect(outcomes(o.current)).toEqual(["A", "C", "B"]);
   act(() => o.current.move(o.current.items[0].id, -1));
@@ -79,16 +79,16 @@ it("moves, deletes and brings back an item at its place", async () => {
 
 it("keeps an accepted AI draft with its result, and drops it when the numbers change", async () => {
   const o = await started();
-  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.add(answer("A"), "new", null));
   act(() => o.current.setDraft("words"));
   expect(o.current.items[0]).toMatchObject({ aiDraft: "words" });
-  act(() => o.current.add(answer("B"), "update"));
+  act(() => o.current.add(answer("B"), "update", null));
   expect(o.current.items[0]).toMatchObject({ aiDraft: null });
 });
 
 it("brings the list back after a restart, and remembers whether the file is up to date", async () => {
   const o = await started();
-  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.add(answer("A"), "new", null));
   await wait(1000);
   const stored = JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0]));
   loadDraft.mockResolvedValue(stored);
@@ -96,21 +96,21 @@ it("brings the list back after a restart, and remembers whether the file is up t
   expect(again.current.items).toEqual(o.current.items);
   expect(again.current.unsaved).toBe(true);
   // The calculation repeated when work continues belongs to the item that is already there.
-  act(() => again.current.add(answer("A"), "update"));
+  act(() => again.current.add(answer("A"), "update", null));
   expect(again.current.items).toHaveLength(1);
 });
 
 it("never writes over a list that could not be loaded, and keeps results that came first", async () => {
   loadDraft.mockRejectedValue("no database");
   const o = await started();
-  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.add(answer("A"), "new", null));
   await wait(2000);
   expect(saveDraft).not.toHaveBeenCalled();
 
   let finish = (_: unknown) => {};
   loadDraft.mockReturnValue(new Promise((r) => (finish = r)));
   const late = await started();
-  act(() => late.current.add(answer("new"), "new"));
+  act(() => late.current.add(answer("new"), "new", null));
   const earlier = { items: [{ ...o.current.items[0], id: "old" }], liveId: null, path: null, unsaved: false };
   await act(async () => finish(earlier));
   expect(outcomes(late.current)).toEqual(["A", "new"]);
@@ -118,7 +118,7 @@ it("never writes over a list that could not be loaded, and keeps results that ca
 
 it("saves to a file with the work it belongs to, and opens it with the same full numbers", async () => {
   const o = await started();
-  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.add(answer("A"), "new", { work, followUp: null }));
   act(() => o.current.addText("note"));
   await act(() => o.current.saveTo("/x.tsout", work));
   expect([o.current.unsaved, o.current.path]).toEqual([false, "/x.tsout"]);
@@ -132,8 +132,22 @@ it("saves to a file with the work it belongs to, and opens it with the same full
   expect(other.current.items).toEqual(o.current.items);
   expect(other.current.unsaved).toBe(false);
   // Nothing on the analysis page belongs to an item of an opened file.
-  act(() => other.current.add(answer("B"), "update"));
+  act(() => other.current.add(answer("B"), "update", null));
   expect(outcomes(other.current)).toEqual(["A", "note", "B"]);
+});
+
+it("shows a result whose origin is missing or cannot be read, without that origin", () => {
+  const origin = (made: unknown) => {
+    const item = readOutputs({ items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: answer("A"), made }] })!.items[0];
+    return item.kind === "analysis" ? item.made : undefined;
+  };
+  const question = { factor: "V1", from: 1, to: 2, matters: null };
+  expect(origin(undefined)).toBeNull();
+  expect(origin({ work: { ...work, v: 2 }, followUp: null })).toBeNull();
+  expect(origin({ work, followUp: { kind: "ask", question: null } })).toBeNull();
+  expect(origin({ work, followUp: { kind: "later", question: null } })).toBeNull();
+  expect(origin({ work, followUp: { kind: "prediction", question: null } })).toEqual({ work, followUp: { kind: "prediction", question: null } });
+  expect(origin({ work, followUp: { kind: "ask", question } })).toEqual({ work, followUp: { kind: "ask", question } });
 });
 
 it("remembers the data of an opened file when it is saved with no data open", async () => {
@@ -146,7 +160,7 @@ it("remembers the data of an opened file when it is saved with no data open", as
 
 it("keeps the list when a save or an open fails", async () => {
   const o = await started();
-  act(() => o.current.add(answer("A"), "new"));
+  act(() => o.current.add(answer("A"), "new", null));
   writeFile.mockRejectedValue("data_error|save_failed|");
   await act(() => o.current.saveTo("/x.tsout", null));
   expect([o.current.unsaved, o.current.path, o.current.error]).toEqual([true, null, "data_error|save_failed|"]);
@@ -210,7 +224,7 @@ describe("results of a kind that this version does not know", () => {
   it("does not write over a kept list from a newer version", async () => {
     loadDraft.mockResolvedValue(newer);
     const o = await started();
-    act(() => o.current.add(answer("B"), "new"));
+    act(() => o.current.add(answer("B"), "new", null));
     saveDraft.mockClear();
     await wait(1000);
     expect(saveDraft).not.toHaveBeenCalled();
@@ -235,12 +249,12 @@ describe("results of the person's own scripts", () => {
 
   it("joins the list with its code, and comes back from the file as it was", async () => {
     const o = await started();
-    act(() => o.current.add(answer("A"), "new"));
+    act(() => o.current.add(answer("A"), "new", null));
     act(() => o.current.addScript("1 + 1", script([printed, { type: "table", headers: ["", "x"], rows: [["1", "2"]], totalRows: 1, totalColumns: 1 }, plot(8), { type: "error", line: 2, missingLibrary: null, text: "stop" }])));
     expect(o.current.selected).toMatchObject({ kind: "script", code: "1 + 1" });
     // The files are kept only until the next run, so the list does not promise them.
     expect(o.current.items[1]).not.toHaveProperty("result.files");
-    act(() => o.current.add(answer("B"), "update"));
+    act(() => o.current.add(answer("B"), "update", null));
     expect(outcomes(o.current)).toEqual(["B", "1 + 1"]);
     expect(readOutputs(JSON.parse(JSON.stringify({ items: o.current.items, work: null })))?.items).toEqual(o.current.items);
   });
