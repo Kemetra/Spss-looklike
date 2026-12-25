@@ -6,6 +6,7 @@ import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
+import { AskPanel } from "./AskPanel";
 import { ModelPicker } from "./ModelPicker";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -80,7 +81,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     offer, restore, forget, fileChanged, autosaved,
     preparation, lostSteps, tab, setTab,
   } = session;
-  const { kind, outcome, group, method, completeRows, paired, roles, noAnswer } = choices;
+  const { kind, outcome, group, method, completeRows, robust, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
 
   const [ai] = useState(loadAiSettings);
@@ -318,6 +319,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
 
+            {kind === "regression" && (
+              <div className="stack" style={{ gap: 4 }}>
+                <label className="da-check">
+                  <input type="checkbox" checked={robust} aria-describedby="da-robust" onChange={(e) => change({ robust: e.target.checked })} />
+                  <span>{t.robust}</span>
+                </label>
+                <span id="da-robust" className="sheet-meta">{t.robustHelp}</span>
+              </div>
+            )}
+
             {kind === "compare_groups" && outcome && group && (
               <fieldset className="da-question">
                 <legend>{t.pairedQuestion}</legend>
@@ -418,6 +429,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <ReportBody report={report} />
         </section>
       )}
+
+      {result?.analysis === "regression" && result.factors && result.factors.length > 0 && <AskPanel factors={result.factors} result={result} session={session} />}
 
       {report && result && fresh && ai.on && (
         <AiResult
