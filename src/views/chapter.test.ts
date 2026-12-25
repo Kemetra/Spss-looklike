@@ -246,7 +246,7 @@ describe("the chapter", () => {
   });
 
   it("leaves out tables with a row for each person, as what the AI gets does", () => {
-    for (const [name, id] of [["checkup", "pulling_people"], ["answer_signs", "signed_people"], ["growth", "growth_up"]]) {
+    for (const [name, id] of [["checkup", "pulling_people"], ["answer_signs", "signed_people"], ["growth", "growth_up"], ["raters_two", "disputed_rows"]]) {
       const ids = results[name].tables.map((t) => t.id);
       expect(ids).toContain(id);
       const report = buildReport(results[name], "en");

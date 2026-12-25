@@ -29,6 +29,8 @@ const stateOf = ({ source, sheet, sha256, preparation, choices }: SavedSession) 
     // Saved work comes back with its parts in another order.
     k === "x" || k === "y" ? undefined : isObject(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
   );
+/** The same, whatever ideas the person gave to written answers. */
+const besidesReading = (work: SavedSession) => stateOf({ ...work, preparation: { ...(work.preparation ?? NO_PREPARATION), themes: [], words: NO_PREPARATION.words } });
 export const sameState = (a: SavedSession, b: SavedSession) => stateOf(a) === stateOf(b);
 
 /** What ran, or the title of the step that was returned to. */
@@ -38,9 +40,13 @@ export type Run = { request: DataAnalysisRequest; result: DataAnalysisResult } |
 export function withStep(steps: HistoryStep[], what: StepKind, work: SavedSession, run?: Run): HistoryStep[] {
   const last = steps.at(-1);
   if (last && sameState(last.work, work) && !(what === "run" && last.what !== "run" && last.what !== "back")) return steps;
+  // Reading written answers saves after every tick. All of it is one step, or it would push the rest out of the list.
+  const before = steps.at(-2);
+  const reading = what === "prepare" && last?.what === "prepare" && last.reason === "" && before && new Set([before.work, last.work, work].map(besidesReading)).size === 1;
+  const kept = reading ? steps.slice(0, -1) : steps;
   const title = !run ? null : "title" in run ? run.title : { ar: buildReport(run.result, "ar").title, en: buildReport(run.result, "en").title };
   const request = run && "request" in run ? { ...run.request, token: "" } : null;
-  return [...steps, { id: crypto.randomUUID(), at: new Date().toISOString(), what, work, request, title, reason: "" }].slice(-MAX_STEPS);
+  return [...kept, { id: crypto.randomUUID(), at: new Date().toISOString(), what, work, request, title, reason: "" }].slice(-MAX_STEPS);
 }
 
 function readStep(x: unknown): HistoryStep | null {
@@ -56,7 +62,7 @@ function readStep(x: unknown): HistoryStep | null {
 /** A step that cannot be read is left out; the others stay. */
 export const readHistory = (raw: unknown): HistoryStep[] => (Array.isArray(raw) ? raw.map(readStep).filter((s): s is HistoryStep => s !== null) : []);
 
-const PARTS = ["excluded", "missing", "codings", "axes", "joined"] as const;
+const PARTS = ["excluded", "missing", "codings", "themes", "axes", "joined"] as const;
 export type PreparationPart = (typeof PARTS)[number];
 
 /** What a step changed since the one before it: columns of an analysis, or parts of the preparation. `columns`: all of them, for another kind of analysis. */

@@ -56,6 +56,7 @@ const en = {
   },
   notices: {
     rows_kept: () => "People left out by row number were not left out here, because row numbers mean nothing in another file.",
+    unread_answers: (detail: string) => `Written answers that nobody has read yet (${detail}). They count as missing until you read them in “Prepare the questionnaire”.`,
     answer_absent: (detail: string) => `You left out people who answered “${detail}”. Nobody in this file did.`,
     new_code: (detail: string) => `Check this value, it may mean “no answer”. It was counted as a real number. ${detail}`,
   },
@@ -118,6 +119,7 @@ const ar: typeof en = {
   },
   notices: {
     rows_kept: () => "من استبعدتهم برقم الصف لم يُستبعدوا هنا، لأن أرقام الصفوف لا معنى لها في ملف آخر.",
+    unread_answers: (detail) => `إجابات مكتوبة لم يقرأها أحد بعد (${detail}). تُحسب ناقصة حتى تقرأها في «جهّز الاستبيان».`,
     answer_absent: (detail) => `كنت قد استبعدت من أجاب «${detail}». لا أحد في هذا الملف أجاب بذلك.`,
     new_code: (detail) => `راجع هذه القيمة، فقد تعني «بدون إجابة». حُسبت هنا كرقم حقيقي. ${detail}`,
   },

@@ -4928,5 +4928,85 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_readers",
+    "source": "python",
+    "title": {
+      "en": "Do two film critics agree?",
+      "ar": "هل يتفق ناقدان على الأفلام؟"
+    },
+    "file": "two_readers",
+    "analysis": "readers",
+    "variables": [
+      "first"
+    ],
+    "further": {
+      "others": [
+        "second"
+      ]
+    },
+    "values": [
+      {
+        "table": "readers",
+        "row": 0,
+        "col": "n",
+        "expected": "160",
+        "label": {
+          "en": "Cases",
+          "ar": "الحالات"
+        }
+      },
+      {
+        "table": "readers",
+        "row": 0,
+        "col": "agreed",
+        "expected": "63.125",
+        "label": {
+          "en": "Agreement %",
+          "ar": "نسبة الاتفاق %"
+        }
+      },
+      {
+        "table": "readers",
+        "row": 0,
+        "col": "kappa",
+        "expected": "0.38884",
+        "label": {
+          "en": "Kappa",
+          "ar": "كابا"
+        }
+      },
+      {
+        "table": "readers",
+        "row": 0,
+        "col": "se",
+        "expected": "0.05979",
+        "label": {
+          "en": "Standard error",
+          "ar": "الخطأ المعياري"
+        }
+      },
+      {
+        "table": "readers",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "0.27165",
+        "label": {
+          "en": "Lower limit",
+          "ar": "الحد الأدنى"
+        }
+      },
+      {
+        "table": "readers",
+        "row": 0,
+        "col": "ci_high",
+        "expected": "0.50603",
+        "label": {
+          "en": "Upper limit",
+          "ar": "الحد الأعلى"
+        }
+      }
+    ]
   }
 ]

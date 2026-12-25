@@ -59,7 +59,7 @@ judge_answers <- function(X, judges) {
   named <- opts$task == "names"
   values <- sort(unique(as.vector(X)))
   k <- length(values)
-  if (k > MAX_ANSWERS) fail("too_many_answers", MAX_ANSWERS)
+  if (k > MAX_ANSWERS) fail("too_many_ratings", MAX_ANSWERS)
   at <- matrix(match(X, values), nrow(X))
   refs <- if (named) sub(":", "=", opts$levels[values], fixed = TRUE) else vapply(values, function(l) level_ref(judges[[1L]], l), "")
   far <- abs(outer(values, values, "-")) / diff(range(values))

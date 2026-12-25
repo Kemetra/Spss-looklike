@@ -407,6 +407,29 @@ def association(rows, check):
 
 
 RANK_METHODS = {"compare_groups": compare_ranks, "repeated": repeated_ranks}
+def readers(rows, check):
+    first, second = ([r[name] for r in rows] for name in (check["variables"][0], check["further"]["others"][0]))
+    names = sorted({*first, *second})
+    counts = np.array([[sum(a == x and b == y for a, b in zip(first, second)) for y in names] for x in names], float)
+    n = counts.sum()
+
+    def kappa(p):
+        chance = p.sum(1) @ p.sum(0)
+        return (np.trace(p) - chance) / (1 - chance)
+
+    # The standard error from the slopes of kappa in each cell, not from the printed formula.
+    p, step = counts / n, 1e-6
+    slopes = np.zeros_like(p)
+    for cell in np.ndindex(p.shape):
+        move = np.zeros_like(p)
+        move[cell] = step
+        slopes[cell] = (kappa(p + move) - kappa(p - move)) / (2 * step)
+    se = np.sqrt(((p * slopes**2).sum() - (p * slopes).sum() ** 2) / n)
+    k, z = kappa(p), stats.norm.ppf(0.975)
+    values = {"n": n, "agreed": 100 * np.trace(p), "kappa": k, "se": se, "ci_low": k - z * se, "ci_high": k + z * se}
+    return {("readers", 0, col): v for col, v in values.items()}
+
+
 def cause_map(rows, check):
     """A missing cause is put into the regression as if it had been measured (Cinelli and Hazlett, 2020)."""
     y, x = column(rows, check["outcome"]), column(rows, check["map"]["nodes"][check["map"]["focal"]]["name"])
@@ -1159,6 +1182,7 @@ METHODS = {
     "compare_groups": compare,
     "repeated": repeated,
     "association": association,
+    "readers": readers,
     "correlation": correlation,
     "regression": regression,
     "reliability": reliability,

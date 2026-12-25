@@ -121,3 +121,56 @@
 .qn-join[open] > summary {
   margin-block-end: var(--sp-3);
 }
+
+/* Written answers and the ideas ticked beside them */
+.oa-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+}
+
+.oa-list:empty {
+  display: none;
+}
+
+.oa-list > li {
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.oa-list > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.oa-text {
+  margin-bottom: var(--sp-2);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.oa-codes {
+  gap: var(--sp-2);
+}
+
+.oa-code {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+  max-width: 100%;
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.oa-code:has(input:checked) {
+  background: var(--accent-soft);
+}
+
+.qn-card .oa-search {
+  width: min(100%, 28ch);
+}

@@ -66,6 +66,7 @@ const TESTS: Record<string, Pair> = {
   growth: ["Growth model: a mixed model with a random start and change for each person, by REML", "نموذج النمو: نموذج مختلط ببداية وتغير عشوائيين لكل شخص، بطريقة REML"],
   missing_answers: ["Linear regression after multiple imputation of the missing answers", "الانحدار الخطي بعد التعويض المتعدد للإجابات الناقصة"],
   profiles: ["Latent profile analysis", "تحليل البروفايل الكامن (Latent profile analysis)"],
+  readers: ["Agreement of two people (Cohen's kappa)", "الاتفاق بين شخصين (معامل كابا لكوهين)"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -440,6 +441,16 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     byP(cell(test, 0, "p"), { key: "groups", names, label: L(`${k} groups against ${k - 1}`, `${k} أنواع مقابل ${k - 1}`) });
     const col = others?.columns.some((c) => c.key === "p_holm") ? "p_holm" : "p";
     others?.rows.forEach((row, i) => byP(cell(others, i, col), { key: `other:${row.label.key}`, names: row.label.names, main: false, label: L(`The groups differ in ${quote(row.label.names.join(" - "))}`, `الأنواع تختلف في ${quote(row.label.names.join(" - "))}`) }, part("χ²", "chi2", cell(others, i, "chi2"), [cell(others, i, "df")])));
+  }
+
+  if (result.analysis === "readers") {
+    const t = find(result, "readers");
+    t?.rows.forEach((row, i) => {
+      const [kappa, low, high] = ["kappa", "ci_low", "ci_high"].map((c) => cell(t, i, c));
+      if (kappa === null || low === null || high === null) return;
+      const name = row.label.names[0] ?? "";
+      add({ key: row.label.key, names: [name], label: L(`Agreement of the two people on ${quote(name)}`, `اتفاق الشخصين في ${quote(name)}`), sign: signOf(kappa), clear: low > 0 || high < 0, directions: [L("Less than chance", "أقل من الصدفة"), L("More than chance", "أكثر من الصدفة")], stat: stat(part("κ", "kappa", kappa), `95% CI [${formatNumber("kappa", low)}, ${formatNumber("kappa", high)}]`) });
+    });
   }
 
   if (result.analysis === "cause_map" && result.map) {

@@ -17,6 +17,12 @@ const en = {
   count: "How many groups?",
   auto: "As many as fit best",
   tooMany: "Choose fewer columns: at most 30 altogether.",
+  judged: "What the first person decided, one column for each question",
+  partner: "The second person's column for each one",
+  partnerHint: "The same cases, in the same rows, judged by another person with the same answers to choose from.",
+  pickPartner: "Choose...",
+  samePartner: "Choose a different column for each one.",
+  tooManyPairs: "Choose fewer columns: at most 60.",
   caution: "Groups found this way are a summary of these answers, and not proof that such kinds of people exist. Choose the columns from your reading.",
 };
 const ar: typeof en = {
@@ -38,6 +44,12 @@ const ar: typeof en = {
   count: "كم نوعًا؟",
   auto: "العدد الأنسب للبيانات",
   tooMany: "اختر أعمدة أقل: 30 على الأكثر في المجموع.",
+  judged: "قرارات الشخص الأول، عمود لكل سؤال",
+  partner: "عمود الشخص الثاني المقابل لكل منها",
+  partnerHint: "نفس الحالات في نفس الصفوف، حكم عليها شخص آخر بنفس الاختيارات.",
+  pickPartner: "اختر...",
+  samePartner: "اختر عمودًا مختلفًا لكل واحد.",
+  tooManyPairs: "اختر أعمدة أقل: 60 على الأكثر.",
   caution: "الأنواع هنا تلخيص لهذه الإجابات، وليست دليلًا على وجود هذه الأنواع من الناس فعلًا. اختر الأعمدة من قراءاتك.",
 };
 export const furtherText = { en, ar };

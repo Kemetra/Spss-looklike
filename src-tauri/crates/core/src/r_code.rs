@@ -13,6 +13,7 @@ use crate::data_analysis::{
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::prepare::{prepare, Exclusion, Origin, Preparation};
+use crate::themes::words_of;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -578,6 +579,30 @@ impl<'a> Writer<'a> {
                 state.out +=
                     &format!("data${key} <- average_of(data[{keys}], at_least = {needed}){note}\n");
             }
+            Some(Origin::Theme { from, second, .. }) => {
+                let code = key.rsplit('x').next().and_then(|id| id.parse().ok());
+                let set = (self.ask.preparation.themes.iter()).find(|s| s.column == *from);
+                let (Some(code), Some(set)) = (code, set) else {
+                    return Err(CoreError::data("unknown_column", ""));
+                };
+                let [read, mentioned] = words_of(self.base, set, *second, code)?;
+                let place = self.base_index(from)?;
+                let cells = self.cells_of(place, state.used);
+                let reader = format!("read_{}", key.rsplit_once('x').map_or(key, |k| k.0));
+                if state.done.insert(reader.clone()) {
+                    let what = self.tr(
+                        "الإجابات المكتوبة التي قُرئت",
+                        "The written answers that were read",
+                    );
+                    let words = vector(read.iter().map(|t| text(t)));
+                    state.out += &format!("# {what}\n{reader} <- {words}\n");
+                }
+                let what = self.tr("1 = ذُكر، 0 = لم يُذكر", "1 = mentioned, 0 = not mentioned");
+                let words = vector(mentioned.iter().map(|t| text(t)));
+                state.out += &format!(
+                    "data${key} <- ifelse({cells} %in% {reader}, as.numeric({cells} %in% {words}), NA){note}  # {what}\n"
+                );
+            }
             // Made by joining, so never a column of one person.
             Some(Origin::Pair { .. } | Origin::Difference { .. }) => {
                 return Err(CoreError::data("unknown_column", ""));
@@ -738,6 +763,8 @@ impl<'a> Writer<'a> {
             |name: &str, on: bool| format!("{name} <- {}\n", if on { "TRUE" } else { "FALSE" });
         let two = |many: bool, a: &'static str, b: &'static str| if many { b } else { a };
         let (columns, name) = match self.mode.as_str() {
+            // Counting ideas in written answers has only the app's own steps.
+            "descriptives" if has("theme_counts") => return Ok(None),
             "descriptives" => (
                 self.table("amounts", self.option("numeric"), Some(false))?
                     + &self.table("categories", self.option("categorical"), Some(true))?,

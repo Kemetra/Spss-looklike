@@ -394,6 +394,11 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             )
             .map_err(|e| e.to_string())
         }
+        "written_answers" => serde_json::to_value(
+            svc.written_answers(&req_s("token")?, &req_s("column")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
         "check_dataset" => serde_json::to_value(
             svc.check_dataset(&req_s("token")?)
                 .map_err(|e| e.to_string())?,

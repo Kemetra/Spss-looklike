@@ -18,6 +18,7 @@ export type AnalysisKind =
   | "growth"
   | "missing_answers"
   | "profiles"
+  | "readers"
   | "agreement"
   | "importance"
   | "turning"
@@ -69,6 +70,8 @@ export interface CodedAnswer {
 
 export type ColumnOrigin =
   | { type: "coded"; from: string; answers: CodedAnswer[] }
+  /** A person read a written answer (`from`) and said whether it mentions something. */
+  | { type: "theme"; from: string; second: boolean; read: number; unread: number }
   | { type: "reversed"; from: string; min: number; max: number }
   | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; total: boolean; partial: number; unscored: number }
   /** The mean of the two people of a unit. `items`: for a score, what is behind it. */
@@ -116,16 +119,36 @@ export interface Axis {
   minAnswered: number;
 }
 
+/** Codes for the written answers of one column. Mirrors `themes.rs`. */
+export interface ThemeSet {
+  column: string;
+  codes: { id: number; name: string }[];
+  /** The codes of each answer that was read, by the id of the answer; an empty list: none of them fits. */
+  answers: Record<string, number[]>;
+  /** The same for a second reader. */
+  second: Record<string, number[]>;
+}
+
+export interface WrittenAnswer {
+  /** Stands for the words, which are never saved. */
+  id: string;
+  text: string;
+  count: number;
+  /** The first row of the file with this answer. */
+  row: number;
+}
+
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
   /** Applied first. */
   excluded?: Exclusion[];
   missing: { column: string; value: number }[];
   codings: { columns: string[]; answers: CodedAnswer[] }[];
+  themes?: ThemeSet[];
   axes: Axis[];
   /** Applied last. */
   joined?: Join | null;
-  words: { coded: string; reversed: string; difference?: string; distance?: string };
+  words: { coded: string; reversed: string; difference?: string; distance?: string; mentioned?: string; notMentioned?: string; secondReader?: string };
 }
 
 /** Mirrors `data_check.rs`. */
@@ -374,6 +397,7 @@ export interface DataAnalysisResult {
   missingCodes: { column: string; value: number }[];
   preparation: {
     codings: CodedAnswer[][];
+    themes?: { question: string; second: boolean; read: number; unread: number }[];
     reversed: { name: string; min: number; max: number }[];
     scores: { name: string; items: number; min: number; max: number; minAnswered: number; total?: boolean; partial: number; unscored: number }[];
     joined?: { unit: string; roles: string[]; units: number; leftOut: number; otherRows: number } | null;
