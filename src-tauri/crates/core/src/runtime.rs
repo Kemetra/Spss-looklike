@@ -285,7 +285,7 @@ fn ask_version(rscript: &Path) -> Option<String> {
 fn version_line(text: &str) -> Option<String> {
     text.lines()
         .map(str::trim)
-        .find(|line| line.contains("version") && first_version(line).is_some())
+        .find(|line| first_version(line).is_some())
         .map(str::to_string)
 }
 
