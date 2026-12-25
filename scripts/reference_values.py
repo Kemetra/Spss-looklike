@@ -639,6 +639,179 @@ def pls_more(rows, check):
     return out
 
 
+def logistic(rows, check):
+    y = np.array([r[check["outcome"]] for r in rows])
+    # The app numbers the texts of a column in the order of the alphabet.
+    y = (y == sorted(set(y))[int(check["event"]) - 1]).astype(float)
+    x = np.column_stack([np.ones(len(y)), *(column(rows, v) for v in check["variables"])])
+    n, k = x.shape
+    chance = lambda b, x=x: 1 / (1 + np.exp(-x @ b))
+    loss = lambda b: np.logaddexp(0, np.where(y == 1, -1, 1) * (x @ b)).sum()
+    b = optimize.minimize(loss, np.zeros(k), jac=lambda b: x.T @ (chance(b) - y), hess=lambda b: (x.T * (chance(b) * (1 - chance(b)))) @ x, method="trust-exact", options=dict(gtol=1e-11)).x
+    p = chance(b)
+    v = np.linalg.inv((x.T * (p * (1 - p))) @ x)
+    out = {("logit_summary", 0, "minus2ll"): 2 * loss(b)}
+    for row, j in enumerate([*range(1, k), 0]):
+        out["logit_coefficients", row, "b"], out["logit_coefficients", row, "se"] = b[j], np.sqrt(v[j, j])
+        out["logit_coefficients", row, "odds"] = np.exp(b[j])
+    # Each pair of one person with the answer and one without it.
+    wins = np.array([[(a > z) + 0.5 * (a == z) for z in p[y == 0]] for a in p[y == 1]])
+    out["auc", 0, "value"] = wins.mean()
+    out["auc", 0, "se"] = np.sqrt(wins.mean(axis=1).var(ddof=1) / len(wins) + wins.mean(axis=0).var(ddof=1) / wins.shape[1])
+    # Ten groups by the expected chance; people with the same chance stay together.
+    order, size = np.argsort(p, kind="stable"), int(n / 10 + 0.5)
+    groups, start = [], 0
+    while start < n:
+        end = min(start + size, n)
+        while end < n and p[order[end]] - p[order[end - 1]] < 1e-12:
+            end += 1
+        if len(groups) == 9:
+            end = n
+        groups.append(order[start:end])
+        start = end
+    out["hosmer", 0, "chi2"] = sum((y[g].sum() - p[g].sum()) ** 2 / (p[g].sum() * (1 - p[g].mean())) for g in groups)
+    row = 0
+    for j in range(1, k):
+        for q in (16, 84):
+            z = x.copy()
+            z[:, j] = np.percentile(x[:, j], q, method="weibull")
+            each = chance(b, z)
+            slope = z.T @ (each * (1 - each)) / n
+            mean, se = each.mean(), np.sqrt(slope @ v @ slope)
+            end = np.log(mean / (1 - mean)) + stats.norm.ppf(0.975) * se / (mean * (1 - mean))
+            out["chances", row, "chance_percent"], out["chances", row, "high_percent"] = 100 * mean, 100 / (1 + np.exp(-end))
+            row += 1
+    return out
+
+
+def factorial(rows, check):
+    """One average for each pair of groups and one slope for each column; every test compares averages."""
+    y = column(rows, check["outcome"])
+    a, b = ([r[check[g]] for r in rows] for g in ("group", "second"))
+    first, second = sorted(set(a)), sorted(set(b))
+    cells = [(i, j) for i in first for j in second]
+    dummies = np.column_stack([[float((u, w) == c) for u, w in zip(a, b)] for c in cells])
+    held = np.column_stack([column(rows, v) - column(rows, v).mean() for v in check["variables"]])
+
+    def fit(x):
+        inverse = np.linalg.inv(x.T @ x)
+        beta = inverse @ x.T @ y
+        e = y - x @ beta
+        df = len(y) - x.shape[1]
+        if not check.get("robust"):
+            return beta, inverse * (e @ e) / df, df
+        h = np.einsum("ij,jk,ik->i", x, inverse, x)
+        return beta, inverse @ ((x.T * (e / (1 - h)) ** 2) @ x) @ inverse, df
+
+    beta, v, df = fit(np.column_stack([dummies, held]))
+    spare = held.shape[1]
+    average = lambda keep: np.array([float(keep(*c)) for c in cells]) / sum(keep(*c) for c in cells)
+    pad = lambda w: np.concatenate([w, np.zeros(spare)])
+
+    def test(w):
+        w = np.atleast_2d(w)
+        d = w @ beta
+        return d @ np.linalg.solve(w @ v @ w.T, d) / len(w)
+
+    of_first = [pad(average(lambda u, w, i=i: u == i)) for i in first]
+    single = lambda i, j: pad(average(lambda u, w: (u, w) == (i, j)))
+    row = 2 + spare
+    out = {("between_effects", row, "f"): test(np.array([w - of_first[-1] for w in of_first[:-1]]))}
+    cross = [single(i, j) - single(first[-1], j) - single(i, second[-1]) + single(first[-1], second[-1]) for i in first[:-1] for j in second[:-1]]
+    out["between_effects", row + 2, "f"] = test(np.array(cross))
+    out["adjusted_means", 0, "mean"] = of_first[0] @ beta
+    out["adjusted_means", 0, "se"] = np.sqrt(of_first[0] @ v @ of_first[0])
+    gap = of_first[0] - of_first[1]
+    out["adjusted_pairs", 0, "p"] = 2 * stats.t.sf(abs(gap @ beta) / np.sqrt(gap @ v @ gap), df)
+    out["simple_effects", 0, "f"] = test(np.array([single(i, second[0]) - single(first[-1], second[0]) for i in first[:-1]]))
+    # A slope for each pair of groups, against one slope for everyone.
+    beta, v, df = fit(np.column_stack([dummies, dummies * held[:, [0]], held[:, 1:]]))
+    k = len(cells)
+    slopes = np.zeros((k - 1, len(beta)))
+    slopes[:, k], slopes[range(k - 1), range(k + 1, 2 * k)] = -1, 1
+    out["slopes_check", 0, "f"] = test(slopes)
+    return out
+
+
+def find_factors(rows, check):
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    n, k = x.shape
+    r, m = np.corrcoef(x.T), check["factoring"]["count"]
+    inverse = np.linalg.inv(r)
+    partial = -inverse / np.sqrt(np.outer(np.diag(inverse), np.diag(inverse)))
+    off = ~np.eye(k, dtype=bool)
+    shared, left = (r[off] ** 2).sum(), (partial[off] ** 2).sum()
+    out = {("kmo", 0, "kmo"): shared / (shared + left), ("kmo", 0, "chi2"): -(n - 1 - (2 * k + 5) / 6) * np.linalg.slogdet(r)[1]}
+    out["factor_variance", 0, "eigenvalue"] = np.linalg.eigvalsh(r)[-1]
+    h = 1 - 1 / np.diag(inverse)
+    for _ in range(1000):
+        values, vectors = np.linalg.eigh(np.where(off, r, h))
+        loads = vectors[:, ::-1][:, :m] * np.sqrt(values[::-1][:m])
+        last, h = h, (loads**2).sum(axis=1)
+        if abs(h - last).max() < 0.001:
+            break
+    out["factor_variance", 0, "extracted"] = (loads**2).sum(axis=0)[0]
+    # Varimax by rotating every two axes, on rows of length one.
+    z = loads / np.sqrt(h)[:, None]
+    for _ in range(200):
+        for i, j in combinations(range(m), 2):
+            u, w = z[:, i] ** 2 - z[:, j] ** 2, 2 * z[:, i] * z[:, j]
+            angle = np.arctan2(2 * (u @ w) - 2 * u.sum() * w.sum() / k, u @ u - w @ w - (u.sum() ** 2 - w.sum() ** 2) / k) / 4
+            z[:, [i, j]] = z[:, [i, j]] @ np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    # Promax: towards the fourth power of the loadings. SPSS divides them by the length of their row first.
+    varimax = z * np.sqrt(h)[:, None]
+    q = np.linalg.lstsq(varimax, np.sign(z) * z**4, rcond=None)[0]
+    q /= np.sqrt((q**2).sum(axis=0))
+    c = np.linalg.inv(q.T @ q)
+    d = np.sqrt(np.diag(c))
+    pattern, phi = varimax @ q * d, c / np.outer(d, d)
+    sign = np.where(pattern.sum(axis=0) < 0, -1, 1)
+    pattern, phi = pattern * sign, phi * np.outer(sign, sign)
+    order = np.argsort(-((pattern @ phi) ** 2).sum(axis=0))
+    pattern, phi = pattern[:, order], phi[np.ix_(order, order)]
+    top = max((i for i in range(k) if abs(pattern[i]).argmax() == 0), key=lambda i: abs(pattern[i, 0]))
+    out["factor_loadings", 0, "factor1"] = pattern[top, 0]
+    out["factor_structure", 0, "factor2"] = (pattern @ phi)[top, 1]
+    out["factor_correlations", 0, "factor2"] = phi[0, 1]
+    return out
+
+
+def checkup(rows, check):
+    y = column(rows, check["outcome"])
+    x = np.column_stack([np.ones(len(y)), *(column(rows, v) for v in check["variables"])])
+    n, k = x.shape
+
+    def fit(x, y):
+        b = np.linalg.lstsq(x, y, rcond=None)[0]
+        e = y - x @ b
+        s2 = e @ e / (len(y) - x.shape[1])
+        return b, e, s2, np.sqrt(s2 * np.diag(np.linalg.inv(x.T @ x)))
+
+    b, e, s2, _ = fit(x, y)
+    _, u, _, _ = fit(x, e**2)
+    out = {("assumption_checks", 0, "statistic"): n * (1 - u @ u / ((e**2 - (e**2).mean()) ** 2).sum())}
+    guess = x @ b
+    _, w, _, _ = fit(np.column_stack([x, guess**2, guess**3]), y)
+    out["assumption_checks", 1, "statistic"] = (e @ e - w @ w) / 2 / (w @ w / (n - k - 2))
+    out["assumption_checks", 2, "statistic"] = stats.shapiro(e).statistic
+    out["error_shape", 0, "durbin_watson"] = (np.diff(e) ** 2).sum() / (e @ e)
+    # Everybody is really taken away, one at a time.
+    without, cooks, outside = [], [], []
+    for i in range(n):
+        keep = np.arange(n) != i
+        b_i, _, s2_i, se = fit(x[keep], y[keep])
+        without.append((b_i, 2 * stats.t.sf(abs(b_i / se), n - 1 - k)))
+        cooks.append(((x @ (b - b_i)) ** 2).sum() / (k * s2))
+        spread = 1 + x[i] @ np.linalg.inv(x[keep].T @ x[keep]) @ x[i]
+        outside.append((y[i] - x[i] @ b_i) / np.sqrt(s2_i * spread))
+    for j in range(1, k):
+        out["without_one", j - 1, "b_lowest"] = min(q[0][j] for q in without)
+        out["without_one", j - 1, "p_highest"] = max(q[1][j] for q in without)
+    top = int(np.argmax(cooks))
+    out["pulling_people", 0, "cook"], out["pulling_people", 0, "studentized"] = cooks[top], outside[top]
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -657,6 +830,10 @@ METHODS = {
     "agreement": agreement,
     "importance": importance,
     "turning": turning,
+    "logistic": logistic,
+    "factorial": factorial,
+    "find_factors": find_factors,
+    "checkup": checkup,
 }
 
 

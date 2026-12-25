@@ -52,6 +52,7 @@ function withKeys(request: DataAnalysisRequest, move: (key: string) => string): 
     ...request,
     outcome: one(request.outcome),
     group: one(request.group),
+    ...(request.second && { second: move(request.second) }),
     variables: all(request.variables),
     categories: all(request.categories),
     missingCodes: request.missingCodes.map((m) => ({ ...m, column: move(m.column) })),
@@ -139,8 +140,9 @@ export function renamed<T>(x: T, renames: Renames): T {
 }
 
 /** What people read as the question. The number behind a text answer can stand for another text in another file. */
-const saidBy = ({ question, theories }: DataAnalysisResult) =>
+const saidBy = ({ question, theories, notes }: DataAnalysisResult) =>
   JSON.stringify([
+    notes.filter((n) => n.code === "event").map((n) => n.detail.names),
     question && [question.factor, question.from, question.to],
     (theories ?? []).map((t) => [t.name, [...t.claims].sort((a, b) => (a.target < b.target ? -1 : 1)).map((c) => [c.target, c.sign, c.place])]),
   ]);

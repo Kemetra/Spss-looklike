@@ -443,6 +443,8 @@ extras <- c("agreement", "importance", "turning", "answer_signs")
 if (mode %in% extras) source("models.R", encoding = "UTF-8")
 if (mode %in% extras) source("extras.R", encoding = "UTF-8")
 if (startsWith(mode, "published_")) source("published.R", encoding = "UTF-8")
+if (mode %in% c("logistic", "factorial", "checkup")) for (part in c("models.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
+if (mode == "find_factors") source("factors.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -471,6 +473,10 @@ switch(mode,
   published_groups = published_groups(data),
   published_matrix = published_matrix(data),
   published_check = published_check(data),
+  logistic = logistic(data),
+  factorial = factorial_groups(data),
+  checkup = checkup(data),
+  find_factors = find_factors(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

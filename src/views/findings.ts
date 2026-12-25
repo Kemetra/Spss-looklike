@@ -37,6 +37,13 @@ const TESTS: Record<string, Pair> = {
   spearman: ["Spearman correlation", "معامل ارتباط سبيرمان"],
   simple: ["Simple linear regression", "الانحدار الخطي البسيط"],
   multiple: ["Multiple linear regression", "الانحدار الخطي المتعدد"],
+  logistic: ["Binary logistic regression", "الانحدار اللوجستي الثنائي"],
+  two_way: ["Two-way analysis of variance (Type III sums of squares)", "تحليل التباين الثنائي (مجموع المربعات من النوع الثالث)"],
+  ancova: ["Analysis of covariance (ANCOVA)", "تحليل التباين المصاحب (ANCOVA)"],
+  two_way_ancova: ["Two-way analysis of covariance (ANCOVA)", "تحليل التباين المصاحب الثنائي (ANCOVA)"],
+  find_factors: ["Exploratory factor analysis", "التحليل العاملي الاستكشافي"],
+  components: ["Principal component analysis", "تحليل المكونات الأساسية"],
+  checkup: ["Checks of the assumptions of a linear regression, and of people with a strong effect on it", "فحص افتراضات الانحدار الخطي والأشخاص ذوي التأثير القوي فيه"],
   mediation: ["Mediation analysis by linear regression, with bootstrap intervals", "تحليل الوساطة بالانحدار الخطي، مع فترات ثقة بإعادة المعاينة"],
   moderation: ["Moderation analysis by linear regression with an interaction", "تحليل المتغير المعدِّل بالانحدار الخطي مع التفاعل"],
   pls: ["Partial least squares structural equation modelling (PLS-SEM)", "النمذجة بالمعادلات البنائية بطريقة المربعات الصغرى الجزئية (PLS-SEM)"],
@@ -79,6 +86,10 @@ function leadingCategoryTest(result: DataAnalysisResult): string | null {
   return find(result, "mcnemar") ? (noted(result, "exact_leads") ? "mcnemar_exact" : "mcnemar") : null;
 }
 
+/** The names of the columns that a comparison of groups holds constant. */
+const heldConstant = (result: DataAnalysisResult) =>
+  (find(result, "between_effects")?.rows ?? []).flatMap((r) => (r.label.names.length === 1 && ![result.group, result.second].includes(r.label.names[0]) ? r.label.names : []));
+
 /** The test behind a result; null for an analysis that has no name here yet. */
 export function testName(result: DataAnalysisResult, locale: Locale): string | null {
   const factors = (find(result, "coefficients")?.rows.length ?? 0) - 1;
@@ -96,13 +107,17 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
               ? (result.question?.others.length ?? 0) > 0 ? "multiple" : "simple"
               : result.analysis === "sem"
                 ? result.structure?.paths.length ? "sem" : "cfa"
+                : result.analysis === "factorial"
+                ? !result.second ? "ancova" : heldConstant(result).length > 0 ? "two_way_ancova" : "two_way"
+                : result.analysis === "find_factors"
+                ? result.factoring?.extraction === "components" ? "components" : "find_factors"
                 : find(result, "published_slopes")
                   ? "published_slopes"
                   : (leadingCategoryTest(result) ?? result.analysis);
   const name = key ? TESTS[key] : undefined;
   if (!name) return null;
   const at = locale === "ar" ? 1 : 0;
-  return name[at] + (result.robust && ["regression", "moderation", "mediation", "ask", "agreement"].includes(result.analysis) ? ROBUST[at] : "");
+  return name[at] + (result.robust && ["regression", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis) ? ROBUST[at] : "");
 }
 
 const signOf = (v: number | null): -1 | 0 | 1 => (v === null || v === 0 ? 0 : v > 0 ? 1 : -1);
@@ -287,6 +302,45 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const fit = find(result, "model_fit");
     const factors = find(result, "importance")?.rows.filter((r) => r.label.key !== "together").flatMap((r) => r.label.names) ?? [];
     byP(cell(fit, 0, "p"), { key: "model", names: [outcome, ...factors], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(fit, 0, "f"), [cell(fit, 0, "df1"), cell(fit, 0, "df2")]), part("R²", "r2", cell(fit, 0, "r2")));
+  }
+
+  if (result.analysis === "logistic") {
+    const [omnibus, t] = [find(result, "omnibus"), find(result, "logit_coefficients")];
+    const event = result.notes.find((n) => n.code === "event")?.detail.names[0] ?? "";
+    const factors = t?.rows.filter((r) => r.label.key !== "constant" && !r.label.key.includes("|")) ?? [];
+    byP(cell(omnibus, 0, "p"), { key: "model", names: [outcome, ...factors.flatMap((r) => r.label.names)], label: L(`All factors together with the answer ${quote(event)} in ${quote(outcome)}`, `كل العوامل معًا مع الإجابة ${quote(event)} في ${quote(outcome)}`) }, part("χ²", "chi2", cell(omnibus, 0, "chi2"), [cell(omnibus, 0, "df")]), part("Nagelkerke R²", "r2", cell(find(result, "logit_summary"), 0, "nagelkerke")));
+    t?.rows.forEach((row, i) => {
+      if (row.label.key === "constant") return;
+      const [b, odds] = [cell(t, i, "b"), cell(t, i, "odds")];
+      const name = row.label.names.join(" - ");
+      const directions: [string, string] = [L(`${quote(event)} is less likely`, `احتمال ${quote(event)} أقل`), L(`${quote(event)} is more likely`, `احتمال ${quote(event)} أكبر`)];
+      byP(
+        cell(t, i, "p"),
+        { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with the answer ${quote(event)} in ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع الإجابة ${quote(event)} في ${quote(outcome)}، بتثبيت باقي العوامل`), ...(b !== null && { sign: signOf(b), directions }) },
+        part("Wald χ²", "wald", cell(t, i, "wald"), [cell(t, i, "df")]),
+        part(L("odds ratio", "نسبة الأرجحية"), "odds", odds),
+      );
+    });
+  }
+
+  if (result.analysis === "factorial") {
+    const t = find(result, "between_effects");
+    const error = cell(t, "error", "df");
+    const held = heldConstant(result);
+    const groups = [result.group, result.second].filter((g): g is string => Boolean(g));
+    t?.rows.forEach((row, i) => {
+      const names = row.label.names;
+      if (names.length === 0) return;
+      const both = names.length > 1;
+      const own = both || groups.includes(names[0]);
+      const constant = held.length > 0 && own ? L(`, ${held.map(quote).join(", ")} held constant`, `، بتثبيت ${held.map(quote).join(" و")}`) : "";
+      const label = both
+        ? L(`The difference in ${quote(outcome)} by ${quote(names[0])} changes with ${quote(names[1])}${constant}`, `تغير فرق ${quote(outcome)} حسب ${quote(names[0])} من فئة إلى أخرى في ${quote(names[1])}${constant}`)
+        : own
+          ? L(`${outcome} by ${names[0]}${constant}`, `${outcome} حسب ${names[0]}${constant}`)
+          : L(`${quote(names[0])} with ${quote(outcome)}, inside the same group`, `${quote(names[0])} مع ${quote(outcome)} داخل المجموعة نفسها`);
+      byP(cell(t, i, "p"), { key: `effect:${row.label.key}`, names: [outcome, ...names], main: own, label }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df"), error]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
+    });
   }
 
   if (result.analysis === "cause_map" && result.map) {

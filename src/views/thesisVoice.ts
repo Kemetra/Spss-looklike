@@ -2,6 +2,26 @@ type Rule = readonly [RegExp | string, string];
 
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
+  // Two answers, two groupings, axes behind items, and the check-up of a regression.
+  [/Take one person with (“[^”]*”) and one with (“[^”]*”): the model gives the first a higher chance in (\S+) of such pairs\. Guessing blindly gives 50%\./, "Out of all pairs of one person with $1 and one with $2, the model gives the first a higher chance in $3. Guessing gives 50%."],
+  [" So read each group on its own, not the averages of one column alone.", " The groups are therefore read one by one, not by the averages of one column alone."],
+  [/^Careful: the relationship/, "The relationship"],
+  [" If the spread differs much between groups, choose the robust option.", ""],
+  [" The app stopped here, because axes from such items would mean nothing.", " No axes were looked for, because axes from such items would mean nothing."],
+  [" Start with the lowest ones: check their wording and their coding.", ""],
+  [", so read the axes with care.", ", so the axes are uncertain."],
+  [" One axis is shown so that you can look at it, not because the data ask for it.", " The one axis shown is for information only."],
+  [/^You asked for (\d+) ax[ie]s\./, "Number of axes set in advance: $1."],
+  [/^You asked for /, "Number of axes set in advance: "],
+  [", so do not choose by it alone.", "."],
+  ["so try a smaller number: ", "so a smaller number may suit the data better: "],
+  ["The app groups the items; naming an axis is yours, from what its items say.", "The calculation groups the items; an axis is named by what its items say."],
+  [": take anyone away, and each factor keeps the same conclusion.", ": with any one person taken away, each factor keeps the same conclusion."],
+  [" Say so in the thesis.", ""],
+  ["The robust errors you chose already allow for that.", "The robust errors used here allow for that."],
+  [" Run the regression again with robust standard errors (HC3) and compare.", " The usual standard errors are therefore uncertain."],
+  [" “Turning point” and “moderation” can look for that.", ""],
+  ["The last table lists the rows of your file that pull the most. Look for typing mistakes there. Do not leave someone out only because the result would look better.", "The last table lists the rows of the data file that pull the most."],
   ["The last tables show what the model leaves over.", "The tables of what is left over show what the model does not account for."],
   ["Do not rely on this solution yet: ", "This solution is not dependable yet: "],
   [" Read the relationships with care until the model fits.", " Until the model fits, its relationships are uncertain."],
@@ -50,6 +70,26 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  // نتيجة لها إجابتان، وعمودا مجموعات، ومحاور الفقرات، والكشف على الانحدار.
+  [/خذ شخصًا إجابته («[^»]*») وآخر إجابته («[^»]*»): يعطي النموذج الأول احتمالًا أعلى في (.*?) من هذه الأزواج\./, "من بين كل زوج من شخصين، أحدهما إجابته $1 والآخر إجابته $2، يعطي النموذج الأول احتمالًا أعلى في $3 من الأزواج."],
+  [" لذلك اقرأ كل مجموعة وحدها، ولا تكتفِ بمتوسطات عمود واحد.", " لذلك تُقرأ كل مجموعة وحدها، ولا تكفي متوسطات عمود واحد."],
+  [/^انتبه: العلاقة/, "العلاقة"],
+  [" إذا كان التشتت مختلفًا كثيرًا بين المجموعات، فاختر الأخطاء المتينة.", ""],
+  ["أقل من أن نبحث فيه عن محاور", "أقل من أن يكفي للبحث عن محاور"],
+  [" توقف البرنامج هنا، لأن المحاور من فقرات كهذه لا معنى لها.", " ولم يُبحث عن محاور، لأن المحاور من فقرات كهذه لا معنى لها."],
+  [" ابدأ بالأقل: راجع صياغتها وترقيم إجاباتها.", ""],
+  ["، فاقرأ المحاور بحذر.", "، لذلك فالمحاور غير مؤكدة."],
+  [" المعروض محور واحد لتطلع عليه فقط، وليس لأن البيانات تدل عليه.", " والمحور المعروض للعلم فقط."],
+  ["العدد الذي طلبته: ", "عدد المحاور المحدد مسبقًا: "],
+  ["تخطئ في العدد، فلا تعتمد عليها وحدها.", "تخطئ في العدد."],
+  ["، فجرّب عددًا أقل: ", "، وقد يكون عدد أقل أنسب للبيانات: "],
+  ["البرنامج يجمع الفقرات، أما اسم المحور فمنك أنت حسب معنى فقراته.", "الحساب يجمع الفقرات، أما اسم المحور فيُحدد حسب معنى فقراته."],
+  [": لو أبعدت أي شخص، يبقى الحكم", ": عند إبعاد أي شخص يبقى الحكم"],
+  [" اذكر ذلك في الرسالة.", ""],
+  ["والأخطاء المتينة التي اخترتها تراعي ذلك بالفعل.", "والأخطاء المتينة المستخدمة هنا تراعي ذلك."],
+  [" أعد الانحدار بالأخطاء المعيارية المتينة (HC3) وقارن.", " لذلك فالأخطاء المعيارية المعتادة غير مؤكدة."],
+  [" تحليلا «نقطة التحول» و«المتغير المعدِّل» يساعدانك في البحث عن ذلك.", ""],
+  ["الجدول الأخير يعرض صفوف ملفك الأكثر تأثيرًا. ابحث فيها عن أخطاء كتابة. ولا تستبعد أحدًا لمجرد أن النتيجة ستبدو أفضل.", "الجدول الأخير يعرض صفوف ملف البيانات الأكثر تأثيرًا."],
   ["الجداول الأخيرة تعرض ما لم يشرحه النموذج.", "تعرض جداول مؤشرات التعديل ما لم يشرحه النموذج."],
   ["لا تعتمد على هذه النتيجة بعد: ", "هذه النتيجة لا يُعتمد عليها بعد: "],
   [" اقرأ العلاقات بحذر حتى تتحسن المطابقة.", " وتبقى العلاقات غير مؤكدة حتى تتحسن المطابقة."],
@@ -120,4 +160,4 @@ export function inThesisVoice(text: string, locale: "ar" | "en"): string {
 
 /** Words that talk to the person. The test looks for them in every sentence that the app can write. */
 export const TO_THE_PERSON =
-  /بياناتك|خريطتك|ملفك|منك(?![\u0621-\u064a])|يهمك|راجع|احكم|تأكد|(?<![\u0621-\u064a])(ف?لا )?تعتمد عليها وحدها|لا تعتمد|فاعتبر|استخدم |فاعكس|أخذنا|نعتبر|رأيك|نظرك|الجملة|الجمل |(?<![\u0621-\u064a])(ف?(?:اعتمد|اقرأ|اكتب|انظر|تهمك)|لا تعدّل|لتحصل|واذكر)|\b([Yy]ours?|[Yy]ou|[Jj]udge|[Cc]heck that|check their|[Rr]eview|[Uu]se this|[Ss]ee the|we|treat these|[Dd]o not rely|[Rr]ead the relationships|so read it|[Tt]rust the|[Cc]hange the model|write (?:them|the)|[Ss]ee whether|[Tt]he sentences?|sentences above)\b/;
+  /بياناتك|خريطتك|ملفك|منك(?![\u0621-\u064a])|يهمك|راجع|احكم|تأكد|(?<![\u0621-\u064a])(ف?لا )?تعتمد عليها وحدها|لا تعتمد|فاعتبر|استخدم |فاعكس|أخذنا|نعتبر|رأيك|نظرك|الجملة|الجمل |(?<![\u0621-\u064a])(ف?(?:اعتمد|اقرأ|اكتب|انظر|تهمك)|لا تعدّل|لتحصل|واذكر)|تكتفِ|طلبته|اخترتها|أبعدت|فجرّب|فاختر |ابدأ ب|ابحث |تستبعد |لتطلع|يساعدانك|خذ شخص|أعد الانحدار|اذكر ذلك|نبحث|انتبه|\b([Yy]ours?|[Yy]ou|[Jj]udge|[Cc]heck that|check their|[Rr]eview|[Uu]se this|[Ss]ee the|we|treat these|[Dd]o not rely|[Rr]ead the relationships|so read it|[Tt]rust the|[Cc]hange the model|write (?:them|the)|[Ss]ee whether|[Tt]he sentences?|sentences above|[Tt]ake (?:one person|anyone)|[Ss]o read|read the axes|Careful|choose (?:by|the robust)|[Ss]tart with|[Ss]ay so|[Rr]un the|[Ll]ook for typing|[Dd]o not leave|[Ss]o try)\b/;

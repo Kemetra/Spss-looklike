@@ -221,6 +221,9 @@ fn request(
         map: None,
         question: None,
         matters: None,
+        event: None,
+        second: None,
+        factoring: None,
         leave_out: vec![],
     }
 }

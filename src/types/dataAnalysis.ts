@@ -18,11 +18,15 @@ export type AnalysisKind =
   | "importance"
   | "turning"
   | "answer_signs"
+  | "logistic"
+  | "factorial"
+  | "find_factors"
   | "published"
   | "ask"
-  | "prediction";
+  | "prediction"
+  | "checkup";
 /** Asked about a regression on the page rather than chosen from the list. */
-export type FollowUpKind = "ask" | "prediction";
+export type FollowUpKind = "ask" | "prediction" | "checkup";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -170,6 +174,14 @@ export interface Structure {
   errors?: [string, string][];
 }
 
+/** How axes are looked for behind a set of items. */
+export interface Factoring {
+  /** null: parallel analysis suggests a number. */
+  count: number | null;
+  extraction: "axis" | "components";
+  rotation: "promax" | "varimax" | "none";
+}
+
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
 export interface Theory {
   name: string;
@@ -216,6 +228,11 @@ export interface DataAnalysisRequest {
   question?: AnalysisQuestion;
   /** The smallest difference, or correlation, that matters to the person. Changes no number. */
   matters: number | null;
+  /** Logistic regression: the answer whose chances are asked about. */
+  event?: number | null;
+  /** Two groupings together: the second one. */
+  second?: string | null;
+  factoring?: Factoring | null;
   /** Rows of the file that this run alone does without. */
   leaveOut?: number[];
 }
@@ -295,6 +312,9 @@ export interface DataAnalysisResult {
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Missing in results of an older version. */
   matters?: number | null;
+  /** The second grouping column. Missing in results of an older version, as is the next one. */
+  second?: string | null;
+  factoring?: Factoring | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
   leftOut?: number[];
   /** Regression only; missing in results of an older version. */
@@ -397,6 +417,25 @@ export type ReportFigure =
       x: string;
       y: string;
       points: { name: string; value: number; low: number; high: number }[];
+    }
+  | {
+      type: "means";
+      caption: string;
+      x: string;
+      y: string;
+      /** The groups along the bottom. */
+      groups: string[];
+      /** One line for each group of the second column, or a single one without a name. */
+      lines: { name: string; points: { value: number; low: number; high: number }[] }[];
+    }
+  | {
+      type: "scree";
+      caption: string;
+      x: string;
+      y: string;
+      /** Names of the two lines. */
+      keys: [found: string, random: string];
+      points: { found: number; random: number }[];
     }
   | {
       type: "guesses";

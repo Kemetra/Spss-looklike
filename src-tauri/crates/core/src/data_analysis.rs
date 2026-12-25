@@ -32,8 +32,16 @@ const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
 const EXTRAS: &str = include_str!("../../../resources/r_bridge/extras.R");
 /// Numbers typed from the tables of a published study, read by the script above.
 const PUBLISHED: &str = include_str!("../../../resources/r_bridge/published.R");
+/// A result with two answers, read after the models.
+const LOGISTIC: &str = include_str!("../../../resources/r_bridge/logistic.R");
+/// Two groupings together, or groups with columns held constant, read after the models.
+const FACTORIAL: &str = include_str!("../../../resources/r_bridge/factorial.R");
+/// Which people a regression leans on, and whether it suits the data, read after the models.
+const CHECKUP: &str = include_str!("../../../resources/r_bridge/checkup.R");
+/// The axes behind a set of items.
+const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 10] = [
+pub(crate) const PARTS: [(&str, &str); 14] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("pls.R", PLS),
@@ -44,6 +52,10 @@ pub(crate) const PARTS: [(&str, &str); 10] = [
     ("cause_map.R", CAUSE_MAP),
     ("extras.R", EXTRAS),
     ("published.R", PUBLISHED),
+    ("logistic.R", LOGISTIC),
+    ("factorial.R", FACTORIAL),
+    ("checkup.R", CHECKUP),
+    ("factors.R", FACTORS),
 ];
 pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(120);
@@ -90,12 +102,20 @@ pub enum AnalysisKind {
     Turning,
     /// Who shows signs of answering without reading. `variables` are items.
     AnswerSigns,
+    /// What goes with one of two answers, such as passed or failed (logistic regression).
+    Logistic,
+    /// Averages by `group` and `second`, or by `group` with `variables` held constant.
+    Factorial,
+    /// Which axes lie behind the items in `variables` (exploratory factor analysis).
+    FindFactors,
     /// Numbers typed from a published study; see `published.rs`.
     Published,
     /// How different is the expected result at two values of one factor of a regression?
     Ask,
     /// How well does a regression predict people it has not seen?
     Prediction,
+    /// Does a regression suit the data, and does one person turn its answer?
+    Checkup,
 }
 
 impl AnalysisKind {
@@ -122,6 +142,10 @@ impl AnalysisKind {
             Self::Published => "published",
             Self::Ask => "ask",
             Self::Prediction => "prediction",
+            Self::Logistic => "logistic",
+            Self::Factorial => "factorial",
+            Self::FindFactors => "find_factors",
+            Self::Checkup => "checkup",
         }
     }
 }
@@ -189,9 +213,45 @@ pub struct DataAnalysisRequest {
     /// The smallest difference, or correlation, that matters to the person. Changes no number.
     #[serde(default)]
     pub matters: Option<f64>,
+    /// Logistic regression only: the answer of `outcome` whose chances are asked about.
+    #[serde(default)]
+    pub event: Option<f64>,
+    /// `Factorial` only: a second grouping column.
+    #[serde(default)]
+    pub second: Option<String>,
+    /// `FindFactors` only.
+    #[serde(default)]
+    pub factoring: Option<Factoring>,
     /// Rows of the file, as the spreadsheet counts them, that this run alone does without.
     #[serde(default)]
     pub leave_out: Vec<usize>,
+}
+
+/// How axes are looked for behind a set of items.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Factoring {
+    /// How many axes; without it, parallel analysis suggests a number.
+    pub count: Option<usize>,
+    pub extraction: Extraction,
+    pub rotation: Rotation,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Extraction {
+    #[default]
+    Axis,
+    Components,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Rotation {
+    #[default]
+    Promax,
+    Varimax,
+    None,
 }
 
 /// The constructs of a PLS-SEM or CB-SEM model and its arrows: items by key in a request, by name in a result.
@@ -363,6 +423,7 @@ impl DataAnalysisRequest {
             .outcome
             .iter()
             .chain(&self.group)
+            .chain(&self.second)
             .chain(&self.variables))
         .chain(self.model.iter().flat_map(Model::columns))
         .chain(
@@ -428,6 +489,8 @@ pub struct DataAnalysisResult {
     pub map: Option<CauseMap>,
     pub question: Option<NamedQuestion>,
     pub matters: Option<f64>,
+    pub second: Option<String>,
+    pub factoring: Option<Factoring>,
     /// The rows of the file that only this run does without.
     pub left_out: Vec<usize>,
     /// Regression only.
@@ -737,6 +800,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         AnalysisKind::Regression
         | AnalysisKind::Ask
         | AnalysisKind::Prediction
+        | AnalysisKind::Checkup
         | AnalysisKind::Importance => {
             if req.analysis == AnalysisKind::Importance {
                 at_least(2)?;
@@ -765,7 +829,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("predictors", &variables);
             push("categorical", &text);
             // Robust standard errors change no prediction and no share.
-            if req.robust && matches!(req.analysis, AnalysisKind::Regression | AnalysisKind::Ask) {
+            if req.robust && uses_robust_errors(req) {
                 push("errors", &[&"hc3".to_string()]);
             }
             if req.analysis == AnalysisKind::Ask {
@@ -774,6 +838,94 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push("from", &[&q.from.to_string()]);
                 push("to", &[&q.to.to_string()]);
             }
+        }
+        AnalysisKind::Logistic => {
+            at_least(1)?;
+            let outcome = chosen(&req.outcome)?;
+            let place = known_column(data, &outcome)?;
+            if variables.contains(&&outcome) {
+                return Err(CoreError::data("same_column_twice", ""));
+            }
+            if variables.len() > 30 {
+                return Err(CoreError::data("too_many_columns", "30"));
+            }
+            let event = req
+                .event
+                .filter(|e| data.columns[place].values.contains(&Some(*e)))
+                .filter(|e| !is_left_out(data, req, place, *e))
+                .ok_or_else(|| CoreError::data("choose_event", ""))?;
+            let mut categorical = Vec::new();
+            for v in &variables {
+                if data.summary.columns[known_column(data, v)?].kind == ColumnKind::Text
+                    || req.categories.contains(v)
+                {
+                    categorical.push(*v);
+                }
+            }
+            push("outcome", &[&outcome]);
+            push("event", &[&event.to_string()]);
+            push("predictors", &variables);
+            push("categorical", &categorical);
+        }
+        AnalysisKind::Factorial => {
+            let outcome = chosen(&req.outcome)?;
+            let group = chosen(&req.group)?;
+            quantity(&outcome)?;
+            if req.second.is_none() {
+                at_least(1)?;
+            }
+            if variables.len() > 10 {
+                return Err(CoreError::data("too_many_columns", "10"));
+            }
+            for v in &variables {
+                quantity(v)?;
+            }
+            let mut seen = vec![&outcome];
+            for v in std::iter::once(&group)
+                .chain(&req.second)
+                .chain(variables.iter().copied())
+            {
+                known_column(data, v)?;
+                if seen.contains(&v) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                seen.push(v);
+            }
+            push("outcome", &[&outcome]);
+            push("group", &[&group]);
+            push("second", &req.second.iter().collect::<Vec<_>>());
+            push("covariates", &variables);
+            if req.robust {
+                push("errors", &[&"hc3".to_string()]);
+            }
+        }
+        AnalysisKind::FindFactors => {
+            at_least(3)?;
+            if variables.len() > MAX_ITEMS {
+                return Err(CoreError::data("too_many_columns", MAX_ITEMS.to_string()));
+            }
+            for v in &variables {
+                quantity(v)?;
+            }
+            let how = req.factoring.unwrap_or_default();
+            push("variables", &variables);
+            if let Some(count) = how.count {
+                if count == 0 {
+                    return Err(CoreError::InvalidArgument("No axes to look for".into()));
+                }
+                push("count", &[&count.to_string()]);
+            }
+            let extraction = match how.extraction {
+                Extraction::Axis => "axis",
+                Extraction::Components => "components",
+            };
+            let rotation = match how.rotation {
+                Rotation::Promax => "promax",
+                Rotation::Varimax => "varimax",
+                Rotation::None => "none",
+            };
+            push("extraction", &[&extraction.to_string()]);
+            push("rotation", &[&rotation.to_string()]);
         }
         AnalysisKind::ItemTable => {
             at_least(1)?;
@@ -1048,6 +1200,18 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         }
     }
     Ok(args)
+}
+
+/// Whether standard errors that allow uneven spread change anything in this analysis.
+fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
+    match req.analysis {
+        AnalysisKind::Regression
+        | AnalysisKind::Ask
+        | AnalysisKind::Checkup
+        | AnalysisKind::Factorial => true,
+        AnalysisKind::Turning => false,
+        _ => req.model.is_some(),
+    }
 }
 
 /// Every set of factors is estimated, and each factor doubles the sets.
@@ -1446,6 +1610,10 @@ pub fn run_analysis(
             .filter(|_| req.analysis == AnalysisKind::Ask)
             .map(|q| named_question(data, req, q)),
         matters: req.matters,
+        second: (req.second.as_deref())
+            .filter(|_| req.analysis == AnalysisKind::Factorial)
+            .map(|k| column_name(data, k)),
+        factoring: (req.factoring).filter(|_| req.analysis == AnalysisKind::FindFactors),
         left_out: {
             let mut rows = req.leave_out.clone();
             rows.sort_unstable();
@@ -1456,9 +1624,7 @@ pub fn run_analysis(
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
-        robust: req.robust
-            && ((req.model.is_some() && req.analysis != AnalysisKind::Turning)
-                || matches!(req.analysis, AnalysisKind::Regression | AnalysisKind::Ask)),
+        robust: req.robust && uses_robust_errors(req),
         missing_codes,
         preparation,
         rows_used: 0,
@@ -1490,7 +1656,10 @@ pub fn run_analysis(
             ),
         }
     }
-    if req.analysis == AnalysisKind::AnswerSigns {
+    if matches!(
+        req.analysis,
+        AnalysisKind::AnswerSigns | AnalysisKind::Checkup
+    ) {
         name_rows(data, &mut result.tables);
     }
     fill_rows(&mut result.tables);
