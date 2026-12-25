@@ -327,6 +327,12 @@
 }
 
 /* A question about the result, written as one sentence */
+.ask-last {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
 .ask-sentence,
 .ask-part {
   display: inline-flex;

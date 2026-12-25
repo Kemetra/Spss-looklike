@@ -89,8 +89,10 @@ export const AskPanel: React.FC<{ factors: Factor[]; result: DataAnalysisResult;
             </select>
           </label>
           {value("from", from)}
-          {value("to", to)}
-          <span>{t.end}</span>
+          <span className="ask-last">
+            {value("to", to)}
+            {t.end}
+          </span>
         </div>
         {range && <p className="sheet-meta">{t.range(shown(range[0]), shown(range[3]))}</p>}
         <label className="ask-part">

@@ -14,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14495, 14496
+BRIDGE, UI = 14497, 14498
 
 
 def main():
@@ -28,7 +28,7 @@ def main():
         wait(f"http://127.0.0.1:{UI}/")
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
-            page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            page = browser.new_page(viewport={"width": 1280, "height": 1500}, device_scale_factor=2)
             page.set_default_timeout(15000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -72,7 +72,7 @@ def main():
             panel.locator("select").first.select_option(label="المستوى الدراسي")
             panel.get_by_label("أصغر فرق يهمك").fill("")
             button("اسأل").click()
-            expect(answer).to_contain_text("المستوى الدراسي")
+            expect(answer.locator("h3").first).to_contain_text("المستوى الدراسي")
             panel.screenshot(path=SHOTS / "2-groups.png")
 
             # 4. English and a small window. Each answer is kept in the outputs.
