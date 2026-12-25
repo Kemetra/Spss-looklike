@@ -5,7 +5,7 @@ import { Chart, type ChartKey } from "./Chart";
 import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
-import { figureWords } from "../views/figureWords";
+import { figureWords, howToRead } from "../views/figureWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 
@@ -854,7 +854,7 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   }
 };
 
-export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => {
+export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string }> = ({ figures = [], name }) => {
   const { locale } = useI18n();
   return (
     <>
@@ -863,12 +863,13 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures 
         return (
           <figure key={f.caption} className="da-figure">
             <h3 className="da-figure-title">
-              {listInOrder(title, locale)}
+              {listInOrder(name ? `${name}: ${title}` : title, locale)}
             </h3>
             <Drawing figure={f} />
             {reading.length > 0 && (
               <figcaption>
-                <strong>{locale === "ar" ? "كيف تقرأ الرسم:" : "How to read it:"}</strong> {reading.join(" ")}
+                {!name && <strong>{howToRead(locale)} </strong>}
+                {reading.join(" ")}
               </figcaption>
             )}
           </figure>

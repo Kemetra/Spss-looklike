@@ -10,6 +10,7 @@ import { useLook } from "../look";
 import type { DatasetSummary, WordComment } from "../types/dataAnalysis";
 import { CARD_STATES, hintsFor, merge, numbersFor, sourceOf, suggestedFor, tableOf, typedCards, type CardState, type CommentCard, type HintPlace } from "./comments";
 import { buildReplies, isUnanswered } from "./commentsReport";
+import { saveReports } from "./saveReports";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { checkThesis } from "./thesisCheck";
@@ -239,12 +240,12 @@ export const CommentsView: React.FC<{
     }
   };
 
-  const save = async () => {
-    const dest = await pickSaveFileDialog(t.save, `${t.sheet}.docx`, "docx");
+  const save = async (kind: "docx" | "pdf") => {
+    const dest = await pickSaveFileDialog(t.save, `${t.sheet}.${kind}`, kind);
     if (!dest) return;
     setSaving(true);
     try {
-      await api.exportReports(dest, [report], look);
+      await saveReports(dest, [report], look);
       setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (error) {
       setSaved({ error });
@@ -390,9 +391,13 @@ export const CommentsView: React.FC<{
           {unanswered > 0 && <p>{t.unanswered(unanswered)}</p>}
           {api.isTauri() && (
             <div>
-              <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
+              <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
                 <FileDown size={15} aria-hidden="true" />
                 {saving ? t.saving : t.save}
+              </button>
+              <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
+                <FileDown size={16} aria-hidden="true" />
+                PDF
               </button>
             </div>
           )}

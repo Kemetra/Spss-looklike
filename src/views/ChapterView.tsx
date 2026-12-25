@@ -12,6 +12,7 @@ import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, decide, disagreements, isPrivate, kindOf, mixesVersions, parseHypotheses, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import { testName } from "./findings";
+import { saveReports } from "./saveReports";
 import { titleOf } from "./outputExport";
 import { isItemOutOfDate, type AnalysisItem } from "./outputs";
 import type { useOutputs } from "./useOutputs";
@@ -141,13 +142,13 @@ export const ChapterView: React.FC<{
     setRemoved(null);
   };
 
-  const save = async () => {
+  const save = async (kind: "docx" | "pdf") => {
     const title = chapter.title.trim() || d.title;
-    const dest = await pickSaveFileDialog(t.save, `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || d.title}.docx`, "docx");
+    const dest = await pickSaveFileDialog(t.save, `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || d.title}.${kind}`, kind);
     if (!dest) return;
     setSaving(true);
     try {
-      await api.exportReports(dest, [buildChapter(chapter, items, look, locale)], look);
+      await saveReports(dest, [buildChapter(chapter, items, look, locale)], look);
       setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (error) {
       setSaved({ error });
@@ -374,9 +375,13 @@ export const ChapterView: React.FC<{
           {open > 0 && <p className="sheet-meta">{t.untested(open)}</p>}
           {api.isTauri() && (
             <div>
-              <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
+              <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
                 <FileDown size={15} aria-hidden="true" />
                 {saving ? t.saving : t.save}
+              </button>
+              <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
+                <FileDown size={16} aria-hidden="true" />
+                PDF
               </button>
             </div>
           )}

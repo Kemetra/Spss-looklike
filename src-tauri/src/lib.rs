@@ -664,19 +664,6 @@ fn analyse_published(
         .map_err(Into::into)
 }
 
-#[tauri::command(async)]
-fn export_analysis_docx(
-    state: State<'_, AppState>,
-    dest_path: String,
-    doc: SimpleDoc,
-    look: Look,
-) -> Result<(), String> {
-    state
-        .service
-        .export_analysis_docx(&dest_path, &doc, &look)
-        .map_err(Into::into)
-}
-
 // The person's own scripts and R libraries. A job runs on its own thread; the screen asks for its state.
 #[tauri::command(async)]
 fn start_script(
@@ -1000,7 +987,6 @@ pub fn run() {
             rehearse_study,
             run_data_analysis,
             analyse_published,
-            export_analysis_docx,
             start_script,
             start_library_job,
             get_r_job,

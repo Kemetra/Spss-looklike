@@ -102,6 +102,12 @@ export function tablesBefore(items: OutputItem[], id: string, locale: Locale): n
   return before.reduce((n, item) => n + (item.kind === "analysis" ? buildReport(item.result, locale).tables.length : 0), 0);
 }
 
+/** How many drawings stand before an entry. */
+export function figuresBefore(items: OutputItem[], id: string, locale: Locale): number {
+  const before = items.slice(0, Math.max(0, items.findIndex((i) => i.id === id)));
+  return before.reduce((n, item) => n + (item.kind === "analysis" ? (buildReport(item.result, locale).figures?.length ?? 0) : 0), 0);
+}
+
 /** The entries as Word and Excel receive them: what the page shows, in the same order. `before`: the tables that stand before the first. */
 export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0): AnalysisReport[] {
   return items.map((item) => {

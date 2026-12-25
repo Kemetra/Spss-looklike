@@ -603,10 +603,14 @@ fn the_word_file_reads_right_to_left_in_arabic() {
         tables: vec![SimpleTable {
             own: false,
             title: "جدول".into(),
+            heads: vec![],
+            term: None,
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
             numbers: vec![],
         }],
+        pictures: vec![],
+        answer: false,
         footnotes: vec![],
         blocks: vec![],
     };
@@ -1568,10 +1572,14 @@ fn two_reports(locale: &str) -> Vec<SimpleDoc> {
         tables: vec![SimpleTable {
             own: false,
             title: "T".into(),
+            heads: vec![],
+            term: None,
             headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
             rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
             numbers: vec![vec![Some(-0.7501234567), Some(value), None]],
         }],
+        pictures: vec![],
+        answer: false,
         footnotes: vec!["note".into()],
         blocks: vec![],
     };
@@ -1602,7 +1610,7 @@ fn the_whole_list_goes_to_excel_as_numbers_that_look_like_the_screen() {
     let cells: Vec<_> = sheet.used_cells().map(|(_, _, c)| c.clone()).collect();
     assert!(cells.contains(&calamine::Data::Float(-0.7501234567)));
     assert!(cells.contains(&calamine::Data::Float(1.5e-9)));
-    assert!(cells.contains(&calamine::Data::String("=1+1".into())));
+    assert!(cells.contains(&calamine::Data::String("\u{200e}=1+1\u{200e}".into())));
     assert!(cells.contains(&calamine::Data::String("Enter".into())));
 
     let part = |name: &str| {
@@ -1611,10 +1619,10 @@ fn the_whole_list_goes_to_excel_as_numbers_that_look_like_the_screen() {
     };
     let styles = part("xl/styles.xml");
     assert!(
-        styles.contains(r#"formatCode="&quot;&lt; .001&quot;""#),
+        styles.contains(r#"formatCode="&quot;&lt; .001&quot;_0_0""#),
         "{styles}"
     );
-    assert!(styles.contains(r#"formatCode=".000""#), "{styles}");
+    assert!(styles.contains(r#"formatCode=".000_0_0""#), "{styles}");
     // Arabic beside an English name keeps its order only in a cell that reads from the right.
     assert!(styles.contains(r#"readingOrder="2""#), "{styles}");
     let sheet = part("xl/worksheets/sheet1.xml");
@@ -1750,6 +1758,8 @@ fn script_report() -> SimpleDoc {
         title: "سكريبت".into(),
         paragraphs: vec![],
         tables: vec![],
+        pictures: vec![],
+        answer: false,
         footnotes: vec![],
         blocks: vec![
             SimpleBlock::Code {
@@ -1758,6 +1768,8 @@ fn script_report() -> SimpleDoc {
             SimpleBlock::Table(SimpleTable {
                 own: false,
                 title: String::new(),
+                heads: vec![],
+                term: None,
                 headers: vec!["".into(), "p".into()],
                 rows: vec![vec!["1".into(), "1.5e-05".into()]],
                 numbers: vec![vec![Some(1.5e-5)]],
@@ -1834,7 +1846,9 @@ fn a_chapter_goes_to_word_with_headings_captions_and_its_own_direction() {
         let mut part = |name: &str| std::io::read_to_string(zip.by_name(name).unwrap()).unwrap();
         let (xml, styles) = (part("word/document.xml"), part("word/styles.xml"));
         for style in ["Heading1", "Heading2", "Heading3", "TableTitle", "Note"] {
-            assert_eq!(xml.matches(&format!(r#"w:val="{style}"/>"#)).count(), 1, "{style}");
+            // The empty line under a table is a small one too.
+            let count = if style == "Note" { 2 } else { 1 };
+            assert_eq!(xml.matches(&format!(r#"w:val="{style}"/>"#)).count(), count, "{style}");
             assert!(styles.contains(&format!(r#"w:styleId="{style}""#)), "{style}");
         }
         // Word finds its headings and captions by these names.
@@ -1844,7 +1858,8 @@ fn a_chapter_goes_to_word_with_headings_captions_and_its_own_direction() {
         // The headings of a short table never stand alone at the end of a page.
         assert_eq!(xml.matches("<w:keepNext/>").count(), 2);
         assert!(xml.contains("<w:bidiVisual/>"));
-        assert!(xml.contains("\u{200e}-0.5\u{200e}"));
+        // A number is read from the left, so its sign stays in front.
+        assert!(xml.contains(r#"<w:bidi w:val="0"/>"#) && xml.contains(">-0.5<"));
     }
 }
 
@@ -1869,7 +1884,7 @@ fn the_output_of_a_script_goes_to_excel() {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
     assert!(zip.by_name("xl/media/image1.png").is_ok());
     let styles = std::io::read_to_string(zip.by_name("xl/styles.xml").unwrap()).unwrap();
-    assert!(styles.contains(r#"formatCode="0.0E+00""#), "{styles}");
+    assert!(styles.contains(r#"formatCode="0.0E+00_0_0""#), "{styles}");
     // R writes from the left. In a sheet that starts at the right, its long lines would be cut off.
     let xml = std::io::read_to_string(zip.by_name("xl/worksheets/sheet1.xml").unwrap()).unwrap();
     assert!(!xml.contains("rightToLeft"));

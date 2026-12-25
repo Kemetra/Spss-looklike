@@ -1,0 +1,518 @@
+//! Where the parts of a table stand, for Word, Excel and PDF alike: how wide each column is, how
+//! large the letters are, and how far a number moves so that the decimal points line up.
+
+use crate::export_docs::SimpleTable;
+use std::cmp::Ordering;
+
+/// Twentieths of a point, as Word measures.
+pub(crate) const PAGE: f64 = 9026.0;
+/// The room at each side of the words in a cell.
+pub(crate) const SIDE: f64 = 80.0;
+/// Letters are never smaller than this, in points.
+const SMALLEST: f64 = 7.0;
+const MARKS: [char; 2] = ['\u{200e}', '\u{200f}'];
+
+/// One heading. With parts, it stands over several columns, each with its own small heading.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Head {
+    pub text: String,
+    #[serde(default)]
+    pub parts: Vec<String>,
+}
+
+pub(crate) fn is_arabic(c: char) -> bool {
+    matches!(c, '\u{600}'..='\u{6ff}' | '\u{750}'..='\u{77f}' | '\u{8a0}'..='\u{8ff}' | '\u{fb50}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}')
+}
+
+/// The parts of a line that is read from the right: `true` marks one that is read from the left,
+/// such as "(p < .001)" or "SPSS". Without this, its brackets and signs change places.
+pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
+    let all = latin_commas(text);
+    // A line without a word of Arabic, such as "Sig.", keeps its last point at its end.
+    if all.iter().any(|c| c.is_alphabetic()) && !all.iter().any(|&c| is_arabic(c)) {
+        return vec![(all.into_iter().collect(), true)];
+    }
+    let strong = |c: char| c.is_alphanumeric() && !is_arabic(c);
+    let mut found: Vec<(String, bool)> = Vec::new();
+    let mut done = 0;
+    let mut at = 0;
+    while at < all.len() {
+        if !strong(all[at]) {
+            at += 1;
+            continue;
+        }
+        let (mut from, mut to) = (at, at + 1);
+        for (i, &c) in all.iter().enumerate().skip(at) {
+            if is_arabic(c) || c == '\n' {
+                break;
+            }
+            if strong(c) {
+                to = i + 1;
+            }
+        }
+        // Signs that touch the number belong to it: "-.05", "< .001", "95%".
+        while from > done && "-−+±.<>=≤≥".contains(all[from - 1]) {
+            from -= 1;
+            if from > done + 1 && all[from - 1] == ' ' && "<>=≤≥".contains(all[from - 2]) {
+                from -= 1;
+            }
+        }
+        while to < all.len() && "%*".contains(all[to]) {
+            to += 1;
+        }
+        // A bracket opened inside is closed inside, and the other way round.
+        while let Some((start, end)) = bracket(&all, done, from, to) {
+            (from, to) = (start, end);
+        }
+        if from > done {
+            found.push((all[done..from].iter().collect(), false));
+        }
+        // "(p = .002)" is not cut at the end of a line.
+        let part = all[from..to].iter().collect::<String>();
+        let part = match part.contains(['=', '<', '>']) && part.chars().count() <= 60 {
+            true => part.replace(' ', "\u{a0}"),
+            false => part,
+        };
+        found.push((part, true));
+        (done, at) = (to, to);
+    }
+    if done < all.len() {
+        found.push((all[done..].iter().collect(), false));
+    }
+    found
+}
+
+/// The letters of a text without its marks. Inside a bracket of numbers, such as
+/// "(B = 0.480, p < .001)", the comma is the Latin one: an Arabic one would cut it in two.
+fn latin_commas(text: &str) -> Vec<char> {
+    let mut all: Vec<char> = text.chars().filter(|c| !MARKS.contains(c)).collect();
+    let mut from = 0;
+    while let Some(open) = all[from..].iter().position(|&c| c == '(') {
+        let open = from + open;
+        from = open + 1;
+        let Some(close) = all[from..].iter().position(|&c| "()".contains(c)) else {
+            break;
+        };
+        let inside = &mut all[from..from + close];
+        let numbers = inside.iter().any(|c| "<>=".contains(*c));
+        if numbers && !inside.iter().any(|&c| c != '،' && is_arabic(c)) {
+            inside
+                .iter_mut()
+                .filter(|c| **c == '،')
+                .for_each(|c| *c = ',');
+        }
+    }
+    all
+}
+
+/// An Arabic heading and the English name that stands in brackets after it. The name gets a line
+/// of its own without brackets, as on the screen.
+pub(crate) fn term_of(text: &str) -> (String, Option<String>) {
+    let text = plain(text);
+    let found = text.strip_suffix(')').and_then(|t| t.rsplit_once(" ("));
+    match found {
+        Some((name, term))
+            if name.contains(is_arabic) && !term.contains(|c| is_arabic(c) || c == ')') =>
+        {
+            (one_letter(name), Some(term.into()))
+        }
+        _ => (one_letter(&text), None),
+    }
+}
+
+/// A single letter or number stays with the word before it: "درجات الحرية 1".
+fn one_letter(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, word) in text.split(' ').enumerate() {
+        if i > 0 {
+            out.push(if word.chars().count() == 1 {
+                '\u{a0}'
+            } else {
+                ' '
+            });
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+/// The part `from..to` with one more bracket at its sides, where the brackets ask for it.
+fn bracket(all: &[char], done: usize, from: usize, to: usize) -> Option<(usize, usize)> {
+    [('(', ')'), ('[', ']')].iter().find_map(|&(open, close)| {
+        let count = |sign| all[from..to].iter().filter(|&&c| c == sign).count();
+        let (opened, closed) = (count(open), count(close));
+        let before = from > done && all[from - 1] == open;
+        let sign = |c: &char| c.is_alphanumeric() || *c == open || *c == close;
+        let next = all[to..].iter().position(sign).map_or(to, |i| to + i);
+        let after = all.get(next) == Some(&close);
+        match opened.cmp(&closed) {
+            Ordering::Greater if after => Some((from, next + 1)),
+            Ordering::Equal if before && after => Some((from - 1, next + 1)),
+            Ordering::Less if before => Some((from - 1, to)),
+            _ => None,
+        }
+    })
+}
+
+/// The same line for a program that decides the direction by itself: marks close each part that
+/// begins or ends with a sign.
+pub(crate) fn with_marks(text: &str) -> String {
+    pieces(text)
+        .into_iter()
+        .map(|(part, left)| if left { closed(&part) } else { part })
+        .collect()
+}
+
+pub(crate) fn closed(part: &str) -> String {
+    let ends = |c: Option<char>| c.is_some_and(|c| !c.is_alphanumeric());
+    let apart = part.starts_with(|c: char| c.is_ascii_digit()) && part.contains(' ');
+    if apart || ends(part.chars().next()) || ends(part.chars().last()) {
+        format!("\u{200e}{part}\u{200e}")
+    } else {
+        part.to_string()
+    }
+}
+
+pub(crate) fn plain(text: &str) -> String {
+    text.chars().filter(|c| !MARKS.contains(c)).collect()
+}
+
+/// About how wide a letter is, as a share of the size of the letters. `wide`: a font like Arial.
+fn letter(c: char, wide: bool) -> f64 {
+    match c {
+        '0'..='9' => [0.5, 0.556][usize::from(wide)],
+        '.' | ',' | ' ' | ':' | 'i' | 'l' | 'I' | 'j' | '|' | '\'' => {
+            [0.25, 0.278][usize::from(wide)]
+        }
+        '-' | '(' | ')' | '[' | ']' | 'f' | 't' | 'r' => 0.333,
+        '<' | '>' | '=' | '+' | '×' => [0.564, 0.584][usize::from(wide)],
+        '*' => [0.5, 0.389][usize::from(wide)],
+        '%' | 'm' | 'M' | 'W' | 'w' => 0.85,
+        '\u{64b}'..='\u{65f}' | '\u{670}' | '\u{200e}' | '\u{200f}' => 0.0,
+        'ا' | 'أ' | 'إ' | 'آ' | 'ل' | 'د' | 'ذ' | 'ر' | 'ز' | 'و' => 0.36,
+        'س' | 'ش' | 'ص' | 'ض' => 0.8,
+        c if is_arabic(c) => 0.52,
+        c if c.is_uppercase() => 0.7,
+        // The small raised letters of notes.
+        '\u{2b0}'..='\u{2ff}' | '\u{1d2c}'..='\u{1dbf}' | '\u{2070}'..='\u{209f}' => 0.35,
+        _ => 0.54,
+    }
+}
+
+pub(crate) fn width(text: &str, wide: bool) -> f64 {
+    text.chars().map(|c| letter(c, wide)).sum()
+}
+
+/// A number as the screen writes it, cut before its decimal point: "< .001" is "< " and ".001".
+fn cut(text: &str) -> Option<(&str, &str)> {
+    let start = text
+        .trim_start_matches(['<', '>', '=', '≤', '≥', '~', ' ', '\u{a0}'])
+        .trim_start_matches(['-', '−', '+']);
+    let whole = start.trim_start_matches(|c: char| c.is_ascii_digit() || c == ',');
+    let tail = whole.strip_prefix('.').map_or(whole, |d| {
+        d.trim_start_matches(|c: char| c.is_ascii_digit())
+    });
+    let digits = &start[..start.len() - tail.len()];
+    if !digits.contains(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    // "E-005", "%", "**" and the letters of notes may follow.
+    let rest = tail.strip_prefix(['E', 'e']).map_or(tail, |e| {
+        e.trim_start_matches(|c: char| c.is_ascii_digit() || "+-".contains(c))
+    });
+    let note = |c: char| "%*†".contains(c) || (letter(c, true) == 0.35 && !c.is_ascii());
+    rest.chars()
+        .all(note)
+        .then(|| text.split_at(text.len() - whole.len()))
+}
+
+/// The widest part before and after the decimal points of a column, in shares of the letter size.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Numbers {
+    before: f64,
+    after: f64,
+}
+
+#[derive(Debug)]
+pub(crate) struct Shape {
+    /// The size of the letters in points.
+    pub size: f64,
+    /// Twentieths of a point; together they fill the page between its margins.
+    pub widths: Vec<f64>,
+    numbers: Vec<Option<Numbers>>,
+    wide: bool,
+}
+
+impl Shape {
+    /// About how high each row is in points, the headings first.
+    pub fn heights(&self, table: &SimpleTable) -> Vec<f64> {
+        let needed = |cells: &[String]| {
+            let cell = |(c, text): (usize, &String)| -> f64 {
+                let room = (self.widths[c] - 2.0 * SIDE).max(1.0) / (self.size * 20.0);
+                // Words do not fill a line, and another font may be wider.
+                let part = |l: &str| (width(l, self.wide) * 1.25 / room).ceil().max(1.0);
+                plain(text).split('\n').map(part).sum()
+            };
+            let cells = cells.iter().enumerate().take(self.widths.len());
+            cells.map(cell).fold(1.0, f64::max) * self.size * 1.5 + 10.0
+        };
+        let heads = needed(&lowest_heads(table)) + 30.0;
+        std::iter::once(heads)
+            .chain(table.rows.iter().map(|row| needed(row)))
+            .collect()
+    }
+
+    /// The room to leave after a number that stands at the end of its cell, in twentieths of a
+    /// point; none for text. `centred`: the numbers stand in the middle of the column together.
+    pub fn after_number(&self, column: usize, text: &str, centred: bool) -> Option<f64> {
+        let all = self.numbers.get(column).copied().flatten()?;
+        let text = plain(text);
+        let (_, after) = cut(&text)?;
+        let em = self.size * 20.0;
+        let free = self.widths[column] - 2.0 * SIDE - (all.before + all.after) * em;
+        let middle = if centred { (free / 2.0).max(0.0) } else { 0.0 };
+        Some(middle + ((all.after - width(after, self.wide)) * em).max(0.0))
+    }
+}
+
+fn numbers_of(table: &SimpleTable, column: usize, wide: bool) -> Option<Numbers> {
+    let cells: Vec<String> = (table.rows.iter())
+        .filter_map(|row| row.get(column))
+        .map(|cell| plain(cell))
+        .filter(|cell| !cell.is_empty())
+        .collect();
+    let mut all = Numbers::default();
+    let mut found = 0;
+    for (before, after) in cells.iter().filter_map(|cell| cut(cell)) {
+        found += 1;
+        all.before = all.before.max(width(before, wide));
+        all.after = all.after.max(width(after, wide));
+    }
+    (column > 0 && found * 2 > cells.len()).then_some(all)
+}
+
+/// The least width at which no word is cut, and the width at which most cells need one line.
+fn wants(table: &SimpleTable, heads: &[String], column: usize, wide: bool) -> (f64, f64) {
+    let words = |text: &str| {
+        plain(text)
+            .split_whitespace()
+            .map(|w| width(w, wide))
+            .fold(0.0, f64::max)
+    };
+    let head = heads.get(column).map_or("", String::as_str);
+    // Headings are bold, and may take two lines. The computer may use another font, so words get
+    // some room more than they need: a word that is cut is worse than a wide column.
+    let mut need = words(head) * 1.4;
+    let mut want = need.max(width(&term_of(head).0, wide) * 1.1 / 1.8);
+    for cell in table.rows.iter().filter_map(|row| row.get(column)) {
+        let whole = width(&plain(cell), wide);
+        let number = cut(&plain(cell)).is_some();
+        need = need.max(if number { whole } else { words(cell) * 1.15 });
+        want = want.max(whole);
+    }
+    if let Some(n) = numbers_of(table, column, wide) {
+        need = need.max(n.before + n.after);
+    }
+    (need, want.max(need))
+}
+
+/// The headings that stand right above the columns: the parts, where a heading has parts.
+pub(crate) fn lowest_heads(table: &SimpleTable) -> Vec<String> {
+    if !has_two_rows(table) {
+        return table.headers.clone();
+    }
+    (table.heads.iter())
+        .flat_map(|h| match h.parts.is_empty() {
+            true => vec![h.text.clone()],
+            false => h.parts.clone(),
+        })
+        .collect()
+}
+
+/// Whether the headings take two rows. Headings that do not fit the columns are not used.
+pub(crate) fn has_two_rows(table: &SimpleTable) -> bool {
+    let columns: usize = table.heads.iter().map(|h| h.parts.len().max(1)).sum();
+    columns == table.headers.len() && table.heads.iter().any(|h| !h.parts.is_empty())
+}
+
+pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
+    let columns = table.headers.len().max(1);
+    let heads = lowest_heads(table);
+    let mut each: Vec<(f64, f64)> = (0..columns)
+        .map(|c| wants(table, &heads, c, wide))
+        .collect();
+    if has_two_rows(table) {
+        // A heading over several columns stands in one line.
+        let mut column = 0;
+        for head in &table.heads {
+            let count = head.parts.len().max(1);
+            if count > 1 {
+                let part = width(&plain(&head.text), wide) * 1.25 / count as f64;
+                for (need, want) in &mut each[column..column + count] {
+                    (*need, *want) = (need.max(part), want.max(part));
+                }
+            }
+            column += count;
+        }
+    }
+    let sides = 2.0 * SIDE + 20.0;
+    let least = |size: f64| -> f64 { each.iter().map(|(n, _)| n * size * 20.0 + sides).sum() };
+    let mut size = size;
+    while least(size) > PAGE && size > SMALLEST {
+        size = (size - 0.5).max(SMALLEST);
+    }
+    let em = size * 20.0;
+    // The names of the rows, or one long cell, do not take the room of all the others.
+    let most = |c: usize| PAGE * if c == 0 { 0.4 } else { 0.45 };
+    let need: Vec<f64> = each.iter().map(|(n, _)| n * em + sides).collect();
+    let want: Vec<f64> = (each.iter().enumerate())
+        .map(|(c, (_, w))| (w * em + sides).min(most(c)).max(need[c]))
+        .collect();
+    let (needed, wanted): (f64, f64) = (need.iter().sum(), want.iter().sum());
+    let widths = if wanted <= PAGE {
+        // What is left is shared out evenly, so that columns of numbers keep one width.
+        let more = (PAGE - wanted) / columns as f64;
+        want.iter().map(|w| w + more).collect()
+    } else if needed <= PAGE {
+        let part = (PAGE - needed) / (wanted - needed).max(1.0);
+        (need.iter().zip(&want))
+            .map(|(n, w)| n + (w - n) * part)
+            .collect()
+    } else {
+        need.iter().map(|n| n * PAGE / needed).collect()
+    };
+    Shape {
+        size,
+        widths,
+        numbers: (0..columns).map(|c| numbers_of(table, c, wide)).collect(),
+        wide,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn left(text: &str) -> Vec<String> {
+        let mut parts = pieces(text);
+        for part in &mut parts {
+            part.0 = part.0.replace('\u{a0}', " ");
+        }
+        assert_eq!(
+            parts.iter().map(|p| p.0.as_str()).collect::<String>(),
+            plain(text)
+        );
+        parts.into_iter().filter(|p| p.1).map(|p| p.0).collect()
+    }
+
+    #[test]
+    fn signs_and_brackets_stay_with_their_english() {
+        for (text, expected) in [
+            ("القيمة الاحتمالية (Sig.)", vec!["(Sig.)"]),
+            (
+                "العلاقة موجبة (B = 0.480, p < .001).",
+                vec!["(B = 0.480, p < .001)"],
+            ),
+            (
+                "فترة الثقة 95% [-0.005, 0.073] تشمل الصفر",
+                vec!["95% [-0.005, 0.073]"],
+            ),
+            ("جدول \u{200e}(4-1)\u{200e}: وصف", vec!["(4-1)"]),
+            ("(أنثى) 66", vec!["66"]),
+            ("معامل الانحدار (B) = 0.48.", vec!["(B) = 0.48"]),
+            ("متوسط الفرق (M) 3.2", vec!["(M) 3.2"]),
+            ("Sig.", vec!["Sig."]),
+            ("أصغر < .001", vec!["< .001"]),
+            (
+                "اختبار ليفين (Levene's Test (W))",
+                vec!["(Levene's Test (W))"],
+            ),
+            ("الأول - الثالث", vec![]),
+            ("«متوسط» 3.458.", vec!["3.458"]),
+        ] {
+            assert_eq!(left(text), expected, "{text}");
+        }
+        assert_eq!(with_marks("قيمة (Sig.)"), "قيمة \u{200e}(Sig.)\u{200e}");
+        assert_eq!(with_marks("برنامج SPSS"), "برنامج SPSS");
+        assert_eq!(pieces("فرق (p = .643).")[1].0, "(p\u{a0}=\u{a0}.643)");
+    }
+
+    #[test]
+    fn a_number_is_cut_before_its_decimal_point() {
+        for (text, expected) in [
+            ("< .001", Some(("< ", ".001"))),
+            ("-12.50**", Some(("-12", ".50**"))),
+            ("120", Some(("120", ""))),
+            ("33.3%", Some(("33", ".3%"))),
+            ("1.2E-005", Some(("1", ".2E-005"))),
+            (".283ᵃ", Some(("", ".283ᵃ"))),
+            ("0.1 - 0.4", None),
+            ("ذكر", None),
+            ("-", None),
+        ] {
+            assert_eq!(cut(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_english_name_of_a_heading_stands_alone() {
+        for (text, name, term) in [
+            ("القيمة الاحتمالية (Sig.)", "القيمة الاحتمالية", Some("Sig.")),
+            ("درجات الحرية 1 (df1)", "درجات الحرية\u{a0}1", Some("df1")),
+            ("الأول (العدد)", "الأول (العدد)", None),
+            ("Levene (W)", "Levene (W)", None),
+        ] {
+            assert_eq!(term_of(text), (name.to_string(), term.map(String::from)));
+        }
+    }
+
+    #[test]
+    fn a_bracket_of_numbers_has_a_latin_comma_and_is_one_piece() {
+        let parts = pieces("موجبة (B = 0.480، p < .001)، ثم");
+        assert_eq!(parts[1].0.replace('\u{a0}', " "), "(B = 0.480, p < .001)");
+        assert!(parts[2].0.starts_with('،'));
+        let (names, other) = (pieces("(أ، ب = 1)"), pieces("(3، 4)"));
+        let has = |p: &[(String, bool)]| p.iter().any(|p| p.0.contains('،'));
+        assert!(has(&names) && has(&other));
+    }
+
+    fn table(headers: &[&str], rows: &[&[&str]]) -> SimpleTable {
+        let own = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        SimpleTable {
+            own: true,
+            title: String::new(),
+            headers: own(headers),
+            heads: vec![],
+            term: None,
+            rows: rows.iter().map(|r| own(r)).collect(),
+            numbers: vec![],
+        }
+    }
+
+    #[test]
+    fn decimal_points_stand_under_one_another() {
+        let t = table(
+            &["", "F"],
+            &[&["a", "13.338"], &["b", "120"], &["c", "< .05"]],
+        );
+        let s = shape(&t, 10.0, true);
+        let end = |text: &str| {
+            s.after_number(1, text, true).unwrap() + width(cut(text).unwrap().1, true) * 200.0
+        };
+        assert!((end("13.338") - end("120")).abs() < 0.01);
+        assert!((end("13.338") - end("< .05")).abs() < 0.01);
+        assert_eq!(s.after_number(1, "ذكر", true), None);
+        assert_eq!(s.after_number(0, "12", true), None);
+    }
+
+    #[test]
+    fn columns_fill_the_page_and_a_full_table_gets_smaller_letters() {
+        let few = shape(&table(&["", "N"], &[&["a", "1"]]), 10.0, true);
+        assert!((few.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+        assert_eq!(few.size, 10.0);
+        let row = ["12345.678"; 14];
+        let many = shape(&table(&row, &[&row]), 10.0, true);
+        assert!(many.size < 10.0 && many.size >= SMALLEST);
+        assert!((many.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+    }
+}

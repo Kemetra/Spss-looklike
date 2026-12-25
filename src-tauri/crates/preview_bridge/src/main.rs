@@ -512,17 +512,6 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             serde_json::to_value(svc.analyse_published(&req).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())
         }
-        "export_analysis_docx" => {
-            let doc: SimpleDoc =
-                serde_json::from_value(args.get("doc").cloned().ok_or("Missing doc")?)
-                    .map_err(|e| e.to_string())?;
-            let look: Look =
-                serde_json::from_value(args.get("look").cloned().ok_or("Missing look")?)
-                    .map_err(|e| e.to_string())?;
-            svc.export_analysis_docx(&req_s("destPath")?, &doc, &look)
-                .map(|()| Value::Null)
-                .map_err(|e| e.to_string())
-        }
         "save_dataset" => svc
             .save_dataset(&req_s("token")?, &req_s("destPath")?)
             .map(|()| Value::Null)

@@ -6,6 +6,7 @@ import { explainOutputError } from "../i18n/outputs";
 import { vivaText } from "../i18n/viva";
 import { useLook } from "../look";
 import { isLinked } from "./chapter";
+import { saveReports } from "./saveReports";
 import type { useOutputs } from "./useOutputs";
 import { TOPICS, vivaItems, vivaQuestions } from "./viva";
 import { buildVivaSheet } from "./vivaReport";
@@ -84,12 +85,12 @@ export const VivaView: React.FC<{
     goTo(from[Math.floor(Math.random() * from.length)].id);
   };
 
-  const save = async () => {
-    const dest = await pickSaveFileDialog(t.save, `${t.sheet}.docx`, "docx");
+  const save = async (kind: "docx" | "pdf") => {
+    const dest = await pickSaveFileDialog(t.save, `${t.sheet}.${kind}`, kind);
     if (!dest) return;
     setSaving(true);
     try {
-      await api.exportReports(dest, [buildVivaSheet(questions, viva, locale)], look);
+      await saveReports(dest, [buildVivaSheet(questions, viva, locale)], look);
       setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (error) {
       setSaved({ error });
@@ -240,9 +241,13 @@ export const VivaView: React.FC<{
             ))}
             {api.isTauri() && (
               <div>
-                <button type="button" className="btn" onClick={save} disabled={saving}>
+                <button type="button" className="btn" onClick={() => save("docx")} disabled={saving}>
                   <FileDown size={15} aria-hidden="true" />
                   {saving ? t.saving : t.save}
+                </button>
+                <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
+                  <FileDown size={16} aria-hidden="true" />
+                  PDF
                 </button>
               </div>
             )}

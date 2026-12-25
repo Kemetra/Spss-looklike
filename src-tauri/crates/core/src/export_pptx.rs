@@ -35,10 +35,14 @@ const SIDE: i64 = 720_000;
 const ROOM: i64 = WIDTH - 2 * SIDE;
 const POINT: i64 = 12_700;
 
-const INK: &str = "1F2933";
-const MUTED: &str = "52606D";
-const ACCENT: &str = "1F5F8B";
-const PALE: &str = "E4EDF3";
+// The colours of the app, as in its Word and Excel files.
+const INK: &str = "10292C";
+const MUTED: &str = "3D5659";
+const ACCENT: &str = "00747D";
+const DEEP: &str = "00525A";
+const PALE: &str = "E3F1F1";
+const BAND: &str = "F1F6F6";
+const THIN: &str = "C9D8D9";
 
 const MAIN: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
@@ -92,7 +96,10 @@ impl Page {
 
     fn paragraph(&self, text: &str, letters: Letters) -> String {
         // In a right-to-left paragraph, PowerPoint still counts "r" from the page.
-        let algn = if self.rtl { "r" } else { "l" };
+        self.placed(text, letters, if self.rtl { "r" } else { "l" })
+    }
+
+    fn placed(&self, text: &str, letters: Letters, algn: &str) -> String {
         let Letters { size, color, bold } = letters;
         format!(
             r#"<a:p><a:pPr algn="{algn}" rtl="{}"/><a:r><a:rPr lang="{}" sz="{}" b="{}" dirty="0"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p>"#,
@@ -206,11 +213,18 @@ impl Page {
             n => vec![area.w / n as i64; n],
         };
         let height = 480_000;
-        let cell = |text: &str, head: bool| {
+        let line = |side: &str, width: i64, color: &str| {
+            format!(
+                r#"<a:ln{side} w="{width}"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:ln{side}>"#
+            )
+        };
+        // Lines between all cells and a shade behind every second row, so that no answer is read
+        // in the row of another question. `row`: none for the headings.
+        let cell = |text: &str, column: usize, row: Option<usize>| {
             let letters = Letters {
                 size: 15,
-                color: if head { "FFFFFF" } else { INK },
-                bold: head,
+                color: if row.is_none() { DEEP } else { INK },
+                bold: row.is_none(),
             };
             // "r = -0.2" keeps its order inside Arabic.
             let plain = self.rtl && !text.chars().any(|c| ('\u{621}'..='\u{64a}').contains(&c));
@@ -218,16 +232,38 @@ impl Page {
                 true => format!("\u{200e}{}\u{200e}", text.trim_matches('\u{200e}')),
                 false => text.to_string(),
             };
+            let words = match column {
+                0 => self.paragraph(&text, letters),
+                _ => self.placed(&text, letters, "ctr"),
+            };
+            let strong = |side, is: bool, width| match is {
+                true => line(side, width, ACCENT),
+                false => line(side, 6_350, THIN),
+            };
+            let fill = match row {
+                None => PALE,
+                Some(r) if r % 2 == 1 => BAND,
+                Some(_) => "FFFFFF",
+            };
             format!(
-                r#"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr anchor="ctr"><a:lnL w="0"><a:noFill/></a:lnL><a:lnR w="0"><a:noFill/></a:lnR><a:lnT w="0"><a:noFill/></a:lnT><a:lnB w="9525"><a:solidFill><a:srgbClr val="CBD2D9"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:tcPr></a:tc>"#,
-                self.paragraph(&text, letters),
-                if head { ACCENT } else { "FFFFFF" }
+                r#"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{words}</a:txBody><a:tcPr anchor="ctr">{}{}{}{}<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill></a:tcPr></a:tc>"#,
+                line("L", 6_350, THIN),
+                line("R", 6_350, THIN),
+                match row {
+                    None => line("T", 12_700, ACCENT),
+                    Some(r) => strong("T", r == 0, 19_050),
+                },
+                match row {
+                    None => line("B", 19_050, ACCENT),
+                    Some(r) => strong("B", r + 1 == table.rows.len(), 12_700),
+                }
             )
         };
         let row = |cells: String| format!(r#"<a:tr h="{height}">{cells}</a:tr>"#);
-        let mut rows = row(table.headers.iter().map(|h| cell(h, true)).collect());
-        for r in &table.rows {
-            let cells = (0..columns).map(|c| cell(r.get(c).map_or("", |t| t.as_str()), false));
+        let heads = table.headers.iter().enumerate();
+        let mut rows = row(heads.map(|(c, h)| cell(h, c, None)).collect());
+        for (n, r) in table.rows.iter().enumerate() {
+            let cells = (0..columns).map(|c| cell(r.get(c).map_or("", |t| t.as_str()), c, Some(n)));
             rows.push_str(&row(cells.collect()));
         }
         let grid: String = (widths.iter())
@@ -299,7 +335,7 @@ fn slide_xml(slide: &Slide, rtl: bool) -> String {
             } else {
                 30
             },
-            ACCENT,
+            DEEP,
             true,
         );
         page.text(title, Some("title"), "ctr", &[(slide.title.clone(), large)]);

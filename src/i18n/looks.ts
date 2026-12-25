@@ -3,7 +3,7 @@ import type { LookStyle } from "../look";
 /** Texts of the choice of a look, on the Output page. */
 const en = {
   title: "The look of tables and drawings",
-  hint: "Your choice applies to everything, here and in Word and Excel, and stays for next time. The numbers do not change.",
+  hint: "Your choice applies to everything, here and in Word, Excel and PDF, and stays for next time. The numbers do not change.",
   styles: {
     app: ["App", "The colours of this app"],
     spss: ["SPSS", "A full grid, like SPSS output"],
@@ -28,7 +28,7 @@ const en = {
 
 const ar: typeof en = {
   title: "شكل الجداول والرسوم",
-  hint: "اختيارك يمشي على كل شيء، هنا وفي Word وExcel، ويبقى للمرة القادمة. الأرقام لا تتغير.",
+  hint: "اختيارك يمشي على كل شيء، هنا وفي Word وExcel وPDF، ويبقى للمرة القادمة. الأرقام لا تتغير.",
   styles: {
     app: ["البرنامج", "ألوان هذا البرنامج"],
     spss: ["SPSS", "شبكة كاملة مثل مخرجات SPSS"],

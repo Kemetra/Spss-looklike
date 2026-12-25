@@ -1,0 +1,99 @@
+import React from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { I18nProvider, type Locale } from "./i18n";
+
+/** A drawing of the app as a PNG in base64, with its size on the screen. */
+export interface DrawnPicture {
+  data: string;
+  width: number;
+  height: number;
+}
+
+/** Dots for each dot of the screen: sharp on paper. */
+const SHARP = 3;
+const ROOM = 720;
+
+const base64 = (blob: Blob) =>
+  new Promise<string>((done, failed) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result));
+    reader.onerror = () => failed(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+let styles: Promise<string> | null = null;
+
+/** Every style of the app as text, with its letters inside, because a picture may not load a file. */
+async function readStyles(): Promise<string> {
+  const parts: string[] = [];
+  for (const sheet of document.styleSheets) {
+    for (const rule of sheet.cssRules) {
+      const url = rule instanceof CSSFontFaceRule ? /url\(["']?([^"')]+)["']?\)/.exec(rule.cssText) : null;
+      if (!url || url[1].startsWith("data:")) {
+        parts.push(rule.cssText);
+        continue;
+      }
+      const font = await fetch(new URL(url[1], sheet.href ?? document.baseURI));
+      parts.push(rule.cssText.replace(url[0], `url("${await base64(await font.blob())}")`));
+    }
+  }
+  return parts.join("\n");
+}
+
+const PLAIN = `html, body { margin: 0; padding: 0; width: ${ROOM}px; height: auto; min-height: 0; overflow: visible; background: #ffffff; }
+.file-picture figcaption, .file-picture .da-figure-title { display: none; }
+.file-picture figure { margin: 0; border: 0; padding: 0; background: none; }`;
+
+/** Draws one element of the app as it stands on the screen at the normal size of letters. */
+export async function drawPicture(element: React.ReactElement, locale: Locale): Promise<DrawnPicture> {
+  styles ??= readStyles().catch((e) => {
+    styles = null;
+    throw e;
+  });
+  const css = `${await styles}\n${PLAIN}`;
+  // A page of its own: the size of the letters that the person chose for the screen does not reach it.
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.style.cssText = `position:fixed;inset-block-start:0;inset-inline-start:-10000px;width:${ROOM}px;height:900px;visibility:hidden;border:0`;
+  document.body.append(frame);
+  try {
+    const page = frame.contentDocument!;
+    page.documentElement.lang = locale;
+    page.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+    const style = page.createElement("style");
+    style.textContent = css;
+    page.head.append(style);
+    const root = createRoot(page.body);
+    try {
+      flushSync(() => root.render(<I18nProvider initialLocale={locale}>{element}</I18nProvider>));
+      await Promise.all([...page.fonts].map((f) => f.load().catch(() => null)));
+      // No wider than the drawing itself: the words around it stand over its middle.
+      const drawings = [...page.querySelectorAll("svg")].map((s) => s.getBoundingClientRect().width);
+      const width = Math.ceil(Math.max(0, ...drawings)) || ROOM;
+      page.body.style.width = `${width}px`;
+      const all = page.createRange();
+      all.selectNodeContents(page.body);
+      const height = Math.ceil(all.getBoundingClientRect().bottom);
+      if (height < 1) throw new Error("nothing to draw");
+
+      const inside = new XMLSerializer().serializeToString(page.body);
+      const whole = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><style>${css.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</style><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" lang="${locale}" dir="${page.documentElement.dir}">${inside}</div></foreignObject></svg>`;
+      const image = new Image();
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(whole)}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [width * SHARP, height * SHARP];
+      const paper = canvas.getContext("2d")!;
+      paper.fillStyle = "#ffffff";
+      paper.fillRect(0, 0, canvas.width, canvas.height);
+      paper.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return { data: canvas.toDataURL("image/png").split(",")[1], width, height };
+    } finally {
+      root.unmount();
+    }
+  } finally {
+    frame.remove();
+  }
+}

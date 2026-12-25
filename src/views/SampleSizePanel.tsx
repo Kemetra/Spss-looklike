@@ -8,6 +8,7 @@ import { planningText } from "../i18n/planning";
 import { MAX_REHEARSED, NO_STUDY, QUESTIONS, fieldsOf, mainNumber, readSample, sampleReport, type SampleForm } from "./planning";
 import { numberTables, useLook } from "../look";
 import type { Planning } from "./usePlanning";
+import { saveReports } from "./saveReports";
 
 export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
@@ -42,7 +43,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
     if (!dest) return;
     try {
       setSaveError(null);
-      await api.exportAnalysisDocx(dest, numberTables(report, look), look);
+      await saveReports(dest, [numberTables(report, look)], look);
       setSaved(true);
     } catch (e) {
       setSaveError(e);

@@ -80,6 +80,7 @@ python3 e2e/prediction.py  # needs R; how well a regression predicts new people
 python3 e2e/cause_map.py  # needs R; drawing a cause map and its answer
 python3 e2e/command_screens.py  # needs R; a screen for any R command
 python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
+python3 e2e/saved_files.py  # needs R; the same results in Word, Excel and PDF, with their drawings, in every look
 python3 e2e/spss_files.py  # needs R; the comparison with SPSS, and old SPSS output files in the list, Word and Excel
 python3 e2e/r_code.py     # needs R; the R code of every kind of result (also: r_code.py every_kind)
 python3 e2e/shake.py     # needs R; the main analysis beside every other defensible choice

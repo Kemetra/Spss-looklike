@@ -1,0 +1,514 @@
+//! Results as a PDF, with the tables, drawings and look of the Word file. The pages are described in
+//! Typst's language and set by its library, inside the app. Every text is passed as a quoted
+//! string, so nothing in a result is read as a command.
+
+use crate::export_docs::{Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone};
+use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
+use crate::table_shape::{has_two_rows, plain, shape, term_of, with_marks, SIDE};
+use std::fmt::Write as _;
+use std::sync::OnceLock;
+use typst::diag::{FileError, FileResult};
+use typst::foundations::{Bytes, Datetime, Duration};
+use typst::syntax::{FileId, Source};
+use typst::text::{Font, FontBook};
+use typst::utils::LazyHash;
+use typst::{Library, LibraryExt, World};
+use typst_kit::fonts::FontStore;
+use typst_layout::PagedDocument;
+
+/// The fonts of the computer. Reading their names takes a moment, so it is done once.
+fn fonts() -> &'static FontStore {
+    static FONTS: OnceLock<FontStore> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        let mut store = FontStore::new();
+        store.extend(typst_kit::fonts::system());
+        store
+    })
+}
+
+/// All that the pages may use: their own text, their pictures, and the fonts. No file, no network.
+struct Pages {
+    library: LazyHash<Library>,
+    source: Source,
+    pictures: Vec<Bytes>,
+}
+
+impl World for Pages {
+    fn library(&self) -> &LazyHash<Library> {
+        &self.library
+    }
+    fn book(&self) -> &LazyHash<FontBook> {
+        fonts().book()
+    }
+    fn main(&self) -> FileId {
+        self.source.id()
+    }
+    fn source(&self, id: FileId) -> FileResult<Source> {
+        match id == self.source.id() {
+            true => Ok(self.source.clone()),
+            false => Err(FileError::AccessDenied),
+        }
+    }
+    fn file(&self, id: FileId) -> FileResult<Bytes> {
+        let name = id.vpath().get_without_slash();
+        (name.strip_suffix(".png"))
+            .and_then(|n| self.pictures.get(n.parse::<usize>().ok()?).cloned())
+            .ok_or(FileError::AccessDenied)
+    }
+    fn font(&self, index: usize) -> Option<Font> {
+        fonts().font(index)
+    }
+    fn today(&self, _: Option<Duration>) -> Option<Datetime> {
+        None
+    }
+}
+
+/// A text as a string of Typst's language.
+fn quoted(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("    "),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A text in the direction of its line.
+fn words(text: &str, rtl: bool) -> String {
+    match rtl {
+        true => quoted(&with_marks(text)),
+        false => quoted(text),
+    }
+}
+
+struct Writer<'a> {
+    look: &'a Look,
+    code: String,
+    pictures: Vec<Bytes>,
+}
+
+impl Writer<'_> {
+    fn paragraph(&mut self, text: &str, rtl: bool, letters: &str) {
+        let _ = writeln!(self.code, "#par(text({letters}{}))", words(text, rtl));
+    }
+
+    fn note(&mut self, text: &str, rtl: bool) {
+        let letters = format!(
+            "size: {}pt, fill: rgb(\"#{}\"), ",
+            self.look.note_size(),
+            self.look.inks().1
+        );
+        self.paragraph(text, rtl, &letters);
+    }
+
+    fn heading(&mut self, level: u8, text: &str, rtl: bool) {
+        let _ = writeln!(self.code, "#heading(level: {level}, {})", words(text, rtl));
+    }
+
+    /// The title over a table or a drawing: one line, or its number and then its name.
+    fn title(&self, title: &str, term: Option<&str>, rtl: bool) -> String {
+        if title.is_empty() {
+            return String::new();
+        }
+        let ink = self.look.inks().0;
+        let line = |text: &str, more: &str| {
+            let text = words(text, rtl);
+            format!("text(fill: rgb(\"#{ink}\"), {more}{text})")
+        };
+        let mut lines = match title.split_once('\n') {
+            // Arabic letters have no italics.
+            Some((number, name)) => {
+                let italic = if rtl { "" } else { "style: \"italic\", " };
+                line(number, "weight: \"bold\", ") + " + linebreak() + " + &line(name, italic)
+            }
+            None => line(title, "weight: \"bold\", "),
+        };
+        if let Some(term) = term {
+            let (size, color) = (self.look.term_size(), self.look.inks().1);
+            let _ = write!(
+                lines,
+                " + linebreak() + text(size: {size}pt, fill: rgb(\"#{color}\"), {})",
+                words(term, rtl)
+            );
+        }
+        let place = if self.look.titles_centred() {
+            "center"
+        } else {
+            "start"
+        };
+        format!(
+            "block(above: 0pt, below: 7pt, sticky: true, width: 100%, align({place}, {lines}))\n"
+        )
+    }
+
+    /// Adds content that stays on one page when `whole`.
+    fn block(&mut self, inside: &str, whole: bool) {
+        let _ = writeln!(
+            self.code,
+            "#block(above: 18pt, below: 12pt, breakable: {}, width: 100%, {{\n{inside}}})",
+            !whole
+        );
+    }
+
+    fn table(&mut self, table: &SimpleTable, rtl: bool) {
+        let columns = table.headers.len();
+        if columns == 0 {
+            return;
+        }
+        let look = self.look;
+        let shape = shape(table, f64::from(look.sizes().1), look.wide());
+        // A short table stays on one page, and so does a row. A taller one goes on to the next page:
+        // Typst would leave out what does not fit, without a word. A page has room for 698 points.
+        let heights = shape.heights(table);
+        let whole = table.rows.len() <= 15 && heights.iter().sum::<f64>() <= 480.0;
+        let cell = |at: Place, span: usize, down: usize, align: &str, inside: &str| {
+            let mut lines = look.lines(at);
+            let last = Place {
+                column: at.column + span - 1,
+                ..at
+            };
+            lines[3] = look.lines(last)[3];
+            if down > 1 {
+                // This heading reaches down to the rows.
+                lines[2] = look.lines(Place { over: false, ..at })[2];
+            }
+            let line = |line: Option<Line>| match line {
+                None => "none".to_string(),
+                Some(Line { size, color }) => {
+                    format!("{}pt + rgb(\"#{color}\")", f64::from(size) / 8.0)
+                }
+            };
+            let [top, start, bottom, end] = lines.map(line);
+            // To Typst, "left" is the side where the row starts, in a table from the right too.
+            let cut = heights[at.row.map_or(0, |r| r + 1)] > 300.0;
+            let fill = (look.fill(at)).map_or("none".into(), |f| format!("rgb(\"#{f}\")"));
+            format!(
+                "table.cell(colspan: {span}, rowspan: {down}, breakable: {cut}, fill: {fill}, align: {align} + horizon, stroke: (top: {top}, bottom: {bottom}, left: {start}, right: {end}), {inside}),\n"
+            )
+        };
+        let widths: Vec<_> = (shape.widths.iter())
+            .map(|w| format!("{:.2}pt", w / 20.0))
+            .collect();
+        let mut code = self.title(&table.name(), table.term.as_deref(), rtl);
+        let _ = write!(
+            code,
+            "set text(size: {}pt)\ntable(columns: ({},), inset: (x: {}pt, y: 5pt),\ntable.header(\n",
+            shape.size,
+            widths.join(", "),
+            SIDE / 20.0
+        );
+        let letters = match look.heads_bold() {
+            true => format!("weight: \"bold\", fill: rgb(\"#{}\"), ", look.inks().0),
+            false => String::new(),
+        };
+        for (over, cells) in head_rows(table) {
+            for head in cells.iter().filter(|h| h.down != Down::Ends) {
+                let two = has_two_rows(table);
+                let at = Place {
+                    column: head.column,
+                    columns,
+                    row: None,
+                    last_row: table.rows.is_empty() && (!over || head.down == Down::Starts),
+                    over: over && head.down == Down::No,
+                    part: two && !over,
+                };
+                let down = if head.down == Down::Starts { 2 } else { 1 };
+                let (name, term) = term_of(head.text);
+                let mut inside = format!("text({letters}{})", words(&name, rtl));
+                if let Some(term) = term {
+                    let ink = match look.heads_bold() {
+                        true => format!("fill: rgb(\"#{}\"), ", look.inks().0),
+                        false => String::new(),
+                    };
+                    let _ = write!(inside, " + linebreak() + text({ink}{})", words(&term, rtl));
+                }
+                code.push_str(&cell(at, head.span, down, "center", &inside));
+            }
+        }
+        code.push_str("),\n");
+        for (r, row) in table.rows.iter().enumerate() {
+            for column in 0..columns {
+                let text = row.get(column).map_or("", String::as_str);
+                let at = Place {
+                    column,
+                    columns,
+                    row: Some(r),
+                    last_row: r + 1 == table.rows.len(),
+                    over: false,
+                    part: false,
+                };
+                let number = shape.after_number(column, text, look.numbers_centred());
+                let (align, inside) = match number {
+                    Some(after) => (
+                        "right",
+                        format!(
+                            "pad(right: {:.2}pt, text(dir: ltr, {}))",
+                            after / 20.0,
+                            quoted(&plain(text))
+                        ),
+                    ),
+                    None => (
+                        if column == 0 { "start" } else { "center" },
+                        format!("text({})", words(text, rtl)),
+                    ),
+                };
+                code.push_str(&cell(at, 1, 1, align, &inside));
+            }
+        }
+        code.push_str(")\n");
+        self.block(&code, whole);
+    }
+
+    fn picture(&mut self, plot: Plot, title: &str, reading: &[String], rtl: bool) {
+        // Points: the page between its margins, with room for a title.
+        let (width, height) = plot.fit(451.0 / 0.75, 640.0 / 0.75);
+        let mut code = self.title(title, None, rtl);
+        let _ = writeln!(
+            code,
+            "align(center, image(\"{}.png\", width: {:.2}pt, height: {:.2}pt, alt: {}))",
+            self.pictures.len(),
+            width * 0.75,
+            height * 0.75,
+            quoted(&title.replace('\n', " "))
+        );
+        self.pictures.push(Bytes::new(plot.png));
+        self.block(&code, true);
+        for text in reading {
+            self.note(text, rtl);
+        }
+    }
+
+    fn own_picture(&mut self, picture: &Picture, rtl: bool) {
+        if let Some(plot) = Plot::of(picture) {
+            self.picture(plot, &picture.title, &picture.reading, rtl);
+        }
+    }
+
+    fn bars(&mut self, bars: &Bars, rtl: bool) {
+        self.note(&bars.caption, rtl);
+        let mut code = String::from(
+            "grid(columns: (28%, 1fr, 16%), column-gutter: 6pt, row-gutter: 6pt, align: start + horizon,\n",
+        );
+        for bar in &bars.bars {
+            let part = (bar.value / bars.max).clamp(0.0, 1.0) * 100.0;
+            let _ = writeln!(
+                code,
+                "text({}), block(width: 100%, height: 14pt, fill: rgb(\"#E3F1F1\"), align(start, block(width: {part:.2}%, height: 14pt, fill: rgb(\"#00747D\")))), text({}),",
+                words(&bar.name, rtl),
+                words(&bar.text, rtl)
+            );
+        }
+        code.push_str(")\n");
+        self.block(&code, false);
+    }
+
+    fn code_lines(&mut self, text: &str) {
+        let _ = writeln!(
+            self.code,
+            "#block(width: 100%, align(left, text(dir: ltr, size: 8pt, font: (\"Courier New\", \"Liberation Mono\"), raw({}))))",
+            quoted(text)
+        );
+    }
+
+    fn doc(&mut self, doc: &SimpleDoc) {
+        let rtl = doc.locale.eq_ignore_ascii_case("ar");
+        let _ = writeln!(
+            self.code,
+            "#set text(lang: \"{}\", dir: {})",
+            if rtl { "ar" } else { "en" },
+            if rtl { "rtl" } else { "ltr" }
+        );
+        self.heading(1, &doc.title, rtl);
+        for (n, text) in doc.paragraphs.iter().enumerate() {
+            let letters = match n == 0 && doc.answer {
+                true => format!("weight: \"bold\", size: {}pt, ", self.look.sizes().0 + 1),
+                false => String::new(),
+            };
+            self.paragraph(text, rtl, &letters);
+        }
+        for picture in &doc.pictures {
+            self.own_picture(picture, rtl);
+        }
+        for table in &doc.tables {
+            self.table(table, rtl);
+        }
+        for block in &doc.blocks {
+            match block {
+                SimpleBlock::Text { text, tone } => match tone {
+                    Tone::Plain => self.paragraph(text, rtl, ""),
+                    Tone::Strong => self.paragraph(text, rtl, "weight: \"bold\", "),
+                    Tone::Note => self.note(text, rtl),
+                },
+                SimpleBlock::Heading { level, text } => {
+                    self.heading((*level).clamp(2, 3), text, rtl)
+                }
+                SimpleBlock::Table(table) => {
+                    // R's own tables read from left to right in both languages.
+                    let own = rtl && table.own;
+                    if rtl && !own {
+                        self.code.push_str("#set text(dir: ltr)\n");
+                    }
+                    self.table(table, own);
+                    if rtl && !own {
+                        self.code.push_str("#set text(dir: rtl)\n");
+                    }
+                }
+                SimpleBlock::Code { text } => self.code_lines(text),
+                SimpleBlock::Source { text } => {
+                    let parts: Vec<_> = (text.split('*').enumerate())
+                        .map(|(i, part)| match i % 2 {
+                            1 => format!("text(style: \"italic\", {})", quoted(part)),
+                            _ => format!("text({})", quoted(part)),
+                        })
+                        .collect();
+                    let _ = writeln!(
+                        self.code,
+                        "#block(width: 100%, align(left, text(lang: \"en\", dir: ltr, par(hanging-indent: 36pt, {}))))",
+                        parts.join(" + ")
+                    );
+                }
+                SimpleBlock::Bars(bars) if bars.max > 0.0 => self.bars(bars, rtl),
+                SimpleBlock::Bars(_) => {}
+                SimpleBlock::Picture(picture) => self.own_picture(picture, rtl),
+                SimpleBlock::Image { data, alt } => {
+                    if let Some(plot) = Plot::read(data) {
+                        self.picture(plot, "", &[], rtl);
+                        let _ = alt;
+                    }
+                }
+            }
+        }
+        for (n, text) in doc.footnotes.iter().enumerate() {
+            if n == 0 {
+                self.code.push_str("#v(10pt, weak: true)\n");
+            }
+            if doc.is_source(n) {
+                // The line and its words stay on one page.
+                self.code.push_str("#block(breakable: false, width: 100%, above: 14pt)[#line(length: 100%, stroke: 0.5pt + rgb(\"#C9D8D9\"))\n");
+                self.note(text, rtl);
+                self.code.push_str("]\n");
+                continue;
+            }
+            self.note(text, rtl);
+        }
+    }
+}
+
+fn said(errors: typst::ecow::EcoVec<typst::diag::SourceDiagnostic>) -> String {
+    let all: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
+    format!("PDF: {}", all.join("; "))
+}
+
+pub fn pdf(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
+    typst_pdf::pdf(&set(docs, look)?, &Default::default()).map_err(said)
+}
+
+/// Sets the pages.
+fn set(docs: &[SimpleDoc], look: &Look) -> Result<PagedDocument, String> {
+    let (size, _) = look.sizes();
+    let (ink, _) = look.inks();
+    let title = docs.first().map_or("", |d| d.title.as_str());
+    // The chosen font, then those that have Arabic on Windows and on Linux.
+    let font = quoted(&look.font());
+    let others = match look.wide() {
+        true => "\"Arial\", \"Liberation Sans\", \"Noto Sans Arabic\"",
+        false => "\"Times New Roman\", \"Liberation Serif\", \"Noto Naskh Arabic\"",
+    };
+    let top = f64::from(size)
+        + if look.style == LookStyle::App {
+            5.0
+        } else {
+            2.0
+        };
+    let mut writer = Writer {
+        look,
+        code: format!(
+            "#set document(title: {})
+#set page(paper: \"a4\", margin: 72pt, numbering: \"1\")
+#set text(font: ({font}, {others}), size: {size}pt, hyphenate: false)
+#set par(leading: 0.8em, spacing: 1.05em)
+#show heading: it => block(above: 24pt, below: 16pt, sticky: true, text(fill: rgb(\"#{ink}\"), size: if it.level == 1 {{ {top}pt }} else if it.level == 2 {{ {}pt }} else {{ {size}pt }}, weight: \"bold\", it.body))
+",
+            quoted(title),
+            f64::from(size) + 1.0,
+        ),
+        pictures: Vec::new(),
+    };
+    for doc in docs {
+        writer.doc(doc);
+    }
+    let pages = Pages {
+        library: LazyHash::new(Library::default()),
+        source: Source::detached(writer.code),
+        pictures: writer.pictures,
+    };
+    typst::compile::<PagedDocument>(&pages).output.map_err(said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use typst::layout::{Frame, FrameItem};
+
+    /// The words that stand inside the page.
+    fn words_in(frame: &Frame, top: f64, height: f64, out: &mut String) {
+        for (at, item) in frame.items() {
+            let y = top + at.y.to_pt();
+            match item {
+                FrameItem::Group(g) => words_in(&g.frame, y + g.transform.ty.to_pt(), height, out),
+                FrameItem::Text(t) if y < height => {
+                    out.push_str(&t.text);
+                    out.push(' ');
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The words of each page.
+    fn read(rows: serde_json::Value, style: &str) -> Vec<String> {
+        let doc = serde_json::from_value(serde_json::json!({
+            "locale": "ar", "title": "t", "paragraphs": [], "footnotes": [],
+            "tables": [{"title": "ردود", "headers": ["", "التعليق", "الرد"], "rows": rows}],
+        }))
+        .unwrap();
+        let look =
+            serde_json::json!({"style": style, "font": "Arial", "textSize": 16, "tableSize": 16});
+        let document = set(&[doc], &serde_json::from_value(look).unwrap()).unwrap();
+        let page = |p: &typst_layout::Page| {
+            let mut out = String::new();
+            words_in(&p.frame, 0.0, p.frame.height().to_pt(), &mut out);
+            out
+        };
+        document.pages().iter().map(page).collect()
+    }
+
+    #[test]
+    fn a_tall_table_and_a_tall_cell_go_on_over_pages_to_their_last_word() {
+        let long = |n: usize| "كلمة طويلة ".repeat(n);
+        for style in ["app", "thesis"] {
+            let rows: Vec<_> = (0..12)
+                .map(|r| [format!("{r}"), long(60), format!("{} end{r}", long(60))])
+                .collect();
+            let text = read(serde_json::json!(rows), style).join(" ");
+            for r in 0..12 {
+                assert!(text.contains(&format!("end{r}")), "{style}: row {r}");
+            }
+            let one = serde_json::json!([["1", "a", format!("{} last1", long(750))]]);
+            let text = read(one, style).join(" ");
+            assert!(text.contains("last1"), "{style}");
+        }
+        // A short one stays on one page.
+        let rows: Vec<_> = (0..14)
+            .map(|r| [r.to_string(), "1".into(), "2".into()])
+            .collect();
+        assert_eq!(read(serde_json::json!(rows), "app").len(), 1);
+    }
+}

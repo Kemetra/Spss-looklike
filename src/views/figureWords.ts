@@ -7,6 +7,8 @@ function firstSentence(text: string): [string, string[]] {
   return end < 0 ? [text, []] : [text.slice(0, end), rest ? [rest[0].toUpperCase() + rest.slice(1)] : []];
 }
 
+export const howToRead = (locale: "en" | "ar") => (locale === "ar" ? "كيف تقرأ الرسم:" : "How to read it:");
+
 /** What a drawing shows, as its title, and how to read it. The caption of the figure says what is special about it. */
 export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title: string; reading: string[] } {
   const L = (en: string, ar: string) => (locale === "ar" ? ar : en);
