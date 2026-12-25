@@ -1,12 +1,47 @@
-# Thesis Studio — Windows Desktop User & Launch Guide
+# Thesis Studio on Windows
 
-> **Notice:** This V1 repository was built and verified on Linux (using synthetic fictional fixtures). Native Windows WebView2 execution, Job Object cancellation, R 4.6.2 invocation, real Thesis V38 bundle onboarding, and MSI/NSIS installer packaging remain explicitly marked **`NOT RUN`** until executed on a Windows machine.
+What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-checked-on-windows-and-not-run).
 
-## 1. Prerequisites on Windows 10/11
-- **Existing R installation** (e.g., R 4.6.2) with your already-approved study packages installed. Thesis Studio **never** changes R or your own packages. Libraries you install on the **R scripts** page go to a separate folder of the app.
-- **Rust toolchain** (MSVC target), **Node.js 20+**, **pnpm**, and **WebView2 Runtime** (preinstalled on modern Windows 10/11).
+## 1. The first day / أول يوم
 
-## 2. Launching Locally in Development or Building Installer
+### بالعربي
+
+1. **نزّل ملف التثبيت** `Thesis-Studio-Setup.exe` وافتحه.
+2. لو ظهرت شاشة زرقاء مكتوب فيها **Windows protected your PC**، اضغط **More info** ثم **Run anyway**. تظهر لأن الملف غير موقّع بشهادة مدفوعة. افعل ذلك فقط مع ملف نزّلته من صفحة هذا المشروع.
+3. اختر اللغة، واضغط **التالي** حتى النهاية. لا يحتاج التثبيت إلى الإنترنت، ولا إلى تنزيل WebView2: هو داخل الملف، ولهذا حجمه كبير.
+4. **لو كان R غير موجود** ستجد في أول صفحة أربع خطوات وزر **نزّل R**. ثبّته واضغط Next حتى النهاية، ثم ارجع إلى البرنامج: سيجده وحده.
+5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**.
+6. اختر الأسئلة واضغط **شغّل التحليل**. تظهر النتيجة بجانب الاختيارات.
+7. اضغط **احفظ في Word** واختر مكان الملف.
+
+شغلك محفوظ: في المرة التالية اضغط **أكمل التحليل** في الصفحة الأولى. ولتثبيت نسخة جديدة شغّل ملفها فوق القديمة.
+
+### In English
+
+1. Download `Thesis-Studio-Setup.exe` and open it.
+2. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. It appears because the file is not signed with a paid certificate. Do this only for a file from this project's own page.
+3. Choose the language and press **Next** until the end. Installing needs no internet: WebView2, the part of Windows that shows the window, is inside the file, which is why the file is large.
+4. If R is not on the computer, the first page shows four steps and a **Download R** button. Install it, press Next until the end and come back: the app finds it by itself.
+5. Press **Open a file**, choose your Excel file, use it, and choose the analysis.
+6. Choose the questions and run. The result appears beside the choices.
+7. Save the result in Word.
+
+Your work is kept: next time, continue from the first page. To update, run the new installer over the old one.
+
+### When something stops you
+
+| What you see | What to do |
+|---|---|
+| The app does not find R, but it is installed | On the R steps, or in Settings, choose the folder of R (its name looks like `R-4.6.2`). The choice is remembered. |
+| "R needs an update" | Install the newest R beside the old one (the app needs R 4 or newer). |
+| A message that names WebView2 when the app opens | Agree, and Microsoft's download of WebView2 opens; install it and open the app again, or run the installer of the app again. |
+
+**Where the app looks for R:** the place you chose, then the newest R in Program Files, your own programs folder, Documents, `C:\R` and the Windows registry, then `PATH`. It never installs or changes R by itself. Libraries you install on the **R scripts** page go to a separate folder of the app.
+
+## 2. For developers: run or build it
+
+Needs the Rust toolchain (MSVC target), Node.js 20+ and pnpm.
+
 ```powershell
 pnpm install
 pnpm typecheck
@@ -36,3 +71,31 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
    (This hashes scripts, docs, and `renv.lock` read-only without modifying `R/config.R` or raw data.)
 3. Launch Thesis Studio and register the root folder. Historical Stage 00–05, MD01, and MI01 outputs are imported read-only. Never rerun completed stages merely to populate dashboards.
 4. Only launch MI01 continuation or Stage 06/07/08 after genuine external approvals are documented and verified.
+
+## 5. Checked on Windows, and `NOT RUN`
+
+"Checked" means that it runs by itself, on every change to the installer, on a GitHub Windows Server machine from which R and WebView2 were first removed, with the download addresses of WebView2 blocked (`first-journey` in [windows-installer.yml](../.github/workflows/windows-installer.yml), script `e2e/windows/first_journey.cjs`). Pictures of each step are kept with each run.
+
+| Step | Status |
+|---|---|
+| Build the installer; install page by page in its real window; an icon on the desktop; the last page opens the app | Checked |
+| Install and open where WebView2 is missing and cannot be downloaded | Checked |
+| First page without R: the four steps are shown | Checked |
+| Open an Excel file with an Arabic name and folder through the Windows file window, without R | Checked |
+| Get R from the address that the button opens, install it for one user while the app is open; the app finds it by itself | Checked (R's installer ran silently) |
+| Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
+| Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
+| Install again over the first; the work continues | Checked |
+| WebView2 removed afterwards: a message says what is missing | Checked |
+| Remove the app; the Excel and Word files stay | Checked |
+| Demo study in the installed app on a machine that already has R and WebView2 | Checked |
+| Stop a running analysis, R's own child processes included (`windows_cancel_tests.rs`) | Checked |
+| A person's own Windows 10 or Windows 11 computer | `NOT RUN` |
+| The blue SmartScreen page, an antivirus program, or a computer managed by a university | `NOT RUN` |
+| Pressing the **Download R** button and going through R's own pages by hand; R installed for all users during the journey | `NOT RUN` |
+| R 4.0 to 4.2, and an R too old for the app, on Windows | `NOT RUN` (the messages are checked on Linux) |
+| The saved file in Microsoft Word itself | `NOT RUN` |
+| Screen scaling of 125% or 150% on Windows, and a screen reader | `NOT RUN` |
+| Windows on ARM | `NOT RUN` |
+| The other analyses in the installed app | `NOT RUN` (checked in a browser on Linux) |
+| A real thesis folder in the study pages (section 4) | `NOT RUN` |
