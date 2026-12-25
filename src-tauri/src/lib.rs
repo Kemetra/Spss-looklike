@@ -430,6 +430,25 @@ fn open_previewed_dataset(
 }
 
 #[tauri::command(async)]
+fn open_repeat_dataset(
+    state: State<'_, AppState>,
+    path: Option<String>,
+    sheet: Option<String>,
+    encoding: Option<String>,
+    locale: String,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .open_repeat_dataset(
+            path.as_deref(),
+            sheet.as_deref(),
+            encoding.as_deref(),
+            &locale,
+        )
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn open_sample_dataset(
     state: State<'_, AppState>,
     locale: String,
@@ -751,6 +770,7 @@ pub fn run() {
             open_dataset,
             preview_dataset,
             open_previewed_dataset,
+            open_repeat_dataset,
             open_sample_dataset,
             prepare_dataset,
             check_dataset,

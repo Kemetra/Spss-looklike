@@ -1,0 +1,117 @@
+import { useCallback, useRef, useState } from "react";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { fileColumnNames, type DataSource, type Made } from "./analysisChoices";
+import { columnsOf, placeOf, reopen, repeatStep, suggestRenames, type Notice, type Renames, type Reopened, type Step } from "./repeat";
+
+/** One entry that was repeated: its numbers before and now. */
+export interface Repeated {
+  id: string;
+  title: string;
+  before: DataAnalysisResult;
+  after: DataAnalysisResult;
+  notices: Notice[];
+}
+export interface Job {
+  steps: { step: Step; title: string }[];
+  renames: Renames;
+  /** The new results stand in the place of the old ones, which are kept with them. */
+  inPlace: boolean;
+}
+
+const sameSource = (a: DataSource, b: DataSource) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Repeats entries of the output list on another data file, one after another. Lives in the app, so leaving the page does not stop it. */
+export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, made: Made, names: Renames, title: string | null) => void) {
+  const [file, setFile] = useState<Reopened | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [done, setDone] = useState<Repeated[]>([]);
+  /** The step that is being worked on, or where the work stopped. */
+  const [at, setAt] = useState(0);
+  const [state, setState] = useState<"idle" | "opening" | "running" | "stopped" | "finished">("idle");
+  const [error, setError] = useState<unknown>(null);
+  const stopping = useRef(false);
+
+  const open = async (source: DataSource, sheet: string | null, encoding: string | null) => {
+    setState("opening");
+    setError(null);
+    setJob(null);
+    setDone([]);
+    try {
+      let opened: Reopened;
+      try {
+        opened = await reopen(source, sheet, encoding);
+      } catch (e) {
+        // Another file need not have a sheet with the same name.
+        if (sheet === null) throw e;
+        opened = await reopen(source, null, encoding);
+      }
+      setFile(opened);
+    } catch (e) {
+      setFile(null);
+      setError(e);
+    } finally {
+      setState("idle");
+    }
+  };
+
+  const work = useCallback(
+    async (file: Reopened, job: Job, from: number) => {
+      stopping.current = false;
+      setJob(job);
+      setError(null);
+      setState("running");
+      for (let i = from; i < job.steps.length; i++) {
+        setAt(i);
+        if (stopping.current) return setState("stopped");
+        const { step, title } = job.steps[i];
+        try {
+          const { result, made, notices } = await repeatStep(step, file, job.renames);
+          onRepeated(step.id, result, made, job.renames, job.inPlace ? null : `${title} (${file.summary.fileName})`);
+          setDone((all) => [...all, { id: step.id, title, before: step.result, after: result, notices }]);
+        } catch (e) {
+          setError(e);
+          return setState("stopped");
+        }
+      }
+      setState("finished");
+    },
+    [onRepeated],
+  );
+
+  const start = (job: Job) => {
+    if (!file) return;
+    setDone([]);
+    return work(file, job, 0);
+  };
+  /** Goes on after a stop: again with the same step, or with the one after it. */
+  const goOn = (skip: boolean) => file && job && work(file, job, at + (skip ? 1 : 0));
+
+  const close = () => {
+    setFile(null);
+    setJob(null);
+    setDone([]);
+    setError(null);
+    setState("idle");
+  };
+
+  return { file, job, done, at, state, error, open, start, goOn, stop: () => void (stopping.current = true), close };
+}
+
+/** What has to be settled before `steps` can run on `file`: columns that are gone, and what each could be now. */
+export function questionsFor(steps: Step[], file: Reopened) {
+  const names = fileColumnNames(file.summary);
+  const needed = [...new Set(steps.flatMap((s) => columnsOf(s.made)))];
+  const gone = needed.filter((n) => !names.includes(n));
+  const free = names.filter((n) => !needed.includes(n));
+  return { gone, free, suggested: suggestRenames(gone, free) };
+}
+
+/** Whether the file is the very one the entry came from, perhaps with other contents. */
+export const isOwnFile = (step: Step, file: Reopened) => sameSource(step.made.work.source, file.source) && step.made.work.sheet === file.summary.sheet;
+
+/** The entries by the file they came from, the largest group first. */
+export function byFile(steps: Step[]): Step[][] {
+  const groups = new Map<string, Step[]>();
+  for (const s of steps) groups.set(placeOf(s.made.work), [...(groups.get(placeOf(s.made.work)) ?? []), s]);
+  return [...groups.values()].sort((a, b) => b.length - a.length);
+}

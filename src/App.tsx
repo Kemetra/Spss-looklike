@@ -19,6 +19,7 @@ import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
 import { useDataAnalysis } from "./views/useDataAnalysis";
 import { useOutputs } from "./views/useOutputs";
+import { useRepeat } from "./views/useRepeat";
 import { ThesisView } from "./views/ThesisView";
 import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
@@ -32,6 +33,7 @@ import { SettingsView } from "./views/SettingsView";
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
   const dataAnalysis = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
+  const repeat = useRepeat(outputs.addRepeated);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
   const { t, tx, tb, locale } = useI18n();
@@ -174,7 +176,7 @@ const WorkspaceApp: React.FC = () => {
         <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
       )}
       {activeSection === "outputs" && (
-        <OutputsView outputs={outputs} analysis={dataAnalysis} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} />
+        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} />
       )}
       {activeSection === "thesis" && (
         <ThesisView

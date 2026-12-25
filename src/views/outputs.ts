@@ -9,7 +9,16 @@ interface Common {
   addedAt: string;
 }
 /** `made` is null for results of an older version. */
-export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null; made: Made | null };
+export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null; made: Made | null; earlier?: EarlierResult[] };
+/** What an entry held before it was repeated on changed data; oldest first. */
+export interface EarlierResult {
+  result: DataAnalysisResult;
+  made: Made | null;
+  aiDraft: string | null;
+  replacedAt: string;
+  /** Columns that had another name then. */
+  names?: Record<string, string>;
+}
 export type TextItem = Common & { kind: "text"; text: string };
 /** Files that a script wrote are kept only until the next run, so they are not part of the entry. */
 export type KeptScript = Omit<ScriptResult, "files">;
@@ -172,12 +181,20 @@ function isItem(x: unknown): x is OutputItem {
   return x.kind === "text" ? isText(x.text) : x.kind === "analysis" && isTextOrNull(x.aiDraft) && isResult(x.result);
 }
 
+const withPreparation = (result: DataAnalysisResult): DataAnalysisResult => ({ ...result, preparation: result.preparation ?? { codings: [], reversed: [], scores: [] } });
+
+/** Earlier results are an extra: one that cannot be read is left out, and the entry stays. */
+const readEarlier = (raw: unknown): EarlierResult[] =>
+  (Array.isArray(raw) ? raw : [])
+    .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
+    .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
+
 /** The list in a file or in the automatic saving; null when this version of the app cannot show all of it. */
 export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null } | null {
   if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
   if (new Set(raw.items.map((i) => i.id)).size !== raw.items.length) return null;
   const items = raw.items.map((i) =>
-    i.kind === "analysis" ? { ...i, made: readMade(i.made), result: { ...i.result, preparation: i.result.preparation ?? { codings: [], reversed: [], scores: [] } } } : i,
+    i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
   return { items, work: readSession(raw.work) };
 }

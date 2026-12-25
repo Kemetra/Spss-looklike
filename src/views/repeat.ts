@@ -1,0 +1,240 @@
+import { api } from "../api/client";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import {
+  NO_PREPARATION,
+  isObject,
+  isSameData,
+  keepKnown,
+  keyMover,
+  moveChoices,
+  movePreparation,
+  readChoices,
+  requestAgain,
+  sessionOf,
+  type Choices,
+  type DataSource,
+  type Made,
+  type SavedSession,
+} from "./analysisChoices";
+import type { AnalysisItem, OutputItem } from "./outputs";
+import { words } from "./thesisNumbers";
+
+/** An entry of the output list that can be made again. */
+export type Step = AnalysisItem & { made: Made };
+export const isStep = (item: OutputItem): item is Step => item.kind === "analysis" && item.made !== null;
+
+/** The file that an entry came from. Entries of different files are repeated apart. */
+export const placeOf = ({ source, sheet }: Pick<SavedSession, "source" | "sheet">) =>
+  JSON.stringify(source.type === "file" ? [source.path, sheet] : [source.locale]);
+
+/** Column names of the old file, and what the same columns are called in the new one. */
+export type Renames = Record<string, string>;
+
+/** Why an entry could not be repeated; `code` is a key of the texts. */
+export class CannotRepeat extends Error {
+  constructor(
+    readonly code: "columns_gone" | "answers_gone" | "other_question",
+    readonly detail = "",
+  ) {
+    super(code);
+  }
+}
+
+/** What differs from the first time without changing the question. */
+export type Notice = { code: "rows_kept" | "answer_absent" | "new_code"; detail: string };
+
+/** A request with every column key put through `move`. */
+function withKeys(request: DataAnalysisRequest, move: (key: string) => string): DataAnalysisRequest {
+  const all = (keys: string[]) => keys.map(move);
+  const one = (key: string | null) => key && move(key);
+  const { model, structure, map, question } = request;
+  return {
+    ...request,
+    outcome: one(request.outcome),
+    group: one(request.group),
+    variables: all(request.variables),
+    categories: all(request.categories),
+    missingCodes: request.missingCodes.map((m) => ({ ...m, column: move(m.column) })),
+    model: model && { ...model, focal: move(model.focal), mediators: all(model.mediators), moderator: one(model.moderator) },
+    structure: structure && { ...structure, constructs: structure.constructs.map((c) => ({ ...c, items: all(c.items) })) },
+    // A theory is about factors ("V2") or about the groups of a column ("V2=1").
+    theories: request.theories.map((t) => ({
+      ...t,
+      claims: t.claims.map((c) => {
+        const [key, ...value] = c.target.split("=");
+        return { ...c, target: [move(key), ...value].join("=") };
+      }),
+    })),
+    map: map && { ...map, nodes: map.nodes.map((n) => (n.hidden ? n : { ...n, name: move(n.name) })) },
+    ...(question && { question: { ...question, factor: move(question.factor) } }),
+  };
+}
+
+/** The keys that a result depends on: in its request, in the scores it uses, and in what decides who takes part. */
+function keysOf(request: DataAnalysisRequest, preparation: Preparation): Set<string> {
+  const keys = new Set<string>();
+  const add = (key: string) => {
+    if (keys.has(key)) return key;
+    keys.add(key);
+    // "S1a" and "S1b" are the scores of the two people of a unit.
+    const axis = preparation.axes.find((a) => a.key === key.replace(/[abdg]$/, ""));
+    if (axis) [axis.key, ...axis.items].forEach(add);
+    return key;
+  };
+  withKeys(request, add);
+  for (const e of preparation.excluded ?? []) if (e.type === "answer") add(e.column);
+  if (preparation.joined) [preparation.joined.unit, preparation.joined.role].forEach(add);
+  return keys;
+}
+
+const numberOf = (key: string) => /^[VCR](\d+)[abdg]?$/.exec(key)?.[1];
+
+/** The columns of the file that a result needs, by name. */
+export function columnsOf({ request, work }: Made): string[] {
+  const names = [...keysOf(request, work.preparation ?? NO_PREPARATION)].map((k) => work.columns[Number(numberOf(k)) - 1]);
+  return [...new Set(names.filter(Boolean))];
+}
+
+const pairs = (text: string) => {
+  const joined = words(text).join(" ");
+  return new Set(Array.from({ length: Math.max(joined.length - 1, 0) }, (_, i) => joined.slice(i, i + 2)));
+};
+
+/** How alike two names are, from 0 to 1: the share of neighbouring letters that both have. */
+function likeness(a: string, b: string): number {
+  if (words(a).join(" ") === words(b).join(" ")) return 1;
+  const [x, y] = [pairs(a), pairs(b)];
+  const both = [...x].filter((p) => y.has(p)).length;
+  return x.size + y.size === 0 ? 0 : (2 * both) / (x.size + y.size);
+}
+
+const LIKE_ENOUGH = 0.6;
+
+/** For each column that is gone, the free column with the most similar name; "" when none is similar. */
+export function suggestRenames(gone: string[], free: string[]): Renames {
+  const ranked = gone.flatMap((from) => free.map((to) => ({ from, to, like: likeness(from, to) })));
+  const found: Renames = Object.fromEntries(gone.map((g) => [g, ""]));
+  for (const { from, to, like } of ranked.sort((a, b) => b.like - a.like)) {
+    if (like >= LIKE_ENOUGH && !found[from] && !Object.values(found).includes(to)) found[from] = to;
+  }
+  return found;
+}
+
+/** Only what decides the question. Codes for "no answer" and the test after a group comparison follow the data. */
+const questionOf = (request: DataAnalysisRequest | null) =>
+  JSON.stringify(request && { ...request, token: "", missingCodes: [], scheffe: false }, (k, v) => (k === "x" || k === "y" ? undefined : v));
+
+/** Replaces texts that are the old name of a column, also with an addition as in "Age (number)". */
+export function renamed<T>(x: T, renames: Renames): T {
+  if (Object.keys(renames).length === 0) return x;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") {
+      const old = Object.keys(renames).find((n) => v === n || v.startsWith(`${n} (`));
+      return old && renames[old] ? renames[old] + v.slice(old.length) : v;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    return isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, inner]) => [k, walk(inner)])) : v;
+  };
+  return walk(x) as T;
+}
+
+/** What people read as the question. The number behind a text answer can stand for another text in another file. */
+const saidBy = ({ question, theories }: DataAnalysisResult) =>
+  JSON.stringify([
+    question && [question.factor, question.from, question.to],
+    (theories ?? []).map((t) => [t.name, [...t.claims].sort((a, b) => (a.target < b.target ? -1 : 1)).map((c) => [c.target, c.sign, c.place])]),
+  ]);
+
+const codeOf = (error: unknown) => String(error instanceof Error ? error.message : error).split("|");
+
+/** A file that is read for repeating. `token` changes each time it is prepared. */
+export interface Reopened {
+  summary: DatasetSummary;
+  source: DataSource;
+  token: string;
+}
+
+export async function reopen(source: DataSource, sheet: string | null, encoding: string | null): Promise<Reopened> {
+  const summary = await api.openRepeatDataset(source.type === "file" ? source.path : null, sheet, encoding, source.type === "sample" ? source.locale : "en");
+  return { summary, source, token: summary.token };
+}
+
+/** Prepares the file as before. What cannot be done again but does not touch this result is left out. */
+async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<string>, notices: Notice[]) {
+  let preparation = wanted;
+  let onlyUsed = false;
+  for (;;) {
+    try {
+      const data = await api.prepareDataset(file.token, preparation);
+      file.token = data.token;
+      return { data, preparation };
+    } catch (error) {
+      const [, code, ...rest] = codeOf(error);
+      const text = rest.join("|").trim();
+      const others = (preparation.excluded ?? []).filter((e) => e.type !== "answer" || e.text !== text);
+      if (code === "answer_unknown" && others.length < (preparation.excluded ?? []).length) {
+        notices.push({ code: "answer_absent", detail: text });
+        preparation = { ...preparation, excluded: others };
+      } else if (!onlyUsed) {
+        onlyUsed = true;
+        const numbers = new Set([...used].map(numberOf));
+        const isUsed = (key: string) => numbers.has(numberOf(key));
+        preparation = {
+          ...preparation,
+          missing: preparation.missing.filter((m) => isUsed(m.column)),
+          codings: preparation.codings.map((c) => ({ ...c, columns: c.columns.filter(isUsed) })).filter((c) => c.columns.length > 0),
+          axes: preparation.axes.filter((a) => used.has(a.key)),
+        };
+      } else throw error;
+    }
+  }
+}
+
+/** Makes one result again on `file`, or throws the reason why the same question cannot be asked there. */
+export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames) {
+  const { summary } = file;
+  const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
+  const notices: Notice[] = [];
+  const same = isSameData(work, summary);
+  const present = new Set(summary.columns.map((c) => c.name));
+  const gone = columnsOf({ ...made, work }).filter((n) => !present.has(n));
+  if (gone.length > 0) throw new CannotRepeat("columns_gone", gone.join("، "));
+
+  const move = same ? (key: string) => key : keyMover(work, summary);
+  const asked = withKeys(made.request, move);
+  let wanted = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
+  if (!same && wanted.excluded?.some((e) => e.type === "rows")) {
+    // Row numbers say nothing about another file.
+    notices.push({ code: "rows_kept", detail: "" });
+    wanted = { ...wanted, excluded: wanted.excluded.filter((e) => e.type !== "rows") };
+  }
+  const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
+
+  let choices: Choices = keepKnown(same ? work.choices : moveChoices(work, summary), data);
+  const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
+  // Not asked the first time, so it was an amount then.
+  if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
+  const { followUp } = made;
+  const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) } };
+  const request = requestAgain(data, { work: { ...work, choices }, followUp: moved });
+  if (!request || questionOf(request) !== questionOf(asked)) throw new CannotRepeat("other_question");
+  if (!same) {
+    for (const s of readChoices(data, choices).suspects) if (!choices.noAnswer[s.id]) notices.push({ code: "new_code", detail: `${s.column.name}: ${s.value}` });
+  }
+
+  const result = await api.runDataAnalysis(request);
+  if (saidBy(renamed(before, renames)) !== saidBy(result)) throw new CannotRepeat("answers_gone");
+  const again: Made = {
+    work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),
+    request: { ...request, token: "" },
+    followUp: moved,
+  };
+  return { result, made: again, notices };
+}
+
+/** Whether every number is the same, to the last digit. */
+export const sameNumbers = (a: DataAnalysisResult, b: DataAnalysisResult) => {
+  const numbers = (r: DataAnalysisResult) => JSON.stringify([r.rowsUsed, r.tables.map((t) => [t.id, t.rows.map((row) => row.cells)])]);
+  return numbers(a) === numbers(b);
+};
+

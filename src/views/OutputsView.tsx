@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FolderOpen, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
+import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LookPicker } from "../components/LookPicker";
+import { Disclosure } from "../components/Disclosure";
 import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
+import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
 import { thesisText } from "../i18n/thesis";
 import { numberTables, useLook } from "../look";
@@ -16,6 +19,8 @@ import { reportsOf, tablesBefore, titleOf } from "./outputExport";
 import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
+import { RepeatPanel } from "./RepeatPanel";
+import type { useRepeat } from "./useRepeat";
 import "../styles/outputs.css";
 import "../styles/scripts.css";
 
@@ -62,14 +67,18 @@ export const OutputsList: React.FC<{ outputs: Outputs; onLeave?: () => void }> =
 export const OutputsView: React.FC<{
   outputs: Outputs;
   analysis: ReturnType<typeof useDataAnalysis>;
+  repeat: ReturnType<typeof useRepeat>;
   onAnalyse: () => void;
   onCheckThesis: () => void;
-}> = ({ outputs, analysis, onAnalyse, onCheckThesis }) => {
+}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
   /** What waits until the person agrees to lose unsaved changes. */
   const [asked, setAsked] = useState<(() => void) | null>(null);
+  const [repeating, setRepeating] = useState(repeat.state !== "idle");
+  /** Repeated results still go to this list, so another list must not take its place. */
+  const listBusy = busy || repeat.state === "running";
   const [dataMissing, setDataMissing] = useState(false);
   const fileName = path?.split(/[\\/]/).pop() ?? "";
   const index = items.findIndex((i) => i.id === selected?.id);
@@ -120,7 +129,7 @@ export const OutputsView: React.FC<{
     );
 
   const openButton = api.isTauri() && (
-    <button type="button" className="btn" onClick={orAsk(open)} disabled={busy}>
+    <button type="button" className="btn" onClick={orAsk(open)} disabled={listBusy}>
       <FolderOpen size={15} aria-hidden="true" />
       {t.open}
     </button>
@@ -182,7 +191,7 @@ export const OutputsView: React.FC<{
               <StickyNote size={15} aria-hidden="true" />
               {t.addNote}
             </button>
-            <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={busy}>
+            <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={listBusy}>
               <FilePlus2 size={15} aria-hidden="true" />
               {t.startEmpty}
             </button>
@@ -190,6 +199,12 @@ export const OutputsView: React.FC<{
               <FileSearch size={15} aria-hidden="true" />
               {thesisText[locale].open}
             </button>
+            {!repeating && items.some((i) => i.kind === "analysis") && (
+              <button type="button" className="btn" onClick={() => setRepeating(true)}>
+                <Repeat size={15} aria-hidden="true" />
+                {repeatText[locale].open}
+              </button>
+            )}
           </div>
           {exportButtons(t.exportAll, items, fileName.replace(/\.[^.]+$/, "") || t.defaultName)}
           {exported && ("file" in exported ? (
@@ -217,6 +232,8 @@ export const OutputsView: React.FC<{
           <LookPicker />
         </section>
       )}
+
+      {repeating && items.length > 0 && <RepeatPanel items={items} repeat={repeat} onClose={() => setRepeating(false)} />}
 
       {selected && (
         <section className="sheet stack" aria-label={titleOf(selected, locale)} key={selected.id}>
@@ -273,6 +290,11 @@ export const OutputsView: React.FC<{
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
+              {selected.earlier?.map((e, i, all) => (
+                <Disclosure key={e.replacedAt} title={repeatText[locale].earlier(new Date(e.replacedAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" }))}>
+                  <Comparison before={e.result} after={selected.result} names={Object.assign({}, ...all.slice(i).map((x) => x.names))} />
+                </Disclosure>
+              ))}
               {selected.aiDraft && (
                 <div>
                   <p className="sheet-meta">{t.aiDraft}</p>
