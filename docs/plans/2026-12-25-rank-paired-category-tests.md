@@ -39,6 +39,20 @@ or the difference of two percentages. The same two answers asked twice: McNemar.
 
 ## Not covered
 
-- Comparison with SPSS output for these tests.
 - Data with one row per measurement: each measurement must be in its own column.
 - McNemar with more than two answers, Mauchly's test, exact Kruskal-Wallis and Friedman.
+
+## Compared with SPSS
+
+The formulas were read in the public "IBM SPSS Statistics 24 Algorithms", and the numbers were compared with SPSS output that others published. The compared numbers that can be repeated are in `checks.json` (`spss_*`). The app keeps the method in the first column and shows SPSS's number beside it where they differ:
+
+| Test | The app leads with | SPSS |
+| --- | --- | --- |
+| Pairs after Kruskal-Wallis | Dunn, Holm | Dunn, Bonferroni (`p_bonferroni`) |
+| Pairs after Friedman | Wilcoxon, Holm | Dunn on the ranks of all measurements, Bonferroni (`friedman_dunn`). Its standard error has no correction for ties |
+| Pairs after repeated measures ANOVA | paired t, Holm | the same t with LSD, Bonferroni or Sidak (`p_bonferroni`) |
+| Sign test | exact p | exact up to 25 changes, then normal with continuity correction (`p_approx`) |
+| McNemar | exact below 25 changes, then chi-square without correction | exact up to 25 changes, then chi-square with continuity correction (`mcnemar_corrected`). CROSSTABS always prints the exact p |
+| Mann-Whitney, exact p | corrected for ties | not corrected for ties, small samples only |
+| Chi-square, two by two | N-1 chi-square | Pearson, Yates and Fisher, which the app also shows |
+| Fisher, larger tables | simulated | needs the Exact Tests module |
