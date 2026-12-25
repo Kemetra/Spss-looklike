@@ -19,6 +19,8 @@ import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
 import { useDataAnalysis } from "./views/useDataAnalysis";
 import { useOutputs } from "./views/useOutputs";
+import { ThesisView } from "./views/ThesisView";
+import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
 import { outputsText } from "./i18n/outputs";
 import { ResearchView } from "./views/ResearchView";
@@ -31,6 +33,7 @@ const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
   const dataAnalysis = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
   const scripts = useScripts();
+  const thesis = useThesis();
   const { t, tx, tb, locale } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -138,7 +141,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   /** These sections work on the person's own files, or on none. */
-  const needsStudy = !["data", "scripts", "outputs", "checks"].includes(activeSection);
+  const needsStudy = !["data", "scripts", "outputs", "thesis", "checks"].includes(activeSection);
 
   // Saved work is offered where it continues, unless the person already went somewhere.
   const hasSavedWork = dataAnalysis.offer !== null;
@@ -157,7 +160,7 @@ const WorkspaceApp: React.FC = () => {
       onSelectWorkspace={handleSelectWorkspace}
       activeRun={activeRun}
       rAvailable={runtime?.rAvailable ?? null}
-      sidebar={activeSection === "outputs" ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} /> } : undefined}
+      sidebar={activeSection === "outputs" || activeSection === "thesis" ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} onLeave={activeSection === "thesis" ? () => handleNavigate({ section: "outputs" }) : undefined} /> } : undefined}
       onOpenMonitor={() =>
         handleNavigate({
           section: "analysis",
@@ -171,7 +174,19 @@ const WorkspaceApp: React.FC = () => {
         <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} />
       )}
       {activeSection === "outputs" && (
-        <OutputsView outputs={outputs} analysis={dataAnalysis} onAnalyse={() => handleNavigate({ section: "data" })} />
+        <OutputsView outputs={outputs} analysis={dataAnalysis} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} />
+      )}
+      {activeSection === "thesis" && (
+        <ThesisView
+          session={thesis}
+          items={outputs.items}
+          data={dataAnalysis.data}
+          onShowResult={(id) => {
+            outputs.select(id);
+            handleNavigate({ section: "outputs" });
+          }}
+          onBack={() => handleNavigate({ section: "outputs" })}
+        />
       )}
       {activeSection === "checks" && <NumberChecksView />}
       {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}

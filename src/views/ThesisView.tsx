@@ -1,0 +1,256 @@
+import React, { useMemo } from "react";
+import { ArrowLeft, ArrowRight, Check, FileSearch, History, RefreshCw, TriangleAlert } from "lucide-react";
+import { api, pickOpenFileDialog } from "../api/client";
+import { Disclosure } from "../components/Disclosure";
+import { useI18n } from "../i18n";
+import { explainThesisError, thesisText } from "../i18n/thesis";
+import type { DatasetSummary } from "../types/dataAnalysis";
+import { formatNumber } from "./analysisReport";
+import type { OutputItem } from "./outputs";
+import { titleOf } from "./OutputsView";
+import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
+import type { useThesis } from "./useThesis";
+import "../styles/thesis.css";
+
+const STATES: NumberState[] = ["differs", "old", "match", "unknown"];
+const ICONS = { match: Check, differs: TriangleAlert, old: History, unknown: null };
+const worst = (numbers: CheckedNumber[]) => STATES.find((s) => numbers.some((n) => n.state === s));
+const anchor = (index: number) => `thesis-table-${index}`;
+
+const Mark: React.FC<{ state: NumberState; children: React.ReactNode }> = ({ state, children }) => {
+  const Icon = ICONS[state];
+  return (
+    <span className={`th-mark th-${state}`}>
+      {Icon && <Icon size={14} aria-hidden="true" />}
+      {children}
+    </span>
+  );
+};
+
+/** The table as it stands in the thesis, with a mark at every number. */
+const ThesisTableView: React.FC<{ table: CheckedTable }> = ({ table }) => {
+  const { locale } = useI18n();
+  const t = thesisText[locale];
+  return (
+    <div className="table-scroll">
+      <table className="data-table th-table">
+        <tbody>
+          {table.rows.map((row, r) => (
+            <tr key={r}>
+              {row.map((cell, c) => {
+                const state = worst(cell.numbers);
+                return (
+                  <td key={c} colSpan={cell.span}>
+                    {state ? (
+                      <Mark state={state}>
+                        <bdi dir="ltr">{cell.text}</bdi>
+                        <span className="sr-only"> ({t.states[state]})</span>
+                      </Mark>
+                    ) : (
+                      <bdi>{cell.text}</bdi>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+export const ThesisView: React.FC<{
+  session: ReturnType<typeof useThesis>;
+  items: OutputItem[];
+  data: DatasetSummary | null;
+  onShowResult: (itemId: string) => void;
+  onBack: () => void;
+}> = ({ session, items, data, onShowResult, onBack }) => {
+  const { locale, dir } = useI18n();
+  const t = thesisText[locale];
+  const { thesis, path, busy, error, read } = session;
+  const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data) : []), [thesis, items, data]);
+  const hasResults = items.some((i) => i.kind === "analysis");
+
+  const open = async () => {
+    const file = await pickOpenFileDialog(t.choose, "docx", t.fileKind);
+    if (file) await read(file);
+  };
+  const totals = STATES.map((state) => ({ state, count: tables.reduce((n, table) => n + table.counts[state], 0) }));
+  // Tables of words alone have nothing to check.
+  const numbered = tables.map((table, index) => ({ table, index })).filter(({ table }) => STATES.some((s) => table.counts[s] > 0));
+  const review = numbered.filter(({ table }) => table.counts.differs + table.counts.old > 0);
+  const fine = numbered.filter(({ table }) => table.counts.differs + table.counts.old === 0 && table.counts.match > 0);
+  const noSource = numbered.filter(({ table }) => table.counts.differs + table.counts.old + table.counts.match === 0);
+  const nameOf = (table: CheckedTable, index: number) => table.title || t.tableNumber(index + 1);
+  const counted = (table: CheckedTable) =>
+    STATES.filter((s) => table.counts[s] > 0)
+      .map((s) => `${t.states[s]}: ${table.counts[s]}`)
+      .join(locale === "ar" ? "، " : ", ");
+
+  const resultLink = (id: string | null) => {
+    const item = items.find((i) => i.id === id);
+    return (
+      item && (
+        <button type="button" className="link" onClick={() => onShowResult(item.id)}>
+          <bdi>{titleOf(item, locale)}</bdi>
+        </button>
+      )
+    );
+  };
+  const savedText = (n: CheckedNumber) =>
+    n.saved.length === 0 ? t.runAgain : n.saved.map((v) => formatNumber(n.key ?? "", v)).join(t.or);
+  const finding = (cell: CheckedCell, n: CheckedNumber, key: string) => (
+    <tr key={key}>
+      <td>
+        <bdi>{cell.rowName}</bdi>
+        {cell.rowName && cell.columnName && " / "}
+        <bdi>{cell.columnName}</bdi>
+      </td>
+      <td className="tabular">
+        <bdi dir="ltr">{n.text}</bdi>
+      </td>
+      <td className="tabular">
+        <bdi dir={n.saved.length === 1 ? "ltr" : undefined}>{savedText(n)}</bdi>
+      </td>
+      <td>
+        <Mark state={n.state}>{t.states[n.state]}</Mark>
+      </td>
+      <td>{resultLink(n.itemId)}</td>
+    </tr>
+  );
+  const hints = (table: CheckedTable) => {
+    const ids = [...new Set(table.rows.flat().flatMap((c) => c.numbers.map((n) => n.hintItemId)).filter((id) => id !== null))].slice(0, 3);
+    return (
+      ids.length > 0 && (
+        <p className="sheet-meta row-wrap">
+          <span>{t.sameDigits}:</span>
+          {ids.map((id) => (
+            <React.Fragment key={id}>{resultLink(id)}</React.Fragment>
+          ))}
+        </p>
+      )
+    );
+  };
+  const folded = (title: string, list: typeof numbered) =>
+    list.length > 0 && (
+      <section className="stack">
+        <h2 className="sheet-title">
+          {title} ({list.length})
+        </h2>
+        {list.map(({ table, index }) => (
+          <div key={index} id={anchor(index)}>
+            <Disclosure title={nameOf(table, index)} hint={counted(table)}>
+              <ThesisTableView table={table} />
+              {hints(table)}
+            </Disclosure>
+          </div>
+        ))}
+      </section>
+    );
+
+  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
+  return (
+    <div className="stack stack-page">
+      <div className="page-header">
+        <div>
+          <button type="button" className="link th-back" onClick={onBack}>
+            <Back size={15} aria-hidden="true" /> {t.back}
+          </button>
+          <h1 className="page-title">{t.title}</h1>
+          <p className="page-subtitle">{t.subtitle}</p>
+        </div>
+      </div>
+
+      {error !== null && (
+        <p className="callout callout-err" role="alert">
+          {explainThesisError(error, locale)}
+        </p>
+      )}
+      {!hasResults && <p className="callout callout-warn">{t.noResults}</p>}
+
+      <section className="sheet stack" aria-busy={busy}>
+        <div className="row-wrap">
+          {api.isTauri() && (
+            <button type="button" className={thesis ? "btn" : "btn btn-primary"} onClick={open} disabled={busy}>
+              <FileSearch size={15} aria-hidden="true" />
+              {busy ? t.reading : thesis ? t.chooseOther : t.choose}
+            </button>
+          )}
+          {thesis && path && (
+            <button type="button" className="btn btn-primary" onClick={() => read(path)} disabled={busy}>
+              <RefreshCw size={15} aria-hidden="true" />
+              {t.again}
+            </button>
+          )}
+        </div>
+        {thesis && (
+          <>
+            <p>
+              <strong>
+                <bdi>{thesis.fileName}</bdi>
+              </strong>
+            </p>
+            {numbered.length === 0 ? (
+              <p>{t.noTables}</p>
+            ) : (
+              <ul className="th-totals" role="status">
+                {totals.map(({ state, count }) => (
+                  <li key={state}>
+                    <Mark state={state}>{t.states[state]}</Mark> <strong className="tabular">{count}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        <div className="sheet-meta">
+          <p>{t.limits}</p>
+          {thesis && <p>{t.againHint}</p>}
+        </div>
+      </section>
+
+      {numbered.length > 0 && hasResults && (
+        <section className="stack">
+          <h2 className="sheet-title">
+            {t.toReview} ({review.length})
+          </h2>
+          {review.length === 0 && <p>{t.nothingToReview}</p>}
+          {review.map(({ table, index }) => (
+            <article key={index} id={anchor(index)} className="sheet stack" aria-label={nameOf(table, index)}>
+              <div>
+                <h3 className="da-table-title">{nameOf(table, index)}</h3>
+                <p className="sheet-meta">{counted(table)}</p>
+              </div>
+              {table.allDiffer && <p className="callout callout-warn">{t.allDiffer}</p>}
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      {[t.place, t.inThesis, t.inResult, t.state, t.source].map((h) => (
+                        <th key={h}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {table.rows.flatMap((row, r) =>
+                      row.flatMap((cell, c) =>
+                        cell.numbers.flatMap((n, i) => (n.state === "differs" || n.state === "old" ? [finding(cell, n, `${r}-${c}-${i}`)] : [])),
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Disclosure title={t.showTable}>
+                <ThesisTableView table={table} />
+              </Disclosure>
+            </article>
+          ))}
+        </section>
+      )}
+      {folded(t.fine, fine)}
+      {folded(t.noSource, noSource)}
+    </div>
+  );
+};

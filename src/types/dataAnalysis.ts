@@ -194,3 +194,23 @@ export interface NumberCheckResult {
   rVersion: string;
   appVersion: string;
 }
+
+/** The tables of a Word file. Mirrors `thesis_file.rs`. */
+export interface ThesisFile {
+  fileName: string;
+  tables: ThesisTable[];
+}
+export interface ThesisTable {
+  /** The last paragraphs before the table, where its title usually is. */
+  before: string[];
+  after: string | null;
+  rows: ThesisCell[][];
+}
+export interface ThesisCell {
+  /** Raised text follows a "^". */
+  text: string;
+  column: number;
+  span: number;
+  /** Belongs to the cell above it. */
+  merged: boolean;
+}

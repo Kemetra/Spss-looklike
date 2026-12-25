@@ -333,6 +333,11 @@ impl AppService {
         crate::output_file::open(Path::new(path))
     }
 
+    /// The tables of a thesis. The file is only read, and nothing from it is kept.
+    pub fn read_thesis(&self, path: &str) -> CoreResult<crate::thesis_file::ThesisFile> {
+        crate::thesis_file::read(Path::new(path))
+    }
+
     /// Repeats one published example with this computer's R.
     pub fn run_number_check(&self, id: &str) -> CoreResult<NumberCheckResult> {
         crate::number_checks::run(id, &self.rscript()?)

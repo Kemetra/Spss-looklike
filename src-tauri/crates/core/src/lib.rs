@@ -24,6 +24,7 @@ pub mod runtime;
 pub mod search;
 pub mod security;
 pub mod service;
+pub mod thesis_file;
 
 pub use error::{CoreError, CoreResult};
 pub use service::AppService;

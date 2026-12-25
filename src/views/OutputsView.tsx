@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FilePlus2, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FilePlus2, FileSearch, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
+import { thesisText } from "../i18n/thesis";
 import { buildReport } from "./analysisReport";
 import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -17,23 +18,27 @@ const EXTENSION = "tsout";
 
 const tableId = (item: OutputItem, index: number) => `output-${item.id}-${index}`;
 
-function titleOf(item: OutputItem, locale: Locale): string {
+export function titleOf(item: OutputItem, locale: Locale): string {
   if (item.title) return item.title;
   if (item.kind === "analysis") return buildReport(item.result, locale).title;
   return item.text.trim().split("\n")[0].slice(0, 60) || outputsText[locale].note;
 }
 
-/** The list at the side: every item, and the tables of the one that is open. */
-export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
+/** The list at the side: every item, and the tables of the one that is open. `onLeave`: the list stands beside another page. */
+export const OutputsList: React.FC<{ outputs: Outputs; onLeave?: () => void }> = ({ outputs, onLeave }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
-  const { items, selected, select } = outputs;
+  const { items, select } = outputs;
+  const selected = onLeave ? null : outputs.selected;
   return (
     <>
       <h2 className="outline-group">{t.listTitle}</h2>
       {items.map((item) => (
         <React.Fragment key={item.id}>
-          <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => select(item.id)}>
+          <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => {
+              select(item.id);
+              onLeave?.();
+            }}>
             <bdi>{titleOf(item, locale)}</bdi>
           </button>
           {item.id === selected?.id &&
@@ -58,7 +63,8 @@ export const OutputsView: React.FC<{
   outputs: Outputs;
   analysis: ReturnType<typeof useDataAnalysis>;
   onAnalyse: () => void;
-}> = ({ outputs, analysis, onAnalyse }) => {
+  onCheckThesis: () => void;
+}> = ({ outputs, analysis, onAnalyse, onCheckThesis }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -149,6 +155,10 @@ export const OutputsView: React.FC<{
             <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={busy}>
               <FilePlus2 size={15} aria-hidden="true" />
               {t.startEmpty}
+            </button>
+            <button type="button" className="btn" onClick={onCheckThesis}>
+              <FileSearch size={15} aria-hidden="true" />
+              {thesisText[locale].open}
             </button>
           </div>
           <div className="sheet-meta">
