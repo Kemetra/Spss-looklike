@@ -487,15 +487,34 @@ export interface AnalysisReport {
     numbers?: (number | null)[][];
     /** Each row is one person of the file, so the table is never sent to the optional AI. */
     onePerRow?: boolean;
+    /** Where the table stands in the report that opens in a browser, and what it is about when several tables say the same about different things. */
+    place?: Place;
+    about?: string;
+    /** For each cell of `numbers`: a clear p-value, or a number below or above its usual guide. `legend` says it in words. */
+    marks?: (CellMark | null)[][];
+    legend?: string;
   }[];
   footnotes: string[];
+  /** What the file is and who is in it, for the top of a report. */
+  facts?: [name: string, value: string][];
+  /** Tables and drawings for the reader who asks for more. They have no numbers of their own, and stay out of Word, PDF and the chapter. */
+  more?: { tables: AnalysisReport["tables"]; figures: ReportFigure[]; notes: string[] };
   /** What a script showed, or the parts of a chapter, in their own order. Stands after the tables. */
   blocks?: ReportBlock[];
   /** Every number in them is also in a table. Files get them as pictures. */
   figures?: ReportFigure[];
 }
 
-type ReportTable = AnalysisReport["tables"][number];
+/** A part of the report, a card in it, and a tab of the card. `at` puts them in order. */
+export interface Place {
+  part: string;
+  card: string;
+  tab?: string;
+  at: number;
+}
+export type CellMark = "clear" | "low" | "high";
+
+export type ReportTable = AnalysisReport["tables"][number];
 export type ReportBlock =
   | { type: "code"; text: string }
   /** `tone`: a decision stands out, and a note is smaller. */
@@ -524,7 +543,10 @@ export interface PathModel {
   serial: boolean;
 }
 
-export type ReportFigure =
+/** Every drawing of a report. `place`: where it stands in the report that opens in a browser. */
+export type ReportFigure = Drawing & { place?: Place };
+
+type Drawing =
   | {
       type: "paths";
       caption: string;
@@ -538,6 +560,8 @@ export type ReportFigure =
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
+      items?: { makes: boolean; list: { name: string; text: string }[] }[];
     }
   | {
       type: "measurement";
@@ -598,6 +622,20 @@ export type ReportFigure =
       groups: string[];
       /** One line for each group of the second column, or a single one without a name. */
       lines: { name: string; points: { value: number; low: number; high: number }[] }[];
+    }
+  | {
+      /** One number for each name, from zero, beside the usual guides. */
+      type: "levels";
+      caption: string;
+      x: string;
+      guides: { value: number; name: string }[];
+      rows: { name: string; value: number; text: string; low: boolean }[];
+    }
+  | {
+      /** How one number came out in the bootstrap samples: how many of them fell in each step. */
+      type: "spread";
+      caption: string;
+      of: { name: string; value: number; text: string; start: number; step: number; bars: number[] }[];
     }
   | {
       type: "forest";

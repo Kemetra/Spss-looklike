@@ -1,6 +1,6 @@
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
-import { inSpssOrder, type ShownTable } from "./spssOrder";
+import { detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semOpening, semTitle } from "./semReport";
 
@@ -14,6 +14,8 @@ import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shap
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
+import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailHeading } from "./plsDetailReport";
+import { marksOf, placeOf } from "./reportParts";
 
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
 import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
@@ -122,6 +124,7 @@ const TABLES: Record<string, Pair> = {
   pls_total_indirect: ["All indirect routes together (total indirect effects)", "مجموع العلاقات غير المباشرة"],
   pls_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
   ...PLS_MORE_TABLES,
+  ...PLS_DETAIL_TABLES,
   ...SHAKE_TABLES,
   ...FURTHER_TABLES,
   theory_support: ["How well each explanation fits", "مدى ملاءمة كل تفسير للبيانات"],
@@ -144,7 +147,7 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
@@ -155,6 +158,7 @@ const WORDS: Record<string, Pair> = {
   ...SEM_WORDS,
   ...FAIR_WORDS,
   ...PLS_MORE_WORDS,
+  ...PLS_DETAIL_WORDS,
   ...SHAKE_WORDS,
   ...FURTHER_WORDS,
   n: ["N", "العدد (N)"],
@@ -308,8 +312,8 @@ const DIRECTIONS: Record<string, Pair> = {
   "0": ["not clear", "غير واضحة"],
 };
 
-const COUNTS = new Set(["n", "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
-const ONE_DECIMAL = new Set(["weight", "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL]);
+const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
+const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
 /** Answers themselves, not averages of them. A column of whole ones is written without ".000". */
@@ -345,7 +349,8 @@ export function formatNumber(key: string, value: number | null): string {
   if (key === "chance" || key === "theory1" || key === "theory2" || key === "neither") return formatChance(value);
   if (key === "first" || key === "second" || key === "bf_u") return formatRatio(value);
   const size = Math.abs(value);
-  if (size > 0 && size < 0.001) return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
+  // The bias of the samples is read as "none at three decimals".
+  if (size > 0 && size < 0.001 && key !== "bias") return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
   const text = fixed(value, size >= 100 ? 2 : 3);
   return Number(text) === 0 ? text.replace("-", "") : text;
 }
@@ -405,6 +410,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     if (fair) return L(fair);
     const own = furtherLabel(result, t.id, l, "column", locale);
     if (own) return own;
+    const detailWord = plsDetailHeading(t.id, l.key);
+    if (detailWord) return L(detailWord);
     if (t.id.startsWith("pls_") && l.key === "b") return L(t.id === "pls_paths" ? WORDS.path_b : WORDS.route_b);
     const semWord = semHeading(t.id, l.key);
     if (semWord) return L(semWord);
@@ -1013,13 +1020,18 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     const [en, ar] = name;
     return locale === "en" ? en : OUR_TABLES.has(id) ? ar : `${ar} (${en})`;
   };
+  /** The name without the English one. */
+  const shortName = (id: string) => L(classicTable(result, id) ?? TABLES[id] ?? [id, id]);
   /** The English name that SPSS uses, which stands in brackets in an Arabic title. */
   const term = (id: string) => (locale === "en" || OUR_TABLES.has(id) ? undefined : (classicTable(result, id) ?? TABLES[id])?.[0]);
-  const tables = inSpssOrder(result).map((t) => filled(shapeShake(result, shapeSix(t, locale), locale))).map((t) => {
+  const written = (list: ShownTable[]) => list.map((t) => filled(shapeShake(result, shapeSix(t, locale), locale))).map((t) => {
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => t.id === "recipe_parts" || isLevel(i) || t.columns[i].format === "direction";
     const whole = t.columns.map((c, i) => ANSWERS.has(c.format) && t.rows.every((r) => r.cells[i] === null || Number.isInteger(r.cells[i])));
     const subject = t.subject ? `: ${label(t.subject)}` : "";
+    // The 1 of a column with itself is written as a word, but it is a number too.
+    const numbers = t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v)));
+    const keys = t.rows.map((row) => t.columns.map((c) => (t.id === "pls_fit" ? row.label.key : (row.format ?? c.format))));
     return {
       title: `${tableName(t.id)}${subject}`,
       ...(term(t.id) ? { term: term(t.id) } : {}),
@@ -1037,10 +1049,23 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
         }),
       ]),
       ...(PERSON_TABLES.includes(t.id) ? { onePerRow: true } : {}),
-      // The 1 of a column with itself is written as a word, but it is a number too.
-      numbers: t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v))),
+      numbers,
+      place: placeOf(result.analysis, t.id, shortName(t.id), locale),
+      ...(t.subject ? { about: label(t.subject) } : {}),
+      ...marksOf(t.id, numbers, keys, (k) => PROBABILITIES.has(k), locale),
     };
   });
+  const tables = written(inSpssOrder(result));
+  const plsDetail = describePlsDetail(result, { locale, label, format: formatNumber, ltr: (s) => ltr(s, locale), model: figures.find((f) => f.type === "structure") });
+  const behind = {
+    tables: [
+      ...written(detailsOf(result)),
+      ...plsDetail.tables.map(({ id, ...t }) => ({ ...t, place: placeOf(result.analysis, id, t.title, locale), ...marksOf(id, t.numbers ?? [], (t.numbers ?? []).map((r) => r.map(() => (id === "htmt_square" ? "htmt" : ""))), () => false, locale) })),
+    ],
+    figures: plsDetail.figures.map(({ id, figure }) => ({ ...figure, place: placeOf(result.analysis, id, "", locale) })),
+    notes: plsDetail.notes,
+  };
+  if (structure) figures.forEach((f, i) => (figures[i] = { ...f, place: placeOf(result.analysis, f.type, "", locale) }));
 
   const excluded = result.rowsTotal - result.rowsUsed;
   const leftOut = result.leftOut ?? [];
@@ -1174,7 +1199,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  footnotes.push(...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
+  footnotes.push(...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {
     const [samples] = noteNames("boot_samples");
     if (samples) {
@@ -1380,5 +1405,20 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
       : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by "));
   const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : TITLES[typed ? "published" : find("share_change") ? "change" : result.analysis]);
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : "";
-  return { locale, title: (about ? `${title}: ${about}` : title) + without, paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
+  const facts: [string, string][] = [
+    ...(result.fileName ? [[L(typed ? ["Source", "المصدر"] : ["Data file", "ملف البيانات"]), `${result.fileName}${sheet}`] as [string, string]] : []),
+    ...(typed ? [] : [[L(["People used", "عدد المستخدم"]), L([`${result.rowsUsed} of ${result.rowsTotal}`, `${ltr(String(result.rowsUsed), locale)} من ${ltr(String(result.rowsTotal), locale)}`])] as [string, string]]),
+    [L(["Calculated on", "تاريخ الحساب"]), day],
+    [L(["Programs", "البرامج"]), `Thesis Studio ${result.appVersion}, R ${result.rVersion}`],
+  ];
+  return {
+    locale,
+    title: (about ? `${title}: ${about}` : title) + without,
+    paragraphs,
+    tables,
+    footnotes,
+    facts,
+    ...(figures.length > 0 ? { figures } : {}),
+    ...(behind.tables.length + behind.figures.length > 0 ? { more: behind } : {}),
+  };
 }

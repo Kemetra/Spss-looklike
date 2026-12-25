@@ -627,7 +627,7 @@ impl AppService {
         write_script(Path::new(path), code)
     }
 
-    /// Writes results to one Word, Excel or PDF file, as the ending of the name says.
+    /// Writes results to one Word, Excel or PDF file, or a page for a browser, as the ending of the name says.
     pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc], look: &Look) -> CoreResult<()> {
         let dest = Path::new(dest);
         let bytes = match extension(dest).as_str() {
@@ -635,9 +635,13 @@ impl AppService {
             "pdf" => crate::export_pdf::pdf(docs, look).map_err(CoreError::UnsupportedFormat)?,
             "xlsx" => crate::export_xlsx::workbook(docs, look)
                 .map_err(|e| CoreError::UnsupportedFormat(e.to_string()))?,
+            "html" => {
+                let name = dest.file_stem().unwrap_or_default().to_string_lossy();
+                crate::export_html::page(docs, &name).into_bytes()
+            }
             _ => {
                 return Err(CoreError::InvalidArgument(
-                    "The file name must end in .docx, .xlsx or .pdf".into(),
+                    "The file name must end in .docx, .xlsx, .pdf or .html".into(),
                 ))
             }
         };

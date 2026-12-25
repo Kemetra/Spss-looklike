@@ -23,7 +23,7 @@ import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
 import { itemsIn, setName } from "./thesisWords";
-import { FILE_KINDS, saveReports, type FileKind } from "./saveReports";
+import { FILE_KINDS, lookFor, saveReports, type FileKind } from "./saveReports";
 import { cleanFileName, figuresBefore, reportsOf, tablesBefore, titleOf } from "./outputExport";
 import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -146,7 +146,7 @@ export const OutputsView: React.FC<{
         title: t.exportTitle,
         name: (l) => cleanFileName(name(l)) || outputsText[l].defaultName,
         ext,
-        write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, look, tablesBefore(items, which[0].id, l)), look, figuresBefore(items, which[0].id, l), say),
+        write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l)), lookFor(ext, look), figuresBefore(items, which[0].id, l), say),
       });
       if (file) setExported({ file });
     } catch (e) {

@@ -23,6 +23,7 @@ const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
 /// The same kind of models fitted to covariances (CB-SEM, as in AMOS), read after the two above.
 const SEM: &str = include_str!("../../../resources/r_bridge/sem.R");
 /// What matters most in such a model, and whether two groups share it.
+const PLS_DETAIL: &str = include_str!("../../../resources/r_bridge/pls_detail.R");
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
@@ -76,12 +77,13 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 41] = [
+pub(crate) const PARTS: [(&str, &str); 42] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
     ("pls.R", PLS),
     ("sem.R", SEM),
+    ("pls_detail.R", PLS_DETAIL),
     ("pls_more.R", PLS_MORE),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),

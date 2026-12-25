@@ -11,6 +11,8 @@ pub(crate) const SIDE: f64 = 80.0;
 /// Letters are never smaller than this, in points.
 const SMALLEST: f64 = 7.0;
 const MARKS: [char; 2] = ['\u{200e}', '\u{200f}'];
+/// From one name to the next, in a line that is read from the right.
+const ARROW: char = '←';
 
 /// One heading. With parts, it stands over several columns, each with its own small heading.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -29,7 +31,8 @@ pub(crate) fn is_arabic(c: char) -> bool {
 pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
     let all = latin_commas(text);
     // A line without a word of Arabic, such as "Sig.", keeps its last point at its end.
-    if all.iter().any(|c| c.is_alphabetic()) && !all.iter().any(|&c| is_arabic(c)) {
+    // An arrow between two English names still points from the first to the second.
+    if all.iter().any(|c| c.is_alphabetic()) && !all.iter().any(|&c| is_arabic(c) || c == ARROW) {
         return vec![(all.into_iter().collect(), true)];
     }
     let strong = |c: char| c.is_alphanumeric() && !is_arabic(c);
@@ -43,7 +46,7 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         }
         let (mut from, mut to) = (at, at + 1);
         for (i, &c) in all.iter().enumerate().skip(at) {
-            if is_arabic(c) || c == '\n' {
+            if is_arabic(c) || c == '\n' || c == ARROW {
                 break;
             }
             if strong(c) {
@@ -78,6 +81,11 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
     }
     if done < all.len() {
         found.push((all[done..].iter().collect(), false));
+    }
+    for (part, left) in &mut found {
+        if !*left {
+            *part = part.replace(ARROW, "\u{200f}←\u{200f}");
+        }
     }
     found
 }
@@ -307,7 +315,13 @@ fn wants(table: &SimpleTable, heads: &[String], column: usize, wide: bool) -> (f
     for cell in table.rows.iter().filter_map(|row| row.get(column)) {
         let whole = width(&plain(cell), wide);
         let number = cut(&plain(cell)).is_some();
-        need = need.max(if number { whole } else { words(cell) * 1.15 });
+        // An arrow at the end of a line points at nothing, so short names keep to one line.
+        let route = cell.contains([ARROW, '→']) && whole < 9.0;
+        need = need.max(match (number, route) {
+            (true, _) => whole,
+            (_, true) => whole * 1.15,
+            _ => words(cell) * 1.15,
+        });
         want = want.max(whole);
     }
     if let Some(n) = numbers_of(table, column, wide) {
@@ -399,7 +413,7 @@ mod tests {
             part.0 = part.0.replace('\u{a0}', " ");
         }
         assert_eq!(
-            parts.iter().map(|p| p.0.as_str()).collect::<String>(),
+            plain(&parts.iter().map(|p| p.0.as_str()).collect::<String>()),
             plain(text)
         );
         parts.into_iter().filter(|p| p.1).map(|p| p.0).collect()
@@ -434,6 +448,11 @@ mod tests {
         }
         assert_eq!(with_marks("قيمة (Sig.)"), "قيمة \u{200e}(Sig.)\u{200e}");
         assert_eq!(with_marks("برنامج SPSS"), "برنامج SPSS");
+        // Without marks at its sides, an arrow between two English names would turn round.
+        let route = "EASE \u{200f}←\u{200f} USE \u{200f}←\u{200f} STAY";
+        assert_eq!(with_marks("EASE ← USE ← STAY"), route);
+        assert_eq!(with_marks(&format!("\u{200f}{route}")), route);
+        assert_eq!(left("المسار: EASE ← الرضا ← STAY."), ["EASE", "STAY"]);
         assert_eq!(pieces("فرق (p = .643).")[1].0, "(p\u{a0}=\u{a0}.643)");
     }
 
@@ -452,6 +471,21 @@ mod tests {
         ] {
             assert_eq!(cut(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn two_short_names_and_their_arrow_keep_to_one_line() {
+        let name = "EASE \u{200f}←\u{200f} USE";
+        let table = SimpleTable {
+            headers: vec!["القيمة".into(); 10],
+            rows: vec![std::iter::once(name.into())
+                .chain(vec!["0.123".into(); 9])
+                .collect()],
+            ..Default::default()
+        };
+        let shape = shape(&table, 10.0, true);
+        let needed = width(&plain(name), true) * shape.size * 20.0;
+        assert!(shape.widths[0] - 2.0 * SIDE >= needed, "{shape:?}");
     }
 
     #[test]
@@ -485,7 +519,7 @@ mod tests {
             heads: vec![],
             term: None,
             rows: rows.iter().map(|r| own(r)).collect(),
-            numbers: vec![],
+            ..Default::default()
         }
     }
 

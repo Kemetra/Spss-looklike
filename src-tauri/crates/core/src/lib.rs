@@ -10,6 +10,7 @@ pub mod error;
 pub mod evidence;
 pub mod explainer;
 pub mod export_docs;
+pub mod export_html;
 pub mod export_pdf;
 pub mod export_pptx;
 pub mod export_xlsx;

@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { PLS_DRAWN_ONLY, isDetail } from "./plsDetailReport";
 import { DRAWN_ONLY, inStrongerOrder, isStrongerResult } from "./strongerReport";
 
 /** A number, or names from the data to print as text. */
@@ -196,5 +197,8 @@ export function inSpssOrder(result: DataAnalysisResult): ShownTable[] {
   }
   if (isStrongerResult(result)) return inStrongerOrder(result.tables).filter((t) => !DRAWN_ONLY.includes(t.id)).map(asItIs);
   // A table this version does not know is still shown. The steps of a curve, and the ranges of two groups, are only drawn.
-  return [...shown, ...[...left.values()].filter((t) => t.id !== "waiting_curve" && t.id !== "group_ranges").map(asItIs)];
+  return [...shown, ...[...left.values()].filter((t) => t.id !== "waiting_curve" && t.id !== "group_ranges" && !PLS_DRAWN_ONLY.includes(t.id) && !isDetail(t.id)).map(asItIs)];
 }
+
+/** What a reader finds only when asking for more. */
+export const detailsOf = (result: DataAnalysisResult): ShownTable[] => result.tables.filter((t) => isDetail(t.id)).map(asItIs);

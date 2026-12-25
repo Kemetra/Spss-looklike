@@ -14,8 +14,10 @@ export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title:
   const L = (en: string, ar: string) => (locale === "ar" ? ar : en);
   const own = [figure.caption];
   switch (figure.type) {
-    case "paths":
     case "structure":
+      if (figure.items) return { title: L("The whole model with its items", "النموذج كله بفقراته"), reading: own };
+      return { title: L("The model and the strength of each arrow", "النموذج وقوة كل سهم"), reading: own };
+    case "paths":
       return { title: L("The model and the strength of each arrow", "النموذج وقوة كل سهم"), reading: own };
     case "measurement":
       return { title: L("How strongly each item belongs to its axis", "مدى ارتباط كل فقرة بمحورها"), reading: own };
@@ -81,6 +83,13 @@ export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title:
       const [title, rest] = firstSentence(figure.caption);
       return { title, reading: rest };
     }
+    case "levels":
+      return {
+        title: figure.x,
+        reading: [...own, ...(figure.rows.some((r) => r.low) ? [L("A hollow bar lies below it.", "العمود المفرغ أقل من الحد.")] : [])],
+      };
+    case "spread":
+      return { title: L("How the path coefficients vary from sample to sample", "كيف تتغير معاملات المسار من عينة لأخرى"), reading: own };
     case "scree":
       return { title: L("How many axes are in the data?", "كم محورًا في البيانات؟"), reading: own };
     case "guesses":

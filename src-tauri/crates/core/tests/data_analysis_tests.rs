@@ -608,11 +608,13 @@ fn the_word_file_reads_right_to_left_in_arabic() {
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
             numbers: vec![],
+            ..Default::default()
         }],
         pictures: vec![],
         answer: false,
         footnotes: vec![],
         blocks: vec![],
+        ..Default::default()
     };
     let xml = |locale: &str| {
         let bytes = simple_docx(&[doc(locale)], &Look::default()).unwrap();
@@ -1189,6 +1191,74 @@ fn pls_names_the_constructs_and_repeats_exactly() {
     close(&res, "pls_paths", 0, "b", r_value.rows[0].cells[c].unwrap());
 }
 
+/// The tables behind the model, each against a formula or a number that another table already has.
+#[test]
+fn pls_shows_what_is_behind_the_model() {
+    let Some(r) = rscript() else { return };
+    let data = two_constructs();
+    let items = ["a1", "a2", "a3", "b1", "b2", "b3"];
+    let req = structure_request(&data, &[[0, 1]], &[&items[..3], &items[3..]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let table = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    let cell = |id: &str, row: usize, key: &str| {
+        let t = table(id);
+        let c = t.columns.iter().position(|c| c.key == key).unwrap();
+        t.rows[row].cells[c].unwrap_or_else(|| panic!("{id} {row} {key}"))
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} {b}");
+    let b = cell("pls_paths", 0, "b");
+
+    // One arrow leaves nothing out, so both models are one. Its size gives R2 and f2.
+    // These items repeat one another, so there is no chi-square to compare.
+    for row in 0..2 {
+        same(
+            cell("pls_fit", row, "saturated"),
+            cell("pls_fit", row, "estimated"),
+        );
+    }
+    let srmr = cell("pls_fit", 0, "saturated");
+    assert!(srmr > 0.0 && srmr < 0.2, "{srmr}");
+    same(cell("pls_fit", 1, "saturated"), srmr * srmr * 21.0);
+    same(cell("pls_r2", 0, "r2"), b * b);
+    same(cell("pls_f2_boot", 0, "b"), b * b / (1.0 - b * b));
+
+    same(
+        cell("pls_paths_boot", 0, "bias"),
+        cell("pls_paths_boot", 0, "boot_mean") - b,
+    );
+    for id in ["pls_paths_boot", "pls_r2_boot", "pls_f2_boot"] {
+        assert!(cell(id, 0, "boot_low") < cell(id, 0, "boot_mean"));
+        assert!(cell(id, 0, "boot_mean") < cell(id, 0, "boot_high"));
+        assert!(cell(id, 0, "bc_low") < cell(id, 0, "bc_high"));
+    }
+
+    // Kock & Hadaya (2018): 2.486 is the sum of the two normal quantiles for 5% and 80%.
+    let need = ((1.644_853_627 + 0.841_621_234) / b).powi(2).ceil();
+    assert_eq!(cell("pls_power", 0, "need_05_80"), need);
+    assert!(cell("pls_power", 0, "power_05") > 99.0);
+    let least = (1.644_853_627 + 0.841_621_234) / 80f64.sqrt();
+    assert!((cell("pls_least", 0, "least_05_80") - least).abs() < 1e-6);
+
+    let seen = request(&data, AnalysisKind::Descriptives, "", "", &items);
+    let seen = run_analysis(&data, &seen, &r).unwrap();
+    let seen = seen.tables.iter().find(|t| t.id == "descriptives").unwrap();
+    for key in ["mean", "sd"] {
+        let c = seen.columns.iter().position(|c| c.key == key).unwrap();
+        for (row, item) in seen.rows.iter().enumerate() {
+            same(cell("pls_items_seen", row, key), item.cells[c].unwrap());
+        }
+    }
+
+    // The drawing of the samples: 24 bars that hold each sample once, from the least to the most.
+    let bars: f64 = (1..=24)
+        .map(|i| cell("pls_spread", 0, &format!("bar{i}")))
+        .sum();
+    assert!(bars > 1000.0 && bars.fract() == 0.0, "{bars}");
+    let end = cell("pls_spread", 0, "start") + 24.0 * cell("pls_spread", 0, "step");
+    assert!(cell("pls_spread", 0, "start") < cell("pls_paths_boot", 0, "boot_low"));
+    assert!(end > cell("pls_paths_boot", 0, "boot_high"));
+}
+
 #[test]
 fn pls_explains_models_that_cannot_work() {
     let data = two_constructs();
@@ -1589,11 +1659,13 @@ fn two_reports(locale: &str) -> Vec<SimpleDoc> {
             headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
             rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
             numbers: vec![vec![Some(-0.7501234567), Some(value), None]],
+            ..Default::default()
         }],
         pictures: vec![],
         answer: false,
         footnotes: vec!["note".into()],
         blocks: vec![],
+        ..Default::default()
     };
     // Excel allows 31 letters in a sheet name, and neither these signs nor the same name twice.
     vec![
@@ -1785,6 +1857,7 @@ fn script_report() -> SimpleDoc {
                 headers: vec!["".into(), "p".into()],
                 rows: vec![vec!["1".into(), "1.5e-05".into()]],
                 numbers: vec![vec![Some(1.5e-5)]],
+                ..Default::default()
             }),
             SimpleBlock::Image {
                 data: picture(1600, 1100),
@@ -1799,6 +1872,7 @@ fn script_report() -> SimpleDoc {
                 tone: Default::default(),
             },
         ],
+        ..Default::default()
     }
 }
 

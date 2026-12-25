@@ -166,12 +166,19 @@ pls <- function(data) {
   reflective <- setdiff(m$lv, m$formative)
   pairs <- if (length(reflective) > 1L) t(combn(match(reflective, m$lv), 2L)) else matrix(0L, 0L, 2L)
 
+  measured <- Filter(function(l) length(m$items[[l]]) > 1L, reflective)
+  # Not rho_a: in samples with weak paths it leaves any sensible range, in other programs too.
+  QUALITY <- c("alpha_std", "rho_c", "ave")
+
   # One long vector for each sample, in the order of these pieces.
-  pieces <- function(s) {
+  pieces <- function(s, R) {
     list(
       paths = s$B[arrows], loadings = s$L[inside], weights = s$W[inside],
       routes = vapply(all_routes, function(r) route_product(s$B, r), 0),
-      indirect = s$total[between] - s$B[between], total = s$total[reached], htmt = s$htmt[pairs]
+      indirect = s$total[between] - s$B[between], total = s$total[reached], htmt = s$htmt[pairs],
+      r2 = unname(s$r2), f2 = pls_f2(s, m, arrows),
+      # Each measure of all constructs, then the next measure.
+      quality = as.vector(t(vapply(measured, function(l) pls_reliability(R, s, m, l)[QUALITY], numeric(length(QUALITY)))))
     )
   }
   # The time grows with the people and with the square of the items: 20,000 people and 40 items
@@ -185,12 +192,13 @@ pls <- function(data) {
     S <- crossprod(D) / n - tcrossprod(middle)
     spread <- sqrt(pmax(diag(S), 0))
     if (any(spread < 1e-8)) next
-    b <- pls_solve(S / tcrossprod(spread), m, s$W)
-    if (!is.null(b)) found[[i]] <- unlist(pieces(b), use.names = FALSE)
+    S <- S / tcrossprod(spread)
+    b <- pls_solve(S, m, s$W)
+    if (!is.null(b)) found[[i]] <- unlist(pieces(b, S), use.names = FALSE)
   }
   boot <- do.call(rbind, found)
   if (NROW(boot) < samples / 2) fail("too_few_rows")
-  whole <- pieces(s)
+  whole <- pieces(s, R)
   piece_of <- rep(names(whole), lengths(whole))
   sampled <- lapply(setNames(nm = names(whole)), function(p) boot[, piece_of == p, drop = FALSE])
   interval <- function(piece, i) {
@@ -214,29 +222,23 @@ pls <- function(data) {
     b <- m$items[[l]]
     p <- length(b)
     if (p < 2L) next
-    w <- s$W[b, l]
     loading <- s$L[b, l]
-    Rb <- R[b, b]
-    # Dijkstra & Henseler (2015).
-    outside <- function(M) M - diag(diag(M))
-    ww <- tcrossprod(w)
-    rho_a <- sum(w^2)^2 * sum(w * (outside(Rb) %*% w)) / sum(w * (outside(ww) %*% w))
-    put("pls_quality", l, items = p, alpha_std = p / (p - 1) * (1 - p / sum(Rb)), rho_a = rho_a,
-      rho_c = sum(loading)^2 / (sum(loading)^2 + sum(1 - loading^2)), ave = mean(loading^2))
+    do.call(put, c(list("pls_quality", l, items = p), as.list(pls_reliability(R, s, m, l))))
     if (any(loading < 0)) note("negative_loading", b[[which.min(loading)]])
   }
   for (l in m$lv) {
     b <- m$items[[l]]
     if (length(b) < 2L) next
     formative <- l %in% m$formative
-    vif <- if (formative) diag(solve(R[b, b], tol = 1e-30))
+    # Items that repeat one another have no VIF; that stops only a formative construct.
+    vif <- tryCatch(diag(solve(R[b, b], tol = 1e-15)), error = function(e) rep(NA_real_, length(b)))
     for (v in b) {
       i <- which(inside[, 1L] == match(v, keys) & inside[, 2L] == match(l, m$lv))
       if (formative) {
         do.call(put, c(list(paste0("pls_weights:", l), v, weight_b = s$W[v, l]), tested("weights", i),
           list(loading = s$L[v, l], vif = vif[[match(v, b)]])))
       } else {
-        do.call(put, c(list(paste0("pls_loadings:", l), v, loading = s$L[v, l]), tested("loadings", i)))
+        do.call(put, c(list(paste0("pls_loadings:", l), v, loading = s$L[v, l]), tested("loadings", i), list(vif = vif[[match(v, b)]])))
       }
     }
   }
@@ -259,7 +261,8 @@ pls <- function(data) {
   # The model itself.
   for (l in m$explained) {
     p <- length(m$causes[[l]])
-    put("pls_r2", l, r2 = s$r2[[l]], adj_r2 = 1 - (1 - s$r2[[l]]) * (n - 1) / (n - p - 1))
+    put("pls_r2", l, r2 = s$r2[[l]], adj_r2 = 1 - (1 - s$r2[[l]]) * (n - 1) / (n - p - 1),
+      bic = n * log((1 - s$r2[[l]]) * (n - 1) / n) + (p + 1) * log(n))
   }
   worst <- 0
   for (i in seq_len(nrow(arrows))) {
@@ -267,9 +270,8 @@ pls <- function(data) {
     from <- m$causes[[to]]
     vif <- diag(solve(s$C[from, from, drop = FALSE], tol = 1e-30))[[match(arrows[i, 1L], from)]]
     b <- whole$paths[[i]]
-    # Cohen's f2: the R2 that is lost without this arrow, over what stays unexplained.
     do.call(put, c(list("pls_paths", ref(arrows[i, ]), b = b), tested("paths", i),
-      list(f2 = b^2 / vif / (1 - s$r2[[m$lv[[to]]]]), vif = vif)))
+      list(f2 = whole$f2[[i]], vif = vif)))
     if (vif > max(5, worst)) {
       worst <- vif
       overlapping <- m$lv[[arrows[i, 1L]]]
@@ -285,6 +287,33 @@ pls <- function(data) {
   for (i in seq_len(nrow(reached))) {
     do.call(put, c(list("pls_total", ref(reached[i, ]), b = whole$total[[i]]), interval("total", i)))
   }
+
+  # The details: what else other programs print, for whoever asks.
+  arrow_refs <- apply(arrows, 1L, ref)
+  pls_fit(R, s, m, n)
+  details <- function(table, piece, names, at = seq_along(names), test = FALSE, ...) {
+    for (i in seq_along(names)) {
+      value <- whole[[piece]][[at[[i]]]]
+      found <- boot_facts(sampled[[piece]][, at[[i]]], value)
+      if (found$boot_se < 1e-10) next
+      if (test) found <- append(found, tested(piece, at[[i]])[c("t", "p")], after = 3L)
+      do.call(put, c(list(table, names[[i]], b = value), found))
+    }
+  }
+  details("pls_paths_boot", "paths", arrow_refs, test = TRUE)
+  if (length(all_routes) > 0L) details("pls_indirect_boot", "routes", vapply(all_routes, paste, "", collapse = "|"), test = TRUE)
+  details("pls_r2_boot", "r2", m$explained)
+  details("pls_f2_boot", "f2", arrow_refs)
+  for (k in seq_along(QUALITY)) {
+    details(paste0("pls_quality_boot:", QUALITY[[k]]), "quality", measured, (k - 1L) * length(measured) + seq_along(measured))
+  }
+  for (l in measured) for (v in m$items[[l]]) {
+    i <- which(inside[, 1L] == match(v, keys) & inside[, 2L] == match(l, m$lv))
+    do.call(put, c(list(paste0("pls_item_weights:", l), v, weight_b = s$W[v, l]), tested("weights", i)))
+  }
+  pls_item_facts(data)
+  pls_power(whole$paths, arrow_refs, n)
+  for (i in seq_along(arrow_refs)) pls_spread(sampled$paths[, i], arrow_refs[[i]])
 
   pls_importance(as.matrix(data), s, m)
   if (!is.null(group)) pls_groups(as.matrix(data), group, opts[["group"]], s, m)
