@@ -1,9 +1,9 @@
-import type { Printed, PublishedCheck, PublishedRequest } from "../types/dataAnalysis";
+import type { Printed, PublishedCheck, PublishedRequest, StudyKind } from "../types/dataAnalysis";
 import { plain } from "./thesisNumbers";
 
 /** What the person typed from a published study, as text until it is calculated. */
 export interface PublishedDraft {
-  mode: "groups" | "matrix" | "checks";
+  mode: "groups" | "matrix" | "checks" | "studies";
   source: string;
   measure: string;
   groups: { name: string; mean: string; sd: string; people: string }[];
@@ -14,18 +14,34 @@ export interface PublishedDraft {
   people: string;
   lines: string;
   matters: string;
+  /** What each study gives; its numbers are kept for each kind apart. */
+  kind: StudyKind;
+  studies: { name: string; numbers: string[] }[];
 }
 
-export type PublishedProblem = "measure" | "names" | "same" | "number" | "r" | "sds" | "people" | "lines" | "matters";
+/** The numbers that each kind of study needs, in the order of `StudyKind` in `published.rs`. */
+export const STUDY_NUMBERS = {
+  means: ["mean1", "sd1", "people1", "mean2", "sd2", "people2"],
+  correlations: ["r", "people"],
+  events: ["events1", "people1", "events2", "people2"],
+  differences: ["difference", "low", "high"],
+  ratios: ["ratio", "low", "high"],
+} as const satisfies Record<StudyKind, readonly string[]>;
+export type StudyNumber = (typeof STUDY_NUMBERS)[StudyKind][number];
+export const STUDY_KINDS = Object.keys(STUDY_NUMBERS) as StudyKind[];
+export const emptyStudy = () => ({ name: "", numbers: [] as string[] });
+
+export type PublishedProblem = "measure" | "names" | "same" | "number" | "r" | "sds" | "people" | "lines" | "matters" | "interval" | "ratio" | "events" | "few";
 
 const EMPTY_GROUP = { name: "", mean: "", sd: "", people: "" };
 export const emptyGroup = () => ({ ...EMPTY_GROUP });
 export const NO_PUBLISHED: PublishedDraft = {
-  mode: "groups", source: "", measure: "", groups: [EMPTY_GROUP, EMPTY_GROUP], measures: ["", "", ""], r: [[], [""], ["", ""]], sds: ["", "", ""], people: "", lines: "", matters: "",
+  mode: "groups", source: "", measure: "", groups: [EMPTY_GROUP, EMPTY_GROUP], measures: ["", "", ""], r: [[], [""], ["", ""]], sds: ["", "", ""], people: "", lines: "", matters: "", kind: "means", studies: [emptyStudy(), emptyStudy(), emptyStudy()],
 };
 /** Mirrors the limits in `published.rs`. */
 export const MAX_GROUPS = 20;
 export const MAX_MEASURES = 15;
+export const MAX_STUDIES = 200;
 
 /** A number in Western or Arabic digits, with a point or a comma; null when it is not one. */
 export function readTyped(text: string): number | null {
@@ -85,6 +101,23 @@ export function readChecks(text: string): { checks: PublishedCheck[]; unread: st
   return { checks, unread };
 }
 
+/** What is wrong with the numbers of one study, if anything. */
+function studyProblem(kind: StudyKind, numbers: (number | null)[]): PublishedProblem | null {
+  if (numbers.some((n) => n === null)) return "number";
+  const n = numbers as number[];
+  const people = (v: number, least: number) => Number.isInteger(v) && v >= least;
+  switch (kind) {
+    case "means":
+      return n[1] < 0 || n[4] < 0 ? "number" : people(n[2], 2) && people(n[5], 2) ? null : "people";
+    case "correlations":
+      return Math.abs(n[0]) >= 1 ? "r" : !people(n[1], 1) ? "people" : n[1] < 4 ? "few" : null;
+    case "events":
+      return !people(n[1], 1) || !people(n[3], 1) ? "people" : people(n[0], 0) && people(n[2], 0) && n[0] <= n[1] && n[2] <= n[3] ? null : "events";
+    default:
+      return kind === "ratios" && n[1] <= 0 ? "ratio" : n[1] < n[2] && n[1] <= n[0] && n[0] <= n[2] ? null : "interval";
+  }
+}
+
 /** The request for what was typed, or the first thing that is missing. */
 export function readPublished(draft: PublishedDraft): { request: PublishedRequest } | { problem: PublishedProblem } {
   const source = draft.source.trim();
@@ -92,6 +125,23 @@ export function readPublished(draft: PublishedDraft): { request: PublishedReques
   if (draft.mode === "checks") {
     const { checks } = readChecks(draft.lines);
     return checks.length > 0 ? { request: { source, matters: null, numbers: { type: "checks", checks } } } : { problem: "lines" };
+  }
+  if (draft.mode === "studies") {
+    const measure = draft.measure.trim();
+    if (!measure) return { problem: "measure" };
+    // Rows that were left empty are no studies.
+    const typed = draft.studies.filter((s) => s.name.trim() || STUDY_NUMBERS[draft.kind].some((_, i) => s.numbers[i]?.trim()));
+    const names = typed.map((s) => s.name.trim());
+    const wrong = typed.length < 2 ? "names" : unusable(names);
+    if (wrong) return { problem: wrong };
+    const studies = [];
+    for (const [i, s] of typed.entries()) {
+      const numbers = STUDY_NUMBERS[draft.kind].map((_, j) => readTyped(s.numbers[j] ?? ""));
+      const found = studyProblem(draft.kind, numbers);
+      if (found) return { problem: found };
+      studies.push({ name: names[i], numbers: numbers as number[] });
+    }
+    return { request: { source, matters: null, numbers: { type: "studies", measure, kind: draft.kind, studies } } };
   }
   if (draft.mode === "groups") {
     const measure = draft.measure.trim();

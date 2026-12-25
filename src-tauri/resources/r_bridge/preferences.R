@@ -156,5 +156,7 @@ worth_fit <- function(stages) {
   each <- rowsum(won - P, stages$person)
   n <- stages$people
   V <- bread %*% (crossprod(each) * n / (n - 1)) %*% bread
+  # Exactly average is zero, not the last digit of a search.
+  b[abs(b) < 1e-10] <- 0
   list(b = b, V = V, se = sqrt(diag(V)))
 }

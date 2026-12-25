@@ -54,6 +54,15 @@ const en = {
     file_too_large: "The file is larger than 100 MB.",
   } as Record<string, string>,
   unknownError: "Something went wrong:",
+  effects: {
+    open: "All the effects in one picture",
+    title: "All the effects in one picture",
+    close: "Close",
+    hint: "Each line is a saved result with its 95% interval. The dashed line means no effect. A hollow mark: the interval includes no effect.",
+    caution: "Each kind of effect size has its own drawing, because their numbers do not mean the same thing. With many results, some can look clear by chance alone.",
+    none: "None of the saved results has an effect size with an interval yet. Compare groups or calculate correlations, and they appear here.",
+    without: "Not in the picture, because these have no effect size with an interval:",
+  },
 };
 
 const ar: typeof en = {
@@ -111,6 +120,15 @@ const ar: typeof en = {
     file_too_large: "حجم الملف أكبر من 100 ميجابايت.",
   },
   unknownError: "حدث خطأ:",
+  effects: {
+    open: "كل النتائج في صورة واحدة",
+    title: "كل النتائج في صورة واحدة",
+    close: "إغلاق",
+    hint: "كل خط هو نتيجة محفوظة مع فترة الثقة 95%. والخط المتقطع معناه عدم وجود أثر. والعلامة المفرغة: الفترة تشمل عدم وجود أثر.",
+    caution: "لكل نوع من أحجام الأثر رسم خاص به، لأن أرقامها ليس لها نفس المعنى. ومع كثرة النتائج قد يبدو بعضها واضحًا بالصدفة وحدها.",
+    none: "لا توجد بعد نتيجة محفوظة لها حجم أثر مع فترة ثقة. قارن مجموعات أو احسب ارتباطات، وستظهر هنا.",
+    without: "غير موجودة في الصورة، لأنها بلا حجم أثر مع فترة ثقة:",
+  },
 };
 
 export const outputsText = { en, ar };

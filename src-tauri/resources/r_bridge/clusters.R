@@ -42,7 +42,8 @@ clusters <- function(data) {
   if (length(part) < n) note("checked_part", length(part))
   base <- if (length(part) < n) cluster_all(Z[part, , drop = FALSE], tries) else found
   score <- function(f) if (is.null(asked)) max(f$silhouette) else f$silhouette[[match(k, tries)]]
-  clouds <- vapply(seq_len(CLOUDS), function(i) score(cluster_all(one_cloud(X, length(part)), tries)), 0)
+  shape <- cloud_shape(X)
+  clouds <- vapply(seq_len(CLOUDS), function(i) score(cluster_all(one_cloud(shape, length(part)), tries)), 0)
   # Not one-sided by accident: more separation than a cloud gives is the only sign of groups.
   put("cluster_check", "real_groups", silhouette = score(base), cloud_silhouette = mean(clouds), cloud_high = quantile(clouds, 0.95, names = FALSE),
     p = (1 + sum(clouds >= score(base) - 1e-12)) / (CLOUDS + 1), clouds = CLOUDS)
@@ -105,16 +106,38 @@ silhouettes <- function(far, g, k) {
   s
 }
 
-# People without groups: the same correlations, and for columns of few answers the same share of each answer.
-one_cloud <- function(X, n) {
-  e <- eigen(cor(X), symmetric = TRUE)
-  R <- matrix(rnorm(n * ncol(X)), n) %*% (sqrt(pmax(e$values, 0)) * t(e$vectors))
-  for (j in seq_len(ncol(X))) {
-    values <- sort(unique(X[, j]))
-    if (length(values) > FEW_VALUES) next
-    up_to <- cumsum(tabulate(match(X[, j], values))) / nrow(X)
-    R[, j] <- values[findInterval(pnorm(R[, j]), up_to[-length(up_to)]) + 1L]
-  }
+# People without groups: columns that go together as much as the real ones, each with one top. A column
+# of few answers keeps the share of each answer; another keeps its lean and its tails, but not a second top.
+one_cloud <- function(shape, n) {
+  k <- length(shape$columns)
+  R <- matrix(rnorm(n * k), n) %*% shape$root
+  for (j in seq_len(k)) R[, j] <- shape$columns[[j]](R[, j])
   spread <- apply(R, 2L, sd)
   scale(R, scale = ifelse(spread > 0, spread, 1))
+}
+
+cloud_shape <- function(X) {
+  normal <- apply(X, 2L, function(x) qnorm((rank(x) - 0.5) / length(x)))
+  e <- eigen(cor(normal), symmetric = TRUE)
+  list(root = sqrt(pmax(e$values, 0)) * t(e$vectors), columns = lapply(seq_len(ncol(X)), function(j) {
+    x <- X[, j]
+    values <- sort(unique(x))
+    if (length(values) > FEW_VALUES) return(one_top(x))
+    up_to <- cumsum(tabulate(match(x, values), length(values))) / length(x)
+    function(z) values[findInterval(pnorm(z), up_to[-length(up_to)]) + 1L]
+  }))
+}
+
+# The sinh-arcsinh curve of Jones and Pewsey (2009) that lies closest to the column. It has one top always.
+one_top <- function(x) {
+  at <- seq(0.01, 0.99, by = 0.02)
+  goal <- quantile(as.numeric(scale(x)), at, names = FALSE)
+  bend <- function(z, w) sinh((asinh(z) + w[[1L]]) / exp(w[[2L]]))
+  off <- function(w) {
+    curve <- bend(qnorm(at), w)
+    if (!all(is.finite(curve)) || max(abs(w)) > 5) return(1e6)
+    sum(lm.fit(cbind(1, curve), goal)$residuals^2)
+  }
+  w <- optim(c(0, 0), off)$par
+  function(z) bend(z, w)
 }
