@@ -989,12 +989,16 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   }
 
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : n.detail.names[0]) || n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
     ...TEST_NOTES,
     ...PLS_MORE_NOTES,
     ...PREDICT_NOTES,
     ...FURTHER_NOTES,
+    few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
+    many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.`],
+    most_missing: (x) => [`The column with the most missing answers: ${x}.`, `أكثر عمود فيه إجابات ناقصة: ${x}.`],
+    far_value: (x) => [`This value is very far from all the others: ${x}. Check it in your file, because one such value can change the whole result.`, `هذه القيمة بعيدة جدًا عن كل القيم الأخرى: ${x}. راجعها في ملفك، لأن قيمة واحدة كهذه يمكن أن تغيّر النتيجة كلها.`],
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
     small_groups: () => ["A group has fewer than 10 people. The confidence interval matters more than the p-value.", "توجد مجموعة فيها أقل من 10 أشخاص. فترة الثقة هنا أهم من القيمة الاحتمالية."],
     group_without_spread: (x) => [`Everyone in “${x}” has the same value, so Welch's test is not available.`, `كل القيم في مجموعة «${x}» متساوية، لذلك لا يتوفر اختبار ولش.`],

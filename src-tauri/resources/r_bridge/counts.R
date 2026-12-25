@@ -19,9 +19,9 @@ fit_given_spread <- function(y, f, offset, alpha, start) {
     eta <- drop(D %*% b) + offset
     if (max(eta) > 500) return(list(value = -Inf))
     mu <- exp(eta)
+    # With a given spread this curve is never negative, and one extreme count does not slow it down.
     list(value = count_likelihood(y, mu, alpha), slope = drop(crossprod(D, (y - mu) / (1 + alpha * mu))),
-      # Expected information, which stays positive on the way up.
-      information = crossprod(D * sqrt(mu / (1 + alpha * mu))), mu = mu)
+      information = crossprod(D * sqrt(mu * (1 + alpha * y)) / (1 + alpha * mu)))
   })
 }
 

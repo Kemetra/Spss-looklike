@@ -469,6 +469,43 @@ item_table <- function(data) {
   }
 }
 
+# What to know about the people behind a result, whatever the analysis: very few of them, many left out
+# because an answer is missing, or one value so far from the rest that it may be a typing mistake.
+# Nothing here changes a number.
+FEW_USED <- 10
+MANY_LEFT_OUT <- 0.2
+FAR_BOXES <- 10
+# Analyses whose rows are not people, or that say this themselves.
+NO_WORD_ON_FEW <- c("descriptives", "item_table", "answer_signs", "trend_change", "recipes", "choices")
+SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_predictor", "few_for_factors", "few_people", "few_events",
+  "small_known", "tiny_outcome", "small_outcome", "few_shared_cases", "few_twice", "few_places", "people_per_factor", "theory_small_groups",
+  "few_in_answer", "small_choice")
+# Analyses that use distances between values, so that one far value can decide them.
+USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem",
+  "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
+  "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "blocks", "partial", "known_number",
+  "many_answers", "counts", "waiting", "weighted", "clusters", "must_have")
+about_the_people <- function(data) {
+  written <- do.call(rbind, out)
+  said <- function(code) written[written[, 1L] == "_note" & written[, 2L] == code, 4L]
+  used <- as.numeric(written[written[, 1L] == "_n", 4L])
+  if (length(used) > 0L && used[[length(used)]] < FEW_USED && !mode %in% NO_WORD_ON_FEW && !any(written[written[, 1L] == "_note", 2L] %in% SAID_ALREADY)) {
+    note("few_people_used", used[[length(used)]])
+  }
+  lost <- as.numeric(said("excluded_rows"))
+  if (length(lost) > 0L && lost[[1L]] > MANY_LEFT_OUT * nrow(data)) {
+    note("many_left_out", round(100 * lost[[1L]] / nrow(data)))
+    note("most_missing", names(data)[[which.max(colSums(is.na(data)))]])
+  }
+  if (mode %in% USES_DISTANCES && !identical(opts$method, "spearman")) for (v in names(data)) {
+    x <- data[[v]][!is.na(data[[v]])]
+    if (length(unique(x)) < 5L) next
+    box <- quantile(x, c(0.25, 0.75), type = 6, names = FALSE)
+    beyond <- pmax(box[[1L]] - x, x - box[[2L]])
+    if (box[[2L]] > box[[1L]] && max(beyond) > FAR_BOXES * (box[[2L]] - box[[1L]])) note("far_value", paste(v, level_ref(v, x[[which.max(beyond)]]), sep = "|"))
+  }
+}
+
 if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
@@ -563,5 +600,6 @@ switch(mode,
   published_model = published_model(data),
   stop("Unknown mode: ", mode)
 )
+if (!startsWith(mode, "published_")) about_the_people(data)
 put("_r", "version", value = as.character(getRversion()))
 write_result()
