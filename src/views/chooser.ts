@@ -45,9 +45,24 @@ const describe: Question = {
       },
     },
     {
+      text: ["What people prefer", "ما يفضله الناس"],
+      next: {
+        ask: ["How did people answer?", "كيف أجاب الأشخاص؟"],
+        options: [
+          { text: ["They put options in order", "رتبوا الخيارات"], next: { kind: "preferences", set: { task: "rank" }, why: ["It shows which option leads, by how much, and whether the order could be chance.", "يوضح أي خيار يتقدم وبأي قدر، وهل يمكن أن يكون الترتيب صدفة."] } },
+          { text: ["They chose one of two, several times", "اختاروا واحدًا من اثنين، عدة مرات"], next: { kind: "preferences", set: { task: "pairs" }, why: ["Paired comparisons turn many small choices into one order (Bradley-Terry).", "المقارنات الزوجية تحول الاختيارات الصغيرة الكثيرة إلى ترتيب واحد (برادلي-تيري)."] } },
+        ],
+      },
+    },
+    {
       text: ["Kinds of people whose answers are alike", "أنواع من الأشخاص تتشابه إجاباتهم"],
       example: ["Eager students, worried students, students who do not care", "طلاب متحمسون، وطلاب قلقون، وطلاب غير مهتمين"],
       next: { kind: "profiles", why: ["It looks for groups that no column names, from the answers alone.", "يبحث من الإجابات وحدها عن أنواع لا يسميها أي عمود في الملف."], also: ["It needs many people, a few hundred if possible. With fewer, the kinds change from sample to sample.", "يحتاج إلى عدد كبير، بضع مئات إن أمكن. ومع عدد أقل تتغير الأنواع من عينة إلى أخرى."] },
+    },
+    {
+      text: ["Groups of people who are close in several numbers", "مجموعات من الأشخاص المتقاربين في عدة أرقام"],
+      example: ["Hours of study, marks and age", "ساعات المذاكرة، والدرجات، والعمر"],
+      next: { kind: "clusters", why: ["Cluster analysis puts people who are close together in one group, and first checks whether separate groups exist at all.", "التحليل العنقودي يجمع المتقاربين في مجموعة واحدة، ويفحص أولًا هل توجد مجموعات منفصلة أصلًا."] },
     },
   ],
 };
@@ -93,6 +108,11 @@ const tool: Question = {
     {
       text: ["Who answered without reading", "من أجاب من غير قراءة؟"],
       next: { kind: "answer_signs", why: ["It points at answers that look careless, such as one answer all the way down. It removes nobody.", "يشير إلى الإجابات التي تبدو بلا اهتمام، مثل نفس الإجابة من أول الاستبيان إلى آخره. ولا يحذف أحدًا."] },
+    },
+    {
+      text: ["Whether the questions of a test are good", "هل أسئلة الاختبار جيدة؟"],
+      example: ["Questions with a right answer, such as an exam", "أسئلة لها إجابة صحيحة، مثل الامتحان"],
+      next: { kind: "test_items", why: ["It shows how hard each question is, and whether it tells strong from weak students.", "يوضح صعوبة كل سؤال، وهل يميز بين الطالب القوي والضعيف."] },
     },
   ],
 };
@@ -173,6 +193,11 @@ const difference: Question = {
         ],
       },
     },
+    {
+      text: ["A series of numbers before and after something new", "سلسلة أرقام قبل شيء جديد وبعده"],
+      example: ["Accidents each month, before and after a law", "عدد الحوادث كل شهر، قبل صدور قانون وبعده"],
+      next: { kind: "trend_change", why: ["It carries on the line from before the change, and asks whether the numbers left it.", "يمد الخط الذي كان قبل التغيير، ويسأل هل ابتعدت الأرقام عنه."] },
+    },
   ],
 };
 
@@ -235,7 +260,17 @@ const relationship: Question = {
         ],
       },
     },
-    { text: ["Two questions answered in words", "سؤالان إجاباتهما بالكلمات"], example: ["Gender and opinion", "النوع والرأي"], next: { kind: "association", set: { askedTwice: false }, why: ["It compares percentages, and says how strong the link is (chi-square and Cramér's V).", "يقارن النسب ويوضح قوة العلاقة (مربع كاي ومعامل كرامر)."] } },
+    {
+      text: ["Two questions answered in words", "سؤالان إجاباتهما بالكلمات"],
+      example: ["Gender and opinion", "النوع والرأي"],
+      next: {
+        ask: ["What do you want to see?", "ماذا تريد أن ترى؟"],
+        options: [
+          { text: ["Whether they go together, and how strongly", "هل يرتبطان؟ وبأي قوة؟"], next: { kind: "association", set: { askedTwice: false }, why: ["It compares percentages, and says how strong the link is (chi-square and Cramér's V).", "يقارن النسب ويوضح قوة العلاقة (مربع كاي ومعامل كرامر)."] } },
+          { text: ["Which answers go together, on one drawing", "أي الإجابات تجتمع معًا، في رسم واحد"], example: ["Two questions with many answers", "سؤالان لهما إجابات كثيرة"], next: { kind: "answer_map", why: ["Correspondence analysis draws the answers, and a table says which pairs are surer than chance.", "تحليل المراسلات يرسم الإجابات، ويوضح جدول معه أي الأزواج أوضح من الصدفة."] } },
+        ],
+      },
+    },
     { text: ["Several factors and one result", "عدة عوامل ونتيجة واحدة"], next: severalFactors },
     { text: ["Two things, and a question about their relationship", "شيئان، وسؤال عن العلاقة بينهما"], example: ["Through what, for whom, until when", "من خلال ماذا، وعند من، وإلى أي حد"], next: special },
     { text: ["Many things with arrows between them", "أشياء كثيرة بينها أسهم"], example: ["The model of the study", "نموذج الدراسة"], next: wholeModel },

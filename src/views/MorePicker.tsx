@@ -1,10 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { moreText } from "../i18n/more";
 import type { CorrelationMethod, DataColumn } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
-import { MAX_STEPS, TASKS, stepOf, type MoreForm } from "./moreChoices";
+import { MAX_HIDDEN_GROUPS } from "./analysisChoices";
+import { MAX_STEPS, TASKS, readKey, stepOf, type MoreForm } from "./moreChoices";
 
 type Part = { form: MoreForm; columns: DataColumn[]; choices: Choices; change: (patch: Partial<Choices>) => void };
 const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((k) => k !== x) : [...list, x]);
@@ -61,8 +62,64 @@ export const MoreAbove: React.FC<Part> = ({ form, choices, change }) => {
           {form.numberWrong && <span role="status">{t.knownWrong}</span>}
         </div>
       )}
-      {form.hasGroup && <Select id="da-group" label={t.group[form.kind]!} value={form.group} options={form.groups} empty={form.groupOptional ? t.noGroup : dataAnalysisText[locale].choose} onPick={(group) => change({ group })} />}
+      {form.hasGroup && <Select id="da-group" label={t.group[form.kind]!} value={form.group} options={form.groups} empty={form.groupOptional ? (form.kind === "trend_change" ? t.noTime : t.noGroup) : dataAnalysisText[locale].choose} onPick={(group) => change({ group })} />}
+      {form.kind === "trend_change" && (
+        <div className="stack" style={{ gap: 4 }}>
+          <label className="ask-part">
+            <span>{form.group ? t.changeTime : t.changeRow}</span>
+            <input className="input ask-number" type="number" step="any" dir="ltr" value={choices.known} onChange={(e) => change({ known: e.target.value })} />
+          </label>
+          <span className="sheet-meta">{form.group ? t.changeTimeHint : t.changeRowHint}</span>
+        </div>
+      )}
+      {form.kind === "clusters" && (
+        <div className="da-field">
+          <label className="field-label" htmlFor="da-count">{t.count}</label>
+          <select id="da-count" className="select" value={choices.count ?? ""} onChange={(e) => change({ count: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">{t.countBest}</option>
+            {Array.from({ length: MAX_HIDDEN_GROUPS - 1 }, (_, i) => <option key={i} value={i + 2}>{i + 2}</option>)}
+          </select>
+        </div>
+      )}
     </>
+  );
+};
+
+/** The right answer of each item: one by one, or the whole key at once. */
+const RightAnswers: React.FC<Part> = ({ form, columns, choices, change }) => {
+  const { locale } = useI18n();
+  const t = moreText[locale];
+  const [typed, setTyped] = useState("");
+  const [wrong, setWrong] = useState(false);
+  const fill = () => {
+    const key = readKey(typed, form.items);
+    setWrong(key === null);
+    if (key) change({ right: { ...choices.right, ...key } });
+  };
+  return (
+    <fieldset className="da-question">
+      <legend>{t.right}</legend>
+      <div className="row-wrap">
+        <label className="ask-part">
+          <span>{t.key}</span>
+          <input className="input" dir="auto" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </label>
+        <button type="button" className="btn btn-sm" onClick={fill} disabled={typed.trim() === ""}>{t.keyFill}</button>
+      </div>
+      {wrong ? <p role="status">{t.keyWrong(form.items.length)}</p> : <p className="sheet-meta">{t.keyHint}</p>}
+      <div className="ask-sentence">
+        {form.items.map(({ key, answers }, i) => (
+          <label key={key} className="ask-part">
+            <bdi>{columns.find((c) => c.key === key)?.name ?? key}</bdi>
+            <select className="select" value={form.right[i]} onChange={(e) => change({ right: { ...choices.right, [key]: e.target.value } })}>
+              <option value="">{dataAnalysisText[locale].choose}</option>
+              {answers.map((a) => <option key={a.value} value={a.value}>{a.text}</option>)}
+            </select>
+          </label>
+        ))}
+      </div>
+      {form.right.includes("") && <p role="status">{t.rightNeed(form.right.filter((r) => r === "").length)}</p>}
+    </fieldset>
   );
 };
 
@@ -114,6 +171,7 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
           </div>
         </>
       )}
+      {form.items.length > 0 && <RightAnswers form={form} columns={columns} choices={choices} change={change} />}
       {form.opinions.length > 0 && (
         <fieldset className="da-question">
           <legend>{t.accepted}</legend>

@@ -3,7 +3,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/d
 import { buildReport, fixed } from "./analysisReport";
 import { find, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
-import { sameWork, type SameWork } from "./papers";
+import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
 import { inThesisVoice } from "./thesisVoice";
 
@@ -54,8 +54,11 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   const works = sameWork(chosen);
   const typed = chosen.filter((i) => i.result.analysis === "published");
 
-  const people = ({ people: n, preparation: { excluded, joined } }: SameWork) => {
-    if (joined) {
+  const people = ({ people: n, items, preparation: { excluded, joined } }: SameWork) => {
+    if (items.every(overTime)) {
+      const all = n + (excluded?.total ?? 0);
+      say(L(`The data file held ${all} measurements over time.`, `ضم ملف البيانات قياسات عبر الزمن، وعددها ${all}.`), n < all && L(`After the exclusions below, the analyses used ${n}.`, `وبعد الاستبعاد المذكور أدناه، استخدمت التحليلات ${n} منها.`));
+    } else if (joined) {
       const [a, b] = joined.roles;
       const out = joined.leftOut + joined.otherRows;
       say(
@@ -135,7 +138,8 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
       const key = `${testKey(result) ?? result.analysis}|${testName(result, locale)}`;
       const cited = (sourcesOf(result) ?? []).map((id) => inText(SOURCES[id])).join("; ");
       const one = tests.get(key) ?? { name: testName(result, locale) ?? buildReport(result, locale).title.split(": ")[0], sources: cited, parts: [], why: [] };
-      const n = result.rowsUsed > 0 ? ltr(`n = ${result.rowsUsed}`) : "";
+      // A row of these is a published study, and k is the usual letter for their number.
+      const n = result.rowsUsed > 0 ? ltr(`${result.tables.some((t) => t.id === "meta_model") ? "k" : "n"} = ${result.rowsUsed}`) : "";
       const what = about(result, locale);
       const part = [what, n && (what ? `(${n})` : n)].filter(Boolean).join(" ");
       if (part && !one.parts.includes(part)) one.parts.push(part);
@@ -176,7 +180,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   }
   const results = chosen.map((i) => i.result);
   const holm = results.some((r) => r.tables.some((t) => t.columns.some((c) => c.key === "p_holm")));
-  const gaps = results.some((r) => r.analysis !== "published" && r.rowsUsed < r.rowsTotal);
+  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && r.rowsUsed < r.rowsTotal);
   if (gaps) say(L("Each analysis used the people who had answers in the columns that it needed, so the number of people can differ from one analysis to another.", "دخل في كل تحليل من لديه إجابات في الأعمدة التي يحتاجها، ولذلك قد يختلف عدد الأشخاص من تحليل إلى آخر."));
   say(
     L("The significance level is 0.05.", "مستوى الدلالة المعتمد هو \u200e0.05\u200e."),

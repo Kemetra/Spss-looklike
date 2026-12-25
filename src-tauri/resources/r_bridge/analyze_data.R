@@ -477,6 +477,8 @@ if (mode == "steadiness") for (part in c("raters.R", "steady.R")) source(part, e
 if (mode == "mixed_design") for (part in c("models.R", "factorial.R", "mixed_design.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("blocks", "partial")) for (part in c("models.R", "blocks.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("known_number", "many_choices")) source("counting.R", encoding = "UTF-8")
+if (mode %in% c("test_items", "preferences", "answer_map", "trend_change", "clusters")) source(paste0(mode, ".R"), encoding = "UTF-8")
+if (mode == "published_studies") source("studies.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -524,6 +526,12 @@ switch(mode,
   partial = partial(data),
   known_number = known_number(data),
   many_choices = many_choices(data),
+  test_items = test_items(data),
+  preferences = preferences(data),
+  answer_map = answer_map(data),
+  trend_change = trend_change(data),
+  clusters = clusters(data),
+  published_studies = published_studies(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

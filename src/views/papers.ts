@@ -68,6 +68,9 @@ function agree(a: SameWork, r: DataAnalysisResult): boolean {
   );
 }
 
+/** A row of these is a point in time, and not a person. */
+export const overTime = (item: AnalysisItem) => item.result.analysis === "trend_change";
+
 /** Puts together the results that share one state of the data. Numbers of a published study belong to no file. */
 export function sameWork(items: AnalysisItem[]): SameWork[] {
   const all: (SameWork & { file: string })[] = [];

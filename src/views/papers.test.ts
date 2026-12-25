@@ -22,6 +22,16 @@ const LOCALES = ["ar", "en"] as const;
 const textsOf = (r: AnalysisReport) =>
   (r.blocks ?? []).flatMap((b) => (b.type === "text" || b.type === "heading" ? [b.text] : b.type === "table" ? [b.title, ...b.headers, ...b.rows.flat()] : b.type === "bars" ? [b.caption, ...b.bars.flatMap((x) => [x.name, x.text])] : []));
 
+describe("rows that are not people", () => {
+  const method = (name: string) => textsOf(buildMethod([item(byName(name))], "en")).join("\n");
+  it("counts periods as measurements and studies as k", () => {
+    expect(method("trend_change")).toContain("The data file held 36 measurements over time.");
+    expect(method("trend_change")).not.toContain("36 people");
+    expect(method("studies_means")).toContain("k = 4");
+    expect(JSON.stringify(buildDeck([item(byName("trend_change"))], NO_PAPERS, "en"))).not.toContain("People:");
+  });
+});
+
 describe("references", () => {
   it("has a published source with an address for every test", () => {
     expect(TEST_KEYS.filter((k) => TEST_SOURCES[k] === undefined)).toEqual([]);

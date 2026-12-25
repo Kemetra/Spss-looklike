@@ -35,6 +35,11 @@ export type AnalysisKind =
   | "partial"
   | "known_number"
   | "many_choices"
+  | "test_items"
+  | "preferences"
+  | "answer_map"
+  | "trend_change"
+  | "clusters"
   | "published"
   | "ask"
   | "prediction"
@@ -58,6 +63,8 @@ export interface More {
   steps: number[];
   /** The answers that mean "chosen", as people read them. */
   accepted: string[];
+  /** A test: the code of the right answer of each item. */
+  right?: number[];
 }
 export type CorrelationMethod = "pearson" | "spearman";
 
@@ -321,8 +328,12 @@ export interface PublishedRequest {
   numbers:
     | { type: "groups"; measure: string; groups: { name: string; mean: number; sd: number; people: number }[] }
     | { type: "matrix"; names: string[]; correlations: number[][]; sds: number[]; people: number }
-    | { type: "checks"; checks: PublishedCheck[] };
+    | { type: "checks"; checks: PublishedCheck[] }
+    | { type: "studies"; measure: string; kind: StudyKind; studies: { name: string; numbers: number[] }[] };
 }
+
+/** What was taken from each study. Mirrors `StudyKind` in `published.rs`. */
+export type StudyKind = "means" | "correlations" | "events" | "differences" | "ratios";
 
 /** `half` is half a unit of the last printed digit. */
 export interface Printed {
@@ -567,7 +578,30 @@ export type ReportFigure =
       x: string;
       /** The value that means no difference or no relationship. */
       none: number;
-      rows: { name: string; value: number; low: number | null; high: number | null; text: string; clear: boolean }[];
+      /** Ratios are drawn so that 0.5 and 2 lie equally far from 1. */
+      ratio?: boolean;
+      /** `weight`: the share of a study, shown by the size of its mark. `total`: all of them together, with the range of a new one. */
+      rows: { name: string; value: number; low: number | null; high: number | null; text: string; clear: boolean; weight?: number; total?: { low: number | null; high: number | null } }[];
+    }
+  | {
+      /** Answers of two columns on one map. */
+      type: "places";
+      caption: string;
+      x: string;
+      y: string;
+      /** The names of the two columns. */
+      keys: [first: string, second: string];
+      points: { name: string; x: number; y: number; second: boolean; clear: boolean }[];
+    }
+  | {
+      /** A trend before and after a change. `change`: how many periods lie before it. */
+      type: "trend";
+      caption: string;
+      x: string;
+      y: string;
+      keys: [real: string, line: string, old: string];
+      change: number;
+      points: { time: string; value: number; fitted: number; expected: number | null }[];
     }
   | {
       type: "scree";

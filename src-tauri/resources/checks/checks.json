@@ -5829,5 +5829,460 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_test_items",
+    "source": "python",
+    "title": {
+      "en": "Six items of a made-up test",
+      "ar": "ستة أسئلة من اختبار مصنوع"
+    },
+    "file": "test_answers",
+    "analysis": "test_items",
+    "variables": [
+      "q1",
+      "q2",
+      "q3",
+      "q4",
+      "q5",
+      "q6"
+    ],
+    "more": {
+      "task": "wrong",
+      "right": [
+        2,
+        1,
+        3,
+        4,
+        1,
+        2
+      ]
+    },
+    "values": [
+      {
+        "table": "test_scale",
+        "row": 0,
+        "col": "kr20",
+        "expected": "0.693892",
+        "label": {
+          "en": "KR-20",
+          "ar": "معامل KR-20"
+        }
+      },
+      {
+        "table": "test_scale",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "0.540763",
+        "label": {
+          "en": "Its interval, from",
+          "ar": "فترة الثقة: من"
+        }
+      },
+      {
+        "table": "test_scale",
+        "row": 0,
+        "col": "kr21",
+        "expected": "0.646643",
+        "label": {
+          "en": "KR-21",
+          "ar": "معامل KR-21"
+        }
+      },
+      {
+        "table": "test_scale",
+        "row": 0,
+        "col": "sem",
+        "expected": "0.995008",
+        "label": {
+          "en": "Error of a score",
+          "ar": "الخطأ المعياري للدرجة"
+        }
+      },
+      {
+        "table": "test_items",
+        "row": 0,
+        "col": "right_percent",
+        "expected": "84.000000",
+        "label": {
+          "en": "Right answers to the first item %",
+          "ar": "الإجابات الصحيحة للسؤال الأول %"
+        }
+      },
+      {
+        "table": "test_items",
+        "row": 0,
+        "col": "discrimination",
+        "expected": "0.411765",
+        "label": {
+          "en": "Its discrimination",
+          "ar": "معامل التمييز له"
+        }
+      },
+      {
+        "table": "test_items",
+        "row": 4,
+        "col": "item_rest_r",
+        "expected": "0.201600",
+        "label": {
+          "en": "Fifth item with the rest",
+          "ar": "السؤال الخامس مع الباقي"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_ranks",
+    "source": "python",
+    "title": {
+      "en": "Four drinks put in order by 40 people",
+      "ar": "أربعة مشروبات رتبها 40 شخصًا"
+    },
+    "file": "drink_places",
+    "analysis": "preferences",
+    "variables": [
+      "tea",
+      "coffee",
+      "juice",
+      "water"
+    ],
+    "more": {
+      "task": "rank"
+    },
+    "values": [
+      {
+        "table": "prefer_test",
+        "row": 0,
+        "col": "chi2",
+        "expected": "20.460000",
+        "label": {
+          "en": "Friedman's chi-square",
+          "ar": "مربع كاي لفريدمان"
+        }
+      },
+      {
+        "table": "worths",
+        "row": 0,
+        "col": "worth_percent",
+        "expected": "46.482349",
+        "label": {
+          "en": "Strength of the first drink %",
+          "ar": "قوة المشروب الأول %"
+        }
+      },
+      {
+        "table": "worths",
+        "row": 0,
+        "col": "se",
+        "expected": "0.166598",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "worths",
+        "row": 3,
+        "col": "worth_percent",
+        "expected": "11.752480",
+        "label": {
+          "en": "Strength of the last drink %",
+          "ar": "قوة المشروب الأخير %"
+        }
+      },
+      {
+        "table": "prefer_pairs",
+        "row": 2,
+        "col": "first_percent",
+        "expected": "65.000000",
+        "label": {
+          "en": "Tea above water %",
+          "ar": "الشاي قبل الماء %"
+        }
+      },
+      {
+        "table": "prefer_pairs",
+        "row": 2,
+        "col": "p_holm",
+        "expected": "0.322762",
+        "label": {
+          "en": "Its adjusted p-value",
+          "ar": "القيمة المعدلة لها"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_pairs",
+    "source": "python",
+    "title": {
+      "en": "Three questions with two drinks each",
+      "ar": "ثلاثة أسئلة في كل منها مشروبان"
+    },
+    "file": "drink_pairs",
+    "analysis": "preferences",
+    "variables": [
+      "tea or coffee",
+      "tea or juice",
+      "coffee or juice"
+    ],
+    "more": {
+      "task": "pairs"
+    },
+    "values": [
+      {
+        "table": "worths",
+        "row": 0,
+        "col": "worth_percent",
+        "expected": "53.242700",
+        "label": {
+          "en": "Strength of the first drink %",
+          "ar": "قوة المشروب الأول %"
+        }
+      },
+      {
+        "table": "worths",
+        "row": 0,
+        "col": "se",
+        "expected": "0.181418",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "worths",
+        "row": 2,
+        "col": "worth_percent",
+        "expected": "16.826186",
+        "label": {
+          "en": "Strength of the last drink %",
+          "ar": "قوة المشروب الأخير %"
+        }
+      },
+      {
+        "table": "prefer_test",
+        "row": 0,
+        "col": "f",
+        "expected": "6.9566",
+        "label": {
+          "en": "F for all of them",
+          "ar": "قيمة ف لها كلها"
+        }
+      },
+      {
+        "table": "prefer_test",
+        "row": 0,
+        "col": "p",
+        "expected": "0.002413",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_answer_map",
+    "source": "python",
+    "title": {
+      "en": "A map of income and program of study",
+      "ar": "خريطة الدخل ونوع الدراسة"
+    },
+    "file": "hsb2",
+    "analysis": "answer_map",
+    "outcome": "ses",
+    "group": "prog",
+    "values": [
+      {
+        "table": "crossmap_test",
+        "row": 0,
+        "col": "chi2",
+        "expected": "16.604442",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      },
+      {
+        "table": "crossmap_axes",
+        "row": 0,
+        "col": "percent",
+        "expected": "81.731951",
+        "label": {
+          "en": "Shown by the first axis %",
+          "ar": "ما يظهره المحور الأول %"
+        }
+      },
+      {
+        "table": "crossmap_rows",
+        "row": 0,
+        "col": "axis1",
+        "expected": "0.404356",
+        "label": {
+          "en": "High income, first axis",
+          "ar": "الدخل المرتفع على المحور الأول"
+        }
+      },
+      {
+        "table": "crossmap_rows",
+        "row": 1,
+        "col": "axis2",
+        "expected": "0.196247",
+        "label": {
+          "en": "Low income, second axis",
+          "ar": "الدخل المنخفض على المحور الثاني"
+        }
+      },
+      {
+        "table": "crossmap_cells",
+        "row": 0,
+        "col": "residual",
+        "expected": "3.604229",
+        "label": {
+          "en": "The clearest cell",
+          "ar": "أوضح خلية"
+        }
+      },
+      {
+        "table": "crossmap_cells",
+        "row": 0,
+        "col": "p_holm",
+        "expected": "0.002818",
+        "label": {
+          "en": "Its adjusted p-value",
+          "ar": "القيمة المعدلة لها"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_trend",
+    "source": "python",
+    "title": {
+      "en": "Monthly visits before and after a change",
+      "ar": "زيارات شهرية قبل تغيير وبعده"
+    },
+    "file": "monthly_visits",
+    "analysis": "trend_change",
+    "outcome": "visits",
+    "group": "month",
+    "more": {
+      "task": "none",
+      "number": 202309
+    },
+    "values": [
+      {
+        "table": "trend_coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "11.705644",
+        "label": {
+          "en": "The jump",
+          "ar": "القفزة"
+        }
+      },
+      {
+        "table": "trend_coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "2.578944",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "trend_coefficients",
+        "row": 2,
+        "col": "b",
+        "expected": "1.465961",
+        "label": {
+          "en": "Change of the slope",
+          "ar": "تغير الميل"
+        }
+      },
+      {
+        "table": "trend_model",
+        "row": 0,
+        "col": "phi",
+        "expected": "0.25702",
+        "label": {
+          "en": "Memory of the month before",
+          "ar": "الارتباط بالشهر السابق"
+        }
+      },
+      {
+        "table": "trend_gap",
+        "row": 0,
+        "col": "b",
+        "expected": "33.695055",
+        "label": {
+          "en": "Difference in the last month",
+          "ar": "الفرق في آخر شهر"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_clusters",
+    "source": "python",
+    "title": {
+      "en": "Two groups of students by four scores",
+      "ar": "مجموعتان من الطلاب حسب أربع درجات"
+    },
+    "file": "hsb2",
+    "analysis": "clusters",
+    "variables": [
+      "read",
+      "write",
+      "math",
+      "science"
+    ],
+    "further": {
+      "count": 2
+    },
+    "values": [
+      {
+        "table": "cluster_sizes",
+        "row": 0,
+        "col": "n",
+        "expected": "105",
+        "label": {
+          "en": "Students in the larger group",
+          "ar": "عدد الطلاب في المجموعة الأكبر"
+        }
+      },
+      {
+        "table": "cluster_check",
+        "row": 0,
+        "col": "silhouette",
+        "expected": "0.405526",
+        "label": {
+          "en": "How far apart they are (silhouette)",
+          "ar": "مدى انفصالهما (silhouette)"
+        }
+      },
+      {
+        "table": "cluster_means",
+        "row": 0,
+        "col": "cluster1",
+        "expected": "45.209524",
+        "label": {
+          "en": "Reading in the larger group",
+          "ar": "القراءة في المجموعة الأكبر"
+        }
+      },
+      {
+        "table": "cluster_means",
+        "row": 3,
+        "col": "cluster2",
+        "expected": "58.547368",
+        "label": {
+          "en": "Science in the other one",
+          "ar": "العلوم في المجموعة الأخرى"
+        }
+      }
+    ]
   }
 ]

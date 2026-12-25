@@ -321,7 +321,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
@@ -351,7 +351,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {form.more ? (form.more.task === "twice" ? moreText[locale].twice : moreText[locale].list[form.more.kind]) : kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : kind === "readers" ? more.judged : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : kind === "raters" ? (choices.rating === "experts" ? judge.items : judge.judges) : kind === "outcomes" ? judge.results : t.pick.variables}
+                  {form.more ? (form.more.task === "twice" ? moreText[locale].twice : form.more.task === "pairs" ? moreText[locale].pairs : moreText[locale].list[form.more.kind]) : kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : kind === "readers" ? more.judged : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : kind === "raters" ? (choices.rating === "experts" ? judge.items : judge.judges) : kind === "outcomes" ? judge.results : t.pick.variables}
                 </legend>
                 {form.theories && <p className="sheet-meta">{theoriesText[locale].factorListHint}</p>}
                 {kind === "find_factors" && <p className="sheet-meta">{classic.factors.hint}</p>}
@@ -409,7 +409,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     </label>
                   ))}
                 </div>
-                {kind !== "item_table" && kind !== "many_choices" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text" && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c)) && <p className="sheet-meta">{t.textHidden}</p>}
+                {kind !== "item_table" && kind !== "many_choices" && kind !== "test_items" && form.more?.task !== "pairs" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text" && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c)) && <p className="sheet-meta">{t.textHidden}</p>}
               </fieldset>
             )}
 

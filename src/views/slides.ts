@@ -1,7 +1,7 @@
 import type { Bars } from "../types/dataAnalysis";
 import { findingsOf, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
-import { onSlides, sameWork, type Papers } from "./papers";
+import { onSlides, overTime, sameWork, type Papers } from "./papers";
 import { explain } from "./plainReport";
 
 /** One slide, as `export_pptx.rs` writes it. */
@@ -33,7 +33,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
   const shown = onSlides(chosen, papers);
 
   const works = sameWork(chosen);
-  const people = [...new Set(works.map((w) => w.people))];
+  const people = [...new Set(works.filter((w) => !w.items.every(overTime)).map((w) => w.people))];
   const scores = [...new Set(works.flatMap((w) => w.preparation.scores.filter((s) => !s.total).map((s) => quote(s.name))))];
   const tests = [...new Set(shown.flatMap((i) => testName(i.result, locale) ?? []))];
 
