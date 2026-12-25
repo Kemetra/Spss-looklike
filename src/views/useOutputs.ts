@@ -3,8 +3,8 @@ import { api } from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { isObject, type Made, type SavedSession } from "./analysisChoices";
-import { isLinked, type Chapter } from "./chapter";
 import { sameNumbers, type Renames } from "./repeat";
+import { isLinked, type Chapter } from "./chapter";
 import { isFromNewerVersion, keptScript, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;

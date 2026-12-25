@@ -1,0 +1,100 @@
+import { sixQuestionsText } from "../i18n/sixQuestions";
+import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { formatNumber, formatP, rowName } from "./analysisReport";
+
+/** Where the main numbers of each result are: the value, and what tells whether it is clear. */
+const MAIN: { table: string; value: string; p?: string[]; interval?: [string, string]; only?: string[]; not?: string[] }[] = [
+  { table: "t_test", value: "diff", p: ["p"], only: ["welch"] },
+  { table: "games_howell", value: "diff", p: ["p"] },
+  { table: "paired_test", value: "diff", p: ["p"] },
+  { table: "repeated_pairs", value: "diff", p: ["p_holm", "p"] },
+  { table: "correlation_pairs", value: "r", p: ["p_holm", "p"] },
+  { table: "indirect", value: "b", interval: ["boot_low", "boot_high"] },
+  { table: "interaction", value: "r2_change", p: ["p"] },
+  { table: "agreement_lines", value: "b", p: ["p"] },
+  { table: "turning_point", value: "value", p: ["p"] },
+  { table: "pls_paths", value: "b", p: ["p"] },
+  { table: "map_effect", value: "b", p: ["p"], only: ["held"] },
+  { table: "importance", value: "share_percent", not: ["together"] },
+  { table: "coefficients", value: "b", p: ["p"], not: ["constant"] },
+  { table: "reliability", value: "alpha" },
+  { table: "descriptives", value: "mean" },
+  { table: "axis_scores", value: "mean" },
+];
+
+interface Row {
+  id: string;
+  name: string;
+  format: string;
+  value: number;
+  p: number | null;
+  interval: [number, number] | null;
+  /** null: this kind of number is not tested. */
+  clear: boolean | null;
+}
+
+const column = (t: ResultTable, keys: string[]) => keys.map((k) => t.columns.findIndex((c) => c.key === k)).find((i) => i >= 0) ?? -1;
+
+function mainRows(result: DataAnalysisResult, locale: "ar" | "en"): Row[] {
+  const known = MAIN.filter((m) => result.tables.some((t) => t.id === m.table && column(t, [m.value]) >= 0));
+  // Rank and category tests: the first number of the test and its p-value.
+  const other = result.tables.find((t) => column(t, ["p"]) > 0);
+  const main = known[0] ?? (other && { table: other.id, value: other.columns[0].key, p: ["p"] });
+  const t = main && result.tables.find((x) => x.id === main.table);
+  if (!main || !t) return [];
+  const [at, p] = [column(t, [main.value]), main.p ? column(t, main.p) : -1];
+  const ends = main.interval?.map((k) => column(t, [k])) ?? [];
+  return t.rows.flatMap((r) => {
+    const value = r.cells[at];
+    if (value === null || value === undefined || (main.only && !main.only.includes(r.label.key)) || main.not?.includes(r.label.key)) return [];
+    const [low, high] = ends.map((i) => r.cells[i] ?? null);
+    const interval = typeof low === "number" && typeof high === "number" ? ([low, high] as [number, number]) : null;
+    const chance = p >= 0 ? (r.cells[p] ?? null) : null;
+    return [
+      {
+        // Codes of groups can change when a group has nobody left, but their names cannot.
+        id: r.label.names.length > 0 ? r.label.names.join("|") : r.label.key,
+        name: main.only && result.outcome ? result.outcome : rowName(result, r.label, locale),
+        format: main.value, value, p: chance, interval,
+        clear: interval ? interval[0] > 0 || interval[1] < 0 : chance === null ? null : chance < 0.05,
+      },
+    ];
+  });
+}
+
+/** One analysis with everyone and without some people, side by side. */
+export function withoutReport(all: DataAnalysisResult, rest: DataAnalysisResult, locale: "ar" | "en"): AnalysisReport {
+  const t = sixQuestionsText[locale].without;
+  const after = new Map(mainRows(rest, locale).map((r) => [r.id, r]));
+  const rows = mainRows(all, locale).map((before) => ({ before, after: after.get(before.id) }));
+  const report = { locale, title: t.table, footnotes: [], tables: [] };
+  if (rows.length === 0) return { ...report, paragraphs: [t.nothing] };
+  // The place of a turning point is not above or below zero, so only its test can change.
+  const signs = rows[0].before.format !== "value";
+  const changed = rows.filter(
+    ({ before: a, after: b }) => !b || a.clear !== b.clear || (signs && a.clear === true && Math.sign(a.value) !== Math.sign(b.value)),
+  );
+  const tested = rows.some((r) => r.before.clear !== null);
+  const verdict = (r?: Row) => (!r || r.clear === null ? "" : r.clear ? t.yes : t.no);
+  const evidence = (r?: Row) =>
+    !r ? "" : r.interval ? `[${r.interval.map((v) => formatNumber(r.format, v)).join(", ")}]` : r.p === null ? "" : formatP(r.p);
+  const cells = (r?: Row) => [r ? formatNumber(r.format, r.value) : "", ...(tested ? [evidence(r), verdict(r)] : [])];
+  const numbers = (r?: Row) => [r?.value ?? null, ...(tested ? [r?.interval ? null : (r?.p ?? null), null] : [])];
+  const chance = rows[0].before.interval ? t.interval : locale === "ar" ? "القيمة الاحتمالية" : "p";
+  const heads = (who: string) => [who, ...(tested ? [chance, t.verdict] : [])];
+  return {
+    ...report,
+    paragraphs: [
+      ...(tested ? [changed.length === 0 ? t.same : t.changed(changed.map((r) => r.before.name).join(locale === "ar" ? "، " : ", "))] : []),
+      t.both,
+    ],
+    tables: [
+      {
+        title: t.table,
+        headers: ["", ...heads(t.everyone(all.rowsUsed)), ...heads(t.rest(rest.rowsUsed))],
+        rows: rows.map((r) => [r.before.name, ...cells(r.before), ...cells(r.after)]),
+        numbers: rows.map((r) => [...numbers(r.before), ...numbers(r.after)]),
+      },
+    ],
+  };
+}

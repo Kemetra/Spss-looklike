@@ -1,0 +1,254 @@
+import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
+
+/** Words and sentences for models fitted to covariances (CFA and CB-SEM). What they share with PLS-SEM is in `analysisReport.ts`. */
+type Pair = readonly [en: string, ar: string];
+
+export const SEM_TITLE: Pair = ["Model of axes (CB-SEM)", "نموذج المحاور (CB-SEM)"];
+const CFA_TITLE: Pair = ["Confirmatory factor analysis (CFA)", "التحليل العاملي التوكيدي (CFA)"];
+export const semTitle = (s: Structure): Pair => (s.paths.length > 0 ? SEM_TITLE : CFA_TITLE);
+
+export const SEM_TABLES: Record<string, Pair> = {
+  sem_test: ["Does the model fit? (chi-square)", "هل يطابق النموذج البيانات؟ (مربع كاي)"],
+  sem_fit: ["Fit measures", "مؤشرات جودة المطابقة"],
+  sem_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
+  sem_loadings: ["Items (loadings)", "الفقرات (التشبعات)"],
+  sem_r2: ["What the model explains", "ما يفسره النموذج"],
+  sem_paths: ["Direct relationships (regression weights)", "العلاقات المباشرة (أوزان الانحدار)"],
+  sem_indirect: ["Indirect relationships by route (specific indirect effects)", "العلاقات غير المباشرة لكل مسار"],
+  sem_total_indirect: ["All indirect routes together (total indirect effects)", "مجموع العلاقات غير المباشرة"],
+  sem_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
+  sem_joined: ["Relationships between the axes (covariances)", "ارتباط المحاور ببعضها (التغاير)"],
+  sem_errors: ["Pairs of items whose errors are correlated", "فقرات بين أخطائها ارتباط"],
+  sem_variances: ["Variances: axes, or what is unexplained in them, and errors of the items", "التباين: المحاور أو الجزء غير المفسَّر منها، وأخطاء الفقرات"],
+  sem_add_errors: ["What is left over: errors of two items (modification indices)", "ما لم يشرحه النموذج: أخطاء فقرتين (مؤشرات التعديل)"],
+  sem_add_loadings: ["What is left over: an item with another axis (modification indices)", "ما لم يشرحه النموذج: فقرة مع محور آخر (مؤشرات التعديل)"],
+  sem_add_paths: ["What is left over: arrows that are not in the model (modification indices)", "ما لم يشرحه النموذج: أسهم غير موجودة (مؤشرات التعديل)"],
+  sem_normality: ["Are the answers normally distributed together? (Mardia)", "هل تتبع الإجابات معًا التوزيع الطبيعي؟ (مارديا)"],
+};
+
+export const SEM_WORDS: Record<string, Pair> = {
+  chi2_df: ["Chi-square / df", "مربع كاي ÷ درجات الحرية"],
+  unknowns: ["Numbers estimated", "عدد القيم المقدَّرة"],
+  cfi: ["CFI", "CFI"],
+  tli: ["TLI", "TLI"],
+  rmsea: ["RMSEA", "RMSEA"],
+  pclose: ["PCLOSE", "PCLOSE"],
+  srmr: ["SRMR", "SRMR"],
+  gfi: ["GFI", "GFI"],
+  agfi: ["AGFI", "AGFI"],
+  nfi: ["NFI", "NFI"],
+  ifi: ["IFI", "IFI"],
+  aic: ["AIC", "AIC"],
+  bic: ["BIC", "BIC"],
+  mi: ["Drop in chi-square (M.I.)", "النقص المتوقع في مربع كاي (M.I.)"],
+  mi_low: ["M.I. as AMOS shows it", "M.I. كما يعرضه AMOS"],
+  multivariate: ["All items together", "كل الفقرات معًا"],
+  kurtosis: ["Multivariate kurtosis", "التفرطح متعدد المتغيرات"],
+};
+
+const HEADINGS: Record<string, Pair> = {
+  value: ["Value", "القيمة"],
+  b: ["Estimate", "التقدير"],
+  se: ["S.E.", "الخطأ المعياري (S.E.)"],
+  z: ["C.R.", "النسبة الحرجة (C.R.)"],
+  p: ["P", "القيمة الاحتمالية (P)"],
+  beta: ["Standardised", "القيمة المعيارية"],
+  change: ["Expected value (Par Change)", "القيمة المتوقعة (Par Change)"],
+  boot_low: ["95% CI of the standardised value, low", "فترة الثقة 95% للقيمة المعيارية: من"],
+  boot_high: ["95% CI of the standardised value, high", "فترة الثقة 95% للقيمة المعيارية: إلى"],
+};
+const RMSEA_CI: Record<string, Pair> = {
+  ci_low: ["90% CI, low", "فترة الثقة 90%: من"],
+  ci_high: ["90% CI, high", "فترة الثقة 90%: إلى"],
+};
+
+export const semHeading = (table: string, column: string): Pair | undefined =>
+  table === "sem_fit" ? (RMSEA_CI[column] ?? HEADINGS[column]) : table.startsWith("sem_") ? HEADINGS[column] : undefined;
+
+/** Rows that say "from one to the next", and rows that say "these two". */
+export const SEM_ARROWS = new Set(["sem_paths", "sem_indirect", "sem_total_indirect", "sem_total", "sem_add_paths", "sem_add_loadings"]);
+export const SEM_PAIRS = new Set(["sem_joined", "sem_errors", "sem_add_errors"]);
+
+export interface SemTools {
+  locale: "ar" | "en";
+  pText: (p: number) => string;
+  ltr: (s: string) => string;
+  format: (key: string, v: number | null) => string;
+}
+
+const readers = (result: DataAnalysisResult) => {
+  const find = (id: string) => result.tables.find((t) => t.id === id);
+  const at = (t: ResultTable | undefined, row: number, col: string): number | null => {
+    const c = t?.columns.findIndex((x) => x.key === col) ?? -1;
+    return c < 0 ? null : (t?.rows[row]?.cells[c] ?? null);
+  };
+  return { find, at };
+};
+
+/** The usual guides: Hu & Bentler (1999), and the older and looser ones. */
+const GOOD = { cfi: 0.95, tli: 0.95, rmsea: 0.06, srmr: 0.08 };
+const FAIR = { cfi: 0.9, tli: 0.9, rmsea: 0.08, srmr: 0.08 };
+type Guide = keyof typeof GOOD;
+const GUIDES = Object.keys(GOOD) as Guide[];
+const higherIsBetter = (k: Guide) => k === "cfi" || k === "tli";
+
+/** What makes the rest doubtful, then whether the model fits. */
+export function semOpening(result: DataAnalysisResult, { locale, format, pText, ltr }: SemTools): string[] {
+  const { find, at } = readers(result);
+  const out: string[] = [];
+  const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
+  const quote = (n: string) => (locale === "ar" ? `«${n}»` : `“${n}”`);
+  const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
+
+  const negative = note("negative_variance");
+  if (negative) {
+    const name = quote(negative.names.join(" "));
+    say(
+      `Do not rely on this solution yet: the variance of ${name} came out below zero, which cannot be (a Heywood case). It often comes from a small sample, an axis with only two items, or a wrong model.`,
+      `لا تعتمد على هذه النتيجة بعد: تباين ${name} خرج أقل من الصفر، وهذا غير ممكن (حالة هيوود). السبب في العادة عينة صغيرة، أو محور له فقرتان فقط، أو نموذج غير مناسب.`,
+    );
+  }
+  const same = note("constructs_not_apart");
+  if (same) {
+    const [a, b] = same.names.map(quote);
+    say(
+      `Do not rely on this solution yet: ${a} and ${b} came out as fully correlated, so they may be one axis.`,
+      `لا تعتمد على هذه النتيجة بعد: ${a} و${b} خرجا مرتبطين ارتباطًا كاملًا، فقد يكونان محورًا واحدًا.`,
+    );
+  }
+
+  const test = find("sem_test");
+  const [chi, df, p] = ["chi2", "df", "p"].map((c) => at(test, 0, c));
+  if (df === 0) {
+    say(
+      "This model has as many unknowns as the data can answer, so it always fits. Its loadings and relationships can be read, but its fit cannot be tested.",
+      "عدد القيم المطلوبة في هذا النموذج يساوي ما تستطيع البيانات أن تجيب عنه، فهو يطابقها دائمًا. يمكن قراءة التشبعات والعلاقات، لكن لا يمكن اختبار جودة المطابقة.",
+    );
+    return out;
+  }
+  if (chi === null || df === null || p === null) return out;
+  const fit = find("sem_fit");
+  const value = (k: Guide) => at(fit, fit?.rows.findIndex((r) => r.label.key === k) ?? -1, "value");
+  const passes = (limits: typeof GOOD, k: Guide) => {
+    const v = value(k);
+    return v !== null && (higherIsBetter(k) ? v >= limits[k] : v <= limits[k]);
+  };
+  const list = (keys: Guide[]) => keys.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format("cfi", value(k))}`)).join(locale === "ar" ? "، " : ", ");
+  const outside = GUIDES.filter((k) => !passes(FAIR, k));
+  if (GUIDES.every((k) => passes(GOOD, k))) {
+    say(`The model fits the data well by the usual guides: ${list(GUIDES)}.`, `النموذج يطابق البيانات جيدًا حسب الحدود الإرشادية المعتادة: ${list(GUIDES)}.`);
+  } else if (outside.length === 0) {
+    say(
+      `The fit is acceptable by the looser guides, but not good by the stricter ones: ${list(GUIDES)}.`,
+      `المطابقة مقبولة حسب الحدود المتساهلة، لكنها لا تصل إلى الحدود الأدق: ${list(GUIDES)}.`,
+    );
+  } else {
+    say(
+      `The model does not fit well enough. Outside the usual guides: ${list(outside)}. Read the relationships with care until the model fits.`,
+      `النموذج لا يطابق البيانات بقدر كافٍ. خارج الحدود الإرشادية المعتادة: ${list(outside)}. اقرأ العلاقات بحذر حتى تتحسن المطابقة.`,
+    );
+  }
+  const text = ltr(`χ²(${df})\u00a0=\u00a0${format("chi2", chi)}`);
+  if (p < 0.05) {
+    say(
+      `The exact test finds a difference between the model and the data (${text}, ${pText(p)}). With a large sample even small differences are found, so read it with the measures above.`,
+      `الاختبار الدقيق وجد فرقًا بين النموذج والبيانات (${text}، ${pText(p)}). ومع العينات الكبيرة تظهر حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة.`,
+    );
+  } else {
+    say(
+      `The exact test found no clear difference between the model and the data (${text}, ${pText(p)}). Other models may fit as well.`,
+      `الاختبار الدقيق لم يجد فرقًا واضحًا بين النموذج والبيانات (${text}، ${pText(p)}). وقد توجد نماذج أخرى تطابقها أيضًا.`,
+    );
+  }
+  return out;
+}
+
+/** What a person may want to change, with the reason left to them. */
+export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): string[] {
+  const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
+  const out: string[] = [];
+  const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
+  if (result.tables.some((t) => t.id.startsWith("sem_add_"))) {
+    say(
+      "The last tables show what the model leaves over. Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
+      "الجداول الأخيرة تعرض ما لم يشرحه النموذج. لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
+    );
+  }
+  if (note("not_normal")) {
+    say(
+      "The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. Trust the 95% intervals more than the P column.",
+      "الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. اعتمد على فترات الثقة 95% أكثر من عمود القيمة الاحتمالية.",
+    );
+  }
+  if (note("no_intervals")) {
+    say(
+      "The 95% intervals are missing, because the model could not be calculated for most of the repeated samples. This model is not stable on these data.",
+      "فترات الثقة 95% غير متاحة، لأن النموذج لم يمكن حسابه في أغلب العينات المعادة. هذا النموذج غير مستقر مع هذه البيانات.",
+    );
+  }
+  const people = note("few_people_for_model")?.key;
+  if (people) say(`The sample is small for this model. About ${people} people are advised.`, `العينة صغيرة بالنسبة إلى هذا النموذج. العدد المقترح ${people} شخصًا تقريبًا.`);
+  return out;
+}
+
+export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
+  const note = (code: string) => result.notes.find((n) => n.code === code)?.detail.key;
+  const [samples, seed, dropped] = ["boot_samples", "boot_seed", "boot_dropped"].map(note);
+  const pairs: (Pair | false | undefined)[] = [
+    [
+      "Method: maximum likelihood on the covariances of the items. As in AMOS, chi-square uses the number of people minus one, and the first item of each axis has an estimate of 1.",
+      `الطريقة: الأرجحية العظمى (Maximum likelihood) على تغاير الفقرات. وكما في ${ltr("AMOS")}، يستخدم مربع كاي عدد الأشخاص ناقص واحد، وتقدير أول فقرة في كل محور يساوي 1.`,
+    ],
+    ["C.R. is the estimate divided by its standard error, and P uses the normal curve.", "النسبة الحرجة هي التقدير مقسومًا على خطئه المعياري، والقيمة الاحتمالية من التوزيع الطبيعي."],
+    Boolean(samples) && [
+      `95% intervals of the standardised values: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
+      `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+    ],
+    Boolean(dropped) && [`${dropped} of these samples could not be calculated and were left out.`, `تعذر حساب ${ltr(dropped ?? "")} من هذه العينات فتم استبعادها.`],
+    result.tables.some((t) => t.id === "sem_fit") && [
+      "Guides for a good fit (Hu and Bentler, 1999): CFI and TLI at least 0.95, RMSEA at most 0.06, SRMR at most 0.08. The looser ones: 0.90, 0.90, 0.08 and 0.08. They are guides, not laws.",
+      `حدود المطابقة الجيدة (Hu & Bentler, 1999): ${ltr("CFI")} و${ltr("TLI")} لا يقلان عن ${ltr("0.95")}، و${ltr("RMSEA")} لا يزيد عن ${ltr("0.06")}، و${ltr("SRMR")} لا يزيد عن ${ltr("0.08")}. والحدود المتساهلة بنفس الترتيب: ${ltr("0.90")} و${ltr("0.90")} و${ltr("0.08")} و${ltr("0.08")}. وهي إرشادات وليست قوانين.`,
+    ],
+    result.tables.some((t) => t.id.startsWith("sem_add_")) && [
+      "M.I. is how much chi-square would fall if this one thing were added. AMOS shows a lower, more careful number, given in its own column.",
+      `M.I. هو مقدار نقص مربع كاي لو أضيف هذا الشيء وحده. ويعرض ${ltr("AMOS")} رقمًا أقل وأكثر تحفظًا، وهو في عمود مستقل.`,
+    ],
+  ];
+  return pairs.filter((p): p is Pair => Boolean(p)).map((p) => p[locale === "ar" ? 1 : 0]);
+}
+
+/** More axes than this would hide each other's curves. */
+const MOST_CURVES = 6;
+
+/** The axes with their items and loadings, as AMOS draws them. */
+export function measurementFigure(result: DataAnalysisResult, structure: Structure, { locale, format }: SemTools): ReportFigure {
+  const { find, at } = readers(result);
+  const clear = (t: ResultTable | undefined, i: number) => {
+    const p = at(t, i, "p");
+    return p !== null && p < 0.05;
+  };
+  const same = (a: ResultLabel, b: string[]) => a.names.length === b.length && a.names.every((n, i) => n === b[i]);
+  const joined = find("sem_joined");
+  const place = (name: string) => structure.constructs.findIndex((c) => c.name === name);
+  const curves = structure.constructs.length <= MOST_CURVES;
+  return {
+    type: "measurement",
+    caption: (
+      [
+        `Numbers beside the items are standardised loadings.${curves && joined ? " Numbers on the curves are correlations between the axes. Dashed: not enough evidence of a relationship." : ""}`,
+        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${curves && joined ? " والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. الخط المتقطع: لا توجد أدلة كافية على الارتباط." : ""}`,
+      ] as const
+    )[locale === "ar" ? 1 : 0],
+    constructs: structure.constructs.map((c) => {
+      const t = result.tables.find((x) => x.id === "sem_loadings" && x.subject !== null && same(x.subject, [c.name]));
+      return {
+        name: c.name,
+        items: c.items.map((name) => {
+          const i = t?.rows.findIndex((r) => same(r.label, [name])) ?? -1;
+          return { name, text: i < 0 ? "" : format("beta", at(t, i, "beta")) };
+        }),
+      };
+    }),
+    joined: curves ? (joined?.rows.map((r, i) => ({ from: place(r.label.names[0]), to: place(r.label.names[1]), text: format("r", at(joined, i, "r")), clear: clear(joined, i) })) ?? []) : [],
+  };
+}

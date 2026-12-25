@@ -56,6 +56,8 @@ pub enum CheckSource {
     Nist,
     /// Printed by SPSS, in a comparison published by the JASP team.
     Spss,
+    /// Printed in the user's guide of IBM SPSS Amos.
+    Amos,
     /// Calculated by `scripts/reference_values.py`, which does not use R.
     Python,
 }
@@ -106,6 +108,7 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "hays_courses" => include_bytes!("../../../resources/checks/hays_courses.csv"),
         "hays_groups" => include_bytes!("../../../resources/checks/hays_groups.csv"),
         "hays_trials" => include_bytes!("../../../resources/checks/hays_trials.csv"),
+        "wheaton" => include_bytes!("../../../resources/checks/wheaton.csv"),
         "hays_ranks" => include_bytes!("../../../resources/checks/hays_ranks.csv"),
         "hays_treatments" => include_bytes!("../../../resources/checks/hays_treatments.csv"),
         "hays_pairs" => include_bytes!("../../../resources/checks/hays_pairs.csv"),
@@ -187,6 +190,9 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
                 for item in s.constructs.iter_mut().flat_map(|c| &mut c.items) {
                     *item = key(&data, item)?;
                 }
+                for item in s.errors.iter_mut().flatten() {
+                    *item = key(&data, item)?;
+                }
                 Some(s)
             }
             None => None,
@@ -207,6 +213,8 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             None => None,
         },
         question: None,
+        matters: None,
+        leave_out: vec![],
     };
     let result = run_analysis(&data, &request, rscript)?;
     let values = check

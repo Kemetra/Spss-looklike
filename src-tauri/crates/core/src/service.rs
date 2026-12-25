@@ -18,7 +18,9 @@ use crate::models::*;
 use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
+use crate::planning::{PlanResult, RehearsalPlan, SamplePlan};
 use crate::prepare::{prepare, Preparation};
+use crate::published::PublishedRequest;
 use crate::r_commands::{self, Command as RCommand, CommandForm};
 use crate::r_jobs::{
     library_folder_name, own_libraries, read_script, write_script, JobView, Library, LibraryAction,
@@ -398,8 +400,43 @@ impl AppService {
         crate::number_checks::run(id, &self.rscript()?)
     }
 
+    /// Plans that belong to no data file: the scale library and the last rehearsal.
+    pub fn save_plan(
+        &self,
+        kind: crate::planning::Saved,
+        plan: &serde_json::Value,
+    ) -> CoreResult<()> {
+        if plan.to_string().len() > crate::planning::MAX_SAVED_BYTES {
+            return Err(CoreError::data("plan_too_large", ""));
+        }
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .save_state(kind.key(), Some(plan))
+    }
+
+    pub fn load_plan(&self, kind: crate::planning::Saved) -> CoreResult<Option<serde_json::Value>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load_state(kind.key())
+    }
+
+    pub fn plan_sample_size(&self, plan: &SamplePlan) -> CoreResult<PlanResult> {
+        crate::planning::sample_size(plan, &self.rscript()?)
+    }
+
+    pub fn rehearse_study(&self, plan: &RehearsalPlan) -> CoreResult<PlanResult> {
+        crate::planning::rehearse(plan, &self.rscript()?)
+    }
+
     pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
         run_analysis(&self.data_of(&req.token)?.1, req, &self.rscript()?)
+    }
+
+    /// Analyses numbers typed from a published study. No file needs to be open.
+    pub fn analyse_published(&self, req: &PublishedRequest) -> CoreResult<DataAnalysisResult> {
+        crate::published::analyse_published(req, &self.rscript()?)
     }
 
     /// R and the app's library folder for its version.

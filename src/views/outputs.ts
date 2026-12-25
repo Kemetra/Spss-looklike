@@ -74,6 +74,9 @@ function isTable(x: unknown): boolean {
   );
 }
 
+/** Every kind of result that this version can show. */
+const KNOWN: string[] = [...KINDS, "published", "ask", "prediction"];
+
 const isCount = (x: unknown) => typeof x === "number";
 
 const isExcluded = (x: unknown) =>
@@ -104,13 +107,14 @@ function isPreparationRecord(x: unknown): boolean {
 const isModelRecord = (x: unknown) =>
   isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
 
-/** The constructs and arrows of a PLS-SEM result. */
+/** The constructs and arrows of a PLS-SEM or CB-SEM result. */
 const isStructureRecord = (x: unknown) => {
   if (!isObject(x) || !Array.isArray(x.constructs) || !Array.isArray(x.paths)) return false;
   const count = x.constructs.length;
   return (
     x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean") &&
-    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count))
+    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count)) &&
+    (x.errors === undefined || (Array.isArray(x.errors) && x.errors.every((p) => Array.isArray(p) && p.length === 2 && p.every(isText))))
   );
 };
 const isTheory = (x: unknown) =>
@@ -136,7 +140,7 @@ const isQuestionRecord = (x: unknown) =>
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
-    [...KINDS, "ask", "prediction"].some((k) => k === x.analysis) &&
+    KNOWN.some((k) => k === x.analysis) &&
     (x.method === "pearson" || x.method === "spearman") &&
     [x.outcome, x.group, x.sheet].every(isTextOrNull) &&
     [x.fileName, x.fileSha256, x.rVersion, x.appVersion, x.ranAt].every(isText) &&
@@ -149,8 +153,10 @@ function isResult(x: unknown): boolean {
     Array.isArray(x.missingCodes) &&
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
-    (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
-    (x.analysis === "pls" ? isStructureRecord(x.structure) : true) &&
+    (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : true) &&
+    (x.matters === undefined || x.matters === null || isCount(x.matters)) &&
+    (x.leftOut === undefined || (Array.isArray(x.leftOut) && x.leftOut.every(isCount))) &&
+    (x.analysis === "pls" || x.analysis === "sem" ? isStructureRecord(x.structure) : true) &&
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
@@ -209,7 +215,7 @@ export function isFromNewerVersion(raw: unknown): boolean {
   return raw.items.some((x) => {
     if (!isObject(x) || !isText(x.kind)) return false;
     if (x.kind !== "analysis") return x.kind !== "text" && x.kind !== "script";
-    return isObject(x.result) && isText(x.result.analysis) && !KINDS.some((k) => k === (x.result as { analysis: unknown }).analysis);
+    return isObject(x.result) && isText(x.result.analysis) && !KNOWN.includes(x.result.analysis);
   });
 }
 
