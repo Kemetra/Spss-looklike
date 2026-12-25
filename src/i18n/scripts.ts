@@ -1,3 +1,4 @@
+import { commandText } from "./commands";
 import { explainError } from "./dataAnalysis";
 
 /** Libraries worth having for a thesis, all on CRAN. Any other name can be typed in. */
@@ -7,6 +8,7 @@ export const SUGGESTED_LIBRARIES: { name: string; en: string; ar: string }[] = [
   { name: "lavaan", en: "Confirmatory factor analysis and structural equation models", ar: "التحليل العاملي التوكيدي ونمذجة المعادلات البنائية" },
   { name: "semTools", en: "Extra measures for lavaan models, such as HTMT", ar: "مقاييس إضافية لنماذج lavaan، مثل HTMT" },
   { name: "seminr", en: "PLS structural equation models, as in SmartPLS", ar: "النمذجة البنائية بطريقة PLS، كما في SmartPLS" },
+  { name: "broom", en: "Results of most tests and models as neat tables", ar: "نتائج معظم الاختبارات والنماذج في جداول مرتبة" },
   { name: "car", en: "Type II and III ANOVA, VIF, regression checks", ar: "تحليل التباين من النوع الثاني والثالث، وVIF، وفحص الانحدار" },
   { name: "effectsize", en: "Effect sizes such as Cohen's d and eta squared", ar: "أحجام الأثر مثل كوهين d ومربع إيتا" },
   { name: "emmeans", en: "Adjusted means and comparisons after a model", ar: "المتوسطات المعدلة والمقارنات بعد النموذج" },
@@ -24,7 +26,7 @@ const en = {
   nav: "R scripts",
   title: "R scripts",
   subtitle: "Write or open an R script and run it on your data. The menus work without this page.",
-  tabs: { script: "Script", libraries: "R libraries" },
+  tabs: { script: "Script", commands: commandText.en.tab, libraries: "R libraries" },
   // The starting text of the editor. It is R code, so it stays short and runs as it is.
   starter: "# Your open file is the table called data\nsummary(data)\n",
   editor: "R script",
@@ -106,6 +108,7 @@ const en = {
     copy_failed: "The file could not be saved there. Choose another place.",
     result_gone: "This file is no longer kept. Run the script again.",
     bad_library_name: "This is not a library name. It holds only English letters, digits and dots.",
+    command_not_found: commandText.en.notFound,
     no_connection: "The libraries' site (CRAN) could not be reached. Check your internet connection and try again.",
   } as Record<string, string>,
 };
@@ -114,7 +117,7 @@ const ar: typeof en = {
   nav: "سكريبتات R",
   title: "سكريبتات R",
   subtitle: "اكتب سكريبت R أو افتحه وشغّله على بياناتك. القوائم تعمل من غير هذه الصفحة.",
-  tabs: { script: "السكريبت", libraries: "مكتبات R" },
+  tabs: { script: "السكريبت", commands: commandText.ar.tab, libraries: "مكتبات R" },
   starter: "# ملفك المفتوح هو الجدول data\nsummary(data)\n",
   editor: "سكريبت R",
   open: "افتح سكريبت",
@@ -195,6 +198,7 @@ const ar: typeof en = {
     copy_failed: "تعذر حفظ الملف في هذا المكان. اختر مكانًا آخر.",
     result_gone: "هذا الملف لم يعد محفوظًا. شغّل السكريبت مرة أخرى.",
     bad_library_name: "هذا ليس اسم مكتبة. الاسم حروف إنجليزية وأرقام ونقاط فقط.",
+    command_not_found: commandText.ar.notFound,
     no_connection: "تعذر الوصول إلى موقع المكتبات (CRAN). راجع اتصال الإنترنت وحاول مرة أخرى.",
   },
 };

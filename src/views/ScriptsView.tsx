@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, FolderOpen, Play } from "lucide-react";
 import { api, pickSaveFileDialog, pickScriptDialog } from "../api/client";
+import { CommandScreens } from "../components/CommandScreens";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PageTabs } from "../components/PageTabs";
 import { RCodeEditor, type RCodeEditorHandle } from "../components/RCodeEditor";
@@ -95,6 +96,7 @@ export const ScriptsView: React.FC<{
         label={t.title}
         tabs={[
           { id: "script", label: t.tabs.script },
+          { id: "commands", label: t.tabs.commands },
           { id: "libraries", label: t.tabs.libraries },
         ]}
         current={tab}
@@ -109,6 +111,8 @@ export const ScriptsView: React.FC<{
 
           {tab === "libraries" ? (
             <RLibraries session={session} />
+          ) : tab === "commands" ? (
+            <CommandScreens session={session} data={data} onOpenData={onOpenData} scriptUnsaved={unsaved} />
           ) : (
             <>
               <section className="stack">
@@ -170,7 +174,7 @@ export const ScriptsView: React.FC<{
               <div ref={output}>
               {running && <RJobProgress job={job} />}
 
-              {shown && !running && (
+              {shown && !running && (shown.code !== session.commands.ranCode || shown.code === code) && (
                 <ScriptOutput
                   key={shown.jobId}
                   shown={shown}

@@ -78,6 +78,20 @@ async function runScriptAndInstallLibrary(page) {
   console.log(`Ran a script with R ${second.rVersion} and ${second.libraries.join(", ")}`);
 }
 
+// Reads the commands of this computer's R and the options of one of them.
+async function describeCommand(page) {
+  const [count, options] = await page.evaluate(async () => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const all = await invoke("list_commands");
+    const forms = await invoke("command_forms", { library: "stats", name: "t.test" });
+    return [all.length, forms.map((f) => `${f.id}:${f.options.map((o) => o.name)}`)];
+  });
+  if (count < 1000 || !options[0].startsWith("columns:x,y,alternative") || !options[1]?.startsWith("formula:formula,data")) {
+    throw new Error(`Unexpected commands: ${count}, ${options}`);
+  }
+  console.log(`Read ${count} R commands`);
+}
+
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await connect();
@@ -114,6 +128,7 @@ async function runScriptAndInstallLibrary(page) {
   }
   await analyseOwnFile(page);
   await runScriptAndInstallLibrary(page);
+  await describeCommand(page);
   await browser.close();
 })().catch((e) => {
   console.error(e);

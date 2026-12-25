@@ -111,3 +111,145 @@
 .rs-others {
   overflow-wrap: anywhere;
 }
+
+/* A screen for any command */
+.cs-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: end;
+}
+
+.cs-search .select {
+  max-width: 240px;
+}
+
+.cs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cs-list > li {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cs-common {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  column-gap: var(--sp-8);
+}
+
+.cs-saved {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.cs-command {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  align-items: baseline;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-1);
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cs-command:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.cs-command:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.cs-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.cs-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cs-field > .select,
+.cs-field > .input,
+.cs-field > .da-field .select {
+  width: min(100%, 46ch);
+}
+
+.cs-field > .da-columns,
+.cs-field > div:not(.cs-head) {
+  width: 100%;
+}
+
+.cs-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
+}
+
+.cs-title {
+  font-weight: 600;
+}
+
+.cs-title .cs-name {
+  margin-inline: var(--sp-1);
+  font-weight: 400;
+}
+
+.cs-kind-link {
+  font-size: var(--text-xs);
+}
+
+.cs-kind {
+  min-height: 32px;
+  padding-block: 2px;
+}
+
+.cs-text {
+  max-width: 80ch;
+  min-height: 42px;
+}
+
+.cs-text.mono {
+  font-family: var(--font-mono);
+}
+
+/* R's own help is in English in both languages. */
+.cs-about {
+  max-width: min(100%, 90ch);
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.cs-bad {
+  font-size: var(--text-sm);
+  color: var(--state-err-fg);
+}
+
+.cs-flip {
+  transform: scaleX(-1);
+}
