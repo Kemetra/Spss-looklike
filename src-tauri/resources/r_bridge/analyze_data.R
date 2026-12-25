@@ -83,7 +83,7 @@ descriptives <- function(data) {
     }
     if (anyNA(x)) {
       put(table_id, "valid_total", n = valid, percent = 100 * valid / length(x), valid_percent = 100)
-      put(table_id, "missing", n = sum(is.na(x)), percent = 100 * mean(is.na(x)), valid_percent = NA_real_)
+      put(table_id, "missing", n = sum(is.na(x)), percent = 100 * sum(is.na(x)) / length(x), valid_percent = NA_real_)
     }
     put(table_id, "total", n = length(x), percent = 100, valid_percent = if (anyNA(x)) NA_real_ else 100)
   }
@@ -345,6 +345,64 @@ reliability <- function(data) {
   }
 }
 
+# The items of each axis, then the axes themselves. Items arrive as they enter the axis score, so a
+# reverse-worded item is already turned round; its counts are turned back to what people answered.
+item_table <- function(data) {
+  axes <- opts[["axes"]]
+  option <- function(name, a) opts[[paste0(name, "_", a)]]
+  ranges <- lapply(axes, function(a) as.numeric(option("range", a)))
+  # Averages that are equal on paper must share a rank and a level.
+  on_paper <- function(x) signif(x, 12L)
+  # Bands of equal width, a convention for scales of 3 and 5 options: 1 to 1.80, up to 2.60 ...
+  level_of <- function(m, lo, hi) {
+    k <- hi - lo + 1
+    if (!k %in% c(3, 5)) return(rep(NA_real_, length(m)))
+    edges <- on_paper(lo + seq_len(k - 1) * (k - 1) / k)
+    vapply(on_paper(m), function(v) 1 + sum(v > edges), 0)
+  }
+  # The share of the highest possible mean has a meaning only when answers start at 1.
+  weight_of <- function(m, lo, hi) if (lo == 1) 100 * m / hi else rep(NA_real_, length(m))
+  used <- unique(unlist(lapply(axes, function(a) option("items", a))))
+  put("_n", "used", value = sum(rowSums(!is.na(data[used])) > 0L))
+  for (i in seq_along(axes)) {
+    a <- axes[[i]]
+    items <- option("items", a)
+    reversed <- items %in% option("reversed", a)
+    lo <- ranges[[i]][[1L]]
+    hi <- ranges[[i]][[2L]]
+    x <- lapply(items, function(v) data[[v]][!is.na(data[[v]])])
+    empty <- lengths(x) == 0L
+    if (any(empty)) fail("no_values", items[[which(empty)[[1L]]]])
+    for (j in seq_along(items)) {
+      answered <- if (reversed[[j]]) lo + hi - x[[j]] else x[[j]]
+      for (o in seq(hi, lo)) {
+        # The first item lends the words of its answers to the headings.
+        ref <- level_ref(items[[1L]], if (reversed[[1L]]) lo + hi - o else o)
+        cells <- list(sum(answered == o), 100 * sum(answered == o) / length(answered))
+        names(cells) <- paste(c("count", "percent"), ref, sep = "|")
+        do.call(put, c(list(paste0("item_counts:", a), items[[j]]), cells))
+      }
+    }
+    m <- vapply(x, mean, 0)
+    weight <- weight_of(m, lo, hi)
+    rank <- rank(-on_paper(m), ties.method = "min")
+    level <- level_of(m, lo, hi)
+    for (j in seq_along(items)) {
+      put(paste0("item_scores:", a), items[[j]], n = length(x[[j]]), mean = m[[j]], sd = sd(x[[j]]),
+        weight = weight[[j]], rank = rank[[j]], level = level[[j]])
+    }
+  }
+  scores <- lapply(axes, function(a) data[[a]][!is.na(data[[a]])])
+  m <- vapply(scores, mean, 0)
+  same_scale <- length(axes) > 1L && length(unique(ranges)) == 1L
+  rank <- if (same_scale) rank(-on_paper(m), ties.method = "min") else rep(NA_real_, length(m))
+  for (i in seq_along(axes)) {
+    r <- ranges[[i]]
+    put("axis_scores", axes[[i]], n = length(scores[[i]]), mean = m[[i]], sd = sd(scores[[i]]),
+      weight = weight_of(m[[i]], r[[1L]], r[[2L]]), rank = rank[[i]], level = level_of(m[[i]], r[[1L]], r[[2L]]))
+  }
+}
+
 import_sav <- function() {
   data <- tryCatch(
     suppressWarnings(foreign::read.spss("input.sav", use.value.labels = FALSE, to.data.frame = TRUE,
@@ -383,6 +441,7 @@ if (mode == "import_sav") {
     correlation = correlation(data),
     regression = regression(data),
     reliability = reliability(data),
+    item_table = item_table(data),
     stop("Unknown mode: ", mode)
   )
 }

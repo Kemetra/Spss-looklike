@@ -1,0 +1,445 @@
+import React, { useMemo, useRef, useState } from "react";
+import { Plus } from "lucide-react";
+import { api } from "../api/client";
+import { useI18n } from "../i18n";
+import { explainError } from "../i18n/dataAnalysis";
+import { questionnaireText } from "../i18n/questionnaire";
+import type { Axis, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { NO_CHOICES, readChoices } from "./analysisChoices";
+import {
+  blankCoding, guessRange, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
+} from "./questionnaire";
+import type { useDataAnalysis } from "./useDataAnalysis";
+
+type Session = ReturnType<typeof useDataAnalysis>;
+/** Applies a change to the preparation; resolves to the problem, or null. */
+type Apply = (change: Partial<Preparation>) => Promise<unknown>;
+
+const ErrorText: React.FC<{ error: unknown }> = ({ error }) => {
+  const { locale } = useI18n();
+  return error === null ? null : (
+    <p className="callout callout-err" role="alert">
+      {explainError(error, locale)}
+    </p>
+  );
+};
+
+const CodingForm: React.FC<{ data: DatasetSummary; draft: CodingDraft; busy: boolean; onApprove: (c: Preparation["codings"][number]) => Promise<unknown>; onCancel?: () => void }> = ({
+  data, draft, busy, onApprove, onCancel,
+}) => {
+  const { locale } = useI18n();
+  const t = questionnaireText[locale].coding;
+  const [columns, setColumns] = useState(draft.columns);
+  const [values, setValues] = useState(() => new Map(draft.answers.map((a) => [a.text, a.value])));
+  const [error, setError] = useState<unknown>(null);
+  const answers = limitCoding(data, draft, columns);
+  const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? key;
+  const narrow = draft.narrow.filter((k) => columns.includes(k));
+  const range = Array.from({ length: 11 }, (_, i) => i);
+  const options = [...new Set([...range, ...[...values.values()].filter((v): v is number => typeof v === "number")])].sort((a, b) => a - b);
+
+  return (
+    <div className="qn-card stack">
+      <div>
+        <h3>{t.suggestion(columns.length)}</h3>
+        <p className="sheet-meta">{t.hint}</p>
+      </div>
+      <details className="qn-columns">
+        <summary>
+          {t.columns}: <bdi>{columns.slice(0, 3).map(nameOf).join(locale === "ar" ? "، " : ", ")}</bdi>
+          {columns.length > 3 && "..."}
+        </summary>
+        <div className="da-columns">
+          {draft.columns.map((k) => (
+            <label key={k} className="da-check">
+              <input type="checkbox" checked={columns.includes(k)} onChange={() => setColumns(columns.includes(k) ? columns.filter((x) => x !== k) : draft.columns.filter((x) => x === k || columns.includes(x)))} />
+              <bdi>{nameOf(k)}</bdi>
+            </label>
+          ))}
+        </div>
+      </details>
+      {narrow.length > 0 && <p className="callout callout-warn">{t.narrow(narrow.map(nameOf).join(locale === "ar" ? "، " : ", "))}</p>}
+      <table className="data-table qn-answers">
+        <thead>
+          <tr>
+            <th>{t.answer}</th>
+            <th>{t.count}</th>
+            <th>{t.number}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {answers.map((a) => {
+            const value = values.get(a.text);
+            return (
+              <tr key={a.text}>
+                <td>
+                  <bdi>{a.text}</bdi>
+                </td>
+                <td className="tabular">{a.count}</td>
+                <td>
+                  <select
+                    className="select"
+                    aria-label={`${t.number}: ${a.text}`}
+                    value={value === undefined ? "" : value === null ? "none" : String(value)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setValues(new Map(values).set(a.text, v === "" ? undefined : v === "none" ? null : Number(v)));
+                    }}
+                  >
+                    <option value="">{t.undecided}</option>
+                    {options.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                    <option value="none">{t.noAnswer}</option>
+                  </select>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="sheet-meta">{t.unused}</p>
+      <ErrorText error={error} />
+      <div className="row-wrap">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy || columns.length === 0 || answers.some((a) => values.get(a.text) === undefined)}
+          onClick={async () => setError(await onApprove({ columns, answers: answers.map((a) => ({ text: a.text, value: values.get(a.text) ?? null })) }))}
+        >
+          {t.approve}
+        </button>
+        {onCancel && (
+          <button type="button" className="btn" disabled={busy} onClick={onCancel}>
+            {t.cancel}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onSave: (axis: Axis) => Promise<unknown>; onCancel: () => void }> = ({
+  data, start, busy, onSave, onCancel,
+}) => {
+  const { locale } = useI18n();
+  const t = questionnaireText[locale].axis;
+  const eligible = itemColumns(data);
+  const [axis, setAxis] = useState(start);
+  // The range follows the chosen items until the person writes one.
+  const [rangeWritten, setRangeWritten] = useState(start.items.length > 0);
+  const [ends, setEnds] = useState([String(start.min), String(start.max)]);
+  const [error, setError] = useState<unknown>(null);
+  const [against, setAgainst] = useState<string[] | "looking" | null>(null);
+  const itemsNow = useRef(axis.items);
+  itemsNow.current = axis.items;
+
+  const toggle = (key: string) => {
+    const items = axis.items.includes(key) ? axis.items.filter((k) => k !== key) : eligible.map((c) => c.key).filter((k) => k === key || axis.items.includes(k));
+    setAxis({ ...axis, items, reversed: axis.reversed.filter((k) => items.includes(k)) });
+    setAgainst(null);
+    if (!rangeWritten) setEnds(guessRange(eligible.filter((c) => items.includes(c.key))).map(String));
+  };
+  const turn = (key: string) =>
+    setAxis({ ...axis, reversed: axis.reversed.includes(key) ? axis.reversed.filter((k) => k !== key) : [...axis.reversed, key] });
+  const write = (at: number, text: string) => {
+    setRangeWritten(true);
+    setEnds(ends.map((e, i) => (i === at ? text : e)));
+  };
+
+  const [min, max] = ends.map((e) => (/^-?\d+$/.test(e.trim()) ? Number(e) : null));
+  const ready = axis.name.trim() !== "" && axis.items.length > 1 && min !== null && max !== null;
+
+  /** The answers as people gave them: an item that goes against the others may be worded in reverse. */
+  const lookForReversed = async () => {
+    const asked = axis.items;
+    setAgainst("looking");
+    setError(null);
+    try {
+      const { request } = readChoices(data, { ...NO_CHOICES, kind: "reliability", chosen: axis.items });
+      if (!request) return setAgainst(null);
+      const result = await api.runDataAnalysis(request);
+      // The person may have changed the items meanwhile.
+      if (itemsNow.current === asked) setAgainst(result.notes.filter((n) => n.code === "reversed_item").map((n) => n.detail.key));
+    } catch (e) {
+      setAgainst(null);
+      setError(e);
+    }
+  };
+  const unmarked = Array.isArray(against) ? against.filter((k) => !axis.reversed.includes(k)) : [];
+
+  return (
+    <div className="qn-card stack">
+      <div className="da-field">
+        <label className="field-label" htmlFor="qn-name">
+          {t.name}
+        </label>
+        <input id="qn-name" className="input" value={axis.name} maxLength={120} onChange={(e) => setAxis({ ...axis, name: e.target.value })} />
+      </div>
+      <fieldset className="da-field">
+        <legend className="field-label">{t.items}</legend>
+        <p className="sheet-meta">
+          {t.selected(axis.items.length)}. {t.reversedHint}
+        </p>
+        <div className="qn-items">
+          {eligible.map((c) => {
+            const chosen = axis.items.includes(c.key);
+            const name = questionName(data, c);
+            return (
+              <div key={c.key} className="qn-item">
+                <label className="da-check">
+                  <input type="checkbox" checked={chosen} onChange={() => toggle(c.key)} />
+                  <span>
+                    <bdi>{name}</bdi>
+                    {c.description && <span className="sheet-meta"> {c.description}</span>}
+                  </span>
+                </label>
+                {chosen && (
+                  <label className="da-check qn-reversed">
+                    <input type="checkbox" aria-label={`${t.reversed}: ${name}`} checked={axis.reversed.includes(c.key)} onChange={() => turn(c.key)} />
+                    <span>{t.reversed}</span>
+                  </label>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div className="row-wrap">
+        <button type="button" className="btn btn-sm" disabled={busy || against === "looking" || axis.items.length < 3} onClick={lookForReversed}>
+          {against === "looking" ? t.directionRunning : t.direction}
+        </button>
+        <span role="status">
+          {Array.isArray(against) &&
+            (unmarked.length > 0
+              ? t.directionFound(unmarked.map((k) => questionName(data, data.columns.find((c) => c.key === k)!)).join(locale === "ar" ? "، " : ", "))
+              : against.length === 0 && t.directionNone)}
+        </span>
+      </div>
+      <fieldset className="da-field">
+        <legend className="field-label">{t.range}</legend>
+        <div className="row-wrap">
+          {[t.from, t.to].map((label, i) => (
+            <label key={label} className="row-wrap sheet-meta">
+              {label}
+              <input className="input qn-number" inputMode="numeric" dir="ltr" value={ends[i]} onChange={(e) => write(i, e.target.value)} />
+            </label>
+          ))}
+        </div>
+        <p className="sheet-meta">{t.rangeHint}</p>
+      </fieldset>
+      <label className="row-wrap sheet-meta">
+        {t.enough}
+        <select className="select" value={String(axis.minAnswered)} onChange={(e) => setAxis({ ...axis, minAnswered: Number(e.target.value) })}>
+          {["1", "0.8", "0.5"].map((s) => (
+            <option key={s} value={s}>
+              {t.shares[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ErrorText error={error} />
+      <div className="row-wrap">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy || !ready}
+          onClick={async () => ready && setError(await onSave({ ...axis, name: axis.name.trim(), min, max }))}
+        >
+          {t.save}
+        </button>
+        <button type="button" className="btn" disabled={busy} onClick={onCancel}>
+          {t.cancel}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
+  const { locale } = useI18n();
+  const q = questionnaireText[locale];
+  const { data, preparation, prepare, busy, change, setTab } = session;
+  const [byHand, setByHand] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Axis | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const suggested = useMemo(() => (data ? suggestCodings(data, preparation) : []), [data, preparation]);
+  const axes = useMemo(() => (data ? suggestAxes(data, preparation) : []), [data, preparation]);
+  if (!data) return null;
+
+  const working = busy !== null;
+  const apply: Apply = (patch) => {
+    setError(null);
+    return prepare({ ...preparation, ...patch, words: q.words });
+  };
+  const list = (parts: string[]) => parts.join(locale === "ar" ? "، " : ", ");
+  const others = otherTextColumns(data, preparation, suggested);
+  const columnOf = (key: string) => data.columns.find((c) => c.key === key);
+  const itemsOf = (key: string) => {
+    const origin = columnOf(key)?.origin;
+    return origin?.type === "score" ? origin.items : [];
+  };
+  const analyse = (kind: "item_table" | "reliability", chosen: string[]) => {
+    change({ kind, chosen });
+    setTab("analyse");
+  };
+  const saveAxis = async (axis: Axis) => {
+    const known = preparation.axes.some((a) => a.key === axis.key);
+    const problem = await apply({ axes: known ? preparation.axes.map((a) => (a.key === axis.key ? axis : a)) : [...preparation.axes, axis] });
+    if (problem === null) setEditing(null);
+    return problem;
+  };
+  const codedKeys = (columns: string[]) => columns.map((k) => `C${k.slice(1)}`);
+
+  return (
+    <div className="stack qn">
+      <ErrorText error={error} />
+      <section className="sheet stack" aria-label={q.coding.title}>
+        <h2 className="sheet-title">{q.coding.title}</h2>
+        {suggested.length === 0 && !byHand && <p className="sheet-meta">{preparation.codings.length > 0 ? q.coding.allDone : q.coding.none}</p>}
+        {preparation.codings.length > 0 && (
+          <ul className="qn-list">
+            {preparation.codings.map((c) => {
+              const inUse = preparation.axes.some((a) => a.items.some((k) => codedKeys(c.columns).includes(k)));
+              return (
+                <li key={c.columns.join()}>
+                  <div>
+                    <strong>{list(c.answers.map((a) => `${a.text} = ${a.value ?? q.coding.noAnswer}`))}</strong>
+                    <p className="sheet-meta">
+                      {q.coding.done(c.columns.length)}
+                      {inUse && `. ${q.coding.inUse}`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={working || inUse}
+                    onClick={async () => setError(await apply({ codings: preparation.codings.filter((x) => x !== c) }))}
+                  >
+                    {q.coding.undo}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {suggested.map((draft) => (
+          <CodingForm key={draft.columns.join()} data={data} draft={draft} busy={working} onApprove={(c) => apply({ codings: [...preparation.codings, c] })} />
+        ))}
+        {byHand && (
+          <CodingForm
+            key={byHand}
+            data={data}
+            draft={blankCoding(data, preparation, byHand)}
+            busy={working}
+            onApprove={async (c) => {
+              const problem = await apply({ codings: [...preparation.codings, c] });
+              if (problem === null) setByHand(null);
+              return problem;
+            }}
+            onCancel={() => setByHand(null)}
+          />
+        )}
+        {!byHand && others.length > 0 && (
+          <label className="row-wrap sheet-meta">
+            {q.coding.other}
+            <select className="select" value="" onChange={(e) => setByHand(e.target.value)}>
+              <option value="">{q.coding.undecided}</option>
+              {others.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </section>
+
+      <section className="sheet stack" aria-label={q.axis.title}>
+        <div>
+          <h2 className="sheet-title">{q.axis.title}</h2>
+          <p className="sheet-meta">{q.axis.hint}</p>
+        </div>
+        {preparation.axes.length > 0 && (
+          <ul className="qn-list">
+            {preparation.axes.map((a) => {
+              const column = columnOf(a.key);
+              const origin = column?.origin?.type === "score" ? column.origin : null;
+              return (
+                <li key={a.key}>
+                  <div>
+                    <strong>
+                      <bdi>{a.name}</bdi>
+                    </strong>
+                    <p className="sheet-meta">
+                      {q.axis.summary(a.items.length, a.min, a.max)}. {origin && q.axis.scored(column!.valid, origin.partial, origin.unscored)}
+                    </p>
+                    {a.reversed.length > 0 && (
+                      <p className="sheet-meta">{q.axis.reversedItems(list(a.reversed.map((k) => questionName(data, columnOf(k)!))))}</p>
+                    )}
+                  </div>
+                  <div className="row-wrap">
+                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => analyse("item_table", [a.key])}>
+                      {q.axis.table}
+                    </button>
+                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => analyse("reliability", itemsOf(a.key))}>
+                      {q.axis.reliability}
+                    </button>
+                    <button type="button" className="btn btn-sm" disabled={working} onClick={() => setEditing(a)}>
+                      {q.axis.edit}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={working}
+                      onClick={async () => {
+                        if (editing?.key === a.key) setEditing(null);
+                        setError(await apply({ axes: preparation.axes.filter((x) => x !== a) }));
+                      }}
+                    >
+                      {q.axis.remove}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {preparation.axes.length > 0 && !editing && <p className="sheet-meta">{q.axis.used}</p>}
+        {editing ? (
+          <AxisForm key={editing.key + editing.name} data={data} start={editing} busy={working} onSave={saveAxis} onCancel={() => setEditing(null)} />
+        ) : itemColumns(data).length < 2 ? (
+          <p className="sheet-meta">{q.axis.needNumbers}</p>
+        ) : (
+          <>
+            {axes.length > 0 && (
+              <div>
+                <p>{q.axis.suggested}</p>
+                <div className="row-wrap">
+                  {axes.map((a) => (
+                    <button key={a.name} type="button" className="btn" disabled={working} onClick={() => setEditing(a)}>
+                      {q.axis.review(a.name, a.items.length)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <button
+                type="button"
+                className="btn"
+                disabled={working}
+                onClick={() => setEditing({ key: nextAxisKey(preparation.axes), name: "", items: [], reversed: [], min: 1, max: 5, minAnswered: 0.8 })}
+              >
+                <Plus size={15} aria-hidden="true" />
+                {q.axis.create}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+};

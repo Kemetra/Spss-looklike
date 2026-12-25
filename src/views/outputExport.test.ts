@@ -4,7 +4,7 @@ import { reportsOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 
 const result: DataAnalysisResult = {
-  analysis: "descriptives", method: "pearson", outcome: null, group: null, notes: [], completeRows: false, missingCodes: [], rowsUsed: 9, rowsTotal: 9,
+  analysis: "descriptives", method: "pearson", outcome: null, group: null, notes: [], completeRows: false, preparation: { codings: [], reversed: [], scores: [] }, missingCodes: [], rowsUsed: 9, rowsTotal: 9,
   fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z",
   tables: [{ id: "descriptives", subject: null, columns: [{ key: "n", names: [] }, { key: "mean", names: [] }], rows: [{ label: { key: "V1", names: ["a"] }, cells: [9, 1.123456789] }] }],
 };

@@ -1,13 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { NO_CHOICES, moveChoices, readSession, type SavedSession } from "./analysisChoices";
+import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { NO_CHOICES, NO_PREPARATION, moveChoices, movePreparation, readSession, type SavedSession } from "./analysisChoices";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
 const column = (key: string, name: string): DataColumn => ({
-  key, name, description: null, kind: "numeric", valid: 9, missing: 0, distinct: 9, strayText: [], categorical: false, labelled: false, suspectCodes: [],
+  key, name, description: null, kind: "numeric", valid: 9, missing: 0, distinct: 9, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null,
 });
 const file = (token: string, names = ["a", "b", "c"], sha256 = "one"): DatasetSummary => ({
   token, sha256, fileName: "f.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 9, preview: [],
@@ -160,13 +160,66 @@ it("moves answers with their columns and ignores unreadable saved work", () => {
   expect(readSession({ ...session(), v: 2 })).toBeNull();
   expect(readSession({ ...session(), choices: { kind: "other" } })).toBeNull();
   expect(readSession("text")).toBeNull();
-  expect(readSession(JSON.parse(JSON.stringify(session())))).toEqual(session());
+  // Work saved before questionnaires could be prepared still opens.
+  expect(readSession(JSON.parse(JSON.stringify(session())))).toEqual(session({ preparation: NO_PREPARATION }));
 });
 
 it("shows calculated numbers with the digits of the known answer", () => {
   expect(showLike("2.072", 2.07167)).toBe("2.072");
   expect(showLike("-3482258.63459582", -3482258.6345958)).toBe("-3482258.63459580");
   expect(showLike("0.000429796848199937", 0.00042979684819993)).toBe("0.000429796848199930");
+});
+
+const prepared: Preparation = {
+  missing: [{ column: "V3", value: 99 }],
+  codings: [{ columns: ["V1", "V2"], answers: [{ text: "نعم", value: 1 }, { text: "لا", value: 0 }] }],
+  axes: [{ key: "S1", name: "x", items: ["C1", "C2", "V3"], reversed: ["C2"], min: 0, max: 1, minAnswered: 0.8 }],
+  words: { coded: "n", reversed: "r" },
+};
+
+it("moves the preparation with the columns of a changed file, and never takes C2 or S1 for the file's second or first column", () => {
+  const saved = session({ preparation: prepared, choices: { ...NO_CHOICES, chosen: ["S1", "R2", "C1", "V3"] } });
+  const now = file("t2", ["new", "b", "a"], "two");
+  const moved = movePreparation(saved, now);
+  expect(moved.codings[0].columns).toEqual(["V3", "V2"]);
+  expect(moved.axes[0]).toMatchObject({ items: ["C3", "C2"], reversed: ["C2"] });
+  expect(moved.missing).toEqual([]);
+  expect(moveChoices(saved, now).chosen).toEqual(["S1", "R2", "C3"]);
+});
+
+it("saves the preparation, restores it before the choices, and keeps what still fits", async () => {
+  const prepare = vi.spyOn(api, "prepareDataset").mockReset();
+  const withScore = { ...file("t2"), columns: [...file("t2").columns, { ...column("S1", "x"), origin: { type: "score" as const, items: ["V1", "V2"], min: 1, max: 5, minAnswered: 1, partial: 0, unscored: 0 } }] };
+  prepare.mockResolvedValue(withScore);
+  const s = await opened();
+  await act(async () => expect(await s.current.prepare(prepared)).toBeNull());
+  act(() => s.current.change({ chosen: ["S1", "V1"] }));
+  await wait(500);
+  const saved = save.mock.lastCall![0]!;
+  expect(saved.columns).toEqual(["a", "b", "c"]);
+  expect(saved.preparation).toEqual(prepared);
+
+  load.mockResolvedValue(saved);
+  const again = renderHook(() => useDataAnalysis()).result;
+  await wait(0);
+  await act(() => again.current.restore());
+  expect(prepare).toHaveBeenLastCalledWith("t1", prepared);
+  expect([again.current.choices.chosen, again.current.lostSteps, again.current.fileChanged]).toEqual([["S1", "V1"], 0, false]);
+
+  // The axis no longer works: the other steps stay, and the choice of its score goes.
+  prepare.mockImplementation(async (_, p) => {
+    if (p.axes.length > 0) throw new Error("data_error|outside_scale|");
+    return file("t3");
+  });
+  const third = renderHook(() => useDataAnalysis()).result;
+  await wait(0);
+  await act(() => third.current.restore());
+  expect(third.current.preparation).toMatchObject({ missing: prepared.missing, codings: prepared.codings, axes: [] });
+  expect([third.current.choices.chosen, third.current.lostSteps]).toEqual([["V1"], 1]);
+
+  // A decision the data refuses changes nothing and is explained.
+  await act(async () => expect(await third.current.prepare(prepared)).toBeInstanceOf(Error));
+  expect(third.current.preparation.axes).toEqual([]);
 });
 
 it("tells the output list which results are new and which are updates", async () => {
@@ -194,4 +247,13 @@ it("opens the data of an output file without running anything", async () => {
   await wait(2000);
   expect([s.current.data?.token, s.current.choices.chosen]).toEqual(["t1", ["V2"]]);
   expect(run).not.toHaveBeenCalled();
+});
+
+it("replays the preparation of an output file, and puts it in the snapshot", async () => {
+  const prepare = vi.spyOn(api, "prepareDataset").mockReset().mockResolvedValue(file("t2"));
+  const { result: s } = renderHook(() => useDataAnalysis());
+  await wait(0);
+  await act(() => s.current.continueWith(session({ preparation: prepared })));
+  expect(prepare).toHaveBeenLastCalledWith("t1", prepared);
+  expect(s.current.snapshot()?.preparation).toEqual(prepared);
 });

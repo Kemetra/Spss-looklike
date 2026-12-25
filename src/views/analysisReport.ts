@@ -1,5 +1,5 @@
 import type { AnalysisReport, DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
-import { inSpssOrder } from "./spssOrder";
+import { inSpssOrder, type ShownTable } from "./spssOrder";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -17,6 +17,7 @@ const TITLES: Record<string, Pair> = {
   correlation: ["Relationship between columns", "العلاقة بين الأعمدة"],
   regression: ["Linear regression", "الانحدار الخطي"],
   reliability: ["Questionnaire reliability", "ثبات الاستبيان"],
+  item_table: ["Items of the axes", "فقرات المحاور"],
 };
 
 /** SPSS's own table names, so that a result can be compared with a book or another thesis. */
@@ -44,6 +45,16 @@ const TABLES: Record<string, Pair> = {
   reliability: ["Reliability Statistics", "معامل الثبات"],
   item_stats: ["Item Statistics", "إحصاءات الفقرات"],
   item_total: ["Item-Total Statistics", "علاقة كل فقرة بالمجموع"],
+  items: ["Items", "الفقرات"],
+  item_counts: ["Answers to each item", "إجابات كل فقرة"],
+  item_scores: ["Mean and rank of each item", "متوسط كل فقرة وترتيبها"],
+  axis_scores: ["Axes as a whole", "المحاور ككل"],
+};
+
+/** Names of the bands of width (k-1)/k. A descriptive convention, used only for 3 and 5 options. */
+const LEVELS: Record<number, Pair[]> = {
+  3: [["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"]],
+  5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own table: SPSS has no such name to show beside the Arabic one. */
 const OUR_TABLES = new Set(["correlation_pairs"]);
@@ -122,9 +133,13 @@ const WORDS: Record<string, Pair> = {
   scale_var: ["Scale Variance if Item Deleted", "تباين المجموع عند حذف الفقرة"],
   item_total_r: ["Corrected Item-Total Correlation", "الارتباط المصحح بين الفقرة والمجموع"],
   alpha_if_deleted: ["Cronbach's Alpha if Item Deleted", "ألفا عند حذف الفقرة"],
+  weight: ["Relative weight %", "الوزن النسبي %"],
+  rank: ["Rank", "الترتيب"],
+  level: ["Level", "المستوى"],
+  count: ["count", "العدد"],
 };
 
-const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2"]);
+const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count"]);
 const PROBABILITIES = new Set(["p", "p_holm"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
@@ -138,14 +153,24 @@ export function formatP(p: number): string {
   return shown.replace(/^0/, "");
 }
 
+/** Rounds halves away from zero: 3.4125 is stored as 3.41249999..., and `toFixed` alone would print 3.412. */
+function fixed(value: number, digits: number): string {
+  const text = String(Number(Math.abs(value).toPrecision(12)));
+  if (text.includes("e")) return value.toFixed(digits);
+  const rounded = Number(`${Math.round(Number(`${text}e${digits}`))}e-${digits}`).toFixed(digits);
+  return value < 0 ? `-${rounded}` : rounded;
+}
+
 export function formatNumber(key: string, value: number | null): string {
   if (value === null) return "";
+  // "count|V4=5": how many gave this answer.
+  key = key.split("|")[0];
   if (PROBABILITIES.has(key)) return formatP(value);
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
-  if (key.endsWith("percent")) return value.toFixed(1);
+  if (key.endsWith("percent") || key === "weight") return fixed(value, 1);
   const size = Math.abs(value);
   if (size > 0 && size < 0.001) return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
-  const text = value.toFixed(size >= 100 ? 2 : 3);
+  const text = fixed(value, size >= 100 ? 2 : 3);
   return Number(text) === 0 ? text.replace("-", "") : text;
 }
 
@@ -153,6 +178,18 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
   const label = (l: ResultLabel) =>
     l.names.length > 0 ? l.names.join(" - ") : WORDS[l.key] ? L(WORDS[l.key]) : l.key;
+  /** The answer range of a score, by the name of its column. */
+  const scoreOf = (name: string) => result.preparation.scores.find((s) => s.name === name);
+  const levelText = (name: string, level: number | null) => {
+    const score = scoreOf(name);
+    const pair = score && level !== null ? LEVELS[score.max - score.min + 1]?.[level - 1] : undefined;
+    return pair ? L(pair) : "";
+  };
+  const heading = (l: ResultLabel) => {
+    const [kind, rest] = l.key.split("|");
+    if (!rest) return label(l);
+    return kind === "percent" ? `${label(l)} %` : `${label(l)} (${L(WORDS.count)})`;
+  };
   const find = (id: string) => result.tables.find((t) => t.id === id);
   const at = (t: ResultTable | undefined, row: number, col: string): number | null => {
     const c = t?.columns.findIndex((x) => x.key === col) ?? -1;
@@ -181,6 +218,30 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
         `The average of “${label(row.label)}” is ${m} (SD ${s || "not available"}).`,
         `متوسط «${label(row.label)}» هو ${m} بانحراف معياري ${s || "غير متاح"}.`,
       );
+    });
+  }
+
+  if (result.analysis === "item_table") {
+    const axes = find("axis_scores");
+    axes?.rows.forEach((row, i) => {
+      const name = label(row.label);
+      const top = scoreOf(name)?.max ?? 0;
+      const [m, weight, level] = [num("mean", at(axes, i, "mean")), at(axes, i, "weight"), levelText(name, at(axes, i, "level"))];
+      const share = weight === null ? "" : ltr(`${formatNumber("weight", weight)}%`, locale);
+      say(
+        `The mean of “${name}” is ${m} out of ${top}${share && `, a relative weight of ${share}`}${level && `, which is ${level}`}.`,
+        `متوسط محور «${name}» هو ${m} من ${top}${share && `، ووزنه النسبي ${share}`}${level && `، ومستواه ${level}`}.`,
+      );
+      const items = result.tables.find((t) => t.id === "item_scores" && t.subject?.key === row.label.key);
+      const means = items?.rows.map((r, j) => ({ name: label(r.label), mean: at(items, j, "mean") ?? 0 })) ?? [];
+      if (means.length > 1) {
+        const sorted = [...means].sort((a, b) => b.mean - a.mean);
+        const [high, low] = [sorted[0], sorted[sorted.length - 1]];
+        say(
+          `Its highest item is “${high.name}” (${num("mean", high.mean)}), and its lowest is “${low.name}” (${num("mean", low.mean)}).`,
+          `أعلى فقراته «${high.name}» (${num("mean", high.mean)})، وأقلها «${low.name}» (${num("mean", low.mean)}).`,
+        );
+      }
     });
   }
 
@@ -312,22 +373,31 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     if (names.length > 0) paragraphs.push(L(text(names.join(locale === "ar" ? "، " : ", "))));
   }
 
+  /** Columns with nothing in them, such as a relative weight for answers that start at 0, are left out. */
+  const filled = (t: ShownTable): ShownTable => {
+    const keep = t.columns.map((c, i) => !["weight", "rank", "level"].includes(c.format) || t.rows.some((r) => r.cells[i] !== null));
+    return { ...t, columns: t.columns.filter((_, i) => keep[i]), rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]) })) };
+  };
   const tableName = (id: string) => {
     if (!TABLES[id]) return id;
     const [en, ar] = TABLES[id];
     return locale === "en" ? en : OUR_TABLES.has(id) ? ar : `${ar} (${en})`;
   };
-  const tables = inSpssOrder(result).map((t) => {
+  const tables = inSpssOrder(result).map(filled).map((t) => {
+    const isLevel = (i: number) => t.columns[i].format === "level";
     const subject = t.subject ? `: ${label(t.subject)}` : "";
     return {
       title: `${tableName(t.id)}${subject}`,
-      headers: ["", ...t.columns.map((c) => label(c.label))],
+      headers: ["", ...t.columns.map((c) => heading(c.label))],
       rows: t.rows.map((row) => [
         [row.about && label(row.about), label(row.label)].filter(Boolean).join(": "),
-        ...row.cells.map((v, i) => (Array.isArray(v) ? v.map(label).join(locale === "ar" ? "، " : ", ") : formatNumber(row.format ?? t.columns[i].format, v))),
+        ...row.cells.map((v, i) => {
+          if (Array.isArray(v)) return v.map(label).join(locale === "ar" ? "، " : ", ");
+          return isLevel(i) ? levelText(label(t.subject ?? row.label), v) : formatNumber(row.format ?? t.columns[i].format, v);
+        }),
       ]),
       // The 1 of a column with itself is written as a word, but it is a number too.
-      numbers: t.rows.map((row) => row.cells.map((v) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : v))),
+      numbers: t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isLevel(i) ? null : v))),
     };
   });
 
@@ -367,6 +437,57 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   if (result.missingCodes.length > 0) {
     const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
+  }
+  const comma = locale === "ar" ? "، " : ", ";
+  const { codings, reversed, scores } = result.preparation;
+  for (const answers of codings) {
+    const text = answers.map((a) => `${a.text} = ${a.value === null ? L(["no answer", "بلا إجابة"]) : ltr(String(a.value), locale)}`).join(comma);
+    footnotes.push(locale === "ar" ? `أرقام الإجابات: ${text}.` : `Numbers of the answers: ${text}.`);
+  }
+  if (reversed.length > 0) {
+    const names = reversed.map((r) => r.name).join(comma);
+    footnotes.push(
+      locale === "ar"
+        ? `فقرات عُكست درجاتها (أقل رقم + أعلى رقم - الإجابة): ${names}.`
+        : `Items whose answers were reversed (lowest + highest - answer): ${names}.`,
+    );
+    if (result.analysis === "item_table") {
+      footnotes.push(
+        L([
+          "For reversed items, the counts show what people answered; the mean, weight and level are calculated after reversing.",
+          "في الفقرات المعكوسة، التكرارات كما أجاب الناس، أما المتوسط والوزن النسبي والمستوى فمحسوبة بعد العكس.",
+        ]),
+      );
+    }
+  }
+  for (const s of scores) {
+    const share = ltr(`${Math.round(100 * s.minAnswered)}%`, locale);
+    footnotes.push(
+      locale === "ar"
+        ? `درجة «${s.name}»: متوسط ${s.items} فقرات لمن أجاب عن ${share} منها على الأقل. درجات محسوبة من بعض الفقرات: ${s.partial}. بلا درجة: ${s.unscored}.`
+        : `Score “${s.name}”: the mean of ${s.items} items for people who answered at least ${share} of them. Scores from part of the items: ${s.partial}. Without a score: ${s.unscored}.`,
+    );
+  }
+  if (result.analysis === "item_table") {
+    if (scores.some((s) => s.min === 1)) {
+      footnotes.push(
+        L([
+          "Relative weight: the mean as a percentage of the highest answer. Its lowest possible value is not 0%, because the lowest answer is 1.",
+          "الوزن النسبي: المتوسط كنسبة من أعلى إجابة. أقل قيمة ممكنة له ليست صفرًا، لأن أقل إجابة هي 1.",
+        ]),
+      );
+    }
+    for (const range of new Set(scores.map((s) => `${s.min},${s.max}`))) {
+      const [min, max] = range.split(",").map(Number);
+      const k = max - min + 1;
+      if (!LEVELS[k]) continue;
+      const bands = LEVELS[k].map((pair, i) => `${L(pair)} ${ltr(`≤ ${(min + ((i + 1) * (k - 1)) / k).toFixed(2)}`, locale)}`).join(comma);
+      footnotes.push(
+        locale === "ar"
+          ? `حدود المستويات (عُرف وصفي شائع، وليست اختبارًا): ${bands}.`
+          : `Limits of the levels (a common descriptive convention, not a test): ${bands}.`,
+      );
+    }
   }
   const sheet = result.sheet ? ` (${result.sheet})` : "";
   const day = result.ranAt.slice(0, 10);

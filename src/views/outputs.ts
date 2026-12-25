@@ -44,6 +44,18 @@ function isTable(x: unknown): boolean {
   );
 }
 
+const isCount = (x: unknown) => typeof x === "number";
+
+/** How the answers were prepared. Results saved before that existed have none. */
+function isPreparationRecord(x: unknown): boolean {
+  if (!isObject(x) || !Array.isArray(x.codings) || !Array.isArray(x.reversed) || !Array.isArray(x.scores)) return false;
+  return (
+    x.codings.every((c) => Array.isArray(c) && c.every((a) => isObject(a) && isText(a.text) && (a.value === null || isCount(a.value)))) &&
+    x.reversed.every((r) => isObject(r) && isText(r.name) && isCount(r.min) && isCount(r.max)) &&
+    x.scores.every((s) => isObject(s) && isText(s.name) && [s.items, s.min, s.max, s.minAnswered, s.partial, s.unscored].every(isCount))
+  );
+}
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
@@ -58,7 +70,8 @@ function isResult(x: unknown): boolean {
     Array.isArray(x.notes) &&
     x.notes.every((n) => isObject(n) && isText(n.code) && isLabel(n.detail)) &&
     Array.isArray(x.missingCodes) &&
-    x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number")
+    x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
+    (x.preparation === undefined || isPreparationRecord(x.preparation))
   );
 }
 
@@ -71,7 +84,10 @@ function isItem(x: unknown): x is OutputItem {
 export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null } | null {
   if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
   if (new Set(raw.items.map((i) => i.id)).size !== raw.items.length) return null;
-  return { items: raw.items, work: readSession(raw.work) };
+  const items = raw.items.map((i) =>
+    i.kind === "analysis" ? { ...i, result: { ...i.result, preparation: i.result.preparation ?? { codings: [], reversed: [], scores: [] } } } : i,
+  );
+  return { items, work: readSession(raw.work) };
 }
 
 /** Whether a list that `readOutputs` refused holds an entry or an analysis that only a later version knows. */

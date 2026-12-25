@@ -19,7 +19,7 @@ const result = (analysis: AnalysisKind, tables: ResultTable[]): DataAnalysisResu
   group: "Sex",
   tables,
   notes: [],
-  completeRows: false,
+  completeRows: false, preparation: { codings: [], reversed: [], scores: [] },
   missingCodes: [],
   rowsUsed: 18,
   rowsTotal: 20,
@@ -128,5 +128,16 @@ describe("tables in SPSS's order", () => {
     const old = result("reliability", [table("items", ["mean", "sd", "item_total_r"], [["V1", 3, 1, 0.6]])]);
     const last = buildReport(old, "en").tables.at(-1);
     expect(last?.headers).toEqual(["", "Corrected Item-Total Correlation"]);
+  });
+
+  it("shows the tables of the axes after the known ones, with the level as a word and not as a number for Excel", () => {
+    const prepared = {
+      ...result("item_table", [table("axis_scores", ["mean", "weight", "level"], [["V1", 4.4, 88, 5]])]),
+      preparation: { codings: [], reversed: [], scores: [{ name: "v1", items: 3, min: 1, max: 5, minAnswered: 2, partial: 0, unscored: 0 }] },
+    };
+    const [axes] = buildReport(prepared, "en").tables;
+    expect(axes.headers).toEqual(["", "Mean", "Relative weight %", "Level"]);
+    expect(axes.rows).toEqual([["v1", "4.400", "88.0", "very high"]]);
+    expect(axes.numbers).toEqual([[4.4, 88, null]]);
   });
 });

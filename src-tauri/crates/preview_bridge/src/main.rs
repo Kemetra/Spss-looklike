@@ -15,6 +15,7 @@ use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::{
     ComparisonSpec, ExplainerRequest, ManifestGenerationRequest, RunRequest,
 };
+use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::AppService;
 
 fn env_or(key: &str, default: &str) -> String {
@@ -350,6 +351,24 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         .map_err(|e| e.to_string()),
         "open_sample_dataset" => serde_json::to_value(
             svc.open_sample_dataset(&req_s("locale")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "prepare_dataset" => {
+            let preparation: Preparation = serde_json::from_value(
+                args.get("preparation")
+                    .cloned()
+                    .ok_or("Missing preparation")?,
+            )
+            .map_err(|e| e.to_string())?;
+            serde_json::to_value(
+                svc.prepare_dataset(&req_s("token")?, &preparation)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
+        "check_dataset" => serde_json::to_value(
+            svc.check_dataset(&req_s("token")?)
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),

@@ -31,6 +31,7 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
   notes: [],
   completeRows: false,
   missingCodes: [],
+  preparation: { codings: [], reversed: [], scores: [] },
   rowsUsed: 23,
   rowsTotal: 30,
   fileName: "a.xlsx",
@@ -87,4 +88,30 @@ describe("errors", () => {
     expect(explainError(new Error("data_error|constant_column|العمر"), "ar")).toMatch(/شبه متساوية.*العمر/);
     expect(explainError("data_error|r_missing|", "en")).toContain("R was not found");
   });
+});
+
+it("reads the items of an axis: mean, weight, level, highest and lowest", () => {
+  const score = { key: "S1", names: ["الرضا"] };
+  const result: DataAnalysisResult = {
+    ...tTest(0.5, 0),
+    analysis: "item_table",
+    outcome: null,
+    group: null,
+    preparation: { codings: [], reversed: [], scores: [{ name: "الرضا", items: 2, min: 1, max: 5, minAnswered: 0.5, partial: 0, unscored: 0 }] },
+    tables: [
+      { id: "item_scores", subject: score, columns: [word("mean")], rows: [{ label: { key: "C1", names: ["أ"] }, cells: [4.5] }, { label: { key: "C2", names: ["ب"] }, cells: [2.25] }] },
+      { id: "axis_scores", subject: null, columns: [word("mean"), word("weight"), word("level")], rows: [{ label: score, cells: [3.375, 67.5, 3] }] },
+    ],
+  } as DataAnalysisResult;
+  const text = JSON.stringify(buildReport(result, "en"));
+  expect(text).toContain("The mean of “الرضا” is 3.375 out of 5");
+  expect(text).toContain("67.5%");
+  expect(text).toContain("Its highest item is “أ” (4.500), and its lowest is “ب” (2.250).");
+});
+
+it("rounds halves the way people do", () => {
+  expect(["3.4125", "-3.4125", "28.75", "2.0004", "123456.785"].map((v) => formatNumber("mean", Number(v)))).toEqual(["3.413", "-3.413", "28.750", "2.000", "123456.79"]);
+  expect(formatNumber("percent", 28.75)).toBe("28.8");
+  expect(formatNumber("mean", 1e25)).toBe((1e25).toFixed(2));
+  expect([formatNumber("count|C4=5", 7), formatNumber("percent|C4=5", 31.25), formatNumber("rank", 1)]).toEqual(["7", "31.3", "1"]);
 });

@@ -3,20 +3,20 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { NO_CHOICES, type SavedSession } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
 import { isOutOfDate, readOutputs, type OutputFile } from "./outputs";
 import { useOutputs } from "./useOutputs";
 
 const { api } = client;
 const answer = (outcome: string, patch: Partial<DataAnalysisResult> = {}): DataAnalysisResult => ({
-  analysis: "descriptives", method: "pearson", outcome, group: null, notes: [], completeRows: false, missingCodes: [], rowsUsed: 9, rowsTotal: 9,
+  analysis: "descriptives", method: "pearson", outcome, group: null, notes: [], completeRows: false, missingCodes: [], preparation: { codings: [], reversed: [], scores: [] }, rowsUsed: 9, rowsTotal: 9,
   fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z",
   tables: [{ id: "descriptives", subject: null, columns: [{ key: "mean", names: [] }], rows: [{ label: { key: "V1", names: ["a"] }, cells: [1.123456789012345] }] }],
   ...patch,
 });
 const work: SavedSession = {
   v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"],
-  choices: NO_CHOICES, showResult: true, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z",
+  choices: NO_CHOICES, preparation: NO_PREPARATION, showResult: true, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z",
 };
 
 const saveDraft = vi.spyOn(api, "saveOutputsDraft");
@@ -209,4 +209,11 @@ describe("results of a kind that this version does not know", () => {
     expect(saveDraft).not.toHaveBeenCalled();
     expect(o.current.error).toBe("data_error|output_newer|");
   });
+});
+
+it("reads results from before the preparation existed, and refuses a damaged one", () => {
+  const { preparation, ...older } = answer("A");
+  const file = (result: unknown) => ({ items: [{ id: "1", title: null, addedAt: "2026-01-01T00:00:00Z", kind: "analysis", aiDraft: null, result }], work: null });
+  expect(readOutputs(file(older))?.items[0]).toMatchObject({ result: { preparation } });
+  expect(readOutputs(file({ ...older, preparation: { ...preparation, scores: [{ name: "x" }] } }))).toBeNull();
 });
