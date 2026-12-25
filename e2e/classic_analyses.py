@@ -17,7 +17,7 @@ from playwright.sync_api import expect, sync_playwright
 from data_analysis import DESKTOP, ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14531, 14532
+BRIDGE, UI = 14535, 14536
 
 
 def made_up_file(folder):
