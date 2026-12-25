@@ -301,7 +301,7 @@ def main():
             tab("راجع البيانات").click()
             page.get_by_text("ارجع أولًا إلى صف لكل شخص").wait_for()
             tab("حلّل").click()
-            page.get_by_role("radio", name="المتوسطات والنسب").check()
+            page.locator('input[name="analysis-kind"][value="descriptives"]').check()
             button("مسح").click()
             want = paired_scores(people)
             order = [("الكل", want["both"][2]), (f"الكل ({PEOPLE[0]})", want[PEOPLE[0]][2]), (f"الكل ({PEOPLE[1]})", want[PEOPLE[1]][2]), ("ST", want["both"][1])]

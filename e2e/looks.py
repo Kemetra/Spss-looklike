@@ -62,7 +62,7 @@ def main():
             page.locator("#da-group").select_option("V3")
             page.locator("input[name=da-paired]").first.check()
             run()
-            page.get_by_role("radio", name="المتوسطات والنسب").check()
+            page.locator('input[name="analysis-kind"][value="descriptives"]').check()
             page.locator(".da-columns input").first.check()
             run()
             nav("المخرجات")

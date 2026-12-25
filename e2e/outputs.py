@@ -69,7 +69,7 @@ def main():
             page.locator("input[name=da-paired]").first.check()
             button("شغّل التحليل").click()
             settled()
-            page.get_by_role("radio", name="المتوسطات والنسب").check()
+            page.locator('input[name="analysis-kind"][value="descriptives"]').check()
             page.locator(".da-columns input").first.check()
             button("شغّل التحليل").click()
             settled()
