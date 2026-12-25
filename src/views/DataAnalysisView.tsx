@@ -18,6 +18,7 @@ import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
+import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { EXAMPLES, KINDS, fileColumnNames, groupOptions, needsForm, type Choices, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
@@ -92,6 +93,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const [path, setPath] = useState("");
 
   const [ai] = useState(loadAiSettings);
+  const tableLook = useLook();
   const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
 
   const chooseFile = async () => {
@@ -182,7 +184,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setBusy("save");
     setError(null);
     try {
-      await api.exportAnalysisDocx(dest, aiDraft ? { ...report, paragraphs: [...report.paragraphs, aiDraft] } : report);
+      const shown = numberTables(report, tableLook);
+      await api.exportAnalysisDocx(dest, aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, aiDraft] } : shown, tableLook);
       setSaved(true);
     } catch (e) {
       setError(e);
