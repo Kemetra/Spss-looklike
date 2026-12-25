@@ -1,9 +1,10 @@
-import type { AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisKind, Construct, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation, Structure } from "../types/dataAnalysis";
 
-export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "reliability"];
+export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "pls", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
+export const MAX_CONSTRUCTS = 15;
 export type Role = "amount" | "code";
 
 /** Everything the person chooses for one analysis. Columns are named by key ("V1"). */
@@ -27,6 +28,9 @@ export interface Choices {
   covariates: string[];
   serial: boolean;
   robust: boolean;
+  /** The parts of a PLS-SEM model. */
+  constructs: Construct[];
+  paths: Structure["paths"];
 }
 
 export const NO_CHOICES: Choices = {
@@ -45,6 +49,8 @@ export const NO_CHOICES: Choices = {
   covariates: [],
   serial: false,
   robust: false,
+  constructs: [],
+  paths: [],
 };
 
 export const groupOptions = (columns: DataColumn[], outcome: string) =>
@@ -76,15 +82,45 @@ function readModel(columns: DataColumn[], choices: Choices) {
   };
 }
 
+/** Whether arrows lead from one construct to another, directly or through others. */
+export function leadsTo(paths: Structure["paths"], from: number, to: number): boolean {
+  const seen = new Set([from]);
+  for (const at of seen) for (const [a, b] of paths) if (a === at) seen.add(b);
+  return from !== to && seen.has(to);
+}
+
+/** The PLS-SEM model of the form: only columns that can be items, each in one construct. */
+function readStructure(columns: DataColumn[], { constructs, paths }: Choices) {
+  const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
+  const taken = new Set<string>();
+  const usable = constructs.map((c) => {
+    const items = c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
+    items.forEach((k) => taken.add(k));
+    return { ...c, name: c.name.trim(), items };
+  });
+  const unfinished = usable.some((c) => c.items.length === 0 || c.name === "");
+  const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
+  const names = usable.map((c) => c.name);
+  const sameName = new Set(names).size < names.length;
+  return { constructs: usable, paths, options, unfinished, alone, sameName, complete: usable.length > 1 && !unfinished && alone.length === 0 && !sameName };
+}
+
+/** The choices without one construct. The arrows of the others keep their ends. */
+export const withoutConstruct = ({ constructs, paths }: Pick<Choices, "constructs" | "paths">, gone: number) => ({
+  constructs: constructs.filter((_, i) => i !== gone),
+  paths: paths.filter((p) => !p.includes(gone)).map((p) => p.map((i) => (i > gone ? i - 1 : i)) as [number, number]),
+});
+
 /** What the form shows for these choices, and the request they make once nothing is left to answer. */
 export function readChoices(data: DatasetSummary, choices: Choices) {
   const { kind, group, chosen, method, completeRows, paired, roles, noAnswer } = choices;
   const { columns } = data;
   const model = isModel(kind) ? readModel(columns, choices) : null;
+  const structure = kind === "pls" ? readStructure(columns, choices) : null;
   const outcome = model ? model.outcome : choices.outcome;
   const byKey = new Map(columns.map((c) => [c.key, c]));
   const single = kind === "compare_groups" || kind === "regression";
-  const many = kind !== "compare_groups" && !model;
+  const many = kind !== "compare_groups" && !model && !structure;
   const numeric = columns.filter((c) => c.kind === "numeric");
   const listed =
     kind === "item_table"
@@ -96,15 +132,17 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           : columns;
   const options = listed.filter((c) => c.valid > 0 && !(kind === "regression" && c.key === outcome));
   const variables = model ? model.covariates : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
-  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(kind === "compare_groups" && group ? [group] : []), ...variables]
+  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(kind === "compare_groups" && group ? [group] : []), ...(structure ? structure.constructs.flatMap((c) => c.items) : []), ...variables]
     .map((k) => byKey.get(k))
     .filter((c): c is DataColumn => c !== undefined);
 
   // Reliability items are scores by definition, and a grouping column is a category by definition.
   // Columns made during preparation are amounts: the person gave their numbers.
-  const askRole = kind === "reliability" ? [] : used.filter((c) => c.kind === "numeric" && c.categorical && !c.origin && !(kind === "compare_groups" && c.key === group));
+  const askRole = kind === "reliability" || structure ? [] : used.filter((c) => c.kind === "numeric" && c.categorical && !c.origin && !(kind === "compare_groups" && c.key === group));
   const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
-  const enough = model
+  const enough = structure
+    ? structure.complete
+    : model
     ? model.complete
     : kind === "compare_groups"
       ? Boolean(outcome && group) && paired === false
@@ -124,10 +162,11 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },
+          structure: structure && { constructs: structure.constructs, paths: structure.paths },
         }
       : null;
 
-  return { single, many, model, numeric, listed, options, variables, askRole, suspects, request };
+  return { single, many, model, structure, numeric, listed, options, variables, askRole, suspects, request };
 }
 
 export type DataSource = { type: "file"; path: string } | { type: "sample"; locale: "ar" | "en" };
@@ -164,6 +203,13 @@ function readPreparation(raw: unknown): Preparation {
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
 }
 
+const isStructure = ({ constructs, paths }: Record<string, unknown>) =>
+  (constructs === undefined && paths === undefined) ||
+  (Array.isArray(constructs) &&
+    Array.isArray(paths) &&
+    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean") &&
+    paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length)));
+
 /** Saved work that this version of the app cannot read counts as no saved work. */
 export function readSession(raw: unknown): SavedSession | null {
   if (!isObject(raw) || raw.v !== 1 || !isObject(raw.source) || !isObject(raw.choices) || !isStrings(raw.columns)) return null;
@@ -171,7 +217,7 @@ export function readSession(raw: unknown): SavedSession | null {
   const known = source.type === "file" ? typeof source.path === "string" : source.type === "sample";
   const usable =
     KINDS.some((k) => k === choices.kind) && isStrings(choices.chosen) && isObject(choices.roles) && isObject(choices.noAnswer) &&
-    [choices.mediators, choices.covariates].every((list) => list === undefined || isStrings(list));
+    [choices.mediators, choices.covariates].every((list) => list === undefined || isStrings(list)) && isStructure(choices);
   if (!known || !usable || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
   return { ...raw, choices: { ...NO_CHOICES, ...choices }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
 }
@@ -223,6 +269,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
     mediators: choices.mediators.map(newKey).filter(Boolean),
     moderator: newKey(choices.moderator),
     covariates: choices.covariates.map(newKey).filter(Boolean),
+    constructs: choices.constructs.map((c) => ({ ...c, items: c.items.map(newKey).filter(Boolean) })),
     roles: moved(choices.roles, newKey),
     noAnswer: moved(choices.noAnswer, (id) => {
       const [key, value] = id.split(":");
@@ -245,13 +292,14 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     mediators: all(choices.mediators),
     moderator: keep(choices.moderator),
     covariates: all(choices.covariates),
+    constructs: choices.constructs.map((c) => ({ ...c, items: all(c.items) })),
   };
 }
 
 const amounts = (...keys: string[]): Record<string, Role> => Object.fromEntries(keys.map((k) => [k, "amount" as const]));
 
 /** Questions to try on the sample questionnaire. Its columns never change, so keys are safe here. */
-export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation"; choices: Choices }[] = [
+export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls"; choices: Choices }[] = [
   { id: "describe", choices: { ...NO_CHOICES, chosen: ["V1", "V2", "V3", "V19"], roles: amounts("V2", "V19"), noAnswer: { "V2:99": true } } },
   { id: "gender", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V1", paired: false, roles: amounts("V19") } },
   { id: "year", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V3", paired: false, roles: amounts("V19") } },
@@ -263,6 +311,15 @@ export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" 
   {
     id: "moderation",
     choices: { ...NO_CHOICES, kind: "moderation", outcome: "V19", focal: "V17", moderator: "V1", roles: amounts("V17", "V19") },
+  },
+  {
+    id: "pls",
+    choices: {
+      ...NO_CHOICES,
+      kind: "pls",
+      constructs: [["V4", "V5", "V6", "V8"], ["V9", "V10", "V11", "V12"], ["V13", "V14", "V15", "V16"]].map((items) => ({ name: "", items, formative: false })),
+      paths: [[0, 1], [1, 2], [0, 2]],
+    },
   },
   { id: "reliability", choices: { ...NO_CHOICES, kind: "reliability", chosen: ["V9", "V10", "V11", "V12"] } },
 ];

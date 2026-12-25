@@ -2,7 +2,7 @@
 
 Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanilla CSS + ECharts + Rust core + metadata-only SQLite) that orchestrates an existing R installation and previously approved statistical scripts.
 
-> **Scientific Contract:** Thesis Studio is **not** a statistics engine, **not** an SPSS clone, and **not** a replacement for R. Your installed R runtime remains the sole source of truth for every calculation: registered studies run their own validated scripts, and **Analyse my data** runs R scripts that ship with the app (descriptives, items of each axis, group comparison, correlation, linear regression, mediation, moderation, Cronbach's alpha). Before the analysis, the app itself turns answers into numbers, reverses items and averages each axis, only as the person asked. All development, tests, and screenshots use **fictional synthetic fixtures only**.
+> **Scientific Contract:** Thesis Studio is **not** a statistics engine, **not** an SPSS clone, and **not** a replacement for R. Your installed R runtime remains the sole source of truth for every calculation: registered studies run their own validated scripts, and **Analyse my data** runs R scripts that ship with the app (descriptives, items of each axis, group comparison, correlation, linear regression, mediation, moderation, PLS-SEM, Cronbach's alpha). Before the analysis, the app itself turns answers into numbers, reverses items and averages each axis, only as the person asked. All development, tests, and screenshots use **fictional synthetic fixtures only**.
 
 ## Quick Links
 - [Architecture Decision Record (ADR-001)](docs/ADR-001-Architecture.md)
@@ -39,7 +39,7 @@ python3 scripts/generate_manifest.py --help
 python3 e2e/verify_ui.py
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model
 python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks
-python3 e2e/models.py  # needs R; mediation and moderation, their drawings, saved choices
+python3 e2e/models.py  # needs R; mediation, moderation and PLS-SEM, their drawings, saved choices
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```

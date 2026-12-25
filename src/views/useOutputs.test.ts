@@ -168,6 +168,8 @@ it("refuses files that would break the page", () => {
     { ...answer("A"), tables: [{ ...table, rows: [{ label: { key: "V1", names: ["a"] }, cells: ["1"] }] }] },
     { ...answer("A"), fileName: { a: 1 } },
     { ...answer("A"), analysis: "mediation" },
+    { ...answer("A"), analysis: "pls" },
+    { ...answer("A"), analysis: "pls", structure: { constructs: [{ name: "a", items: ["x"], formative: false }], paths: [[0, 1]] } },
   ]) {
     expect(readOutputs({ ...good, items: [{ ...good.items[0], result }] })).toBeNull();
   }

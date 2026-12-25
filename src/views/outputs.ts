@@ -60,6 +60,16 @@ function isPreparationRecord(x: unknown): boolean {
 const isModelRecord = (x: unknown) =>
   isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
 
+/** The constructs and arrows of a PLS-SEM result. */
+const isStructureRecord = (x: unknown) => {
+  if (!isObject(x) || !Array.isArray(x.constructs) || !Array.isArray(x.paths)) return false;
+  const count = x.constructs.length;
+  return (
+    x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean") &&
+    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count))
+  );
+};
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
@@ -77,6 +87,7 @@ function isResult(x: unknown): boolean {
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
     (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
+    (x.analysis === "pls" ? isStructureRecord(x.structure) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }

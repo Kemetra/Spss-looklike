@@ -7,7 +7,8 @@ export type AnalysisKind =
   | "reliability"
   | "item_table"
   | "mediation"
-  | "moderation";
+  | "moderation"
+  | "pls";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -97,6 +98,20 @@ export interface AnalysisModel {
   serial: boolean;
 }
 
+/** Constructs measured by several items, and the arrows between them (PLS-SEM): items by key in a request, by name in a result. */
+export interface Construct {
+  name: string;
+  items: string[];
+  /** The items make up the construct instead of reflecting it. */
+  formative: boolean;
+}
+
+export interface Structure {
+  constructs: Construct[];
+  /** Places in `constructs`: from, to. */
+  paths: [from: number, to: number][];
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -110,6 +125,7 @@ export interface DataAnalysisRequest {
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
+  structure: Structure | null;
 }
 
 export interface ResultLabel {
@@ -131,6 +147,8 @@ export interface DataAnalysisResult {
   group: string | null;
   /** Missing in results of an older version. */
   model?: AnalysisModel | null;
+  /** Missing in results of an older version. */
+  structure?: Structure | null;
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
@@ -176,6 +194,13 @@ export type ReportFigure =
       caption: string;
       model: PathModel;
       /** Places count from the factor (0) through the mediators to the result. */
+      paths: { from: number; to: number; text: string; clear: boolean }[];
+    }
+  | {
+      type: "structure";
+      caption: string;
+      /** `note` is a second line, such as the share explained. */
+      constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
     }
   | {

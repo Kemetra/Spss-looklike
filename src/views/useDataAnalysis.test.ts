@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, keepKnown, moveChoices, movePreparation, readChoices, readSession, type SavedSession } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readSession, withoutConstruct, type SavedSession } from "./analysisChoices";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -237,6 +237,28 @@ it("builds a model from columns that can take their place, and moves it with a c
   const saved = session({ choices: { ...model, moderator: "V2", covariates: ["V3"] } });
   expect(moveChoices(saved, file("t2", ["x", "b", "a"], "two"))).toMatchObject({ focal: "V3", mediators: ["V2"], moderator: "V2", covariates: [], outcome: "" });
   expect(keepKnown({ ...model, focal: "S1", mediators: ["S2", "V2"] }, data)).toMatchObject({ focal: "", mediators: ["V2"] });
+});
+
+it("builds a model of constructs, and keeps it whole when columns or constructs go", () => {
+  const data = file("t", ["a", "b", "c", "d"]);
+  const [x, m, y] = [["V1", "V2"], ["V3"], ["V4"]].map((items, i) => ({ name: "XMY"[i], items, formative: false }));
+  const pls = { ...NO_CHOICES, kind: "pls" as const, constructs: [x, m, y], paths: [[0, 1], [1, 2]] as [number, number][] };
+  expect(readChoices(data, pls).request).toMatchObject({ outcome: null, variables: [], model: null, structure: { constructs: [x, m, y], paths: [[0, 1], [1, 2]] } });
+  // Every construct needs a name of its own, items of its own and an arrow.
+  expect(readChoices(data, { ...pls, constructs: [x, m, { ...y, name: "" }] }).request).toBeNull();
+  expect(readChoices(data, { ...pls, constructs: [x, m, { ...y, name: "X" }] }).request).toBeNull();
+  expect(readChoices(data, { ...pls, constructs: [x, m, { ...y, items: ["V1"] }] }).request).toBeNull();
+  expect(readChoices(data, { ...pls, paths: [[0, 1]] }).request).toBeNull();
+
+  expect([leadsTo(pls.paths, 0, 2), leadsTo(pls.paths, 2, 0)]).toEqual([true, false]);
+  expect(withoutConstruct({ ...pls, paths: [[0, 1], [0, 2]] }, 1)).toEqual({ constructs: [x, y], paths: [[0, 1]] });
+
+  const moved = moveChoices(session({ choices: pls }), file("t2", ["x", "b", "a"], "two"));
+  expect(moved.constructs.map((c) => c.items)).toEqual([["V3", "V2"], [], []]);
+  expect(keepKnown({ ...pls, constructs: [{ ...x, items: ["S1", "V2"] }] }, data).constructs[0].items).toEqual(["V2"]);
+  // An arrow to a construct that is not there would break the page.
+  expect(readSession(session({ choices: pls }))?.choices.paths).toHaveLength(2);
+  expect(readSession(session({ choices: { ...pls, paths: [[0, 7]] } }))).toBeNull();
 });
 
 it("tells the output list which results are new and which are updates", async () => {
