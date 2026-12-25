@@ -102,6 +102,7 @@ def main():
             # 3. The Word file has the same words and numbers as the results.
             button("شاهد الفصل").click()
             page.get_by_role("heading", name="ملخص القرارات").wait_for()
+            expect(page.locator(".title-term")).to_have_count(0)
             whole("3-preview")
             button("احفظه في وورد").click()
             page.get_by_text("تم الحفظ: chapter.docx").wait_for()
