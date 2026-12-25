@@ -9,9 +9,10 @@ use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
     MissingCode,
 };
-use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
+use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset, DatasetSummary};
 use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
 use thesis_studio_core::runtime::find_rscript_executable;
+use thesis_studio_core::spss_file::open_sav;
 use thesis_studio_core::{AppService, CoreError, CoreResult};
 
 fn open_bytes(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
@@ -1033,4 +1034,224 @@ fn a_list_too_large_to_open_again_is_not_saved() {
     let refused = svc.save_output_file(path, &doc(101 * 1024 * 1024));
     assert_eq!(error_code(refused), "output_too_large");
     assert_eq!(svc.open_output_file(path).unwrap(), doc(10));
+}
+
+/// Reads a file with R's own `foreign`, keeping the codes that stand for "no answer".
+fn seen_by_r(r: &Path, sav: &Path, code: &str) -> String {
+    let script = format!(
+        "x <- suppressWarnings(foreign::read.spss(commandArgs(TRUE)[1], use.value.labels = FALSE, use.missings = FALSE)); {code}"
+    );
+    let out = std::process::Command::new(r)
+        .args(["--vanilla", "-e", &script])
+        .arg(sav)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+const LONG_QUESTION: &str = "1. أشعر بالرضا عن الخدمات التي تقدمها الكلية للطلاب";
+
+/// A questionnaire with answers in words, a code for "no answer", a long question and a reversed item.
+fn prepared_questionnaire(dir: &Path) -> (AppService, DatasetSummary) {
+    let path = dir.join("answers.csv");
+    let long = "كلام ".repeat(120);
+    fs::write(
+        &path,
+        format!(
+            "age,النوع,with,{LONG_QUESTION},q2,q3,note\n\
+             21.5,ذكر,1,موافق,4,2,{long}\n\
+             99,أنثى,2,محايد,5,1,\n\
+             ,ذكر,3,موافق,3,3,x\n"
+        ),
+    )
+    .unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let opened = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    let preparation = serde_json::from_value(serde_json::json!({
+        "missing": [{"column": "V1", "value": 99.0}],
+        "codings": [{"columns": ["V4"], "answers": [{"text": "موافق", "value": 5}, {"text": "محايد", "value": 3}]}],
+        "axes": [{"key": "S1", "name": "الرضا", "items": ["C4", "V5", "V6"], "reversed": ["V6"], "min": 1, "max": 5, "minAnswered": 0.5}],
+    }))
+    .unwrap();
+    let summary = svc.prepare_dataset(&opened.token, &preparation).unwrap();
+    (svc, summary)
+}
+
+#[test]
+fn the_data_goes_to_an_spss_file_and_comes_back_the_same() {
+    let Some(r) = rscript() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let (svc, before) = prepared_questionnaire(dir.path());
+    let sav = dir.path().join("بيانات.sav");
+    svc.save_dataset(&before.token, sav.to_str().unwrap())
+        .unwrap();
+
+    let after = open_sav(&sav).unwrap().summary;
+    let names: Vec<_> = after.columns.iter().map(|c| c.name.as_str()).collect();
+    // WITH is a word of SPSS's own language, and a whole question is no name for a variable.
+    assert_eq!(
+        names,
+        [
+            "age",
+            "النوع",
+            "with_",
+            "V4",
+            "q2",
+            "q3",
+            "note",
+            "C4",
+            "R6",
+            "الرضا"
+        ]
+    );
+    let about = |i: usize| after.columns[i].description.as_deref();
+    assert_eq!(about(0), None);
+    assert_eq!(about(3), Some(LONG_QUESTION));
+    assert!(about(7).unwrap().starts_with(LONG_QUESTION));
+    assert_eq!(after.preview.len(), before.preview.len());
+    for (was, is) in before.preview.iter().zip(&after.preview) {
+        for (i, (a, b)) in was.iter().zip(is).enumerate() {
+            assert_eq!(a.trim(), b, "column {i}");
+        }
+    }
+
+    // 99 is still in the file, declared as "no answer". An empty cell is not 99.
+    let ages = seen_by_r(
+        &r,
+        &sav,
+        "cat(x[[1]]); cat('|', attr(x, 'missings')[[1]]$value)",
+    );
+    assert_eq!(ages.trim(), "21.5 99 NA| 99");
+}
+
+#[test]
+fn names_that_spss_refuses_or_takes_for_the_same_are_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("names.csv");
+    fs::write(
+        &path,
+        "Q1,q1,2020,a b,$x,end.,(1),ALL\n1,2,3,4,5,6,7,8\n2,3,4,5,6,7,8,9\n",
+    )
+    .unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let token = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap()
+        .token;
+    let sav = dir.path().join("names.sav");
+    svc.save_dataset(&token, sav.to_str().unwrap()).unwrap();
+    let after = open_sav(&sav).unwrap().summary;
+    let names: Vec<_> = after.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["Q1", "q1_2", "V3", "a_b", "x", "end", "V7", "ALL_"]);
+    assert_eq!(after.columns[2].description.as_deref(), Some("2020"));
+    assert_eq!(after.preview[0], ["1", "2", "3", "4", "5", "6", "7", "8"]);
+}
+
+#[test]
+fn saving_the_data_never_replaces_the_file_it_came_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let (svc, data) = prepared_questionnaire(dir.path());
+    let sav = dir.path().join("original.sav");
+    let target = sav.to_str().unwrap();
+    svc.save_dataset(&data.token, target).unwrap();
+    let original = fs::read(&sav).unwrap();
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    let token = svc.open_dataset(target, None, None).unwrap().token;
+    assert_eq!(
+        error_code(svc.save_dataset(&token, target)),
+        "save_over_source"
+    );
+    assert_eq!(fs::read(&sav).unwrap(), original);
+    assert_eq!(
+        error_code(svc.save_dataset("another file", target)),
+        "file_changed"
+    );
+    assert!(svc
+        .save_dataset(&token, dir.path().join("x.csv").to_str().unwrap())
+        .is_err());
+}
+
+/// Writes a small SPSS file with the kinds of columns that this app itself never writes.
+fn foreign_sav(path: &Path) {
+    use ambers::{Compression, MissingSpec, SpssMetadata, Value};
+    use arrow::array::{
+        ArrayRef, Date32Array, DurationMicrosecondArray, Float64Array, StringArray,
+        TimestampMicrosecondArray,
+    };
+    use std::sync::Arc;
+    let moment = 1_525_601_410_000_000;
+    let columns: [(&str, ArrayRef); 5] = [
+        ("day", Arc::new(Date32Array::from(vec![Some(17_657), None]))),
+        (
+            "sent",
+            Arc::new(TimestampMicrosecondArray::from(vec![Some(moment), None])),
+        ),
+        (
+            "took",
+            Arc::new(DurationMicrosecondArray::from(vec![
+                36_610_000_000,
+                125_500_000,
+            ])),
+        ),
+        ("score", Arc::new(Float64Array::from(vec![0.1, 999.0]))),
+        ("city", Arc::new(StringArray::from(vec!["القاهرة", "-"]))),
+    ];
+    let batch = arrow::record_batch::RecordBatch::try_from_iter(columns).unwrap();
+    let mut meta = SpssMetadata::default();
+    let all_nines = MissingSpec::Range {
+        lo: 990.0,
+        hi: 999.0,
+    };
+    let missing = &mut meta.variable_missing_values;
+    missing.insert("score".into(), vec![all_nines]);
+    missing.insert("city".into(), vec![MissingSpec::StringValue("-".into())]);
+    let labels = [(Value::Numeric(999.0), "رفض الإجابة".to_string())];
+    meta.variable_value_labels
+        .insert("score".into(), labels.into_iter().collect());
+    ambers::write_sav(path, &batch, &meta, Compression::Zlib, None).unwrap();
+}
+
+#[test]
+fn an_spss_file_opens_without_r_with_its_dates_and_missing_codes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.zsav");
+    foreign_sav(&path);
+    let svc = AppService::open_in_memory(None).unwrap();
+    let opened = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    assert_eq!(
+        opened.preview,
+        [
+            [
+                "2018-05-06",
+                "2018-05-06 10:10:10",
+                "10:10:10",
+                "0.1",
+                "القاهرة"
+            ],
+            ["", "", "00:02:05.5", "", ""]
+        ]
+    );
+    assert!(opened.columns[3].labelled);
+}
+
+#[test]
+fn a_damaged_spss_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.sav");
+    foreign_sav(&path);
+    let whole = fs::read(&path).unwrap();
+    for bytes in [&whole[..200], b"not SPSS at all"] {
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(error_code(open_sav(&path)), "sav_unreadable");
+    }
 }

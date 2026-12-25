@@ -592,6 +592,18 @@ fn write_script_file(state: State<'_, AppState>, path: String, code: String) -> 
 }
 
 #[tauri::command(async)]
+fn save_dataset(
+    state: State<'_, AppState>,
+    token: String,
+    dest_path: String,
+) -> Result<(), String> {
+    state
+        .service
+        .save_dataset(&token, &dest_path)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn export_reports(
     state: State<'_, AppState>,
     dest_path: String,
@@ -731,6 +743,7 @@ pub fn run() {
             read_script_file,
             write_script_file,
             export_reports,
+            save_dataset,
             ai_has_key,
             ai_save_key,
             ai_delete_key,

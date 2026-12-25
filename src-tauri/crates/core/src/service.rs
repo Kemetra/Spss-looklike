@@ -1,7 +1,7 @@
 use crate::adapters::{AdapterRegistry, StudyAdapter};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
-use crate::data_analysis::{import_sav, run_analysis, DataAnalysisRequest, DataAnalysisResult};
+use crate::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
 use crate::data_check::DataCheck;
 use crate::dataset::{extension, load_built_in_csv, load_table_file, Dataset, DatasetSummary};
 use crate::db::SqliteStore;
@@ -199,8 +199,8 @@ impl AppService {
         encoding: Option<&str>,
     ) -> CoreResult<Dataset> {
         let path = Path::new(path);
-        if extension(path) == "sav" {
-            import_sav(path, &self.rscript()?)
+        if matches!(extension(path).as_str(), "sav" | "zsav") {
+            crate::spss_file::open_sav(path)
         } else {
             load_table_file(path, sheet, encoding)
         }
@@ -289,6 +289,15 @@ impl AppService {
             return Err(CoreError::data("file_changed", ""));
         }
         Ok(crate::data_check::check(&data))
+    }
+
+    /// Writes the open data, with its prepared columns, as an SPSS file.
+    pub fn save_dataset(&self, token: &str, dest: &str) -> CoreResult<()> {
+        let data = self.open_data()?;
+        if data.summary.token != token {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        crate::spss_file::save(&data, Path::new(dest))
     }
 
     pub fn save_analysis_session(&self, session: Option<&serde_json::Value>) -> CoreResult<()> {

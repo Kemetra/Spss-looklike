@@ -403,47 +403,15 @@ item_table <- function(data) {
   }
 }
 
-import_sav <- function() {
-  data <- tryCatch(
-    suppressWarnings(foreign::read.spss("input.sav", use.value.labels = FALSE, to.data.frame = TRUE,
-      use.missings = TRUE, trim_values = TRUE, stringsAsFactors = FALSE)),
-    error = function(e) fail("sav_unreadable")
-  )
-  if (nrow(data) == 0L) fail("file_empty")
-  if (nrow(data) > 200000L || ncol(data) > 1000L || prod(dim(data)) > 5e6) fail("too_many_cells")
-  descriptions <- attr(data, "variable.labels")
-  for (i in seq_along(data)) {
-    v <- names(data)[[i]]
-    put("_column", as.character(i), name = v)
-    if (v %in% names(descriptions) && nzchar(descriptions[[v]])) {
-      put("_column", as.character(i), description = as.character(descriptions[[v]]))
-    }
-    labels <- attr(data[[v]], "value.labels")
-    if (is.numeric(data[[v]])) {
-      for (j in seq_along(labels)) {
-        put("_label", as.character(i), code = as.character(labels[[j]]), text = names(labels)[[j]])
-      }
-      data[[v]] <- ifelse(is.finite(data[[v]]), sprintf("%.17g", data[[v]]), "")
-    } else {
-      data[[v]] <- trimws(as.character(data[[v]]))
-    }
-  }
-  write.csv(data, "imported.csv", row.names = FALSE, na = "", fileEncoding = "UTF-8")
-}
-
-if (mode == "import_sav") {
-  import_sav()
-} else {
-  data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
-  switch(mode,
-    descriptives = descriptives(data),
-    compare_groups = compare_groups(data),
-    correlation = correlation(data),
-    regression = regression(data),
-    reliability = reliability(data),
-    item_table = item_table(data),
-    stop("Unknown mode: ", mode)
-  )
-}
+data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
+switch(mode,
+  descriptives = descriptives(data),
+  compare_groups = compare_groups(data),
+  correlation = correlation(data),
+  regression = regression(data),
+  reliability = reliability(data),
+  item_table = item_table(data),
+  stop("Unknown mode: ", mode)
+)
 put("_r", "version", value = as.character(getRversion()))
 write_result()

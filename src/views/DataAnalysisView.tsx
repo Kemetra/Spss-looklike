@@ -139,6 +139,24 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   );
   const offering = offer !== null && !data && !look;
 
+  /** How saving the data went, shown beside its button on every tab until the data changes. */
+  const [savedData, setSavedData] = useState<{ token: string; file?: string; error?: unknown } | null>(null);
+  const saveData = async () => {
+    if (!data) return;
+    const dest = await pickSaveFileDialog(t.saveSpss, `${data.fileName.replace(/\.[^.]+$/, "")}.sav`, "sav", "SPSS");
+    if (!dest) return;
+    setBusy("save");
+    setSavedData(null);
+    try {
+      await api.saveDataset(data.token, dest);
+      setSavedData({ token: data.token, file: dest.split(/[\\/]/).pop() ?? dest });
+    } catch (e) {
+      setSavedData({ token: data.token, error: e });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const save = async () => {
     if (!report || !fresh) return;
     const name = `${report.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)}.docx`;
@@ -562,7 +580,23 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </select>
               </label>
             )}
+            {api.isTauri() && (
+              <button type="button" className="btn btn-sm" onClick={saveData} disabled={busy !== null}>
+                <FileDown size={14} aria-hidden="true" />
+                {t.saveSpss}
+              </button>
+            )}
           </div>
+          {savedData?.token === data.token &&
+            (savedData.file ? (
+              <p className="sheet-meta" role="status">
+                {t.savedSpss(`\u2068${savedData.file}\u2069`)}
+              </p>
+            ) : (
+              <p className="callout callout-err" role="alert">
+                {explainError(savedData.error, locale)}
+              </p>
+            ))}
           {source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>}
           {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
           {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}

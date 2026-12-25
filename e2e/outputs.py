@@ -52,7 +52,7 @@ def main():
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             desktop = lambda: page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|save' || command === 'plugin:dialog|open'")
-                .replace("return dest;", "return /[.](docx|xlsx)$/.test(args.options.defaultPath) ? dest.replace('.tsout', args.options.defaultPath.slice(-5)) : dest;"), [f"http://127.0.0.1:{BRIDGE}", str(saved)])
+                .replace("return dest;", "return /[.](docx|xlsx|sav)$/.test(args.options.defaultPath) ? dest.replace('.tsout', args.options.defaultPath.match(/[.][a-z]+$/)[0]) : dest;"), [f"http://127.0.0.1:{BRIDGE}", str(saved)])
 
             # 1. Empty, then one entry for every Run. An automatic update changes its own entry.
             page.goto(url)
@@ -114,6 +114,11 @@ def main():
             # 4. Saved to a file, emptied, opened again: the same numbers, and the data opens with it.
             desktop()
             nav("تحليل بياناتي")
+            button("احفظ البيانات بصيغة SPSS").click()
+            page.get_by_text("ملفك الأصلي لم يتغير").wait_for()
+            sav = saved.with_suffix(".sav").read_bytes()
+            assert sav.startswith(b"$FL2") and "ROWMARKER39".encode() in sav and "الدرجة".encode() in sav
+            shot("8-spss-data")
             nav("المخرجات")
             button("احفظ المخرجات").click()
             page.get_by_text("محفوظة في مخرجات.tsout").wait_for()
