@@ -7,6 +7,7 @@ use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult}
 use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
 use thesis_studio_core::export_docs::SimpleDoc;
+use thesis_studio_core::look::Look;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::planning::{PlanResult, RehearsalPlan, SamplePlan, Saved};
@@ -553,10 +554,11 @@ fn export_analysis_docx(
     state: State<'_, AppState>,
     dest_path: String,
     doc: SimpleDoc,
+    look: Look,
 ) -> Result<(), String> {
     state
         .service
-        .export_analysis_docx(&dest_path, &doc)
+        .export_analysis_docx(&dest_path, &doc, &look)
         .map_err(Into::into)
 }
 
@@ -659,10 +661,11 @@ fn export_reports(
     state: State<'_, AppState>,
     dest_path: String,
     docs: Vec<SimpleDoc>,
+    look: Look,
 ) -> Result<(), String> {
     state
         .service
-        .export_reports(&dest_path, &docs)
+        .export_reports(&dest_path, &docs, &look)
         .map_err(Into::into)
 }
 
