@@ -9,7 +9,7 @@ import type { Viva } from "./viva";
 import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
-import { isFromNewerVersion, keptScript, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
+import { isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
 const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD };
@@ -187,6 +187,15 @@ export function useOutputs() {
       return file.work;
     });
 
+  /** Adds an output file of SPSS to the list; the list itself stays. */
+  const addSpss = (path: string) =>
+    working(async () => {
+      const item: OutputItem = { ...stamp(), kind: "spss", output: keptSpss(await api.readSpssOutput(path)) };
+      setRemoved(null);
+      edit((all) => [...all, item]);
+      setSelectedId(item.id);
+    });
+
   useEffect(() => {
     let current = true;
     api.loadOutputsDraft().then(
@@ -234,6 +243,6 @@ export function useOutputs() {
   return {
     items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, setComments, setPrior, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, setComments, setPrior, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }

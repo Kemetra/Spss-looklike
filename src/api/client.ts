@@ -33,6 +33,7 @@ import type {
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
 import type { AnalysisReport, CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { Added, Addition, Progress } from "../types/responses";
 import type { CommandForm, RCommand } from "../types/commands";
@@ -175,6 +176,10 @@ export const api = {
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
   readComments: (path: string) => callBackend<CommentsFile>("read_comments", { path }),
   writeThesisCopy: (path: string, dest: string, sha256: string, edits: ThesisEdit[]) => callBackend<void>("write_thesis_copy", { path, dest, sha256, edits }),
+  saveTrialCommands: (dest: string) => callBackend<void>("save_trial_commands", { dest }),
+  openTrialOutput: (path: string) => callBackend<TrialFile>("open_trial_output", { path }),
+  compareWithSpss: (path: string, id: string) => callBackend<TrialResult>("compare_with_spss", { path, id }),
+  readSpssOutput: (path: string) => callBackend<SpssOutput>("read_spss_output", { path }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   /** What the app keeps for the person, apart from any data file. */
   savePlan: (kind: SavedPlan, plan: unknown) => callBackend<void>("save_plan", { kind, plan }),

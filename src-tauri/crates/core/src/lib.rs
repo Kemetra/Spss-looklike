@@ -36,6 +36,8 @@ pub mod search;
 pub mod security;
 pub mod service;
 pub mod spss_file;
+pub mod spss_trial;
+pub mod spv_file;
 pub mod themes;
 pub mod thesis_file;
 

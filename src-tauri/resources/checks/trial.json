@@ -1,0 +1,5833 @@
+[
+ {
+  "id": "describe",
+  "title": {
+   "en": "Averages, spread and quartiles",
+   "ar": "المتوسطات والتشتت والأرباع"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "descriptives",
+  "variables": [
+   "score",
+   "hours"
+  ],
+  "syntax": [
+   "EXAMINE VARIABLES=score hours",
+   "  /PLOT=NONE",
+   "  /PERCENTILES(25,50,75)=HAVERAGE",
+   "  /STATISTICS=DESCRIPTIVES."
+  ],
+  "values": [
+   {
+    "table": "descriptives",
+    "row": 0,
+    "col": "mean",
+    "label": {
+     "en": "Score: average",
+     "ar": "الدرجة: المتوسط"
+    },
+    "at": [
+     "Descriptives",
+     "score",
+     "Mean",
+     "Statistic"
+    ]
+   },
+   {
+    "table": "descriptives",
+    "row": 0,
+    "col": "sd",
+    "label": {
+     "en": "Score: standard deviation",
+     "ar": "الدرجة: الانحراف المعياري"
+    },
+    "at": [
+     "Descriptives",
+     "score",
+     "Std. Deviation",
+     "Statistic"
+    ]
+   },
+   {
+    "table": "descriptives",
+    "row": 0,
+    "col": "q1",
+    "label": {
+     "en": "Score: first quartile",
+     "ar": "الدرجة: الربيع الأول"
+    },
+    "at": [
+     "Percentiles",
+     "score",
+     "Weighted Average",
+     "25"
+    ]
+   },
+   {
+    "table": "descriptives",
+    "row": 0,
+    "col": "q3",
+    "label": {
+     "en": "Score: third quartile",
+     "ar": "الدرجة: الربيع الثالث"
+    },
+    "at": [
+     "Percentiles",
+     "score",
+     "Weighted Average",
+     "75"
+    ]
+   },
+   {
+    "table": "descriptives",
+    "row": 1,
+    "col": "mean",
+    "label": {
+     "en": "Hours: average",
+     "ar": "الساعات: المتوسط"
+    },
+    "at": [
+     "Descriptives",
+     "hours",
+     "Mean",
+     "Statistic"
+    ]
+   },
+   {
+    "table": "descriptives",
+    "row": 1,
+    "col": "sd",
+    "label": {
+     "en": "Hours: standard deviation",
+     "ar": "الساعات: الانحراف المعياري"
+    },
+    "at": [
+     "Descriptives",
+     "hours",
+     "Std. Deviation",
+     "Statistic"
+    ]
+   },
+   {
+    "table": "descriptives",
+    "row": 1,
+    "col": "q1",
+    "label": {
+     "en": "Hours: first quartile",
+     "ar": "الساعات: الربيع الأول"
+    },
+    "at": [
+     "Percentiles",
+     "hours",
+     "Weighted Average",
+     "25"
+    ]
+   },
+   {
+    "table": "descriptives",
+    "row": 1,
+    "col": "q3",
+    "label": {
+     "en": "Hours: third quartile",
+     "ar": "الساعات: الربيع الثالث"
+    },
+    "at": [
+     "Percentiles",
+     "hours",
+     "Weighted Average",
+     "75"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "alpha",
+  "title": {
+   "en": "Cronbach's alpha",
+   "ar": "ألفا كرونباخ"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "reliability",
+  "variables": [
+   "q1",
+   "q2",
+   "q3",
+   "q4",
+   "q5",
+   "q6"
+  ],
+  "syntax": [
+   "RELIABILITY",
+   "  /VARIABLES=q1 q2 q3 q4 q5 q6",
+   "  /SCALE('Trial') ALL",
+   "  /MODEL=ALPHA",
+   "  /STATISTICS=DESCRIPTIVE SCALE CORR",
+   "  /SUMMARY=TOTAL MEANS."
+  ],
+  "values": [
+   {
+    "table": "reliability",
+    "row": 0,
+    "col": "alpha",
+    "label": {
+     "en": "Alpha",
+     "ar": "ألفا"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Cronbach's Alpha"
+    ]
+   },
+   {
+    "table": "reliability",
+    "row": 0,
+    "col": "alpha_std",
+    "label": {
+     "en": "Standardised alpha",
+     "ar": "ألفا المعيارية"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Cronbach's Alpha Based on Standardized Items"
+    ]
+   },
+   {
+    "table": "items",
+    "row": 0,
+    "col": "item_total_r",
+    "label": {
+     "en": "Item 1: corrected item-total correlation",
+     "ar": "العبارة 1: ارتباط العبارة بالمجموع"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "q1",
+     "Corrected Item-Total Correlation"
+    ]
+   },
+   {
+    "table": "items",
+    "row": 0,
+    "col": "alpha_if_deleted",
+    "label": {
+     "en": "Item 1: alpha without the item",
+     "ar": "العبارة 1: ألفا بدون العبارة"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "q1",
+     "Cronbach's Alpha if Item Deleted"
+    ]
+   },
+   {
+    "table": "items",
+    "row": 0,
+    "col": "scale_var",
+    "label": {
+     "en": "Item 1: variance of the scale without the item",
+     "ar": "العبارة 1: تباين المقياس بدون العبارة"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "q1",
+     "Scale Variance if Item Deleted"
+    ]
+   },
+   {
+    "table": "items",
+    "row": 5,
+    "col": "item_total_r",
+    "label": {
+     "en": "Item 6: corrected item-total correlation",
+     "ar": "العبارة 6: ارتباط العبارة بالمجموع"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "q6",
+     "Corrected Item-Total Correlation"
+    ]
+   },
+   {
+    "table": "items",
+    "row": 5,
+    "col": "alpha_if_deleted",
+    "label": {
+     "en": "Item 6: alpha without the item",
+     "ar": "العبارة 6: ألفا بدون العبارة"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "q6",
+     "Cronbach's Alpha if Item Deleted"
+    ]
+   },
+   {
+    "table": "items",
+    "row": 5,
+    "col": "scale_var",
+    "label": {
+     "en": "Item 6: variance of the scale without the item",
+     "ar": "العبارة 6: تباين المقياس بدون العبارة"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "q6",
+     "Scale Variance if Item Deleted"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "halves",
+  "title": {
+   "en": "Reliability by halves",
+   "ar": "الثبات بالتجزئة النصفية"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "steadiness",
+  "variables": [
+   "q1",
+   "q2",
+   "q3",
+   "q4",
+   "q5",
+   "q6"
+  ],
+  "more": {
+   "task": "once"
+  },
+  "syntax": [
+   "RELIABILITY",
+   "  /VARIABLES=q1 q2 q3 q4 q5 q6",
+   "  /SCALE('Trial') ALL",
+   "  /MODEL=SPLIT.",
+   "RELIABILITY",
+   "  /VARIABLES=q1 q2 q3 q4 q5 q6",
+   "  /SCALE('Trial') ALL",
+   "  /MODEL=GUTTMAN."
+  ],
+  "values": [
+   {
+    "table": "halves",
+    "row": 0,
+    "col": "r",
+    "label": {
+     "en": "Correlation",
+     "ar": "الارتباط"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Correlation Between Forms"
+    ]
+   },
+   {
+    "table": "halves",
+    "row": 0,
+    "col": "spearman_brown",
+    "label": {
+     "en": "Spearman-Brown",
+     "ar": "سبيرمان براون"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Spearman-Brown Coefficient",
+     "Equal Length"
+    ]
+   },
+   {
+    "table": "halves",
+    "row": 0,
+    "col": "guttman",
+    "label": {
+     "en": "Guttman split-half",
+     "ar": "جتمان النصفية"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Guttman Split-Half Coefficient"
+    ]
+   },
+   {
+    "table": "lambdas",
+    "row": 1,
+    "col": "value",
+    "label": {
+     "en": "Lambda 2",
+     "ar": "لامدا 2"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Lambda",
+     "2"
+    ]
+   },
+   {
+    "table": "lambdas",
+    "row": 4,
+    "col": "value",
+    "label": {
+     "en": "Lambda 5",
+     "ar": "لامدا 5"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Lambda",
+     "5"
+    ]
+   },
+   {
+    "table": "lambdas",
+    "row": 5,
+    "col": "value",
+    "label": {
+     "en": "Lambda 6",
+     "ar": "لامدا 6"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Lambda",
+     "6"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "t_test",
+  "title": {
+   "en": "Two groups: t-test",
+   "ar": "مجموعتان: اختبار ت"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "compare_groups",
+  "outcome": "score",
+  "group": "gender",
+  "syntax": [
+   "T-TEST GROUPS=gender(1 2)",
+   "  /VARIABLES=score",
+   "  /CRITERIA=CI(.95)."
+  ],
+  "values": [
+   {
+    "table": "levene",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "Levene: F",
+     "ar": "ليفين: ف"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Levene's Test for Equality of Variances",
+     "F"
+    ]
+   },
+   {
+    "table": "levene",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Levene: p-value",
+     "ar": "ليفين: القيمة الاحتمالية"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Levene's Test for Equality of Variances",
+     "Sig."
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 1,
+    "col": "t",
+    "label": {
+     "en": "Equal spread: t",
+     "ar": "بافتراض تساوي التباين: ت"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances assumed",
+     "t"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 1,
+    "col": "p",
+    "label": {
+     "en": "Equal spread: p-value",
+     "ar": "بافتراض تساوي التباين: القيمة الاحتمالية"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances assumed",
+     "Sig. (2-tailed)"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 1,
+    "col": "se_diff",
+    "label": {
+     "en": "Equal spread: standard error",
+     "ar": "بافتراض تساوي التباين: الخطأ المعياري"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances assumed",
+     "Std. Error Difference"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 1,
+    "col": "ci_low",
+    "label": {
+     "en": "Equal spread: interval, low end",
+     "ar": "بافتراض تساوي التباين: بداية فترة الثقة"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances assumed",
+     "Lower"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 1,
+    "col": "ci_high",
+    "label": {
+     "en": "Equal spread: interval, high end",
+     "ar": "بافتراض تساوي التباين: نهاية فترة الثقة"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances assumed",
+     "Upper"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 0,
+    "col": "t",
+    "label": {
+     "en": "Unequal spread: t",
+     "ar": "بدون افتراض تساوي التباين: ت"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances not assumed",
+     "t"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Unequal spread: p-value",
+     "ar": "بدون افتراض تساوي التباين: القيمة الاحتمالية"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances not assumed",
+     "Sig. (2-tailed)"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 0,
+    "col": "se_diff",
+    "label": {
+     "en": "Unequal spread: standard error",
+     "ar": "بدون افتراض تساوي التباين: الخطأ المعياري"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances not assumed",
+     "Std. Error Difference"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 0,
+    "col": "ci_low",
+    "label": {
+     "en": "Unequal spread: interval, low end",
+     "ar": "بدون افتراض تساوي التباين: بداية فترة الثقة"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances not assumed",
+     "Lower"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 0,
+    "col": "ci_high",
+    "label": {
+     "en": "Unequal spread: interval, high end",
+     "ar": "بدون افتراض تساوي التباين: نهاية فترة الثقة"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances not assumed",
+     "Upper"
+    ]
+   },
+   {
+    "table": "t_test",
+    "row": 0,
+    "col": "df",
+    "label": {
+     "en": "Unequal spread: degrees of freedom",
+     "ar": "بدون افتراض تساوي التباين: درجات الحرية"
+    },
+    "at": [
+     "Independent Samples Test",
+     "score",
+     "Equal variances not assumed",
+     "df"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "anova",
+  "title": {
+   "en": "Three groups: analysis of variance and pairs",
+   "ar": "ثلاث مجموعات: تحليل التباين والمقارنات الثنائية"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "compare_groups",
+  "outcome": "score",
+  "group": "team",
+  "scheffe": true,
+  "syntax": [
+   "ONEWAY score BY team",
+   "  /STATISTICS=DESCRIPTIVES HOMOGENEITY WELCH",
+   "  /POSTHOC=TUKEY GH SCHEFFE ALPHA(0.05)."
+  ],
+  "values": [
+   {
+    "table": "anova",
+    "row": 0,
+    "col": "ss",
+    "label": {
+     "en": "Between groups: sum of squares",
+     "ar": "بين المجموعات: مجموع المربعات"
+    },
+    "at": [
+     "ANOVA",
+     "Between Groups",
+     "Sum of Squares"
+    ]
+   },
+   {
+    "table": "anova",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "Between groups: F",
+     "ar": "بين المجموعات: ف"
+    },
+    "at": [
+     "ANOVA",
+     "Between Groups",
+     "F"
+    ]
+   },
+   {
+    "table": "anova",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Between groups: p-value",
+     "ar": "بين المجموعات: القيمة الاحتمالية"
+    },
+    "at": [
+     "ANOVA",
+     "Between Groups",
+     "Sig."
+    ]
+   },
+   {
+    "table": "anova",
+    "row": 1,
+    "col": "ms",
+    "label": {
+     "en": "Within groups: mean square",
+     "ar": "داخل المجموعات: متوسط المربعات"
+    },
+    "at": [
+     "ANOVA",
+     "Within Groups",
+     "Mean Square"
+    ]
+   },
+   {
+    "table": "welch_anova",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "Welch: F",
+     "ar": "ويلش: ف"
+    },
+    "at": [
+     "Robust Tests of Equality of Means",
+     "Welch",
+     "Statistic"
+    ]
+   },
+   {
+    "table": "welch_anova",
+    "row": 0,
+    "col": "df2",
+    "label": {
+     "en": "Welch: degrees of freedom",
+     "ar": "ويلش: درجات الحرية"
+    },
+    "at": [
+     "Robust Tests of Equality of Means",
+     "Welch",
+     "df2"
+    ]
+   },
+   {
+    "table": "welch_anova",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Welch: p-value",
+     "ar": "ويلش: القيمة الاحتمالية"
+    },
+    "at": [
+     "Robust Tests of Equality of Means",
+     "Welch",
+     "Sig."
+    ]
+   },
+   {
+    "table": "levene",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "Levene: F",
+     "ar": "ليفين: ف"
+    },
+    "at": [
+     "Test of Homogeneity of Variances",
+     "Levene Statistic"
+    ]
+   },
+   {
+    "table": "tukey",
+    "row": 0,
+    "col": "se_diff",
+    "label": {
+     "en": "Tukey, teams 1 and 2: standard error",
+     "ar": "توكي، الفريقان 1 و2: الخطأ المعياري"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Tukey HSD",
+     "1",
+     "2",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "tukey",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Tukey, teams 1 and 2: p-value",
+     "ar": "توكي، الفريقان 1 و2: القيمة الاحتمالية"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Tukey HSD",
+     "1",
+     "2",
+     "Sig."
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "tukey",
+    "row": 0,
+    "col": "ci_low",
+    "label": {
+     "en": "Tukey, teams 1 and 2: interval, low end",
+     "ar": "توكي، الفريقان 1 و2: بداية فترة الثقة"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Tukey HSD",
+     "1",
+     "2",
+     "Lower Bound"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "tukey",
+    "row": 2,
+    "col": "se_diff",
+    "label": {
+     "en": "Tukey, teams 2 and 3: standard error",
+     "ar": "توكي، الفريقان 2 و3: الخطأ المعياري"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Tukey HSD",
+     "2",
+     "3",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "tukey",
+    "row": 2,
+    "col": "p",
+    "label": {
+     "en": "Tukey, teams 2 and 3: p-value",
+     "ar": "توكي، الفريقان 2 و3: القيمة الاحتمالية"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Tukey HSD",
+     "2",
+     "3",
+     "Sig."
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "tukey",
+    "row": 2,
+    "col": "ci_low",
+    "label": {
+     "en": "Tukey, teams 2 and 3: interval, low end",
+     "ar": "توكي، الفريقان 2 و3: بداية فترة الثقة"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Tukey HSD",
+     "2",
+     "3",
+     "Lower Bound"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "scheffe",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Scheffé, teams 1 and 2: p-value",
+     "ar": "شيفيه، الفريقان 1 و2: القيمة الاحتمالية"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Scheffe",
+     "1",
+     "2",
+     "Sig."
+    ]
+   },
+   {
+    "table": "scheffe",
+    "row": 0,
+    "col": "ci_low",
+    "label": {
+     "en": "Scheffé, teams 1 and 2: interval, low end",
+     "ar": "شيفيه، الفريقان 1 و2: بداية فترة الثقة"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Scheffe",
+     "1",
+     "2",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "scheffe",
+    "row": 2,
+    "col": "p",
+    "label": {
+     "en": "Scheffé, teams 2 and 3: p-value",
+     "ar": "شيفيه، الفريقان 2 و3: القيمة الاحتمالية"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Scheffe",
+     "2",
+     "3",
+     "Sig."
+    ]
+   },
+   {
+    "table": "scheffe",
+    "row": 2,
+    "col": "ci_low",
+    "label": {
+     "en": "Scheffé, teams 2 and 3: interval, low end",
+     "ar": "شيفيه، الفريقان 2 و3: بداية فترة الثقة"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Scheffe",
+     "2",
+     "3",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "games_howell",
+    "row": 0,
+    "col": "se_diff",
+    "label": {
+     "en": "Games-Howell, teams 1 and 2: standard error",
+     "ar": "جيمس-هاول، الفريقان 1 و2: الخطأ المعياري"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Games-Howell",
+     "1",
+     "2",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "games_howell",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Games-Howell, teams 1 and 2: p-value",
+     "ar": "جيمس-هاول، الفريقان 1 و2: القيمة الاحتمالية"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Games-Howell",
+     "1",
+     "2",
+     "Sig."
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "games_howell",
+    "row": 0,
+    "col": "ci_low",
+    "label": {
+     "en": "Games-Howell, teams 1 and 2: interval, low end",
+     "ar": "جيمس-هاول، الفريقان 1 و2: بداية فترة الثقة"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Games-Howell",
+     "1",
+     "2",
+     "Lower Bound"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "games_howell",
+    "row": 2,
+    "col": "se_diff",
+    "label": {
+     "en": "Games-Howell, teams 2 and 3: standard error",
+     "ar": "جيمس-هاول، الفريقان 2 و3: الخطأ المعياري"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Games-Howell",
+     "2",
+     "3",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "games_howell",
+    "row": 2,
+    "col": "p",
+    "label": {
+     "en": "Games-Howell, teams 2 and 3: p-value",
+     "ar": "جيمس-هاول، الفريقان 2 و3: القيمة الاحتمالية"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Games-Howell",
+     "2",
+     "3",
+     "Sig."
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "games_howell",
+    "row": 2,
+    "col": "ci_low",
+    "label": {
+     "en": "Games-Howell, teams 2 and 3: interval, low end",
+     "ar": "جيمس-هاول، الفريقان 2 و3: بداية فترة الثقة"
+    },
+    "at": [
+     "Multiple Comparisons",
+     "Games-Howell",
+     "2",
+     "3",
+     "Lower Bound"
+    ],
+    "within": 0.001
+   }
+  ]
+ },
+ {
+  "id": "mann_whitney",
+  "title": {
+   "en": "Two groups by ranks: Mann-Whitney",
+   "ar": "مجموعتان بالرتب: مان ويتني"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "compare_groups",
+  "outcome": "score",
+  "group": "gender",
+  "ranks": true,
+  "syntax": [
+   "NPAR TESTS",
+   "  /M-W=score BY gender(1 2)."
+  ],
+  "values": [
+   {
+    "table": "group_ranks",
+    "row": 0,
+    "col": "mean_rank",
+    "label": {
+     "en": "Group 1: mean rank",
+     "ar": "المجموعة 1: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "1",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "group_ranks",
+    "row": 1,
+    "col": "mean_rank",
+    "label": {
+     "en": "Group 2: mean rank",
+     "ar": "المجموعة 2: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "2",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "mann_whitney",
+    "row": 0,
+    "col": "z",
+    "label": {
+     "en": "Z",
+     "ar": "Z"
+    },
+    "at": [
+     "Test Statistics",
+     "Z"
+    ],
+    "either": true
+   },
+   {
+    "table": "mann_whitney",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "P-value",
+     "ar": "القيمة الاحتمالية"
+    },
+    "at": [
+     "Test Statistics",
+     "Asymp. Sig. (2-tailed)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "kruskal",
+  "title": {
+   "en": "Three groups by ranks: Kruskal-Wallis",
+   "ar": "ثلاث مجموعات بالرتب: كروسكال واليس"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "compare_groups",
+  "outcome": "score",
+  "group": "team",
+  "ranks": true,
+  "syntax": [
+   "NPAR TESTS",
+   "  /K-W=score BY team(1 3)."
+  ],
+  "values": [
+   {
+    "table": "group_ranks",
+    "row": 0,
+    "col": "mean_rank",
+    "label": {
+     "en": "Group 1: mean rank",
+     "ar": "المجموعة 1: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "1",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "group_ranks",
+    "row": 1,
+    "col": "mean_rank",
+    "label": {
+     "en": "Group 2: mean rank",
+     "ar": "المجموعة 2: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "2",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "group_ranks",
+    "row": 2,
+    "col": "mean_rank",
+    "label": {
+     "en": "Group 3: mean rank",
+     "ar": "المجموعة 3: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "3",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "kruskal",
+    "row": 0,
+    "col": "h",
+    "label": {
+     "en": "Chi-square",
+     "ar": "مربع كاي"
+    },
+    "at": [
+     "Test Statistics",
+     "Chi-Square"
+    ]
+   },
+   {
+    "table": "kruskal",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "P-value",
+     "ar": "القيمة الاحتمالية"
+    },
+    "at": [
+     "Test Statistics",
+     "Asymp. Sig."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "paired",
+  "title": {
+   "en": "Before and after: paired t-test",
+   "ar": "قبل وبعد: اختبار ت للعينات المرتبطة"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "repeated",
+  "variables": [
+   "before",
+   "after"
+  ],
+  "syntax": [
+   "T-TEST PAIRS=before WITH after (PAIRED)",
+   "  /CRITERIA=CI(.95)."
+  ],
+  "values": [
+   {
+    "table": "paired_correlation",
+    "row": 0,
+    "col": "r",
+    "label": {
+     "en": "Correlation",
+     "ar": "الارتباط"
+    },
+    "at": [
+     "Paired Samples Correlations",
+     "Correlation"
+    ]
+   },
+   {
+    "table": "paired_test",
+    "row": 0,
+    "col": "diff",
+    "label": {
+     "en": "Difference",
+     "ar": "الفرق"
+    },
+    "at": [
+     "Paired Samples Test",
+     "Mean"
+    ]
+   },
+   {
+    "table": "paired_test",
+    "row": 0,
+    "col": "sd",
+    "label": {
+     "en": "Standard deviation",
+     "ar": "الانحراف المعياري"
+    },
+    "at": [
+     "Paired Samples Test",
+     "Std. Deviation"
+    ]
+   },
+   {
+    "table": "paired_test",
+    "row": 0,
+    "col": "ci_low",
+    "label": {
+     "en": "Interval, low end",
+     "ar": "بداية فترة الثقة"
+    },
+    "at": [
+     "Paired Samples Test",
+     "Lower"
+    ]
+   },
+   {
+    "table": "paired_test",
+    "row": 0,
+    "col": "ci_high",
+    "label": {
+     "en": "Interval, high end",
+     "ar": "نهاية فترة الثقة"
+    },
+    "at": [
+     "Paired Samples Test",
+     "Upper"
+    ]
+   },
+   {
+    "table": "paired_test",
+    "row": 0,
+    "col": "t",
+    "label": {
+     "en": "T",
+     "ar": "ت"
+    },
+    "at": [
+     "Paired Samples Test",
+     "t"
+    ]
+   },
+   {
+    "table": "paired_test",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "P-value",
+     "ar": "القيمة الاحتمالية"
+    },
+    "at": [
+     "Paired Samples Test",
+     "Sig. (2-tailed)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "wilcoxon",
+  "title": {
+   "en": "Before and after by ranks: Wilcoxon",
+   "ar": "قبل وبعد بالرتب: ويلكوكسون"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "repeated",
+  "variables": [
+   "before",
+   "after"
+  ],
+  "ranks": true,
+  "syntax": [
+   "NPAR TESTS",
+   "  /WILCOXON=before WITH after (PAIRED)."
+  ],
+  "values": [
+   {
+    "table": "signed_ranks",
+    "row": 0,
+    "col": "mean_rank",
+    "label": {
+     "en": "Before: mean rank",
+     "ar": "قبل: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "Negative Ranks",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "signed_ranks",
+    "row": 1,
+    "col": "mean_rank",
+    "label": {
+     "en": "After: mean rank",
+     "ar": "بعد: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "Positive Ranks",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "wilcoxon",
+    "row": 0,
+    "col": "z",
+    "label": {
+     "en": "Z",
+     "ar": "Z"
+    },
+    "at": [
+     "Test Statistics",
+     "Z"
+    ],
+    "either": true
+   },
+   {
+    "table": "wilcoxon",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "P-value",
+     "ar": "القيمة الاحتمالية"
+    },
+    "at": [
+     "Test Statistics",
+     "Asymp. Sig. (2-tailed)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "three_times",
+  "title": {
+   "en": "Three measurements of the same people",
+   "ar": "ثلاثة قياسات للأشخاص أنفسهم"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "repeated",
+  "variables": [
+   "before",
+   "middle",
+   "after"
+  ],
+  "syntax": [
+   "GLM before middle after",
+   "  /WSFACTOR=time 3 Polynomial",
+   "  /METHOD=SSTYPE(3)",
+   "  /EMMEANS=TABLES(time) COMPARE ADJ(BONFERRONI)",
+   "  /PRINT=ETASQ",
+   "  /WSDESIGN=time."
+  ],
+  "values": [
+   {
+    "table": "repeated_anova",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "F",
+     "ar": "ف"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time",
+     "Greenhouse-Geisser",
+     "F"
+    ]
+   },
+   {
+    "table": "repeated_anova",
+    "row": 0,
+    "col": "df1",
+    "label": {
+     "en": "Greenhouse-Geisser: degrees of freedom",
+     "ar": "جرينهاوس-جيزر: درجات الحرية"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time",
+     "Greenhouse-Geisser",
+     "df"
+    ]
+   },
+   {
+    "table": "repeated_anova",
+    "row": 0,
+    "col": "df2",
+    "label": {
+     "en": "Greenhouse-Geisser: degrees of freedom of the error",
+     "ar": "جرينهاوس-جيزر: درجات حرية الخطأ"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "Error(time)",
+     "Greenhouse-Geisser",
+     "df"
+    ]
+   },
+   {
+    "table": "repeated_anova",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Greenhouse-Geisser: p-value",
+     "ar": "جرينهاوس-جيزر: القيمة الاحتمالية"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time",
+     "Greenhouse-Geisser",
+     "Sig."
+    ]
+   },
+   {
+    "table": "repeated_anova",
+    "row": 0,
+    "col": "epsilon",
+    "label": {
+     "en": "Greenhouse-Geisser: epsilon",
+     "ar": "جرينهاوس-جيزر: إبسلون"
+    },
+    "at": [
+     "Mauchly's Test of Sphericity",
+     "Greenhouse-Geisser"
+    ]
+   },
+   {
+    "table": "repeated_anova",
+    "row": 1,
+    "col": "epsilon",
+    "label": {
+     "en": "Huynh-Feldt: epsilon",
+     "ar": "هيون-فيلدت: إبسلون"
+    },
+    "at": [
+     "Mauchly's Test of Sphericity",
+     "Huynh-Feldt"
+    ]
+   },
+   {
+    "table": "effect_size",
+    "row": 0,
+    "col": "value",
+    "label": {
+     "en": "Partial eta squared",
+     "ar": "مربع إيتا الجزئي"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time",
+     "Greenhouse-Geisser",
+     "Partial Eta Squared"
+    ]
+   },
+   {
+    "table": "repeated_pairs",
+    "row": 0,
+    "col": "diff",
+    "label": {
+     "en": "First and second time: difference",
+     "ar": "القياس الأول والثاني: الفرق"
+    },
+    "at": [
+     "Pairwise Comparisons",
+     "1",
+     "2",
+     "Mean Difference (I-J)"
+    ],
+    "either": true
+   },
+   {
+    "table": "repeated_pairs",
+    "row": 0,
+    "col": "se",
+    "label": {
+     "en": "First and second time: standard error",
+     "ar": "القياس الأول والثاني: الخطأ المعياري"
+    },
+    "at": [
+     "Pairwise Comparisons",
+     "1",
+     "2",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "repeated_pairs",
+    "row": 2,
+    "col": "p_bonferroni",
+    "label": {
+     "en": "Second and third time: p-value",
+     "ar": "القياس الثاني والثالث: القيمة الاحتمالية"
+    },
+    "at": [
+     "Pairwise Comparisons",
+     "2",
+     "3",
+     "Sig."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "friedman",
+  "title": {
+   "en": "Three measurements by ranks: Friedman",
+   "ar": "ثلاثة قياسات بالرتب: فريدمان"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "repeated",
+  "variables": [
+   "before",
+   "middle",
+   "after"
+  ],
+  "ranks": true,
+  "syntax": [
+   "NPAR TESTS",
+   "  /FRIEDMAN=before middle after.",
+   "NPAR TESTS",
+   "  /KENDALL=before middle after."
+  ],
+  "values": [
+   {
+    "table": "repeated_medians",
+    "row": 0,
+    "col": "mean_rank",
+    "label": {
+     "en": "Before: mean rank",
+     "ar": "قبل: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "before",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "repeated_medians",
+    "row": 2,
+    "col": "mean_rank",
+    "label": {
+     "en": "After: mean rank",
+     "ar": "بعد: متوسط الرتب"
+    },
+    "at": [
+     "Ranks",
+     "after",
+     "Mean Rank"
+    ]
+   },
+   {
+    "table": "friedman",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Chi-square",
+     "ar": "مربع كاي"
+    },
+    "at": [
+     "Test Statistics",
+     "Chi-Square"
+    ]
+   },
+   {
+    "table": "friedman",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "P-value",
+     "ar": "القيمة الاحتمالية"
+    },
+    "at": [
+     "Test Statistics",
+     "Asymp. Sig."
+    ]
+   },
+   {
+    "table": "effect_size",
+    "row": 0,
+    "col": "value",
+    "label": {
+     "en": "Kendall's W",
+     "ar": "كيندال W"
+    },
+    "at": [
+     "Test Statistics",
+     "Kendall's W"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "chi_square",
+  "title": {
+   "en": "Two columns of categories: chi-square",
+   "ar": "عمودان من الفئات: مربع كاي"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "association",
+  "outcome": "passed",
+  "group": "gender",
+  "syntax": [
+   "CROSSTABS",
+   "  /TABLES=passed BY gender",
+   "  /STATISTICS=CHISQ PHI",
+   "  /CELLS=COUNT EXPECTED ASRESID."
+  ],
+  "values": [
+   {
+    "table": "expected_counts",
+    "row": 0,
+    "col": "V3=1",
+    "label": {
+     "en": "Expected count",
+     "ar": "التكرار المتوقع"
+    },
+    "at": [
+     "Crosstabulation",
+     "0",
+     "1",
+     "Expected Count"
+    ]
+   },
+   {
+    "table": "chi_square",
+    "row": 1,
+    "col": "chi2",
+    "label": {
+     "en": "Pearson: chi-square",
+     "ar": "بيرسون: مربع كاي"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "Pearson Chi-Square",
+     "Value"
+    ]
+   },
+   {
+    "table": "chi_square",
+    "row": 1,
+    "col": "p",
+    "label": {
+     "en": "Pearson: p-value",
+     "ar": "بيرسون: القيمة الاحتمالية"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "Pearson Chi-Square",
+     "Asymp. Sig. (2-sided)"
+    ]
+   },
+   {
+    "table": "chi_square",
+    "row": 2,
+    "col": "chi2",
+    "label": {
+     "en": "With continuity correction: chi-square",
+     "ar": "مع تصحيح الاستمرارية: مربع كاي"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "Continuity Correction",
+     "Value"
+    ]
+   },
+   {
+    "table": "chi_square",
+    "row": 2,
+    "col": "p",
+    "label": {
+     "en": "With continuity correction: p-value",
+     "ar": "مع تصحيح الاستمرارية: القيمة الاحتمالية"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "Continuity Correction",
+     "Asymp. Sig. (2-sided)"
+    ]
+   },
+   {
+    "table": "chi_square",
+    "row": 3,
+    "col": "p",
+    "label": {
+     "en": "Fisher: p-value",
+     "ar": "فيشر: القيمة الاحتمالية"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "Fisher's Exact Test",
+     "Exact Sig. (2-sided)"
+    ]
+   },
+   {
+    "table": "effect_size",
+    "row": 0,
+    "col": "value",
+    "label": {
+     "en": "Cramér's V",
+     "ar": "كرامر V"
+    },
+    "at": [
+     "Symmetric Measures",
+     "Cramer's V",
+     "Value"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "chi_square_3",
+  "title": {
+   "en": "A larger table of categories",
+   "ar": "جدول فئات أكبر"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "association",
+  "outcome": "level",
+  "group": "track",
+  "syntax": [
+   "CROSSTABS",
+   "  /TABLES=level BY track",
+   "  /STATISTICS=CHISQ PHI",
+   "  /CELLS=COUNT EXPECTED ASRESID."
+  ],
+  "values": [
+   {
+    "table": "expected_counts",
+    "row": 0,
+    "col": "V20=2",
+    "label": {
+     "en": "Level 1, track 2: expected count",
+     "ar": "المستوى 1، المسار 2: التكرار المتوقع"
+    },
+    "at": [
+     "Crosstabulation",
+     "1",
+     "2",
+     "Expected Count"
+    ]
+   },
+   {
+    "table": "residuals",
+    "row": 0,
+    "col": "V20=2",
+    "label": {
+     "en": "Level 1, track 2: adjusted residual",
+     "ar": "المستوى 1، المسار 2: الباقي المعدل"
+    },
+    "at": [
+     "Crosstabulation",
+     "1",
+     "2",
+     "Adjusted Residual"
+    ]
+   },
+   {
+    "table": "chi_square",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Pearson: chi-square",
+     "ar": "بيرسون: مربع كاي"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "Pearson Chi-Square",
+     "Value"
+    ]
+   },
+   {
+    "table": "chi_square",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Pearson: p-value",
+     "ar": "بيرسون: القيمة الاحتمالية"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "Pearson Chi-Square",
+     "Asymp. Sig. (2-sided)"
+    ]
+   },
+   {
+    "table": "effect_size",
+    "row": 0,
+    "col": "value",
+    "label": {
+     "en": "Cramér's V",
+     "ar": "كرامر V"
+    },
+    "at": [
+     "Symmetric Measures",
+     "Cramer's V",
+     "Value"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "mcnemar",
+  "title": {
+   "en": "The same question twice: McNemar",
+   "ar": "السؤال نفسه مرتين: ماكنيمار"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "association",
+  "outcome": "yes1",
+  "group": "yes2",
+  "paired": true,
+  "syntax": [
+   "NPAR TESTS",
+   "  /MCNEMAR=yes1 WITH yes2 (PAIRED)."
+  ],
+  "values": [
+   {
+    "table": "mcnemar",
+    "row": 2,
+    "col": "chi2",
+    "label": {
+     "en": "Chi-square",
+     "ar": "مربع كاي"
+    },
+    "at": [
+     "Test Statistics",
+     "Chi-Square"
+    ]
+   },
+   {
+    "table": "mcnemar",
+    "row": 2,
+    "col": "p",
+    "label": {
+     "en": "P-value",
+     "ar": "القيمة الاحتمالية"
+    },
+    "at": [
+     "Test Statistics",
+     "Asymp. Sig."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "pearson",
+  "title": {
+   "en": "Correlation: Pearson",
+   "ar": "الارتباط: بيرسون"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "correlation",
+  "variables": [
+   "score",
+   "hours",
+   "stress",
+   "support"
+  ],
+  "syntax": [
+   "CORRELATIONS",
+   "  /VARIABLES=score hours stress support",
+   "  /PRINT=TWOTAIL NOSIG",
+   "  /MISSING=PAIRWISE."
+  ],
+  "values": [
+   {
+    "table": "correlation_pairs",
+    "row": 0,
+    "col": "r",
+    "label": {
+     "en": "Score and hours: correlation",
+     "ar": "الدرجة والساعات: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "score",
+     "hours",
+     "Pearson Correlation"
+    ]
+   },
+   {
+    "table": "correlation_pairs",
+    "row": 1,
+    "col": "r",
+    "label": {
+     "en": "Score and stress: correlation",
+     "ar": "الدرجة والضغط: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "score",
+     "stress",
+     "Pearson Correlation"
+    ]
+   },
+   {
+    "table": "correlation_pairs",
+    "row": 5,
+    "col": "r",
+    "label": {
+     "en": "Stress and support: correlation",
+     "ar": "الضغط والدعم: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "stress",
+     "support",
+     "Pearson Correlation"
+    ]
+   },
+   {
+    "table": "correlation_pairs",
+    "row": 5,
+    "col": "p",
+    "label": {
+     "en": "Stress and support: p-value",
+     "ar": "الضغط والدعم: القيمة الاحتمالية"
+    },
+    "at": [
+     "Correlations",
+     "stress",
+     "support",
+     "Sig. (2-tailed)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "spearman",
+  "title": {
+   "en": "Correlation by ranks: Spearman",
+   "ar": "الارتباط بالرتب: سبيرمان"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "correlation",
+  "variables": [
+   "score",
+   "hours",
+   "stress",
+   "support"
+  ],
+  "method": "spearman",
+  "syntax": [
+   "NONPAR CORR",
+   "  /VARIABLES=score hours stress support",
+   "  /PRINT=SPEARMAN TWOTAIL NOSIG",
+   "  /MISSING=PAIRWISE."
+  ],
+  "values": [
+   {
+    "table": "correlation_pairs",
+    "row": 0,
+    "col": "r",
+    "label": {
+     "en": "Score and hours: correlation",
+     "ar": "الدرجة والساعات: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "score",
+     "hours",
+     "Correlation Coefficient"
+    ]
+   },
+   {
+    "table": "correlation_pairs",
+    "row": 1,
+    "col": "r",
+    "label": {
+     "en": "Score and stress: correlation",
+     "ar": "الدرجة والضغط: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "score",
+     "stress",
+     "Correlation Coefficient"
+    ]
+   },
+   {
+    "table": "correlation_pairs",
+    "row": 5,
+    "col": "r",
+    "label": {
+     "en": "Stress and support: correlation",
+     "ar": "الضغط والدعم: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "stress",
+     "support",
+     "Correlation Coefficient"
+    ]
+   },
+   {
+    "table": "correlation_pairs",
+    "row": 5,
+    "col": "p",
+    "label": {
+     "en": "Stress and support: p-value",
+     "ar": "الضغط والدعم: القيمة الاحتمالية"
+    },
+    "at": [
+     "Correlations",
+     "stress",
+     "support",
+     "Sig. (2-tailed)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "partial",
+  "title": {
+   "en": "Correlation with something held constant",
+   "ar": "الارتباط مع تثبيت عامل"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "partial",
+  "variables": [
+   "score",
+   "hours",
+   "support"
+  ],
+  "further": {
+   "others": [
+    "stress"
+   ]
+  },
+  "syntax": [
+   "PARTIAL CORR",
+   "  /VARIABLES=score hours support BY stress",
+   "  /SIGNIFICANCE=TWOTAIL",
+   "  /MISSING=LISTWISE."
+  ],
+  "values": [
+   {
+    "table": "partial_pairs",
+    "row": 0,
+    "col": "r_partial",
+    "label": {
+     "en": "Score and hours: correlation",
+     "ar": "الدرجة والساعات: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "score",
+     "hours",
+     "Correlation"
+    ]
+   },
+   {
+    "table": "partial_pairs",
+    "row": 1,
+    "col": "r_partial",
+    "label": {
+     "en": "Score and support: correlation",
+     "ar": "الدرجة والدعم: الارتباط"
+    },
+    "at": [
+     "Correlations",
+     "score",
+     "support",
+     "Correlation"
+    ]
+   },
+   {
+    "table": "partial_pairs",
+    "row": 1,
+    "col": "p",
+    "label": {
+     "en": "Score and support: p-value",
+     "ar": "الدرجة والدعم: القيمة الاحتمالية"
+    },
+    "at": [
+     "Correlations",
+     "score",
+     "support",
+     "Significance (2-tailed)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "regression",
+  "title": {
+   "en": "Linear regression",
+   "ar": "الانحدار الخطي"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "regression",
+  "outcome": "score",
+  "variables": [
+   "hours",
+   "stress",
+   "support"
+  ],
+  "syntax": [
+   "REGRESSION",
+   "  /MISSING LISTWISE",
+   "  /STATISTICS COEFF OUTS CI(95) R ANOVA COLLIN TOL",
+   "  /DEPENDENT score",
+   "  /METHOD=ENTER hours stress support."
+  ],
+  "values": [
+   {
+    "table": "model",
+    "row": 0,
+    "col": "r2",
+    "label": {
+     "en": "R square",
+     "ar": "معامل التحديد"
+    },
+    "at": [
+     "Model Summary",
+     "R Square"
+    ]
+   },
+   {
+    "table": "model",
+    "row": 0,
+    "col": "adj_r2",
+    "label": {
+     "en": "Adjusted R square",
+     "ar": "معامل التحديد المعدل"
+    },
+    "at": [
+     "Model Summary",
+     "Adjusted R Square"
+    ]
+   },
+   {
+    "table": "model",
+    "row": 0,
+    "col": "see",
+    "label": {
+     "en": "Error of the estimate",
+     "ar": "الخطأ المعياري للتقدير"
+    },
+    "at": [
+     "Model Summary",
+     "Std. Error of the Estimate"
+    ]
+   },
+   {
+    "table": "anova",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "F",
+     "ar": "ف"
+    },
+    "at": [
+     "ANOVA",
+     "Regression",
+     "F"
+    ]
+   },
+   {
+    "table": "anova",
+    "row": 1,
+    "col": "ss",
+    "label": {
+     "en": "Sum of squares",
+     "ar": "مجموع المربعات"
+    },
+    "at": [
+     "ANOVA",
+     "Residual",
+     "Sum of Squares"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Hours: coefficient B",
+     "ar": "الساعات: المعامل B"
+    },
+    "at": [
+     "Coefficients",
+     "hours",
+     "B"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Hours: standard error",
+     "ar": "الساعات: الخطأ المعياري"
+    },
+    "at": [
+     "Coefficients",
+     "hours",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "t",
+    "label": {
+     "en": "Hours: t",
+     "ar": "الساعات: ت"
+    },
+    "at": [
+     "Coefficients",
+     "hours",
+     "t"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "ci_low",
+    "label": {
+     "en": "Hours: interval, low end",
+     "ar": "الساعات: بداية فترة الثقة"
+    },
+    "at": [
+     "Coefficients",
+     "hours",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "beta",
+    "label": {
+     "en": "Hours: beta",
+     "ar": "الساعات: بيتا"
+    },
+    "at": [
+     "Coefficients",
+     "hours",
+     "Beta"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "vif",
+    "label": {
+     "en": "Hours: VIF",
+     "ar": "الساعات: معامل تضخم التباين"
+    },
+    "at": [
+     "Coefficients",
+     "hours",
+     "VIF"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 2,
+    "col": "b",
+    "label": {
+     "en": "Stress: coefficient B",
+     "ar": "الضغط: المعامل B"
+    },
+    "at": [
+     "Coefficients",
+     "stress",
+     "B"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 2,
+    "col": "se",
+    "label": {
+     "en": "Stress: standard error",
+     "ar": "الضغط: الخطأ المعياري"
+    },
+    "at": [
+     "Coefficients",
+     "stress",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 2,
+    "col": "t",
+    "label": {
+     "en": "Stress: t",
+     "ar": "الضغط: ت"
+    },
+    "at": [
+     "Coefficients",
+     "stress",
+     "t"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 2,
+    "col": "ci_low",
+    "label": {
+     "en": "Stress: interval, low end",
+     "ar": "الضغط: بداية فترة الثقة"
+    },
+    "at": [
+     "Coefficients",
+     "stress",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 2,
+    "col": "beta",
+    "label": {
+     "en": "Stress: beta",
+     "ar": "الضغط: بيتا"
+    },
+    "at": [
+     "Coefficients",
+     "stress",
+     "Beta"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 2,
+    "col": "vif",
+    "label": {
+     "en": "Stress: VIF",
+     "ar": "الضغط: معامل تضخم التباين"
+    },
+    "at": [
+     "Coefficients",
+     "stress",
+     "VIF"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 3,
+    "col": "p",
+    "label": {
+     "en": "Support: p-value",
+     "ar": "الدعم: القيمة الاحتمالية"
+    },
+    "at": [
+     "Coefficients",
+     "support",
+     "Sig."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "checkup",
+  "title": {
+   "en": "Checks of a regression",
+   "ar": "فحص الانحدار"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "checkup",
+  "outcome": "score",
+  "variables": [
+   "hours",
+   "stress",
+   "support"
+  ],
+  "syntax": [
+   "REGRESSION",
+   "  /MISSING LISTWISE",
+   "  /STATISTICS COEFF R ANOVA",
+   "  /DEPENDENT score",
+   "  /METHOD=ENTER hours stress support",
+   "  /RESIDUALS=DURBIN."
+  ],
+  "values": [
+   {
+    "table": "error_shape",
+    "row": 0,
+    "col": "durbin_watson",
+    "label": {
+     "en": "Durbin-Watson",
+     "ar": "ديربن واتسون"
+    },
+    "at": [
+     "Model Summary",
+     "Durbin-Watson"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "blocks",
+  "title": {
+   "en": "Regression in steps",
+   "ar": "الانحدار على خطوات"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "blocks",
+  "outcome": "score",
+  "variables": [
+   "hours",
+   "stress",
+   "support"
+  ],
+  "more": {
+   "steps": [
+    1,
+    2,
+    2
+   ]
+  },
+  "syntax": [
+   "REGRESSION",
+   "  /MISSING LISTWISE",
+   "  /STATISTICS COEFF OUTS R ANOVA CHANGE",
+   "  /DEPENDENT score",
+   "  /METHOD=ENTER hours",
+   "  /METHOD=ENTER stress support."
+  ],
+  "values": [
+   {
+    "table": "block_steps",
+    "row": 1,
+    "col": "r2_added",
+    "label": {
+     "en": "Step 2: added R square",
+     "ar": "الخطوة 2: الزيادة في معامل التحديد"
+    },
+    "at": [
+     "Model Summary",
+     "2",
+     "R Square Change"
+    ]
+   },
+   {
+    "table": "block_steps",
+    "row": 1,
+    "col": "f_change",
+    "label": {
+     "en": "Step 2: F of the change",
+     "ar": "الخطوة 2: ف للتغير"
+    },
+    "at": [
+     "Model Summary",
+     "2",
+     "F Change"
+    ]
+   },
+   {
+    "table": "block_steps",
+    "row": 1,
+    "col": "p_change",
+    "label": {
+     "en": "Step 2: p-value",
+     "ar": "الخطوة 2: القيمة الاحتمالية"
+    },
+    "at": [
+     "Model Summary",
+     "2",
+     "Sig. F Change"
+    ]
+   },
+   {
+    "table": "block_coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Step 1: coefficient B",
+     "ar": "الخطوة 1: المعامل B"
+    },
+    "at": [
+     "Coefficients",
+     "1",
+     "hours",
+     "B"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "moderation",
+  "title": {
+   "en": "A relationship that changes with a third column",
+   "ar": "علاقة تتغير مع عمود ثالث"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "moderation",
+  "outcome": "score",
+  "model": {
+   "focal": "hours",
+   "mediators": [],
+   "moderator": "stress",
+   "serial": false
+  },
+  "syntax": [
+   "COMPUTE tshours = hours.",
+   "COMPUTE tstress = stress.",
+   "IF (MISSING(stress)) tshours = $SYSMIS.",
+   "COMPUTE tsall = 1.",
+   "AGGREGATE",
+   "  /OUTFILE=* MODE=ADDVARIABLES",
+   "  /BREAK=tsall",
+   "  /tsmean1=MEAN(tshours)",
+   "  /tsmean2=MEAN(tstress).",
+   "COMPUTE tshours = tshours - tsmean1.",
+   "COMPUTE tstress = tstress - tsmean2.",
+   "COMPUTE tsboth = tshours * tstress.",
+   "REGRESSION",
+   "  /MISSING LISTWISE",
+   "  /STATISTICS COEFF OUTS CI(95) R ANOVA CHANGE",
+   "  /DEPENDENT score",
+   "  /METHOD=ENTER tshours tstress",
+   "  /METHOD=ENTER tsboth."
+  ],
+  "values": [
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Hours: coefficient B",
+     "ar": "الساعات: المعامل B"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tshours",
+     "B"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Hours: standard error",
+     "ar": "الساعات: الخطأ المعياري"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tshours",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "t",
+    "label": {
+     "en": "Hours: t",
+     "ar": "الساعات: ت"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tshours",
+     "t"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 1,
+    "col": "ci_low",
+    "label": {
+     "en": "Hours: interval, low end",
+     "ar": "الساعات: بداية فترة الثقة"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tshours",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 3,
+    "col": "b",
+    "label": {
+     "en": "Hours × stress: coefficient B",
+     "ar": "الساعات × الضغط: المعامل B"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tsboth",
+     "B"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 3,
+    "col": "se",
+    "label": {
+     "en": "Hours × stress: standard error",
+     "ar": "الساعات × الضغط: الخطأ المعياري"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tsboth",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 3,
+    "col": "t",
+    "label": {
+     "en": "Hours × stress: t",
+     "ar": "الساعات × الضغط: ت"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tsboth",
+     "t"
+    ]
+   },
+   {
+    "table": "coefficients",
+    "row": 3,
+    "col": "ci_low",
+    "label": {
+     "en": "Hours × stress: interval, low end",
+     "ar": "الساعات × الضغط: بداية فترة الثقة"
+    },
+    "at": [
+     "Coefficients",
+     "2",
+     "tsboth",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "interaction",
+    "row": 0,
+    "col": "r2_change",
+    "label": {
+     "en": "Hours × stress: added R square",
+     "ar": "الساعات × الضغط: الزيادة في معامل التحديد"
+    },
+    "at": [
+     "Model Summary",
+     "2",
+     "R Square Change"
+    ]
+   },
+   {
+    "table": "interaction",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Hours × stress: p-value",
+     "ar": "الساعات × الضغط: القيمة الاحتمالية"
+    },
+    "at": [
+     "Model Summary",
+     "2",
+     "Sig. F Change"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "mediation",
+  "title": {
+   "en": "The paths of a mediation",
+   "ar": "مسارات الوساطة"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "mediation",
+  "outcome": "score",
+  "model": {
+   "focal": "hours",
+   "mediators": [
+    "support"
+   ],
+   "moderator": null,
+   "serial": false
+  },
+  "syntax": [
+   "TEMPORARY.",
+   "SELECT IF (NOT MISSING(support)).",
+   "REGRESSION",
+   "  /STATISTICS COEFF OUTS CI(95) R ANOVA",
+   "  /DEPENDENT support",
+   "  /METHOD=ENTER hours.",
+   "TEMPORARY.",
+   "SELECT IF (NOT MISSING(support)).",
+   "REGRESSION",
+   "  /STATISTICS COEFF OUTS CI(95) R ANOVA",
+   "  /DEPENDENT score",
+   "  /METHOD=ENTER hours support.",
+   "TEMPORARY.",
+   "SELECT IF (NOT MISSING(support)).",
+   "REGRESSION",
+   "  /STATISTICS COEFF OUTS CI(95) R ANOVA",
+   "  /DEPENDENT score",
+   "  /METHOD=ENTER hours."
+  ],
+  "values": [
+   {
+    "table": "effects",
+    "row": 0,
+    "col": "b",
+    "label": {
+     "en": "Total effect: coefficient B",
+     "ar": "الأثر الكلي: المعامل B"
+    },
+    "at": [
+     "Coefficients",
+     "score",
+     "hours",
+     "B"
+    ]
+   },
+   {
+    "table": "effects",
+    "row": 0,
+    "col": "se",
+    "label": {
+     "en": "Total effect: standard error",
+     "ar": "الأثر الكلي: الخطأ المعياري"
+    },
+    "at": [
+     "Coefficients",
+     "score",
+     "hours",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "effects",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Direct effect: coefficient B",
+     "ar": "الأثر المباشر: المعامل B"
+    },
+    "at": [
+     "Coefficients",
+     "score",
+     "hours",
+     "B"
+    ]
+   },
+   {
+    "table": "effects",
+    "row": 1,
+    "col": "ci_low",
+    "label": {
+     "en": "Direct effect: interval, low end",
+     "ar": "الأثر المباشر: بداية فترة الثقة"
+    },
+    "at": [
+     "Coefficients",
+     "score",
+     "hours",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "model_fit",
+    "row": 1,
+    "col": "r2",
+    "label": {
+     "en": "R square",
+     "ar": "معامل التحديد"
+    },
+    "at": [
+     "Model Summary",
+     "R Square"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "logistic",
+  "title": {
+   "en": "A result with two answers: logistic regression",
+   "ar": "نتيجة لها إجابتان: الانحدار اللوجستي"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "logistic",
+  "outcome": "passed",
+  "event": 1,
+  "variables": [
+   "hours",
+   "stress"
+  ],
+  "syntax": [
+   "LOGISTIC REGRESSION VARIABLES passed",
+   "  /METHOD=ENTER hours stress",
+   "  /PRINT=GOODFIT CI(95)",
+   "  /CRITERIA=PIN(0.05) POUT(0.10) ITERATE(50) CUT(0.5) BCON(0.0000001)."
+  ],
+  "values": [
+   {
+    "table": "omnibus",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "The model: chi-square",
+     "ar": "النموذج: مربع كاي"
+    },
+    "at": [
+     "Omnibus Tests of Model Coefficients",
+     "Model",
+     "Chi-square"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "logit_summary",
+    "row": 0,
+    "col": "minus2ll",
+    "label": {
+     "en": "-2 log likelihood",
+     "ar": "سالب ضعف لوغاريتم الاحتمال"
+    },
+    "at": [
+     "Model Summary",
+     "-2 Log likelihood"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "logit_summary",
+    "row": 0,
+    "col": "cox_snell",
+    "label": {
+     "en": "Cox and Snell",
+     "ar": "كوكس وسنل"
+    },
+    "at": [
+     "Model Summary",
+     "Cox & Snell R Square"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "logit_summary",
+    "row": 0,
+    "col": "nagelkerke",
+    "label": {
+     "en": "Nagelkerke",
+     "ar": "ناجلكيرك"
+    },
+    "at": [
+     "Model Summary",
+     "Nagelkerke R Square"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "hosmer",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Hosmer-Lemeshow: chi-square",
+     "ar": "هوزمر ليمشو: مربع كاي"
+    },
+    "at": [
+     "Hosmer and Lemeshow Test",
+     "Chi-square"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "hosmer",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Hosmer-Lemeshow: p-value",
+     "ar": "هوزمر ليمشو: القيمة الاحتمالية"
+    },
+    "at": [
+     "Hosmer and Lemeshow Test",
+     "Sig."
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 0,
+    "col": "b",
+    "label": {
+     "en": "Hours: coefficient B",
+     "ar": "الساعات: المعامل B"
+    },
+    "at": [
+     "Variables in the Equation",
+     "hours",
+     "B"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 0,
+    "col": "se",
+    "label": {
+     "en": "Hours: standard error",
+     "ar": "الساعات: الخطأ المعياري"
+    },
+    "at": [
+     "Variables in the Equation",
+     "hours",
+     "S.E."
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 0,
+    "col": "wald",
+    "label": {
+     "en": "Hours: Wald",
+     "ar": "الساعات: والد"
+    },
+    "at": [
+     "Variables in the Equation",
+     "hours",
+     "Wald"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 0,
+    "col": "odds",
+    "label": {
+     "en": "Hours: odds ratio",
+     "ar": "الساعات: نسبة الأرجحية"
+    },
+    "at": [
+     "Variables in the Equation",
+     "hours",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 0,
+    "col": "odds_low",
+    "label": {
+     "en": "Hours: interval, low end",
+     "ar": "الساعات: بداية فترة الثقة"
+    },
+    "at": [
+     "Variables in the Equation",
+     "hours",
+     "Lower"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Stress: coefficient B",
+     "ar": "الضغط: المعامل B"
+    },
+    "at": [
+     "Variables in the Equation",
+     "stress",
+     "B"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Stress: standard error",
+     "ar": "الضغط: الخطأ المعياري"
+    },
+    "at": [
+     "Variables in the Equation",
+     "stress",
+     "S.E."
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 1,
+    "col": "wald",
+    "label": {
+     "en": "Stress: Wald",
+     "ar": "الضغط: والد"
+    },
+    "at": [
+     "Variables in the Equation",
+     "stress",
+     "Wald"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 1,
+    "col": "odds",
+    "label": {
+     "en": "Stress: odds ratio",
+     "ar": "الضغط: نسبة الأرجحية"
+    },
+    "at": [
+     "Variables in the Equation",
+     "stress",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "logit_coefficients",
+    "row": 1,
+    "col": "odds_low",
+    "label": {
+     "en": "Stress: interval, low end",
+     "ar": "الضغط: بداية فترة الثقة"
+    },
+    "at": [
+     "Variables in the Equation",
+     "stress",
+     "Lower"
+    ],
+    "within": 0.001
+   }
+  ]
+ },
+ {
+  "id": "ordered",
+  "title": {
+   "en": "A result with ordered answers",
+   "ar": "نتيجة إجاباتها مرتبة"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "many_answers",
+  "outcome": "level",
+  "variables": [
+   "hours",
+   "stress"
+  ],
+  "more": {
+   "task": "ordered",
+   "order": [
+    1,
+    2,
+    3
+   ]
+  },
+  "syntax": [
+   "PLUM level WITH hours stress",
+   "  /CRITERIA=CIN(95) DELTA(0) LCONVERGE(0) MXITER(100) MXSTEP(5) PCONVERGE(1.0E-10) SINGULAR(1.0E-10)",
+   "  /LINK=LOGIT",
+   "  /PRINT=FIT PARAMETER SUMMARY TPARALLEL."
+  ],
+  "values": [
+   {
+    "table": "answer_model",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "The model: chi-square",
+     "ar": "النموذج: مربع كاي"
+    },
+    "at": [
+     "Model Fitting Information",
+     "Final",
+     "Chi-Square"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "answer_fit",
+    "row": 0,
+    "col": "cox_snell",
+    "label": {
+     "en": "Cox and Snell",
+     "ar": "كوكس وسنل"
+    },
+    "at": [
+     "Pseudo R-Square",
+     "Cox and Snell"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "answer_fit",
+    "row": 0,
+    "col": "nagelkerke",
+    "label": {
+     "en": "Nagelkerke",
+     "ar": "ناجلكيرك"
+    },
+    "at": [
+     "Pseudo R-Square",
+     "Nagelkerke"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "answer_fit",
+    "row": 0,
+    "col": "mcfadden",
+    "label": {
+     "en": "McFadden",
+     "ar": "مكفادن"
+    },
+    "at": [
+     "Pseudo R-Square",
+     "McFadden"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "ordered_coefficients",
+    "row": 0,
+    "col": "b",
+    "label": {
+     "en": "Hours: coefficient B",
+     "ar": "الساعات: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "hours",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "ordered_coefficients",
+    "row": 0,
+    "col": "se",
+    "label": {
+     "en": "Hours: standard error",
+     "ar": "الساعات: الخطأ المعياري"
+    },
+    "at": [
+     "Parameter Estimates",
+     "hours",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "ordered_coefficients",
+    "row": 0,
+    "col": "wald",
+    "label": {
+     "en": "Hours: Wald",
+     "ar": "الساعات: والد"
+    },
+    "at": [
+     "Parameter Estimates",
+     "hours",
+     "Wald"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "ordered_coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Stress: coefficient B",
+     "ar": "الضغط: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "ordered_coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Stress: standard error",
+     "ar": "الضغط: الخطأ المعياري"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "ordered_coefficients",
+    "row": 1,
+    "col": "wald",
+    "label": {
+     "en": "Stress: Wald",
+     "ar": "الضغط: والد"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Wald"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "answer_limits",
+    "row": 0,
+    "col": "b",
+    "label": {
+     "en": "Limit 1: coefficient B",
+     "ar": "الحد 1: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "[level = 1]",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "answer_limits",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Limit 2: coefficient B",
+     "ar": "الحد 2: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "[level = 2]",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "same_slopes",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Equal slopes: chi-square",
+     "ar": "تساوي الميول: مربع كاي"
+    },
+    "at": [
+     "Test of Parallel Lines",
+     "General",
+     "Chi-Square"
+    ],
+    "within": 0.02
+   }
+  ]
+ },
+ {
+  "id": "unordered",
+  "title": {
+   "en": "A result with several answers in no order",
+   "ar": "نتيجة لها عدة إجابات بلا ترتيب"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "many_answers",
+  "outcome": "track",
+  "variables": [
+   "hours",
+   "stress"
+  ],
+  "more": {
+   "task": "unordered",
+   "order": [
+    1,
+    2,
+    3
+   ]
+  },
+  "syntax": [
+   "NOMREG track (BASE=FIRST ORDER=ASCENDING) WITH hours stress",
+   "  /CRITERIA CIN(95) DELTA(0) MXITER(100) MXSTEP(5) CHKSEP(20) LCONVERGE(0) PCONVERGE(0.00000001) SINGULAR(0.00000001)",
+   "  /MODEL",
+   "  /INTERCEPT=INCLUDE",
+   "  /PRINT=PARAMETER SUMMARY LRT CPS STEP MFI."
+  ],
+  "values": [
+   {
+    "table": "answer_model",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "The model: chi-square",
+     "ar": "النموذج: مربع كاي"
+    },
+    "at": [
+     "Model Fitting Information",
+     "Final",
+     "Chi-Square"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "answer_fit",
+    "row": 0,
+    "col": "nagelkerke",
+    "label": {
+     "en": "Nagelkerke",
+     "ar": "ناجلكيرك"
+    },
+    "at": [
+     "Pseudo R-Square",
+     "Nagelkerke"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "answer_factors",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Hours: chi-square",
+     "ar": "الساعات: مربع كاي"
+    },
+    "at": [
+     "Likelihood Ratio Tests",
+     "hours",
+     "Chi-Square"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 0,
+    "col": "b",
+    "label": {
+     "en": "Answer 2, hours: coefficient B",
+     "ar": "الإجابة 2، الساعات: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "2",
+     "hours",
+     "B"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 0,
+    "col": "se",
+    "label": {
+     "en": "Answer 2, hours: standard error",
+     "ar": "الإجابة 2، الساعات: الخطأ المعياري"
+    },
+    "at": [
+     "Parameter Estimates",
+     "2",
+     "hours",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 0,
+    "col": "wald",
+    "label": {
+     "en": "Answer 2, hours: Wald",
+     "ar": "الإجابة 2، الساعات: والد"
+    },
+    "at": [
+     "Parameter Estimates",
+     "2",
+     "hours",
+     "Wald"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 0,
+    "col": "odds",
+    "label": {
+     "en": "Answer 2, hours: odds ratio",
+     "ar": "الإجابة 2، الساعات: نسبة الأرجحية"
+    },
+    "at": [
+     "Parameter Estimates",
+     "2",
+     "hours",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 4,
+    "col": "b",
+    "label": {
+     "en": "Answer 3, stress: coefficient B",
+     "ar": "الإجابة 3، الضغط: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "3",
+     "stress",
+     "B"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 4,
+    "col": "se",
+    "label": {
+     "en": "Answer 3, stress: standard error",
+     "ar": "الإجابة 3، الضغط: الخطأ المعياري"
+    },
+    "at": [
+     "Parameter Estimates",
+     "3",
+     "stress",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 4,
+    "col": "wald",
+    "label": {
+     "en": "Answer 3, stress: Wald",
+     "ar": "الإجابة 3، الضغط: والد"
+    },
+    "at": [
+     "Parameter Estimates",
+     "3",
+     "stress",
+     "Wald"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "unordered_coefficients",
+    "row": 4,
+    "col": "odds",
+    "label": {
+     "en": "Answer 3, stress: odds ratio",
+     "ar": "الإجابة 3، الضغط: نسبة الأرجحية"
+    },
+    "at": [
+     "Parameter Estimates",
+     "3",
+     "stress",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   }
+  ]
+ },
+ {
+  "id": "counts",
+  "title": {
+   "en": "A count as the result",
+   "ar": "نتيجة عبارة عن عدد مرات"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "counts",
+  "outcome": "absent",
+  "variables": [
+   "hours",
+   "stress"
+  ],
+  "syntax": [
+   "GENLIN absent WITH hours stress",
+   "  /MODEL hours stress INTERCEPT=YES DISTRIBUTION=POISSON LINK=LOG",
+   "  /CRITERIA SCALE=1 COVB=MODEL PCONVERGE=1E-010(ABSOLUTE) ANALYSISTYPE=3(LR) CILEVEL=95 LIKELIHOOD=FULL",
+   "  /PRINT FIT SUMMARY SOLUTION (EXPONENTIATED).",
+   "GENLIN absent WITH hours stress",
+   "  /MODEL hours stress INTERCEPT=YES DISTRIBUTION=NEGBIN(MLE) LINK=LOG",
+   "  /CRITERIA SCALE=1 COVB=MODEL PCONVERGE=1E-010(ABSOLUTE) ANALYSISTYPE=3(LR) CILEVEL=95 LIKELIHOOD=FULL",
+   "  /PRINT FIT SUMMARY SOLUTION (EXPONENTIATED)."
+  ],
+  "values": [
+   {
+    "table": "poisson_coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Poisson: coefficient B",
+     "ar": "بواسون: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "B"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "poisson_coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Poisson: standard error",
+     "ar": "بواسون: الخطأ المعياري"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "poisson_coefficients",
+    "row": 1,
+    "col": "wald",
+    "label": {
+     "en": "Poisson: Wald",
+     "ar": "بواسون: والد"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Wald Chi-Square"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "poisson_coefficients",
+    "row": 1,
+    "col": "rate_ratio",
+    "label": {
+     "en": "Poisson: rate ratio",
+     "ar": "بواسون: نسبة المعدل"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Negative binomial: coefficient B",
+     "ar": "ذات الحدين السالبة: المعامل B"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "B"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Negative binomial: standard error",
+     "ar": "ذات الحدين السالبة: الخطأ المعياري"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_coefficients",
+    "row": 1,
+    "col": "wald",
+    "label": {
+     "en": "Negative binomial: Wald",
+     "ar": "ذات الحدين السالبة: والد"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Wald Chi-Square"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_coefficients",
+    "row": 1,
+    "col": "rate_ratio",
+    "label": {
+     "en": "Negative binomial: rate ratio",
+     "ar": "ذات الحدين السالبة: نسبة المعدل"
+    },
+    "at": [
+     "Parameter Estimates",
+     "stress",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_fit",
+    "row": 1,
+    "col": "aic",
+    "label": {
+     "en": "Poisson: AIC",
+     "ar": "بواسون: AIC"
+    },
+    "at": [
+     "Goodness of Fit",
+     "Akaike's Information Criterion (AIC)",
+     "Value"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_fit",
+    "row": 0,
+    "col": "aic",
+    "label": {
+     "en": "Negative binomial: AIC",
+     "ar": "ذات الحدين السالبة: AIC"
+    },
+    "at": [
+     "Goodness of Fit",
+     "Akaike's Information Criterion (AIC)",
+     "Value"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_fit",
+    "row": 0,
+    "col": "bic",
+    "label": {
+     "en": "Negative binomial: BIC",
+     "ar": "ذات الحدين السالبة: BIC"
+    },
+    "at": [
+     "Goodness of Fit",
+     "Bayesian Information Criterion (BIC)",
+     "Value"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "count_fit",
+    "row": 0,
+    "col": "alpha",
+    "label": {
+     "en": "Negative binomial: dispersion",
+     "ar": "ذات الحدين السالبة: معامل التشتت"
+    },
+    "at": [
+     "Parameter Estimates",
+     "(Negative binomial)",
+     "B"
+    ],
+    "within": 0.001
+   }
+  ]
+ },
+ {
+  "id": "two_way",
+  "title": {
+   "en": "Groups by two columns: two-way analysis of variance",
+   "ar": "مجموعات بعمودين: تحليل التباين الثنائي"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "factorial",
+  "outcome": "score",
+  "group": "team",
+  "second": "gender",
+  "syntax": [
+   "UNIANOVA score BY team gender",
+   "  /METHOD=SSTYPE(3)",
+   "  /EMMEANS=TABLES(team*gender)",
+   "  /PRINT=ETASQ DESCRIPTIVE HOMOGENEITY",
+   "  /DESIGN=team gender team*gender."
+  ],
+  "values": [
+   {
+    "table": "between_effects",
+    "row": 2,
+    "col": "ss",
+    "label": {
+     "en": "Team: sum of squares",
+     "ar": "الفريق: مجموع المربعات"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "Type III Sum of Squares"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 2,
+    "col": "f",
+    "label": {
+     "en": "Team: F",
+     "ar": "الفريق: ف"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "F"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 2,
+    "col": "p",
+    "label": {
+     "en": "Team: p-value",
+     "ar": "الفريق: القيمة الاحتمالية"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "Sig."
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 2,
+    "col": "partial_eta2",
+    "label": {
+     "en": "Team: partial eta squared",
+     "ar": "الفريق: مربع إيتا الجزئي"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "Partial Eta Squared"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "ss",
+    "label": {
+     "en": "Gender: sum of squares",
+     "ar": "النوع: مجموع المربعات"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "gender",
+     "Type III Sum of Squares"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "f",
+    "label": {
+     "en": "Gender: F",
+     "ar": "النوع: ف"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "gender",
+     "F"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "p",
+    "label": {
+     "en": "Gender: p-value",
+     "ar": "النوع: القيمة الاحتمالية"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "gender",
+     "Sig."
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "partial_eta2",
+    "label": {
+     "en": "Gender: partial eta squared",
+     "ar": "النوع: مربع إيتا الجزئي"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "gender",
+     "Partial Eta Squared"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 4,
+    "col": "ss",
+    "label": {
+     "en": "Team × gender: sum of squares",
+     "ar": "الفريق × النوع: مجموع المربعات"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team * gender",
+     "Type III Sum of Squares"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 4,
+    "col": "f",
+    "label": {
+     "en": "Team × gender: F",
+     "ar": "الفريق × النوع: ف"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team * gender",
+     "F"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 4,
+    "col": "p",
+    "label": {
+     "en": "Team × gender: p-value",
+     "ar": "الفريق × النوع: القيمة الاحتمالية"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team * gender",
+     "Sig."
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 4,
+    "col": "partial_eta2",
+    "label": {
+     "en": "Team × gender: partial eta squared",
+     "ar": "الفريق × النوع: مربع إيتا الجزئي"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team * gender",
+     "Partial Eta Squared"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 5,
+    "col": "ms",
+    "label": {
+     "en": "Within groups: mean square",
+     "ar": "داخل المجموعات: متوسط المربعات"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "Error",
+     "Mean Square"
+    ]
+   },
+   {
+    "table": "factorial_levene",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "Levene: F",
+     "ar": "ليفين: ف"
+    },
+    "at": [
+     "Levene's Test of Equality of Error Variances",
+     "F"
+    ]
+   },
+   {
+    "table": "adjusted_means",
+    "row": 5,
+    "col": "se",
+    "label": {
+     "en": "Group 1: standard error",
+     "ar": "المجموعة 1: الخطأ المعياري"
+    },
+    "at": [
+     "team * gender",
+     "1",
+     "Std. Error"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "ancova",
+  "title": {
+   "en": "Groups with something held constant: ANCOVA",
+   "ar": "مجموعات مع تثبيت عامل: تحليل التباين المصاحب"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "factorial",
+  "outcome": "after",
+  "group": "team",
+  "variables": [
+   "before"
+  ],
+  "syntax": [
+   "UNIANOVA after BY team WITH before",
+   "  /METHOD=SSTYPE(3)",
+   "  /EMMEANS=TABLES(team) WITH(before=MEAN) COMPARE ADJ(BONFERRONI)",
+   "  /PRINT=ETASQ DESCRIPTIVE HOMOGENEITY PARAMETER",
+   "  /DESIGN=before team."
+  ],
+  "values": [
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "ss",
+    "label": {
+     "en": "Team: sum of squares",
+     "ar": "الفريق: مجموع المربعات"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "Type III Sum of Squares"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "f",
+    "label": {
+     "en": "Team: F",
+     "ar": "الفريق: ف"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "F"
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "p",
+    "label": {
+     "en": "Team: p-value",
+     "ar": "الفريق: القيمة الاحتمالية"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "Sig."
+    ]
+   },
+   {
+    "table": "between_effects",
+    "row": 3,
+    "col": "partial_eta2",
+    "label": {
+     "en": "Team: partial eta squared",
+     "ar": "الفريق: مربع إيتا الجزئي"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "Partial Eta Squared"
+    ]
+   },
+   {
+    "table": "adjusted_means",
+    "row": 0,
+    "col": "mean",
+    "label": {
+     "en": "Group 1: average",
+     "ar": "المجموعة 1: المتوسط"
+    },
+    "at": [
+     "Estimates",
+     "1",
+     "Mean"
+    ]
+   },
+   {
+    "table": "adjusted_means",
+    "row": 2,
+    "col": "se",
+    "label": {
+     "en": "Group 3: standard error",
+     "ar": "المجموعة 3: الخطأ المعياري"
+    },
+    "at": [
+     "Estimates",
+     "3",
+     "Std. Error"
+    ]
+   },
+   {
+    "table": "adjusted_pairs",
+    "row": 1,
+    "col": "diff",
+    "label": {
+     "en": "Teams 1 and 3: difference",
+     "ar": "الفريقان 1 و3: الفرق"
+    },
+    "at": [
+     "Pairwise Comparisons",
+     "1",
+     "3",
+     "Mean Difference (I-J)"
+    ],
+    "either": true
+   },
+   {
+    "table": "adjusted_pairs",
+    "row": 1,
+    "col": "p_bonferroni",
+    "label": {
+     "en": "Teams 1 and 3: p-value",
+     "ar": "الفريقان 1 و3: القيمة الاحتمالية"
+    },
+    "at": [
+     "Pairwise Comparisons",
+     "1",
+     "3",
+     "Sig."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "groups_times",
+  "title": {
+   "en": "Groups measured before and after",
+   "ar": "مجموعات قيست قبل وبعد"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "mixed_design",
+  "group": "team",
+  "variables": [
+   "before",
+   "middle",
+   "after"
+  ],
+  "syntax": [
+   "GLM before middle after BY team",
+   "  /WSFACTOR=time 3 Polynomial",
+   "  /METHOD=SSTYPE(3)",
+   "  /PRINT=ETASQ DESCRIPTIVE HOMOGENEITY",
+   "  /WSDESIGN=time",
+   "  /DESIGN=team."
+  ],
+  "values": [
+   {
+    "table": "mixed_tests",
+    "row": 0,
+    "col": "f",
+    "label": {
+     "en": "Time × team: F",
+     "ar": "الوقت × الفريق: ف"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time * team",
+     "Greenhouse-Geisser",
+     "F"
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Time × team: p-value",
+     "ar": "الوقت × الفريق: القيمة الاحتمالية"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time * team",
+     "Greenhouse-Geisser",
+     "Sig."
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 0,
+    "col": "partial_eta2",
+    "label": {
+     "en": "Time × team: partial eta squared",
+     "ar": "الوقت × الفريق: مربع إيتا الجزئي"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time * team",
+     "Greenhouse-Geisser",
+     "Partial Eta Squared"
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 0,
+    "col": "ss",
+    "label": {
+     "en": "Time × team: sum of squares",
+     "ar": "الوقت × الفريق: مجموع المربعات"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time * team",
+     "Greenhouse-Geisser",
+     "Type III Sum of Squares"
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 3,
+    "col": "f",
+    "label": {
+     "en": "Time: F",
+     "ar": "الوقت: ف"
+    },
+    "at": [
+     "Tests of Within-Subjects Effects",
+     "time",
+     "Greenhouse-Geisser",
+     "F"
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 6,
+    "col": "f",
+    "label": {
+     "en": "Team: F",
+     "ar": "الفريق: ف"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "F"
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 6,
+    "col": "p",
+    "label": {
+     "en": "Team: p-value",
+     "ar": "الفريق: القيمة الاحتمالية"
+    },
+    "at": [
+     "Tests of Between-Subjects Effects",
+     "team",
+     "Sig."
+    ]
+   },
+   {
+    "table": "mixed_mauchly",
+    "row": 0,
+    "col": "mauchly_w",
+    "label": {
+     "en": "Mauchly's W",
+     "ar": "ماوكلي W"
+    },
+    "at": [
+     "Mauchly's Test of Sphericity",
+     "Mauchly's W"
+    ]
+   },
+   {
+    "table": "mixed_mauchly",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Chi-square",
+     "ar": "مربع كاي"
+    },
+    "at": [
+     "Mauchly's Test of Sphericity",
+     "Approx. Chi-Square"
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 0,
+    "col": "epsilon",
+    "label": {
+     "en": "Greenhouse-Geisser: epsilon",
+     "ar": "جرينهاوس-جيزر: إبسلون"
+    },
+    "at": [
+     "Mauchly's Test of Sphericity",
+     "Greenhouse-Geisser"
+    ]
+   },
+   {
+    "table": "mixed_tests",
+    "row": 1,
+    "col": "epsilon",
+    "label": {
+     "en": "Huynh-Feldt: epsilon",
+     "ar": "هيون-فيلدت: إبسلون"
+    },
+    "at": [
+     "Mauchly's Test of Sphericity",
+     "Huynh-Feldt"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "components",
+  "title": {
+   "en": "The axes behind the items: components",
+   "ar": "المحاور وراء العبارات: المكونات الأساسية"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "find_factors",
+  "variables": [
+   "q1",
+   "q2",
+   "q3",
+   "q4",
+   "q5",
+   "q6"
+  ],
+  "factoring": {
+   "count": 2,
+   "extraction": "components",
+   "rotation": "varimax"
+  },
+  "syntax": [
+   "FACTOR",
+   "  /VARIABLES q1 q2 q3 q4 q5 q6",
+   "  /MISSING LISTWISE",
+   "  /PRINT INITIAL KMO EXTRACTION ROTATION",
+   "  /CRITERIA FACTORS(2) ITERATE(100)",
+   "  /EXTRACTION PC",
+   "  /ROTATION VARIMAX."
+  ],
+  "values": [
+   {
+    "table": "kmo",
+    "row": 0,
+    "col": "kmo",
+    "label": {
+     "en": "KMO",
+     "ar": "KMO"
+    },
+    "at": [
+     "KMO and Bartlett's Test",
+     "Kaiser-Meyer-Olkin Measure of Sampling Adequacy."
+    ]
+   },
+   {
+    "table": "kmo",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Bartlett: chi-square",
+     "ar": "بارتليت: مربع كاي"
+    },
+    "at": [
+     "KMO and Bartlett's Test",
+     "Bartlett's Test of Sphericity",
+     "Approx. Chi-Square"
+    ]
+   },
+   {
+    "table": "factor_variance",
+    "row": 0,
+    "col": "eigenvalue",
+    "label": {
+     "en": "First axis: eigenvalue",
+     "ar": "المحور الأول: الجذر الكامن"
+    },
+    "at": [
+     "Total Variance Explained",
+     "1",
+     "Initial Eigenvalues",
+     "Total"
+    ]
+   },
+   {
+    "table": "factor_variance",
+    "row": 1,
+    "col": "eigenvalue",
+    "label": {
+     "en": "Second axis: eigenvalue",
+     "ar": "المحور الثاني: الجذر الكامن"
+    },
+    "at": [
+     "Total Variance Explained",
+     "2",
+     "Initial Eigenvalues",
+     "Total"
+    ]
+   },
+   {
+    "table": "factor_items",
+    "row": 0,
+    "col": "extraction",
+    "label": {
+     "en": "Item 1: communality",
+     "ar": "العبارة 1: الشيوع"
+    },
+    "at": [
+     "Communalities",
+     "q1",
+     "Extraction"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "factor_loadings",
+    "row": 0,
+    "col": "factor1",
+    "label": {
+     "en": "Item 5: loading",
+     "ar": "العبارة 5: التشبع"
+    },
+    "at": [
+     "Rotated Component Matrix",
+     "q5",
+     "1"
+    ],
+    "either": true
+   },
+   {
+    "table": "factor_loadings",
+    "row": 3,
+    "col": "factor2",
+    "label": {
+     "en": "Item 3: loading",
+     "ar": "العبارة 3: التشبع"
+    },
+    "at": [
+     "Rotated Component Matrix",
+     "q3",
+     "2"
+    ],
+    "either": true
+   },
+   {
+    "table": "factor_variance",
+    "row": 0,
+    "col": "rotated",
+    "label": {
+     "en": "First axis: variance",
+     "ar": "المحور الأول: التباين"
+    },
+    "at": [
+     "Total Variance Explained",
+     "1",
+     "Rotation Sums of Squared Loadings",
+     "Total"
+    ],
+    "within": 0.0001
+   }
+  ]
+ },
+ {
+  "id": "factors",
+  "title": {
+   "en": "The axes behind the items: principal axis",
+   "ar": "المحاور وراء العبارات: المحور الرئيسي"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "find_factors",
+  "variables": [
+   "q1",
+   "q2",
+   "q3",
+   "q4",
+   "q5",
+   "q6"
+  ],
+  "factoring": {
+   "count": 2,
+   "extraction": "axis",
+   "rotation": "promax"
+  },
+  "syntax": [
+   "FACTOR",
+   "  /VARIABLES q1 q2 q3 q4 q5 q6",
+   "  /MISSING LISTWISE",
+   "  /PRINT INITIAL KMO EXTRACTION ROTATION",
+   "  /CRITERIA FACTORS(2) ITERATE(500)",
+   "  /EXTRACTION PAF",
+   "  /ROTATION PROMAX(4)."
+  ],
+  "values": [
+   {
+    "table": "factor_items",
+    "row": 3,
+    "col": "initial",
+    "label": {
+     "en": "Item 4: communality",
+     "ar": "العبارة 4: الشيوع"
+    },
+    "at": [
+     "Communalities",
+     "q4",
+     "Initial"
+    ]
+   },
+   {
+    "table": "factor_variance",
+    "row": 0,
+    "col": "extracted",
+    "label": {
+     "en": "First axis: variance",
+     "ar": "المحور الأول: التباين"
+    },
+    "at": [
+     "Total Variance Explained",
+     "1",
+     "Extraction Sums of Squared Loadings",
+     "Total"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "factor_items",
+    "row": 0,
+    "col": "extraction",
+    "label": {
+     "en": "Item 1: communality",
+     "ar": "العبارة 1: الشيوع"
+    },
+    "at": [
+     "Communalities",
+     "q1",
+     "Extraction"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "factor_loadings",
+    "row": 0,
+    "col": "factor1",
+    "label": {
+     "en": "Item 5: loading",
+     "ar": "العبارة 5: التشبع"
+    },
+    "at": [
+     "Pattern Matrix",
+     "q5",
+     "1"
+    ],
+    "either": true,
+    "within": 0.001
+   },
+   {
+    "table": "factor_loadings",
+    "row": 3,
+    "col": "factor2",
+    "label": {
+     "en": "Item 3: loading",
+     "ar": "العبارة 3: التشبع"
+    },
+    "at": [
+     "Pattern Matrix",
+     "q3",
+     "2"
+    ],
+    "either": true,
+    "within": 0.001
+   },
+   {
+    "table": "factor_correlations",
+    "row": 0,
+    "col": "factor2",
+    "label": {
+     "en": "Between the axes: correlation",
+     "ar": "بين المحورين: الارتباط"
+    },
+    "at": [
+     "Factor Correlation Matrix",
+     "1",
+     "2"
+    ],
+    "either": true,
+    "within": 0.001
+   }
+  ]
+ },
+ {
+  "id": "kappa",
+  "title": {
+   "en": "Two judges and a choice: kappa",
+   "ar": "محكّمان واختيار: كابا"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "raters",
+  "variables": [
+   "coder1",
+   "coder2"
+  ],
+  "rating": {
+   "task": "names"
+  },
+  "syntax": [
+   "CROSSTABS",
+   "  /TABLES=coder1 BY coder2",
+   "  /STATISTICS=KAPPA."
+  ],
+  "values": [
+   {
+    "table": "kappa",
+    "row": 0,
+    "col": "kappa",
+    "label": {
+     "en": "Kappa",
+     "ar": "كابا"
+    },
+    "at": [
+     "Symmetric Measures",
+     "Kappa",
+     "Value"
+    ]
+   },
+   {
+    "table": "kappa",
+    "row": 0,
+    "col": "se",
+    "label": {
+     "en": "Standard error",
+     "ar": "الخطأ المعياري"
+    },
+    "at": [
+     "Symmetric Measures",
+     "Kappa",
+     "Asymp. Std. Error"
+    ]
+   },
+   {
+    "table": "kappa",
+    "row": 0,
+    "col": "z",
+    "label": {
+     "en": "T",
+     "ar": "ت"
+    },
+    "at": [
+     "Symmetric Measures",
+     "Kappa",
+     "Approx. T"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "icc",
+  "title": {
+   "en": "Several judges and a mark: ICC",
+   "ar": "عدة محكّمين ودرجة: معامل الارتباط الداخلي"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "raters",
+  "variables": [
+   "judge1",
+   "judge2",
+   "judge3"
+  ],
+  "rating": {
+   "task": "amounts"
+  },
+  "syntax": [
+   "RELIABILITY",
+   "  /VARIABLES=judge1 judge2 judge3",
+   "  /SCALE('Trial') ALL",
+   "  /MODEL=ALPHA",
+   "  /ICC=MODEL(MIXED) TYPE(ABSOLUTE) CIN=95 TESTVAL=0.",
+   "RELIABILITY",
+   "  /VARIABLES=judge1 judge2 judge3",
+   "  /SCALE('Trial') ALL",
+   "  /MODEL=ALPHA",
+   "  /ICC=MODEL(MIXED) TYPE(CONSISTENCY) CIN=95 TESTVAL=0."
+  ],
+  "values": [
+   {
+    "table": "icc",
+    "row": 0,
+    "col": "icc",
+    "label": {
+     "en": "Agreement, one judge: ICC",
+     "ar": "الاتفاق، محكّم واحد: معامل الارتباط الداخلي"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Single Measures",
+     "Intraclass Correlation"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 0,
+    "col": "ci_low",
+    "label": {
+     "en": "Agreement, one judge: interval, low end",
+     "ar": "الاتفاق، محكّم واحد: بداية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Single Measures",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 0,
+    "col": "ci_high",
+    "label": {
+     "en": "Agreement, one judge: interval, high end",
+     "ar": "الاتفاق، محكّم واحد: نهاية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Single Measures",
+     "Upper Bound"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 1,
+    "col": "icc",
+    "label": {
+     "en": "Agreement, average: ICC",
+     "ar": "الاتفاق، المتوسط: معامل الارتباط الداخلي"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Average Measures",
+     "Intraclass Correlation"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 1,
+    "col": "ci_low",
+    "label": {
+     "en": "Agreement, average: interval, low end",
+     "ar": "الاتفاق، المتوسط: بداية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Average Measures",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 1,
+    "col": "ci_high",
+    "label": {
+     "en": "Agreement, average: interval, high end",
+     "ar": "الاتفاق، المتوسط: نهاية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Average Measures",
+     "Upper Bound"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 2,
+    "col": "icc",
+    "label": {
+     "en": "Consistency, one judge: ICC",
+     "ar": "الاتساق، محكّم واحد: معامل الارتباط الداخلي"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Single Measures",
+     "Intraclass Correlation"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 2,
+    "col": "ci_low",
+    "label": {
+     "en": "Consistency, one judge: interval, low end",
+     "ar": "الاتساق، محكّم واحد: بداية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Single Measures",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 2,
+    "col": "ci_high",
+    "label": {
+     "en": "Consistency, one judge: interval, high end",
+     "ar": "الاتساق، محكّم واحد: نهاية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Single Measures",
+     "Upper Bound"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 3,
+    "col": "icc",
+    "label": {
+     "en": "Consistency, average: ICC",
+     "ar": "الاتساق، المتوسط: معامل الارتباط الداخلي"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Average Measures",
+     "Intraclass Correlation"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 3,
+    "col": "ci_low",
+    "label": {
+     "en": "Consistency, average: interval, low end",
+     "ar": "الاتساق، المتوسط: بداية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Average Measures",
+     "Lower Bound"
+    ]
+   },
+   {
+    "table": "icc",
+    "row": 3,
+    "col": "ci_high",
+    "label": {
+     "en": "Consistency, average: interval, high end",
+     "ar": "الاتساق، المتوسط: نهاية فترة الثقة"
+    },
+    "at": [
+     "Intraclass Correlation Coefficient",
+     "Average Measures",
+     "Upper Bound"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "known_mean",
+  "title": {
+   "en": "An average against a known number",
+   "ar": "متوسط مقابل رقم معروف"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "known_number",
+  "variables": [
+   "score"
+  ],
+  "more": {
+   "task": "mean",
+   "number": 60
+  },
+  "syntax": [
+   "T-TEST",
+   "  /TESTVAL=60",
+   "  /VARIABLES=score",
+   "  /CRITERIA=CI(.95)."
+  ],
+  "values": [
+   {
+    "table": "known_tests",
+    "row": 0,
+    "col": "t",
+    "label": {
+     "en": "T",
+     "ar": "ت"
+    },
+    "at": [
+     "One-Sample Test",
+     "score",
+     "t"
+    ]
+   },
+   {
+    "table": "known_tests",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "P-value",
+     "ar": "القيمة الاحتمالية"
+    },
+    "at": [
+     "One-Sample Test",
+     "score",
+     "Sig. (2-tailed)"
+    ]
+   },
+   {
+    "table": "known_tests",
+    "row": 0,
+    "col": "diff",
+    "label": {
+     "en": "Difference",
+     "ar": "الفرق"
+    },
+    "at": [
+     "One-Sample Test",
+     "score",
+     "Mean Difference"
+    ]
+   },
+   {
+    "table": "known_tests",
+    "row": 0,
+    "col": "ci_low",
+    "label": {
+     "en": "Interval, low end",
+     "ar": "بداية فترة الثقة"
+    },
+    "at": [
+     "One-Sample Test",
+     "score",
+     "Lower"
+    ]
+   },
+   {
+    "table": "known_tests",
+    "row": 0,
+    "col": "ci_high",
+    "label": {
+     "en": "Interval, high end",
+     "ar": "نهاية فترة الثقة"
+    },
+    "at": [
+     "One-Sample Test",
+     "score",
+     "Upper"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "known_share",
+  "title": {
+   "en": "A share against a known number",
+   "ar": "نسبة مقابل رقم معروف"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "known_number",
+  "outcome": "passed",
+  "event": 1,
+  "more": {
+   "task": "share",
+   "number": 50
+  },
+  "syntax": [
+   "SORT CASES BY passed (D).",
+   "NPAR TESTS",
+   "  /BINOMIAL (0.50)=passed.",
+   "SORT CASES BY person (A)."
+  ],
+  "values": [
+   {
+    "table": "known_share",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Exact: p-value",
+     "ar": "الدقيقة: القيمة الاحتمالية"
+    },
+    "at": [
+     "Binomial Test",
+     "Exact Sig. (2-tailed)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "choices",
+  "title": {
+   "en": "A question with several answers",
+   "ar": "سؤال له أكثر من إجابة"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "many_choices",
+  "group": "gender",
+  "variables": [
+   "tick1",
+   "tick2",
+   "tick3",
+   "tick4"
+  ],
+  "more": {
+   "task": "ticks",
+   "accepted": [
+    "1"
+   ]
+  },
+  "syntax": [
+   "MULT RESPONSE GROUPS=$ticks (tick1 tick2 tick3 tick4 (1))",
+   "  /VARIABLES=gender(1 2)",
+   "  /FREQUENCIES=$ticks",
+   "  /TABLES=gender BY $ticks",
+   "  /CELLS=ROW COLUMN",
+   "  /BASE=CASES.",
+   "TEMPORARY.",
+   "SELECT IF (tick1 + tick2 + tick3 + tick4 > 0).",
+   "CROSSTABS",
+   "  /TABLES=tick1 tick2 tick3 tick4 BY gender",
+   "  /STATISTICS=CHISQ",
+   "  /CELLS=COUNT COLUMN."
+  ],
+  "values": [
+   {
+    "table": "choice_counts",
+    "row": 0,
+    "col": "answers_percent",
+    "label": {
+     "en": "Choice 4: share of answers",
+     "ar": "الاختيار 4: النسبة من الإجابات"
+    },
+    "at": [
+     "$ticks Frequencies",
+     "tick4",
+     "Percent"
+    ]
+   },
+   {
+    "table": "choice_counts",
+    "row": 0,
+    "col": "people_percent",
+    "label": {
+     "en": "Choice 4: share of people",
+     "ar": "الاختيار 4: النسبة من الأشخاص"
+    },
+    "at": [
+     "$ticks Frequencies",
+     "tick4",
+     "Percent of Cases"
+    ]
+   },
+   {
+    "table": "choice_counts",
+    "row": 1,
+    "col": "answers_percent",
+    "label": {
+     "en": "Choice 1: share of answers",
+     "ar": "الاختيار 1: النسبة من الإجابات"
+    },
+    "at": [
+     "$ticks Frequencies",
+     "tick1",
+     "Percent"
+    ]
+   },
+   {
+    "table": "choice_counts",
+    "row": 1,
+    "col": "people_percent",
+    "label": {
+     "en": "Choice 1: share of people",
+     "ar": "الاختيار 1: النسبة من الأشخاص"
+    },
+    "at": [
+     "$ticks Frequencies",
+     "tick1",
+     "Percent of Cases"
+    ]
+   },
+   {
+    "table": "choice_tests",
+    "row": 1,
+    "col": "chi2",
+    "label": {
+     "en": "Choice 1: chi-square",
+     "ar": "الاختيار 1: مربع كاي"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "tick1",
+     "Pearson Chi-Square",
+     "Value"
+    ]
+   },
+   {
+    "table": "choice_tests",
+    "row": 2,
+    "col": "chi2",
+    "label": {
+     "en": "Choice 2: chi-square",
+     "ar": "الاختيار 2: مربع كاي"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "tick2",
+     "Pearson Chi-Square",
+     "Value"
+    ]
+   },
+   {
+    "table": "choice_tests",
+    "row": 2,
+    "col": "p_exact",
+    "label": {
+     "en": "Choice 2: p-value",
+     "ar": "الاختيار 2: القيمة الاحتمالية"
+    },
+    "at": [
+     "Chi-Square Tests",
+     "tick2",
+     "Fisher's Exact Test",
+     "Exact Sig. (2-sided)"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "waiting",
+  "title": {
+   "en": "How long until it happens, by group",
+   "ar": "المدة حتى يحدث الشيء حسب المجموعة"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "waiting",
+  "outcome": "months",
+  "group": "gender",
+  "event": 1,
+  "further": {
+   "others": [
+    "left"
+   ]
+  },
+  "syntax": [
+   "KM months BY gender",
+   "  /STATUS=left(1)",
+   "  /PRINT TABLE MEAN",
+   "  /PERCENTILES",
+   "  /TEST LOGRANK BRESLOW TARONE",
+   "  /COMPARE OVERALL POOLED."
+  ],
+  "values": [
+   {
+    "table": "waiting_shares",
+    "row": 0,
+    "col": "still_percent",
+    "label": {
+     "en": "After 5 months, group 1: share",
+     "ar": "بعد 5 شهور، المجموعة 1: النسبة"
+    },
+    "at": [
+     "Survival Table",
+     "1",
+     "5",
+     "Estimate"
+    ],
+    "scale": 0.01
+   },
+   {
+    "table": "waiting_shares",
+    "row": 7,
+    "col": "still_percent",
+    "label": {
+     "en": "After 10 months, group 2: share",
+     "ar": "بعد 10 شهور، المجموعة 2: النسبة"
+    },
+    "at": [
+     "Survival Table",
+     "2",
+     "10",
+     "Estimate"
+    ],
+    "scale": 0.01
+   },
+   {
+    "table": "logrank",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Log-rank: chi-square",
+     "ar": "لوج رانك: مربع كاي"
+    },
+    "at": [
+     "Overall Comparisons",
+     "Log Rank (Mantel-Cox)",
+     "Chi-Square"
+    ]
+   },
+   {
+    "table": "logrank",
+    "row": 0,
+    "col": "p",
+    "label": {
+     "en": "Log-rank: p-value",
+     "ar": "لوج رانك: القيمة الاحتمالية"
+    },
+    "at": [
+     "Overall Comparisons",
+     "Log Rank (Mantel-Cox)",
+     "Sig."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "cox",
+  "title": {
+   "en": "How long until it happens, with factors",
+   "ar": "المدة حتى يحدث الشيء مع عوامل"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "waiting",
+  "outcome": "months",
+  "event": 1,
+  "variables": [
+   "hours",
+   "stress"
+  ],
+  "further": {
+   "others": [
+    "left"
+   ]
+  },
+  "syntax": [
+   "COXREG months",
+   "  /STATUS=left(1)",
+   "  /METHOD=ENTER hours stress",
+   "  /PRINT=CI(95)",
+   "  /CRITERIA=PIN(.05) POUT(.10) ITERATE(50) BCON(0.0000001) LCON(0.0000001)."
+  ],
+  "values": [
+   {
+    "table": "cox_coefficients",
+    "row": 0,
+    "col": "hazard_breslow",
+    "label": {
+     "en": "Hours: hazard ratio",
+     "ar": "الساعات: نسبة الخطر"
+    },
+    "at": [
+     "Variables in the Equation",
+     "hours",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "cox_coefficients",
+    "row": 1,
+    "col": "hazard_breslow",
+    "label": {
+     "en": "Stress: hazard ratio",
+     "ar": "الضغط: نسبة الخطر"
+    },
+    "at": [
+     "Variables in the Equation",
+     "stress",
+     "Exp(B)"
+    ],
+    "within": 0.001
+   }
+  ]
+ },
+ {
+  "id": "test_items",
+  "title": {
+   "en": "A test with right and wrong answers",
+   "ar": "اختبار إجاباته صح أو خطأ"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "test_items",
+  "variables": [
+   "item1",
+   "item2",
+   "item3",
+   "item4",
+   "item5",
+   "item6"
+  ],
+  "more": {
+   "task": "wrong",
+   "right": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  "syntax": [
+   "RELIABILITY",
+   "  /VARIABLES=item1 item2 item3 item4 item5 item6",
+   "  /SCALE('Trial') ALL",
+   "  /MODEL=ALPHA",
+   "  /STATISTICS=DESCRIPTIVE SCALE",
+   "  /SUMMARY=TOTAL."
+  ],
+  "values": [
+   {
+    "table": "test_scale",
+    "row": 0,
+    "col": "kr20",
+    "label": {
+     "en": "Alpha",
+     "ar": "ألفا"
+    },
+    "at": [
+     "Reliability Statistics",
+     "Cronbach's Alpha"
+    ]
+   },
+   {
+    "table": "test_scale",
+    "row": 0,
+    "col": "sd",
+    "label": {
+     "en": "Standard deviation",
+     "ar": "الانحراف المعياري"
+    },
+    "at": [
+     "Scale Statistics",
+     "Std. Deviation"
+    ]
+   },
+   {
+    "table": "test_items",
+    "row": 0,
+    "col": "item_rest_r",
+    "label": {
+     "en": "Question 1: corrected item-total correlation",
+     "ar": "السؤال 1: ارتباط العبارة بالمجموع"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "item1",
+     "Corrected Item-Total Correlation"
+    ]
+   },
+   {
+    "table": "test_items",
+    "row": 5,
+    "col": "kr20_if_deleted",
+    "label": {
+     "en": "Question 6: alpha without the item",
+     "ar": "السؤال 6: ألفا بدون العبارة"
+    },
+    "at": [
+     "Item-Total Statistics",
+     "item6",
+     "Cronbach's Alpha if Item Deleted"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "answer_map",
+  "title": {
+   "en": "A map of two columns of categories",
+   "ar": "خريطة عمودين من الفئات"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "answer_map",
+  "outcome": "level",
+  "group": "track",
+  "syntax": [
+   "CORRESPONDENCE TABLE=level(1 3) BY track(1 3)",
+   "  /DIMENSIONS=2",
+   "  /MEASURE=CHISQ",
+   "  /STANDARDIZE=RCMEAN",
+   "  /NORMALIZATION=PRINCIPAL",
+   "  /PRINT=TABLE RPOINTS CPOINTS",
+   "  /PLOT=NONE."
+  ],
+  "values": [
+   {
+    "table": "crossmap_axes",
+    "row": 0,
+    "col": "singular",
+    "label": {
+     "en": "First axis: singular value",
+     "ar": "المحور الأول: القيمة المفردة"
+    },
+    "at": [
+     "Summary",
+     "1",
+     "Singular Value"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "crossmap_axes",
+    "row": 0,
+    "col": "inertia",
+    "label": {
+     "en": "First axis: inertia",
+     "ar": "المحور الأول: القصور الذاتي"
+    },
+    "at": [
+     "Summary",
+     "1",
+     "Inertia"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "crossmap_test",
+    "row": 0,
+    "col": "inertia",
+    "label": {
+     "en": "Inertia",
+     "ar": "القصور الذاتي"
+    },
+    "at": [
+     "Summary",
+     "Total",
+     "Inertia"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "crossmap_test",
+    "row": 0,
+    "col": "chi2",
+    "label": {
+     "en": "Chi-square",
+     "ar": "مربع كاي"
+    },
+    "at": [
+     "Summary",
+     "Total",
+     "Chi Square"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "crossmap_rows",
+    "row": 0,
+    "col": "axis1",
+    "label": {
+     "en": "Group 1: loading",
+     "ar": "المجموعة 1: التشبع"
+    },
+    "at": [
+     "Overview Row Points",
+     "1",
+     "Score in Dimension",
+     "1"
+    ],
+    "either": true,
+    "within": 0.0001
+   },
+   {
+    "table": "crossmap_columns",
+    "row": 1,
+    "col": "axis1",
+    "label": {
+     "en": "Group 2: loading",
+     "ar": "المجموعة 2: التشبع"
+    },
+    "at": [
+     "Overview Column Points",
+     "2",
+     "Score in Dimension",
+     "1"
+    ],
+    "either": true,
+    "within": 0.0001
+   }
+  ]
+ },
+ {
+  "id": "weighted",
+  "title": {
+   "en": "Averages with weights",
+   "ar": "متوسطات بأوزان"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "weighted",
+  "variables": [
+   "score"
+  ],
+  "group": "team",
+  "more": {
+   "task": "column"
+  },
+  "further": {
+   "others": [
+    "weight"
+   ]
+  },
+  "syntax": [
+   "WEIGHT BY weight.",
+   "MEANS TABLES=score BY team",
+   "  /CELLS=MEAN COUNT.",
+   "WEIGHT OFF."
+  ],
+  "values": [
+   {
+    "table": "weighted_groups",
+    "row": 0,
+    "col": "weighted_mean",
+    "label": {
+     "en": "Group 1: average",
+     "ar": "المجموعة 1: المتوسط"
+    },
+    "at": [
+     "Report",
+     "1",
+     "Mean"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "weighted_groups",
+    "row": 1,
+    "col": "weighted_mean",
+    "label": {
+     "en": "Group 2: average",
+     "ar": "المجموعة 2: المتوسط"
+    },
+    "at": [
+     "Report",
+     "2",
+     "Mean"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "weighted_groups",
+    "row": 2,
+    "col": "weighted_mean",
+    "label": {
+     "en": "Group 3: average",
+     "ar": "المجموعة 3: المتوسط"
+    },
+    "at": [
+     "Report",
+     "3",
+     "Mean"
+    ],
+    "within": 0.0001
+   },
+   {
+    "table": "weighted_means",
+    "row": 0,
+    "col": "weighted_mean",
+    "label": {
+     "en": "All together: average",
+     "ar": "الكل: المتوسط"
+    },
+    "at": [
+     "Report",
+     "Total",
+     "Mean"
+    ],
+    "within": 0.0001
+   }
+  ]
+ },
+ {
+  "id": "places",
+  "title": {
+   "en": "People inside places: multilevel model",
+   "ar": "أشخاص داخل أماكن: النموذج متعدد المستويات"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "nested",
+  "outcome": "score",
+  "group": "place",
+  "variables": [
+   "hours",
+   "gender"
+  ],
+  "syntax": [
+   "MIXED score WITH hours gender",
+   "  /CRITERIA=CIN(95) MXITER(100) MXSTEP(10) SCORING(1) SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.00000001, ABSOLUTE)",
+   "  /FIXED=hours gender | SSTYPE(3)",
+   "  /METHOD=REML",
+   "  /PRINT=SOLUTION TESTCOV",
+   "  /RANDOM=INTERCEPT | SUBJECT(place) COVTYPE(VC)."
+  ],
+  "values": [
+   {
+    "table": "nested_coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Hours: coefficient B",
+     "ar": "الساعات: المعامل B"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "hours",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Hours: standard error",
+     "ar": "الساعات: الخطأ المعياري"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "hours",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_coefficients",
+    "row": 1,
+    "col": "df",
+    "label": {
+     "en": "Hours: degrees of freedom",
+     "ar": "الساعات: درجات الحرية"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "hours",
+     "df"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_coefficients",
+    "row": 1,
+    "col": "ci_low",
+    "label": {
+     "en": "Hours: interval, low end",
+     "ar": "الساعات: بداية فترة الثقة"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "hours",
+     "Lower Bound"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_coefficients",
+    "row": 2,
+    "col": "b",
+    "label": {
+     "en": "Gender: coefficient B",
+     "ar": "النوع: المعامل B"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "gender",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_coefficients",
+    "row": 2,
+    "col": "se",
+    "label": {
+     "en": "Gender: standard error",
+     "ar": "النوع: الخطأ المعياري"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "gender",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_coefficients",
+    "row": 2,
+    "col": "df",
+    "label": {
+     "en": "Gender: degrees of freedom",
+     "ar": "النوع: درجات الحرية"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "gender",
+     "df"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_coefficients",
+    "row": 2,
+    "col": "ci_low",
+    "label": {
+     "en": "Gender: interval, low end",
+     "ar": "النوع: بداية فترة الثقة"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "gender",
+     "Lower Bound"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_variance",
+    "row": 0,
+    "col": "after",
+    "label": {
+     "en": "Places: variance",
+     "ar": "الأماكن: التباين"
+    },
+    "at": [
+     "Estimates of Covariance Parameters",
+     "Intercept [subject = place]",
+     "Variance",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "nested_variance",
+    "row": 1,
+    "col": "after",
+    "label": {
+     "en": "People: variance",
+     "ar": "الأشخاص: التباين"
+    },
+    "at": [
+     "Estimates of Covariance Parameters",
+     "Residual",
+     "Estimate"
+    ],
+    "within": 0.001
+   }
+  ]
+ },
+ {
+  "id": "change",
+  "title": {
+   "en": "Change over time",
+   "ar": "التغير مع الوقت"
+  },
+  "source": "trial",
+  "file": "trial",
+  "analysis": "growth",
+  "variables": [
+   "before",
+   "middle",
+   "after"
+  ],
+  "further": {
+   "times": [
+    0,
+    1,
+    2
+   ]
+  },
+  "syntax": [
+   "VARSTOCASES",
+   "  /MAKE tsmark FROM before middle after",
+   "  /INDEX=tstime(3)",
+   "  /KEEP=person",
+   "  /NULL=KEEP.",
+   "COMPUTE tstime = tstime - 1.",
+   "MIXED tsmark WITH tstime",
+   "  /CRITERIA=CIN(95) MXITER(100) MXSTEP(10) SCORING(1) SINGULAR(0.000000000001) HCONVERGE(0, ABSOLUTE) LCONVERGE(0, ABSOLUTE) PCONVERGE(0.00000001, ABSOLUTE)",
+   "  /FIXED=tstime | SSTYPE(3)",
+   "  /METHOD=REML",
+   "  /PRINT=SOLUTION TESTCOV",
+   "  /RANDOM=INTERCEPT tstime | SUBJECT(person) COVTYPE(UN)."
+  ],
+  "values": [
+   {
+    "table": "growth_coefficients",
+    "row": 0,
+    "col": "b",
+    "label": {
+     "en": "Start: coefficient B",
+     "ar": "البداية: المعامل B"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "Intercept",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "growth_coefficients",
+    "row": 0,
+    "col": "se",
+    "label": {
+     "en": "Start: standard error",
+     "ar": "البداية: الخطأ المعياري"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "Intercept",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "growth_coefficients",
+    "row": 0,
+    "col": "df",
+    "label": {
+     "en": "Start: degrees of freedom",
+     "ar": "البداية: درجات الحرية"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "Intercept",
+     "df"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "growth_coefficients",
+    "row": 1,
+    "col": "b",
+    "label": {
+     "en": "Each step: coefficient B",
+     "ar": "كل خطوة: المعامل B"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "tstime",
+     "Estimate"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "growth_coefficients",
+    "row": 1,
+    "col": "se",
+    "label": {
+     "en": "Each step: standard error",
+     "ar": "كل خطوة: الخطأ المعياري"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "tstime",
+     "Std. Error"
+    ],
+    "within": 0.001
+   },
+   {
+    "table": "growth_coefficients",
+    "row": 1,
+    "col": "df",
+    "label": {
+     "en": "Each step: degrees of freedom",
+     "ar": "كل خطوة: درجات الحرية"
+    },
+    "at": [
+     "Estimates of Fixed Effects",
+     "tstime",
+     "df"
+    ],
+    "within": 0.001
+   }
+  ]
+ }
+]

@@ -23,7 +23,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
   const [place, setPlace] = useState("");
   const [off, setOff] = useState<string[]>([]);
   const [path, setPath] = useState("");
-  const others = items.filter((i) => i.kind !== "text" && !isStep(i));
+  const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i));
   const group = groups.find((g) => placeOf(g[0].made.work) === place) ?? groups[0];
   const busy = state === "opening" || state === "running";
   const reason = (e: unknown) => (e instanceof CannotRepeat ? t.reasons[e.code](e.detail) : explainError(e, locale));

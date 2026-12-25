@@ -1,8 +1,10 @@
+import { spssFileError } from "./spssFiles";
+
 /** Texts of the Output page. */
 const en = {
   nav: "Output",
   title: "Output",
-  subtitle: "Every analysis and R script you run is kept here, in one list.",
+  subtitle: "Every analysis and R script you run is kept here, in one list. SPSS output files can join it.",
   listTitle: "Everything you ran",
   emptyTitle: "Nothing here yet",
   empty: "Open your data and run an analysis. Its result is added here by itself. Or open an output file that you saved before.",
@@ -14,7 +16,7 @@ const en = {
   startEmpty: "Start an empty list",
   fileKind: "Thesis Studio output",
   defaultName: "Output",
-  saveNote: "The file holds your results, group names and counts, and the place of your data file. It does not hold each person's answers, unless a script of yours printed them.",
+  saveNote: "The file holds your results, group names and counts, and the place of your data file. It does not hold each person's answers, unless a script of yours or an SPSS file shows them.",
   notInFile: "Not saved to a file yet. A copy is kept on this computer, so closing the app loses nothing.",
   inFile: (file: string) => `Saved in ${file}`,
   changed: (file: string) => `Changed since you saved ${file}`,
@@ -68,7 +70,7 @@ const en = {
 const ar: typeof en = {
   nav: "المخرجات",
   title: "المخرجات",
-  subtitle: "كل تحليل أو سكريبت R تشغّله يُحفظ هنا في قائمة واحدة.",
+  subtitle: "كل تحليل أو سكريبت R تشغّله يُحفظ هنا في قائمة واحدة، ويمكنك إضافة مخرجات SPSS إليها.",
   listTitle: "كل ما شغّلته",
   emptyTitle: "لا يوجد شيء هنا بعد",
   empty: "افتح بياناتك وشغّل تحليلًا، وستُضاف نتيجته هنا وحدها. أو افتح ملف مخرجات حفظته من قبل.",
@@ -80,7 +82,7 @@ const ar: typeof en = {
   startEmpty: "ابدأ قائمة فارغة",
   fileKind: "مخرجات Thesis Studio",
   defaultName: "المخرجات",
-  saveNote: "يحتوي الملف على نتائجك وأسماء المجموعات وأعدادها ومكان ملف بياناتك. ولا يحتوي على إجابات كل شخص، إلا إذا عرضها سكريبت كتبته.",
+  saveNote: "يحتوي الملف على نتائجك وأسماء المجموعات وأعدادها ومكان ملف بياناتك. ولا يحتوي على إجابات كل شخص، إلا إذا عرضها سكريبت كتبته أو ملف من SPSS.",
   notInFile: "لم تُحفظ في ملف بعد. توجد نسخة على هذا الجهاز، فلن يضيع شيء إذا أغلقت البرنامج.",
   inFile: (file) => `محفوظة في ${file}`,
   changed: (file) => `تغيّرت منذ آخر حفظ في ${file}`,
@@ -137,5 +139,5 @@ export function explainOutputError(error: unknown, locale: "ar" | "en"): string 
   const raw = error instanceof Error ? error.message : String(error);
   const t = outputsText[locale];
   const [marker, code] = raw.split("|");
-  return (marker === "data_error" && t.errors[code]) || `${t.unknownError} ${raw}`;
+  return (marker === "data_error" && (t.errors[code] ?? spssFileError(code, locale))) || `${t.unknownError} ${raw}`;
 }

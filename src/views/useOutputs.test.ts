@@ -49,7 +49,7 @@ async function started() {
   await wait(0);
   return result;
 }
-const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.kind === "script" ? i.code : i.text));
+const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.kind === "script" ? i.code : i.kind === "spss" ? i.output.fileName : i.text));
 
 it("adds a result for every Run, and lets an automatic update replace the one it belongs to", async () => {
   const o = await started();
