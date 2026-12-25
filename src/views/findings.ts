@@ -1,3 +1,4 @@
+import { isMust } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
@@ -100,6 +101,10 @@ const TESTS: Record<string, Pair> = {
   trend_change: ["Interrupted time series: segmented regression with autocorrelated errors", "السلاسل الزمنية المتقطعة: انحدار مجزأ بأخطاء مترابطة عبر الزمن"],
   clusters: ["Cluster analysis (Ward's method and k-means)", "التحليل العنقودي (طريقة وارد ثم k-means)"],
   studies: ["Random-effects meta-analysis (REML, Knapp-Hartung)", "التحليل البعدي بنموذج الآثار العشوائية (REML, Knapp-Hartung)"],
+  must_have: ["Necessary condition analysis (ceiling lines, with a permutation test)", "تحليل الشرط الضروري (NCA) باختبار التباديل"],
+  recipes: ["Fuzzy-set qualitative comparative analysis (fsQCA)", "التحليل المقارن الكيفي بالمجموعات الضبابية (fsQCA)"],
+  choices: ["Choice experiment: conditional logit model with errors by person", "تجربة الاختيار: نموذج اللوجيت الشرطي بأخطاء على مستوى الشخص"],
+  joint_model: ["Two-stage meta-analytic structural equation modelling (random effects)", "نمذجة المعادلات البنائية للتحليل البعدي على مرحلتين (آثار عشوائية)"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -158,6 +163,7 @@ export function testKey(result: DataAnalysisResult): string | null {
       : result.analysis === "weighted" ? (find(result, "weighted_tests") ? "weighted_groups" : "weighted")
       : result.analysis === "preferences" ? (cell(find(result, "prefer_test"), "friedman", "p") !== null ? "preferences_rank" : find(result, "rank_summary") ? "preferences_some" : "preferences_pairs")
       : find(result, "meta_model") ? "studies"
+      : find(result, "joint_paths") ? "joint_model"
       : result.analysis === "raters"
       ? (judged ?? (result.rating?.task === "ordered" ? "weighted_kappa" : "kappa"))
       : result.analysis === "outcomes"
@@ -622,6 +628,35 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const t = find(result, "cluster_check");
     byP(cell(t, 0, "p"), { key: "groups_exist", names: namesOf("cluster_means"), label: L("People form separate groups", "وجود مجموعات منفصلة من الأشخاص") }, part(L("separation", "الانفصال"), "silhouette", cell(t, 0, "silhouette")));
   }
+
+  if (result.analysis === "must_have") {
+    const t = find(result, "must_effects");
+    t?.rows.forEach((row, i) => {
+      const p = cell(t, i, "p_holm") ?? cell(t, i, "p") ?? 1;
+      const [name = ""] = row.label.names;
+      add({ key: `must:${row.label.key}`, names: [outcome, name], label: L(`A high ${quote(outcome)} needs ${quote(name)}`, `القيمة العالية في ${quote(outcome)} تحتاج إلى ${quote(name)}`), clear: isMust(t, i), stat: stat(part("d", "d", cell(t, i, "steps_d")), pPart(p)) });
+    });
+  }
+
+  if (result.analysis === "recipes") {
+    const [t, total] = [find(result, "recipe_chance"), find(result, "recipe_total")];
+    const names = [outcome, ...namesOf("recipe_sets").filter((n) => n !== outcome)];
+    byP(cell(t, 0, "p"), { key: "recipes", names, label: L(`Combinations that lead to ${quote(outcome)}`, `الخلطات التي تؤدي إلى ${quote(outcome)}`) }, part(L("consistency", "الاتساق"), "consistency", cell(total, 0, "consistency")), part(L("coverage", "التغطية"), "coverage", cell(total, 0, "coverage")));
+  }
+
+  if (result.analysis === "choices") {
+    const t = find(result, "choice_importance");
+    t?.rows.forEach((row, i) => {
+      const name = row.label.names.join(" - ");
+      byP(cell(t, i, "p"), { key: `choice:${row.label.key}`, names: [name], label: L(`${quote(name)} in the choices of people`, `${quote(name)} في اختيارات الأشخاص`) }, part("χ²", "chi2", cell(t, i, "chi_square"), [cell(t, i, "df")]));
+    });
+  }
+
+  const joint = find(result, "joint_paths");
+  joint?.rows.forEach((row, i) => {
+    const beta = cell(joint, i, "beta");
+    byP(cell(joint, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(beta), directions: together }, part("β", "beta", beta), part("z", "z", cell(joint, i, "z")));
+  });
 
   const pooled = find(result, "meta_model");
   if (pooled) {

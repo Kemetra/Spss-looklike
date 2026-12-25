@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { PlanResult, SamplePlan, Scale } from "../types/planning";
 import { NO_SAMPLE, readRehearsal, readSample, readStudy, type SampleForm, type Study, type Tested, NO_STUDY } from "./planning";
+import { NO_CHOICE_DRAFT, makeSets, readChoiceDraft, readChoiceForm, type ChoiceDraft, type ChoiceForm } from "./choiceQuestions";
 import { readLibrary } from "./scales";
 
 const SAVE_DELAY = 400;
-export type PlanTab = "scales" | "sample" | "rehearsal" | "responses";
+export type PlanTab = "scales" | "sample" | "rehearsal" | "choices" | "responses";
 
 /** The scale library and the plans for a study. Lives in the app, so it survives a visit to another section. */
 export function usePlanning() {
@@ -19,6 +20,9 @@ export function usePlanning() {
   const [rehearsed, setRehearsed] = useState<{ study: Study; tested: Tested[]; result: PlanResult } | null>(null);
   const [busy, setBusy] = useState<"sample" | "rehearsal" | null>(null);
   const [failed, setFailed] = useState<{ on: "sample" | "rehearsal"; error: unknown } | null>(null);
+  const [choice, setChoice] = useState<ChoiceDraft | null>(null);
+  /** There are not so many different questions with these parts. */
+  const [noRoom, setNoRoom] = useState(false);
   const seed = useRef(1 + Math.floor(Math.random() * 1e6));
 
   useEffect(() => {
@@ -26,6 +30,10 @@ export function usePlanning() {
     api.loadPlan("rehearsal").then(
       (raw) => setStudyState((known) => known ?? readStudy(raw)),
       () => setStudyState((known) => known ?? NO_STUDY),
+    );
+    api.loadPlan("choice_questions").then(
+      (raw) => setChoice((known) => known ?? readChoiceDraft(raw)),
+      () => setChoice((known) => known ?? NO_CHOICE_DRAFT),
     );
   }, []);
 
@@ -67,6 +75,30 @@ export function usePlanning() {
     return () => clearTimeout(timer);
   }, [study]);
 
+  const loadedChoice = useRef<ChoiceDraft | null>(null);
+  useEffect(() => {
+    if (choice === null) return;
+    if (loadedChoice.current === null) {
+      loadedChoice.current = choice;
+      return;
+    }
+    const timer = setTimeout(() => api.savePlan("choice_questions", choice).catch(() => {}), SAVE_DELAY);
+    return () => clearTimeout(timer);
+  }, [choice]);
+  const setChoiceForm = (patch: Partial<ChoiceForm>) => {
+    setNoRoom(false);
+    setChoice((now) => now && { ...now, form: { ...now.form, ...patch } });
+  };
+  /** Every press looks for other questions that tell as much. */
+  const makeChoices = () => {
+    if (!choice) return;
+    const read = readChoiceForm(choice.form);
+    if (!("parts" in read)) return;
+    const sets = makeSets(read.parts.map((p) => p.levels.length), read.questions, choice.form.options, choice.form.none, (seed.current += 1));
+    setNoRoom(sets === null);
+    if (sets) setChoice({ ...choice, plan: { parts: read.parts, sets, none: choice.form.none } });
+  };
+
   const calculate = async () => {
     const { plan } = readSample(sample);
     if (!plan) return;
@@ -98,7 +130,7 @@ export function usePlanning() {
     }
   };
 
-  return { tab, setTab, library, error, keepScale, removeScale, sample, setSample, sampled, calculate, study, setStudy, rehearsed, rehearse, busy, failed };
+  return { tab, setTab, library, error, keepScale, removeScale, sample, setSample, sampled, calculate, study, setStudy, rehearsed, rehearse, choice, setChoiceForm, makeChoices, noRoom, busy, failed };
 }
 
 export type Planning = ReturnType<typeof usePlanning>;

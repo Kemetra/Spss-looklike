@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, FileDown, FileInput, FilePlus2, FileSearch, FileText, FolderOpen, Files, GitCompare, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, FileDown, FileInput, FilePlus2, FileSearch, FileText, FolderOpen, Files, GitCompare, Library, MessageSquareText, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -12,6 +12,8 @@ import { SpssOutputBody } from "../components/SpssOutputBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
+import { commentsText } from "../i18n/comments";
+import { priorText } from "../i18n/priorStudies";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { rCodeText } from "../i18n/rCode";
 import { repeatText } from "../i18n/repeat";
@@ -89,7 +91,9 @@ export const OutputsView: React.FC<{
   onPractise: () => void;
   onPapers: () => void;
   onVersions: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise, onPapers, onVersions }) => {
+  onComments: () => void;
+  onPrior: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise, onPapers, onVersions, onComments, onPrior }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -117,7 +121,9 @@ export const OutputsView: React.FC<{
     // Data that is open already, or work that waits to be continued, is never replaced without asking.
     if (found && !analysis.data && !analysis.offer) await openData(found);
   };
-  const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || outputs.chapter !== null) ? setAsked(() => action) : action());
+  /** Work that stays when the list has no result. */
+  const hasOtherWork = outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0;
+  const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || hasOtherWork) ? setAsked(() => action) : action());
 
   /** The entry whose R code is open. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -166,6 +172,24 @@ export const OutputsView: React.FC<{
       {spssFilesText[locale].open}
     </button>
   );
+  const saveButton = api.isTauri() && (
+    <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy}>
+      <Save size={15} aria-hidden="true" />
+      {busy ? t.saving : t.save}
+    </button>
+  );
+  const commentsButton = (
+    <button type="button" className="btn" onClick={onComments}>
+      <MessageSquareText size={15} aria-hidden="true" />
+      {commentsText[locale].open}
+    </button>
+  );
+  const priorButton = (
+    <button type="button" className="btn" onClick={onPrior}>
+      <Library size={15} aria-hidden="true" />
+      {priorText[locale].open}
+    </button>
+  );
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
@@ -203,18 +227,16 @@ export const OutputsView: React.FC<{
             </button>
             {openButton}
             {spssButton}
+            {commentsButton}
+            {outputs.prior.questions.length > 0 && priorButton}
           </div>
           {api.isTauri() && <p className="sheet-meta">{spssFilesText[locale].openHint}</p>}
+          {hasOtherWork && saveButton && <div className="row-wrap">{saveButton}</div>}
         </section>
       ) : (
         <section className="sheet stack">
           <div className="row-wrap">
-            {api.isTauri() && (
-              <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy}>
-                <Save size={15} aria-hidden="true" />
-                {busy ? t.saving : t.save}
-              </button>
-            )}
+            {saveButton}
             {api.isTauri() && path && (
               <button type="button" className="btn" onClick={() => save(false)} disabled={busy}>
                 {t.saveAs}
@@ -238,6 +260,8 @@ export const OutputsView: React.FC<{
               <FileSearch size={15} aria-hidden="true" />
               {thesisText[locale].open}
             </button>
+            {commentsButton}
+            {items.some((i) => i.kind === "analysis") && priorButton}
             {items.some((i) => i.kind === "analysis") && (
               <button type="button" className="btn" onClick={onPractise}>
                 <MessagesSquare size={15} aria-hidden="true" />

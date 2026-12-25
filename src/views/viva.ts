@@ -1,3 +1,4 @@
+import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP } from "./analysisReport";
@@ -963,6 +964,60 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Any such method always gives groups, so they were compared with samples that have none.", "أي طريقة كهذه تعطي مجموعات دائمًا، لذلك تمت مقارنتها بعينات ليس فيها مجموعات."),
       L("Why these columns were chosen. Others would give other groups.", "لماذا تم اختيار هذه الأعمدة، فأعمدة أخرى تعطي مجموعات أخرى."),
       L("The groups should differ in something that was not used to make them.", "يجب أن تختلف المجموعات في شيء لم يُستخدم في تكوينها."),
+    ],
+  );
+  method(
+    "must_have",
+    kind("must_have"),
+    L("You say the result needs this. How do you know?", "تقول إن النتيجة تحتاج إلى هذا العامل. كيف تعرف ذلك؟"),
+    stats,
+    [
+      L("It was not seen without it among these people. Others may show an exception.", "النتيجة لم تظهر من دونه عند هؤلاء الأشخاص، وقد يوجد استثناء عند غيرهم."),
+      L("Why theory expects this factor to be needed, and not only helpful.", "لماذا تتوقع النظرية أن هذا العامل لازم، وليس مفيدًا فقط."),
+      L("Needed is not enough: people who have it can still have a low result.", "اللازم لا يكفي وحده: قد يوجد العامل وتبقى النتيجة منخفضة."),
+      L("One person with a wrong answer can hide or make an empty corner, so the answers at the edge were looked at.", "إجابة خاطئة واحدة قد تخفي الركن الخالي أو تصنعه، لذلك تمت مراجعة الإجابات التي عند الحد."),
+    ],
+  );
+  method(
+    "recipes",
+    kind("recipes"),
+    L("How did you decide who belongs to each set, and would other marks change the recipes?", "كيف قررت من ينتمي إلى كل مجموعة؟ وهل تتغير الخلطات بعلامات أخرى؟"),
+    (i) => {
+      const t = find(i.result, "recipes");
+      return [...stats(i), ...(t?.rows.map((r, row) => named(recipeName(r.label, locale), join(is(L("consistency", "الاتساق"), "consistency", cell(t, row, "consistency")), is(L("coverage", "التغطية"), "coverage", cell(t, row, "coverage"))))) ?? [])];
+    },
+    [
+      L("The three marks of each set, and the reason for each of them outside this data.", "علامات كل مجموعة الثلاث، وسبب كل علامة من خارج هذه البيانات."),
+      L("What happens to the recipes when the marks move a little.", "ماذا يحدث للخلطات عند تحريك العلامات قليلًا."),
+      L("Several recipes can lead to the same result, so one of them is not better than the rest.", "قد تؤدي عدة خلطات إلى نفس النتيجة، فلا تكون إحداها أفضل من غيرها."),
+    ],
+  );
+  method(
+    "choices",
+    kind("choices"),
+    L("People chose on paper. Would they choose the same in real life?", "الأشخاص اختاروا على الورق. هل سيختارون نفس الشيء في الواقع؟"),
+    (i) => {
+      const t = find(i.result, "choice_importance");
+      return [...stats(i), ...rows(t, (row) => `${num("percent", cell(t, row, "importance"))}%`)];
+    },
+    [
+      L("The choices were not real, so they show what matters more, and not how many will buy or join.", "الاختيارات لم تكن حقيقية، فهي توضح ما يهم أكثر، ولا توضح كم شخصًا سيشتري أو يشارك."),
+      L("How the parts and their levels were chosen, and what was left out.", "كيف تم اختيار العناصر ومستوياتها، وما الذي تُرك."),
+      L("The importance of a part depends on how far apart its levels are.", "أهمية العنصر تعتمد على مدى تباعد مستوياته."),
+    ],
+  );
+  method(
+    "joint_model",
+    has("joint_paths"),
+    L("Each study measured only some of these relationships. Can one model stand on all of them?", "كل دراسة قاست بعض هذه العلاقات فقط. هل يصح بناء نموذج واحد عليها كلها؟"),
+    (i) => {
+      const t = find(i.result, "joint_pooled");
+      return [...stats(i), ...rows(t, (row) => join(is("r", "r", cell(t, row, "r")), named(L("studies", "الدراسات"), num("n", cell(t, row, "studies")))))];
+    },
+    [
+      L("Where the studies were looked for, and which ones were left out and why.", "أين تم البحث عن الدراسات، وما الذي استُبعد منها ولماذا."),
+      L("Which correlations come from few studies.", "أي الارتباطات جاءت من دراسات قليلة."),
+      L("The arrows come from theory. Correlations fit other directions just as well.", "الأسهم مبنية على النظرية، فالارتباطات تتفق أيضًا مع اتجاهات أخرى."),
     ],
   );
   method(

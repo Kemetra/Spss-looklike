@@ -482,6 +482,8 @@ if (mode %in% later) for (part in c("models.R", "estimates.R", paste0(sub("many_
 if (mode == "weighted") source("weighted.R", encoding = "UTF-8")
 if (mode %in% c("test_items", "preferences", "answer_map", "trend_change", "clusters")) source(paste0(mode, ".R"), encoding = "UTF-8")
 if (mode == "published_studies") source("studies.R", encoding = "UTF-8")
+if (mode %in% c("must_have", "recipes", "choices")) source(paste0(mode, ".R"), encoding = "UTF-8")
+if (mode == "published_model") for (part in c("sem.R", "joint_model.R")) source(part, encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -539,6 +541,10 @@ switch(mode,
   trend_change = trend_change(data),
   clusters = clusters(data),
   published_studies = published_studies(data),
+  must_have = must_have(data),
+  recipes = recipes(data),
+  choices = choices(data),
+  published_model = published_model(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

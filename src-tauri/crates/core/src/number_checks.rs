@@ -10,7 +10,7 @@ use crate::data_analysis::{
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::more::{More, Share};
+use crate::more::{Belonging, More, Share};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -145,6 +145,11 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "absences" => include_bytes!("../../../resources/checks/absences.csv"),
         "test_answers" => include_bytes!("../../../resources/checks/test_answers.csv"),
         "drink_places" => include_bytes!("../../../resources/checks/drink_places.csv"),
+        "training_results" => {
+            include_bytes!("../../../resources/checks/training_results.csv")
+        }
+        "project_success" => include_bytes!("../../../resources/checks/project_success.csv"),
+        "shop_choices" => include_bytes!("../../../resources/checks/shop_choices.csv"),
         "drink_pairs" => include_bytes!("../../../resources/checks/drink_pairs.csv"),
         "monthly_visits" => include_bytes!("../../../resources/checks/monthly_visits.csv"),
         "trial" => TRIAL_PEOPLE.as_bytes(),
@@ -307,6 +312,17 @@ pub(crate) fn request_of(check: &NumberCheck, data: &Dataset) -> CoreResult<Data
                         ..s.clone()
                     })
                 })
+                .collect::<CoreResult<_>>()?,
+            sets: (check.more.sets.iter())
+                .map(|s| {
+                    Ok(Belonging {
+                        column: key(data, &s.column)?,
+                        ..s.clone()
+                    })
+                })
+                .collect::<CoreResult<_>>()?,
+            expected: (check.more.expected.iter())
+                .map(|e| key(data, e))
                 .collect::<CoreResult<_>>()?,
             ..check.more.clone()
         },

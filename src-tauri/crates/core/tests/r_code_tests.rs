@@ -282,6 +282,8 @@ fn newer_questions() {
         json!({"analysis": "answer_map", "outcome": "V3", "group": "V7", "variables": []}),
         json!({"analysis": "trend_change", "outcome": "V19", "variables": [], "more": {"task": "quarters", "number": 61}}),
         json!({"analysis": "clusters", "variables": ["V17", "V18", "V19"], "further": {"count": 2}}),
+        json!({"analysis": "must_have", "outcome": "V19", "variables": ["V17", "V18"], "more": {"task": "low"}}),
+        json!({"analysis": "recipes", "outcome": "V19", "variables": ["V17", "V1"], "more": {"task": "high", "sets": [{"column": "V19", "marks": [2, 3, 4]}, {"column": "V17", "marks": [2, 3, 4]}, {"column": "V1", "member": 1}], "expected": ["V17"], "cut": 0.6}}),
         json!({"analysis": "nested", "outcome": "V19", "group": "V7", "variables": ["V17"], "further": {"split": true}}),
         json!({"analysis": "growth", "variables": ["V17", "V18", "V19"], "further": {"times": [0, 1, 3], "others": ["V1"]}}),
         json!({"analysis": "profiles", "variables": ["V17", "V18"], "further": {"count": 2, "others": ["V1"]}}),
@@ -305,6 +307,10 @@ fn newer_questions() {
     let pairs = Arc::new(load_built_in_csv("اختيارات.csv", pairs).unwrap());
     let chosen = json!({"analysis": "preferences", "variables": ["V1", "V2", "V3"], "more": {"task": "pairs"}});
     repeats(&pairs, nothing(), chosen, false);
+    let offers = include_bytes!("../../../resources/checks/shop_choices.csv");
+    let offers = Arc::new(load_built_in_csv("عروض.csv", offers).unwrap());
+    let picked = json!({"analysis": "choices", "variables": ["V1", "V2", "V3", "V4", "V5", "V6"], "more": {"task": "titles"}});
+    repeats(&offers, nothing(), picked, false);
     let gaps = include_bytes!("../../../resources/checks/gaps.csv");
     let gaps = Arc::new(load_built_in_csv("نقص.csv", gaps).unwrap());
     let filled = json!({"analysis": "missing_answers", "outcome": "V4", "variables": ["V1", "V2"], "further": {"others": ["V3"]}});

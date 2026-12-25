@@ -71,8 +71,12 @@ const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R"
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
 const STUDIES: &str = include_str!("../../../resources/r_bridge/studies.R");
+const MUST_HAVE: &str = include_str!("../../../resources/r_bridge/must_have.R");
+const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
+const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
+const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 37] = [
+pub(crate) const PARTS: [(&str, &str); 41] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -105,6 +109,10 @@ pub(crate) const PARTS: [(&str, &str); 37] = [
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
     ("studies.R", STUDIES),
+    ("must_have.R", MUST_HAVE),
+    ("recipes.R", RECIPES),
+    ("choices.R", CHOICES),
+    ("joint_model.R", JOINT_MODEL),
     ("mixed.R", MIXED),
     ("readers.R", READERS),
     ("fairness.R", FAIRNESS),
@@ -224,6 +232,14 @@ pub enum AnalysisKind {
     TrendChange,
     /// Groups of people with alike answers, checked against a cloud without groups.
     Clusters,
+    /// What was a high result never seen without (necessary condition analysis)?
+    MustHave,
+    /// Which things together lead to the result (fuzzy-set qualitative comparative analysis)?
+    /// `more.sets` says who belongs to each set.
+    Recipes,
+    /// How do people choose between options that differ in several parts (choice experiment)?
+    /// `variables` are the questions, or the parts when every option has a row of its own.
+    Choices,
 }
 
 impl AnalysisKind {
@@ -278,6 +294,9 @@ impl AnalysisKind {
             Self::AnswerMap => "answer_map",
             Self::TrendChange => "trend_change",
             Self::Clusters => "clusters",
+            Self::MustHave => "must_have",
+            Self::Recipes => "recipes",
+            Self::Choices => "choices",
         }
     }
 }
@@ -1635,7 +1654,10 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Preferences
         | AnalysisKind::AnswerMap
         | AnalysisKind::TrendChange
-        | AnalysisKind::Clusters => return more::script_args(data, req),
+        | AnalysisKind::Clusters
+        | AnalysisKind::MustHave
+        | AnalysisKind::Recipes
+        | AnalysisKind::Choices => return more::script_args(data, req),
     }
     Ok(args)
 }
@@ -2038,6 +2060,8 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
 fn resolve(data: &Dataset, constructs: &[Construct], reference: &str) -> ResultLabel {
     let mut names = Vec::new();
     for part in reference.split('|') {
+        // `~V3` is the absence of what V3 stands for. The key keeps the mark.
+        let part = part.strip_prefix('~').unwrap_or(part);
         let (key, value) = match part.split_once('=') {
             Some((k, v)) => (k, v.parse::<f64>().ok()),
             None => (part, None),
@@ -2209,7 +2233,9 @@ pub fn run_analysis(
     for [table, row, col, value] in raw {
         match table.as_str() {
             "_error" => {
-                let detail = resolve(data, constructs, &value).names.join(" - ");
+                let names = more::part_names(data, req, &value)
+                    .unwrap_or_else(|| resolve(data, constructs, &value).names);
+                let detail = names.join(" - ");
                 return Err(CoreError::data(&row, detail));
             }
             "_note" => result.notes.push(ResultNote {

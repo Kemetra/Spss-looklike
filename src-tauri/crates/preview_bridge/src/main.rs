@@ -440,6 +440,11 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "read_comments" => serde_json::to_value(
+            svc.read_comments(&req_s("path")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
         "write_thesis_copy" => {
             let edits: Vec<thesis_studio_core::thesis_file::ThesisEdit> =
                 serde_json::from_value(args.get("edits").cloned().ok_or("Missing edits")?)
