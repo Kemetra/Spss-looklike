@@ -355,26 +355,33 @@ fn moment(w: Written, day_first: Option<bool>) -> Option<i64> {
     Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp() + w.seconds?)
 }
 
-/// Whether the day comes before the month, from all dates together: a number above 12 is a day, and
-/// responses come in the order of time.
+/// The orders in which the dates of one file can be read, as "the day comes first". A number above 12
+/// is a day.
+fn orders(all: &[Written]) -> Vec<Option<bool>> {
+    let above = |place: usize| all.iter().any(|w| w.year_last && w.parts[place] > 12);
+    match (above(0), above(1)) {
+        _ if !all.iter().any(|w| w.year_last) => vec![None],
+        (false, false) => vec![Some(true), Some(false)],
+        (true, true) => vec![None],
+        (first, _) => vec![Some(first)],
+    }
+}
+
+/// Whether the day comes before the month, from the dates of one file alone. When no number settles
+/// it, the rows do: they stand in the order of time, rising or falling, in one reading only.
 fn day_first(all: &[Written]) -> Option<bool> {
-    let ends: Vec<Written> = all.iter().copied().filter(|w| w.year_last).collect();
-    let (first, second) = (
-        ends.iter().any(|w| w.parts[0] > 12),
-        ends.iter().any(|w| w.parts[1] > 12),
-    );
-    if first != second {
-        return Some(first);
+    if let [only] = orders(all)[..] {
+        return only;
     }
-    if first || ends.is_empty() {
-        return None;
-    }
-    let backwards = |day_first| {
-        let moments: Vec<_> = ends.iter().map(|w| moment(*w, Some(day_first))).collect();
-        moments.windows(2).filter(|w| w[0] > w[1]).count()
+    let breaks = |day_first| {
+        let moments: Vec<_> = all.iter().map(|w| moment(*w, Some(day_first))).collect();
+        let back = moments.windows(2).filter(|w| w[0] > w[1]).count();
+        let on = moments.windows(2).filter(|w| w[0] < w[1]).count();
+        back.min(on)
     };
-    let (days, months) = (backwards(true), backwards(false));
-    (days != months).then_some(days < months)
+    let (days, months) = (breaks(true), breaks(false));
+    let sorted = days.min(months) * 10 <= all.len();
+    (days != months && sorted).then_some(days < months)
 }
 
 fn time_text(moment: i64) -> String {
@@ -463,6 +470,7 @@ fn person_text(text: &str) -> String {
 // Comparing
 
 /// One of the two files, with what the comparing needs.
+#[derive(Clone)]
 struct Side {
     moments: Vec<Option<i64>>,
     /// The shared columns, in the same order on both sides, tidied.
@@ -619,6 +627,108 @@ fn clock_shift(old: &Side, new: &Side) -> Option<i64> {
     (shift != 0 && count >= 3 && count * 10 >= twins * 8).then_some(shift)
 }
 
+struct Compared {
+    before: Side,
+    now: Side,
+    found: Matching,
+    /// How far the clock of the export was ahead, in seconds.
+    clock: i64,
+}
+
+/// Compares the rows of both files. A date such as 6/5/2026 is read in both ways, and the way that
+/// finds more of the earlier responses is right. A time that stays unclear is left as it was written.
+fn compare(
+    old: &Table,
+    new: &Table,
+    columns: [&[usize]; 2],
+    times: [Option<usize>; 2],
+) -> Compared {
+    let written = |t: &Table, c: Option<usize>| c.map_or(vec![], |c| t.written(c));
+    let dates = [written(old, times[0]), written(new, times[1])];
+    let texts = |t: &Table, c: Option<usize>| -> Vec<String> {
+        (t.rows.iter())
+            .map(|r| c.map_or(String::new(), |c| tidy(&r[c])))
+            .collect()
+    };
+    let timeless = [texts(old, times[0]), texts(new, times[1])];
+    let matching = |before: &Side, now: &Side| {
+        match_rows(before, now, &new.rows, [&timeless[0], &timeless[1]])
+    };
+
+    let mut readings: Vec<([Option<bool>; 2], Compared)> = vec![];
+    for a in orders(&dates[0]) {
+        for b in orders(&dates[1]) {
+            let before = Side::of(old, columns[0], times[0], a);
+            let mut now = Side::of(new, columns[1], times[1], b);
+            let mut found = matching(&before, &now);
+            let mut clock = 0;
+            if found.pairs.iter().all(Option::is_none) {
+                if let Some(shift) = clock_shift(&before, &now) {
+                    clock = shift;
+                    now.moments.iter_mut().flatten().for_each(|t| *t -= shift);
+                    found = matching(&before, &now);
+                }
+            }
+            let all = Compared {
+                before,
+                now,
+                found,
+                clock,
+            };
+            readings.push(([a, b], all));
+        }
+    }
+    let most = (readings.iter())
+        .map(|(_, c)| c.found.taken().len())
+        .max()
+        .unwrap_or(0);
+    readings.retain(|(_, c)| c.found.taken().len() == most);
+
+    // Several readings may find the same. Then each file alone may still say it, or else the other.
+    let guesses = [day_first(&dates[0]), day_first(&dates[1])];
+    for (side, guess) in [guesses[0], guesses[1], guesses[1], guesses[0]]
+        .into_iter()
+        .enumerate()
+        .map(|(n, guess)| (n % 2, guess))
+    {
+        if guess.is_some() && readings.iter().any(|(r, _)| r[side] == guess) {
+            readings.retain(|(r, _)| r[side] == guess);
+        }
+    }
+    let unclear = [0, 1].map(|side| readings.iter().any(|(r, _)| r[side] != readings[0].0[side]));
+    let (_, mut best) = readings.swap_remove(0);
+    if most == 0 {
+        if let Some(found) = match_by_contents(&best, &new.rows) {
+            best.found = found;
+        }
+    }
+    for (side, unclear) in [&mut best.before, &mut best.now].into_iter().zip(unclear) {
+        if unclear {
+            side.moments.fill(None);
+        }
+    }
+    best
+}
+
+/// For times that never agree, as when one file leaves out the seconds: nearly every earlier response
+/// is there with the same answers, and the answers differ from person to person.
+fn match_by_contents(sides: &Compared, new_rows: &[Vec<String>]) -> Option<Matching> {
+    let without = |side: &Side| Side {
+        moments: vec![None; side.moments.len()],
+        shared: side.shared.clone(),
+    };
+    let (before, now) = (without(&sides.before), without(&sides.now));
+    let rows = before.shared.len();
+    let none = [
+        vec![String::new(); rows],
+        vec![String::new(); new_rows.len()],
+    ];
+    let found = match_rows(&before, &now, new_rows, [&none[0], &none[1]]);
+    let taken = found.taken();
+    let different: HashSet<_> = taken.iter().map(|o| &before.shared[*o]).collect();
+    (rows >= FEW && different.len() as f64 >= WHOLE * rows as f64).then_some(found)
+}
+
 struct Merged {
     table: Table,
     added: Added,
@@ -666,29 +776,12 @@ fn merge(base: Option<Table>, new: Table, how: &Addition) -> CoreResult<Merged> 
 
     // Rows
     let (old_time, new_time) = (old_time.filter(|_| timed), new_time.filter(|_| timed));
-    let mut dates = old_time.map_or(vec![], |c| old.written(c));
-    let early = day_first(&dates);
-    dates.extend(new_time.map_or(vec![], |c| new.written(c)));
-    let order = early.or_else(|| day_first(&new_time.map_or(vec![], |c| new.written(c))));
-    let order = order.or_else(|| day_first(&dates));
-    let before = Side::of(&old, &from, old_time, order);
-    let mut now = Side::of(&new, &to, new_time, order);
-    let texts = |t: &Table, c: Option<usize>| -> Vec<String> {
-        (t.rows.iter())
-            .map(|r| c.map_or(String::new(), |c| tidy(&r[c])))
-            .collect()
-    };
-    let timeless = [texts(&old, old_time), texts(&new, new_time)];
-    let matching = |now: &Side| match_rows(&before, now, &new.rows, [&timeless[0], &timeless[1]]);
-    let mut found = matching(&now);
-    let mut clock = 0;
-    if found.pairs.iter().all(Option::is_none) {
-        if let Some(shift) = clock_shift(&before, &now) {
-            clock = shift;
-            now.moments.iter_mut().flatten().for_each(|t| *t -= shift);
-            found = matching(&now);
-        }
-    }
+    let Compared {
+        before,
+        now,
+        mut found,
+        clock,
+    } = compare(&old, &new, [&from, &to], [old_time, new_time]);
     let there = found.taken().len();
     let whole = old.rows.len() >= FEW && there as f64 >= WHOLE * old.rows.len() as f64;
     if whole {

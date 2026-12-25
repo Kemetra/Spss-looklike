@@ -436,3 +436,63 @@ fn without_times_the_first_of_two_responses_stays_even_when_the_last_was_wanted(
     let error = preview(&form.how).unwrap_err().to_string();
     assert!(error.contains("responses_no_column"), "{error}");
 }
+
+/// Person `n`, sent at this time.
+fn at(n: usize, time: &str) -> Vec<String> {
+    let mut row = person(n);
+    row[0] = time.into();
+    row
+}
+
+#[test]
+fn a_date_that_can_be_read_two_ways_is_settled_by_the_responses_that_both_files_hold() {
+    // 5 to 8 June, as the form writes it and as two sheets do. No day is above 12.
+    let clear = |n: usize| at(n, &format!("2026/06/{:02} 10:0{n}:07", 5 + n));
+    let month_first = |n: usize| at(n, &format!("6/{}/2026 10:0{n}:07", 5 + n));
+    let day_first = |n: usize| at(n, &format!("0{}/06/2026 10:0{n}:07", 5 + n));
+    let ways: [&dyn Fn(usize) -> Vec<String>; 3] = [&clear, &month_first, &day_first];
+    for (a, first) in ways.iter().enumerate() {
+        for (b, second) in ways.iter().enumerate() {
+            for people in [1, 3] {
+                let mut form = Form::new();
+                form.export(HEAD, &(0..people).map(first).collect::<Vec<_>>());
+                let added = form.export(HEAD, &(0..people + 1).map(second).collect::<Vec<_>>());
+                let found = (added.known, added.after, added.edited);
+                assert_eq!(found, (people, people + 1, 0), "{a} then {b}");
+                if a == 0 || b == 0 {
+                    assert_eq!(form.column("Timestamp")[0], "2026-06-05 10:00:07");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_sheet_with_the_newest_first_keeps_its_days() {
+    let times = ["2/7/2026 9:00:00", "12/6/2026 9:00:00", "11/6/2026 9:00:00"];
+    let rows: Vec<_> = times.iter().enumerate().map(|(n, t)| at(n, t)).collect();
+    let mut form = Form::new();
+    form.export(HEAD, &rows);
+    assert_eq!(form.column("Timestamp")[0], "2026-07-02 09:00:00");
+
+    // Rising one way and falling the other way: nobody can tell, so the text stays as it was.
+    let rows = [at(0, "5/6/2026 9:00:00"), at(1, "4/7/2026 9:00:00")];
+    let mut form = Form::new();
+    form.export(HEAD, &rows);
+    let stays = ["5/6/2026 9:00:00", "4/7/2026 9:00:00"];
+    assert_eq!(form.column("Timestamp"), stays);
+    assert_eq!(form.export(HEAD, &rows).known, 2);
+}
+
+#[test]
+fn times_without_seconds_do_not_add_everyone_again() {
+    let mut form = Form::new();
+    form.export(HEAD, &people(0..20));
+    let short = |n| {
+        let time = person(n)[0].replace(":07 PM GMT+2", " PM");
+        at(n, &time)
+    };
+    let added = form.export(HEAD, &(0..23).map(short).collect::<Vec<_>>());
+    assert_eq!((added.known, added.after, added.edited), (20, 23, 0));
+    assert_eq!(form.column("Timestamp")[0], "2026-12-20 13:00:07");
+}

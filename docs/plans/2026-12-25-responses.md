@@ -27,7 +27,11 @@ responses in one file, once each, and says how many of the needed people have an
 
 - Rows that are gone from a later export stay, and are pointed out.
 - **Times** of different exports are written differently (Google Forms, Sheets, Excel; Arabic or English). They are read as times and kept
-  as `2026-12-25 13:02:03`. Day and month are told apart by the whole column. If that is impossible, the text itself is compared.
+  as `2026-12-25 13:02:03`. A date such as 6/5/2026 is read
+  both ways, and the way that finds more of the earlier responses is taken. If both find the same, a number above 12 or rows that rise or
+  fall in time in one reading only settle it. If nothing does, the time stays as it was written.
+- **Times that never agree**, as when one file leaves out the seconds: when at least 80 % of the earlier responses (five or more) are
+  there with the same answers, and those differ from person to person, the answers decide.
 - **Another clock:** Forms and Sheets can use different time zones. When no response matches, but at least three with the same answers, and
   80 % of all such pairs, differ by the same number of quarter hours, that difference is removed.
 - **Columns** are matched by name. A renamed question is recognised when the responses in both files have the same answers in it.
