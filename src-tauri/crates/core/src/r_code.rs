@@ -986,7 +986,10 @@ impl<'a> Writer<'a> {
         for table in &self.result.tables {
             let rows = table.rows.iter().map(|r| &r.label);
             for label in rows.chain(&table.columns).chain(&table.subject) {
-                let parts: Vec<&str> = label.key.split('|').filter(|p| is_reference(p)).collect();
+                let parts: Vec<&str> = (label.key.split('|'))
+                    .map(|p| p.strip_prefix('~').unwrap_or(p))
+                    .filter(|p| is_reference(p))
+                    .collect();
                 if parts.len() == label.names.len() {
                     out.extend(
                         (parts.into_iter().map(String::from)).zip(label.names.iter().cloned()),
@@ -1095,8 +1098,9 @@ names(out) <- c("table", "row", "col", "value")
 out <- out[!startsWith(out$table, "_"), ]
 in_words <- function(refs) {
   vapply(strsplit(refs, "|", fixed = TRUE), function(parts) {
-    known <- parts %in% names(named)
-    paste(ifelse(known, named[parts], parts), collapse = " - ")
+    bare <- sub("^~", "", parts)
+    known <- bare %in% names(named)
+    paste0(ifelse(startsWith(parts, "~"), "~", ""), ifelse(known, named[bare], bare), collapse = " - ")
   }, "")
 }
 place <- list()

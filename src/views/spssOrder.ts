@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { DRAWN_ONLY, inStrongerOrder, isStrongerResult } from "./strongerReport";
 
 /** A number, or names from the data to print as text. */
 type Cell = number | null | ResultLabel[];
@@ -193,6 +194,7 @@ export function inSpssOrder(result: DataAnalysisResult): ShownTable[] {
     }
     while ([...left.values()].some((t) => t.id === "frequencies")) add("frequencies");
   }
+  if (isStrongerResult(result)) return inStrongerOrder(result.tables).filter((t) => !DRAWN_ONLY.includes(t.id)).map(asItIs);
   // A table this version does not know is still shown. The steps of a curve are only drawn.
   return [...shown, ...[...left.values()].filter((t) => t.id !== "waiting_curve").map(asItIs)];
 }

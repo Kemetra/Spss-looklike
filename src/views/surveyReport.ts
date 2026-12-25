@@ -203,29 +203,30 @@ const STANDS_OUT = 0.5;
 const STEADY = 75;
 
 const columnOf = (t: ResultTable | undefined, key: string) => t?.columns.findIndex((c) => c.key === key) ?? -1;
-const at = (t: ResultTable | undefined, row: number, col: string): number | null => t?.rows[row]?.cells[columnOf(t, col)] ?? null;
-const rowOf = (t: ResultTable | undefined, key: string) => t?.rows.findIndex((r) => r.label.key === key) ?? -1;
+export const at = (t: ResultTable | undefined, row: number, col: string): number | null => t?.rows[row]?.cells[columnOf(t, col)] ?? null;
+export const rowOf = (t: ResultTable | undefined, key: string) => t?.rows.findIndex((r) => r.label.key === key) ?? -1;
 
-interface Tools {
+export interface Tools {
   locale: Locale;
   label: (l: ResultLabel) => string;
   num: (key: string, v: number | null) => string;
   pText: (p: number) => string;
   ltr: (s: string) => string;
 }
-interface Report {
+export interface Report {
   paragraphs: string[];
   footnotes: string[];
   figures: ReportFigure[];
 }
 
-function writer(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools) {
+/** What the sentences of a report need: numbers, names and notes, in the language of the page. */
+export function writer(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools) {
   const report: Report = { paragraphs: [], footnotes: [], figures: [] };
   const ar = locale === "ar";
   const plain = (key: string, v: number | null) => num(key, v).replace(/\u200e/g, "");
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
   return {
-    result, report, ar, label, num, pText, ltr, plain, quote,
+    result, report, locale, ar, label, num, pText, ltr, plain, quote,
     say: (en: string, arabic: string) => void report.paragraphs.push(ar ? arabic : en),
     foot: (en: string, arabic: string) => void report.footnotes.push(ar ? arabic : en),
     L: (en: string, arabic: string) => (ar ? arabic : en),
@@ -236,7 +237,7 @@ function writer(result: DataAnalysisResult, { locale, label, num, pText, ltr }: 
     notes: (code: string) => result.notes.filter((n) => n.code === code).map((n) => n.detail.names.join(" - ") || n.detail.key),
   };
 }
-type Writer = ReturnType<typeof writer>;
+export type Writer = ReturnType<typeof writer>;
 
 export function describeSurvey(result: DataAnalysisResult, tools: Tools): Report {
   const w = writer(result, tools);

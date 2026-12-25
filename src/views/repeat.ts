@@ -73,7 +73,14 @@ export function withKeys(request: DataAnalysisRequest, move: (key: string) => st
     map: map && { ...map, nodes: map.nodes.map((n) => (n.hidden ? n : { ...n, name: move(n.name) })) },
     ...(shake && { shake: moveShake(shake, move) }),
     further: { ...request.further, others: all(request.further?.others ?? []) },
-    ...(request.more?.shares && { more: { ...request.more, shares: request.more.shares.map((s) => ({ ...s, column: move(s.column) })) } }),
+    ...(request.more && {
+      more: {
+        ...request.more,
+        ...(request.more.shares && { shares: request.more.shares.map((s) => ({ ...s, column: move(s.column) })) }),
+        ...(request.more.sets && { sets: request.more.sets.map((s) => ({ ...s, column: move(s.column) })) }),
+        ...(request.more.expected && { expected: all(request.more.expected) }),
+      },
+    }),
     ...(question && { question: { ...question, factor: move(question.factor) } }),
   };
 }
@@ -156,7 +163,7 @@ export function renamed<T>(x: T, renames: Renames): T {
 /** What people read as the question. The number behind a text answer can stand for another text in another file. */
 const saidBy = ({ question, theories, notes, shake, tables }: DataAnalysisResult) =>
   JSON.stringify([
-    notes.filter((n) => ["event", "right_answer", "compared_with"].includes(n.code)).map((n) => n.detail.names),
+    notes.filter((n) => ["event", "right_answer", "compared_with", "set_member"].includes(n.code)).map((n) => n.detail.names),
     // A result of several answers: their names in the order that was asked for, or with the one compared with first.
     tables.filter((t) => t.id === "answer_counts").map((t) => t.rows.map((r) => r.label.names)),
     question && [question.factor, question.from, question.to],

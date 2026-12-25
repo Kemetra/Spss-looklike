@@ -3,7 +3,7 @@ import { plain } from "./thesisNumbers";
 
 /** What the person typed from a published study, as text until it is calculated. */
 export interface PublishedDraft {
-  mode: "groups" | "matrix" | "checks" | "studies";
+  mode: "groups" | "matrix" | "checks" | "studies" | "model";
   source: string;
   measure: string;
   groups: { name: string; mean: string; sd: string; people: string }[];
@@ -17,6 +17,10 @@ export interface PublishedDraft {
   /** What each study gives; its numbers are kept for each kind apart. */
   kind: StudyKind;
   studies: { name: string; numbers: string[] }[];
+  /** For a model: each study with its correlations, in the order of `pairsOf`; empty where it left one out. */
+  tables: { name: string; people: string; r: string[] }[];
+  /** "0>2": an arrow from the first measure to the third. */
+  arrows: string[];
 }
 
 /** The numbers that each kind of study needs, in the order of `StudyKind` in `published.rs`. */
@@ -31,17 +35,23 @@ export type StudyNumber = (typeof STUDY_NUMBERS)[StudyKind][number];
 export const STUDY_KINDS = Object.keys(STUDY_NUMBERS) as StudyKind[];
 export const emptyStudy = () => ({ name: "", numbers: [] as string[] });
 
-export type PublishedProblem = "measure" | "names" | "same" | "number" | "r" | "sds" | "people" | "lines" | "matters" | "interval" | "ratio" | "events" | "few";
+export const emptyTable = () => ({ name: "", people: "", r: [] as string[] });
+/** Each pair of measures once: the second with the first, the third with the first, the third with the second. */
+export const pairsOf = (count: number) => Array.from({ length: count }, (_, i) => Array.from({ length: i }, (_, j) => [i, j] as const)).flat();
+
+export type PublishedProblem = "measure" | "names" | "same" | "number" | "r" | "sds" | "people" | "lines" | "matters" | "interval" | "ratio" | "events" | "few" | "three" | "arrows" | "alone" | "circle" | "pair";
 
 const EMPTY_GROUP = { name: "", mean: "", sd: "", people: "" };
 export const emptyGroup = () => ({ ...EMPTY_GROUP });
 export const NO_PUBLISHED: PublishedDraft = {
-  mode: "groups", source: "", measure: "", groups: [EMPTY_GROUP, EMPTY_GROUP], measures: ["", "", ""], r: [[], [""], ["", ""]], sds: ["", "", ""], people: "", lines: "", matters: "", kind: "means", studies: [emptyStudy(), emptyStudy(), emptyStudy()],
+  mode: "groups", source: "", measure: "", groups: [EMPTY_GROUP, EMPTY_GROUP], measures: ["", "", ""], r: [[], [""], ["", ""]], sds: ["", "", ""], people: "", lines: "", matters: "", kind: "means", studies: [emptyStudy(), emptyStudy(), emptyStudy()], tables: [emptyTable(), emptyTable(), emptyTable()], arrows: [],
 };
 /** Mirrors the limits in `published.rs`. */
 export const MAX_GROUPS = 20;
 export const MAX_MEASURES = 15;
 export const MAX_STUDIES = 200;
+export const MAX_MODEL_MEASURES = 8;
+export const MAX_TABLES = 60;
 
 /** A number in Western or Arabic digits, with a point or a comma; null when it is not one. */
 export function readTyped(text: string): number | null {
@@ -118,6 +128,44 @@ function studyProblem(kind: StudyKind, numbers: (number | null)[]): PublishedPro
   }
 }
 
+const arrowsOf = (draft: PublishedDraft) => draft.arrows.map((a) => a.split(">").map(Number) as [from: number, to: number]);
+
+/** Every measure takes part, and no arrow leads back to where it came from. */
+function arrowProblem(arrows: [from: number, to: number][], count: number): PublishedProblem | null {
+  if (arrows.length === 0) return "arrows";
+  let left = Array.from({ length: count }, (_, i) => i);
+  if (left.some((i) => !arrows.some((a) => a.includes(i)))) return "alone";
+  while (left.length > 0) {
+    const waits = left.filter((j) => arrows.some(([from, to]) => to === j && left.includes(from)));
+    if (waits.length === left.length) return "circle";
+    left = waits;
+  }
+  return null;
+}
+
+function readModel(draft: PublishedDraft, names: string[]): Extract<PublishedRequest["numbers"], { type: "model" }> | PublishedProblem {
+  if (names.length < 3) return "three";
+  const pairs = pairsOf(names.length);
+  const typed = draft.tables.filter((s) => s.name.trim() || s.people.trim() || pairs.some((_, p) => s.r[p]?.trim()));
+  const studies = typed.map((s) => s.name.trim());
+  if (typed.length < 2 || studies.some((n) => !n)) return "names";
+  if (new Set(studies).size < studies.length) return "same";
+  const tables = [];
+  for (const [i, s] of typed.entries()) {
+    const values = pairs.map((_, p) => ((s.r[p] ?? "").trim() === "" ? null : (readTyped(s.r[p]) ?? NaN)));
+    if (values.some(Number.isNaN) || values.every((v) => v === null)) return "number";
+    if (values.some((v) => v !== null && Math.abs(v) >= 1)) return "r";
+    const people = readTyped(s.people);
+    if (!isPeople(people)) return "people";
+    if (people < 4) return "few";
+    tables.push({ name: studies[i], people, correlations: names.slice(1).map((_, row) => values.filter((_, p) => pairs[p][0] === row + 1)) });
+  }
+  // The answer needs one number at least for each pair.
+  if (pairs.some((_, p) => typed.every((s) => !s.r[p]?.trim()))) return "pair";
+  const arrows = arrowsOf(draft);
+  return arrowProblem(arrows, names.length) ?? { type: "model", names, tables, arrows };
+}
+
 /** The request for what was typed, or the first thing that is missing. */
 export function readPublished(draft: PublishedDraft): { request: PublishedRequest } | { problem: PublishedProblem } {
   const source = draft.source.trim();
@@ -163,6 +211,10 @@ export function readPublished(draft: PublishedDraft): { request: PublishedReques
   const names = draft.measures.map((m) => m.trim());
   const wrong = unusable(names);
   if (wrong) return { problem: wrong };
+  if (draft.mode === "model") {
+    const model = readModel(draft, names);
+    return typeof model === "string" ? { problem: model } : { request: { source, matters: null, numbers: model } };
+  }
   const correlations: number[][] = [];
   for (const row of draft.r.slice(1)) {
     const values = row.map(readTyped);
@@ -179,7 +231,7 @@ export function readPublished(draft: PublishedDraft): { request: PublishedReques
   return { request: { source, matters: null, numbers: { type: "matrix", names, correlations, sds: sds as number[], people } } };
 }
 
-/** The draft with one more measure at the end, or without one of them. */
+/** The draft with one more measure at the end, or without one of them. The new pairs come after the others. */
 export const addMeasure = (d: PublishedDraft): Partial<PublishedDraft> => ({
   measures: [...d.measures, ""],
   sds: [...d.sds, ""],
@@ -187,5 +239,12 @@ export const addMeasure = (d: PublishedDraft): Partial<PublishedDraft> => ({
 });
 export const removeMeasure = (d: PublishedDraft, gone: number): Partial<PublishedDraft> => {
   const rest = <T,>(list: T[]) => list.filter((_, i) => i !== gone);
-  return { measures: rest(d.measures), sds: rest(d.sds), r: rest(d.r).map((row, i) => (i < gone ? row : rest(row))) };
+  const pairs = pairsOf(d.measures.length);
+  return {
+    measures: rest(d.measures),
+    sds: rest(d.sds),
+    r: rest(d.r).map((row, i) => (i < gone ? row : rest(row))),
+    tables: d.tables.map((s) => ({ ...s, r: pairs.flatMap((pair, p) => (pair.includes(gone) ? [] : [s.r[p] ?? ""])) })),
+    arrows: arrowsOf(d).filter((a) => !a.includes(gone)).map((a) => a.map((i) => (i > gone ? i - 1 : i)).join(">")),
+  };
 };

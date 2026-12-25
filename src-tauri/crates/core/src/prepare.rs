@@ -352,6 +352,7 @@ pub(crate) fn add_column(
         suspect_codes: vec![],
         low: None,
         high: None,
+        usual: None,
         answers: vec![],
         origin: Some(origin),
     });

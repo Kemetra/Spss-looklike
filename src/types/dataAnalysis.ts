@@ -44,6 +44,9 @@ export type AnalysisKind =
   | "answer_map"
   | "trend_change"
   | "clusters"
+  | "must_have"
+  | "recipes"
+  | "choices"
   | "published"
   | "ask"
   | "prediction"
@@ -73,6 +76,14 @@ export interface More {
   shares?: { column: string; value: number; percent: number }[];
   /** A test: the code of the right answer of each item. */
   right?: number[];
+  /** Recipes: who belongs to the set of each column. In a result, `column` is a name. */
+  sets?: { column: string; marks?: number[]; member?: number | null }[];
+  /** Recipes: the factors whose presence should help. */
+  expected?: string[];
+  /** Recipes: how often a combination must lead to the result, from 0 to 1. */
+  cut?: number;
+  /** Recipes: the fewest people that make a combination count. */
+  least?: number;
 }
 export type CorrelationMethod = "pearson" | "spearman";
 
@@ -91,6 +102,8 @@ export interface DataColumn {
   /** The lowest and the highest number. Missing in the tests of older parts. */
   low?: number | null;
   high?: number | null;
+  /** A tenth, a half and nine tenths of the people lie at or below these. */
+  usual?: [number, number, number] | null;
   /** Every different answer with its count; empty when there are many. */
   answers: { value: number; text: string; count: number }[];
   /** How the app made this column; null for the columns of the file. */
@@ -337,7 +350,9 @@ export interface PublishedRequest {
     | { type: "groups"; measure: string; groups: { name: string; mean: number; sd: number; people: number }[] }
     | { type: "matrix"; names: string[]; correlations: number[][]; sds: number[]; people: number }
     | { type: "checks"; checks: PublishedCheck[] }
-    | { type: "studies"; measure: string; kind: StudyKind; studies: { name: string; numbers: number[] }[] };
+    | { type: "studies"; measure: string; kind: StudyKind; studies: { name: string; numbers: number[] }[] }
+    /** Several correlation tables, null where a study left a pair out, and arrows by the place of the measures. */
+    | { type: "model"; names: string[]; tables: { name: string; people: number; correlations: (number | null)[][] }[]; arrows: [from: number, to: number][] };
 }
 
 /** What was taken from each study. Mirrors `StudyKind` in `published.rs`. */
@@ -619,6 +634,22 @@ export type ReportFigure =
       y: string;
       /** `points` hold a time and the percentage from then on. */
       lines: { name: string; points: [time: number, percent: number][] }[];
+    }
+  | {
+      /** People by a factor and the result, with the border that nobody stands above. */
+      type: "corner";
+      caption: string;
+      x: string;
+      y: string;
+      /** Names of the staircase and the straight line. */
+      keys: [steps: string, line: string];
+      xRange: [number, number];
+      yRange: [number, number];
+      /** Whether the empty corner is on the side of high values. */
+      turned: boolean;
+      cells: { x: number; y: number; n: number }[];
+      steps: [x: number, y: number][];
+      line: { slope: number; intercept: number } | null;
     }
   | {
       type: "scree";

@@ -110,6 +110,41 @@
   pointer-events: none;
 }
 
+/* Questions that ask people to choose */
+.pl-parts {
+  display: grid;
+  gap: var(--sp-4);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.pl-remove {
+  justify-self: start;
+  align-self: start;
+}
+
+.pl-levels.input {
+  height: auto;
+  line-height: 1.8;
+  resize: vertical;
+}
+
+.pl-titles {
+  display: grid;
+  gap: var(--sp-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pl-titles li {
+  align-items: start;
+  border-block-end: 1px solid var(--border-subtle);
+  display: flex;
+  gap: var(--sp-3);
+  justify-content: space-between;
+  padding-block-end: var(--sp-2);
+}
+
 /* The responses of an open questionnaire */
 .rs-count {
   display: grid;

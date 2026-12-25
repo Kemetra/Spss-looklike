@@ -52,6 +52,9 @@ pub struct ColumnSummary {
     /// The lowest and the highest number; `None` for text.
     pub low: Option<f64>,
     pub high: Option<f64>,
+    /// A low, a middle and a high number for these people: a tenth, a half and nine tenths of them lie
+    /// at or below. `None` for text.
+    pub usual: Option<[f64; 3]>,
     /// Every different answer with its count; empty when there are many.
     pub answers: Vec<AnswerCount>,
     /// How the app made this column; `None` for the columns of the file.
@@ -143,6 +146,18 @@ impl Dataset {
             let col = &mut self.summary.columns[i];
             col.low = ends(counts.first());
             col.high = ends(counts.last());
+            col.usual = (numbers && !counts.is_empty()).then(|| {
+                let people: usize = counts.iter().map(|c| c.1).sum();
+                [0.1, 0.5, 0.9].map(|part| {
+                    let place = (part * people as f64).ceil() as usize;
+                    let mut seen = 0;
+                    let found = counts.iter().find(|c| {
+                        seen += c.1;
+                        seen >= place
+                    });
+                    found.map_or(f64::NAN, |c| c.0)
+                })
+            });
             col.valid = valid;
             col.missing = self.summary.rows - valid;
             col.distinct = counts.len();
@@ -348,6 +363,31 @@ fn cell_text(cell: &Data) -> String {
     }
 }
 
+/// What separates the columns: the mark that cuts the rows into as many cells as the header has. A
+/// question may hold the other marks in its title, so counting them there is not enough.
+fn delimiter_of(text: &str) -> u8 {
+    let cells = |delimiter: u8| -> Vec<usize> {
+        (csv::ReaderBuilder::new().has_headers(false).flexible(true))
+            .delimiter(delimiter)
+            .from_reader(text.as_bytes())
+            .records()
+            .take(21)
+            .map_while(Result::ok)
+            .map(|r| r.len())
+            .collect()
+    };
+    (*b",;\t")
+        .into_iter()
+        .filter_map(|d| {
+            let cells = cells(d);
+            let (header, rows) = cells.split_first()?;
+            let even = rows.iter().filter(|n| *n == header).count();
+            (*header > 1).then_some(((even, *header, d == b','), d))
+        })
+        .max_by_key(|(fit, _)| *fit)
+        .map_or(b',', |(_, d)| d)
+}
+
 /// Like `cell_text`, but keeps the time of the day.
 fn cell_text_with_time(cell: &Data) -> String {
     let Data::DateTime(d) = cell else {
@@ -390,14 +430,7 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         },
     };
     let text = encoding.decode_with_bom_removal(bytes).0;
-    let header = text
-        .lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or_default();
-    let delimiter = (*b",;\t")
-        .into_iter()
-        .max_by_key(|d| (header.bytes().filter(|b| b == d).count(), *d == b','))
-        .unwrap_or(b',');
+    let delimiter = delimiter_of(&text);
     let mut grid = Vec::new();
     let mut cells = 0;
     // A cell with several lines takes several lines of the file but one row of a spreadsheet.
@@ -571,6 +604,7 @@ pub(crate) fn build_dataset(
             suspect_codes: vec![],
             low: None,
             high: None,
+            usual: None,
             answers: vec![],
             origin: None,
         });

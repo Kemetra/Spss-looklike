@@ -13,6 +13,9 @@ const MAX_GROUPS: usize = 20;
 const MAX_MEASURES: usize = 15;
 const MAX_CHECKS: usize = 200;
 const MAX_STUDIES: usize = 200;
+/// Every two measures need a correlation, and every correlation has a spread of its own.
+const MAX_MODEL_MEASURES: usize = 8;
+const MAX_TABLES: usize = 60;
 /// More people than any study has. Keeps typing errors away from the formulas.
 const MAX_PEOPLE: f64 = 1e8;
 
@@ -58,6 +61,21 @@ pub enum PublishedNumbers {
         kind: StudyKind,
         studies: Vec<PublishedStudy>,
     },
+    /// The correlation tables of several studies, and a model to test on all of them.
+    Model {
+        names: Vec<String>,
+        tables: Vec<PublishedTable>,
+        /// From and to, by the place of the measures counting from 0.
+        arrows: Vec<[usize; 2]>,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PublishedTable {
+    pub name: String,
+    pub people: f64,
+    /// Below the diagonal, as in `Matrix`. Empty where the study did not report it.
+    pub correlations: Vec<Vec<Option<f64>>>,
 }
 
 /// What was taken from each study, and so what its `numbers` are.
@@ -392,6 +410,83 @@ fn prepare_studies(kind: StudyKind, studies: &[PublishedStudy]) -> CoreResult<Pr
     })
 }
 
+fn prepare_model(
+    names: &[String],
+    tables: &[PublishedTable],
+    arrows: &[[usize; 2]],
+) -> CoreResult<Prepared> {
+    let mut names = check_names(names.iter())?;
+    let k = names.len();
+    if k < 3 {
+        return Err(CoreError::data("three_measures_needed", ""));
+    }
+    if k > MAX_MODEL_MEASURES {
+        return Err(CoreError::data(
+            "too_many_columns",
+            MAX_MODEL_MEASURES.to_string(),
+        ));
+    }
+    if tables.len() < 2 {
+        return Err(CoreError::data("published_two_studies", ""));
+    }
+    if tables.len() > MAX_TABLES {
+        return Err(CoreError::data("too_many_columns", MAX_TABLES.to_string()));
+    }
+    let studies = check_names(tables.iter().map(|t| &t.name))?;
+    check_arrows(&names, arrows)?;
+    let mut rows = vec![];
+    for table in tables {
+        let shaped = table.correlations.len() == k - 1
+            && (table.correlations.iter().enumerate()).all(|(i, row)| row.len() == i + 1);
+        if !shaped {
+            return Err(CoreError::InvalidArgument("The table is incomplete".into()));
+        }
+        let mut row: Vec<Option<f64>> = table.correlations.concat();
+        let possible = (row.iter().flatten()).all(|r| r.is_finite() && r.abs() < 1.0);
+        if !possible || !is_people(table.people, 4.0) || row.iter().all(Option::is_none) {
+            return Err(wrong(&table.name));
+        }
+        row.push(Some(table.people));
+        rows.push(row);
+    }
+    let arrows: Vec<String> = (arrows.iter())
+        .map(|[from, to]| format!("{}-{}", from + 1, to + 1))
+        .collect();
+    let args = vec![
+        "published_model".into(),
+        format!("measures={k}"),
+        format!("arrows={}", arrows.join(",")),
+    ];
+    names.extend(studies);
+    Ok(Prepared { args, rows, names })
+}
+
+/// Every measure takes part, and no arrow leads back to where it came from.
+fn check_arrows(names: &[String], arrows: &[[usize; 2]]) -> CoreResult<()> {
+    let k = names.len();
+    if arrows.is_empty() {
+        return Err(CoreError::data("arrows_needed", ""));
+    }
+    let known = |[from, to]: &[usize; 2]| *from < k && *to < k && from != to;
+    let twice = (arrows.iter().enumerate()).any(|(i, a)| arrows[..i].contains(a));
+    if twice || !arrows.iter().all(known) {
+        return Err(CoreError::InvalidArgument("Unknown arrow".into()));
+    }
+    if let Some(alone) = (0..k).find(|i| !arrows.iter().any(|a| a.contains(i))) {
+        return Err(CoreError::data("measure_without_arrow", &names[alone]));
+    }
+    let mut left: Vec<usize> = (0..k).collect();
+    while !left.is_empty() {
+        let waits = |j: &usize| arrows.iter().any(|[f, t]| t == j && left.contains(f));
+        let next: Vec<usize> = left.iter().copied().filter(waits).collect();
+        if next.len() == left.len() {
+            return Err(CoreError::data("arrows_in_circle", &names[left[0]]));
+        }
+        left = next;
+    }
+    Ok(())
+}
+
 /// `V1=2` is the second group, `V2` the second measure and `check2` the second printed result.
 fn resolve(kind: &PublishedNumbers, names: &[String], reference: &str) -> ResultLabel {
     let prefix = match kind {
@@ -399,12 +494,19 @@ fn resolve(kind: &PublishedNumbers, names: &[String], reference: &str) -> Result
         PublishedNumbers::Matrix { .. } => "V",
         PublishedNumbers::Checks { .. } => "check",
         PublishedNumbers::Studies { .. } => "study",
+        // The names of the studies stand after those of the measures.
+        PublishedNumbers::Model { .. } if reference.starts_with("study") => "study",
+        PublishedNumbers::Model { .. } => "V",
+    };
+    let before = match kind {
+        PublishedNumbers::Model { names, .. } if prefix == "study" => names.len(),
+        _ => 0,
     };
     let found: Option<Vec<String>> = reference
         .split('|')
         .map(|part| {
             let place: usize = part.strip_prefix(prefix)?.parse().ok()?;
-            names.get(place.checked_sub(1)?).cloned()
+            names.get(before + place.checked_sub(1)?).cloned()
         })
         .collect();
     ResultLabel {
@@ -429,6 +531,11 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         } => prepare_matrix(names, correlations, sds, *people)?,
         PublishedNumbers::Checks { checks } => prepare_checks(checks)?,
         PublishedNumbers::Studies { kind, studies, .. } => prepare_studies(*kind, studies)?,
+        PublishedNumbers::Model {
+            names,
+            tables,
+            arrows,
+        } => prepare_model(names, tables, arrows)?,
     };
     let work = WorkDir::new(RUN_PREFIX)?;
     let mut writer = csv::Writer::from_path(work.0.join("data.csv"))?;
@@ -447,7 +554,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
             Some(measure.trim().to_string()).filter(|m| !m.is_empty())
         }
         PublishedNumbers::Matrix { .. } => names.last().cloned(),
-        PublishedNumbers::Checks { .. } => None,
+        PublishedNumbers::Checks { .. } | PublishedNumbers::Model { .. } => None,
     };
     let mut result = DataAnalysisResult {
         analysis: AnalysisKind::Published,

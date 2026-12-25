@@ -43,7 +43,7 @@ import type { OutputFile, OutputsDraft } from "../views/outputs";
 import type { Deck } from "../views/slides";
 
 /** What the app keeps for studies in its own database. */
-type SavedPlan = "scales" | "rehearsal" | "responses";
+type SavedPlan = "scales" | "rehearsal" | "choice_questions" | "responses";
 
 declare global {
   interface Window {

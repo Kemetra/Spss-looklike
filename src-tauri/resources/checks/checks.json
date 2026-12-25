@@ -7309,5 +7309,300 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_must_have",
+    "source": "python",
+    "title": {
+      "en": "What high performance was never seen without",
+      "ar": "ما لم يظهر الأداء العالي من غيره"
+    },
+    "file": "training_results",
+    "analysis": "must_have",
+    "outcome": "performance",
+    "variables": [
+      "training",
+      "motivation"
+    ],
+    "values": [
+      {
+        "table": "must_effects",
+        "row": 0,
+        "col": "steps_d",
+        "expected": "0.407770",
+        "label": {
+          "en": "Size of the first factor (steps)",
+          "ar": "حجم أثر العامل الأول (الدرجات)"
+        }
+      },
+      {
+        "table": "must_effects",
+        "row": 0,
+        "col": "line_d",
+        "expected": "0.373900",
+        "label": {
+          "en": "The same by a straight line",
+          "ar": "نفسه بخط مستقيم"
+        }
+      },
+      {
+        "table": "must_effects",
+        "row": 1,
+        "col": "steps_d",
+        "expected": "0.088704",
+        "label": {
+          "en": "Size of the second factor",
+          "ar": "حجم أثر العامل الثاني"
+        }
+      },
+      {
+        "table": "must_levels",
+        "row": 5,
+        "col": "V2",
+        "expected": "14",
+        "label": {
+          "en": "Training needed for the middle level",
+          "ar": "التدريب المطلوب للمستوى المتوسط"
+        }
+      },
+      {
+        "table": "must_levels",
+        "row": 10,
+        "col": "V2",
+        "expected": "34",
+        "label": {
+          "en": "Training needed for the highest level",
+          "ar": "التدريب المطلوب لأعلى مستوى"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_recipes",
+    "source": "python",
+    "title": {
+      "en": "Four conditions of a successful project",
+      "ar": "أربعة شروط لنجاح مشروع"
+    },
+    "file": "project_success",
+    "analysis": "recipes",
+    "outcome": "success",
+    "variables": [
+      "support",
+      "skill",
+      "funding",
+      "mentor"
+    ],
+    "more": {
+      "task": "high",
+      "sets": [
+        {
+          "column": "success",
+          "marks": [
+            2,
+            5.5,
+            9
+          ]
+        },
+        {
+          "column": "support",
+          "marks": [
+            2,
+            4,
+            6
+          ]
+        },
+        {
+          "column": "skill",
+          "marks": [
+            2,
+            4,
+            6
+          ]
+        },
+        {
+          "column": "funding",
+          "marks": [
+            2,
+            4,
+            6
+          ]
+        },
+        {
+          "column": "mentor",
+          "member": 2
+        }
+      ],
+      "expected": [
+        "support",
+        "skill",
+        "funding",
+        "mentor"
+      ],
+      "cut": 0.75,
+      "least": 3
+    },
+    "values": [
+      {
+        "table": "recipe_rows",
+        "row": 0,
+        "col": "n",
+        "expected": "15",
+        "label": {
+          "en": "People in the first combination",
+          "ar": "عدد أصحاب الخلطة الأولى"
+        }
+      },
+      {
+        "table": "recipe_rows",
+        "row": 0,
+        "col": "consistency",
+        "expected": "0.964714",
+        "label": {
+          "en": "How often it leads to success",
+          "ar": "مدى اتساقها مع النجاح"
+        }
+      },
+      {
+        "table": "recipes",
+        "row": 0,
+        "col": "consistency",
+        "expected": "0.868385",
+        "label": {
+          "en": "Consistency of the first recipe",
+          "ar": "اتساق أول وصفة"
+        }
+      },
+      {
+        "table": "recipes",
+        "row": 0,
+        "col": "coverage",
+        "expected": "0.514077",
+        "label": {
+          "en": "Its coverage",
+          "ar": "تغطيتها"
+        }
+      },
+      {
+        "table": "recipes",
+        "row": 0,
+        "col": "unique_coverage",
+        "expected": "0.206463",
+        "label": {
+          "en": "What it alone covers",
+          "ar": "ما تغطيه وحدها"
+        }
+      },
+      {
+        "table": "recipe_total",
+        "row": 0,
+        "col": "consistency",
+        "expected": "0.840183",
+        "label": {
+          "en": "Consistency of all recipes",
+          "ar": "اتساق الوصفات معًا"
+        }
+      },
+      {
+        "table": "recipe_total",
+        "row": 0,
+        "col": "coverage",
+        "expected": "0.611658",
+        "label": {
+          "en": "Coverage of all recipes",
+          "ar": "تغطية الوصفات معًا"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_choice_experiment",
+    "source": "python",
+    "title": {
+      "en": "Seventy people choose between two offers and neither",
+      "ar": "سبعون شخصًا يختارون بين عرضين أو لا شيء"
+    },
+    "file": "shop_choices",
+    "analysis": "choices",
+    "variables": [
+      "A: price = 150; delivery = same day; free return = yes | B: price = 150; delivery = two days; free return = no | C: none of these",
+      "A: price = 150; delivery = a week; free return = yes | B: price = 100; delivery = same day; free return = no | C: none of these",
+      "A: price = 150; delivery = same day; free return = no | B: price = 100; delivery = a week; free return = no | C: none of these",
+      "A: price = 100; delivery = same day; free return = no | B: price = 200; delivery = two days; free return = no | C: none of these",
+      "A: price = 200; delivery = two days; free return = no | B: price = 100; delivery = same day; free return = yes | C: none of these",
+      "A: price = 200; delivery = two days; free return = yes | B: price = 100; delivery = a week; free return = yes | C: none of these"
+    ],
+    "values": [
+      {
+        "table": "choice_effects",
+        "row": 1,
+        "col": "b",
+        "expected": "-0.14606",
+        "label": {
+          "en": "Price 150 against 100",
+          "ar": "السعر 150 مقابل 100"
+        }
+      },
+      {
+        "table": "choice_effects",
+        "row": 1,
+        "col": "se",
+        "expected": "0.17599",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "choice_effects",
+        "row": 5,
+        "col": "b",
+        "expected": "-0.80852",
+        "label": {
+          "en": "A week against the same day",
+          "ar": "أسبوع مقابل نفس اليوم"
+        }
+      },
+      {
+        "table": "choice_effects",
+        "row": 8,
+        "col": "b",
+        "expected": "-0.70017",
+        "label": {
+          "en": "Neither",
+          "ar": "لا شيء منهما"
+        }
+      },
+      {
+        "table": "choice_importance",
+        "row": 0,
+        "col": "importance",
+        "expected": "43.2379",
+        "label": {
+          "en": "Importance of the first part %",
+          "ar": "أهمية العنصر الأول %"
+        }
+      },
+      {
+        "table": "choice_importance",
+        "row": 0,
+        "col": "chi_square",
+        "expected": "20.472",
+        "label": {
+          "en": "Its Wald test",
+          "ar": "اختبار والد له"
+        }
+      },
+      {
+        "table": "choice_fit",
+        "row": 0,
+        "col": "r2",
+        "expected": "0.047449",
+        "label": {
+          "en": "McFadden's R²",
+          "ar": "معامل ماكفادن"
+        }
+      }
+    ]
   }
 ]
