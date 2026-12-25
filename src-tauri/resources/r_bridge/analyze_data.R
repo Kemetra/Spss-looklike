@@ -12,8 +12,8 @@ args <- commandArgs(trailingOnly = TRUE)
 mode <- args[[1L]]
 opts <- list()
 for (a in args[-1L]) {
-  parts <- strsplit(a, "=", fixed = TRUE)[[1L]]
-  opts[[parts[[1L]]]] <- strsplit(parts[[2L]], ",", fixed = TRUE)[[1L]]
+  # The value may hold an equals sign of its own, as in focal=V3=2.
+  opts[[sub("=.*", "", a)]] <- strsplit(sub("^[^=]*=", "", a), ",", fixed = TRUE)[[1L]]
 }
 
 out <- list()
@@ -445,6 +445,7 @@ source("tests.R", encoding = "UTF-8")
 extras <- c("agreement", "importance", "turning", "answer_signs")
 if (mode %in% extras) source("models.R", encoding = "UTF-8")
 if (mode %in% extras) source("extras.R", encoding = "UTF-8")
+if (mode == "shake") source("shake.R", encoding = "UTF-8")
 if (startsWith(mode, "published_")) source("published.R", encoding = "UTF-8")
 if (mode %in% c("logistic", "factorial", "checkup")) for (part in c("models.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
 if (mode == "find_factors") source("factors.R", encoding = "UTF-8")
@@ -458,6 +459,7 @@ switch(mode,
   association = association(data),
   mcnemar = mcnemar(data),
   correlation = correlation(data),
+  shake = shake(data),
   regression = regression(data),
   reliability = reliability(data),
   item_table = item_table(data),

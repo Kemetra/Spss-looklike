@@ -315,10 +315,11 @@ export const OutputsView: React.FC<{
             <>
               {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
-              <label className="da-field">
+              {/* This one has its reason already, written before its numbers. */}
+              {selected.result.analysis !== "shake" && <label className="da-field">
                 <span>{chapterText[locale].why}</span>
                 <textarea className="textarea" rows={2} placeholder={chapterText[locale].whyHint} value={selected.why ?? ""} onChange={(e) => outputs.setWhy(selected.id, e.target.value)} />
-              </label>
+              </label>}
               {selected.earlier?.map((e, i, all) => (
                 <Disclosure key={e.replacedAt} title={repeatText[locale].earlier(new Date(e.replacedAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" }))}>
                   <Comparison before={e.result} after={selected.result} names={Object.assign({}, ...all.slice(i).map((x) => x.names))} />

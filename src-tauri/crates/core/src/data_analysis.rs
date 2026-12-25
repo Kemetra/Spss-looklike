@@ -36,6 +36,8 @@ const MISSING: &str = include_str!("../../../resources/r_bridge/missing.R");
 const PROFILES: &str = include_str!("../../../resources/r_bridge/profiles.R");
 /// Two people, shares of factors, turning points and careless answers, read after the models.
 const EXTRAS: &str = include_str!("../../../resources/r_bridge/extras.R");
+/// The main analysis again under every other defensible choice, read by the script above.
+const SHAKE: &str = include_str!("../../../resources/r_bridge/shake.R");
 /// Numbers typed from the tables of a published study, read by the script above.
 const PUBLISHED: &str = include_str!("../../../resources/r_bridge/published.R");
 /// A result with two answers, read after the models.
@@ -47,9 +49,10 @@ const CHECKUP: &str = include_str!("../../../resources/r_bridge/checkup.R");
 /// The axes behind a set of items.
 const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 17] = [
+pub(crate) const PARTS: [(&str, &str); 18] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
+    ("shake.R", SHAKE),
     ("pls.R", PLS),
     ("sem.R", SEM),
     ("pls_more.R", PLS_MORE),
@@ -123,6 +126,8 @@ pub enum AnalysisKind {
     Ask,
     /// How well does a regression predict people it has not seen?
     Prediction,
+    /// Does the main result hold under the other choices that a careful researcher could defend?
+    Shake,
     /// Does a regression suit the data, and does one person turn its answer?
     Checkup,
     /// A regression on people inside places: `group` says which place.
@@ -159,6 +164,7 @@ impl AnalysisKind {
             Self::Published => "published",
             Self::Ask => "ask",
             Self::Prediction => "prediction",
+            Self::Shake => "shake",
             Self::Logistic => "logistic",
             Self::Factorial => "factorial",
             Self::FindFactors => "find_factors",
@@ -231,6 +237,9 @@ pub struct DataAnalysisRequest {
     /// `Ask` only, beside the columns of the regression it is about.
     #[serde(default)]
     pub question: Option<Question>,
+    /// `Shake` only, beside the choices of the analysis it is about.
+    #[serde(default)]
+    pub shake: Option<Shake>,
     /// People inside places, change over time, missing answers and hidden groups.
     #[serde(default)]
     pub further: Further,
@@ -395,6 +404,27 @@ pub struct NamedQuestion {
     pub others: Vec<String>,
 }
 
+/// What is tried again, and why the person chose the main analysis. The reason is written before any
+/// other way is calculated, and is kept with all of them.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Shake {
+    /// The main analysis: a comparison of groups, a correlation or a regression.
+    pub base: AnalysisKind,
+    /// A correlation: the two columns. A regression: one of its rows, such as `V3` or `V3=2`.
+    /// In a result: the names, with the group after its column.
+    #[serde(default)]
+    pub focal: Vec<String>,
+    /// A regression: factors that could be in the model or not. In a result: their names.
+    #[serde(default)]
+    pub debated: Vec<String>,
+    pub reason: String,
+}
+
+/// Every debatable factor doubles the ways.
+const MAX_DEBATED: usize = 3;
+const MAX_REASON: usize = 1000;
+
 /// What a question about a regression can use: the values that the people in it have.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -530,6 +560,7 @@ pub struct DataAnalysisResult {
     pub theories: Vec<Theory>,
     pub map: Option<CauseMap>,
     pub question: Option<NamedQuestion>,
+    pub shake: Option<Shake>,
     pub further: Further,
     pub matters: Option<f64>,
     pub second: Option<String>,
@@ -715,6 +746,9 @@ fn known_column(data: &Dataset, key: &str) -> CoreResult<usize> {
 
 /// Checks the choices and returns the arguments for the script.
 pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<String>> {
+    if req.analysis == AnalysisKind::Shake {
+        return shake_args(data, req);
+    }
     let mut variables: Vec<&String> = Vec::new();
     for v in &req.variables {
         if !variables.contains(&v) {
@@ -1089,6 +1123,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
             push("axes", &axes);
         }
+        AnalysisKind::Shake => {
+            return Err(CoreError::InvalidArgument(
+                "Other ways need a main analysis".into(),
+            ));
+        }
         AnalysisKind::Published => {
             return Err(CoreError::InvalidArgument(
                 "Published numbers have their own command".into(),
@@ -1390,6 +1429,55 @@ pub(crate) fn is_left_out(
     req.missing_codes
         .iter()
         .any(|m| m.value == value && m.column == data.summary.columns[column].key)
+}
+
+/// The choices of the main analysis, and what to try beside them.
+fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<String>> {
+    let shake = (req.shake.as_ref())
+        .filter(|s| !s.reason.trim().is_empty() && s.reason.chars().count() <= MAX_REASON)
+        .ok_or_else(|| CoreError::data("no_reason", ""))?;
+    let wrong = |what: &str| Err(CoreError::InvalidArgument(what.to_string()));
+    let main = DataAnalysisRequest {
+        analysis: shake.base,
+        ..req.clone()
+    };
+    let mut args = script_args(data, &main)?;
+    args[0] = AnalysisKind::Shake.mode().to_string();
+    args.push(format!("base={}", shake.base.mode()));
+    let used = |key: &String| req.variables.contains(key);
+    match (shake.base, &shake.focal[..]) {
+        (AnalysisKind::CompareGroups, []) => {
+            if req.ranks {
+                args.push("ranks=yes".to_string());
+            }
+        }
+        (AnalysisKind::Correlation, [a, b]) if a != b && used(a) && used(b) => {}
+        (AnalysisKind::Regression, [row]) => {
+            let factor = row.split('=').next().unwrap_or_default().to_string();
+            if !used(&factor) || shake.debated.iter().any(|d| *d == factor || !used(d)) {
+                return wrong("The factors to try must be in the regression");
+            }
+        }
+        _ => return wrong("This analysis cannot be tried in other ways"),
+    }
+    if !shake.focal.is_empty() {
+        args.push(format!("focal={}", shake.focal.join(",")));
+    }
+    let mut debated: Vec<&str> = vec![];
+    for d in &shake.debated {
+        if !debated.contains(&d.as_str()) {
+            debated.push(d);
+        }
+    }
+    if debated.len() > MAX_DEBATED
+        || (shake.base != AnalysisKind::Regression && !debated.is_empty())
+    {
+        return wrong("Too many factors to try with and without");
+    }
+    if !debated.is_empty() {
+        args.push(format!("debated={}", debated.join(",")));
+    }
+    Ok(args)
 }
 
 /// The question of a request, if the regression can answer it.
@@ -1730,6 +1818,9 @@ pub fn run_analysis(
         question: (req.question.as_ref())
             .filter(|_| req.analysis == AnalysisKind::Ask)
             .map(|q| named_question(data, req, q)),
+        shake: (req.shake.as_ref())
+            .filter(|_| req.analysis == AnalysisKind::Shake)
+            .map(|s| named_shake(data, s)),
         further: Further {
             others: (req.further.others.iter())
                 .map(|k| column_name(data, k))
@@ -1852,6 +1943,27 @@ fn column_name(data: &Dataset, key: &str) -> String {
     data.index_of(key)
         .map(|i| data.result_name(i).to_string())
         .unwrap_or_default()
+}
+
+fn named_shake(data: &Dataset, shake: &Shake) -> Shake {
+    Shake {
+        base: shake.base,
+        focal: (shake.focal.iter())
+            .flat_map(|f| match f.split_once('=') {
+                Some((key, _)) => {
+                    let group = resolve(data, &[], f).names;
+                    std::iter::once(column_name(data, key))
+                        .chain(group)
+                        .collect()
+                }
+                None => vec![column_name(data, f)],
+            })
+            .collect(),
+        debated: (shake.debated.iter())
+            .map(|k| column_name(data, k))
+            .collect(),
+        reason: shake.reason.trim().to_string(),
+    }
 }
 
 fn named_question(data: &Dataset, req: &DataAnalysisRequest, q: &Question) -> NamedQuestion {

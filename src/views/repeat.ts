@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
   isObject,
@@ -44,10 +44,17 @@ export class CannotRepeat extends Error {
 export type Notice = { code: "rows_kept" | "answer_absent" | "new_code"; detail: string };
 
 /** A request with every column key put through `move`. */
+/** A row of a regression can be a group of a column ("V2=1"). */
+const movedTarget = (target: string, move: (key: string) => string) => {
+  const [key, ...value] = target.split("=");
+  return [move(key), ...value].join("=");
+};
+const moveShake = (shake: ShakeRecord, move: (key: string) => string): ShakeRecord => ({ ...shake, focal: shake.focal.map((f) => movedTarget(f, move)), debated: shake.debated.map(move) });
+
 function withKeys(request: DataAnalysisRequest, move: (key: string) => string): DataAnalysisRequest {
   const all = (keys: string[]) => keys.map(move);
   const one = (key: string | null) => key && move(key);
-  const { model, structure, map, question } = request;
+  const { model, structure, map, question, shake } = request;
   return {
     ...request,
     outcome: one(request.outcome),
@@ -61,12 +68,10 @@ function withKeys(request: DataAnalysisRequest, move: (key: string) => string): 
     // A theory is about factors ("V2") or about the groups of a column ("V2=1").
     theories: request.theories.map((t) => ({
       ...t,
-      claims: t.claims.map((c) => {
-        const [key, ...value] = c.target.split("=");
-        return { ...c, target: [move(key), ...value].join("=") };
-      }),
+      claims: t.claims.map((c) => ({ ...c, target: movedTarget(c.target, move) })),
     })),
     map: map && { ...map, nodes: map.nodes.map((n) => (n.hidden ? n : { ...n, name: move(n.name) })) },
+    ...(shake && { shake: moveShake(shake, move) }),
     further: { ...request.further, others: all(request.further?.others ?? []) },
     ...(question && { question: { ...question, factor: move(question.factor) } }),
   };
@@ -148,10 +153,11 @@ export function renamed<T>(x: T, renames: Renames): T {
 }
 
 /** What people read as the question. The number behind a text answer can stand for another text in another file. */
-const saidBy = ({ question, theories, notes }: DataAnalysisResult) =>
+const saidBy = ({ question, theories, notes, shake }: DataAnalysisResult) =>
   JSON.stringify([
     notes.filter((n) => n.code === "event").map((n) => n.detail.names),
     question && [question.factor, question.from, question.to],
+    shake && [shake.focal, shake.debated],
     (theories ?? []).map((t) => [t.name, [...t.claims].sort((a, b) => (a.target < b.target ? -1 : 1)).map((c) => [c.target, c.sign, c.place])]),
   ]);
 
@@ -226,7 +232,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   // Not asked the first time, so it was an amount then.
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
   const { followUp } = made;
-  const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) } };
+  const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) }, ...(followUp.shake && { shake: moveShake(followUp.shake, move) }) };
   const request = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
   if (!request || questionOf(request) !== questionOf(asked)) throw new CannotRepeat("other_question");
   if (!same) {

@@ -60,9 +60,12 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
       ))}
     </div>
     <ReportFigures figures={report.figures} />
-    {report.tables.map((table, n) => (
-      <ReportTable key={table.title} table={table} id={tableId?.(n)} />
-    ))}
+    {/* Every way stays in sight, without scrolling inside the table. */}
+    <div className={report.figures?.some((f) => f.type === "ways") ? "da-tables all-rows" : "da-tables"}>
+      {report.tables.map((table, n) => (
+        <ReportTable key={table.title} table={table} id={tableId?.(n)} />
+      ))}
+    </div>
     <div className="sheet-meta">
       {report.footnotes.map((f) => (
         <p key={f}>{f}</p>
