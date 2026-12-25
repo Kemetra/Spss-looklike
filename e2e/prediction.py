@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -36,9 +37,9 @@ def main():
             overflow = lambda: page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             button("جرّب استبيانًا جاهزًا").click()
-            page.get_by_role("radio", name="(الانحدار)").check()
+            shell.pick(page, "regression")
             page.locator("#da-outcome").select_option("V19")
             columns = page.locator(".da-columns input")
             names = page.locator(".da-columns bdi").all_inner_texts()
@@ -49,6 +50,7 @@ def main():
             button("شغّل التحليل").click()
 
             # 1. The words, the drawing and the tables.
+            shell.about(page, "أشخاص جدد")
             panel = page.get_by_role("region", name="هل يتوقع نتائج أشخاص جدد؟", exact=True)
             button("اختبره").click()
             panel.locator(".line-figure circle").first.wait_for()

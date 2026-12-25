@@ -14,6 +14,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, SHOTS, wait
 
 BRIDGE, UI = 14621, 14622
@@ -51,18 +52,18 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             choose = lambda path: page.evaluate("path => { window.chosen = path }", str(path))
             shot = lambda name, **more: page.screenshot(path=SHOTS / f"spss-{name}.png", **more)
-            entries = page.locator(".sidebar .outline-item:not(.out-table)")
+            entries = page.locator(".sidepanel .outline-item:not(.out-table)")
 
             def start():
                 page.goto(url)
                 page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(work)])
 
             def checks_page():
-                nav("تحليل بياناتي")
-                page.locator(".statusbar").get_by_role("button", name="كيف تأكدنا من الأرقام").click()
+                nav("التحليل")
+                shell.go(page, "checks")
                 return page.locator("section[aria-labelledby='spss-trial']")
 
             # 1. The commands go to one file that SPSS can read by itself.
@@ -100,11 +101,11 @@ def main():
             # 3. An old output file opens in the list, with its tables, and says what cannot be shown.
             nav("المخرجات")
             choose(old)
-            button("افتح مخرجات SPSS").click()
+            shell.more(page, "افتح مخرجات SPSS")
             page.get_by_role("alert").filter(has_text="SPSS 15").wait_for()
             shot("4-empty")
             choose(FILES / "reader.spv")
-            button("افتح مخرجات SPSS").click()
+            shell.more(page, "افتح مخرجات SPSS")
             expect(entries).to_have_count(1)
             expect(entries.first).to_have_text("reader")
             expect(page.get_by_role("alert")).to_have_count(0)

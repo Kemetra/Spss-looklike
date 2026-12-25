@@ -12,7 +12,8 @@ import type {
   Workspace,
   WorkspaceOverview,
 } from "./types/domain";
-import { AppShell } from "./components/AppShell";
+import { AppShell, STUDY_SECTIONS, type MenuId } from "./components/AppShell";
+import { FindBox, type Place } from "./components/FindBox";
 import { DataAnalysisView } from "./views/DataAnalysisView";
 import { NumberChecksView } from "./views/NumberChecksView";
 import { OutputsList, OutputsView } from "./views/OutputsView";
@@ -38,6 +39,21 @@ import { AnalysisMonitorView } from "./views/AnalysisMonitorView";
 import { ResultsCompareView } from "./views/ResultsCompareView";
 import { EvidenceReportsView } from "./views/EvidenceReportsView";
 import { SettingsView } from "./views/SettingsView";
+import { HomeView } from "./views/HomeView";
+import { WritingView } from "./views/WritingView";
+import { fileColumnNames } from "./views/analysisChoices";
+import { rememberKind } from "./views/catalogue";
+import { titleOf } from "./views/outputExport";
+import { chapterText } from "./i18n/chapter";
+import { commentsText } from "./i18n/comments";
+import { dataAnalysisText } from "./i18n/dataAnalysis";
+import { papersText } from "./i18n/papers";
+import { planningText } from "./i18n/planning";
+import { priorText } from "./i18n/priorStudies";
+import { scriptText } from "./i18n/scripts";
+import { thesisText } from "./i18n/thesis";
+import { versionsText } from "./i18n/versions";
+import { vivaText } from "./i18n/viva";
 
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
@@ -50,7 +66,7 @@ const WorkspaceApp: React.FC = () => {
   /** The question that is open in the viva room, so that a look at a result does not lose it. */
   const [question, setQuestion] = useState<string | null>(null);
   const { t, tx, tb, locale } = useI18n();
-  const [activeSection, setActiveSection] = useState<NavSection>("research");
+  const [activeSection, setActiveSection] = useState<NavSection>("home");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
@@ -161,29 +177,81 @@ const WorkspaceApp: React.FC = () => {
     const work = before.find((w) => w?.source.type === "file" && w.source.path === path);
     if (work) dataAnalysis.continueWith(work);
     else dataAnalysis.lookAt(path);
-    handleNavigate({ section: "data" });
+    openMenu("data");
   };
 
-  /** Pages about the output list. They keep the list at their side. */
-  const besideOutputs = ["thesis", "chapter", "viva", "papers", "versions", "comments", "prior"].includes(activeSection);
   const showOutputs = () => handleNavigate({ section: "outputs" });
+  const showWriting = () => handleNavigate({ section: "writing" });
   const showResult = (id: string) => {
     outputs.select(id);
     showOutputs();
   };
 
-  /** These sections work on the person's own files, or on none. */
-  const needsStudy = !["plan", "data", "scripts", "outputs", "thesis", "chapter", "viva", "papers", "versions", "comments", "prior", "checks"].includes(activeSection);
+  /** My data and Analysis are two sides of one page, so going to either also chooses the side. */
+  const { tab, setTab } = dataAnalysis;
+  const analysing = tab === "analyse" && !dataAnalysis.look;
+  const [dataSide, setDataSide] = useState<"check" | "prepare" | "history">("check");
+  if (tab !== "analyse" && tab !== dataSide) setDataSide(tab);
+  const [startChooser, setStartChooser] = useState(false);
+  const openMenu = (id: MenuId) => {
+    setStartChooser(false);
+    if (id === "analyse") {
+      // The same entry again goes back to the list of analyses.
+      if (activeSection === "data" && analysing) dataAnalysis.setPicking(true);
+      setTab("analyse");
+    } else if (id === "data") setTab(dataSide);
+    handleNavigate({ section: id === "analyse" ? "data" : id === "study" ? "research" : id });
+  };
+  const openChooser = () => {
+    openMenu("analyse");
+    dataAnalysis.setPicking(true);
+    setStartChooser(true);
+  };
+  const [firstPaper, setFirstPaper] = useState<"method" | "slides">("method");
+  const openPapers = (first: typeof firstPaper) => {
+    setFirstPaper(first);
+    handleNavigate({ section: "papers" });
+  };
 
-  // Saved work is offered where it continues, unless the person already went somewhere.
-  const hasSavedWork = dataAnalysis.offer !== null;
-  useEffect(() => {
-    if (hasSavedWork) setActiveSection((now) => (now === "research" ? "data" : now));
-  }, [hasSavedWork]);
+  const needsStudy = STUDY_SECTIONS.includes(activeSection) || activeSection === "settings";
+
+  const { data } = dataAnalysis;
+  const menuPlace = (id: MenuId, label: string): Place => ({ id, label, open: () => openMenu(id) });
+  const page = (section: NavSection, label: string): Place => ({ id: section, label, open: () => handleNavigate({ section }) });
+  const hasResults = outputs.items.some((i) => i.kind === "analysis");
+  const places: Place[] = [
+    menuPlace("home", tx("Start", "البداية")),
+    menuPlace("plan", planningText[locale].nav),
+    menuPlace("data", dataAnalysisText[locale].nav),
+    menuPlace("analyse", dataAnalysisText[locale].navAnalyse),
+    menuPlace("outputs", outputsText[locale].nav),
+    menuPlace("writing", tx("Thesis", "الرسالة")),
+    page("chapter", chapterText[locale].open),
+    ...(outputs.items.length > 0 ? [page("thesis", thesisText[locale].open)] : []),
+    page("comments", commentsText[locale].open),
+    ...(hasResults ? [page("papers", papersText[locale].open), page("prior", priorText[locale].open), page("viva", vivaText[locale].open), page("versions", versionsText[locale].open)] : []),
+    menuPlace("scripts", scriptText[locale].nav),
+    menuPlace("study", tx("Study in a folder", "دراسة في مجلد")),
+    menuPlace("checks", dataAnalysisText[locale].checksLink),
+    menuPlace("settings", t.nav.settings),
+  ];
+  const openAnalysis = (kind: Parameters<typeof rememberKind>[0]) => {
+    setTab("analyse");
+    if (data) {
+      rememberKind(kind);
+      dataAnalysis.change({ kind, others: [] });
+    }
+    handleNavigate({ section: "data" });
+  };
 
   return (
     <AppShell
       activeSection={activeSection}
+      analysing={analysing}
+      onOpenMenu={openMenu}
+      file={data && { name: data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
+      results={outputs.items.length}
+      find={<FindBox pages={places} results={outputs.items.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
       onSelectSection={(section) => handleNavigate({ section })}
       onNavigate={handleNavigate}
       focusTarget={focusTarget}
@@ -193,8 +261,8 @@ const WorkspaceApp: React.FC = () => {
       activeRun={activeRun}
       rAvailable={runtime?.rAvailable ?? null}
       sidebar={
-        activeSection === "outputs" || besideOutputs
-          ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} onLeave={besideOutputs ? showOutputs : undefined} /> }
+        activeSection === "outputs" && outputs.items.length > 0
+          ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} /> }
           : undefined
       }
       onOpenMonitor={() =>
@@ -205,13 +273,17 @@ const WorkspaceApp: React.FC = () => {
         })
       }
     >
+      {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} />}
+      {activeSection === "writing" && (
+        <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
+      )}
       {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} startChooser={startChooser} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
       {activeSection === "scripts" && (
-        <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
+        <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
       )}
       {activeSection === "outputs" && (
-        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} onWriteChapter={() => handleNavigate({ section: "chapter" })} onPractise={() => handleNavigate({ section: "viva" })} onPapers={() => handleNavigate({ section: "papers" })} onVersions={() => handleNavigate({ section: "versions" })} onComments={() => handleNavigate({ section: "comments" })} onPrior={() => handleNavigate({ section: "prior" })} />
+        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onVersions={() => handleNavigate({ section: "versions" })} />
       )}
       {activeSection === "thesis" && (
         <ThesisView
@@ -219,15 +291,15 @@ const WorkspaceApp: React.FC = () => {
           items={outputs.items}
           data={dataAnalysis.data}
           onShowResult={showResult}
-          onBack={showOutputs}
+          onBack={showWriting}
         />
       )}
-      {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showOutputs} />}
-      {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showOutputs} />}
-      {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} onOpenData={() => handleNavigate({ section: "data" })} onBack={showOutputs} />}
+      {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+      {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
+      {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
       {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
-      {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onGoTo={(section) => handleNavigate({ section })} onShowResult={showResult} onBack={showOutputs} />}
-      {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showOutputs} />}
+      {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
+      {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
       {activeSection === "checks" && <NumberChecksView />}
       {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
       {needsStudy && !overview && loadState === "failed" && (

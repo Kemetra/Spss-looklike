@@ -12,6 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, SHOTS, wait
 
 
@@ -31,15 +32,15 @@ def every_kind(page, button, nav, shot):
     """Every ready example on the sample questionnaire, and what can be asked about a regression, gives the same numbers again."""
     result = page.locator("section[aria-label='النتيجة']")
     settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
-    nav("تحليل بياناتي")
+    nav("التحليل")
     button("جرّب استبيانًا جاهزًا").click()
     expect(page.locator(".btn-sm").nth(10)).to_be_visible()
     names = [n for n in page.locator(".btn-sm").all_inner_texts() if len(n) > 12]
     assert len(names) > 10, names
     for name in names:
-        button(name).click()
+        shell.example(page, name)
         settled()
-    page.get_by_role("radio", name="(الانحدار)").check()
+    shell.pick(page, "regression")
     page.locator("#da-outcome").select_option("V19")
     columns = page.locator(".da-columns bdi").all_inner_texts()
     for box in page.locator(".da-columns input").all():
@@ -50,6 +51,7 @@ def every_kind(page, button, nav, shot):
         role.locator("input").first.check()
     button("شغّل التحليل").click()
     settled()
+    shell.about(page, "اسأل النتيجة")
     ask = page.locator(".ask")
     ask.get_by_label("من", exact=True).fill("2")
     ask.get_by_label("إلى", exact=True).fill("4")
@@ -58,8 +60,8 @@ def every_kind(page, button, nav, shot):
     button("اختبره").click()
     nav("المخرجات")
     total = len(names) + 3
-    expect(page.locator(".sidebar .outline-item:not(.out-table)")).to_have_count(total, timeout=60000)
-    button("كرّرها على ملف آخر").click()
+    expect(page.locator(".sidepanel .outline-item:not(.out-table)")).to_have_count(total, timeout=60000)
+    shell.more(page, "كرّرها على ملف آخر")
     button("اقرأ نفس الملف من جديد").click()
     page.get_by_role("button", name="كرّر ").last.click()
     page.get_by_text("انتهى التكرار").or_(page.get_by_text("توقف عند")).wait_for(timeout=120000)
@@ -93,9 +95,9 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"repeat-{name}.png", full_page=True)
-            entries = page.locator(".sidebar .outline-item:not(.out-table)")
+            entries = page.locator(".sidepanel .outline-item:not(.out-table)")
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             panel = page.locator("section[aria-label='كرّر هذه التحليلات']")
@@ -112,17 +114,17 @@ def main():
             else:
                 # 1. A group comparison and a regression on the first file.
                 page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-                nav("تحليل بياناتي")
+                nav("التحليل")
                 page.get_by_label("مكان الملف").fill(str(first))
                 button("افتح").click()
                 button("استخدم هذا الملف").click()
-                page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+                shell.pick(page, "compare_groups")
                 page.locator("#da-outcome").select_option("V1")
                 page.locator("#da-group").select_option("V2")
                 page.locator("input[name=da-paired]").first.check()
                 button("شغّل التحليل").click()
                 settled()
-                page.get_by_role("radio", name="(الانحدار)").check()
+                shell.pick(page, "regression")
                 page.locator("#da-outcome").select_option("V1")
                 for box in page.locator(".da-columns input").all():
                     box.check()
@@ -132,7 +134,7 @@ def main():
                 expect(entries).to_have_count(2)
 
                 # 2. The same file: every number is the same.
-                button("كرّرها على ملف آخر").click()
+                shell.more(page, "كرّرها على ملف آخر")
                 button("اقرأ نفس الملف من جديد").click()
                 button("كرّر النتيجتين").click()
                 finished("انتهى التكرار")
@@ -145,7 +147,7 @@ def main():
                 button("إغلاق").click()
 
                 # 3. Another file with another order and a changed name: a suggestion, and nothing before it is agreed.
-                button("كرّرها على ملف آخر").click()
+                shell.more(page, "كرّرها على ملف آخر")
                 choose(second)
                 expect(panel.get_by_label("الاسم في هذا الملف: الدرجة الكلية")).to_have_value("الدرجه الكليه")
                 go = panel.locator(".btn-primary").last
@@ -168,12 +170,12 @@ def main():
                 by_repeat = page.locator(".main-content .result-table").all_inner_texts()
                 page.wait_for_timeout(800)  # both lists are saved by now
                 page.reload()
-                nav("تحليل بياناتي")
-                button("احذف الاختيارات المحفوظة").click()
+                nav("التحليل")
+                shell.forget(page)
                 page.get_by_label("مكان الملف").fill(str(second))
                 button("افتح").click()
                 button("استخدم هذا الملف").click()
-                page.get_by_role("radio", name="(الانحدار)").check()
+                shell.pick(page, "regression")
                 page.locator("#da-outcome").select_option("V2")
                 page.get_by_role("checkbox", name="النوع").check()
                 page.get_by_role("checkbox", name="ساعات المذاكرة").check()
@@ -184,7 +186,7 @@ def main():
 
                 # 4. A file without one of the columns: the result that needs it is left out, in words.
                 nav("المخرجات")
-                button("كرّرها على ملف آخر").click()
+                shell.more(page, "كرّرها على ملف آخر")
                 choose(third)
                 panel.get_by_text("بدون هذه الأعمدة لا يمكن تكرار").wait_for()
                 shot("4-missing")

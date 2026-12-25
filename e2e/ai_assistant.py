@@ -20,6 +20,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+import shell
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path(os.environ.get("SHOTS", tempfile.mkdtemp()))
 BRIDGE, UI = 14391, 14392
@@ -92,11 +93,11 @@ def main():
                 page.locator(".nav-item", has_text=name).click()
 
             def open_file():
-                section("تحليل بياناتي")
+                section("التحليل")
                 page.get_by_label("مكان الملف").fill(str(data))
                 page.get_by_role("button", name="افتح", exact=True).click()
                 page.get_by_role("button", name="استخدم هذا الملف").click()
-                page.get_by_text("شغّل التحليل").wait_for()
+                page.locator(".cat, .an-form").first.wait_for()
 
             open_file()
             assert page.get_by_text("ساعدني أختار").count() == 0, "an AI button while it is off"
@@ -111,7 +112,7 @@ def main():
             page.get_by_role("button", name="جرّب الاتصال").click()
             page.get_by_text("الاتصال يعمل.").wait_for()
 
-            section("تحليل بياناتي")
+            section("التحليل")
             page.get_by_role("textbox", name="اكتب ما تريد").fill("هل يوجد فرق بين الذكور والإناث في الدرجات؟")
             page.get_by_role("button", name="متابعة").click()
             page.get_by_role("button", name="اعرض ما سيُرسل بالضبط").click()
@@ -163,6 +164,7 @@ def main():
             assert "ROWMARKER" not in sent and "secret-file" not in sent
             assert not errors, errors
             page.locator("[data-language-switch]").click()
+            shell.analyses(page)
             page.get_by_role("heading", name="Help me choose").wait_for()
         print("AI assistant: all checks passed. Screenshots:", SHOTS)
     finally:

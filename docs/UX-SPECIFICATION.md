@@ -9,9 +9,9 @@
 - **Core design constraint:** **One Unified Experience** — no separate "simple/expert," "AI," or "owner" modes. Essential evidence and safety gates stay immediately visible; detailed statistics, raw logs, and hashes appear through progressive disclosure.
 
 ## 2. Visual Direction: "The Teal Frame"
-One coloured frame (section bar, study outline, status line) holds one white work surface. The researcher chose it from three drawn directions.
+One coloured frame (the menu at the side and a thin bar above) holds one white work surface. The researcher chose it from three drawn directions.
 
-- The outline on the side lists the study's own path with one state icon per analysis, so the page itself never repeats status.
+- For a study in a folder, the outline beside the page lists the study's own path with one state icon per analysis, so the page itself never repeats status.
 - A page opens with what the numbers say, then what is still needed, then the values. Hashes, commands, logs and file paths sit in closed disclosures.
 - Sections are a heading and a hairline, not cards inside cards.
 - There is no success green. Confirmed is a filled mark, anything awaiting review stays hollow, and estimates in figures follow the same rule.
@@ -19,22 +19,28 @@ One coloured frame (section bar, study outline, status line) holds one white wor
 
 ## 3. Information Architecture
 
-| Section | Pages | Primary researcher job |
+The menu follows the order of the work. Its names are the `data-menu` values that the browser scripts use.
+
+| Menu | Pages | Primary researcher job |
 |---|---|---|
-| **Study** | Start page, study summary, prepare a new folder | Open a study, see where it stands and the next step, search, read hypotheses and scales, check file integrity. |
-| **Analyse my data** | One page, three steps: check, prepare, analyse | Look at an Excel, CSV or SPSS file and open it, or try the fictional sample; see what looks wrong in the data; turn answers into numbers and make the axes; choose an analysis and columns, read the result in words and tables, save it to Word; save the data with its prepared columns as an SPSS file. |
-| **Output** | One page, with the list at the side | Every analysis that was run, in one list: open, rename, reorder or delete a result, add a note, save the list to a file and open it again. |
-| **Check the numbers in my thesis** | One page, opened from Output | Open the thesis (.docx) and see which numbers in its tables match a saved result, differ, come from data that has changed, or have no source in the list. |
-| **The supervisor's comments** | One page, opened from Output | Open the Word file with comments, or type remarks; write what was done about each; save the table of comments and replies. |
-| **Earlier studies** | One page, opened from Output | Say what each earlier study found beside a saved result, see who agrees and who differs, save the table for the discussion. |
-| **Analyses** | List, one page per analysis | See each state and what it waits for, read unmet conditions first, run with explicit confirmation, follow or cancel a run. |
-| **Results** | Results, all files, compare two sources | Read the hypothesis figure and values, open any aggregate file, check two sources number by number. Restricted files stay hidden. |
-| **Report** | Report, explain results, where results come from, backup or move | Preview and save the Word draft, get a plain explanation, trace a result, save or open a copy. |
-| **Settings** | One page | Language, location of R, package check, supported study types. No package installation or gate overrides. |
+| **Start** (`home`) | One page | Continue the saved work or open a file; see the five steps with what is ready in each. |
+| **Plan** (`plan`) | Scales, sample size, rehearsal, choice questions, following responses | Prepare the study before it is sent out, and watch the answers arrive. |
+| **My data** (`data`) | Check, prepare, go back in time | Open an Excel, CSV or SPSS file or the fictional sample; see what looks wrong; turn answers into numbers and make the axes; save the prepared data as an SPSS file. |
+| **Analysis** (`analyse`) | The list of all analyses, then one work page per analysis | Find an analysis by group, by name in either language or by question; choose the columns at the side and read the result beside them. |
+| **Output** (`outputs`) | One page with the list beside it; comparing two versions of the data | Every analysis that was run: open, rename, reorder or delete a result, add a note, save the list, put it in Word or Excel, choose the look of the tables. |
+| **Thesis** (`writing`) | One list in three groups, each tool on its own page | **Write:** results chapter, papers of the thesis, earlier studies. **Check:** numbers in the thesis, the supervisor's comments. **Defend:** viva questions, slides. |
+| **R scripts** (`scripts`) | One page | Write and run a script, install R libraries, make a screen for a command. |
+| **Study in a folder** (`study`) | Summary, analyses, results, report, each with its study outline | The gated studies: see each state and what it waits for, run with explicit confirmation, read results, save the report. |
+| **How we checked the numbers** (`checks`) | One page | See below. |
+| **Settings** (`settings`) | One page | Language, text size, location of R, package check, the optional AI. |
 
-**How we checked the numbers** opens from the status line on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
+The bar above shows the open file on every page, the box that finds any page, analysis or saved result (Ctrl K), and the language switch.
 
-Rules for a result under **Analyse my data**: it never stands beside choices that did not produce it. After the first Run, a changed choice updates it by itself; until then the old numbers are dimmed and cannot be saved. A new kind of analysis, a new file or an AI suggestion waits for Run. Choices are saved automatically and offered at the next start; if the file changed, nothing runs until the person has checked them.
+Rules for the **list of analyses**: every analysis has one place in `src/views/catalogue.ts`, with a short name and search words in both languages; one without a place does not compile. The whole list is one screen on an ordinary laptop. Rare choices of an analysis are folded under "More choices", which says so when one of them is in use.
+
+**How we checked the numbers** opens from the menu on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
+
+Rules for a result under **Analysis**: it never stands beside choices that did not produce it. After the first Run, a changed choice updates it by itself; until then the old numbers are dimmed and cannot be saved. A new kind of analysis, a new file or an AI suggestion waits for Run. Choices are saved automatically and offered at the next start; if the file changed, nothing runs until the person has checked them.
 
 Rules for **Check the data** and **Prepare the questionnaire**: the app only points out and suggests. Nothing is deleted, reversed, filled in or turned into numbers until the person approves it, every step can be undone, and each result lists the steps behind it.
 
@@ -46,7 +52,7 @@ Rules for **The supervisor's comments**: the Word file is only read. A newer fil
 
 Rules for **Earlier studies**: "no sufficient evidence" on both sides counts as agreement and is never called proof that there is nothing. Different answers are not called a real difference between two sizes unless R compared the sizes. When a result turns into one about other groups, nothing is judged until the person confirms. The app writes who agrees and who differs, never why.
 
-The status line always shows whether the data is fictional, that files stay local, and whether R was found. A running analysis shows a banner on every page.
+The foot of the menu always says that files stay local and whether R was found. Fictional data says so on its own pages. A running analysis shows a banner on every page.
 
 ## 4. Researcher Journey Map (Happy + Unhappy Paths)
 
@@ -71,7 +77,8 @@ The status line always shows whether the data is fictional, that files stay loca
 ## 6. Component & State Contract Map
 | Component | Domain Contracts Consumed | Required States |
 |---|---|---|
-| `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Start page and open study, study outline, running banner, status line, language switch on every page |
+| `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Menu, open file, study outline, running banner, language switch on every page |
+| `FindBox` | Pages, analyses, saved results | Closed, found in groups, nothing found; works with the keyboard alone |
 | `StatusBadge` | `ProcessStatus`, `ScientificStatus`, `GateStatus`, `ComparabilityCategory` | Never uses success green for merely finished process (`FinishedProcess` ≠ `Verified`) |
 | `GateCard` | `GateEvaluation` | `pass`, `blocked`, `review_required`, `unknown`, `disabled`; shows blocker, timestamp, next action, human owner |
 | `MetricCard` | Value, unit, `source`, `scope` | Actual N, `—` (unknown/NA, never `0`), host-wide vs per-job scope label |
@@ -94,7 +101,7 @@ The status line always shows whether the data is fictional, that files stay loca
 - Original academic source text and variable codes are preserved verbatim without translation or duplication.
 
 ### Text size, keyboard and screen readers
-- Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the top bar and the status bar may take more than one line.
+- Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the top bar may take two lines, and the menu scrolls on its own.
 - The first Tab stop is a link that skips to the page. When a button replaces its own part of the page, focus goes to the new heading (`Chooser.tsx`).
 - Every picture made of bars writes its number beside the bar, and column headers of result tables carry `scope="col"`.
 

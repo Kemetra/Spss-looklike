@@ -14,6 +14,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -56,7 +57,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            kind = lambda name: page.locator(".da-kinds").get_by_role("radio", name=name).check()
+            kind = lambda name: shell.choose(page, name)
             result = page.get_by_role("region", name="النتيجة", exact=True)
             wide = lambda: page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
 
@@ -73,7 +74,7 @@ def main():
                 result.screenshot(path=SHOTS / f"{shot}.png")
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
@@ -93,6 +94,7 @@ def main():
             page.get_by_label("لا، أشخاص مختلفون").check()
             run("2-no-limit", "أم أن المعلومات لا تكفي؟")
             limit = page.get_by_label("أصغر فرق يهمك")
+            page.locator(".an-more > summary").click()
             limit.fill("30")
             expect(result).to_contain_text("يهمك: القيمة الحقيقية بين")
             limit.fill("0.01")
@@ -111,6 +113,7 @@ def main():
             for i in range(1, 11):
                 page.locator(".da-columns input").nth(names.index(f"س{i}")).check()
             run("3-signs", "وليست دليلًا", "الصف 22")
+            shell.about(page, "من دونهم")
             panel = page.get_by_role("region", name="هل تتغير النتيجة من دونهم؟")
             panel.get_by_role("button", name="قارن").click()
             expect(panel).to_contain_text("اذكر النتيجتين معًا")
@@ -135,6 +138,7 @@ def main():
             expect(result.locator(".line-figure")).to_have_count(1)
 
             # 6. Numbers of a published study.
+            shell.analyses(page)
             button("حلّل بحثًا منشورًا").click()
             study = page.get_by_role("region", name="حلّل بحثًا منشورًا")
             for i, (mode, text) in enumerate([("متوسطات مجموعات", "الطريقة الجديدة"), ("جدول ارتباطات", "السهولة"), ("نتائج تريد فحصها", "تم فحص 5")]):
@@ -165,7 +169,7 @@ def main():
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
                 target = Path(folder) / f"six.{ending}"
                 page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(target)])
-                page.get_by_role("group", name="Put the whole list in:").get_by_role("button", name=name).click()
+                shell.export_all(page, name)
                 expect(page.locator("[role=status]", has_text=f".{ending}")).to_be_visible()
                 with zipfile.ZipFile(target) as z:
                     inside = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))

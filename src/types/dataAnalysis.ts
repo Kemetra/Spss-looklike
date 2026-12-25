@@ -599,8 +599,8 @@ export type ReportFigure =
       type: "forest";
       caption: string;
       x: string;
-      /** The value that means no difference or no relationship. */
-      none: number;
+      /** The value that means no difference or no relationship; null for averages, which have none. */
+      none: number | null;
       /** Ratios are drawn so that 0.5 and 2 lie equally far from 1. */
       ratio?: boolean;
       /** `weight`: the share of a study, shown by the size of its mark. `total`: all of them together, with the range of a new one. */

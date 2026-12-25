@@ -739,3 +739,66 @@
   align-items: center;
   padding: 3px 0;
 }
+
+/* ---------- One analysis: the choices, and the result beside them ---------- */
+.an-page { min-height: 100%; }
+.main-content > .an-page { max-width: 1500px; }
+.main-content > .an-page > .cat { flex: 1; }
+.an-work {
+  display: grid;
+  grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+.an-form {
+  position: sticky;
+  top: calc(-1 * var(--page-top));
+  max-height: calc(100vh - var(--header-height) - 8px);
+  margin: -8px -8px 0;
+  padding: 8px 8px var(--sp-4);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.an-answer { min-width: 0; min-height: 60vh; padding-inline-start: var(--sp-6); border-inline-start: 1px solid var(--border-subtle); }
+.an-answer .page-tabs { flex-wrap: wrap; margin-top: -10px; column-gap: 24px; }
+.an-answer .sheet { border-top: 0; padding-top: 4px; }
+.an-answer [hidden] { display: none; }
+.an-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: var(--sp-2); }
+html[dir="ltr"] .an-back svg { rotate: 180deg; }
+.an-title { font-size: var(--text-lg); }
+.an-result-title { font-size: var(--text-lg); }
+.an-result-head { display: grid; gap: var(--sp-2); }
+/* The answer itself comes first, so it reads as the headline of the result. */
+.an-answer .da-summary > p:first-child { font-weight: 600; }
+.an-empty { padding: 12vh var(--sp-4); color: var(--text-muted); text-align: center; }
+.an-form .da-columns { grid-template-columns: 1fr; max-height: 330px; }
+.an-form .da-role { grid-template-columns: 1fr 1fr; gap: 0 var(--sp-3); }
+.an-form .da-role > bdi { grid-column: 1 / -1; }
+.an-form .da-question { padding: 0; background: none; }
+.an-form .da-question legend { font-size: var(--text-sm); }
+.an-form .da-run { position: sticky; bottom: calc(-1 * var(--sp-4)); margin-top: auto; padding-block: var(--sp-3); background: #fff; }
+.an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
+.an-wide .an-form .da-run .btn { flex: none; }
+.an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.an-more summary .sheet-meta { font-weight: 400; }
+.an-more[open] summary { margin-bottom: var(--sp-2); }
+
+/* A drawing or a list of axes takes the whole width, and the result comes below. */
+.an-wide { grid-template-columns: minmax(0, 1fr); }
+.an-wide .an-form { position: static; max-height: none; margin: 0; padding: 0; overflow: visible; }
+.an-wide .an-answer { min-height: 0; padding-inline-start: 0; border-inline-start: 0; border-top: 1px solid var(--border-subtle); padding-top: var(--sp-5); }
+.an-wide .an-empty { padding: var(--sp-5); }
+.an-wide .da-columns { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+
+.da-try summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.da-try { margin-bottom: var(--sp-3); }
+.da-try .da-examples { margin-top: var(--sp-2); }
+
+@media (max-width: 1100px) {
+  .an-work { grid-template-columns: minmax(0, 1fr); }
+  .an-form { position: static; max-height: none; margin: 0; padding: 0; overflow: visible; }
+  .an-answer { padding-inline-start: 0; border-inline-start: 0; border-top: 1px solid var(--border-subtle); padding-top: var(--sp-5); min-height: 0; }
+}
+[data-large-text] .an-work { grid-template-columns: minmax(0, 1fr); }
+[data-large-text] .an-form { position: static; max-height: none; margin: 0; padding: 0; overflow: visible; }
+[data-large-text] .an-answer { padding-inline-start: 0; border-inline-start: 0; }

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
 BRIDGE, UI = 14521, 14522
@@ -39,15 +40,15 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
-            entries = page.locator(".sidebar .outline-item:not(.out-table)")
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
+            entries = page.locator(".sidepanel .outline-item:not(.out-table)")
             result = page.locator("section[aria-label='النتيجة']")
             pick = lambda look: page.locator(".look-choice", has=page.get_by_text(LOOKS[look], exact=True)).click()
             report = page.locator(".main-content .report-table")
             titles = page.locator(".report-table .da-table-title")
 
             page.goto(url)
-            nav("تحليل بياناتي")
+            nav("التحليل")
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
@@ -57,12 +58,12 @@ def main():
                 button("شغّل التحليل").click()
                 expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
 
-            page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+            shell.pick(page, "compare_groups")
             page.locator("#da-outcome").select_option("V1")
             page.locator("#da-group").select_option("V3")
             page.locator("input[name=da-paired]").first.check()
             run()
-            page.locator('input[name="analysis-kind"][value="descriptives"]').check()
+            shell.pick(page, "descriptives")
             page.locator(".da-columns input").first.check()
             run()
             nav("المخرجات")
@@ -71,7 +72,7 @@ def main():
 
             def export(ending, name):
                 (work / f"out.{ending}").unlink(missing_ok=True)
-                page.get_by_role("group", name="ضع القائمة كلها في:").get_by_role("button", name=name).click()
+                shell.export_all(page, name)
                 page.wait_for_function("() => !document.querySelector('.main-content [role=group] button:disabled')")
                 expect(page.locator("[role=status]", has_text=f"out.{ending}")).to_be_visible()
                 return work / f"out.{ending}"

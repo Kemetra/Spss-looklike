@@ -291,48 +291,50 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
             </div>
           )}
         </div>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>{tx("Scale", "البُعد")}</th>
-              <th>{tx("Coefficient", "المعامل")}</th>
-              <th>{tx("Standard error", "الخطأ المعياري")}</th>
-              <th>{interval}</th>
-              <th>{tx("p value", "قيمة p")}</th>
-              <th>{tx("p after Holm", "قيمة p بعد تصحيح Holm")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((r) => {
-              const e = pickEstimate(r);
-              return (
-                <tr key={r.termId}>
-                  <td>
-                    <strong>
-                      {r.hypothesis && <bdi className="hyp-code">{r.hypothesis}</bdi>}
-                      {r.label}
-                    </strong>
-                  </td>
-                  <td className="tabular">
-                    <bdi dir="ltr">{formatNumber(e.est, 3)}</bdi>
-                  </td>
-                  <td className="tabular">{e.se === null ? "NA" : formatNumber(e.se, 3)}</td>
-                  <td className="tabular">
-                    <bdi dir="ltr">
-                      [{formatNumber(e.lo, 3)}, {formatNumber(e.hi, 3)}]
-                    </bdi>
-                  </td>
-                  <td className="tabular">
-                    <bdi dir="ltr">{formatP(e.p)}</bdi>
-                  </td>
-                  <td className="tabular">
-                    <bdi dir="ltr">{formatP(e.pHolm)}</bdi>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>{tx("Scale", "البُعد")}</th>
+                <th>{tx("Coefficient", "المعامل")}</th>
+                <th>{tx("Standard error", "الخطأ المعياري")}</th>
+                <th>{interval}</th>
+                <th>{tx("p value", "قيمة p")}</th>
+                <th>{tx("p after Holm", "قيمة p بعد تصحيح Holm")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r) => {
+                const e = pickEstimate(r);
+                return (
+                  <tr key={r.termId}>
+                    <td>
+                      <strong>
+                        {r.hypothesis && <bdi className="hyp-code">{r.hypothesis}</bdi>}
+                        {r.label}
+                      </strong>
+                    </td>
+                    <td className="tabular">
+                      <bdi dir="ltr">{formatNumber(e.est, 3)}</bdi>
+                    </td>
+                    <td className="tabular">{e.se === null ? "NA" : formatNumber(e.se, 3)}</td>
+                    <td className="tabular">
+                      <bdi dir="ltr">
+                        [{formatNumber(e.lo, 3)}, {formatNumber(e.hi, 3)}]
+                      </bdi>
+                    </td>
+                    <td className="tabular">
+                      <bdi dir="ltr">{formatP(e.p)}</bdi>
+                    </td>
+                    <td className="tabular">
+                      <bdi dir="ltr">{formatP(e.pHolm)}</bdi>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
         <p className="sheet-meta" style={{ marginTop: 8 }}>
           {data.sampleN && tx(`Sample size: ${data.sampleN}.`, `حجم العيّنة: ${data.sampleN}.`)}{" "}
           {data.missing.length > 0 &&

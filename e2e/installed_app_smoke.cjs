@@ -101,30 +101,37 @@ async function describeCommand(page) {
   page.setDefaultTimeout(15000);
   await page.locator(".app-shell").waitFor();
   await page.screenshot({ path: `${out}/0-start.png` });
+  await page.locator('[data-menu="study"]').click();
   await page.locator('[data-demo="Demo: V38 Fictional"]').click();
   await page.locator(".track").waitFor({ timeout: 60000 });
-  // The app opens in Arabic. The language button sits among the sections, so it is left out of the tour.
+  // The app opens in Arabic.
   // What each page exists to show. A page that opens without it is a failure, not a slow success.
   const content = {
-    1: ".finding-value",
-    2: ".qn .btn-primary",
-    3: ".da-open .btn-primary",
-    4: "#rs-code",
-    5: ".da-open .btn-primary",
-    7: ".forest-plot",
-    8: "#printable-preview-frame",
+    home: ".home-file .btn-primary",
+    plan: ".qn .btn-primary",
+    data: ".da-open .btn-primary",
+    analyse: ".da-open .btn-primary",
+    outputs: ".da-open .btn-primary",
+    writing: ".writing-group",
+    scripts: "#rs-code",
+    study: ".study-pages",
+    checks: ".checks-table",
+    settings: ".main-content h1",
   };
-  const sections = page.locator(".nav-item:not([data-language-switch])");
+  const studyPages = [".finding-value", ".main-content h1", ".forest-plot", "#printable-preview-frame"];
+  const visit = async (lang, name, button, shows) => {
+    await button.click();
+    const started = Date.now();
+    await page.locator(shows).first().waitFor({ timeout: 5000 });
+    console.log(`${lang} ${name}: ready after ${Date.now() - started} ms`);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${out}/${lang}-${name}.png` });
+  };
   for (const lang of ["ar", "en"]) {
     await page.locator(`html[lang="${lang}"]`).waitFor({ state: "attached" });
-    for (let i = 0; i < (await sections.count()); i++) {
-      await sections.nth(i).click();
-      const started = Date.now();
-      if (content[i + 1]) await page.locator(content[i + 1]).first().waitFor({ timeout: 5000 });
-      console.log(`${lang} section ${i + 1}: ready after ${Date.now() - started} ms`);
-      await page.waitForTimeout(600);
-      await page.screenshot({ path: `${out}/${lang}-${i + 1}.png` });
-    }
+    for (const [name, shows] of Object.entries(content)) await visit(lang, name, page.locator(`[data-menu="${name}"]`), shows);
+    await page.locator('[data-menu="study"]').click();
+    for (const [i, shows] of studyPages.entries()) await visit(lang, `study-${i + 1}`, page.locator(".study-pages button").nth(i), shows);
     await page.locator("[data-language-switch]").click();
   }
   await analyseOwnFile(page);

@@ -71,14 +71,16 @@ export const PapersView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
   data: DatasetSummary | null;
   preparation: Preparation;
+  /** The paper to begin with. */
+  first?: PaperId;
   onOpenData: () => void;
   onBack: () => void;
-}> = ({ outputs, data, preparation, onOpenData, onBack }) => {
+}> = ({ outputs, data, preparation, first = "method", onOpenData, onBack }) => {
   const { locale, dir } = useI18n();
   const t = papersText[locale];
   const look = useLook();
   const { items, papers, setPapers } = outputs;
-  const [tab, setTab] = useState<PaperId>("method");
+  const [tab, setTab] = useState<PaperId>(first);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
 

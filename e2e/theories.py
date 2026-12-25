@@ -12,6 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -45,11 +46,11 @@ def main():
                 expect(page.get_by_role("alert")).to_have_count(0)
 
             page.goto(url)
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             button("جرّب استبيانًا جاهزًا").click()
 
             # 1. Factors, from the ready question.
-            button("أيهما أهم للرضا: السهولة أم التفاعل؟").click()
+            shell.example(page, "أيهما أهم للرضا: السهولة أم التفاعل؟")
             settled()
             expect(result.locator(".share-value")).to_have_count(3)
             shot("1-factors")
@@ -86,17 +87,17 @@ def main():
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             settled()
             assert result.locator("table").all_inner_texts() == numbers
 
             # 4. The answer in Word and Excel.
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             saved = Path(tempfile.mkdtemp())
             desktop = lambda target: page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(target)])
             desktop(saved)
             nav("المخرجات")
-            page.locator(".sidebar .outline-item:not(.out-table)").last.click()
+            page.locator(".sidepanel .outline-item:not(.out-table)").last.click()
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
                 target = saved / f"theories.{ending}"
                 desktop(target)
@@ -107,7 +108,7 @@ def main():
                 assert all(x in inside for x in ("كل نظرية مقابل الأخرى", "الخبرة تفرق", "كلهم زي بعض"))
                 if os.environ.get("KEEP"):
                     (Path(os.environ["KEEP"]) / target.name).write_bytes(target.read_bytes())
-            nav("تحليل بياناتي")
+            nav("التحليل")
 
             # 5. English, and a small window.
             page.locator("[data-language-switch]").click()

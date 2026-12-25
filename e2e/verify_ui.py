@@ -113,8 +113,17 @@ def main() -> int:
                 lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
             )
 
+            STUDY = ["Study", "Analyses", "Results", "Report"]
+
             def nav(name):
-                page.locator(".topbar").get_by_role("button", name=name, exact=True).click()
+                """An entry of the menu, or a page of the study in a folder."""
+                if name in STUDY:
+                    page.locator('[data-menu="study"]').click()
+                    page.wait_for_timeout(150)
+                    if page.locator(".study-pages").count():
+                        page.locator(".study-pages button").nth(STUDY.index(name)).click()
+                else:
+                    page.locator(".nav-item", has_text=name).click()
 
             def tab(name):
                 page.get_by_role("tab", name=name, exact=True).click()
@@ -128,10 +137,12 @@ def main() -> int:
             # 1. First launch is Arabic; the choice of English must survive a reload
             t_step = time.time()
             page.goto(f"http://127.0.0.1:{WEB_PORT}/", wait_until="domcontentloaded")
+            nav("دراسة في مجلد")
             page.locator('[data-demo="Demo: V38 Fictional"]').wait_for(timeout=10000)
             assert page.evaluate("() => document.documentElement.dir") == "rtl", "First launch must be Arabic"
             page.locator("[data-language-switch]").click()
             page.reload(wait_until="domcontentloaded")
+            nav("Study")
             page.locator('[data-demo="Demo: V38 Fictional"]').wait_for(timeout=10000)
             assert page.evaluate("() => document.documentElement.lang") == "en", "Language choice must be remembered"
             report["checks"]["arabic_first_and_language_remembered"] = True
@@ -161,7 +172,7 @@ def main() -> int:
 
             # 2. Run the permitted smoke job, leave the page, come back through the banner
             t_step = time.time()
-            page.get_by_role("button", name="All analyses").click()
+            page.locator(".main-content").get_by_role("button", name="All analyses").click()
             page.get_by_role("button", name="Readiness check").click()
             page.get_by_role("button", name="Run analysis...").click()
             page.get_by_role("dialog").wait_for(timeout=5000)
@@ -338,22 +349,18 @@ def main() -> int:
             # Keyboard only: open a section, then the next one with Tab
             page.locator(".nav-item").first.focus()
             page.keyboard.press("Enter")
+            for title in ("Start with your data file", "Before you collect", "My data", "Analysis", "Output", "Thesis", "R scripts"):
+                page.get_by_role("heading", name=title, exact=True).wait_for(timeout=5000)
+                page.keyboard.press("Tab")
+                page.keyboard.press("Enter")
             page.locator(".track").wait_for(timeout=5000)
-            page.keyboard.press("Tab")
+            # The box that finds pages, analyses and results.
+            page.keyboard.press("Control+k")
+            page.keyboard.type("report")
+            page.keyboard.press("Escape")
+            page.keyboard.type("plan")
             page.keyboard.press("Enter")
             page.get_by_role("heading", name="Before you collect", exact=True).wait_for(timeout=5000)
-            page.keyboard.press("Tab")
-            page.keyboard.press("Enter")
-            page.get_by_role("heading", name="Analyse my data", exact=True).wait_for(timeout=5000)
-            page.keyboard.press("Tab")
-            page.keyboard.press("Enter")
-            page.get_by_role("heading", name="R scripts", exact=True).wait_for(timeout=5000)
-            page.keyboard.press("Tab")
-            page.keyboard.press("Enter")
-            page.get_by_role("heading", name="Output", exact=True).wait_for(timeout=5000)
-            page.keyboard.press("Tab")
-            page.keyboard.press("Enter")
-            page.get_by_role("heading", name="Analyses", exact=True).wait_for(timeout=5000)
             report["checks"]["keyboard_nav_tabs"] = True
 
             # 6. Every section at each supported size, in both languages
@@ -366,11 +373,13 @@ def main() -> int:
                         sections.nth(i).click()
                         page.wait_for_timeout(250)
                         report["overflow"][f"{lang}_{width}x{height}_section{i + 1}"] = has_horiz_overflow(page)
-                    page.locator(".statusbar button").last.click()
-                    page.locator(".checks-table").first.wait_for()
-                    report["overflow"][f"{lang}_{width}x{height}_checks"] = has_horiz_overflow(page)
+                    page.locator('[data-menu="study"]').click()
+                    for i in range(4):
+                        page.locator(".study-pages button").nth(i).click()
+                        page.wait_for_timeout(250)
+                        report["overflow"][f"{lang}_{width}x{height}_study{i + 1}"] = has_horiz_overflow(page)
                 page.set_viewport_size({"width": 1366, "height": 840})
-                nav("Study" if lang == "en" else "الدراسة")
+                nav("Study" if lang == "en" else "دراسة في مجلد")
                 shot(f"10_study_{lang}.png")
                 page.locator("[data-language-switch]").click()
             report["checks"]["both_languages_every_section"] = True

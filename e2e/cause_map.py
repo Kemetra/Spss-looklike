@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -57,11 +58,11 @@ def main():
                 expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
 
             page.goto(url)
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             button("جرّب استبيانًا جاهزًا").click()
 
             # 1. The ready question: the study year is held constant, the interaction is not.
-            button("هل تزيد السهولة من الرضا؟ ارسمها").click()
+            shell.example(page, "هل تزيد السهولة من الرضا؟ ارسمها")
             settled()
             expect(box("المستوى الدراسي")).to_contain_text("ثبّته")
             expect(box("متوسط التفاعل")).to_contain_text("لا تثبّته")
@@ -120,7 +121,7 @@ def main():
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             settled()
             assert result.locator("table").all_inner_texts() == numbers
 

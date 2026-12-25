@@ -4,8 +4,10 @@ import { questionnaireText } from "./questionnaire";
 import { planningText } from "./planning";
 
 const en = {
-  nav: "Analyse my data",
-  title: "Analyse my data",
+  nav: "My data",
+  navAnalyse: "Analysis",
+  title: "My data",
+  analyseTitle: "Analysis",
   subtitle: "Open your file, choose an analysis, and read the result. Your file is never changed and never leaves this computer.",
   openFile: "Open a file",
   openAnother: "Open another file",
@@ -429,8 +431,10 @@ const en = {
 };
 
 const ar: typeof en = {
-  nav: "تحليل بياناتي",
-  title: "تحليل بياناتي",
+  nav: "بياناتي",
+  navAnalyse: "التحليل",
+  title: "بياناتي",
+  analyseTitle: "التحليل",
   subtitle: "افتح ملفك، واختر التحليل، واقرأ النتيجة. ملفك لا يتغير ولا يخرج من جهازك.",
   openFile: "افتح ملفًا",
   openAnother: "افتح ملفًا آخر",

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -66,7 +67,7 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            kind = lambda name: page.locator(".da-kinds").get_by_role("radio", name=name).check()
+            kind = lambda name: shell.choose(page, name)
             task = lambda name: page.locator("label", has_text=name).get_by_role("radio").check()
             result = page.get_by_role("region", name="النتيجة", exact=True)
             wide = lambda: page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
@@ -116,7 +117,7 @@ def main():
             expect(made.locator(".pl-titles span").first).not_to_have_text(titles[0])
 
             data = survey(folder, titles)
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
@@ -139,6 +140,7 @@ def main():
                     fields.nth(i).fill(str(mark))
             run("4-recipes", "تؤدي إلى «النجاح»", "التدريب + الدعم", drawn=False)
 
+            shell.analyses(page)
             button("حلّل بحثًا منشورًا").click()
             task("جرّب نموذجك على دراسات غيرك")
             expect(button("احسب")).to_be_disabled()

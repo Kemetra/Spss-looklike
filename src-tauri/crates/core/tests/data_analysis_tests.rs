@@ -271,6 +271,11 @@ fn two_groups_match_the_published_sleep_example() {
     close(&res, "t_test", 0, "p", 0.07939);
     close(&res, "t_test", 0, "ci_low", -3.3654832);
     close(&res, "t_test", 0, "ci_high", 0.2054832);
+    // The interval of each group is that of t.test(x) on the group alone.
+    close(&res, "group_ranges", 0, "ci_low", -0.5297804);
+    close(&res, "group_ranges", 0, "ci_high", 2.0297804);
+    close(&res, "group_ranges", 1, "ci_low", 0.8976775);
+    close(&res, "group_ranges", 1, "ci_high", 3.7623225);
     assert_eq!(res.rows_used, 20);
 }
 

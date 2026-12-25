@@ -179,6 +179,11 @@ compare_groups <- function(data) {
     put("effect_size", "eta_squared", value = ss[[1L]] / sum(ss), ci_low = ci[[1L]], ci_high = ci[[2L]])
   }
   put("levene", "levene", f = lev[["F value"]][[1L]], df1 = lev$Df[[1L]], df2 = lev$Df[[2L]], p = lev[["Pr(>F)"]][[1L]])
+  # SPSS prints no interval for each of two groups. The app only draws these, so they come last.
+  if (k == 2L) for (i in 1:2) {
+    half <- qt(0.975, n[[i]] - 1) * s[[i]] / sqrt(n[[i]])
+    put("group_ranges", refs[[i]], mean = m[[i]], ci_low = m[[i]] - half, ci_high = m[[i]] + half)
+  }
 }
 
 # 95% interval of Cohen's d from the noncentral t distribution.

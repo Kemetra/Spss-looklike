@@ -11,11 +11,11 @@ const words = {
 };
 
 /** Plain questions that end at an analysis, with the reason. It only fills in the choice; it never runs anything. */
-export const Chooser: React.FC<{ onUse: (advice: Advice) => void }> = ({ onUse }) => {
+export const Chooser: React.FC<{ /** Open from the start. */ start?: boolean; onUse: (advice: Advice) => void }> = ({ start = false, onUse }) => {
   const { locale } = useI18n();
   const w = words[locale];
   const n = locale === "ar" ? 1 : 0;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(start);
   const [answers, setAnswers] = useState<number[]>([]);
   const head = useRef<HTMLHeadingElement | null>(null);
   const moved = useRef(false);

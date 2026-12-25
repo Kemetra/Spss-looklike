@@ -1,0 +1,54 @@
+/* The start page, and the page of everything around the thesis. */
+.home { gap: var(--sp-6); max-width: 1100px; }
+.home-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-5);
+  border-radius: var(--r-lg);
+  background: var(--accent-soft);
+}
+.home-file > svg { flex: none; color: var(--frame); }
+.home-file > div:first-of-type { flex: 1 1 16rem; min-width: 0; }
+.home-file strong { font-size: var(--text-md); overflow-wrap: anywhere; }
+.home-file p { color: var(--text-secondary); font-size: var(--text-sm); }
+.home-file .btn:not(.btn-primary) { background: #fff; }
+
+.home-steps { margin: 0; padding: 0; list-style: none; }
+.home-steps li { border-bottom: 1px solid var(--border-subtle); }
+.home-steps button {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--sp-2) 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.home-steps button:hover:not(:disabled) { background: var(--surface-subtle); }
+.home-steps button:disabled { opacity: 0.55; cursor: default; }
+.home-steps svg { flex: none; }
+.home-steps svg:first-child { color: var(--accent); }
+.home-steps svg:last-child { color: var(--border-strong); }
+.home-steps button > strong { flex: none; width: 7.5rem; font-size: var(--text-base); }
+.home-what { flex: 1; color: var(--text-muted); font-size: var(--text-sm); }
+.home-state { max-width: 22rem; font-size: var(--text-sm); }
+
+.writing { gap: var(--sp-5); max-width: 1000px; }
+.writing-group { display: grid; grid-template-columns: 7rem minmax(0, 1fr); border-top: 1px solid var(--border-subtle); }
+.writing-group h2 { padding-top: var(--sp-4); color: var(--frame); font-size: var(--text-lg); font-weight: 650; line-height: 1.4; }
+.writing-group li:last-child { border-bottom: 0; }
+.writing-group button { min-height: 72px; }
+.writing-tool { flex: 1; display: grid; gap: 2px; }
+.writing-tool span { max-width: 75ch; color: var(--text-muted); font-size: var(--text-xs); }
+
+@media (max-width: 1180px) {
+  .home-state { max-width: 12rem; }
+}
+[data-large-text] .home-steps button { flex-wrap: wrap; }
+[data-large-text] .writing-group { grid-template-columns: 1fr; }

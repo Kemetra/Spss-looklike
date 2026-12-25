@@ -12,6 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -74,11 +75,11 @@ def main():
                     row.locator("label", has_text=name).locator("input").check()
 
             # 1. Read every answer, and give two ideas.
-            nav("تحليل بياناتي")
+            nav("التحليل")
             page.get_by_label("مكان الملف").fill(str(first))
             button("افتح").click()
             button("استخدم هذا الملف").click()
-            tab("جهّز الاستبيان")
+            shell.side(page, "جهّز الاستبيان")
             panel.locator("summary").first.click()
             panel.get_by_label("السؤال الذي ستقرأ إجاباته").select_option("V3")
             for name in ("السعر", "الجودة"):
@@ -106,7 +107,7 @@ def main():
             result.get_by_text(re.compile(r"من \W*30\W* إجابة مقروءة")).wait_for()
             result.get_by_text(re.compile(r"«السعر» \W*15")).first.wait_for()
             shot("2-counts", result)
-            page.get_by_role("radio", name="المقارنة بين المجموعات").check()
+            shell.pick(page, "compare_groups")
             page.locator("#da-outcome").select_option("V1")
             page.locator("#da-group").select_option("T3x1")
             page.locator("input[name=da-paired]").first.check()
@@ -117,7 +118,7 @@ def main():
             button("أضف إلى المخرجات").or_(button("اعرضها في المخرجات")).first.wait_for()
 
             # 3. A second reader, who misses one answer, does not see the first reader's ticks.
-            tab("جهّز الاستبيان")
+            shell.side(page, "جهّز الاستبيان")
             button("قارئ ثانٍ").click()
             expect(panel.locator(".oa-list input:checked")).to_have_count(0)
             for text, price, quality in SAID:
@@ -131,26 +132,26 @@ def main():
             result.get_by_text("90.0%").first.wait_for()
             result.get_by_text("0.800").first.wait_for()
             shot("3-readers", result)
-            shot("3-readers-form", page.locator(".da-setup"))
+            shot("3-readers-form", page.locator(".an-form"))
 
             # 4. After a restart everything is there.
             page.wait_for_timeout(1000)
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             settled()
             result.get_by_text("0.800").first.wait_for()
 
             # 5. The same results on another file: what nobody has read yet is said.
             nav("المخرجات")
-            total = page.locator(".sidebar .outline-item:not(.out-table)").count()
+            total = page.locator(".sidepanel .outline-item:not(.out-table)").count()
             assert total >= 3, total
-            button("كرّرها على ملف آخر").click()
+            shell.more(page, "كرّرها على ملف آخر")
             button("اقرأ نفس الملف من جديد").click()
             page.get_by_role("button", name="كرّر ").last.click()
             page.get_by_text("انتهى التكرار").wait_for(timeout=60000)
             expect(page.locator(".disclosure-hint", has_text="كل الأرقام هي نفسها بالضبط.")).to_have_count(total)
             button("إغلاق").click()
-            button("كرّرها على ملف آخر").click()
+            shell.more(page, "كرّرها على ملف آخر")
             page.get_by_label("مكان الملف").fill(str(second))
             button("استخدم هذا الملف").click()
             page.get_by_role("button", name="كرّر ").last.click()
@@ -159,12 +160,12 @@ def main():
             page.get_by_text("إجابات مكتوبة لم يقرأها أحد بعد (لماذا؟: 2)").first.wait_for()
 
             # 6. English, in a small window.
-            nav("تحليل بياناتي")
+            nav("التحليل")
             page.locator("[data-language-switch]").click()
             page.set_viewport_size({"width": 1024, "height": 680})
             page.get_by_text("How far the two people agree").first.wait_for()
             shot("4-english", page.locator("section[aria-label='Result']"))
-            page.locator("[role=tab]", has_text="Prepare the questionnaire").click()
+            shell.side(page, "Prepare the questionnaire")
             button("Continue reading").click()
             page.get_by_label("Show").select_option("all")
             assert not overflow()

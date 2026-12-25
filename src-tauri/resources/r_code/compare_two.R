@@ -35,3 +35,9 @@ distance <- abs(outcome - ave(outcome, group))
 levene <- anova(lm(distance ~ group))
 result("levene", "<<اختبار ليفين|Levene's test>>",
   data.frame(f = levene[["F value"]][[1]], df1 = levene$Df[[1]], df2 = levene$Df[[2]], p = levene[["Pr(>F)"]][[1]], row.names = "Levene"))
+
+# <<متوسط كل مجموعة وحدوده، كما في الرسم|The average of each group and its interval, as in the drawing>>
+result("group_ranges", "<<متوسط كل مجموعة|The average of each group>>", do.call(rbind, lapply(groups, function(x) {
+  half <- qt(0.975, length(x) - 1) * sd(x) / sqrt(length(x))
+  data.frame(mean = mean(x), ci_low = mean(x) - half, ci_high = mean(x) + half)
+})))

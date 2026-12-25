@@ -59,6 +59,14 @@ describe("tables in SPSS's order", () => {
     expect(report.footnotes.join(" ")).toContain("The sentence uses the row “Equal variances not assumed (Welch)”");
   });
 
+  it("draws the average of each group, and keeps the numbers behind the drawing out of the tables", () => {
+    const drawn = { ...twoGroups, tables: [...twoGroups.tables, table("group_ranges", ["mean", "ci_low", "ci_high"], [["V2=1", 3, 2.2, 3.8], ["V2=2", 4, 3.2, 4.8]])] };
+    const report = buildReport(drawn, "en");
+    expect(report.tables.map((t) => t.title)).toEqual(titles(twoGroups));
+    expect(report.figures).toMatchObject([{ type: "forest", none: null, rows: [{ value: 3, low: 2.2, high: 3.8 }, { value: 4, low: 3.2, high: 4.8 }] }]);
+    expect(buildReport(twoGroups, "en").figures).toBeUndefined();
+  });
+
   it("gives Arabic tables their SPSS name too", () => {
     expect(titles(twoGroups, "ar")[0]).toBe("إحصاءات المجموعات (Group Statistics)");
   });

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
@@ -49,11 +50,11 @@ def main():
                 expect(page.get_by_role("alert")).to_have_count(0)
 
             page.goto(url)
-            page.locator(".nav-item", has_text="تحليل بياناتي").click()
+            page.locator(".nav-item", has_text="التحليل").click()
             button("جرّب استبيانًا جاهزًا").click()
 
             # 1. Three groups: averages with Scheffé, then ranks.
-            button("هل يختلف الرضا بين السنوات الدراسية؟").click()
+            shell.example(page, "هل يختلف الرضا بين السنوات الدراسية؟")
             settled()
             page.get_by_label("اعرض مقارنات شيفيه أيضًا").check()
             settled()
@@ -67,10 +68,10 @@ def main():
             # 2. "The same people" leads to the analysis made for them.
             page.locator("input[name=da-paired]").nth(1).check()
             button("اذهب إلى: نفس الأشخاص أكثر من مرة").click()
-            expect(page.get_by_role("radio", name="نفس الأشخاص أكثر من مرة")).to_be_checked()
+            expect(page.locator(".an-title")).to_contain_text("نفس الأشخاص أكثر من مرة")
 
             # 3. Two measurements, then three, by averages and by ranks.
-            button("هل يقيّم نفس الطلاب السهولة والتفاعل بشكل مختلف؟").click()
+            shell.example(page, "هل يقيّم نفس الطلاب السهولة والتفاعل بشكل مختلف؟")
             settled()
             heading("اختبار ت لعينتين مرتبطتين (Paired Samples Test)")
             shot("2-paired")
@@ -92,14 +93,14 @@ def main():
             shot("4-three-measurements")
 
             # 4. Two categories. The choices come back after a restart.
-            button("هل يرتبط النوع بالسنة الدراسية؟").click()
+            shell.example(page, "هل يرتبط النوع بالسنة الدراسية؟")
             settled()
             heading("اختبارات مربع كاي (كا²) (Chi-Square Tests)")
             shot("5-chi-square")
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
-            button("أكمل من حيث توقفت").click()
+            shell.resume(page)
             settled()
             assert result.locator("table").all_inner_texts() == numbers
 
@@ -108,12 +109,12 @@ def main():
             result = page.locator("section[aria-label='Result']")
             page.set_viewport_size({"width": 1024, "height": 680})
             page.goto(url)
-            button("Delete the saved choices").click()
+            shell.forget(page)
             page.get_by_label("File path").fill(str(answers))
             button("Open").click()
             button("Use this file").click()
-            page.get_by_role("tab", name="Analyse").click()
-            page.get_by_role("radio", name="Relationship between two categories").check()
+            shell.go(page, shell.ANALYSIS)
+            shell.pick(page, "association")
             page.locator("#da-outcome").select_option(label="Before")
             page.locator("#da-group").select_option(label="After")
             expect(button("Run the analysis")).to_be_disabled()

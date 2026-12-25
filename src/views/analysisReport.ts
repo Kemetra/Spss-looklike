@@ -829,6 +829,24 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
   const shaken = describeShake(result, tools);
   paragraphs.push(...shaken.paragraphs);
   figures.push(...shaken.figures);
+  // The averages of the groups, each with its interval. More than two groups have the intervals in their own table.
+  const ranges = result.analysis === "compare_groups" && !typed ? (find("group_ranges") ?? find("group_stats")) : undefined;
+  if (ranges?.columns.some((c) => c.key === "ci_low")) {
+    figures.push({
+      type: "forest",
+      caption: L([`The average of “${outcome}” in each group. The lines are 95% intervals.`, `متوسط «${outcome}» في كل مجموعة. والخطوط هي فترات الثقة 95%.`]),
+      x: outcome,
+      none: null,
+      rows: ranges.rows.flatMap((r, i) => {
+        const value = at(ranges, i, "mean");
+        if (value === null || r.label.key === "total") return [];
+        const [low, high] = [at(ranges, i, "ci_low"), at(ranges, i, "ci_high")];
+        const name = label(r.label);
+        return [{ name, value, low, high, clear: false, text: `${name}: ${num("mean", value)}${low === null || high === null ? "" : ` ${ltr(`[${formatNumber("mean", low)}, ${formatNumber("mean", high)}]`, locale)}`}` }];
+      }),
+    });
+  }
+
   const classic = describeClassic(result, { ...tools, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...classic.paragraphs);
   figures.push(...classic.figures);

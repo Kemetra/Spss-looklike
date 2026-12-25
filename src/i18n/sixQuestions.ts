@@ -42,7 +42,7 @@ const en = {
   },
   published: {
     open: "Analyse a published study",
-    back: "Back to my data",
+    back: "Back to Analysis",
     title: "Analyse a published study",
     hint: "Type the numbers of its tables. You do not need its data. Nothing leaves your computer.",
     what: "What does the study give you?",
@@ -169,7 +169,7 @@ const ar: typeof en = {
   },
   published: {
     open: "حلّل بحثًا منشورًا",
-    back: "ارجع إلى بياناتي",
+    back: "ارجع إلى التحليل",
     title: "حلّل بحثًا منشورًا",
     hint: "اكتب الأرقام الموجودة في جداوله. لا تحتاج إلى بياناته. ولا شيء يخرج من جهازك.",
     what: "ماذا يعطيك البحث؟",

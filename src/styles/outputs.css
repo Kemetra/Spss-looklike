@@ -1,18 +1,24 @@
 .out-table {
-  min-height: 30px;
-  padding-inline-start: 42px;
-  color: var(--frame-soft);
+  min-height: 28px;
+  padding-inline-start: 24px;
+  color: var(--text-muted);
   font-size: var(--text-xs);
 }
 
 .out-head {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
 }
 
 .out-title {
-  flex: 1;
+  /* As wide as its words, so that a long title takes the whole line and the buttons go under it. */
+  field-sizing: content;
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 100%;
+  text-overflow: ellipsis;
   min-height: 52px;
   line-height: 1.9;
   font-size: var(--text-lg);
@@ -25,6 +31,11 @@
 .out-title:focus {
   border-color: var(--border-strong);
   padding-inline: 12px;
+}
+
+.out-acts {
+  display: flex;
+  gap: var(--sp-2);
 }
 
 .out-grow {
@@ -68,4 +79,46 @@
 .spss-text {
   white-space: pre-wrap;
   text-align: start;
+}
+
+.out-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.out-list-head .outline-group {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  font-weight: 650;
+}
+
+.outline-item > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* The tools stand in one line. The looks open under it, over the whole width. */
+.out-tools {
+  gap: var(--sp-3);
+}
+
+.out-tools .look-menu > summary {
+  padding: 7px 14px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--frame);
+  font-size: var(--text-sm);
+}
+
+.out-tools .look-menu[open] {
+  order: 1;
+  flex-basis: 100%;
+}
+
+.out-saved {
+  margin-inline-start: auto;
 }

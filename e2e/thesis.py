@@ -16,6 +16,7 @@ from xml.sax.saxutils import escape
 
 from playwright.sync_api import expect, sync_playwright
 
+import shell
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
 BRIDGE, UI = 14495, 14496
@@ -53,17 +54,17 @@ def main():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
-            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
             shot = lambda name: page.screenshot(path=SHOTS / f"thesis-{name}.png")
             result = page.locator("section[aria-label='النتيجة']")
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
 
             # 1. Real results from the sample questionnaire: a comparison, a relationship, a regression, reliability.
-            nav("تحليل بياناتي")
+            nav("التحليل")
             button("جرّب استبيانًا جاهزًا").click()
             page.get_by_text("هذه إجابات خيالية").wait_for()
             for question in ("هل يختلف الرضا بين الذكور والإناث؟", "هل يختلف الرضا بين السنوات الدراسية؟", "هل يرتبط الرضا بسهولة الاستخدام؟", "هل فقرات محور التفاعل ثابتة؟", "صف الطلاب"):
-                button(question).click()
+                shell.example(page, question)
                 page.wait_for_timeout(200)
                 expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
             page.wait_for_timeout(900)
@@ -109,7 +110,7 @@ def main():
             # 2. One number is wrong. It is found, with the saved number beside it, and nothing else is.
             page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|save' || command === 'plugin:dialog|open'"), [f"http://127.0.0.1:{BRIDGE}", str(thesis)])
             nav("المخرجات")
-            button("راجع أرقام رسالتي").click()
+            shell.thesis(page, "راجع أرقام رسالتي")
             button("افتح ملف الوورد").click()
             page.get_by_text("جداول تحتاج مراجعة (1)").wait_for()
             finding = page.locator("article tbody tr")
@@ -129,9 +130,9 @@ def main():
 
             # 3. The result behind the number opens. Then the number is corrected in Word and the file read again.
             finding.get_by_role("button").click()
-            expect(page.locator(".topbar .nav-item[aria-current]")).to_have_text("المخرجات")
-            expect(page.locator(".sidebar [aria-current]")).to_have_count(1)
-            button("راجع أرقام رسالتي").click()
+            expect(page.locator(".nav-item[aria-current]")).to_contain_text("المخرجات")
+            expect(page.locator(".sidepanel [aria-current]")).to_have_count(1)
+            shell.thesis(page, "راجع أرقام رسالتي")
             groups[1][2] = right
             assert hashlib.sha256(thesis.read_bytes()).hexdigest() == before
             write_thesis(thesis, parts[:4] + [[parts[4][0], groups[0] + test, groups[1] + ["", "", ""]]] + parts[5:])

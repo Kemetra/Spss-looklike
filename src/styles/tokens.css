@@ -71,7 +71,6 @@
   --shadow-dialog: 0 18px 48px rgba(0, 45, 50, 0.28);
 
   /* Shell */
-  --nav-width: calc(264px * var(--text-scale, 1));
-  --header-height: calc(56px * var(--text-scale, 1));
-  --footer-height: calc(34px * var(--text-scale, 1));
+  --nav-width: calc(216px * var(--text-scale, 1));
+  --header-height: calc(52px * var(--text-scale, 1));
 }
