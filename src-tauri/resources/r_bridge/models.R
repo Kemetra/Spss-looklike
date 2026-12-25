@@ -7,7 +7,12 @@
 BOOT_SEED <- 20251225L
 # One percentile interval needs thousands of samples. With tens of thousands of people a thousand
 # are plenty, and more would take minutes.
-boot_samples <- function(n) if (n > 20000L) 1000L else 5000L
+boot_samples <- function(n, heavy = n > 20000L) {
+  asked <- if (is.null(opts$samples)) 5000L else as.integer(opts$samples)
+  if (!heavy) return(asked)
+  if (asked > 5000L) note("fewer_samples")
+  1000L
+}
 
 two_values <- function(x) length(unique(x)) == 2L
 
@@ -233,6 +238,17 @@ mediation <- function(data) {
     put_route(paste(c(x, ms[all_routes[[i]]], y), collapse = "|"), value[[i]], boot$values[, i])
   }
   if (length(all_routes) > 1L) put_route("total_indirect", sum(value), rowSums(boot$values))
+  if (!is.null(opts$contrasts) && length(all_routes) > 1L) {
+    # Is one route larger than another? A row names the two by their place in the table above.
+    pairs <- utils::combn(length(all_routes), 2L)
+    for (j in seq_len(ncol(pairs))) {
+      one <- pairs[[1L, j]]
+      other <- pairs[[2L, j]]
+      gap <- boot$values[, one] - boot$values[, other]
+      ci <- quantile(gap, c(0.025, 0.975), type = 6, names = FALSE)
+      put("route_contrasts", sprintf("route%d-route%d", one, other), b = value[[one]] - value[[other]], boot_se = sd(gap), boot_low = ci[[1L]], boot_high = ci[[2L]])
+    }
+  }
 
   note("boot_samples", boot$samples)
   note("boot_seed", BOOT_SEED)
@@ -290,6 +306,13 @@ moderation <- function(data) {
   } else {
     values <- quantile(data[[w]], c(0.16, 0.5, 0.84), type = 6, names = FALSE)
     rows <- c("p16", "p50", "p84")
+    if (!is.null(opts$around_mean)) {
+      # A place that nobody reaches would be a guess, so the lowest or highest person stands for it.
+      around <- mean(data[[w]]) + c(-1, 0, 1) * sd(data[[w]])
+      values <- pmin(pmax(around, min(data[[w]])), max(data[[w]]))
+      rows <- c("mean_less_sd", "at_mean", "mean_plus_sd")
+      if (any(values != around)) note("moderator_end")
+    }
     # A moderator with few answers may have the same value at two of them.
     keep <- !duplicated(signif(values, 12L))
     values <- values[keep]
@@ -297,6 +320,7 @@ moderation <- function(data) {
   }
   # Where the lines of the picture start and end.
   x_ends <- quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
+  if (!is.null(opts$around_mean)) x_ends <- pmin(pmax(mean(X) + c(-1, 1) * sd(X), min(X)), max(X))
   if (two_values(X) || is_constant(x_ends)) x_ends <- range(X)
   for (i in seq_along(values)) {
     e <- slope_at(values[[i]])

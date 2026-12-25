@@ -106,19 +106,8 @@ shake_pair <- function(data) {
     y <- y[keep]
     n <- length(x)
     if (n < 3L || is_constant(x) || is_constant(y)) return(way())
-    if (method == "spearman") {
-      x <- rank(on_paper(x))
-      y <- rank(on_paper(y))
-    }
-    ct <- suppressWarnings(cor.test(x, y, method = method, exact = FALSE))
-    r <- max(-1, min(1, ct$estimate[[1L]]))
-    if (1 - abs(r) < 1e-12) return(way(r, p = 0, direction = sign(r)))
-    ci <- c(NA_real_, NA_real_)
-    if (n > 3L) {
-      se <- if (method == "pearson") 1 / sqrt(n - 3) else sqrt((1 + r^2 / 2) / (n - 3))
-      ci <- tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se)
-    }
-    way(r, ci[[1L]], ci[[2L]], ct$p.value, sign(r))
+    found <- relation_of(x, y, method)
+    way(found$r, found$ci[[1L]], found$ci[[2L]], found$p, sign(found$r))
   }
   put_ways(unique(c(opts$method, "pearson", "spearman")), list(all = rep(TRUE, length(x)), no_extreme = !far(3), no_far = !far(1.5)), list(character()), try_way)
 }

@@ -52,6 +52,8 @@ describe("the questions of a committee", () => {
     const evidence = (id: string, question: string, locale: "ar" | "en" = "en") => words(by(vivaQuestions([item(id)], null, locale), `method:${question}`));
     expect(evidence("logistic", "logistic")).toContain("People the model places correctly: 55.0%\nCorrect if everyone were given the more common answer: 55.0%\nArea under the ROC curve: 0.514, 95% CI [0.409, 0.618]");
     expect(evidence("two_way", "interaction")).toContain("“Study year” among “Male”: p = .014");
+    expect(evidence("shape", "normality")).toContain("“Mean ease”: skewness: -0.281, kurtosis: -0.365, Shapiro-Wilk: p = .089");
+    expect(evidence("three_levels", "levels")).toBe("low ≤ 2.33, medium ≤ 3.67, high ≤ 5.00");
     expect(evidence("ancova", "covariate")).toContain("“Mean ease” differ between the groups? p = .105\n“First”: mean: 3.238, adjusted mean: 3.256");
     expect(evidence("find_factors", "find_factors")).toBe("KMO = 0.855, Bartlett χ²(78) = 569.44, p < .001\nAxes kept: 3\nSuggested by parallel analysis: 3\nEigenvalues above 1: 3\nVariance explained by the axes together: 51.8%");
     expect(evidence("checkup", "checkup")).toContain("“Mean ease”: B between 0.450 and 0.499 when any one person is left out");

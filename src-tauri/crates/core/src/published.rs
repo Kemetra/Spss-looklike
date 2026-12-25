@@ -574,6 +574,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         rating: None,
         more: None,
         left_out: vec![],
+        details: Default::default(),
         factors: vec![],
         tables: vec![],
         printout: vec![],

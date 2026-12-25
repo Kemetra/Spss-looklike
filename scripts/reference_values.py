@@ -25,7 +25,12 @@ def describe(rows, check):
     x = column(rows, check["variables"][0])
     q1, q3 = np.percentile(x, [25, 75], method="weibull")
     cells = dict(n=len(x), mean=x.mean(), sd=x.std(ddof=1), median=np.median(x), q1=q1, q3=q3)
-    return {("descriptives", 0, c): v for c, v in cells.items()}
+    out = {("descriptives", 0, c): v for c, v in cells.items()}
+    out["shape", 0, "skewness"], out["shape", 0, "kurtosis"] = stats.skew(x, bias=False), stats.kurtosis(x, bias=False)
+    z, n = stats.norm.cdf(np.sort((x - x.mean()) / x.std(ddof=1))), len(x)
+    out["normality", 0, "ks"] = max((np.arange(1, n + 1) / n - z).max(), (z - np.arange(n) / n).max())
+    out["normality", 0, "shapiro"], out["normality", 0, "shapiro_p"] = stats.shapiro(x)
+    return out
 
 
 def compare(rows, check):
@@ -77,6 +82,9 @@ def column(rows, name):
 
 def correlation(rows, check):
     x, y = (column(rows, v) for v in check["variables"])
+    if check.get("method") == "kendall":
+        tau = stats.kendalltau(x, y, method="asymptotic")
+        return {("correlation_pairs", 0, "r"): tau.statistic, ("correlation_pairs", 0, "p"): tau.pvalue}
     r = stats.pearsonr(x, y)
     ci = r.confidence_interval()
     cells = dict(r=r.statistic, p=r.pvalue, ci_low=ci.low, ci_high=ci.high)
@@ -151,7 +159,8 @@ def moderation(rows, check):
     out["interaction", 0, "r2_change"] = r2 - ols(y, x, w)[3]
     out["interaction", 0, "f"] = b[3] ** 2 / v[3, 3]
     out["interaction", 0, "p"] = stats.f.sf(b[3] ** 2 / v[3, 3], 1, df)
-    for row, value in enumerate(np.percentile(w, [16, 50, 84], method="weibull")):
+    around_mean = check.get("details", {}).get("aroundMean")
+    for row, value in enumerate(w.mean() + np.array([-1, 0, 1]) * w.std(ddof=1) if around_mean else np.percentile(w, [16, 50, 84], method="weibull")):
         b, v, df, _ = around(value)
         out |= {("conditional", row, c): cell for c, cell in slope(b[1], v[1, 1], df).items()}
     return out
@@ -367,7 +376,12 @@ def repeated(rows, check):
     centre = np.eye(k) - 1 / k
     spread = np.linalg.eigvalsh(centre @ np.cov(x.T) @ centre)
     epsilon = spread.sum() ** 2 / ((k - 1) * (spread**2).sum())
+    # Mauchly: how far the spreads of the contrasts are from being equal.
+    equal = np.prod(spread[1:]) / spread[1:].mean() ** (k - 1)
+    chi2 = -(n - 1 - (2 * (k - 1) ** 2 + k + 1) / (6 * (k - 1))) * np.log(equal)
     return {
+        ("repeated_mauchly", 0, "mauchly_w"): equal,
+        ("repeated_mauchly", 0, "chi2"): chi2,
         ("repeated_anova", 0, "f"): f,
         ("repeated_anova", 0, "epsilon"): epsilon,
         ("repeated_anova", 0, "p"): stats.f.sf(f, epsilon * (k - 1), epsilon * (k - 1) * (n - 1)),
@@ -995,6 +1009,28 @@ def factorial(rows, check):
     return out
 
 
+def direct_oblimin(z, h, m):
+    """Axes that may be related, where the squares of the loadings on two axes overlap least; searched with SciPy."""
+
+    def axes(t):
+        t = t.reshape(m, m)
+        return t / np.sqrt((t**2).sum(axis=0))
+
+    def overlap(t):
+        squares = (z @ np.linalg.inv(axes(t)).T) ** 2
+        return sum(squares[:, i] @ squares[:, j] for i, j in combinations(range(m), 2))
+
+    tries = [np.linalg.qr(np.random.default_rng(i).normal(size=(m, m)))[0].ravel() for i in range(5)]
+    t = axes(min((optimize.minimize(overlap, t, tol=1e-12) for t in tries), key=lambda s: s.fun).x)
+    pattern, phi = z @ np.linalg.inv(t).T * np.sqrt(h)[:, None], t.T @ t
+    sign = np.where(pattern.sum(axis=0) < 0, -1, 1)
+    pattern, phi = pattern * sign, phi * np.outer(sign, sign)
+    order = np.argsort(-((pattern @ phi) ** 2).sum(axis=0))
+    pattern, phi = pattern[:, order], phi[np.ix_(order, order)]
+    top = max((i for i in range(len(z)) if abs(pattern[i]).argmax() == 0), key=lambda i: abs(pattern[i, 0]))
+    return {("factor_loadings", 0, "factor1"): pattern[top, 0], ("factor_structure", 0, "factor2"): (pattern @ phi)[top, 1], ("factor_correlations", 0, "factor2"): phi[0, 1]}
+
+
 def find_factors(rows, check):
     x = np.column_stack([column(rows, v) for v in check["variables"]])
     n, k = x.shape
@@ -1015,11 +1051,17 @@ def find_factors(rows, check):
     out["factor_variance", 0, "extracted"] = (loads**2).sum(axis=0)[0]
     # Varimax by rotating every two axes, on rows of length one.
     z = loads / np.sqrt(h)[:, None]
-    for _ in range(200):
+    if check["factoring"]["rotation"] == "oblimin":
+        return out | direct_oblimin(z, h, m)
+    simple = lambda z: (k * (z**4).sum(axis=0) - (z**2).sum(axis=0) ** 2).sum()
+    reached, last = simple(z), -np.inf
+    # SPSS takes no further round once a round gains less than .0001.
+    while reached - last >= 1e-4:
         for i, j in combinations(range(m), 2):
             u, w = z[:, i] ** 2 - z[:, j] ** 2, 2 * z[:, i] * z[:, j]
             angle = np.arctan2(2 * (u @ w) - 2 * u.sum() * w.sum() / k, u @ u - w @ w - (u.sum() ** 2 - w.sum() ** 2) / k) / 4
             z[:, [i, j]] = z[:, [i, j]] @ np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+        reached, last = simple(z), reached
     # Promax: towards the fourth power of the loadings. SPSS divides them by the length of their row first.
     varimax = z * np.sqrt(h)[:, None]
     q = np.linalg.lstsq(varimax, np.sign(z) * z**4, rcond=None)[0]
@@ -1541,7 +1583,10 @@ def counts(rows, check):
 
     full, none = best(D), best(D[:, 2:])
     mu, alpha = np.exp(D @ full[:-1] + size), np.exp(full[-1])
-    v = np.linalg.inv(D.T @ (D * (mu / (1 + alpha * mu))[:, None]))
+    # The curve of the likelihood at its top, from its slope a little to both sides.
+    step = 1e-5 * np.eye(len(full))
+    curve = np.array([(slope(full - 2 * d, D) - 8 * slope(full - d, D) + 8 * slope(full + d, D) - slope(full + 2 * d, D)) / 12e-5 for d in step])
+    v = np.linalg.inv((curve + curve.T) / 2)[:-1, :-1]
     back = np.array([[1, 0, 0], [0, 1 / x.std(), 0], [0, -x.mean() / x.std(), 1]])
     out = {}
     for row, c in enumerate(coefficients(back @ full[:-1], back @ v @ back.T)):

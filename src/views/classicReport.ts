@@ -416,6 +416,11 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
             `عدد المحاور المقترح: ${m}. وهي المحاور الأقوى مما تعطيه الصدفة في إجابات عشوائية بنفس الحجم (التحليل الموازي).`,
           );
         }
+      } else if (notes("count_from_eigenvalue").length > 0) {
+        say(
+          `Number of axes: ${m}, one for each eigenvalue above 1, as you chose. This is the usual rule in SPSS. It often gives too many or too few axes. Parallel analysis suggests ${parallel}${parallel === m ? " too" : ""}.`,
+          `عدد المحاور: ${m}، محور لكل جذر كامن أكبر من 1 كما اخترت. هذه هي القاعدة المعتادة في SPSS، وكثيرًا ما تعطي عددًا أكثر أو أقل من اللازم. والتحليل الموازي يقترح ${parallel}${parallel === m ? " أيضًا" : ""}.`,
+        );
       } else {
         say(`You asked for ${m} ${m === 1 ? "axis" : "axes"}. Parallel analysis suggests ${parallel}.`, `العدد الذي طلبته: ${m}. والتحليل الموازي يقترح: ${parallel}.`);
       }
@@ -451,11 +456,12 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         "البرنامج يجمع الفقرات، أما اسم المحور فمنك أنت حسب معنى فقراته. ولا يمكن تأكيد هذه المحاور من الأشخاص أنفسهم، بل من إجابات جديدة.",
       );
       const how = result.factoring;
-      const promax = find("factor_structure") !== undefined;
+      const oblique = find("factor_structure") !== undefined;
+      const rotation = !oblique ? "Varimax" : how?.rotation === "oblimin" ? "Direct Oblimin (delta 0)" : "Promax (kappa 4)";
       const several = m > 1 && how?.rotation !== "none";
       foot(
-        `Method: ${how?.extraction === "components" ? "principal components" : "principal axis factoring"} on the correlations${several ? `, with ${promax ? "Promax rotation (kappa 4)" : "Varimax rotation"} and Kaiser normalisation` : ", without rotation"}. An item is counted in an axis from a loading of 0.40.`,
-        `الطريقة: ${how?.extraction === "components" ? "المكونات الأساسية" : "المحاور الأساسية (Principal axis factoring)"} على مصفوفة الارتباط${several ? `، مع تدوير ${promax ? "Promax (kappa 4)" : "Varimax"} وتسوية Kaiser` : "، بدون تدوير"}. تُحسب الفقرة ضمن المحور من تشبع ${ltr("0.40")}.`,
+        `Method: ${how?.extraction === "components" ? "principal components" : "principal axis factoring"} on the correlations${several ? `, with ${rotation} rotation and Kaiser normalisation` : ", without rotation"}. An item is counted in an axis from a loading of 0.40.`,
+        `الطريقة: ${how?.extraction === "components" ? "المكونات الأساسية" : "المحاور الأساسية (Principal axis factoring)"} على مصفوفة الارتباط${several ? `، مع تدوير ${ltr(rotation)} وتسوية Kaiser` : "، بدون تدوير"}. تُحسب الفقرة ضمن المحور من تشبع ${ltr("0.40")}.`,
       );
       foot(
         "Parallel analysis: 500 random sets of the same size, 95th percentile, with a fixed start, so the same file gives the same numbers.",
@@ -463,7 +469,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
       );
       const [left] = notes("large_residuals");
       if (left) foot(`Correlations between items that these axes miss by more than 0.05: ${left}%.`, `ارتباطات بين الفقرات تخطئها هذه المحاور بأكثر من ${ltr("0.05")}: ${ltr(`${left}%`)}.`);
-      if (promax) foot("Related axes share part of what they explain, so their shares after rotation cannot be added up.", "المحاور المرتبطة تشترك في جزء مما تفسره، لذلك لا تُجمع أنصبتها بعد التدوير.");
+      if (oblique) foot("Related axes share part of what they explain, so their shares after rotation cannot be added up.", "المحاور المرتبطة تشترك في جزء مما تفسره، لذلك لا تُجمع أنصبتها بعد التدوير.");
       if (variance) {
         report.figures.push({
           type: "scree",

@@ -63,7 +63,11 @@ fn describing_the_sample() {
     }
     let missing = json!([{"column": "V2", "value": 99}]);
     let request = json!({"analysis": "descriptives", "variables": ["V1", "V2", "V3", "V4", "V19"], "missingCodes": missing});
-    repeats(&sample(), nothing(), request, true);
+    repeats(&sample(), nothing(), request.clone(), true);
+    let mut request = request;
+    request["details"] = json!({"shape": true});
+    let code = repeats(&sample(), nothing(), request, true);
+    assert!(code.code.contains("lilliefors_p <- function"));
 }
 
 #[test]
@@ -86,7 +90,7 @@ fn relationships() {
         return;
     }
     let data = sample();
-    for method in ["pearson", "spearman"] {
+    for method in ["pearson", "spearman", "kendall"] {
         for variables in [json!(["V17", "V19"]), json!(["V2", "V17", "V18", "V19"])] {
             let request = json!({"analysis": "correlation", "variables": variables, "method": method, "completeRows": method == "spearman"});
             repeats(&data, nothing(), request, true);
@@ -163,14 +167,29 @@ fn mediation() {
         return;
     }
     let data = sample();
-    for (focal, mediators, held, serial, robust) in [
-        ("V17", json!(["V18"]), json!([]), false, false),
-        ("V1", json!(["V17", "V18"]), json!(["V3"]), true, true),
-        ("V2", json!(["V17", "V18"]), json!([]), false, false),
+    let usual = json!({});
+    for (focal, mediators, held, serial, robust, details) in [
+        ("V17", json!(["V18"]), json!([]), false, false, &usual),
+        (
+            "V1",
+            json!(["V17", "V18"]),
+            json!(["V3"]),
+            true,
+            true,
+            &usual,
+        ),
+        (
+            "V2",
+            json!(["V17", "V18"]),
+            json!([]),
+            false,
+            false,
+            &json!({"samples": 10_000, "contrasts": true}),
+        ),
     ] {
         let model =
             json!({"focal": focal, "mediators": mediators, "moderator": null, "serial": serial});
-        let request = json!({"analysis": "mediation", "outcome": "V19", "variables": held, "model": model, "robust": robust});
+        let request = json!({"analysis": "mediation", "outcome": "V19", "variables": held, "model": model, "robust": robust, "details": details});
         repeats(&data, nothing(), request, true);
     }
 }
@@ -181,15 +200,17 @@ fn moderation() {
         return;
     }
     let data = sample();
-    for (focal, moderator, held, robust) in [
-        ("V17", "V1", json!([]), false),
-        ("V17", "V18", json!(["V2"]), true),
-        ("V1", "V3", json!(["V18"]), false),
-        ("V18", "V2", json!([]), false),
+    for (focal, moderator, held, robust, around_mean) in [
+        ("V17", "V18", json!(["V1"]), false, true),
+        ("V17", "V1", json!([]), false, true),
+        ("V17", "V1", json!([]), false, false),
+        ("V17", "V18", json!(["V2"]), true, false),
+        ("V1", "V3", json!(["V18"]), false, false),
+        ("V18", "V2", json!([]), false, false),
     ] {
         let model =
             json!({"focal": focal, "mediators": [], "moderator": moderator, "serial": false});
-        let request = json!({"analysis": "moderation", "outcome": "V19", "variables": held, "model": model, "robust": robust});
+        let request = json!({"analysis": "moderation", "outcome": "V19", "variables": held, "model": model, "robust": robust, "details": {"aroundMean": around_mean}});
         repeats(&data, nothing(), request, true);
     }
 }
@@ -258,6 +279,8 @@ fn newer_questions() {
         json!({"analysis": "logistic", "outcome": "V1", "event": 2, "variables": ["V17", "V3"]}),
         json!({"analysis": "factorial", "outcome": "V19", "group": "V3", "second": "V1", "variables": ["V17"], "robust": true}),
         json!({"analysis": "find_factors", "variables": ["V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"], "factoring": {}}),
+        json!({"analysis": "find_factors", "variables": ["V4", "V5", "V6", "V9", "V10", "V11"], "factoring": {"rule": "eigenvalue", "extraction": "components", "rotation": "oblimin"}}),
+        json!({"analysis": "shake", "variables": ["V17", "V18"], "method": "kendall", "shake": {"base": "correlation", "focal": ["V17", "V18"], "reason": "سبب"}}),
         json!({"analysis": "checkup", "outcome": "V19", "variables": ["V17", "V18"], "robust": true}),
         json!({"analysis": "raters", "variables": ["V4", "V5", "V6"], "rating": {"task": "names"}}),
         json!({"analysis": "raters", "variables": ["V4", "V5"], "rating": {"task": "amounts"}}),
@@ -403,6 +426,12 @@ fn a_prepared_questionnaire() {
         &data,
         preparation.clone(),
         json!({"analysis": "item_table", "variables": ["S1", "S2", "S3"]}),
+        true,
+    );
+    repeats(
+        &data,
+        preparation.clone(),
+        json!({"analysis": "item_table", "variables": ["S1", "S3"], "details": {"levels": 5}}),
         true,
     );
     repeats(

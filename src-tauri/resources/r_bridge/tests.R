@@ -185,6 +185,10 @@ repeated <- function(data) {
     e <- epsilon[[row]]
     put("repeated_anova", row, f = f, df1 = e * df1, df2 = e * df2, epsilon = e, p = pf(f, e * df1, e * df2, lower.tail = FALSE))
   }
+  # Differences between the times that stand apart from each other, whatever pairs are taken.
+  apart <- contr.helmert(k)
+  apart <- sweep(apart, 2L, sqrt(colSums(apart^2)), "/")
+  put_mauchly(crossprod(apart, cov(x) %*% apart), n - 1, k - 1, "repeated_mauchly")
   put("effect_size", "partial_eta_squared", value = ss_effect / (ss_effect + ss_error))
   pairs <- utils::combn(k, 2L)
   tests <- lapply(seq_len(ncol(pairs)), function(i) {

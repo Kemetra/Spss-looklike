@@ -4,6 +4,7 @@ import { classicText } from "../i18n/classicAnalyses";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Factoring } from "../types/dataAnalysis";
 import type { Choices, readChoices } from "./analysisChoices";
+import { FactorRule } from "./DetailsPicker";
 
 type Part = { form: ReturnType<typeof readChoices>; choices: Choices; change: (patch: Partial<Choices>) => void };
 
@@ -93,9 +94,10 @@ export const FactoringPicker: React.FC<Part> = ({ form, choices, change }) => {
         <span id="da-count" className="sheet-meta">{t.countHint}</span>
         {form.factorCount === "wrong" && form.variables.length > 0 && <span role="status">{t.countWrong}</span>}
       </div>
+      <FactorRule choices={choices} change={change} />
       <fieldset className="da-question">
         <legend>{t.rotation}</legend>
-        {(["promax", "varimax", "none"] as Factoring["rotation"][]).map((v) => (
+        {(["promax", "oblimin", "varimax", "none"] as Factoring["rotation"][]).map((v) => (
           <label key={v} className="da-check">
             <input type="radio" name="da-rotation" checked={choices.rotation === v} onChange={() => change({ rotation: v })} />
             <span>{t[v]}</span>

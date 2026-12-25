@@ -85,7 +85,7 @@ export interface More {
   /** Recipes: the fewest people that make a combination count. */
   least?: number;
 }
-export type CorrelationMethod = "pearson" | "spearman";
+export type CorrelationMethod = "pearson" | "spearman" | "kendall";
 
 export interface DataColumn {
   key: string;
@@ -263,10 +263,28 @@ export interface Structure {
 
 /** How axes are looked for behind a set of items. */
 export interface Factoring {
-  /** null: parallel analysis suggests a number. */
+  /** null: `rule` finds a number. */
   count: number | null;
+  /** Missing: parallel analysis. */
+  rule?: "eigenvalue";
   extraction: "axis" | "components";
-  rotation: "promax" | "varimax" | "none";
+  rotation: "promax" | "oblimin" | "varimax" | "none";
+  /** Loadings below this many hundredths are left blank in the table. Changes no number. */
+  hideBelow?: number;
+}
+
+/** Small choices that most people leave alone. What is left out stays as the app does it by itself. Mirrors `Details` in the Rust core. */
+export interface Details {
+  /** How often people are drawn again for an interval, when it is not 5,000. */
+  samples?: number;
+  /** Words for 3 or 5 levels of a mean, or 0 for none. Missing: as many as the scale has answers. */
+  levels?: number;
+  /** Moderation: one standard deviation around the mean of the moderator instead of percentiles. */
+  aroundMean?: boolean;
+  /** Mediation: the routes against each other. */
+  contrasts?: boolean;
+  /** Descriptives: skewness, kurtosis and the tests of a normal shape. */
+  shape?: boolean;
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
@@ -340,6 +358,7 @@ export interface DataAnalysisRequest {
   more?: More;
   /** Rows of the file that this run alone does without. */
   leaveOut?: number[];
+  details?: Details;
 }
 
 /** Numbers typed from the tables of a published study. Mirrors `published.rs`. */
@@ -447,6 +466,8 @@ export interface DataAnalysisResult {
   more?: More | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
   leftOut?: number[];
+  /** Missing in results of an older version. */
+  details?: Details;
   /** Regression only; missing in results of an older version. */
   factors?: Factor[];
   tables: ResultTable[];

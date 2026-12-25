@@ -49,7 +49,7 @@ describe("reading hypotheses", () => {
 describe("findings", () => {
   it("use the p-value that the result page uses, for every analysis that has a test", () => {
     const without = Object.entries(results).filter(([, r]) => findingsOf(r, "en").length === 0).map(([k]) => k);
-    expect(without.sort()).toEqual(["answer_signs", "checkup", "choices_list", "descriptives", "find_factors", "prediction", "raters_experts", "reliability", "shakeGroups", "shakeRegression", "steady_once", "test_items", "theories", "unfair", "waiting_alone", "weighted_column"]);
+    expect(without.sort()).toEqual(["answer_signs", "checkup", "choices_list", "descriptives", "factors_oblimin", "factors_spss", "find_factors", "prediction", "raters_experts", "reliability", "shakeGroups", "shakeRegression", "shape", "steady_once", "test_items", "theories", "three_levels", "unfair", "waiting_alone", "weighted_column"]);
     for (const [name, r] of Object.entries(results)) {
       const p = findingsOf(r, "en").find((f) => f.main && (f.clear || !["correlation", "outcomes"].includes(r.analysis)))?.stat.match(/p [<=>] [.\d]+/)?.[0];
       // The page answers a question by its interval, and the page names a path without its p-value when it is not clear.

@@ -489,6 +489,7 @@ fn analyse(
         rating: None,
         more: Default::default(),
         leave_out: vec![],
+        details: Default::default(),
     };
     Some(run_analysis(data, &request, &rscript).unwrap())
 }

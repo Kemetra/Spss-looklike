@@ -19,9 +19,9 @@ fit_given_spread <- function(y, f, offset, alpha, start) {
     eta <- drop(D %*% b) + offset
     if (max(eta) > 500) return(list(value = -Inf))
     mu <- exp(eta)
+    # With a given spread this curve is never negative, and one extreme count does not slow it down.
     list(value = count_likelihood(y, mu, alpha), slope = drop(crossprod(D, (y - mu) / (1 + alpha * mu))),
-      # Expected information, which stays positive on the way up.
-      information = crossprod(D * sqrt(mu / (1 + alpha * mu))), mu = mu)
+      information = crossprod(D * sqrt(mu * (1 + alpha * y)) / (1 + alpha * mu)))
   })
 }
 
@@ -37,6 +37,19 @@ best_spread <- function(y, mu) {
   # Above a spread this small nothing can be told from Poisson.
   if (!all(is.finite(values)) || values[[1L]] * values[[2L]] >= 0) return(if (isTRUE(values[[2L]] < 0)) 1e4 else 0)
   exp(uniroot(slope, ends, tol = 1e-12)$root)
+}
+
+# What the errors come from: the curve of the likelihood at its top, as SPSS and Stata take it, with the
+# doubt about the spread counted in. The expected curve gives other errors, those of R's glm.nb.
+# For Poisson the two are the same.
+curve_at_top <- function(D, y, mu, alpha) {
+  curve <- crossprod(D * sqrt(mu * (1 + alpha * y)) / (1 + alpha * mu))
+  if (alpha == 0) return(curve)
+  theta <- 1 / alpha
+  own <- -sum(trigamma(y + theta) - trigamma(theta) + alpha - 2 / (mu + theta) + (y + theta) / (mu + theta)^2)
+  joined <- -drop(crossprod(D, (y - mu) * mu / (mu + theta)^2))
+  # So close to Poisson that its own curve is lost in rounding: then there is nothing to count in.
+  if (is.finite(own) && own > 0) curve - tcrossprod(joined) / own else curve
 }
 
 fit_counts <- function(y, f, offset, spread = TRUE) {
@@ -60,7 +73,9 @@ fit_counts <- function(y, f, offset, spread = TRUE) {
   A <- diag(c(1, 1 / f$size))
   A[1L, -1L] <- -f$middle / f$size
   names <- c("constant", colnames(f$X))
-  V <- A %*% fit$V %*% t(A)
+  root <- tryCatch(chol(curve_at_top(D, y, out$mu, alpha)), error = function(e) NULL)
+  if (is.null(root)) return(NULL)
+  V <- A %*% chol2inv(root) %*% t(A)
   dimnames(V) <- list(names, names)
   c(out, list(b = setNames(drop(A %*% fit$b), names), V = V))
 }
@@ -100,7 +115,7 @@ counts <- function(data) {
     m <- fits[[name]]
     size <- k + 1L + (name == "negative_binomial")
     put("count_fit", name, minus2ll = -2 * m$value, aic = -2 * m$value + 2 * size, bic = -2 * m$value + log(n) * size,
-      pearson_df = sum((y - m$mu)^2 / (m$mu * (1 + m$alpha * m$mu))) / (n - k - 1L), alpha = m$alpha, expected_zeros_percent = 100 * mean(zero_chance(m)))
+      pearson_df = sum((y - m$mu)^2 / (m$mu * (1 + m$alpha * m$mu))) / (n - size), alpha = m$alpha, expected_zeros_percent = 100 * mean(zero_chance(m)))
   }
   if (wide) {
     # The spread cannot be below that of Poisson, so half of the chi-square distribution counts.

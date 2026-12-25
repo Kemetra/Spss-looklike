@@ -176,7 +176,8 @@ fit_mixed <- function(y, X, Z, id, reml = TRUE) {
   full <- function(x) replace(theta, free, x[inside])
   h <- c(pmax(abs(theta[free]), 0.05), sigma2) * 1e-2
   dev <- function(x) mixed_deviance(s, full(x), x[[length(x)]], reml)
-  A <- 2 * solve(second_differences(dev, at, h), tol = 1e-30)
+  # When the places explain everything there is no top to measure the curve at.
+  A <- tryCatch(2 * solve(second_differences(dev, at, h), tol = 1e-30), error = function(e) fail(if (s$n < 50L) "too_few_rows" else "perfect_fit"))
   moves <- first_differences(function(x) covariance(full(x), x[[length(x)]]), at, h)
   list(b = b, V = V, n = s$n, p = s$p, s = s, theta = theta, L = L, sigma2 = sigma2 * s$y_size^2, spread = spread,
     # In the units of the data, so that it can be compared with other programs.
