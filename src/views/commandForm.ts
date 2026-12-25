@@ -205,7 +205,8 @@ export function usedColumns(values: FormValues): string[] {
   return [...new Set(all)];
 }
 
-export const usesData = (code: string) => /\bdata\b/.test(code);
+/** Whether a form takes anything from the open file. R code typed by hand is not looked into. */
+export const usesData = (values: FormValues) => usedColumns(values).length > 0 || Object.values(values).some((v) => v.mode === "data" && v.all);
 
 /** Whether a column's numbers may be codes for groups: the question worth asking about it. */
 export const mayBeGroups = (c: DataColumn | undefined) => c?.kind === "numeric" && c.categorical;

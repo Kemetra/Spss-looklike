@@ -173,7 +173,7 @@ const CommandForm: React.FC<Props & { screen: CommandScreen }> = ({ session, dat
   const used = usedColumns(values);
   const absent = data ? used.filter((n) => !columns.some((c) => c.name === n)) : [];
   const incomplete = columns.some((c) => c.missing > 0 && used.includes(c.name));
-  const needsFile = !data && code !== null && usesData(code.split("\n").slice(1).join("\n"));
+  const needsFile = !data && code !== null && usesData(values);
   const ready = code !== null && bad.length === 0 && absent.length === 0 && !needsFile && !running;
   const list = (names: string[]) => names.map((n) => `\u2068${n}\u2069`).join(locale === "ar" ? "، " : ", ");
 

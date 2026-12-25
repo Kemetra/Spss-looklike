@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CommandForm, CommandOption, RCommand } from "../types/commands";
-import { badNumbers, buildScript, fieldCode, guessMode, mainOptions, plainNumber, rName, searchCommands, startingValues, usedColumns, type FormValues } from "./commandForm";
+import { badNumbers, buildScript, fieldCode, guessMode, mainOptions, plainNumber, rName, searchCommands, startingValues, usedColumns, usesData, type FormValues } from "./commandForm";
 
 const option = (name: string, patch: Partial<CommandOption> = {}): CommandOption => ({ name, kind: "none", usual: "", about: "", choices: [], ...patch });
 const command = (library: string, name: string, title = ""): RCommand => ({ library, name, title });
@@ -28,6 +28,8 @@ describe("a command as a form", () => {
     values.weights = { mode: "column", columns: ["w"] };
     values["..."] = { mode: "code", text: "tol = 1e-7" };
     expect(call(command("stats", "lm"), lm, values)).toBe("stats::lm(`الرضا العام` ~ factor(`النوع`) * age, data = data, weights = data$w, tol = 1e-7)");
+    expect(usesData(values)).toBe(true);
+    expect(usesData({ x: { mode: "text", text: "data" } })).toBe(false);
     expect(usedColumns(values)).toEqual(["الرضا العام", "النوع", "age", "w"]);
   });
 
