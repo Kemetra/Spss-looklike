@@ -41,6 +41,7 @@ import { useClaudeLink } from "./views/useClaudeLink";
 import { ThesisNamesProvider } from "./views/thesisFiles";
 import { itemsIn } from "./views/thesisWords";
 import { ThesisNotices } from "./components/ThesisBar";
+import { useClosing } from "./views/useClosing";
 import { droppedAs, useFileDrop } from "./views/useFileDrop";
 import { useTheses } from "./views/useTheses";
 import { thesesText } from "./i18n/theses";
@@ -299,6 +300,7 @@ const WorkspaceApp: React.FC = () => {
       if (activeSection !== "outputs") handleNavigate({ section: "home" });
     },
   });
+  useClosing(() => theses.setNotice({ lines: [(w) => w.running], warn: true }));
   const held = useFileDrop((paths) => {
     if (theses.asking) return;
     if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
@@ -382,8 +384,7 @@ const WorkspaceApp: React.FC = () => {
       >
         <ThesisNotices
           theses={theses}
-          // Output says it in its own place.
-        error={activeSection === "outputs" ? null : outputs.error}
+          error={outputs.error}
           onFindData={() => openMenu("analyse")}
         />
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (

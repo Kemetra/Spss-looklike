@@ -1,0 +1,74 @@
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+
+/** Long enough for a few quick changes, short enough that hardly anything is ever waiting. */
+const SOON = 400;
+/** Someone who types without a pause is kept as well. */
+const LATEST = 2000;
+
+const waiting = new Set<() => Promise<unknown>>();
+const failing = new Set<object>();
+const watchers = new Set<() => void>();
+const mark = (who: object, failed: boolean) => {
+  if (failing.has(who) === failed) return;
+  if (failed) failing.add(who);
+  else failing.delete(who);
+  watchers.forEach((tell) => tell());
+};
+const watch = (tell: () => void) => {
+  watchers.add(tell);
+  return () => void watchers.delete(tell);
+};
+
+/** Writes everything that still waits, for a window that is about to close. Returns whether all of it is kept now. */
+export const keepNow = async () => {
+  await Promise.all([...waiting].map((write) => write()));
+  return failing.size === 0;
+};
+
+/** Whether some of the work is not being kept on this computer at the moment. */
+export const useNotKept = () => useSyncExternalStore(watch, () => failing.size > 0);
+
+/** Keeps a changing value on this computer: soon after a change, one write after another, so an older value never lands after a newer one. */
+export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
+  const latest = useRef(write);
+  latest.current = write;
+  const next = useRef<{ value: T; since: number; timer: number; done: ((kept: boolean) => void)[] } | null>(null);
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const who = useRef({});
+
+  const now = useCallback((): Promise<unknown> => {
+    const due = next.current;
+    if (!due) return writes.current;
+    clearTimeout(due.timer);
+    next.current = null;
+    writes.current = writes.current.then(() => latest.current(due.value)).then(
+      () => (mark(who.current, false), true),
+      () => (mark(who.current, true), false),
+    );
+    writes.current.then((kept) => due.done.forEach((tell) => tell(kept as boolean)));
+    return writes.current;
+  }, []);
+
+  /** `then` hears whether the value, or a newer one, was kept. */
+  const keep = useCallback((value: T, then?: (kept: boolean) => void) => {
+    const since = next.current?.since ?? Date.now();
+    clearTimeout(next.current?.timer);
+    const wait = Math.max(0, Math.min(SOON, since + LATEST - Date.now()));
+    next.current = { value, since, timer: window.setTimeout(now, wait), done: [...(next.current?.done ?? []), ...(then ? [then] : [])] };
+  }, [now]);
+
+  /** The value could not be read at the start, so nothing is written over it. */
+  const stop = useCallback(() => mark(who.current, true), []);
+
+  useEffect(() => {
+    const me = who.current;
+    waiting.add(now);
+    return () => {
+      waiting.delete(now);
+      clearTimeout(next.current?.timer);
+      mark(me, false);
+    };
+  }, [now]);
+
+  return { keep, now, stop };
+}

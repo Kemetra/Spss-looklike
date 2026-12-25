@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
+import { useKeeper } from "../keep";
 import type { SavedSession } from "./analysisChoices";
 import { readHistory, withStep, type HistoryStep, type Run } from "./history";
-
-const SAVE_DELAY = 400;
 
 /** Every step of the work on this computer, oldest first. Nothing here is ever replaced. */
 export function useHistory() {
@@ -30,15 +29,10 @@ export function useHistory() {
     };
   }, []);
 
-  // Writes follow one another, so an older list can never land after a newer one.
-  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const { keep } = useKeeper(api.saveAnalysisHistory);
   useEffect(() => {
-    if (!loaded) return;
-    const timer = setTimeout(() => {
-      writes.current = writes.current.then(() => api.saveAnalysisHistory(steps)).catch(() => {});
-    }, SAVE_DELAY);
-    return () => clearTimeout(timer);
-  }, [loaded, steps]);
+    if (loaded) keep(steps);
+  }, [loaded, steps, keep]);
 
   return { steps, add, setReason, clear };
 }

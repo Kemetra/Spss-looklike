@@ -262,7 +262,8 @@ pub fn write_script(path: &Path, code: &str) -> CoreResult<()> {
             "The script name must end in .R".into(),
         ));
     }
-    fs::write(path, code).map_err(|e| CoreError::data("script_not_saved", e.to_string()))
+    crate::output_file::replace(path, code.as_bytes())
+        .map_err(|e| CoreError::data("script_not_saved", e.to_string()))
 }
 
 impl RJobs {

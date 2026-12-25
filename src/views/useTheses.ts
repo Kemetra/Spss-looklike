@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { outputsText } from "../i18n/outputs";
 import { thesesText, type ThesesText } from "../i18n/theses";
 import { thesisName } from "../recentTheses";
+import { sameState } from "./history";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
@@ -24,8 +25,8 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   const t = thesesText[locale];
   const words = outputsText[locale];
   /** What waits until the person says what happens to the open thesis. */
-  const [asked, setAsked] = useState<(() => Promise<void>) | null>(null);
-  const [notice, setNotice] = useState<{ lines: Line[]; dataMissing?: boolean; warn?: boolean; failed?: boolean } | null>(null);
+  const [asked, setAsked] = useState<{ next: () => Promise<void>; elsewhere: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ lines: Line[]; dataMissing?: boolean; warn?: boolean; failed?: "save" | "open" } | null>(null);
   const { path } = outputs;
   const hasWork = outputs.items.length > 0 || outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0 || analysis.source?.type === "file" || analysis.offer !== null;
   const busy = blocked || outputs.busy || analysis.busy !== null;
@@ -34,24 +35,39 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   const workOf = (asked: boolean) => {
     const now = analysis.snapshot() ?? analysis.offer ?? null;
     const own = outputs.work;
-    if (asked || !now || !own || now.sha256 === own.sha256 || (now.source.type === "file" && own.source.type === "file" && now.source.path === own.source.path)) return now;
-    return outputs.items.some((i) => i.kind === "analysis" && i.result.fileSha256 === now.sha256) ? now : own;
+    if (asked || !now) return now;
+    if (own && (now.sha256 === own.sha256 || (now.source.type === "file" && own.source.type === "file" && now.source.path === own.source.path))) return now;
+    const gave = outputs.items.some((i) => i.kind === "analysis" && i.result.fileSha256 === now.sha256);
+    return gave || (!own && now.source.type === "file") ? now : own;
   };
 
-  const saveAs = async (asked: boolean): Promise<boolean> => {
-    const dest = path ?? (await pickSaveFileDialog(t.save, `${words.defaultName}.${EXTENSION}`, EXTENSION, words.fileKind));
-    // Work that still waits on the start page belongs to this thesis as well.
-    if (!dest) return false;
+  const saveIn = async (dest: string, asked: boolean): Promise<boolean> => {
     const done = (await outputs.saveTo(dest, workOf(asked))) === true;
-    setNotice(done ? null : { lines: [], failed: true });
+    setNotice(done ? null : { lines: [], failed: "save" });
     return done;
   };
-  const save = () => saveAs(true);
+  /** Also the way out when the place of the thesis is gone, such as a memory stick. */
+  const saveElsewhere = async (): Promise<boolean> => {
+    // Work that still waits on the start page belongs to this thesis as well.
+    const dest = await pickSaveFileDialog(t.save, path ?? `${words.defaultName}.${EXTENSION}`, EXTENSION, words.fileKind);
+    return dest !== null && (await saveIn(dest, true));
+  };
+  const save = () => (path ? saveIn(path, true) : saveElsewhere());
+
+  // The preparation and the choices are in the file too, and they change without passing through the list.
+  const { snapshot, offer } = analysis;
+  const { work: own, items } = outputs;
+  const moved = useMemo(() => {
+    const data = workOf(false);
+    return data !== null && !(own && sameState(data, own));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- These are all that `workOf` reads. Comparing long preparations at every drawing would be slow.
+  }, [snapshot, offer, own, items]);
+  const unsaved = outputs.unsaved || (path !== null && moved);
 
   const show = (file: string, before: Line[]) => async () => {
     // When the file cannot be read, the open thesis stays.
     const work = await outputs.openFrom(file);
-    if (work === undefined) return setNotice({ lines: before, failed: true });
+    if (work === undefined) return setNotice({ lines: before, failed: "open" });
     onSwitched();
     const found = work ? await analysis.continueWith(work) : (analysis.close(), true);
     setNotice({ lines: [...before, (t) => t.opened(thesisName(file))], dataMissing: !found });
@@ -68,13 +84,12 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     setNotice(null);
     if (busy) return setNotice({ lines: [(t) => t.wait], warn: true });
     if (path) {
-      // The choices for the data belong to it too, and they change without a mark.
-      if (await saveAs(false)) await next(outputs.unsaved ? [(t) => t.savedFirst(thesisName(path))] : [])();
-      // Its place may be gone, such as a memory stick. The person can still go on.
-      else setAsked(() => next([]));
+      if (await saveIn(path, false)) await next(unsaved ? [(t) => t.savedFirst(thesisName(path))] : [])();
+      // The person can still go on, with the thesis in another place or without it.
+      else setAsked({ next: next([]), elsewhere: true });
       return;
     }
-    if (hasWork) return setAsked(() => next([]));
+    if (hasWork) return setAsked({ next: next([]), elsewhere: false });
     await next([])();
   };
 
@@ -82,7 +97,7 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     if (file !== path || busy) return leave((before) => show(file, before));
     // The same file again may be a wish to go back to it, so the changes are never saved over it unasked.
     setNotice(null);
-    if (outputs.unsaved) setAsked(() => show(file, []));
+    if (unsaved) setAsked({ next: show(file, []), elsewhere: false });
     else await show(file, [])();
   };
   const pick = async () => {
@@ -92,12 +107,12 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   const start = () => leave(empty);
 
   const answer = async (first: "save" | "leave" | "stay") => {
-    const next = asked;
+    const now = asked;
     setAsked(null);
-    if (!next || first === "stay") return;
-    if (first === "save" && !(await save())) return;
-    await next();
+    if (!now || first === "stay") return;
+    if (first === "save" && !(await (now.elsewhere ? saveElsewhere() : save()))) return;
+    await now.next();
   };
 
-  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved: outputs.unsaved, can: api.isTauri(), save, open, pick, start, asking: asked !== null, answer, notice, setNotice };
+  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), save, saveElsewhere, open, pick, start, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
 }

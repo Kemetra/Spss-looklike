@@ -308,6 +308,6 @@ describe("numbers of a published study", () => {
   it("keeps such a result in the outputs file", () => {
     const item = { id: "1", title: null, addedAt: "x", kind: "analysis", aiDraft: null };
     expect(readOutputs({ items: [{ ...item, result: checked }] })?.items).toHaveLength(1);
-    expect(readOutputs({ items: [{ ...item, result: { ...base, analysis: "turning" } }] })).toBeNull();
+    expect(readOutputs({ items: [{ ...item, result: { ...base, analysis: "turning" } }] })?.items).toEqual([]);
   });
 });

@@ -1,0 +1,66 @@
+import { act, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { beforeEach, expect, it, vi } from "vitest";
+import * as client from "../api/client";
+import { I18nProvider } from "../i18n";
+import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
+import { useTheses } from "./useTheses";
+
+const session = (patch: Partial<SavedSession> = {}): SavedSession => ({
+  v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"],
+  choices: NO_CHOICES, preparation: NO_PREPARATION, showResult: true, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z", ...patch,
+});
+type Outputs = Parameters<typeof useTheses>[0]["outputs"];
+type Analysis = Parameters<typeof useTheses>[0]["analysis"];
+const saveTo = vi.fn();
+const openFrom = vi.fn();
+const pickPlace = vi.spyOn(client, "pickSaveFileDialog");
+
+function theses(outputs: Partial<Outputs>, analysis: { snapshot?: SavedSession | null; offer?: SavedSession | null }) {
+  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, path: null, unsaved: false, work: null, busy: false, saveTo, openFrom, startEmpty: vi.fn(), ...outputs } as unknown as Outputs;
+  const now = analysis.snapshot ?? null;
+  const a = { snapshot: () => now, offer: analysis.offer ?? null, source: now?.source ?? null, busy: null, close: vi.fn(), continueWith: vi.fn(async () => true) } as unknown as Analysis;
+  return renderHook(() => useTheses({ outputs: o, analysis: a, blocked: false, onSwitched: () => {} }), { wrapper: ({ children }: { children: ReactNode }) => <I18nProvider initialLocale="en">{children}</I18nProvider> }).result;
+}
+beforeEach(() => {
+  saveTo.mockReset().mockResolvedValue(true);
+  openFrom.mockReset().mockResolvedValue(null);
+  pickPlace.mockReset().mockResolvedValue("/new.tsout");
+});
+
+it("saves the work that still waits on the start page with the results", async () => {
+  const offer = session({ preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } });
+  const t = theses({ path: "/a.tsout" }, { offer });
+  await act(() => t.current.save());
+  expect(saveTo).toHaveBeenCalledWith("/a.tsout", offer);
+  await act(() => t.current.saveElsewhere());
+  expect(pickPlace.mock.lastCall?.[1]).toBe("/a.tsout");
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", offer);
+});
+
+it("counts the preparation and the choices as changes, and looking at the same work as none", () => {
+  const own = session();
+  const later = session({ savedAt: "later", showResult: false });
+  expect(theses({ path: "/a.tsout", work: own }, { snapshot: later }).current.unsaved).toBe(false);
+  expect(theses({ path: "/a.tsout", work: own }, { snapshot: session({ preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } }) }).current.unsaved).toBe(true);
+  // Another file that was only looked at beside the thesis is no part of it, and neither is the example.
+  expect(theses({ path: "/a.tsout", work: own }, { snapshot: session({ sha256: "two", source: { type: "file", path: "/g.csv" } }) }).current.unsaved).toBe(false);
+  expect(theses({ path: "/a.tsout" }, { snapshot: session({ sha256: "s", source: { type: "sample", locale: "en" } }) }).current.unsaved).toBe(false);
+  expect(theses({ path: "/a.tsout" }, { snapshot: later }).current.unsaved).toBe(true);
+});
+
+it("offers another place when the one of the thesis is gone, and goes on only when the work is safe", async () => {
+  saveTo.mockResolvedValueOnce(undefined);
+  const t = theses({ path: "/stick/a.tsout" }, { snapshot: session() });
+  await act(() => t.current.open("/b.tsout"));
+  expect([t.current.asking, t.current.elsewhere]).toEqual([true, true]);
+  expect(openFrom).not.toHaveBeenCalled();
+  pickPlace.mockResolvedValueOnce(null);
+  await act(() => t.current.answer("save"));
+  expect(openFrom).not.toHaveBeenCalled();
+  saveTo.mockResolvedValueOnce(undefined);
+  await act(() => t.current.open("/b.tsout"));
+  await act(() => t.current.answer("save"));
+  expect(saveTo.mock.lastCall?.[0]).toBe("/new.tsout");
+  expect(openFrom).toHaveBeenCalledWith("/b.tsout");
+});

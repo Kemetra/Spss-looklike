@@ -338,7 +338,7 @@ it("tells the output list which results are new and which are updates", async ()
   act(() => s.current.setAutoUpdate(false));
   act(() => s.current.change({ chosen: ["V3"] }));
   await act(async () => s.current.run());
-  expect(seen).toEqual(["new V1", "update V2", "update V2", "new V3"]);
+  expect(seen).toEqual(["new V1", "update V2", "again V2", "new V3"]);
   expect(kept).toEqual([["V1"], ["V2"], ["V2"], ["V3"]]);
 });
 
