@@ -1176,6 +1176,318 @@
     ]
   },
   {
+    "id": "spss_mediation",
+    "source": "spss",
+    "title": {
+      "en": "Mediation through two columns side by side (PROCESS)",
+      "ar": "الوساطة من خلال عمودين متوازيين (بروسيس)"
+    },
+    "url": "https://stats.oarc.ucla.edu/other/mult-pkg/seminars/spss-process/",
+    "file": "hsb2",
+    "analysis": "mediation",
+    "outcome": "socst",
+    "model": {
+      "focal": "read",
+      "mediators": [
+        "write",
+        "science"
+      ]
+    },
+    "values": [
+      {
+        "table": "model_fit",
+        "row": 0,
+        "col": "r2",
+        "expected": ".3561",
+        "label": {
+          "en": "Writing: R squared",
+          "ar": "الكتابة: معامل التحديد"
+        }
+      },
+      {
+        "table": "model_fit",
+        "row": 0,
+        "col": "f",
+        "expected": "109.5213",
+        "label": {
+          "en": "Writing: F",
+          "ar": "الكتابة: قيمة ف"
+        }
+      },
+      {
+        "table": "model_fit",
+        "row": 2,
+        "col": "r2",
+        "expected": ".4712",
+        "label": {
+          "en": "Social studies: R squared",
+          "ar": "الدراسات الاجتماعية: معامل التحديد"
+        }
+      },
+      {
+        "table": "model_fit",
+        "row": 2,
+        "col": "f",
+        "expected": "58.2246",
+        "label": {
+          "en": "Social studies: F",
+          "ar": "الدراسات الاجتماعية: قيمة ف"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 0,
+        "col": "b",
+        "expected": "23.9594",
+        "label": {
+          "en": "Writing: constant",
+          "ar": "الكتابة: الثابت"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": ".5517",
+        "label": {
+          "en": "Reading to writing",
+          "ar": "من القراءة إلى الكتابة"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": ".0527",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "effects",
+        "row": 0,
+        "col": "b",
+        "expected": ".6508",
+        "label": {
+          "en": "Total relationship",
+          "ar": "العلاقة الكلية"
+        }
+      },
+      {
+        "table": "effects",
+        "row": 0,
+        "col": "se",
+        "expected": ".0583",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "effects",
+        "row": 1,
+        "col": "b",
+        "expected": ".4213",
+        "label": {
+          "en": "Direct relationship",
+          "ar": "العلاقة المباشرة"
+        }
+      },
+      {
+        "table": "effects",
+        "row": 1,
+        "col": "se",
+        "expected": ".0755",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "effects",
+        "row": 1,
+        "col": "t",
+        "expected": "5.5825",
+        "label": {
+          "en": "Its t",
+          "ar": "قيمة ت لها"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 0,
+        "col": "b",
+        "expected": ".2260",
+        "label": {
+          "en": "Indirect, through writing",
+          "ar": "غير المباشرة من خلال الكتابة"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 1,
+        "col": "b",
+        "expected": ".0035",
+        "label": {
+          "en": "Indirect, through science",
+          "ar": "غير المباشرة من خلال العلوم"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 2,
+        "col": "b",
+        "expected": ".2295",
+        "label": {
+          "en": "Indirect, both together",
+          "ar": "غير المباشرة: الاثنان معاً"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_mediation_in_a_row",
+    "source": "spss",
+    "title": {
+      "en": "Mediation through two columns in a row (PROCESS)",
+      "ar": "الوساطة من خلال عمودين متتاليين (بروسيس)"
+    },
+    "url": "https://stats.oarc.ucla.edu/other/mult-pkg/seminars/spss-process/",
+    "file": "hsb2",
+    "analysis": "mediation",
+    "outcome": "socst",
+    "model": {
+      "focal": "read",
+      "mediators": [
+        "write",
+        "science"
+      ],
+      "serial": true
+    },
+    "values": [
+      {
+        "table": "model_fit",
+        "row": 1,
+        "col": "r2",
+        "expected": ".4558",
+        "label": {
+          "en": "Science: R squared",
+          "ar": "العلوم: معامل التحديد"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 0,
+        "col": "b",
+        "expected": ".2260",
+        "label": {
+          "en": "Indirect, through writing",
+          "ar": "غير المباشرة من خلال الكتابة"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 1,
+        "col": "b",
+        "expected": ".0025",
+        "label": {
+          "en": "Indirect, through science",
+          "ar": "غير المباشرة من خلال العلوم"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 2,
+        "col": "b",
+        "expected": ".0010",
+        "label": {
+          "en": "Indirect, through writing then science",
+          "ar": "غير المباشرة من خلال الكتابة ثم العلوم"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 3,
+        "col": "b",
+        "expected": ".2295",
+        "label": {
+          "en": "Indirect, all together",
+          "ar": "غير المباشرة: كلها معاً"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_known_mean",
+    "source": "spss",
+    "title": {
+      "en": "An average against a known one",
+      "ar": "متوسط مقابل متوسط معروف"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/whatstat/what-statistical-analysis-should-i-usestatistical-analyses-using-spss/",
+    "file": "hsb2",
+    "analysis": "known_number",
+    "variables": [
+      "write"
+    ],
+    "more": {
+      "task": "mean",
+      "number": 50
+    },
+    "values": [
+      {
+        "table": "known_tests",
+        "row": 0,
+        "col": "t",
+        "expected": "4.140",
+        "label": {
+          "en": "t",
+          "ar": "قيمة ت"
+        }
+      },
+      {
+        "table": "known_tests",
+        "row": 0,
+        "col": "p",
+        "expected": ".000",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_known_share",
+    "source": "spss",
+    "title": {
+      "en": "A percentage against a known one (binomial test)",
+      "ar": "نسبة مقابل نسبة معروفة (اختبار ذي الحدين)"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/whatstat/what-statistical-analysis-should-i-usestatistical-analyses-using-spss/",
+    "file": "hsb2",
+    "analysis": "known_number",
+    "outcome": "gender",
+    "event": 1,
+    "more": {
+      "task": "share",
+      "number": 50
+    },
+    "values": [
+      {
+        "table": "known_share",
+        "row": 0,
+        "col": "p",
+        "expected": ".229",
+        "label": {
+          "en": "Exact p-value",
+          "ar": "القيمة الاحتمالية الدقيقة"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_reliability",
     "source": "python",
     "title": {
@@ -6404,7 +6716,7 @@
         "table": "count_coefficients",
         "row": 0,
         "col": "se",
-        "expected": "0.174184",
+        "expected": "0.173391",
         "label": {
           "en": "School: standard error",
           "ar": "المدرسة: الخطأ المعياري"
@@ -6424,7 +6736,7 @@
         "table": "count_coefficients",
         "row": 0,
         "col": "ratio_low",
-        "expected": "0.430598",
+        "expected": "0.431267",
         "label": {
           "en": "Its lower limit",
           "ar": "حدها الأدنى"
@@ -6434,7 +6746,7 @@
         "table": "count_coefficients",
         "row": 0,
         "col": "ratio_high",
-        "expected": "0.852319",
+        "expected": "0.850997",
         "label": {
           "en": "Its upper limit",
           "ar": "حدها الأعلى"
@@ -6454,7 +6766,7 @@
         "table": "count_coefficients",
         "row": 1,
         "col": "se",
-        "expected": "0.059157",
+        "expected": "0.065033",
         "label": {
           "en": "Motivation: standard error",
           "ar": "الدافعية: الخطأ المعياري"
@@ -6464,7 +6776,7 @@
         "table": "count_coefficients",
         "row": 1,
         "col": "p",
-        "expected": "0.000131",
+        "expected": "0.000503",
         "label": {
           "en": "Motivation: p-value",
           "ar": "الدافعية: مستوى الدلالة"

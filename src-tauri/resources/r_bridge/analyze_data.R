@@ -46,6 +46,17 @@ fail <- function(code, ref = "") {
 is_constant <- function(x) length(x) == 0L || diff(range(x)) <= 1e-10 * max(abs(x))
 level_ref <- function(key, level) sprintf("%s=%s", key, format(level, digits = 15, trim = TRUE))
 
+# Skewness and kurtosis as SPSS and Excel print them.
+skewness_of <- function(x) {
+  n <- length(x)
+  if (n > 2L) n / ((n - 1) * (n - 2)) * sum(((x - mean(x)) / sd(x))^3) else NA_real_
+}
+kurtosis_of <- function(x) {
+  n <- length(x)
+  if (n < 4L) return(NA_real_)
+  n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * sum(((x - mean(x)) / sd(x))^4) - 3 * (n - 1)^2 / ((n - 2) * (n - 3))
+}
+
 # Rows with a missing value in any chosen column are left out, as SPSS does by default.
 complete_rows <- function(data) {
   keep <- stats::complete.cases(data)

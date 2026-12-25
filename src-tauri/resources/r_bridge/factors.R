@@ -2,13 +2,16 @@
 # defines put(), note(), fail() and the other helpers. Works on the correlations of the items.
 #
 # Written from the published formulas. Principal axis factoring stops as SPSS does, when no
-# communality moves by .001 or more, so that a thesis can be compared with an SPSS table.
+# communality moves by .001 or more, and so does the rotation, so that a thesis can be compared with an
+# SPSS table.
 
 PARALLEL_SEED <- 20251225L
 PARALLEL_SAMPLES <- 500L
 PAF_CHANGE <- 0.001
 PAF_STEPS <- 250L
 PROMAX_POWER <- 4
+VARIMAX_CHANGE <- 1e-4
+VARIMAX_ROUNDS <- 500L
 MAX_FACTORS <- 15L
 # Kaiser called values below this unacceptable.
 LOWEST_KMO <- 0.5
@@ -51,14 +54,39 @@ principal_axis <- function(R, smc, m) {
   NULL
 }
 
+# Varimax on rows of length one (Kaiser 1958): turn every two axes to their best angle, round after
+# round. SPSS stops when a round raises what is maximised by less than .0001, a little before the very
+# top, which moves loadings in the third decimal. Found from 17 rotations that SPSS 23 and 27 printed.
+varimax_like_spss <- function(L) {
+  h <- sqrt(rowSums(L^2))
+  L <- L / h
+  k <- nrow(L)
+  m <- ncol(L)
+  simplicity <- function(L) sum(k * colSums(L^4) - colSums(L^2)^2)
+  reached <- simplicity(L)
+  for (round in seq_len(VARIMAX_ROUNDS)) {
+    for (i in seq_len(m - 1L)) for (j in (i + 1L):m) {
+      x <- L[, i]
+      y <- L[, j]
+      u <- x^2 - y^2
+      v <- 2 * x * y
+      angle <- atan2(2 * (sum(u * v) - sum(u) * sum(v) / k), sum(u^2 - v^2) - (sum(u)^2 - sum(v)^2) / k) / 4
+      L[, i] <- x * cos(angle) + y * sin(angle)
+      L[, j] <- y * cos(angle) - x * sin(angle)
+    }
+    now <- simplicity(L)
+    if (now - reached < VARIMAX_CHANGE) break
+    reached <- now
+  }
+  L * h
+}
+
 rotate <- function(L, how) {
   m <- ncol(L)
   if (m == 1L || how == "none") return(list(pattern = L, phi = NULL))
-  h <- sqrt(rowSums(L^2))
-  V <- unclass(varimax(L, normalize = TRUE, eps = 1e-12)$loadings)
-  dimnames(V) <- NULL
+  V <- varimax_like_spss(L)
   if (how == "promax") {
-    share <- V / h
+    share <- V / sqrt(rowSums(V^2))
     target <- sign(share) * abs(share)^PROMAX_POWER
     Q <- qr.solve(V, target)
     Q <- sweep(Q, 2L, sqrt(colSums(Q^2)), "/")

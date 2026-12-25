@@ -1015,11 +1015,15 @@ def find_factors(rows, check):
     out["factor_variance", 0, "extracted"] = (loads**2).sum(axis=0)[0]
     # Varimax by rotating every two axes, on rows of length one.
     z = loads / np.sqrt(h)[:, None]
-    for _ in range(200):
+    simple = lambda z: (k * (z**4).sum(axis=0) - (z**2).sum(axis=0) ** 2).sum()
+    reached, last = simple(z), -np.inf
+    # SPSS takes no further round once a round gains less than .0001.
+    while reached - last >= 1e-4:
         for i, j in combinations(range(m), 2):
             u, w = z[:, i] ** 2 - z[:, j] ** 2, 2 * z[:, i] * z[:, j]
             angle = np.arctan2(2 * (u @ w) - 2 * u.sum() * w.sum() / k, u @ u - w @ w - (u.sum() ** 2 - w.sum() ** 2) / k) / 4
             z[:, [i, j]] = z[:, [i, j]] @ np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+        reached, last = simple(z), reached
     # Promax: towards the fourth power of the loadings. SPSS divides them by the length of their row first.
     varimax = z * np.sqrt(h)[:, None]
     q = np.linalg.lstsq(varimax, np.sign(z) * z**4, rcond=None)[0]
@@ -1541,7 +1545,10 @@ def counts(rows, check):
 
     full, none = best(D), best(D[:, 2:])
     mu, alpha = np.exp(D @ full[:-1] + size), np.exp(full[-1])
-    v = np.linalg.inv(D.T @ (D * (mu / (1 + alpha * mu))[:, None]))
+    # The curve of the likelihood at its top, from its slope a little to both sides.
+    step = 1e-5 * np.eye(len(full))
+    curve = np.array([(slope(full - 2 * d, D) - 8 * slope(full - d, D) + 8 * slope(full + d, D) - slope(full + 2 * d, D)) / 12e-5 for d in step])
+    v = np.linalg.inv((curve + curve.T) / 2)[:-1, :-1]
     back = np.array([[1, 0, 0], [0, 1 / x.std(), 0], [0, -x.mean() / x.std(), 1]])
     out = {}
     for row, c in enumerate(coefficients(back @ full[:-1], back @ v @ back.T)):

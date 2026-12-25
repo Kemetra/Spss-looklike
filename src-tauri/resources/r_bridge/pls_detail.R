@@ -146,17 +146,6 @@ pls_power <- function(paths, names, n) {
     least_05_90 = least(0.05, 0.9), least_01_90 = least(0.01, 0.9))
 }
 
-# Skewness and kurtosis as SPSS and Excel print them.
-skewness_of <- function(x) {
-  n <- length(x)
-  if (n > 2L) n / ((n - 1) * (n - 2)) * sum(((x - mean(x)) / sd(x))^3) else NA_real_
-}
-kurtosis_of <- function(x) {
-  n <- length(x)
-  if (n < 4L) return(NA_real_)
-  n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * sum(((x - mean(x)) / sd(x))^4) - 3 * (n - 1)^2 / ((n - 2) * (n - 3))
-}
-
 # The answers of each item.
 pls_item_facts <- function(data) {
   for (v in names(data)) {

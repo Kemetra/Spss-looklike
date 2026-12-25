@@ -51,7 +51,7 @@ checkup <- function(data) {
     w <- shapiro.test(e)
     put_check("bell_shape", w$statistic[[1L]], NA_real_, NA_real_, w$p.value)
   }
-  put("error_shape", "errors", skewness = sum(e^3) / n / (sum(e^2) / n)^1.5, kurtosis = n * sum(e^4) / sum(e^2)^2 - 3,
+  put("error_shape", "errors", skewness = skewness_of(e), kurtosis = kurtosis_of(e),
     durbin_watson = sum(diff(e)^2) / sum(e^2))
   note("people_per_factor", floor(n / k))
 
