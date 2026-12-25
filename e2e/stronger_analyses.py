@@ -19,7 +19,7 @@ from playwright.sync_api import expect, sync_playwright
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14621, 14622
+BRIDGE, UI = 14641, 14642
 LIKED = {"300": 1.2, "500": 0.4, "700": -0.8, "أونلاين": 0.3, "في قاعة": 0.0, "أسبوع": 0.0, "شهر": 0.5, "ثلاثة شهور": 0.1}
 
 
