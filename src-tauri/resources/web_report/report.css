@@ -215,9 +215,11 @@ html:not(.js) main { margin-inline-start: 0; }
   .scroll, .scroll.long { max-height: none; overflow: visible; border: 0; }
   thead { position: static; }
   th, td { padding: 4px 7px; font-size: 9pt; }
-  h2, h3, .part-title, .pane-title, figcaption { break-after: avoid; }
+  h2, h3, .part-title, .pane-title, figcaption { break-after: avoid; break-inside: avoid; }
   tr, .drawing, .whole { break-inside: avoid; }
-  .drawing .paper { padding: 0; }
+  .drawing .paper { padding: 0; overflow: visible; }
+  /* A drawing of many rows still fits on one sheet, with its name and its explanation. */
+  .drawing img { width: auto; max-width: min(100%, 720px); max-height: 212mm; }
   .below { display: block; }
   .below > figure { margin-top: 14px !important; padding: 0; border: 0; }
   .grid tbody th, .grid thead th:first-child { position: static; }
