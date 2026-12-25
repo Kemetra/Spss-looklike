@@ -107,11 +107,12 @@ async function describeCommand(page) {
   // What each page exists to show. A page that opens without it is a failure, not a slow success.
   const content = {
     1: ".finding-value",
-    2: ".da-open .btn-primary",
-    3: "#rs-code",
-    4: ".da-open .btn-primary",
-    6: ".forest-plot",
-    7: "#printable-preview-frame",
+    2: ".qn .btn-primary",
+    3: ".da-open .btn-primary",
+    4: "#rs-code",
+    5: ".da-open .btn-primary",
+    7: ".forest-plot",
+    8: "#printable-preview-frame",
   };
   const sections = page.locator(".nav-item:not([data-language-switch])");
   for (const lang of ["ar", "en"]) {
