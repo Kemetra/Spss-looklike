@@ -48,7 +48,18 @@ export type ColumnOrigin =
   | { type: "reversed"; from: string; min: number; max: number }
   | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; total: boolean; partial: number; unscored: number }
   /** The mean of the two people of a unit. `items`: for a score, what is behind it. */
-  | { type: "pair"; from: [string, string]; items: string[] };
+  | { type: "pair"; from: [string, string]; items: string[] }
+  /** The first person of a unit minus the second. */
+  | { type: "difference"; from: [string, string]; absolute: boolean };
+
+/** Whole people left out: rows of the file, or everyone who gave one answer. */
+export type Exclusion = { type: "rows"; rows: number[] } | { type: "answer"; column: string; text: string };
+
+export interface ExcludedPeople {
+  total: number;
+  rows: number[];
+  answers: { column: string; text: string; count: number }[];
+}
 
 /** Two people who answered about one unit, in one row. Mirrors `join.rs`. */
 export interface Join {
@@ -83,12 +94,14 @@ export interface Axis {
 
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
+  /** Applied first. */
+  excluded?: Exclusion[];
   missing: { column: string; value: number }[];
   codings: { columns: string[]; answers: CodedAnswer[] }[];
   axes: Axis[];
   /** Applied last. */
   joined?: Join | null;
-  words: { coded: string; reversed: string };
+  words: { coded: string; reversed: string; difference?: string; distance?: string };
 }
 
 /** Mirrors `data_check.rs`. */
@@ -120,6 +133,7 @@ export interface DatasetSummary {
   columns: DataColumn[];
   /** Set when a row stands for a unit with two people. */
   joined?: Joined | null;
+  excluded?: ExcludedPeople | null;
   preview: string[][];
 }
 
@@ -248,6 +262,8 @@ export interface DataAnalysisResult {
     reversed: { name: string; min: number; max: number }[];
     scores: { name: string; items: number; min: number; max: number; minAnswered: number; total?: boolean; partial: number; unscored: number }[];
     joined?: { unit: string; roles: string[]; units: number; leftOut: number; otherRows: number } | null;
+    excluded?: ExcludedPeople | null;
+    differences?: { name: string; absolute: boolean }[];
   };
   rowsUsed: number;
   rowsTotal: number;

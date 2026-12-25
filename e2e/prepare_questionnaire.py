@@ -325,6 +325,49 @@ def main():
             tab("جهّز الاستبيان").click()
             button("ارجع إلى صف لكل شخص").click()
             button("درجة كلية من المحاور").wait_for()
+
+            # 11. Whole people left out, by an answer and by row, and the difference between the two people.
+            tab("راجع البيانات").click()
+            page.get_by_label("كل من كانت إجابته في").select_option("V3")
+            low = min(r[2] for r in people)
+            page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").locator("select").last.select_option(f"{low} - {WORDS[low]}")
+            leave = page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").get_by_role("button", name="اتركهم خارج التحليل")
+            leave.first.click()
+            out = {i for i, r in enumerate(people) if r[2] == low}
+            page.get_by_text(f"خارج التحليل: {len(out)}، وداخله: {58 - len(out)}").wait_for()
+            by_answer = len(out)
+            gone = next(i for i in range(len(people)) if i not in out)
+            out.add(gone)
+            page.get_by_label("أو هذه الصفوف من الملف").fill(str(gone + 2))
+            leave.last.click()
+            page.get_by_text(f"خارج التحليل: {len(out)}، وداخله: {58 - len(out)}").wait_for()
+            assert not overflow()
+            page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").scroll_into_view_if_needed()
+            shot("12-left-out")
+            tab("جهّز الاستبيان").click()
+            page.get_by_text("٣. شخصان لكل وحدة").click()
+            page.get_by_label("العمود الذي فيه اسم الوحدة أو رقمها").select_option("V1")
+            page.get_by_label("العمود الذي يبيّن صفة الشخص").select_option("V2")
+            page.get_by_label("الشخص الأول").select_option(PEOPLE[1])
+            button("اجمعهما في صف واحد").click()
+            want = paired_scores([r for i, r in enumerate(people) if i not in out])
+            page.get_by_text(f"كل صف الآن وحدة واحدة من «المكتبة». عدد الوحدات: {len(want['both'][0])}").wait_for()
+            tab("حلّل").click()
+            button("مسح").click()
+            gap = [b - a for a, b in zip(want[PEOPLE[0]][2], want[PEOPLE[1]][2])]
+            order = [("الكل (الفرق)", gap), ("الكل (حجم الفرق)", [abs(g) for g in gap])]
+            for name, _ in order:
+                page.get_by_label(name, exact=True).check()
+            button("شغّل التحليل").click()
+            done()
+            cells = [[clean(c) for c in r.locator("th, td").all_inner_texts()] for r in result.locator("tbody tr").all()]
+            shown = {c[0]: c[1:] for c in cells}
+            for name, scores in order:
+                for figure in (rounded(statistics.mean(scores), 3), rounded(statistics.stdev(scores), 3)):
+                    assert figure in shown[name], (name, figure, shown)
+            note = clean(result.inner_text())
+            assert f"وعددهم {len(out)}: {codes[0]} = {low} - {WORDS[low]} ({by_answer})" in note and f"الفرق هنا = {PEOPLE[1]} ناقص {PEOPLE[0]}" in note, note
+            shot("13-difference")
             assert not errors, errors
         print("Preparing a questionnaire: all checks passed. Screenshots:", SHOTS)
     finally:

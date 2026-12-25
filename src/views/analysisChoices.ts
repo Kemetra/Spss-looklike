@@ -84,8 +84,9 @@ export const NO_CHOICES: Choices = {
 export const groupOptions = (columns: DataColumn[], outcome: string) =>
   columns.filter((c) => c.key !== outcome && c.valid > 0 && c.distinct >= 2 && c.distinct <= 20);
 
-/** Columns that sort people into a few categories. */
-const categoryColumns = (columns: DataColumn[]) => groupOptions(columns, "").filter((c) => c.origin?.type !== "score");
+/** Columns that sort people into a few categories. Scores and differences between two people are amounts. */
+const categoryColumns = (columns: DataColumn[]) =>
+  groupOptions(columns, "").filter((c) => c.origin === null || c.origin.type === "coded" || c.origin.type === "reversed");
 
 /** The model of the form: only columns that can take their place, none of them twice. */
 function readModel(columns: DataColumn[], choices: Choices) {
@@ -306,12 +307,17 @@ const isStrings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v)
 
 export const NO_PREPARATION: Preparation = { missing: [], codings: [], axes: [], words: { coded: "number", reversed: "reversed" } };
 
+const isExclusion = (e: unknown) =>
+  isObject(e) &&
+  (e.type === "rows" ? Array.isArray(e.rows) && e.rows.every((r) => Number.isInteger(r)) : e.type === "answer" && typeof e.column === "string" && typeof e.text === "string");
+
 function readPreparation(raw: unknown): Preparation {
   if (!isObject(raw) || !Array.isArray(raw.missing) || !Array.isArray(raw.codings) || !Array.isArray(raw.axes)) return NO_PREPARATION;
   const usable =
     raw.missing.every((m) => isObject(m) && typeof m.column === "string" && typeof m.value === "number") &&
     raw.codings.every((c) => isObject(c) && isStrings(c.columns) && Array.isArray(c.answers)) &&
     raw.axes.every((a) => isObject(a) && typeof a.key === "string" && isStrings(a.items) && isStrings(a.reversed)) &&
+    (raw.excluded === undefined || (Array.isArray(raw.excluded) && raw.excluded.every(isExclusion))) &&
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
 }
@@ -362,7 +368,7 @@ export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
  */
 const keyMover = (saved: SavedSession, data: DatasetSummary) => (old: string): string => {
   // "V3a" and "V3b" are the two people of a unit.
-  const side = /[ab]$/.exec(old)?.[0] ?? "";
+  const side = /[abdg]$/.exec(old)?.[0] ?? "";
   if (old.startsWith("S")) return old;
   const name = saved.columns[Number(old.slice(1, old.length - side.length)) - 1];
   const now = fileColumns(data).find((c) => c.name === name)?.key;
@@ -376,6 +382,8 @@ export function movePreparation(saved: SavedSession, data: DatasetSummary): Prep
   const before = saved.preparation ?? NO_PREPARATION;
   return {
     ...before,
+    // Row numbers say nothing about another file. Empty rows fail to replay, so the person is told.
+    excluded: (before.excluded ?? []).map((e) => (e.type === "rows" ? { ...e, rows: [] } : { ...e, column: newKey(e.column) })),
     missing: before.missing.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column),
     codings: before.codings.map((c) => ({ ...c, columns: all(c.columns) })).filter((c) => c.columns.length > 0),
     axes: before.axes.map((a) => ({ ...a, items: all(a.items), reversed: all(a.reversed) })).filter((a) => a.items.length > 1),

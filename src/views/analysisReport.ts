@@ -1067,7 +1067,19 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
   }
   const comma = locale === "ar" ? "، " : ", ";
-  const { codings, reversed, scores, joined } = result.preparation;
+  const { codings, reversed, scores, joined, excluded: peopleOut, differences = [] } = result.preparation;
+  if (peopleOut) {
+    const parts = peopleOut.answers.map((a) => `${a.column} = ${a.text} (${a.count})`);
+    if (peopleOut.rows.length > 0) {
+      const some = peopleOut.rows.slice(0, 20).join(comma) + (peopleOut.rows.length > 20 ? "..." : "");
+      parts.push(locale === "ar" ? `صفوف من الملف عددها ${peopleOut.rows.length} (${some})` : `${peopleOut.rows.length} rows of the file (${some})`);
+    }
+    footnotes.push(
+      locale === "ar"
+        ? `أشخاص تُركوا خارج كل التحليلات بقرار الباحث، وعددهم ${peopleOut.total}: ${parts.join(comma)}.`
+        : `People left out of every analysis by the researcher's decision (${peopleOut.total}): ${parts.join(comma)}.`,
+    );
+  }
   if (joined) {
     const [a, b] = joined.roles;
     const out = joined.leftOut + joined.otherRows;
@@ -1076,6 +1088,13 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
         ? `كل صف هنا هو وحدة واحدة من «${joined.unit}» أجاب عنها شخصان: ${a} و${b}. عدد الوحدات: ${joined.units}.${out > 0 ? ` وحدات لم تدخل لأنه لا يوجد فيها شخص واحد لكل صفة: ${joined.leftOut}. صفوف بلا وحدة أو بصفة أخرى: ${joined.otherRows}.` : ""} القيمة التي ليس بعدها اسم الصفة هي متوسط الشخصين.`
         : `Each row here is one unit of “${joined.unit}” with two people: ${a} and ${b}. Units: ${joined.units}.${out > 0 ? ` Units left out because they do not have one person in each role: ${joined.leftOut}. Rows without a unit or with another role: ${joined.otherRows}.` : ""} A value without a role after its name is the mean of the two people.`,
     );
+  }
+  if (joined && differences.length > 0) {
+    const [a, b] = joined.roles;
+    footnotes.push(locale === "ar" ? `الفرق هنا = ${a} ناقص ${b}، فإذا كان موجبًا فدرجة ${a} أعلى.` : `A difference here is ${a} minus ${b}, so a positive one means that ${a} is higher.`);
+    if (differences.some((d) => d.absolute)) {
+      footnotes.push(L(["The size of a difference leaves out its direction.", "حجم الفرق يُحسب من دون النظر إلى من منهما الأعلى."]));
+    }
   }
   for (const answers of codings) {
     const text = answers.map((a) => `${a.text} = ${a.value === null ? L(["no answer", "بلا إجابة"]) : ltr(String(a.value), locale)}`).join(comma);

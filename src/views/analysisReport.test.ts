@@ -139,6 +139,16 @@ it("says that a row is a unit of two people, and how many units were left out", 
   expect(JSON.stringify(buildReport(result, "ar"))).toContain("عدد الوحدات: 40");
 });
 
+it("names the people left out, and says which way a difference runs", () => {
+  const joined = { unit: "Family", roles: ["Mother", "Father"], units: 4, leftOut: 0, otherRows: 0 };
+  const excluded = { total: 3, rows: [7], answers: [{ column: "City", text: "Giza", count: 2 }] };
+  const result = { ...tTest(0.5, 0), preparation: { codings: [], reversed: [], scores: [], joined, excluded, differences: [{ name: "Care (difference)", absolute: false }] } } as DataAnalysisResult;
+  const text = JSON.stringify(buildReport(result, "en"));
+  expect(text).toContain("decision (3): City = Giza (2), 1 rows of the file (7).");
+  expect(text).toContain("A difference here is Mother minus Father");
+  expect(text).not.toContain("size of a difference");
+});
+
 it("rounds halves the way people do", () => {
   expect(["3.4125", "-3.4125", "28.75", "2.0004", "123456.785"].map((v) => formatNumber("mean", Number(v)))).toEqual(["3.413", "-3.413", "28.750", "2.000", "123456.79"]);
   expect(formatNumber("percent", 28.75)).toBe("28.8");

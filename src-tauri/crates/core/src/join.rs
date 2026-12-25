@@ -3,7 +3,7 @@
 
 use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::prepare::Origin;
+use crate::prepare::{Origin, Words};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,6 +56,7 @@ fn origin_on_side(origin: &Origin, side: usize) -> Origin {
         Origin::Score { items, .. } | Origin::Pair { items, .. } => {
             items.iter_mut().for_each(|k| *k = on_side(k, side));
         }
+        Origin::Difference { .. } => {}
     }
     origin
 }
@@ -70,7 +71,7 @@ fn unique(taken: &mut BTreeSet<String>, name: String) -> String {
     candidate
 }
 
-pub fn join(people: &Dataset, wanted: &Join) -> CoreResult<Dataset> {
+pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Dataset> {
     let find = |key: &str| {
         people
             .index_of(key)
@@ -135,11 +136,12 @@ pub fn join(people: &Dataset, wanted: &Join) -> CoreResult<Dataset> {
                 sources.insert(from);
             }
             Some(Origin::Score { items, .. } | Origin::Pair { items, .. }) => sources.extend(items),
-            None => {}
+            Some(Origin::Difference { .. }) | None => {}
         }
     }
 
     let mut shared: Vec<(ColumnSummary, Column)> = vec![];
+    let mut gaps: Vec<(ColumnSummary, Column)> = vec![];
     let mut apart: [Vec<(ColumnSummary, Column)>; 2] = Default::default();
     for (i, about) in people.summary.columns.iter().enumerate() {
         if i == role {
@@ -182,6 +184,34 @@ pub fn join(people: &Dataset, wanted: &Join) -> CoreResult<Dataset> {
                     labels: BTreeMap::new(),
                 },
             ));
+        }
+        // How far apart the two people are. The items of an axis would only make the list longer.
+        let score = matches!(about.origin, Some(Origin::Score { .. }));
+        if about.kind == ColumnKind::Numeric && !codes && (score || !source) {
+            for (ending, word, absolute) in [
+                ("d", &words.difference, false),
+                ("g", &words.distance, true),
+            ] {
+                let gap = |p: &[usize; 2]| {
+                    let d = value(p, 0)? - value(p, 1)?;
+                    Some(if absolute { d.abs() } else { d })
+                };
+                let mut own = about.clone();
+                own.key = format!("{}{ending}", about.key);
+                own.name = format!("{} ({word})", people.result_name(i));
+                own.labelled = false;
+                own.origin = Some(Origin::Difference {
+                    from: [on_side(&about.key, 0), on_side(&about.key, 1)],
+                    absolute,
+                });
+                gaps.push((
+                    own,
+                    Column {
+                        values: pairs.iter().map(gap).collect(),
+                        labels: BTreeMap::new(),
+                    },
+                ));
+            }
         }
         for (side, columns) in apart.iter_mut().enumerate() {
             let mut own = about.clone();
@@ -229,7 +259,7 @@ pub fn join(people: &Dataset, wanted: &Join) -> CoreResult<Dataset> {
     let [first, second] = apart;
     let mut taken = BTreeSet::new();
     let (mut summaries, mut columns) = (vec![], vec![]);
-    for (mut about, column) in shared.into_iter().chain(first).chain(second) {
+    for (mut about, column) in shared.into_iter().chain(first).chain(second).chain(gaps) {
         about.name = unique(&mut taken, about.name);
         summaries.push(about);
         columns.push(column);
@@ -257,7 +287,11 @@ pub fn join(people: &Dataset, wanted: &Join) -> CoreResult<Dataset> {
     data.summary.columns = summaries;
     data.columns = columns;
     data.row_numbers = pairs.iter().map(|p| people.row_numbers[p[0]]).collect();
-    data.pairs = Some(pairs);
+    let in_base = |row: usize| {
+        let known = people.rows_in_base.as_ref();
+        known.map_or(row, |rows| rows[row][0])
+    };
+    data.rows_in_base = Some(pairs.iter().map(|p| p.map(in_base)).collect());
     data.refresh();
     Ok(data)
 }

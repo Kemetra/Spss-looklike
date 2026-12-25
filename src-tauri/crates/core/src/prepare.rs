@@ -17,6 +17,8 @@ const MAX_OPTIONS: i64 = 11;
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preparation {
+    /// Whole people whom the person leaves out, before anything is calculated.
+    pub excluded: Vec<Exclusion>,
     pub missing: Vec<MissingCode>,
     pub codings: Vec<Coding>,
     pub axes: Vec<Axis>,
@@ -25,11 +27,39 @@ pub struct Preparation {
     pub words: Words,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case", tag = "type")]
+pub enum Exclusion {
+    /// Rows as the spreadsheet counts them. They fit only the file they were chosen in.
+    Rows { rows: Vec<usize> },
+    /// Everyone who gave this answer in a column of the file.
+    Answer { column: String, text: String },
+}
+
+/// Whom the person left out, for the screen and for the note under each result.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ExcludedPeople {
+    pub total: usize,
+    pub rows: Vec<usize>,
+    pub answers: Vec<ExcludedAnswer>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ExcludedAnswer {
+    pub column: String,
+    pub text: String,
+    pub count: usize,
+}
+
 /// What is added to the name of a new column, in the person's language.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct Words {
     pub coded: String,
     pub reversed: String,
+    /// First person minus second, and the size of that without its direction.
+    pub difference: String,
+    pub distance: String,
 }
 
 impl Default for Words {
@@ -37,6 +67,8 @@ impl Default for Words {
         Self {
             coded: "number".into(),
             reversed: "reversed".into(),
+            difference: "difference".into(),
+            distance: "size of the difference".into(),
         }
     }
 }
@@ -107,6 +139,11 @@ pub enum Origin {
         /// For a score: the items behind it, also as means of the two people.
         items: Vec<String>,
     },
+    /// The first person of a unit minus the second; `absolute` drops the direction.
+    Difference {
+        from: [String; 2],
+        absolute: bool,
+    },
 }
 
 impl Axis {
@@ -145,7 +182,8 @@ fn parts_of_total(data: &Dataset, axis: &Axis) -> CoreResult<(Vec<usize>, i64, i
 
 impl Preparation {
     pub fn is_empty(&self) -> bool {
-        self.missing.is_empty()
+        self.excluded.is_empty()
+            && self.missing.is_empty()
             && self.codings.is_empty()
             && self.axes.is_empty()
             && self.joined.is_none()
@@ -163,6 +201,68 @@ fn index(data: &Dataset, key: &str) -> CoreResult<usize> {
         .ok_or_else(|| CoreError::data("unknown_column", ""))
 }
 
+/// Takes out the people whom the person chose to leave out.
+fn leave_out(data: &mut Dataset, base: &Dataset, rules: &[Exclusion]) -> CoreResult<()> {
+    if rules.is_empty() {
+        return Ok(());
+    }
+    let mut out = vec![false; base.summary.rows];
+    let (mut numbers, mut answers) = (std::collections::BTreeSet::new(), vec![]);
+    for rule in rules {
+        match rule {
+            Exclusion::Rows { rows } => {
+                if rows.is_empty() {
+                    return Err(CoreError::data("row_unknown", ""));
+                }
+                for number in rows {
+                    let row = base.row_numbers.binary_search(number);
+                    let row =
+                        row.map_err(|_| CoreError::data("row_unknown", number.to_string()))?;
+                    out[row] = true;
+                    numbers.insert(*number);
+                }
+            }
+            Exclusion::Answer { column, text } => {
+                let i = index(base, column)?;
+                let gave = |v: &Option<f64>| v.is_some_and(|v| base.value_text(i, v) == *text);
+                let mut count = 0;
+                for (row, value) in base.columns[i].values.iter().enumerate() {
+                    if gave(value) {
+                        out[row] = true;
+                        count += 1;
+                    }
+                }
+                if count == 0 {
+                    return Err(CoreError::data("answer_unknown", text));
+                }
+                answers.push(ExcludedAnswer {
+                    column: base.summary.columns[i].name.clone(),
+                    text: text.clone(),
+                    count,
+                });
+            }
+        }
+    }
+    let kept: Vec<usize> = (0..out.len()).filter(|r| !out[*r]).collect();
+    if kept.is_empty() {
+        return Err(CoreError::data("nobody_left", ""));
+    }
+    for column in &mut data.columns {
+        column.values = kept.iter().map(|r| column.values[*r]).collect();
+    }
+    data.row_numbers = kept.iter().map(|r| base.row_numbers[*r]).collect();
+    data.summary.rows = kept.len();
+    data.summary.excluded = Some(ExcludedPeople {
+        total: out.len() - kept.len(),
+        rows: numbers.into_iter().collect(),
+        answers,
+    });
+    data.rows_in_base = Some(kept.into_iter().map(|r| [r, r]).collect());
+    // Later steps ask how many people have a value, so the counts must be right already.
+    data.refresh();
+    Ok(())
+}
+
 /// Replays the decisions on the file as it was opened.
 pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dataset> {
     let mut data = Dataset::clone(base);
@@ -170,6 +270,7 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
     data.base = Some(base.clone());
     data.preparation = preparation.clone();
 
+    leave_out(&mut data, base, &preparation.excluded)?;
     for rule in &preparation.missing {
         let i = index(base, &rule.column)?;
         if data.summary.columns[i].kind != ColumnKind::Numeric {
@@ -197,7 +298,7 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
     }
     data.refresh();
     match &preparation.joined {
-        Some(wanted) => join(&data, wanted),
+        Some(wanted) => join(&data, wanted, &preparation.words),
         None => Ok(data),
     }
 }
@@ -243,7 +344,13 @@ fn add_coded(data: &mut Dataset, key: &str, coding: &Coding, words: &Words) -> C
         .collect();
     // Every text of the column needs a decision; a forgotten one must not turn into a gap.
     let mut by_code = BTreeMap::new();
+    let given: std::collections::BTreeSet<i64> =
+        (data.columns[i].values.iter().flatten().map(|v| *v as i64)).collect();
     for (code, text) in &data.columns[i].labels {
+        // Only people who were left out gave this answer.
+        if !given.contains(code) {
+            continue;
+        }
         let Some(value) = numbers.get(text.as_str()) else {
             return Err(CoreError::data("answer_without_number", text));
         };
@@ -426,6 +533,14 @@ pub struct PreparationRecord {
     pub reversed: Vec<ReversedRecord>,
     pub scores: Vec<ScoreRecord>,
     pub joined: Option<JoinedRecord>,
+    pub excluded: Option<ExcludedPeople>,
+    pub differences: Vec<DifferenceRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DifferenceRecord {
+    pub name: String,
+    pub absolute: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -468,6 +583,7 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
             left_out: j.left_out_total,
             other_rows: j.other_rows,
         }),
+        excluded: data.summary.excluded.clone(),
         ..Default::default()
     };
     let mut seen: Vec<String> = Vec::new();
@@ -481,6 +597,13 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
             match &col.origin {
                 None => {}
                 Some(Origin::Pair { from, .. }) => open.extend(from.iter().cloned()),
+                Some(Origin::Difference { from, absolute }) => {
+                    record.differences.push(DifferenceRecord {
+                        name: col.name.clone(),
+                        absolute: *absolute,
+                    });
+                    open.extend(from.iter().cloned());
+                }
                 Some(Origin::Coded { from, answers }) => {
                     if !record.codings.contains(answers) {
                         record.codings.push(answers.clone());

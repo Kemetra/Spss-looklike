@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
-import { blankCoding, guessRange, itemColumns, otherTextColumns, suggestAxes, suggestCodings } from "./questionnaire";
+import { blankCoding, guessRange, itemColumns, otherTextColumns, readRows, suggestAxes, suggestCodings } from "./questionnaire";
 
 const column = (key: string, name: string, answers: Record<string, number> | number[], patch: Partial<DataColumn> = {}): DataColumn => {
   const list = Array.isArray(answers)
@@ -100,4 +100,9 @@ describe("axes", () => {
     expect(guessRange([coded])).toEqual([1, 3]);
     expect(itemColumns(file(coded, column("V2", "b", [1.5, 2]), column("V3", "c", { a: 1 }))).map((c) => c.key)).toEqual(["C1"]);
   });
+});
+
+it("reads row numbers the way people write them", () => {
+  expect(readRows("12, 40 - 42 ،٥")).toEqual([5, 12, 40, 41, 42]);
+  expect(["", "x", "9-3", "3-"].map(readRows)).toEqual([null, null, null, null]);
 });
