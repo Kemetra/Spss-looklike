@@ -26,6 +26,9 @@ importers:
       '@fontsource-variable/alexandria':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/ibm-plex-sans-arabic':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
@@ -428,6 +431,9 @@ packages:
 
   '@fontsource-variable/alexandria@5.3.1':
     resolution: {integrity: sha512-RTmjLP2IPu10/GocMUsbu85p1oe5xTQX4GqqdpUoL4WGQHhucchzhojDnXDyZV9oySec8nz8S/fGCx8wUwDnaA==}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1':
+    resolution: {integrity: sha512-MGCFBnmbHH3AAsJCVVQE6MteuXGHhTub4RiRkgWog/Gqso7U1tGVQfH7Y6QgxKaF5am/b3i4g1wMvA/OpKuafw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1960,6 +1966,8 @@ snapshots:
       levn: 0.4.1
 
   '@fontsource-variable/alexandria@5.3.1': {}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

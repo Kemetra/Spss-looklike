@@ -106,3 +106,8 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A bracket that is read aloud and copied, but not seen. It stays in the line, so no space comes before or after it. */
+.bracket {
+  font-size: 0;
+}

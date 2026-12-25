@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SAVED, NEW_SETUP, keepTogether, lookOf, numberTables, readLook, type Look } from "./look";
+import { DEFAULT_SAVED, NEW_SETUP, keepTogether, listInOrder, lookOf, numberTables, readLook, setText, type Look } from "./look";
 import type { AnalysisReport } from "./types/dataAnalysis";
 
 const report: AnalysisReport = {
@@ -38,5 +38,16 @@ describe("the look of the tables", () => {
 
   it("keeps a p-value on one line", () => {
     expect(keepTogether("x (p < .001) y")).toBe("x (p\u00a0<\u00a0.001) y");
+  });
+
+  it("keeps a bracket of numbers in one piece from left to right, and leaves brackets of words alone", () => {
+    expect(setText("موجبة (\u200eB = 0.480\u200e، \u200ep < .001\u200e).")).toBe("موجبة \u2066(B\u00a0=\u00a00.480,\u00a0p\u00a0<\u00a0.001)\u2069.");
+    expect(setText("صف «دون افتراض تساوي التباين (ولش)»")).toBe("صف «دون افتراض تساوي التباين (ولش)»");
+    expect(setText("من \u200e-0.346\u200e إلى \u200e0.279\u200e")).toBe("من\u00a0\u200e-0.346\u200e إلى\u00a0\u200e0.279\u200e");
+  });
+
+  it("keeps Arabic names in an English list in their order", () => {
+    expect(listInOrder("Moderation: النوع, الرضا", "en")).toBe("Moderation: النوع,\u200e الرضا");
+    expect(listInOrder("النوع, الرضا", "ar")).toBe("النوع, الرضا");
   });
 });

@@ -3,6 +3,21 @@
   display: contents;
 }
 
+.look-app {
+  font-family: var(--font-read);
+}
+
+/* The other looks write the English name as SPSS and theses do. */
+.look:not(.look-app) .title-term {
+  color: inherit;
+  font-size: 0.9em;
+}
+
+.look-spss .title-term,
+.look-thesis .title-term {
+  text-align: center;
+}
+
 /* What the looks other than the app's own share: plain black on white, and headings that do not stick over the lines. */
 .look:not(.look-app) {
   --line-1: #111111;

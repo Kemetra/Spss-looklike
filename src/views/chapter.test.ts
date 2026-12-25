@@ -269,7 +269,10 @@ describe("the chapter", () => {
           expect(text).not.toMatch(TO_THE_PERSON);
           expect(text).not.toMatch(/accept|highly significant|is proven|نقبل|قبول الفرض|(^|\s)ثبت أن|دال جدًا/i);
         }
-        if (locale === "ar") for (const t of tablesOf(chapter)) expect(t.title).not.toMatch(/ \([A-Z][a-z]+ [A-Z]/);
+        if (locale === "ar") for (const t of tablesOf(chapter)) {
+          expect(t.title).not.toMatch(/ \([A-Z][a-z]+ [A-Z]/);
+          expect(t.term).toBeUndefined();
+        }
         if (feminine && locale === "ar") expect(textOf(chapter).join("\n")).not.toMatch(/الفرض(?![يا])/);
       }
     }

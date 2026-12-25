@@ -446,10 +446,11 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
-  const notEnough = (enWhat: string, arWhat: string) =>
+  /** The number belongs to the first half, so it stands inside it. */
+  const notEnough = (enWhat: string, arWhat: string, p?: number) =>
     [
-      `There is no sufficient evidence of ${enWhat}. This does not prove that there is none.`,
-      `لا توجد أدلة كافية على وجود ${arWhat}. وهذا لا يثبت عدم وجوده.`,
+      `There is no sufficient evidence of ${enWhat}${p === undefined ? "" : ` (${pText(p)})`}. This does not prove that there is none.`,
+      p === undefined ? `لا توجد أدلة كافية على وجود ${arWhat}. وهذا لا يثبت عدم وجوده.` : `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، وهذا لا يثبت عدم وجوده.`,
     ] as const;
 
   if (result.analysis === "descriptives") {
@@ -504,8 +505,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
           say("The difference is small. Judge whether it matters in practice.", "لكن الفرق صغير، فاحكم على أهميته العملية.");
         }
       } else {
-        const [e, r] = notEnough("a difference between the two groups", "فرق بين المجموعتين");
-        say(`${e} (${pText(p)})`, `${r} (${pText(p)})`);
+        say(...notEnough("a difference between the two groups", "فرق بين المجموعتين", p));
       }
     } else if (p !== null) {
       if (p < 0.05) {
@@ -514,15 +514,14 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
           `متوسط «${outcome}» ليس متساويًا في كل المجموعات (${pText(p)}).`,
         );
         const post = find("games_howell");
-        const pairs = post?.rows.filter((_, i) => (at(post, i, "p") ?? 1) < 0.05).map((r) => label(r.label)) ?? [];
+        const pairs = post?.rows.filter((_, i) => (at(post, i, "p") ?? 1) < 0.05).map((r) => r.label.names.map((x) => L([`“${x}”`, `«${x}»`])).join(L([" and ", " و"]))) ?? [];
         if (pairs.length > 0) {
           say(`The pairs that differ: ${pairs.join("; ")}.`, `الأزواج التي بينها فرق: ${pairs.join("، ")}.`);
         } else {
           say("No single pair of groups differs clearly on its own.", "لكن لا يوجد زوج بعينه بينه فرق واضح.");
         }
       } else {
-        const [e, r] = notEnough("a difference between the groups", "فرق بين المجموعات");
-        say(`${e} (${pText(p)})`, `${r} (${pText(p)})`);
+        say(...notEnough("a difference between the groups", "فرق بين المجموعات", p));
       }
     }
   }
@@ -573,8 +572,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
         }
         say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");
       } else {
-        const [e, r] = notEnough("a relationship between these factors and the result", "علاقة بين هذه العوامل والنتيجة");
-        say(`${e} (${pText(p)})`, `${r} (${pText(p)})`);
+        say(...notEnough("a relationship between these factors and the result", "علاقة بين هذه العوامل والنتيجة", p));
       }
     }
   }
@@ -640,8 +638,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
           `وبعيدًا عن ${model.mediators.length > 1 ? "هذه المسارات" : "هذا المسار"}، يرتبط «${model.focal}» بـ«${outcome}» مباشرة أيضًا (${ltr(`B = ${formatNumber("b", b)}`, locale)}، ${pText(p)}).`,
         );
       } else {
-        const [e, r] = notEnough("a direct relationship", "علاقة مباشرة");
-        say(`${e} (${pText(p)})`, `${r} (${pText(p)})`);
+        say(...notEnough("a direct relationship", "علاقة مباشرة", p));
       }
     }
     say(
@@ -683,8 +680,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
           `العلاقة بين «${model.focal}» و«${outcome}» تتغير حسب «${w}» (${pText(p)}). ويرتبط هذا التغير بنسبة إضافية ${share} من التباين في «${outcome}».`,
         );
       } else {
-        const [e, r] = notEnough(`a change in the relationship with “${w}”`, `تغير في العلاقة حسب «${w}»`);
-        say(`${e} (${pText(p)})`, `${r} (${pText(p)})`);
+        say(...notEnough(`a change in the relationship with “${w}”`, `تغير في العلاقة حسب «${w}»`, p));
       }
     }
     conditional?.rows.slice(0, 5).forEach((row, i) => {
@@ -1017,6 +1013,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     const [en, ar] = name;
     return locale === "en" ? en : OUR_TABLES.has(id) ? ar : `${ar} (${en})`;
   };
+  /** The English name that SPSS uses, which stands in brackets in an Arabic title. */
+  const term = (id: string) => (locale === "en" || OUR_TABLES.has(id) ? undefined : (classicTable(result, id) ?? TABLES[id])?.[0]);
   const tables = inSpssOrder(result).map((t) => filled(shapeShake(result, shapeSix(t, locale), locale))).map((t) => {
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => t.id === "recipe_parts" || isLevel(i) || t.columns[i].format === "direction";
@@ -1024,6 +1022,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     const subject = t.subject ? `: ${label(t.subject)}` : "";
     return {
       title: `${tableName(t.id)}${subject}`,
+      ...(term(t.id) ? { term: term(t.id) } : {}),
       headers: ["", ...t.columns.map((c) => heading(t, c.label))],
       rows: t.rows.map((row) => [
         t.id === "expected" && question
