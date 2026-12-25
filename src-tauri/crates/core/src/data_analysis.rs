@@ -13,6 +13,16 @@ use std::time::{Duration, Instant};
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 /// Mediation, moderation and questions about a regression, read by the script above.
 const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
+/// How well a regression predicts people it has not seen, read by the script above.
+const PREDICTION: &str = include_str!("../../../resources/r_bridge/prediction.R");
+/// Models of constructs measured by several items (PLS-SEM), read by the script above.
+const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
+/// Two theories against the same data, read after the models.
+const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
+/// Rank tests, repeated measures and tests for categories, read by the script above.
+const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
+/// The cause map, which also uses the models.
+const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -33,8 +43,21 @@ pub enum AnalysisKind {
     Mediation,
     /// Does the relationship change with a third column? `variables` are held constant.
     Moderation,
+    /// Constructs measured by several items, and the arrows between them (PLS-SEM).
+    Pls,
+    /// Which of two theories fits better: on the averages of `group`, or on the relationships of
+    /// `variables` with the result.
+    Theories,
+    /// Two or more columns measured on the same people, such as before and after.
+    Repeated,
+    /// Two columns of categories: `outcome` in the rows of the table and `group` in its columns.
+    Association,
+    /// The effect of a factor according to a drawing of causes. `variables` are held constant.
+    CauseMap,
     /// How different is the expected result at two values of one factor of a regression?
     Ask,
+    /// How well does a regression predict people it has not seen?
+    Prediction,
 }
 
 impl AnalysisKind {
@@ -48,7 +71,13 @@ impl AnalysisKind {
             Self::ItemTable => "item_table",
             Self::Mediation => "mediation",
             Self::Moderation => "moderation",
+            Self::Pls => "pls",
+            Self::Theories => "theories",
+            Self::Repeated => "repeated",
+            Self::Association => "association",
+            Self::CauseMap => "cause_map",
             Self::Ask => "ask",
+            Self::Prediction => "prediction",
         }
     }
 }
@@ -83,6 +112,15 @@ pub struct DataAnalysisRequest {
     /// Regression, mediation and moderation: standard errors that allow uneven spread (HC3).
     #[serde(default)]
     pub robust: bool,
+    /// Group comparison and repeated measures: compare ranks instead of averages.
+    #[serde(default)]
+    pub ranks: bool,
+    /// Group comparison of averages: add Scheffé's comparisons.
+    #[serde(default)]
+    pub scheffe: bool,
+    /// Association: both columns are the same question, asked twice of the same people.
+    #[serde(default)]
+    pub paired: bool,
     /// Number columns whose values are codes of categories, not quantities.
     #[serde(default)]
     pub categories: Vec<String>,
@@ -92,9 +130,86 @@ pub struct DataAnalysisRequest {
     /// Mediation and moderation only.
     #[serde(default)]
     pub model: Option<Model>,
+    /// PLS-SEM only.
+    #[serde(default)]
+    pub structure: Option<Structure>,
+    /// Theories only: the two to compare.
+    #[serde(default)]
+    pub theories: Vec<Theory>,
+    /// Cause map only.
+    #[serde(default)]
+    pub map: Option<CauseMap>,
     /// `Ask` only, beside the columns of the regression it is about.
     #[serde(default)]
     pub question: Option<Question>,
+}
+
+/// The constructs of a PLS-SEM model and its arrows: items by key in a request, by name in a result.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Structure {
+    pub constructs: Vec<Construct>,
+    /// Places in `constructs`: from, to.
+    pub paths: Vec<[usize; 2]>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Construct {
+    pub name: String,
+    pub items: Vec<String>,
+    /// The items make up the construct instead of reflecting it.
+    #[serde(default)]
+    pub formative: bool,
+}
+
+/// How R refers to a construct. Column keys start with other letters.
+fn construct_key(place: usize) -> String {
+    format!("L{}", place + 1)
+}
+
+/// A drawing of what affects what. The screen reads it and decides what to hold constant; here it
+/// is checked, calculated with and kept with the result. Numbers are places in `nodes`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CauseMap {
+    pub nodes: Vec<MapNode>,
+    pub arrows: Vec<[usize; 2]>,
+    pub focal: usize,
+    pub outcome: usize,
+    pub held: Vec<usize>,
+    /// Causes that are not in the file, although they should be held constant.
+    pub lacking: Vec<usize>,
+    /// Pairs that the drawing says are unrelated once the columns after them are held constant.
+    pub claims: Vec<Vec<usize>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapNode {
+    /// A column key in a request and its name in a result; the person's own words when `hidden`.
+    pub name: String,
+    pub hidden: bool,
+    pub x: f64,
+    pub y: f64,
+}
+
+const MAX_MAP_NODES: usize = 16;
+
+impl CauseMap {
+    fn columns(&self) -> impl Iterator<Item = &String> {
+        self.nodes.iter().filter(|n| !n.hidden).map(|n| &n.name)
+    }
+
+    /// The key of a column on the map; an error for a hidden cause or a place that does not exist.
+    fn column(&self, place: usize) -> CoreResult<&String> {
+        match self.nodes.get(place) {
+            Some(n) if !n.hidden => Ok(&n.name),
+            _ => Err(CoreError::InvalidArgument(format!(
+                "No column at place {place} of the map"
+            ))),
+        }
+    }
 }
 
 /// Two values of one factor. A category is given by the numbers of its groups.
@@ -141,6 +256,30 @@ pub struct FactorGroup {
     pub text: String,
 }
 
+/// What one theory says. In a result, the targets are names instead of keys.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Theory {
+    /// The person's own name for it. It never reaches R.
+    pub name: String,
+    pub claims: Vec<Claim>,
+    /// Whether the same place means equal, or only that the theory does not order them.
+    pub tied_equal: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Claim {
+    /// A group (`V3=2`) or a factor (`V17`).
+    pub target: String,
+    /// Factors only: 1 and -1 for the direction, 0 for no relationship.
+    #[serde(default)]
+    pub sign: Option<i8>,
+    /// 1 is the highest average or the strongest relationship.
+    #[serde(default)]
+    pub place: Option<u8>,
+}
+
 /// The parts of a mediation or moderation model: column keys in a request, names in a result.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -170,6 +309,12 @@ impl DataAnalysisRequest {
             .chain(&self.group)
             .chain(&self.variables))
         .chain(self.model.iter().flat_map(Model::columns))
+        .chain(
+            self.structure
+                .iter()
+                .flat_map(|s| s.constructs.iter().flat_map(|c| &c.items)),
+        )
+        .chain(self.map.iter().flat_map(CauseMap::columns))
     }
 }
 
@@ -222,6 +367,9 @@ pub struct DataAnalysisResult {
     pub outcome: Option<String>,
     pub group: Option<String>,
     pub model: Option<Model>,
+    pub structure: Option<Structure>,
+    pub theories: Vec<Theory>,
+    pub map: Option<CauseMap>,
     pub question: Option<NamedQuestion>,
     /// Regression only.
     pub factors: Vec<Factor>,
@@ -309,6 +457,11 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     let log = dir.join("r.log");
     fs::write(dir.join(script), SCRIPT)?;
     fs::write(dir.join("models.R"), MODELS)?;
+    fs::write(dir.join("prediction.R"), PREDICTION)?;
+    fs::write(dir.join("pls.R"), PLS)?;
+    fs::write(dir.join("theories.R"), THEORIES)?;
+    fs::write(dir.join("tests.R"), TESTS)?;
+    fs::write(dir.join("cause_map.R"), CAUSE_MAP)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -376,7 +529,13 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             variables.push(v);
         }
     }
-    let mut args = vec![req.analysis.mode().to_string()];
+    let mode = match (req.analysis, req.ranks, req.paired) {
+        (AnalysisKind::CompareGroups, true, _) => "compare_ranks",
+        (AnalysisKind::Repeated, true, _) => "repeated_ranks",
+        (AnalysisKind::Association, _, true) => "mcnemar",
+        (kind, _, _) => kind.mode(),
+    };
+    let mut args = vec![mode.to_string()];
     let mut push = |name: &str, keys: &[&String]| {
         if !keys.is_empty() {
             let keys: Vec<&str> = keys.iter().map(|k| k.as_str()).collect();
@@ -440,6 +599,34 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             }
             push("outcome", &[&outcome]);
             push("group", &[&group]);
+            if req.scheffe {
+                push("scheffe", &[&"yes".to_string()]);
+            }
+        }
+        AnalysisKind::Repeated => {
+            at_least(2)?;
+            if variables.len() > 20 {
+                return Err(CoreError::data("too_many_columns", "20"));
+            }
+            for v in &variables {
+                quantity(v)?;
+            }
+            push("variables", &variables);
+        }
+        AnalysisKind::Association => {
+            let first = chosen(&req.outcome)?;
+            let second = chosen(&req.group)?;
+            if first == second {
+                return Err(CoreError::data("same_column_twice", ""));
+            }
+            if req.paired {
+                let (a, b) = same_two_answers(data, req, &first, &second)?;
+                let text = |codes: [f64; 2]| codes.map(|c| c.to_string());
+                push("first_codes", &text(a).iter().collect::<Vec<_>>());
+                push("second_codes", &text(b).iter().collect::<Vec<_>>());
+            }
+            push("outcome", &[&first]);
+            push("group", &[&second]);
         }
         AnalysisKind::Correlation | AnalysisKind::Reliability => {
             at_least(2)?;
@@ -461,7 +648,7 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 }
             }
         }
-        AnalysisKind::Regression | AnalysisKind::Ask => {
+        AnalysisKind::Regression | AnalysisKind::Ask | AnalysisKind::Prediction => {
             at_least(1)?;
             let outcome = chosen(&req.outcome)?;
             quantity(&outcome)?;
@@ -479,7 +666,8 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             push("outcome", &[&outcome]);
             push("predictors", &variables);
             push("categorical", &text);
-            if req.robust {
+            // Robust standard errors change no prediction.
+            if req.robust && req.analysis != AnalysisKind::Prediction {
                 push("errors", &[&"hc3".to_string()]);
             }
             if req.analysis == AnalysisKind::Ask {
@@ -544,8 +732,186 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 push("errors", &[&"hc3".to_string()]);
             }
         }
+        AnalysisKind::Pls => {
+            let structure = chosen_structure(req)?;
+            for v in structure.constructs.iter().flat_map(|c| &c.items) {
+                quantity(v)?;
+            }
+            let keys: Vec<String> = (0..structure.constructs.len()).map(construct_key).collect();
+            push("constructs", &keys.iter().collect::<Vec<_>>());
+            for (key, c) in keys.iter().zip(&structure.constructs) {
+                push(&format!("items_{key}"), &c.items.iter().collect::<Vec<_>>());
+            }
+            let formative = structure.constructs.iter().zip(&keys);
+            let formative: Vec<&String> = formative
+                .filter(|(c, _)| c.formative)
+                .map(|(_, k)| k)
+                .collect();
+            push("formative", &formative);
+            let paths: Vec<String> = structure
+                .paths
+                .iter()
+                .map(|[from, to]| format!("{}:{}", keys[*from], keys[*to]))
+                .collect();
+            push("paths", &paths.iter().collect::<Vec<_>>());
+        }
+        AnalysisKind::Theories => {
+            let outcome = chosen(&req.outcome)?;
+            quantity(&outcome)?;
+            let [first, second] = req.theories.as_slice() else {
+                return Err(CoreError::data("choose_columns", ""));
+            };
+            let theories = [first, second];
+            push("outcome", &[&outcome]);
+            let mut targets: Vec<&String> = Vec::new();
+            for c in theories.iter().flat_map(|t| &t.claims) {
+                if !targets.contains(&&c.target) {
+                    targets.push(&c.target);
+                }
+            }
+            if let Some(group) = &req.group {
+                known_column(data, group)?;
+                if *group == outcome {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                let mut values = Vec::new();
+                for target in &targets {
+                    let value = target
+                        .strip_prefix(group.as_str())
+                        .and_then(|t| t.strip_prefix('='))
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| CoreError::data("choose_columns", ""))?;
+                    values.push(value.to_string());
+                }
+                push("group", &[group]);
+                push("targets", &values.iter().collect::<Vec<_>>());
+            } else {
+                at_least(1)?;
+                if variables.len() > 30 {
+                    return Err(CoreError::data("too_many_columns", "30"));
+                }
+                if variables.contains(&&outcome) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                let mut categorical = Vec::new();
+                for v in &variables {
+                    if data.summary.columns[known_column(data, v)?].kind == ColumnKind::Text
+                        || req.categories.contains(v)
+                    {
+                        categorical.push(*v);
+                    }
+                }
+                for target in &targets {
+                    quantity(target)?;
+                    if !variables.contains(target) {
+                        return Err(CoreError::data("choose_columns", ""));
+                    }
+                }
+                push("predictors", &variables);
+                push("categorical", &categorical);
+                push("targets", &targets);
+            }
+            if targets.is_empty() || targets.len() > MAX_THEORY_PARTS {
+                return Err(CoreError::data("choose_columns", ""));
+            }
+            for (i, theory) in theories.iter().enumerate() {
+                let claims: Vec<Option<&Claim>> = targets
+                    .iter()
+                    .map(|t| theory.claims.iter().find(|c| c.target == **t))
+                    .collect();
+                // In the script, place 0 and sign 9 stand for "the theory does not say".
+                let places: Vec<String> = claims
+                    .iter()
+                    .map(|c| c.and_then(|c| c.place).unwrap_or(0).to_string())
+                    .collect();
+                let signs: Vec<String> = claims
+                    .iter()
+                    .map(|c| c.and_then(|c| c.sign).map_or(9, i8::signum).to_string())
+                    .collect();
+                push(
+                    &format!("places{}", i + 1),
+                    &places.iter().collect::<Vec<_>>(),
+                );
+                push(
+                    &format!("signs{}", i + 1),
+                    &signs.iter().collect::<Vec<_>>(),
+                );
+                let tied = if theory.tied_equal { "equal" } else { "open" };
+                push(&format!("tied{}", i + 1), &[&tied.to_string()]);
+            }
+        }
+        AnalysisKind::CauseMap => {
+            let map = chosen_map(req)?;
+            let outcome = map.column(map.outcome)?;
+            quantity(outcome)?;
+            let mut text = Vec::new();
+            for v in map.columns() {
+                if data.summary.columns[known_column(data, v)?].kind == ColumnKind::Text
+                    || req.categories.contains(v)
+                {
+                    text.push(v);
+                }
+            }
+            push("outcome", &[outcome]);
+            push("focal", &[map.column(map.focal)?]);
+            push("covariates", &variables);
+            push("categorical", &text);
+            for (i, claim) in map.claims.iter().enumerate() {
+                let keys = claim.iter().map(|&place| map.column(place));
+                push(&format!("check{i}"), &keys.collect::<CoreResult<Vec<_>>>()?);
+            }
+        }
     }
     Ok(args)
+}
+
+/// The most groups or factors that the two theories may speak about.
+const MAX_THEORY_PARTS: usize = 10;
+
+/// The codes of the two answers that both columns share, in the same order. R sees codes only, and
+/// the same word can have another code in the other column.
+fn same_two_answers(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    first: &str,
+    second: &str,
+) -> CoreResult<([f64; 2], [f64; 2])> {
+    let answers = |key: &str| -> CoreResult<Vec<(String, f64)>> {
+        let i = known_column(data, key)?;
+        let mut codes: Vec<f64> = data.columns[i]
+            .values
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|v| !is_left_out(data, req, i, *v))
+            .collect();
+        codes.sort_by(f64::total_cmp);
+        codes.dedup();
+        match codes[..] {
+            [_, _] => Ok(codes
+                .into_iter()
+                .map(|c| (data.value_text(i, c), c))
+                .collect()),
+            _ => Err(CoreError::data(
+                "two_answers_needed",
+                &data.summary.columns[i].name,
+            )),
+        }
+    };
+    let (a, b) = (answers(first)?, answers(second)?);
+    let other = |text: &str| b.iter().find(|(t, _)| t == text).map(|(_, code)| *code);
+    match (other(&a[0].0), other(&a[1].0)) {
+        (Some(x), Some(y)) => Ok(([a[0].1, a[1].1], [x, y])),
+        _ => Err(CoreError::data("same_answers_needed", "")),
+    }
+}
+
+/// Whether the person said that this value means "no answer" in this analysis.
+fn is_left_out(data: &Dataset, req: &DataAnalysisRequest, column: usize, value: f64) -> bool {
+    req.missing_codes
+        .iter()
+        .any(|m| m.value == value && m.column == data.summary.columns[column].key)
 }
 
 /// The question of a request, if the regression can answer it.
@@ -592,6 +958,79 @@ fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
     Ok(model)
 }
 
+const MAX_CONSTRUCTS: usize = 15;
+const MAX_ITEMS: usize = 100;
+
+/// The constructs and arrows of a request, if every construct has its own items and every arrow
+/// joins two different constructs. R checks for circles and for constructs without an arrow.
+fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
+    let incomplete = || CoreError::data("choose_columns", "");
+    let s = req.structure.as_ref().ok_or_else(incomplete)?;
+    let count = s.constructs.len();
+    if count < 2
+        || s.paths.is_empty()
+        || s.constructs
+            .iter()
+            .any(|c| c.items.is_empty() || c.name.trim().is_empty())
+    {
+        return Err(incomplete());
+    }
+    let items: Vec<&String> = s.constructs.iter().flat_map(|c| &c.items).collect();
+    for (found, limit) in [(count, MAX_CONSTRUCTS), (items.len(), MAX_ITEMS)] {
+        if found > limit {
+            return Err(CoreError::data("too_many_columns", limit.to_string()));
+        }
+    }
+    if (1..items.len()).any(|i| items[..i].contains(&items[i])) {
+        return Err(CoreError::data("same_column_twice", ""));
+    }
+    for (i, [from, to]) in s.paths.iter().enumerate() {
+        if from == to || *from >= count || *to >= count || s.paths[..i].contains(&[*from, *to]) {
+            return Err(CoreError::InvalidArgument("Invalid path".into()));
+        }
+    }
+    Ok(s)
+}
+
+/// The map of a request, if its places exist and agree with the rest of the request.
+fn chosen_map(req: &DataAnalysisRequest) -> CoreResult<&CauseMap> {
+    let map = req
+        .map
+        .as_ref()
+        .ok_or_else(|| CoreError::data("choose_columns", ""))?;
+    if map.nodes.len() > MAX_MAP_NODES {
+        return Err(CoreError::data(
+            "too_many_columns",
+            MAX_MAP_NODES.to_string(),
+        ));
+    }
+    let columns: Vec<_> = map.columns().collect();
+    let twice = (1..columns.len()).any(|i| columns[..i].contains(&columns[i]));
+    if twice || map.focal == map.outcome {
+        return Err(CoreError::data("same_column_twice", ""));
+    }
+    let held = map
+        .held
+        .iter()
+        .map(|&place| map.column(place))
+        .collect::<CoreResult<Vec<_>>>()?;
+    let count = map.nodes.len();
+    let fits = req.outcome.as_ref() == Some(map.column(map.outcome)?)
+        && held.iter().copied().eq(&req.variables)
+        && !map.held.contains(&map.focal)
+        && !map.held.contains(&map.outcome)
+        && map.arrows.iter().flatten().all(|&place| place < count)
+        && (map.lacking.iter()).all(|&place| map.nodes.get(place).is_some_and(|n| n.hidden))
+        && map.claims.len() <= count * count
+        && map.claims.iter().all(|c| (2..=count).contains(&c.len()));
+    if !fits {
+        return Err(CoreError::InvalidArgument(
+            "The map does not fit the request".into(),
+        ));
+    }
+    Ok(map)
+}
+
 /// The averaged columns and the answer range behind a score column.
 fn axis<'a>(data: &'a Dataset, key: &str) -> CoreResult<(&'a Vec<String>, i64, i64)> {
     match &data.summary.columns[known_column(data, key)?].origin {
@@ -636,16 +1075,11 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
         })
         .collect();
     writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
-    let left_out = |column: usize, value: f64| {
-        req.missing_codes
-            .iter()
-            .any(|m| m.value == value && m.column == data.summary.columns[column].key)
-    };
     // One row is read across several columns, so no single column can be iterated instead.
     #[allow(clippy::needless_range_loop)]
     for row in 0..data.summary.rows {
         writer.write_record(used.iter().map(|&i| match data.columns[i].values[row] {
-            Some(v) if !left_out(i, v) => format!("{v}"),
+            Some(v) if !is_left_out(data, req, i, v) => format!("{v}"),
             // A lone empty field would become a blank line, which R skips.
             _ => "NA".to_string(),
         }))?;
@@ -654,8 +1088,9 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
     Ok(())
 }
 
-/// Resolves `V3`, `V3=2` and `V3=2|V3=1`. Any other word is left for the screen to translate.
-fn resolve(data: &Dataset, reference: &str) -> ResultLabel {
+/// Resolves `V3`, `V3=2`, `V3=2|V3=1` and constructs such as `L1|L2`. Any other word is left for the
+/// screen to translate.
+fn resolve(data: &Dataset, constructs: &[Construct], reference: &str) -> ResultLabel {
     let mut names = Vec::new();
     for part in reference.split('|') {
         let (key, value) = match part.split_once('=') {
@@ -667,6 +1102,8 @@ fn resolve(data: &Dataset, reference: &str) -> ResultLabel {
                 Some(v) => data.value_text(i, v),
                 None => data.result_name(i).to_string(),
             });
+        } else if let Some(i) = (0..constructs.len()).find(|i| construct_key(*i) == key) {
+            names.push(constructs[i].name.trim().to_string());
         }
     }
     ResultLabel {
@@ -714,6 +1151,7 @@ pub fn run_analysis(
         }
     }
 
+    let constructs = req.structure.as_ref().map_or(&[][..], |s| &s.constructs);
     let mut result = DataAnalysisResult {
         analysis: req.analysis,
         method: req.method,
@@ -723,6 +1161,45 @@ pub fn run_analysis(
             focal: column_name(data, &m.focal),
             mediators: m.mediators.iter().map(|k| column_name(data, k)).collect(),
             moderator: m.moderator.as_deref().map(|k| column_name(data, k)),
+            ..m.clone()
+        }),
+        structure: req.structure.as_ref().map(|s| Structure {
+            constructs: s
+                .constructs
+                .iter()
+                .map(|c| Construct {
+                    name: c.name.trim().to_string(),
+                    items: c.items.iter().map(|k| column_name(data, k)).collect(),
+                    ..c.clone()
+                })
+                .collect(),
+            ..s.clone()
+        }),
+        theories: req
+            .theories
+            .iter()
+            .map(|t| Theory {
+                name: t.name.trim().chars().take(80).collect(),
+                claims: (t.claims.iter())
+                    .map(|c| Claim {
+                        target: resolve(data, &[], &c.target).names.concat(),
+                        ..c.clone()
+                    })
+                    .collect(),
+                ..t.clone()
+            })
+            .collect(),
+        map: req.map.as_ref().map(|m| CauseMap {
+            nodes: (m.nodes.iter())
+                .map(|n| MapNode {
+                    name: if n.hidden {
+                        n.name.clone()
+                    } else {
+                        column_name(data, &n.name)
+                    },
+                    ..n.clone()
+                })
+                .collect(),
             ..m.clone()
         }),
         question: (req.question.as_ref())
@@ -749,17 +1226,21 @@ pub fn run_analysis(
     for [table, row, col, value] in raw {
         match table.as_str() {
             "_error" => {
-                let detail = resolve(data, &value).names.join(" - ");
+                let detail = resolve(data, constructs, &value).names.join(" - ");
                 return Err(CoreError::data(&row, detail));
             }
             "_note" => result.notes.push(ResultNote {
                 code: row,
-                detail: resolve(data, &value),
+                detail: resolve(data, constructs, &value),
             }),
             "_seen" => add_seen(data, &mut result.factors, &row, &col, &value),
             "_n" => result.rows_used = value.parse().unwrap_or(0),
             "_r" => result.r_version = value,
-            _ => add_cell(data, &mut result.tables, &table, &row, &col, &value),
+            _ => add_cell(
+                |r| resolve(data, constructs, r),
+                &mut result.tables,
+                [&table, &row, &col, &value],
+            ),
         }
     }
     for table in &mut result.tables {
@@ -821,12 +1302,9 @@ fn add_seen(data: &Dataset, factors: &mut Vec<Factor>, key: &str, col: &str, val
 }
 
 fn add_cell(
-    data: &Dataset,
+    label: impl Fn(&str) -> ResultLabel,
     tables: &mut Vec<ResultTable>,
-    table: &str,
-    row: &str,
-    col: &str,
-    value: &str,
+    [table, row, col, value]: [&str; 4],
 ) {
     let t = match tables.iter().position(|t| {
         t.id == table
@@ -837,7 +1315,7 @@ fn add_cell(
         Some(i) => &mut tables[i],
         None => {
             let (id, subject) = match table.split_once(':') {
-                Some((id, key)) => (id, Some(resolve(data, key))),
+                Some((id, key)) => (id, Some(label(key))),
                 None => (table, None),
             };
             tables.push(ResultTable {
@@ -852,7 +1330,7 @@ fn add_cell(
     let c = match t.columns.iter().position(|c| c.key == col) {
         Some(c) => c,
         None => {
-            t.columns.push(resolve(data, col));
+            t.columns.push(label(col));
             t.columns.len() - 1
         }
     };
@@ -860,7 +1338,7 @@ fn add_cell(
         Some(r) => r,
         None => {
             t.rows.push(ResultRow {
-                label: resolve(data, row),
+                label: label(row),
                 cells: vec![],
             });
             t.rows.len() - 1

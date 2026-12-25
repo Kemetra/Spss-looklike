@@ -62,6 +62,14 @@ function isTable(x: unknown): boolean {
 
 const isCount = (x: unknown) => typeof x === "number";
 
+const isExcluded = (x: unknown) =>
+  isObject(x) &&
+  isCount(x.total) &&
+  Array.isArray(x.rows) &&
+  x.rows.every(isCount) &&
+  Array.isArray(x.answers) &&
+  x.answers.every((a) => isObject(a) && isText(a.column) && isText(a.text) && isCount(a.count));
+
 const isJoinedRecord = (x: unknown) =>
   isObject(x) && isText(x.unit) && Array.isArray(x.roles) && x.roles.length === 2 && x.roles.every(isText) && [x.units, x.leftOut, x.otherRows].every(isCount);
 
@@ -72,13 +80,40 @@ function isPreparationRecord(x: unknown): boolean {
     x.codings.every((c) => Array.isArray(c) && c.every((a) => isObject(a) && isText(a.text) && (a.value === null || isCount(a.value)))) &&
     x.reversed.every((r) => isObject(r) && isText(r.name) && isCount(r.min) && isCount(r.max)) &&
     x.scores.every((s) => isObject(s) && isText(s.name) && [s.items, s.min, s.max, s.minAnswered, s.partial, s.unscored].every(isCount) && (s.total === undefined || typeof s.total === "boolean")) &&
-    (x.joined === undefined || x.joined === null || isJoinedRecord(x.joined))
+    (x.joined === undefined || x.joined === null || isJoinedRecord(x.joined)) &&
+    (x.excluded === undefined || x.excluded === null || isExcluded(x.excluded)) &&
+    (x.differences === undefined || (Array.isArray(x.differences) && x.differences.every((d) => isObject(d) && isText(d.name) && typeof d.absolute === "boolean")))
   );
 }
 
 /** The parts of a mediation or moderation model; the page cannot show such a result without them. */
 const isModelRecord = (x: unknown) =>
   isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
+
+/** The constructs and arrows of a PLS-SEM result. */
+const isStructureRecord = (x: unknown) => {
+  if (!isObject(x) || !Array.isArray(x.constructs) || !Array.isArray(x.paths)) return false;
+  const count = x.constructs.length;
+  return (
+    x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean") &&
+    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count))
+  );
+};
+const isTheory = (x: unknown) =>
+  isObject(x) && isText(x.name) && typeof x.tiedEqual === "boolean" && Array.isArray(x.claims) &&
+  x.claims.every((c) => isObject(c) && isText(c.target) && [c.sign, c.place].every((v) => v === null || isCount(v)));
+
+/** A cause map whose numbers all point at a box that exists. */
+function isMapRecord(x: unknown): boolean {
+  if (!isObject(x) || !Array.isArray(x.nodes) || !x.nodes.every((n) => isObject(n) && isText(n.name) && typeof n.hidden === "boolean" && isCount(n.x) && isCount(n.y))) return false;
+  const size = x.nodes.length;
+  const isPlace = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < size;
+  const arePlaces = (list: unknown) => Array.isArray(list) && list.every(isPlace);
+  return (
+    [x.focal, x.outcome].every(isPlace) && [x.held, x.lacking].every(arePlaces) &&
+    [x.arrows, x.claims].every((lists) => Array.isArray(lists) && lists.every((l) => arePlaces(l) && l.length > 1))
+  );
+}
 
 /** A question about a regression, as people read it. */
 const isQuestionRecord = (x: unknown) =>
@@ -87,7 +122,7 @@ const isQuestionRecord = (x: unknown) =>
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
-    [...KINDS, "ask"].some((k) => k === x.analysis) &&
+    [...KINDS, "ask", "prediction"].some((k) => k === x.analysis) &&
     (x.method === "pearson" || x.method === "spearman") &&
     [x.outcome, x.group, x.sheet].every(isTextOrNull) &&
     [x.fileName, x.fileSha256, x.rVersion, x.appVersion, x.ranAt].every(isText) &&
@@ -101,6 +136,9 @@ function isResult(x: unknown): boolean {
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
     (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
+    (x.analysis === "pls" ? isStructureRecord(x.structure) : true) &&
+    (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
+    (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );

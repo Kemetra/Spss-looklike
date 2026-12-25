@@ -9,7 +9,7 @@ use thesis_studio_core::data_analysis::{
 use thesis_studio_core::data_check::{check, DataCheck};
 use thesis_studio_core::dataset::{load_table_file, Dataset};
 use thesis_studio_core::join::Join;
-use thesis_studio_core::prepare::{prepare, Axis, CodedAnswer, Coding, Preparation};
+use thesis_studio_core::prepare::{prepare, Axis, CodedAnswer, Coding, Exclusion, Preparation};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::{CoreError, CoreResult};
 
@@ -341,6 +341,96 @@ fn two_people_of_a_unit_become_one_row() {
 }
 
 #[test]
+fn the_difference_is_the_first_person_minus_the_second() {
+    let data = families("Mother").unwrap();
+    // Care: 2.5 and 2 in Nile; in Delta the father has no score.
+    assert_eq!(values(&data, "S1d"), [Some(0.5), None]);
+    let turned = {
+        let decisions = Preparation {
+            axes: vec![axis("S1", "Care", &["V4", "V5"], &["V5"], 5)],
+            joined: Some(Join {
+                unit: "V1".into(),
+                role: "V2".into(),
+                first: "Father".into(),
+                second: "Mother".into(),
+            }),
+            ..Default::default()
+        };
+        prepare(&open(FAMILIES), &decisions).unwrap()
+    };
+    assert_eq!(values(&turned, "S1d"), [Some(-0.5), None]);
+    assert_eq!(values(&turned, "S1g"), [Some(0.5), None]);
+    // Not for the items of an axis.
+    assert!(data.index_of("V4d").is_none());
+    let Some(result) = analyse(&turned, AnalysisKind::Descriptives, &["S1d"]) else {
+        return;
+    };
+    assert_eq!(result.preparation.differences.len(), 1);
+    assert_eq!(result.preparation.scores.len(), 2);
+}
+
+fn leaving_out(rules: Vec<Exclusion>) -> CoreResult<Dataset> {
+    let decisions = Preparation {
+        excluded: rules,
+        axes: vec![axis("S1", "Care", &["V4", "V5"], &[], 5)],
+        ..Default::default()
+    };
+    prepare(&open(FAMILIES), &decisions)
+}
+
+fn who(answer: &str) -> Exclusion {
+    Exclusion::Answer {
+        column: "V2".into(),
+        text: answer.into(),
+    }
+}
+
+#[test]
+fn people_left_out_are_in_no_calculation() {
+    let rows = |rows: &[usize]| Exclusion::Rows {
+        rows: rows.to_vec(),
+    };
+    // Row 2 is the first row of answers in the spreadsheet; row 5 is also a father.
+    let data = leaving_out(vec![who("Father"), rows(&[5, 6])]).unwrap();
+    let out = data.summary.excluded.as_ref().unwrap();
+    assert_eq!((data.summary.rows, out.total), (6, 4));
+    assert_eq!((out.rows.clone(), out.answers[0].count), (vec![5, 6], 3));
+    assert_eq!(data.row_numbers, [3, 4, 7, 8, 10, 11]);
+    assert_eq!(values(&data, "V4")[..2], [Some(4.0), Some(1.0)]);
+    assert_eq!(values(&data, "S1")[..2], [Some(4.5), Some(1.5)]);
+
+    assert_eq!(error(leaving_out(vec![rows(&[1])])).0, "row_unknown");
+    assert_eq!(error(leaving_out(vec![rows(&[])])).0, "row_unknown");
+    assert_eq!(error(leaving_out(vec![who("Uncle")])).0, "answer_unknown");
+    let all = vec![rows(&(2..=11).collect::<Vec<_>>())];
+    assert_eq!(error(leaving_out(all)).0, "nobody_left");
+
+    let Some(result) = analyse(&data, AnalysisKind::Descriptives, &["V4"]) else {
+        return;
+    };
+    assert_eq!(result.preparation.excluded.unwrap().total, 4);
+}
+
+#[test]
+fn an_answer_of_people_left_out_needs_no_number() {
+    let file = open(WORDS);
+    let mut decisions = Preparation {
+        excluded: vec![Exclusion::Rows { rows: vec![3] }],
+        codings: vec![coding(
+            &["V1"],
+            &[("موافق", Some(2)), ("غير موافق", Some(1))],
+        )],
+        ..Default::default()
+    };
+    let data = prepare(&file, &decisions).unwrap();
+    assert_eq!(values(&data, "C1"), [Some(2.0), Some(1.0), None]);
+    // Once they are back, their answer needs one again.
+    decisions.excluded.clear();
+    let refused = error(prepare(&file, &decisions));
+    assert_eq!(refused, ("answer_without_number".into(), "محايد".into()));
+}
+
+#[test]
 fn joining_needs_units_with_both_people() {
     assert_eq!(error(families("Father")).0, "join_choices");
     assert_eq!(error(families("Nobody")).0, "join_none");
@@ -380,9 +470,15 @@ fn analyse(
         method: CorrelationMethod::Pearson,
         complete_rows: false,
         robust: false,
+        ranks: false,
+        scheffe: false,
+        paired: false,
         categories: vec![],
         missing_codes: vec![],
         model: None,
+        structure: None,
+        theories: vec![],
+        map: None,
         question: None,
     };
     Some(run_analysis(data, &request, &rscript).unwrap())

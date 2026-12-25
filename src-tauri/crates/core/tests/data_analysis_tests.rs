@@ -7,8 +7,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
-    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
-    MissingCode, Model, Question,
+    run_analysis, AnalysisKind, CauseMap, Claim, Construct, CorrelationMethod, DataAnalysisRequest,
+    DataAnalysisResult, MapNode, MissingCode, Model, Question, Structure, Theory,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset, DatasetSummary};
 use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
@@ -206,9 +206,15 @@ fn request(
         method: Default::default(),
         complete_rows: false,
         robust: false,
+        ranks: false,
+        scheffe: false,
+        paired: false,
         categories: vec![],
         missing_codes: vec![],
         model: None,
+        structure: None,
+        theories: vec![],
+        map: None,
         question: None,
     }
 }
@@ -881,6 +887,91 @@ fn models_explain_choices_that_cannot_work() {
     assert_eq!(run("y", "x", "two"), "result_with_two_values");
 }
 
+/// The first two columns are the cause and the result; the rest are held constant.
+fn map_request(data: &Dataset, columns: &[&str], claims: &[&[usize]]) -> DataAnalysisRequest {
+    let mut req = request(data, AnalysisKind::CauseMap, columns[1], "", &columns[2..]);
+    let hidden = MapNode {
+        name: "motivation".into(),
+        hidden: true,
+        ..Default::default()
+    };
+    let key = |name: &&str| {
+        let i = names(data).iter().position(|n| n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    let drawn = columns.iter().map(|c| MapNode {
+        name: key(c),
+        ..Default::default()
+    });
+    req.map = Some(CauseMap {
+        nodes: drawn.chain([hidden]).collect(),
+        arrows: vec![[0, 1]],
+        focal: 0,
+        outcome: 1,
+        held: (2..columns.len()).collect(),
+        lacking: vec![columns.len()],
+        claims: claims.iter().map(|c| c.to_vec()).collect(),
+    });
+    req
+}
+
+// The expected values come from the R packages sensemakr 0.1.6 and stats (cor.test, anova).
+#[test]
+fn a_cause_map_matches_sensemakr_on_the_attitude_example() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(ATTITUDE);
+    let columns = ["complaints", "rating", "learning", "raises"];
+    let req = map_request(&data, &columns, &[&[0, 2], &[2, 3, 0]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "map_effect", 1, "b", 0.65348822);
+    close(&res, "map_effect", 1, "se", 0.13637497);
+    close(&res, "overturn", 0, "partial_r2", 46.89739);
+    close(&res, "overturn", 0, "to_gone", 59.67588);
+    close(&res, "overturn", 0, "to_unclear", 40.66124);
+    close(&res, "hidden_cause", 1, "r2_factor", 19.02960);
+    close(&res, "hidden_cause", 1, "r2_result", 20.65105);
+    close(&res, "hidden_cause", 1, "b", 0.50029339);
+    close(&res, "map_checks", 0, "p", 0.00050002);
+    close(&res, "map_checks", 1, "r", 0.40414003);
+    close(&res, "map_checks", 1, "p", 0.02967944);
+    let map = res.map.unwrap();
+    let shown: Vec<_> = map.nodes.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(
+        shown,
+        ["complaints", "rating", "learning", "raises", "motivation"]
+    );
+    let checks = res.tables.iter().find(|t| t.id == "map_checks").unwrap();
+    assert_eq!(
+        checks.rows[1].label.names,
+        ["learning", "raises", "complaints"]
+    );
+}
+
+#[test]
+fn a_cause_map_that_does_not_fit_is_refused() {
+    let data = open_csv(ATTITUDE);
+    let good = map_request(&data, &["complaints", "rating", "learning"], &[]);
+    let refused = |change: &dyn Fn(&mut CauseMap)| {
+        let mut req = good.clone();
+        change(req.map.as_mut().unwrap());
+        run_analysis(&data, &req, Path::new("none")).is_err_and(|e| {
+            // Anything else would mean that R was started.
+            matches!(e, CoreError::InvalidArgument(_) | CoreError::Data { .. })
+        })
+    };
+    assert!(!refused(&|_| {}), "a good map reaches R");
+    assert!(refused(&|m| m.held = vec![]));
+    assert!(
+        refused(&|m| m.held = vec![3]),
+        "a hidden cause is no column"
+    );
+    assert!(refused(&|m| m.arrows.push([0, 9])));
+    assert!(refused(&|m| m.claims.push(vec![0])));
+    assert!(refused(&|m| m.lacking = vec![0]));
+    assert!(refused(&|m| m.outcome = 0));
+    assert!(refused(&|m| m.nodes[2].name = "V1".into()));
+}
+
 #[test]
 fn output_files_are_replaced_whole_and_checked_when_opened() {
     use serde_json::json;
@@ -929,6 +1020,247 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
     assert_eq!(svc.load_analysis_session().unwrap(), None);
+}
+
+/// Two constructs with a common source behind each, and one item worded in reverse.
+fn two_constructs() -> Dataset {
+    let mut csv = String::from("a1,a2,a3,b1,b2,b3\n");
+    for i in 0..80usize {
+        let (a, wobble) = ((i % 5) as f64, |k: usize| ((i * k) % 7) as f64 / 7.0);
+        let b = a + 2.0 * wobble(3);
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            a + wobble(2),
+            a + wobble(5),
+            6.0 - a + wobble(4),
+            b + wobble(6),
+            b + wobble(11),
+            b + wobble(13)
+        ));
+    }
+    open_csv(&csv)
+}
+
+fn structure_request(
+    data: &Dataset,
+    paths: &[[usize; 2]],
+    items: &[&[&str]],
+) -> DataAnalysisRequest {
+    let mut req = request(data, AnalysisKind::Pls, "", "", &[]);
+    let key = |name: &&str| {
+        let i = names(data).iter().position(|n| n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    req.structure = Some(Structure {
+        constructs: items
+            .iter()
+            .enumerate()
+            .map(|(i, items)| Construct {
+                name: format!("Axis {}", i + 1),
+                items: items.iter().map(key).collect(),
+                formative: false,
+            })
+            .collect(),
+        paths: paths.to_vec(),
+    });
+    req
+}
+
+#[test]
+fn pls_names_the_constructs_and_repeats_exactly() {
+    let Some(r) = rscript() else { return };
+    let data = two_constructs();
+    let req = structure_request(
+        &data,
+        &[[0, 1]],
+        &[&["a1", "a2", "a3"], &["b1", "b2", "b3"]],
+    );
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let table = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    assert_eq!(table("pls_paths").rows[0].label.names, ["Axis 1", "Axis 2"]);
+    let loadings = table("pls_loadings");
+    assert_eq!(loadings.subject.as_ref().unwrap().names, ["Axis 1"]);
+    // The construct points where most of its items point.
+    assert!(loadings.rows[0].cells[0].unwrap() > 0.8);
+    assert!(loadings.rows[2].cells[0].unwrap() < -0.8);
+    let note = res.notes.iter().find(|n| n.code == "negative_loading");
+    assert_eq!(note.unwrap().detail.names, ["a3"]);
+    assert_eq!(table("cross_loadings").columns[1].names, ["Axis 2"]);
+    let shown = res.structure.as_ref().unwrap();
+    assert_eq!(shown.constructs[1].items, ["b1", "b2", "b3"]);
+    let again = run_analysis(&data, &req, &r).unwrap();
+    let boot = |r: &DataAnalysisResult| {
+        let t = r.tables.iter().find(|t| t.id == "pls_paths").unwrap();
+        t.rows[0].cells.clone()
+    };
+    assert_eq!(boot(&res), boot(&again));
+
+    // One item on each side: the path is their plain correlation.
+    let req = structure_request(&data, &[[0, 1]], &[&["a1"], &["b1"]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let pair = request(&data, AnalysisKind::Correlation, "", "", &["a1", "b1"]);
+    let pair = run_analysis(&data, &pair, &r).unwrap();
+    let r_value = pair.tables.iter().find(|t| t.id == "correlation_pairs");
+    let r_value = r_value.unwrap();
+    let c = r_value.columns.iter().position(|c| c.key == "r").unwrap();
+    close(&res, "pls_paths", 0, "b", r_value.rows[0].cells[c].unwrap());
+}
+
+#[test]
+fn pls_explains_models_that_cannot_work() {
+    let data = two_constructs();
+    let code = |req: &DataAnalysisRequest| error_code(run_analysis(&data, req, Path::new("none")));
+    let ab: [&[&str]; 2] = [&["a1", "a2"], &["b1", "b2"]];
+    assert_eq!(code(&structure_request(&data, &[], &ab)), "choose_columns");
+    let twice: [&[&str]; 2] = [&["a1", "a2"], &["b1", "a2"]];
+    assert_eq!(
+        code(&structure_request(&data, &[[0, 1]], &twice)),
+        "same_column_twice"
+    );
+    assert!(run_analysis(
+        &data,
+        &structure_request(&data, &[[0, 5]], &ab),
+        Path::new("none")
+    )
+    .is_err());
+
+    let Some(r) = rscript() else { return };
+    let run = |paths: &[[usize; 2]], items: &[&[&str]]| {
+        error_code(run_analysis(
+            &data,
+            &structure_request(&data, paths, items),
+            &r,
+        ))
+    };
+    assert_eq!(run(&[[0, 1], [1, 0]], &ab), "model_circle");
+    let three: [&[&str]; 3] = [&["a1", "a2"], &["b1", "b2"], &["b3"]];
+    assert_eq!(run(&[[0, 1]], &three), "construct_alone");
+}
+
+/// Each claim is a target, a sign and a place.
+fn theory(claims: &[(&str, Option<i8>, Option<u8>)], tied_equal: bool) -> Theory {
+    Theory {
+        name: String::new(),
+        claims: claims
+            .iter()
+            .map(|(target, sign, place)| Claim {
+                target: target.to_string(),
+                sign: *sign,
+                place: *place,
+            })
+            .collect(),
+        tied_equal,
+    }
+}
+
+const GROUPS: &str = "g,y\na,5\na,6\na,7\na,6\nb,4\nb,5\nb,4\nb,3\nc,1\nc,2\nc,1\nc,3\n";
+
+#[test]
+fn theories_about_groups_are_weighed_against_each_other() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(GROUPS);
+    let place = |a, b, c| {
+        [
+            ("V1=1", None, Some(a)),
+            ("V1=2", None, Some(b)),
+            ("V1=3", None, Some(c)),
+        ]
+    };
+    let run = |first: Theory, second: Theory| {
+        let mut req = request(&data, AnalysisKind::Theories, "y", "g", &[]);
+        req.theories = vec![first, second];
+        run_analysis(&data, &req, &r)
+    };
+    let cell = |res: &DataAnalysisResult, table: &str, row: usize, col: &str| {
+        let t = res.tables.iter().find(|t| t.id == table).unwrap();
+        t.rows[row].cells[t.columns.iter().position(|c| c.key == col).unwrap()].unwrap()
+    };
+
+    let right = theory(&place(1, 2, 3), true);
+    let wrong = theory(&place(3, 2, 1), true);
+    let equal = theory(&place(1, 1, 1), true);
+    let res = run(right.clone(), wrong.clone()).unwrap();
+    assert!(cell(&res, "theory_ratio", 0, "first") > 1000.0);
+    assert!(cell(&res, "theory_support", 0, "chance") > 80.0);
+    assert_eq!(res.theories[0].claims[0].target, "a");
+    // Every order of three groups with equal spread takes a sixth of the room.
+    let t = res.tables.iter().find(|t| t.id == "theory_prior");
+    assert!(t.is_none(), "orders do not depend on the starting point");
+
+    // Changing sides turns the answer round and nothing else.
+    let turned = run(wrong, right.clone()).unwrap();
+    assert_eq!(
+        cell(&res, "theory_ratio", 0, "first"),
+        cell(&turned, "theory_ratio", 0, "second")
+    );
+
+    // An equality is compared with three starting points.
+    let res = run(right, equal.clone()).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "theory_prior").unwrap();
+    assert_eq!(t.rows.len(), 3);
+
+    // Two opposite orders leave nothing over.
+    let a_first = [("V1=1", None, Some(1)), ("V1=2", None, Some(2))];
+    let b_first = [("V1=1", None, Some(2)), ("V1=2", None, Some(1))];
+    let res = run(theory(&a_first, true), theory(&b_first, true)).unwrap();
+    assert_eq!(
+        res.tables
+            .iter()
+            .find(|t| t.id == "theory_support")
+            .unwrap()
+            .rows
+            .len(),
+        2
+    );
+    assert!(res.notes.iter().any(|n| n.code == "theories_cover_all"));
+
+    let same = run(equal.clone(), theory(&place(2, 2, 2), true));
+    assert_eq!(error_code(same), "theories_same");
+    let silent = run(equal.clone(), theory(&place(1, 1, 1), false));
+    assert_eq!(error_code(silent), "theory_empty");
+    let mut nobody = equal.clone();
+    nobody.claims[0].target = "V1=9".into();
+    assert_eq!(error_code(run(equal, nobody)), "group_missing");
+}
+
+#[test]
+fn theories_about_factors_keep_to_the_chosen_columns() {
+    let data = open_csv(ATTITUDE);
+    let mut req = request(
+        &data,
+        AnalysisKind::Theories,
+        "rating",
+        "",
+        &["complaints", "learning"],
+    );
+    let key = |name: &str| {
+        let i = names(&data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    let (complaints, learning, raises) = (key("complaints"), key("learning"), key("raises"));
+    let none = |req: &DataAnalysisRequest| error_code(run_analysis(&data, req, Path::new("none")));
+    assert_eq!(none(&req), "choose_columns");
+    let matters = theory(
+        &[
+            (&complaints, Some(1), Some(1)),
+            (&learning, Some(1), Some(2)),
+        ],
+        true,
+    );
+    let outside = theory(&[(&raises, Some(1), None)], true);
+    req.theories = vec![matters.clone(), outside];
+    assert_eq!(none(&req), "choose_columns");
+
+    let Some(r) = rscript() else { return };
+    let nothing = theory(
+        &[(&complaints, Some(0), None), (&learning, Some(0), None)],
+        true,
+    );
+    req.theories = vec![matters, nothing];
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "theory_ratio").unwrap();
+    assert!(t.rows[0].cells[0].unwrap() > 1000.0);
+    assert_eq!(res.theories[1].claims[1].target, "learning");
 }
 
 /// The numbers that SPSS prints beside the ones above. Expected values: NumPy and SciPy.
@@ -1303,6 +1635,7 @@ fn two_people_in_a_row_keep_their_own_no_answer_codes_in_an_spss_file() {
         &path,
         "family,who,age,rooms,q1,q2\n\
          F9,Mother,99,99,1,1\n\
+         F1,Father,99,99,1,1\n\
          F1,Father,41,3,4,4\n\
          F2,Mother,99,99,5,3\n\
          F2,Father,52,99,3,3\n\
@@ -1314,6 +1647,8 @@ fn two_people_in_a_row_keep_their_own_no_answer_codes_in_an_spss_file() {
         .open_dataset(path.to_str().unwrap(), None, None)
         .unwrap();
     let preparation = serde_json::from_value(serde_json::json!({
+        // One person is left out, so the rows no longer stand where the file has them.
+        "excluded": [{"type": "rows", "rows": [3]}],
         "missing": [{"column": "V3", "value": 99.0}, {"column": "V4", "value": 99.0}],
         "axes": [{"key": "S1", "name": "Care", "items": ["V5", "V6"], "reversed": [], "min": 1, "max": 5, "minAnswered": 1.0}],
         "joined": {"unit": "V1", "role": "V2", "first": "Mother", "second": "Father"},
@@ -1472,6 +1807,255 @@ fn a_damaged_spss_file_is_refused() {
     }
 }
 
+/// Runs one of the rank, repeated or category analyses with extra choices.
+fn run_with(
+    data: &Dataset,
+    req: DataAnalysisRequest,
+    set: impl Fn(&mut DataAnalysisRequest),
+) -> CoreResult<DataAnalysisResult> {
+    let mut req = req;
+    set(&mut req);
+    run_analysis(data, &req, &rscript().expect("checked by the test"))
+}
+
+/// Expected values are printed in R's documentation of `t.test`, `kruskal.test`, `friedman.test`,
+/// `mcnemar.test` and `fisher.test`, for data from published books.
+#[test]
+fn paired_and_rank_tests_match_published_examples() {
+    if rscript().is_none() {
+        return;
+    }
+    let close = |a: f64, b: f64, tol: f64| assert!((a - b).abs() < tol, "{a} is not {b}");
+
+    // Student's sleep data (1908).
+    let data = open_csv(
+        "a,b\n0.7,1.9\n-1.6,0.8\n-0.2,1.1\n-1.2,0.1\n-0.1,-0.1\n3.4,4.4\n3.7,5.5\n0.8,1.6\n0,4.6\n2,3.4\n",
+    );
+    let req = || request(&data, AnalysisKind::Repeated, "", "", &["a", "b"]);
+    let res = run_with(&data, req(), |_| {}).unwrap();
+    close(cell(&res, "paired_test", 0, "t"), -4.0621, 5e-5);
+    close(cell(&res, "paired_test", 0, "p"), 0.002833, 5e-7);
+    close(cell(&res, "paired_test", 0, "diff"), -1.58, 1e-12);
+    close(cell(&res, "paired_test", 0, "ci_low"), -2.4598858, 5e-8);
+    let res = run_with(&data, req(), |r| r.ranks = true).unwrap();
+    // Nine people changed, all in one direction: 2 of the 512 patterns are as extreme.
+    close(cell(&res, "wilcoxon", 0, "p_exact"), 2.0 / 512.0, 1e-12);
+    close(cell(&res, "effect_size", 0, "value"), -1.0, 1e-12);
+
+    // Hollander and Wolfe (1973), rounding first base.
+    let times = [
+        [5.40, 5.50, 5.55],
+        [5.85, 5.70, 5.75],
+        [5.20, 5.60, 5.50],
+        [5.55, 5.50, 5.40],
+        [5.90, 5.85, 5.70],
+        [5.45, 5.55, 5.60],
+        [5.40, 5.40, 5.35],
+        [5.45, 5.50, 5.35],
+        [5.25, 5.15, 5.00],
+        [5.85, 5.80, 5.70],
+        [5.25, 5.20, 5.10],
+        [5.65, 5.55, 5.45],
+        [5.60, 5.35, 5.45],
+        [5.05, 5.00, 4.95],
+        [5.50, 5.50, 5.40],
+        [5.45, 5.55, 5.50],
+        [5.55, 5.55, 5.35],
+        [5.45, 5.50, 5.55],
+        [5.50, 5.45, 5.25],
+        [5.65, 5.60, 5.40],
+        [5.70, 5.65, 5.55],
+        [6.30, 6.30, 6.25],
+    ];
+    let mut text = "a,b,c\n".to_string();
+    for [a, b, c] in times {
+        text += &format!("{a},{b},{c}\n");
+    }
+    let data = open_csv(&text);
+    let req = request(&data, AnalysisKind::Repeated, "", "", &["a", "b", "c"]);
+    let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+    close(cell(&res, "friedman", 0, "chi2"), 11.143, 5e-4);
+    close(cell(&res, "friedman", 0, "p"), 0.003805, 5e-7);
+
+    // Hollander and Wolfe (1973), mucociliary efficiency.
+    let data = open_csv(
+        "y,g\n2.9,1\n3.0,1\n2.5,1\n2.6,1\n3.2,1\n3.8,2\n2.7,2\n4.0,2\n2.4,2\n2.8,3\n3.4,3\n3.7,3\n2.2,3\n2.0,3\n",
+    );
+    let req = request(&data, AnalysisKind::CompareGroups, "y", "g", &[]);
+    let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+    close(cell(&res, "kruskal", 0, "h"), 0.77143, 5e-6);
+    close(cell(&res, "kruskal", 0, "p"), 0.68, 5e-4);
+}
+
+fn pairs_csv(counts: &[(&str, &str, usize)]) -> String {
+    let mut text = "first,second\n".to_string();
+    for (a, b, n) in counts {
+        text += &format!("{a},{b}\n").repeat(*n);
+    }
+    text
+}
+
+#[test]
+fn category_tests_match_published_examples() {
+    if rscript().is_none() {
+        return;
+    }
+    let close = |a: f64, b: f64, tol: f64| assert!((a - b).abs() < tol, "{a} is not {b}");
+
+    // Agresti (1990), approval of a president in two surveys of the same people.
+    let approval = [
+        ("Approve", "Approve", 794),
+        ("Approve", "Disapprove", 150),
+        ("Disapprove", "Approve", 86),
+        ("Disapprove", "Disapprove", 570),
+    ];
+    let data = open_csv(&pairs_csv(&approval));
+    let req = || request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req(), |r| r.paired = true).unwrap();
+    // R prints 34.71 with the continuity correction; without it the value is (150 - 86)^2 / 236.
+    close(cell(&res, "mcnemar", 0, "chi2"), 4096.0 / 236.0, 1e-9);
+    assert_eq!(res.rows_used, 1600);
+    assert_eq!(res.tables[0].rows[0].label.names, ["Approve"]);
+
+    // Fisher's tea drinker: p = 0.4857.
+    let data = open_csv(&pairs_csv(&[
+        ("Milk", "Milk", 3),
+        ("Milk", "Tea", 1),
+        ("Tea", "Milk", 1),
+        ("Tea", "Tea", 3),
+    ]));
+    let req = request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req, |_| {}).unwrap();
+    close(cell(&res, "chi_square", 3, "p"), 0.4857, 5e-5);
+    close(cell(&res, "chi_square", 1, "chi2"), 2.0, 1e-12);
+
+    // Agresti (2002), job satisfaction: p = 0.7827. Low expected counts, so Fisher's test leads.
+    let table = [[1, 2, 1, 0], [3, 3, 6, 1], [10, 10, 14, 9], [6, 7, 12, 11]];
+    let mut counts = vec![];
+    let levels = ["a", "b", "c", "d"];
+    for (i, row) in table.iter().enumerate() {
+        for (j, n) in row.iter().enumerate() {
+            counts.push((levels[i], levels[j], *n));
+        }
+    }
+    let data = open_csv(&pairs_csv(&counts));
+    let req = request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req, |_| {}).unwrap();
+    close(cell(&res, "chi_square", 1, "p"), 0.7827, 0.005);
+    assert!(res.notes.iter().any(|n| n.code == "fisher_leads"));
+}
+
+#[test]
+fn the_same_answer_is_found_under_another_code() {
+    if rscript().is_none() {
+        return;
+    }
+    // Codes follow the order of appearance or the alphabet, so each column may number its words alone.
+    let mut text = "first,second\n".to_string();
+    for (a, b, n) in [
+        ("نعم", "لا", 9),
+        ("لا", "نعم", 2),
+        ("نعم", "نعم", 5),
+        ("لا", "لا", 4),
+    ] {
+        text += &format!("{a},{b}\n").repeat(n);
+    }
+    let data = open_csv(&text);
+    let req = || request(&data, AnalysisKind::Association, "first", "second", &[]);
+    let res = run_with(&data, req(), |r| r.paired = true).unwrap();
+    // 11 people changed, 2 of them one way: 2 * (1 + 11 + 55) / 2^11.
+    let p = cell(&res, "mcnemar", 1, "p");
+    assert!((p - 134.0 / 2048.0).abs() < 1e-12, "{p}");
+    let change = res.tables.iter().find(|t| t.id == "share_change").unwrap();
+    let share = change.rows[0].cells[0].unwrap();
+    let expected = if change.subject.as_ref().unwrap().names == ["نعم"] {
+        70.0
+    } else {
+        30.0
+    };
+    assert!((share - expected).abs() < 1e-9, "{share}");
+
+    let other = open_csv("first,second\nyes,Yes\nno,No\nyes,No\n");
+    let req = request(&other, AnalysisKind::Association, "first", "second", &[]);
+    let refused = run_with(&other, req, |r| r.paired = true);
+    assert_eq!(error_code(refused), "same_answers_needed");
+    let other = open_csv("first,second\na,a\nb,b\nc,a\n");
+    let req = request(&other, AnalysisKind::Association, "first", "second", &[]);
+    let refused = run_with(&other, req, |r| r.paired = true);
+    assert_eq!(error_code(refused), "two_answers_needed");
+}
+
+#[test]
+fn tests_for_the_same_people_say_when_nothing_changed() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = open_csv("a,b,c,d\n1.1,1.1,2.1,5\n2.3,2.3,3.3,5\n4.7,4.7,5.7,6\n5,5,6,9\n");
+    let run = |columns: &[&str], ranks: bool| {
+        let req = request(&data, AnalysisKind::Repeated, "", "", columns);
+        run_with(&data, req, |r| r.ranks = ranks)
+    };
+    assert_eq!(error_code(run(&["a", "b"], false)), "no_differences");
+    assert_eq!(error_code(run(&["a", "b"], true)), "no_differences");
+    assert_eq!(error_code(run(&["a", "c"], false)), "constant_difference");
+    assert_eq!(error_code(run(&["a"], false)), "choose_columns");
+    // One pair without a spread does not hide the other pairs.
+    let res = run(&["a", "b", "d"], false).unwrap();
+    let pairs = res
+        .tables
+        .iter()
+        .find(|t| t.id == "repeated_pairs")
+        .unwrap();
+    assert_eq!(pairs.rows.len(), 3);
+    assert!(run(&["a", "b", "d"], true).is_ok());
+}
+
+#[test]
+fn scheffe_is_shown_only_when_asked_for() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = open_csv("y,g\n1,a\n2,a\n4,a\n3,b\n5,b\n6,b\n7,c\n9,c\n8,c\n");
+    let req = || request(&data, AnalysisKind::CompareGroups, "y", "g", &[]);
+    let has = |r: &DataAnalysisResult| r.tables.iter().any(|t| t.id == "scheffe");
+    assert!(!has(&run_with(&data, req(), |_| {}).unwrap()));
+    let res = run_with(&data, req(), |r| r.scheffe = true).unwrap();
+    assert!(has(&res));
+    let (scheffe, tukey) = (cell(&res, "scheffe", 1, "p"), cell(&res, "tukey", 1, "p"));
+    assert!(scheffe > tukey, "Scheffé is the more cautious one");
+}
+
+/// Averages of averages, such as 3.3888..., must tie exactly where the whole numbers behind them do.
+#[test]
+fn averages_that_are_equal_on_paper_keep_their_ties() {
+    if rscript().is_none() {
+        return;
+    }
+    let (mut whole, mut averages) = ("a,b\n".to_string(), "a,b\n".to_string());
+    let mut seed = 7u64;
+    let mut next = || {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        18 + (seed >> 16) % 73
+    };
+    for _ in 0..300 {
+        let (a, b) = (next(), next());
+        whole += &format!("{a},{b}\n");
+        averages += &format!("{},{}\n", a as f64 / 18.0, b as f64 / 18.0);
+    }
+    let p = |text: &str| {
+        let data = open_csv(text);
+        let req = request(&data, AnalysisKind::Repeated, "", "", &["a", "b"]);
+        let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+        (
+            cell(&res, "wilcoxon", 0, "z"),
+            cell(&res, "sign_test", 0, "p"),
+        )
+    };
+    let (one, two) = (p(&whole), p(&averages));
+    assert!((one.0 - two.0).abs() < 1e-12, "{one:?} {two:?}");
+    assert_eq!(one.1, two.1);
+}
+
 #[test]
 fn a_question_about_a_regression_matches_statsmodels() {
     let Some(r) = rscript() else { return };
@@ -1571,4 +2155,82 @@ fn a_question_about_a_regression_matches_statsmodels() {
         (q.from.as_str(), q.to.as_str(), q.groups),
         ("trt1", "trt2", true)
     );
+}
+
+// The expected values come from Python, which hides each person in turn and fits the regression
+// again. The app uses a formula instead (scripts/reference_values.py has the same calculation).
+#[test]
+fn prediction_for_new_people_matches_refitting_without_each_person() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(ATTITUDE);
+    let mut req = request(
+        &data,
+        AnalysisKind::Prediction,
+        "rating",
+        "",
+        &["complaints", "learning"],
+    );
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "prediction", 1, "r2", 0.66380493);
+    close(&res, "prediction", 1, "mae", 6.25028486);
+    close(&res, "prediction", 1, "rmse", 7.17859240);
+    close(&res, "prediction", 3, "mae", 9.67126437);
+    close(&res, "prediction_range", 0, "half_width", 14.80308412);
+    close(&res, "prediction_range", 0, "inside", 100.00000000);
+    let rows = |res: &DataAnalysisResult, id: &str| -> Vec<Vec<Option<f64>>> {
+        let t = res.tables.iter().find(|t| t.id == id).unwrap();
+        t.rows.iter().map(|r| r.cells.clone()).collect()
+    };
+    let r2: Vec<f64> = rows(&res, "prediction")
+        .iter()
+        .map(|c| c[0].unwrap())
+        .collect();
+    assert!(r2[0] > r2[1], "a model flatters itself on its own people");
+    assert!((r2[1] - r2[2]).abs() < 0.05, "both ways of hiding agree");
+    assert_eq!(r2[3], 0.0);
+    let people: f64 = rows(&res, "prediction_groups")
+        .iter()
+        .map(|c| c[0].unwrap())
+        .sum();
+    assert_eq!(people, 30.0);
+
+    // Neither robust standard errors nor the order of the rows changes a prediction.
+    req.robust = true;
+    let robust = run_analysis(&data, &req, &r).unwrap();
+    assert!(!robust.robust);
+    assert_eq!(rows(&robust, "prediction"), rows(&res, "prediction"));
+    let (head, body) = ATTITUDE.split_once('\n').unwrap();
+    let mut lines: Vec<&str> = body.lines().collect();
+    lines.reverse();
+    let turned = open_csv(&format!("{head}\n{}\n", lines.join("\n")));
+    req.token = turned.summary.token.clone();
+    let turned = run_analysis(&turned, &req, &r).unwrap();
+    for id in ["prediction", "prediction_range", "prediction_groups"] {
+        for (a, b) in rows(&turned, id).iter().zip(rows(&res, id)) {
+            for (a, b) in a.iter().zip(b) {
+                assert!((a.unwrap_or(0.0) - b.unwrap_or(0.0)).abs() < 1e-9, "{id}");
+            }
+        }
+    }
+}
+
+#[test]
+fn prediction_explains_people_who_cannot_be_hidden() {
+    let Some(r) = rscript() else { return };
+    let run = |people: usize, alone: usize| {
+        let mut csv = String::from("y,x,g\n");
+        for i in 0..people {
+            let g = if i < alone { "rare" } else { "usual" };
+            csv.push_str(&format!("{},{},{g}\n", (i * 7) % 11, (i * 5) % 13));
+        }
+        let data = open_csv(&csv);
+        let req = request(&data, AnalysisKind::Prediction, "y", "", &["x", "g"]);
+        run_analysis(&data, &req, &r)
+    };
+    assert_eq!(error_code(run(19, 5)), "too_few_to_hide");
+    assert_eq!(error_code(run(40, 1)), "cannot_hide_person");
+    // Two people of a kind are sometimes hidden together. Such a division is drawn again.
+    let res = run(40, 2).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "prediction").unwrap();
+    assert_eq!(t.rows.len(), 4);
 }

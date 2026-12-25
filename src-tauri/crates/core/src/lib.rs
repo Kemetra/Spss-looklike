@@ -19,6 +19,7 @@ pub mod onboarding;
 pub mod output_file;
 pub mod passport;
 pub mod prepare;
+pub mod r_commands;
 pub mod r_jobs;
 pub mod report;
 pub mod runner;
@@ -27,6 +28,7 @@ pub mod search;
 pub mod security;
 pub mod service;
 pub mod spss_file;
+pub mod thesis_file;
 
 pub use error::{CoreError, CoreResult};
 pub use service::AppService;

@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, keepKnown, moveChoices, movePreparation, readChoices, readSession, type SavedSession } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readSession, withoutConstruct, type SavedSession } from "./analysisChoices";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -196,6 +196,12 @@ it("moves a joined pair and its columns with a changed file, and undoes the join
   expect(movePreparation(saved, file("t2", ["a", "c"], "two")).joined).toBeNull();
 });
 
+it("does not take row numbers to another file, and says that the step is lost", () => {
+  const excluded = [{ type: "rows" as const, rows: [4] }, { type: "answer" as const, column: "V2", text: "x" }];
+  const saved = session({ preparation: { ...prepared, excluded }, choices: NO_CHOICES });
+  expect(movePreparation(saved, file("t2", ["b", "a"], "two")).excluded).toEqual([{ type: "rows", rows: [] }, { type: "answer", column: "V1", text: "x" }]);
+});
+
 it("saves the names of the file's columns, not those of the joined rows", async () => {
   const joinedFile = {
     ...file("t2"),
@@ -262,6 +268,51 @@ it("builds a model from columns that can take their place, and moves it with a c
   expect(keepKnown({ ...model, focal: "S1", mediators: ["S2", "V2"] }, data)).toMatchObject({ focal: "", mediators: ["V2"] });
 });
 
+it("builds a model of constructs, and keeps it whole when columns or constructs go", () => {
+  const data = file("t", ["a", "b", "c", "d"]);
+  const [x, m, y] = [["V1", "V2"], ["V3"], ["V4"]].map((items, i) => ({ name: "XMY"[i], items, formative: false }));
+  const pls = { ...NO_CHOICES, kind: "pls" as const, constructs: [x, m, y], paths: [[0, 1], [1, 2]] as [number, number][] };
+  expect(readChoices(data, pls).request).toMatchObject({ outcome: null, variables: [], model: null, structure: { constructs: [x, m, y], paths: [[0, 1], [1, 2]] } });
+  // Every construct needs a name of its own, items of its own and an arrow.
+  expect(readChoices(data, { ...pls, constructs: [x, m, { ...y, name: "" }] }).request).toBeNull();
+  expect(readChoices(data, { ...pls, constructs: [x, m, { ...y, name: "X" }] }).request).toBeNull();
+  expect(readChoices(data, { ...pls, constructs: [x, m, { ...y, items: ["V1"] }] }).request).toBeNull();
+  expect(readChoices(data, { ...pls, paths: [[0, 1]] }).request).toBeNull();
+
+  expect([leadsTo(pls.paths, 0, 2), leadsTo(pls.paths, 2, 0)]).toEqual([true, false]);
+  expect(withoutConstruct({ ...pls, paths: [[0, 1], [0, 2]] }, 1)).toEqual({ constructs: [x, y], paths: [[0, 1]] });
+
+  const moved = moveChoices(session({ choices: pls }), file("t2", ["x", "b", "a"], "two"));
+  expect(moved.constructs.map((c) => c.items)).toEqual([["V3", "V2"], [], []]);
+  expect(keepKnown({ ...pls, constructs: [{ ...x, items: ["S1", "V2"] }] }, data).constructs[0].items).toEqual(["V2"]);
+  // An arrow to a construct that is not there would break the page.
+  expect(readSession(session({ choices: pls }))?.choices.paths).toHaveLength(2);
+  expect(readSession(session({ choices: { ...pls, paths: [[0, 7]] } }))).toBeNull();
+});
+
+it("reads a cause map, moves it with a changed file, and does not calculate again for a moved box", () => {
+  const data = file("t", ["a", "b", "c"]);
+  const map = {
+    nodes: [{ id: "V1", x: 90, y: 220 }, { id: "V3", x: 670, y: 220 }, { id: "V2", x: 1, y: 2 }, { id: "H1", x: 3, y: 4, name: "motivation" }],
+    arrows: [{ from: "V1", to: "V3" }, { from: "V2", to: "V1" }, { from: "V2", to: "V3" }, { from: "H1", to: "V2" }],
+    hold: null,
+  };
+  const choices = { ...NO_CHOICES, kind: "cause_map" as const, focal: "V1", outcome: "V3", map };
+  expect(readChoices(data, choices).request).toMatchObject({
+    outcome: "V3", variables: ["V2"], model: null,
+    map: { focal: 0, outcome: 1, held: [2], lacking: [], arrows: [[0, 1], [2, 0], [2, 1], [3, 2]], claims: [] },
+  });
+  // Without a way from the cause to the result there is no question to answer.
+  expect(readChoices(data, { ...choices, map: { ...map, arrows: map.arrows.slice(1) } }).request).toBeNull();
+  const moved = moveChoices(session({ choices }), file("t2", ["c", "a"], "two"));
+  expect(moved.map.nodes.map((n) => n.id)).toEqual(["V2", "V1", "H1"]);
+  expect(moved.map.arrows).toEqual([{ from: "V2", to: "V1" }]);
+  expect(keepKnown(choices, file("t3", ["a"])).map.nodes.map((n) => n.id)).toEqual(["V1", "H1"]);
+  // Work saved before the map existed is still readable, and a broken map is not.
+  expect(readSession({ ...session(), choices: { ...choices, map: undefined } })).not.toBeNull();
+  expect(readSession({ ...session(), choices: { ...choices, map: { nodes: [{}], arrows: [], hold: null } } })).toBeNull();
+});
+
 it("tells the output list which results are new and which are updates", async () => {
   const seen: string[] = [];
   const { result: s } = renderHook(() => useDataAnalysis({ onResult: (r, how) => seen.push(`${how} ${r.ranAt}`), onDraft: () => {} }));
@@ -298,6 +349,31 @@ it("replays the preparation of an output file, and puts it in the snapshot", asy
   expect(s.current.snapshot()?.preparation).toEqual(prepared);
 });
 
+it("asks what a test for categories needs, and drops columns that do not fit it", () => {
+  const data = file("t", ["before", "after", "city", "score"]);
+  const words = (texts: string[]) => ({ kind: "text" as const, distinct: texts.length, answers: texts.map((text, i) => ({ value: i + 1, text, count: 3 })) });
+  Object.assign(data.columns[0], words(["No", "Yes"]));
+  Object.assign(data.columns[1], words(["Yes", "No"]));
+  Object.assign(data.columns[2], words(["Cairo", "Giza", "Minya"]));
+  data.columns[3].distinct = 40;
+  const choices = { ...NO_CHOICES, kind: "association" as const, outcome: "V1", group: "V2" };
+  // The same two answers may be one question asked twice, and only the person knows.
+  expect(readChoices(data, choices)).toMatchObject({ maybeTwice: true, request: null });
+  expect(readChoices(data, { ...choices, askedTwice: true }).request).toMatchObject({ outcome: "V1", group: "V2", paired: true });
+  expect(readChoices(data, { ...choices, group: "V3", askedTwice: true }).request).toMatchObject({ group: "V3", paired: false });
+  expect(readChoices(data, { ...choices, outcome: "V4" }).request).toBeNull();
+  expect(readChoices(data, { ...choices, kind: "compare_groups", group: "V3", paired: false }).request).toBeNull();
+});
+
+it("sends ranks and Scheffé only where they mean something", () => {
+  const data = file("t", ["a", "b", "c"]);
+  const wish = { ...NO_CHOICES, ranks: true, scheffe: true, chosen: ["V3", "V1"] };
+  expect(readChoices(data, { ...wish, kind: "correlation" }).request).toMatchObject({ ranks: false, scheffe: false });
+  // The order in which the measurements were chosen is kept.
+  expect(readChoices(data, { ...wish, kind: "repeated" }).request).toMatchObject({ ranks: true, variables: ["V3", "V1"] });
+  expect(readChoices(data, { ...wish, kind: "repeated", chosen: ["V1"] }).request).toBeNull();
+});
+
 it("keeps an answer with the regression it was asked about, beside the other results", async () => {
   const onResult = vi.fn();
   const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: () => {} }));
@@ -316,6 +392,13 @@ it("keeps an answer with the regression it was asked about, beside the other res
   await act(() => s.current.ask(question));
   expect(run).toHaveBeenCalledTimes(2);
 
+  // The test on new people stands beside the answer, and is not run twice either.
+  await act(() => s.current.predict());
+  await act(() => s.current.predict());
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(run.mock.lastCall![0]).toMatchObject({ analysis: "prediction", outcome: "V1", variables: ["V2"] });
+  expect([s.current.predicted, s.current.answer].every(Boolean)).toBe(true);
+
   run.mockRejectedValueOnce("data_error|outside_seen|b");
   await act(() => s.current.ask({ ...question, to: 99 }));
   expect([s.current.answer, s.current.askError, s.current.error]).toEqual([null, "data_error|outside_seen|b", null]);
@@ -323,5 +406,5 @@ it("keeps an answer with the regression it was asked about, beside the other res
   // Another regression: neither the old answer nor the old problem belongs to it.
   act(() => s.current.change({ chosen: ["V2", "V3"] }));
   await wait(700);
-  expect([s.current.fresh, s.current.answer, s.current.askError]).toEqual([true, null, null]);
+  expect([s.current.fresh, s.current.answer, s.current.askError, s.current.predicted]).toEqual([true, null, null, null]);
 });

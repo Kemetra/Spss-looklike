@@ -125,6 +125,19 @@ const number = (text: string): number | undefined => {
   return digits ? western(digits[2]) * (digits[1] ? -1 : 1) || 0 : undefined;
 };
 
+/** "3, 8-10" as row numbers; null when it cannot be read. Both kinds of digits and commas work. */
+export function readRows(text: string): number[] | null {
+  const rows = new Set<number>();
+  for (const part of text.replace(/\s*[-–]\s*/g, "-").split(/[\s,،؛;]+/).filter(Boolean)) {
+    const m = /^([0-9٠-٩]{1,7})(?:-([0-9٠-٩]{1,7}))?$/.exec(part);
+    if (!m) return null;
+    const [from, to] = [western(m[1]), western(m[2] ?? m[1])];
+    if (to < from || to - from > 100000) return null;
+    for (let r = from; r <= to; r++) rows.add(r);
+  }
+  return rows.size > 0 ? [...rows].sort((a, b) => a - b) : null;
+}
+
 /** All answers of these columns, the most frequent spelling order kept. */
 function answersOf(columns: DataColumn[]) {
   const counts = new Map<string, number>();

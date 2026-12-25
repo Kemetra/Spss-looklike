@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::join::Joined;
-use crate::prepare::{Origin, Preparation};
+use crate::prepare::{ExcludedPeople, Origin, Preparation};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
@@ -78,6 +78,8 @@ pub struct DatasetSummary {
     pub columns: Vec<ColumnSummary>,
     /// Set when a row stands for a unit with two people instead of one person.
     pub joined: Option<Joined>,
+    /// People whom the person left out of every analysis.
+    pub excluded: Option<ExcludedPeople>,
     pub preview: Vec<Vec<String>>,
 }
 
@@ -98,8 +100,9 @@ pub struct Dataset {
     /// What the person decided about the answers. `base` is the file without these decisions.
     pub preparation: Preparation,
     pub base: Option<Arc<Dataset>>,
-    /// With two people in a row: the rows of both in `base`.
-    pub pairs: Option<Vec<[usize; 2]>>,
+    /// The rows of `base` behind each row: twice the same, or those of the two people in it.
+    /// `None` when every row of `base` is still in its place.
+    pub rows_in_base: Option<Vec<[usize; 2]>>,
 }
 
 impl Dataset {
@@ -183,7 +186,10 @@ impl Dataset {
     /// Whether counting each value makes sense, as for gender codes or a 1 to 5 scale.
     pub fn is_categorical(&self, index: usize) -> bool {
         let col = &self.summary.columns[index];
-        if matches!(col.origin, Some(Origin::Score { .. } | Origin::Pair { .. })) {
+        if matches!(
+            col.origin,
+            Some(Origin::Score { .. } | Origin::Pair { .. } | Origin::Difference { .. })
+        ) {
             return false;
         }
         col.kind == ColumnKind::Text
@@ -538,6 +544,7 @@ pub(crate) fn build_dataset(
             rows: grid.len(),
             columns: summaries,
             joined: None,
+            excluded: None,
             preview: vec![],
         },
         columns,
@@ -545,7 +552,7 @@ pub(crate) fn build_dataset(
         row_numbers,
         preparation: Preparation::default(),
         base: None,
-        pairs: None,
+        rows_in_base: None,
     };
     dataset.refresh();
     Ok(dataset)
