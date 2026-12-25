@@ -22,6 +22,7 @@ pub mod passport;
 pub mod planning;
 pub mod prepare;
 pub mod published;
+pub mod r_code;
 pub mod r_commands;
 pub mod r_jobs;
 pub mod report;

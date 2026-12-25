@@ -21,6 +21,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - `src-tauri/resources/r_bridge/{extras,published}.R`, `src-tauri/crates/core/src/published.rs`, `src/views/{sixReport,publishedNumbers}.ts`, `src/views/{SignsPanel,PublishedPanel}.tsx` — **Six more questions**: two people or two measurements that disagree, a difference that is too small to matter, careless answers (pointed out, never deleted), the share of each factor, a turning point, and a study known only from its printed tables ([plan and limits](docs/plans/2026-12-25-six-questions.md)).
 - `src-tauri/crates/core/src/output_file.rs`, `src/views/{outputs,useOutputs}.ts`, `src/views/OutputsView.tsx` — **Output**: every finished result in one list, saved to and opened from a `.tsout` file (versioned JSON with full-precision numbers and no data rows). Each analysis also keeps what made it: the place of the file, the preparation and the choices.
 - `src/views/{repeat,useRepeat,compareResults}.ts`, `src/views/RepeatPanel.tsx` — **Repeat on another file**: runs the kept analyses again on the same or another data file, suggests matches for renamed columns, stops when the same question cannot be asked, and shows old and new numbers side by side.
+- `src-tauri/crates/core/src/r_code.rs`, `src-tauri/resources/r_code/`, `src/views/RCodePanel.tsx` — **R code**: any result of the menus as an R script that runs without the app, with its data beside it. The app runs the script and compares every number before handing it over ([plan and limits](docs/plans/2026-12-25-r-code.md)).
 - `src-tauri/crates/core/src/thesis_file.rs`, `src/views/{thesisNumbers,thesisCheck,useThesis}.ts`, `src/views/ThesisView.tsx` — **Check the numbers in my thesis**: reads the tables of a `.docx` (never changes it) and compares each number with the saved results.
 - `src-tauri/crates/ai/` — **Optional AI assistant**, off until a person turns it on and adds their own key ([design](docs/superpowers/specs/2026-12-24-optional-ai-assistant-design.md)). It fills in the analysis form, explains a result or drafts a paragraph. It never calculates or runs anything, its requests have no place for data rows, and `core` does not depend on it.
 - **R scripts** (`core/src/r_jobs.rs`, `src/views/ScriptsView.tsx`): the person writes or opens an R script, runs it on the open file, and installs or updates R libraries from CRAN ([plan](docs/plans/2026-12-25-r-scripts.md)). Separate from the menu analyses, which never run the person's code.
@@ -51,6 +52,7 @@ python3 e2e/prediction.py  # needs R; how well a regression predicts new people
 python3 e2e/cause_map.py  # needs R; drawing a cause map and its answer
 python3 e2e/command_screens.py  # needs R; a screen for any R command
 python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
+python3 e2e/r_code.py     # needs R; the R code of every kind of result (also: r_code.py every_kind)
 python3 e2e/thesis.py  # needs R; an invented thesis against saved results
 python3 e2e/group_tests.py  # needs R; rank, paired and category tests
 python3 e2e/planning.py  # needs R; saved scales, sample sizes, rehearsal on invented answers

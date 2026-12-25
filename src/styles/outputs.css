@@ -51,3 +51,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--sp-4);
 }
+
+/* The R code of a result, above its tables. */
+.rc-panel {
+  padding: var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}

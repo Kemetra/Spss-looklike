@@ -1,0 +1,33 @@
+# <<انحدار معتاد، وخطأ كل معامل. مع HC3 لا نفترض أن التشتت واحد عند الجميع|An ordinary regression and the error of each coefficient. With HC3 the spread need not be the same for everyone>>
+fit_model <- function(y, X) {
+  model <- lm(y ~ X)
+  b <- setNames(coef(model), c("<<الثابت|Constant>>", colnames(X)))
+  V <- vcov(model)
+  if (robust) {
+    D <- solve(crossprod(cbind(1, X)), t(cbind(1, X) * (residuals(model) / (1 - hatvalues(model)))), tol = 1e-30)
+    V <- D %*% t(D)
+  }
+  dimnames(V) <- list(names(b), names(b))
+  list(b = b, V = V, df = df.residual(model), r2 = 1 - sum(residuals(model)^2) / sum((y - mean(y))^2), y = y, X = X)
+}
+# <<مجموع موزون من المعاملات، مع اختباره وحدوده|A weighted sum of coefficients, with its test and interval>>
+estimate <- function(fit, weights) {
+  use <- names(weights)
+  b <- sum(weights * fit$b[use])
+  se <- sqrt(sum(weights * (fit$V[use, use, drop = FALSE] %*% weights)))
+  half <- qt(0.975, fit$df) * se
+  data.frame(b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), fit$df), ci_low = b - half, ci_high = b + half)
+}
+coefficient_table <- function(fit) do.call(rbind, lapply(setNames(names(fit$b), names(fit$b)), function(term) estimate(fit, setNames(1, term))))
+# <<هل كل هذه المعاملات صفر؟|Are all of these coefficients zero?>>
+joint_test <- function(fit, use) {
+  f <- sum(fit$b[use] * solve(fit$V[use, use, drop = FALSE], fit$b[use], tol = 1e-30)) / length(use)
+  data.frame(f = f, df1 = length(use), df2 = fit$df, p = pf(f, length(use), fit$df, lower.tail = FALSE))
+}
+# <<عمود الفئات يصبح أعمدة 0 و1، والمجموعة الأولى هي مجموعة المقارنة|A category becomes columns of 0 and 1, compared with its first group>>
+as_columns <- function(x, name) {
+  if (!is.factor(x)) return(matrix(x, dimnames = list(NULL, name)))
+  others <- levels(x)[-1]
+  columns <- sapply(others, function(level) as.numeric(x == level))
+  matrix(columns, nrow = length(x), dimnames = list(NULL, paste(name, others, sep = ": ")))
+}

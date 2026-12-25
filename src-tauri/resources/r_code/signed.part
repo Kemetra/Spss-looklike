@@ -1,0 +1,19 @@
+# <<نأخذ من عنده كل القياسات فقط|Only people with every measurement take part>>
+variables <- variables[complete.cases(variables), ]
+n <- nrow(variables)
+k <- ncol(variables)
+middle <- data.frame(
+  n = n, median = sapply(variables, median),
+  # <<النوع 6 هو طريقة SPSS في حساب الأرباع|Type 6 is how SPSS calculates quartiles>>
+  q1 = sapply(variables, quantile, 0.25, type = 6, names = FALSE), q3 = sapply(variables, quantile, 0.75, type = 6, names = FALSE)
+)
+
+# <<اختبار ويلكوكسون: نرتب الفروق بدون إشارة، ونترك من لم يتغير|Wilcoxon's test: the differences are ranked without their sign, and people who did not change are left out>>
+#use on_paper
+#use two_sided
+#use tie_sum
+#use differences
+#use exact_signed_rank
+EXACT_LIMIT <- 50
+#use signed_ranks
+
