@@ -3,7 +3,7 @@ import { Copy } from "lucide-react";
 import type { AdapterSummary, EnvironmentAuditReport, RuntimeSnapshot, Workspace } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
-import { shortVersion } from "../i18n/rSetup";
+import { rSetupText, shortVersion } from "../i18n/rSetup";
 import { Disclosure } from "../components/Disclosure";
 import { AiSettings } from "../components/AiSettings";
 import { MetricCard } from "../components/MetricCard";
@@ -45,8 +45,14 @@ export const SettingsView: React.FC<{
   const handleRescan = async () => {
     setRuntimeError(null);
     try {
-      const rt = await api.setRscriptPath(customPath.trim() || null);
-      onRuntimeChange(rt);
+      const place = customPath.trim() || null;
+      let found = await api.setRscriptPath(place);
+      // As in RSetup: a wrong place must not hide an R that the app can find itself.
+      if (place && !found.rAvailable) {
+        found = await api.setRscriptPath(null);
+        setRuntimeError(rSetupText[locale].notThere);
+      }
+      onRuntimeChange(found);
     } catch (e) {
       setRuntimeError(String(e));
     }
