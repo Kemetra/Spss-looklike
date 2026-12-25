@@ -59,8 +59,15 @@ const STEADY: &str = include_str!("../../../resources/r_bridge/steady.R");
 const MIXED_DESIGN: &str = include_str!("../../../resources/r_bridge/mixed_design.R");
 const BLOCKS: &str = include_str!("../../../resources/r_bridge/blocks.R");
 const COUNTING: &str = include_str!("../../../resources/r_bridge/counting.R");
+/// The rest of `more.rs`, and studies gathered from their published numbers.
+const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R");
+const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
+const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
+const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
+const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
+const STUDIES: &str = include_str!("../../../resources/r_bridge/studies.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 26] = [
+pub(crate) const PARTS: [(&str, &str); 32] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -82,6 +89,12 @@ pub(crate) const PARTS: [(&str, &str); 26] = [
     ("mixed_design.R", MIXED_DESIGN),
     ("blocks.R", BLOCKS),
     ("counting.R", COUNTING),
+    ("test_items.R", TEST_ITEMS),
+    ("preferences.R", PREFERENCES),
+    ("answer_map.R", ANSWER_MAP),
+    ("trend_change.R", TREND_CHANGE),
+    ("clusters.R", CLUSTERS),
+    ("studies.R", STUDIES),
     ("mixed.R", MIXED),
     ("readers.R", READERS),
     ("fairness.R", FAIRNESS),
@@ -180,6 +193,18 @@ pub enum AnalysisKind {
     KnownNumber,
     /// A question where people can choose several answers: `variables`, or a list inside `outcome`.
     ManyChoices,
+    /// The items of a test with right and wrong answers; `more.right` holds the right ones.
+    TestItems,
+    /// Which options do people prefer? `variables` are the options with their places, or questions
+    /// that put two options against each other.
+    Preferences,
+    /// A map of two columns of categories (correspondence analysis).
+    AnswerMap,
+    /// Did the trend of `outcome` change at `more.number`? `group` holds the time, or nothing when the
+    /// rows are the periods in order.
+    TrendChange,
+    /// Groups of people with alike answers, checked against a cloud without groups.
+    Clusters,
 }
 
 impl AnalysisKind {
@@ -225,6 +250,11 @@ impl AnalysisKind {
             Self::Partial => "partial",
             Self::KnownNumber => "known_number",
             Self::ManyChoices => "many_choices",
+            Self::TestItems => "test_items",
+            Self::Preferences => "preferences",
+            Self::AnswerMap => "answer_map",
+            Self::TrendChange => "trend_change",
+            Self::Clusters => "clusters",
         }
     }
 }
@@ -383,7 +413,7 @@ pub struct Further {
     pub count: Option<u8>,
 }
 
-const MOST_HIDDEN_GROUPS: u8 = 8;
+pub(crate) const MOST_HIDDEN_GROUPS: u8 = 8;
 
 /// The constructs of a PLS-SEM or CB-SEM model and its arrows: items by key in a request, by name in a result.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -1573,7 +1603,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Blocks
         | AnalysisKind::Partial
         | AnalysisKind::KnownNumber
-        | AnalysisKind::ManyChoices => return more::script_args(data, req),
+        | AnalysisKind::ManyChoices
+        | AnalysisKind::TestItems
+        | AnalysisKind::Preferences
+        | AnalysisKind::AnswerMap
+        | AnalysisKind::TrendChange
+        | AnalysisKind::Clusters => return more::script_args(data, req),
     }
     Ok(args)
 }
