@@ -62,11 +62,12 @@ test_items <- function(data) {
     x <- data[[v]]
     values <- sort(unique(x[!is.na(x)]))
     right <- as.numeric(opts[[paste0("right_", v)]])
+    # Names the answer that counted as right, so a repeat on another file can tell when its code means something else.
+    if (right %in% values) note("right_answer", level_ref(v, right))
     if (length(union(values, right)) < 3L) next
     for (value in values) {
       chose <- as.numeric(!is.na(x) & x == value)
       put("test_answers", level_ref(v, value), n = sum(chose), chosen_percent = 100 * mean(chose), strong_percent = share(chose, strong), weak_percent = share(chose, weak))
     }
-    if (right %in% values) note("right_answer", level_ref(v, right))
   }
 }

@@ -28,7 +28,7 @@ On the "How we checked the numbers" page (`resources/checks/checks.json`), with 
 
 `survey_tests.rs` compares 13 published vaccine trials with the R package metafor.
 
-By hand while building, not repeated by the tests: psych (items), PlackettLuce-type models with psychotools, ca (map), cluster (silhouette), nlme (trend).
+By hand while building, not repeated by the tests: psych (items), psychotools (paired choices), ca (map), cluster (silhouette), nlme (trend).
 
 None of these was compared with an SPSS output.
 

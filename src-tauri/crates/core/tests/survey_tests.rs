@@ -101,6 +101,10 @@ fn an_empty_answer_of_a_test_is_wrong_unless_the_person_says_otherwise() {
     near(cell(&result, "test_items", "V1", "right_percent"), 75.0);
     near(cell(&result, "test_items", "V3", "right_percent"), 37.5);
     assert_eq!(note(&result, "empty_as_wrong").as_deref(), Some("1"));
+    // Each right answer is named, because its code can mean another answer in another file.
+    let right_ones = result.notes.iter().filter(|n| n.code == "right_answer");
+    let right_ones: Vec<_> = right_ones.map(|n| n.detail.names.join("")).collect();
+    assert_eq!(right_ones, ["b", "a", "c", "a"]);
     // Two kinds of answer only: right or wrong says it all, so the answers have no table.
     assert!(!names(&result, "test_answers")
         .iter()
