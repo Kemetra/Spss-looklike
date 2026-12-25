@@ -48,6 +48,32 @@ fn browse(address: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// A message box of Windows reads every line from the left and breaks long lines itself, which puts
+/// the words of an Arabic sentence in the wrong order. Short lines that say they are Arabic keep it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn arabic_in_order(text: &str) -> String {
+    let mut lines = Vec::new();
+    for line in text.split('\n') {
+        if !line.contains(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+            lines.push(line.to_string());
+            continue;
+        }
+        let mut short = String::new();
+        for word in line.split(' ') {
+            if !short.is_empty() && short.chars().count() + word.chars().count() >= 44 {
+                lines.push(format!("\u{202B}{short}\u{202C}"));
+                short.clear();
+            }
+            if !short.is_empty() {
+                short.push(' ');
+            }
+            short.push_str(word);
+        }
+        lines.push(format!("\u{202B}{short}\u{202C}"));
+    }
+    lines.join("\n")
+}
+
 /// Says that the app cannot start, in both languages, because no choice of language was read yet.
 /// Returns whether the person agreed to the offer; without an offer there is only a way out.
 #[cfg(windows)]
@@ -60,7 +86,7 @@ fn say(text: &str, offer: bool) -> bool {
     let answer = unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
-            wide(text).as_ptr(),
+            wide(&arabic_in_order(text)).as_ptr(),
             wide("Thesis Studio").as_ptr(),
             buttons | MB_ICONERROR | MB_SETFOREGROUND,
         )
@@ -104,4 +130,28 @@ pub fn could_not_start(problem: &str) {
         ),
         false,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arabic_in_order;
+
+    #[test]
+    fn arabic_lines_are_short_and_marked_and_english_is_left_alone() {
+        let long = "جزء من Windows اسمه WebView2 غير موجود على جهازك، والبرنامج لا يفتح من غيره.";
+        let shown = arabic_in_order(&format!("{long}\n\nThe app cannot open."));
+        let lines: Vec<&str> = shown.split('\n').collect();
+        assert_eq!(lines[2..], ["", "The app cannot open."]);
+        let arabic: Vec<&str> = lines[..2]
+            .iter()
+            .map(|l| {
+                l.strip_prefix('\u{202B}')
+                    .unwrap()
+                    .strip_suffix('\u{202C}')
+                    .unwrap()
+            })
+            .collect();
+        assert!(arabic.iter().all(|l| l.chars().count() <= 44));
+        assert_eq!(arabic.join(" "), long);
+    }
 }
