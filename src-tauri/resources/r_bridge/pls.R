@@ -20,7 +20,7 @@ read_pls_model <- function() {
   k <- length(lv)
   member <- matrix(0, length(all_items), k, dimnames = list(all_items, lv))
   for (l in lv) member[items[[l]], l] <- 1
-  arrows <- strsplit(opts$paths, ":", fixed = TRUE)
+  arrows <- strsplit(as.character(opts$paths), ":", fixed = TRUE)
   P <- matrix(0, k, k, dimnames = list(lv, lv))
   for (a in arrows) P[a[[1L]], a[[2L]]] <- 1
   # Causes come before their results; a circle has no such order.
@@ -31,7 +31,8 @@ read_pls_model <- function() {
     if (length(free) == 0L) fail("model_circle", left[[1L]])
     order <- c(order, free)
   }
-  if (any(rowSums(P) + colSums(P) == 0)) fail("construct_alone", lv[[which(rowSums(P) + colSums(P) == 0)[[1L]]]])
+  # Without arrows the constructs of sem.R are only correlated.
+  if (mode == "pls" && any(rowSums(P) + colSums(P) == 0)) fail("construct_alone", lv[[which(rowSums(P) + colSums(P) == 0)[[1L]]]])
   list(lv = lv, items = items, member = member, P = P, order = order,
     formative = intersect(lv, opts$formative), causes = lapply(setNames(lv, lv), function(l) which(P[, l] == 1)),
     explained = lv[colSums(P) > 0])
