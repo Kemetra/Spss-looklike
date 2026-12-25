@@ -1,0 +1,50 @@
+.th-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--sp-2);
+}
+
+.th-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.th-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: var(--r-sm);
+  white-space: nowrap;
+}
+
+.th-match {
+  background: var(--surface-subtle);
+}
+
+.th-differs {
+  background: var(--state-err-bg);
+  color: var(--state-err-fg);
+  font-weight: 600;
+}
+
+.th-old {
+  background: var(--state-warn-bg);
+  color: var(--state-warn-fg);
+  font-weight: 600;
+}
+
+.th-unknown {
+  color: var(--text-muted);
+  border-bottom: 1px dotted var(--border-strong);
+  border-radius: 0;
+}
+
+.th-table td {
+  white-space: pre-line;
+}

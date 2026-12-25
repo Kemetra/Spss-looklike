@@ -3,17 +3,19 @@ import type { AiSettingsValue } from "../ai";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import type { AiReply, AiTask } from "../types/ai";
-import type { AnalysisKind, DataColumn } from "../types/dataAnalysis";
+import type { AnalysisKind, DataColumn, FollowUpKind } from "../types/dataAnalysis";
 import { AiSend } from "./AiSend";
 
 export type Suggestion = Extract<AiReply, { type: "suggestion" }>;
 
 /** A model has parts that a suggestion cannot name yet. */
-type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "ask">;
+type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "theories" | "cause_map" | FollowUpKind>;
 
 const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
   descriptives: { needsOutcome: false, needsGroup: false, minVariables: 1 },
   compare_groups: { needsOutcome: true, needsGroup: true, minVariables: 0 },
+  repeated: { needsOutcome: false, needsGroup: false, minVariables: 2 },
+  association: { needsOutcome: true, needsGroup: true, minVariables: 0 },
   correlation: { needsOutcome: false, needsGroup: false, minVariables: 2 },
   regression: { needsOutcome: true, needsGroup: false, minVariables: 1 },
   reliability: { needsOutcome: false, needsGroup: false, minVariables: 2 },

@@ -3,22 +3,90 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
-import type { DataCheck } from "../types/dataAnalysis";
+import type { DataCheck, DatasetSummary, Exclusion } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
+import { readRows } from "./questionnaire";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
 const LISTED = 12;
+
+/** Everyone with one answer, or rows by number. */
+const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: (e: Exclusion) => void }> = ({ data, busy, onLeaveOut }) => {
+  const { locale } = useI18n();
+  const t = questionnaireText[locale].exclude;
+  const [column, setColumn] = useState("");
+  const [text, setText] = useState("");
+  const [rows, setRows] = useState("");
+  const columns = fileColumns(data).filter((c) => c.answers.length > 1);
+  const numbers = readRows(rows);
+  const answers = columns.find((c) => c.key === column)?.answers ?? [];
+  return (
+    <div className="stack">
+      <div className="row-wrap sheet-meta">
+        <label className="row-wrap">
+          {t.column}
+          <select
+            className="select"
+            value={column}
+            onChange={(e) => {
+              setColumn(e.target.value);
+              setText("");
+            }}
+          >
+            <option value="">{t.choose}</option>
+            {columns.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="row-wrap">
+          {t.is}
+          <select className="select" value={text} disabled={!column} onChange={(e) => setText(e.target.value)}>
+            <option value="">{t.choose}</option>
+            {answers.map((a) => (
+              <option key={a.text} value={a.text}>
+                {`${a.text} (${a.count})`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="btn btn-sm" disabled={busy || !text} onClick={() => onLeaveOut({ type: "answer", column, text })}>
+          {t.apply}
+        </button>
+      </div>
+      <form
+        className="row-wrap sheet-meta"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (numbers) onLeaveOut({ type: "rows", rows: numbers });
+        }}
+      >
+        <label className="row-wrap">
+          {t.rows}
+          <input className="input" dir="ltr" placeholder={t.rowsExample} value={rows} onChange={(e) => setRows(e.target.value)} />
+        </label>
+        <button type="submit" className="btn btn-sm" disabled={busy || !numbers}>
+          {t.apply}
+        </button>
+        {rows.trim() !== "" && !numbers && <span role="status">{t.unreadable}</span>}
+      </form>
+    </div>
+  );
+};
 
 export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis> }> = ({ session }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].check;
   const { data, preparation, prepare, busy } = session;
   const token = data?.token;
+  const joined = Boolean(data?.joined);
   const [found, setFound] = useState<DataCheck | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || joined) return;
     let current = true;
     api.checkDataset(token).then(
       (check) => current && setFound(check),
@@ -27,9 +95,10 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     return () => {
       current = false;
     };
-  }, [token]);
+  }, [token, joined]);
 
   if (!data) return null;
+  if (data.joined) return <p className="callout">{questionnaireText[locale].joined.locked}</p>;
   const list = (parts: string[]) => parts.join(locale === "ar" ? "، " : ", ");
   const some = (parts: string[], total = parts.length) =>
     list(parts.slice(0, LISTED)) + (total > LISTED ? `${locale === "ar" ? "، " : ", "}${t.more(total - Math.min(LISTED, parts.length))}` : "");
@@ -40,6 +109,21 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     setError(null);
     setError(await prepare({ ...preparation, missing, words: questionnaireText[locale].words }));
   };
+
+  const x = questionnaireText[locale].exclude;
+  const excluded = preparation.excluded ?? [];
+  const exclude = async (next: Exclusion[]) => {
+    setError(null);
+    setError(await prepare({ ...preparation, excluded: next, words: questionnaireText[locale].words }));
+  };
+  const leaveOut = (e: Exclusion) => exclude([...excluded, e]);
+  /** Offered only when the list holds everyone. */
+  const leaveOutButton = (label: string, rows: number[], listed: number, total: number) =>
+    listed === total && (
+      <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => leaveOut({ type: "rows", rows })}>
+        {label}
+      </button>
+    );
 
   const errorMessage = error !== null && (
     <p className="callout callout-err" role="alert">
@@ -124,6 +208,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
               found.repeatedTotal,
             )}
           </p>
+          {leaveOutButton(x.copies, found.repeated.flatMap((rows) => rows.slice(1)), found.repeated.length, found.repeatedTotal)}
         </div>
       )}
 
@@ -137,6 +222,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
               found.sameAnswerTotal,
             )}
           </p>
+          {leaveOutButton(x.these, found.sameAnswer.map((s) => s.row), found.sameAnswer.length, found.sameAnswerTotal)}
         </div>
       )}
 
@@ -150,6 +236,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
               found.incompleteTotal,
             )}
           </p>
+          {leaveOutButton(x.these, found.incomplete.map((r) => r.row), found.incomplete.length, found.incompleteTotal)}
         </div>
       )}
 
@@ -198,6 +285,32 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           ))}
         </div>
       )}
+
+      <div className="stack" role="group" aria-label={x.title}>
+        <div>
+          <h3>{x.title}</h3>
+          <p className="sheet-meta">{x.hint}</p>
+        </div>
+        {data.excluded && (
+          <div>
+            <p>{x.done(data.excluded.total, data.rows)}</p>
+            <ul className="qn-list">
+              {excluded.map((e) => {
+                const about = e.type === "rows" ? x.byRows(e.rows.length, some(e.rows.map(String))) : `${nameOf(e.column)}: ${e.text}`;
+                return (
+                  <li key={JSON.stringify(e)}>
+                    <bdi>{about}</bdi>
+                    <button type="button" className="btn btn-sm" disabled={busy !== null} aria-label={`${x.undo}: ${about}`} onClick={() => exclude(excluded.filter((o) => o !== e))}>
+                      {x.undo}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+        <LeaveOutForm key={excluded.length} data={data} busy={busy !== null} onLeaveOut={leaveOut} />
+      </div>
 
       {found.items === 0 && <p className="sheet-meta">{t.notChecked}</p>}
     </section>

@@ -77,6 +77,18 @@ describe("tables in SPSS's order", () => {
     ]);
   });
 
+  it("puts Scheffé after Tukey", () => {
+    const one = (id: string) => table(id, ["p"], [["x", 0.5]]);
+    const r = result("compare_groups", ["group_stats", "scheffe", "anova", "tukey", "games_howell"].map(one));
+    expect(titles(r).slice(-3)).toEqual(["Multiple Comparisons: Tukey HSD", "Multiple Comparisons: Scheffé", "Multiple Comparisons: Games-Howell"]);
+  });
+
+  it("does not name the effect size of ranks or categories after a t-test or an ANOVA", () => {
+    const one = (id: string) => table(id, ["value"], [["x", 0.5]]);
+    expect(titles(result("compare_groups", ["group_ranks", "mann_whitney", "effect_size"].map(one)))).toEqual(["Ranks", "Mann-Whitney test", "Effect size"]);
+    expect(titles(result("association", ["crosstab", "expected_counts", "chi_square", "effect_size"].map(one)), "ar")[1]).toBe("التكرارات المتوقعة لو لم توجد علاقة");
+  });
+
   it("puts r, its p-value and N together for every pair of columns", () => {
     const pairs = table("correlation_pairs", ["r", "ci_low", "ci_high", "p", "n"], [["pair", 0.5, 0.1, 0.8, 0.0001, 17]]);
     pairs.rows[0].label = { key: "V1|V2", names: ["v1", "v2"] };

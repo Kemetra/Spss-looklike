@@ -9,7 +9,14 @@ export type AnalysisKind =
   | "mediation"
   | "moderation"
   | "pls"
-  | "ask";
+  | "theories"
+  | "repeated"
+  | "association"
+  | "cause_map"
+  | "ask"
+  | "prediction";
+/** Asked about a regression on the page rather than chosen from the list. */
+export type FollowUpKind = "ask" | "prediction";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -39,12 +46,45 @@ export interface CodedAnswer {
 export type ColumnOrigin =
   | { type: "coded"; from: string; answers: CodedAnswer[] }
   | { type: "reversed"; from: string; min: number; max: number }
-  | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; partial: number; unscored: number };
+  | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; total: boolean; partial: number; unscored: number }
+  /** The mean of the two people of a unit. `items`: for a score, what is behind it. */
+  | { type: "pair"; from: [string, string]; items: string[] }
+  /** The first person of a unit minus the second. */
+  | { type: "difference"; from: [string, string]; absolute: boolean };
+
+/** Whole people left out: rows of the file, or everyone who gave one answer. */
+export type Exclusion = { type: "rows"; rows: number[] } | { type: "answer"; column: string; text: string };
+
+export interface ExcludedPeople {
+  total: number;
+  rows: number[];
+  answers: { column: string; text: string; count: number }[];
+}
+
+/** Two people who answered about one unit, in one row. Mirrors `join.rs`. */
+export interface Join {
+  unit: string;
+  role: string;
+  first: string;
+  second: string;
+}
+
+export interface Joined {
+  unit: string;
+  role: string;
+  roles: [string, string];
+  units: number;
+  leftOut: { unit: string; rows: number[] }[];
+  leftOutTotal: number;
+  otherRows: number;
+  fileColumns: string[];
+}
 
 export interface Axis {
   /** "S1", "S2"...: also the key of the score column. */
   key: string;
   name: string;
+  /** Columns of the file or their numbers; for a total, the scores of axes. */
   items: string[];
   reversed: string[];
   min: number;
@@ -54,10 +94,14 @@ export interface Axis {
 
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
+  /** Applied first. */
+  excluded?: Exclusion[];
   missing: { column: string; value: number }[];
   codings: { columns: string[]; answers: CodedAnswer[] }[];
   axes: Axis[];
-  words: { coded: string; reversed: string };
+  /** Applied last. */
+  joined?: Join | null;
+  words: { coded: string; reversed: string; difference?: string; distance?: string };
 }
 
 /** Mirrors `data_check.rs`. */
@@ -87,6 +131,9 @@ export interface DatasetSummary {
   sha256: string;
   rows: number;
   columns: DataColumn[];
+  /** Set when a row stands for a unit with two people. */
+  joined?: Joined | null;
+  excluded?: ExcludedPeople | null;
   preview: string[][];
 }
 
@@ -113,6 +160,27 @@ export interface Structure {
   paths: [from: number, to: number][];
 }
 
+/** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
+export interface Theory {
+  name: string;
+  claims: { target: string; sign: number | null; place: number | null }[];
+  tiedEqual: boolean;
+}
+
+/** A drawing of what affects what. Numbers are places in `nodes`. Mirrors `CauseMap` in the Rust core. */
+export interface CauseMapRecord {
+  /** `name`: a column key in a request and its name in a result; the person's own words when `hidden`. */
+  nodes: { name: string; hidden: boolean; x: number; y: number }[];
+  arrows: [number, number][];
+  focal: number;
+  outcome: number;
+  held: number[];
+  /** Causes that are not in the file, although they should be held constant. */
+  lacking: number[];
+  /** Pairs that the drawing says are unrelated once the columns after them are held constant. */
+  claims: number[][];
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -123,10 +191,17 @@ export interface DataAnalysisRequest {
   completeRows: boolean;
   /** Standard errors that allow uneven spread (HC3). */
   robust: boolean;
+  /** Compare ranks instead of averages. */
+  ranks: boolean;
+  scheffe: boolean;
+  /** Association: the same question asked twice of the same people. */
+  paired: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
   structure: Structure | null;
+  theories: Theory[];
+  map: CauseMapRecord | null;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
 }
@@ -169,6 +244,9 @@ export interface DataAnalysisResult {
   model?: AnalysisModel | null;
   /** Missing in results of an older version. */
   structure?: Structure | null;
+  /** Missing in results of an older version. */
+  theories?: Theory[];
+  map?: CauseMapRecord | null;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Regression only; missing in results of an older version. */
@@ -182,7 +260,10 @@ export interface DataAnalysisResult {
   preparation: {
     codings: CodedAnswer[][];
     reversed: { name: string; min: number; max: number }[];
-    scores: { name: string; items: number; min: number; max: number; minAnswered: number; partial: number; unscored: number }[];
+    scores: { name: string; items: number; min: number; max: number; minAnswered: number; total?: boolean; partial: number; unscored: number }[];
+    joined?: { unit: string; roles: string[]; units: number; leftOut: number; otherRows: number } | null;
+    excluded?: ExcludedPeople | null;
+    differences?: { name: string; absolute: boolean }[];
   };
   rowsUsed: number;
   rowsTotal: number;
@@ -246,16 +327,71 @@ export type ReportFigure =
       lines: { name: string; from: [number, number]; to: [number, number] }[];
     }
   | {
+      type: "shares";
+      caption: string;
+      /** Percentages that add up to 100. The last one may stand for "neither". */
+      bars: { name: string; percent: number; text: string; other: boolean }[];
+    }
+  | {
       type: "change";
       caption: string;
       x: string;
       y: string;
       points: { name: string; value: number; low: number; high: number }[];
-    };
+    }
+  | {
+      type: "guesses";
+      caption: string;
+      x: string;
+      y: string;
+      /** Words for the line where the guess equals the real value. */
+      perfect: string;
+      /** Averages of groups of people; `low` to `high` holds the middle 80% of a group. */
+      groups: { guess: number; real: number; low: number | null; high: number | null; text: string }[];
+    }
+  | { type: "map"; caption: string; nodes: DiagramNode[]; arrows: DiagramArrow[] };
+
+/** A box of a drawing. Places are read from the start side: Arabic shows them from the right. */
+export interface DiagramNode {
+  id: string;
+  label: string;
+  /** A second, smaller line. */
+  note?: string;
+  x: number;
+  y: number;
+  tone?: "plain" | "strong" | "accent" | "warn";
+  dashed?: boolean;
+}
+export interface DiagramArrow {
+  from: string;
+  to: string;
+  text?: string;
+  faint?: boolean;
+}
 
 /** One example from `checks.json`, repeated on this computer. */
 export interface NumberCheckResult {
   values: { got: number | null; ok: boolean }[];
   rVersion: string;
   appVersion: string;
+}
+
+/** The tables of a Word file. Mirrors `thesis_file.rs`. */
+export interface ThesisFile {
+  fileName: string;
+  tables: ThesisTable[];
+}
+export interface ThesisTable {
+  /** The last paragraphs before the table, where its title usually is. */
+  before: string[];
+  after: string | null;
+  rows: ThesisCell[][];
+}
+export interface ThesisCell {
+  /** Raised text follows a "^". */
+  text: string;
+  column: number;
+  span: number;
+  /** Belongs to the cell above it. */
+  merged: boolean;
 }

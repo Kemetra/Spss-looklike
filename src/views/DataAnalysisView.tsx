@@ -7,20 +7,26 @@ import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
 import { AskPanel } from "./AskPanel";
+import { PredictPanel } from "./PredictPanel";
+import { CauseMapPicker } from "./CauseMapPicker";
 import { ModelPicker } from "./ModelPicker";
 import { StructurePicker } from "./StructurePicker";
+import { TheoryPicker, TheoryQuestion } from "./TheoryPicker";
+import { MAX_PARTS } from "./theories";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, fileColumns, groupOptions, isModel, type Choices, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, fileColumnNames, groupOptions, needsForm, type Choices, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
+import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 
 const LOOK_ROWS = 8;
@@ -82,7 +88,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     offer, restore, forget, fileChanged, autosaved,
     preparation, lostSteps, tab, setTab,
   } = session;
-  const { kind, outcome, group, method, completeRows, robust, paired, roles, noAnswer } = choices;
+  const { kind, method, completeRows, robust, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
 
   const [ai] = useState(loadAiSettings);
@@ -99,8 +105,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const columns = data?.columns ?? [];
-  const wordColumns = useMemo(() => (data ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
-  const axes = columns.flatMap((c) => (c.origin?.type === "score" ? [{ key: c.key, name: c.name, items: c.origin.items }] : []));
+  const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
+  const axes = columns.flatMap((c) => {
+    const o = c.origin;
+    // Axes, and their means of two people; a total has axes behind it instead of items.
+    const items = o?.type === "score" || o?.type === "pair" ? o.items : [];
+    return items.length > 0 && !items[0].startsWith("S") ? [{ key: c.key, name: c.name, items }] : [];
+  });
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
       <FolderOpen size={16} aria-hidden="true" />
@@ -185,10 +196,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     const allowed = (key: string, list: DataColumn[]) => list.some((c) => c.key === key && c.valid > 0);
     const numeric = columns.filter((c) => c.kind === "numeric");
     const scores = columns.filter((c) => c.origin?.type === "score");
-    const needsNumbers = next === "correlation" || next === "reliability";
+    const needsNumbers = next === "repeated" || next === "correlation" || next === "reliability";
     if (
       !next ||
-      (s.outcome !== null && !allowed(s.outcome, numeric)) ||
+      (s.outcome !== null && !allowed(s.outcome, next === "association" ? groupOptions(columns, "") : numeric)) ||
       (s.group !== null && !allowed(s.group, groupOptions(columns, s.outcome ?? ""))) ||
       !s.variables.every((v) => allowed(v, next === "item_table" ? scores : needsNumbers ? numeric : columns))
     ) {
@@ -244,7 +255,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           key={data.token}
           settings={ai}
           columns={columns.filter((c) => c.valid > 0)}
-          analyses={KINDS.filter((k) => !isModel(k) && k !== "pls").filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
+          analyses={KINDS.filter((k) => !needsForm(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
           onSuggestion={applySuggestion}
         />
       )}
@@ -276,19 +287,22 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && <p className="callout callout-warn">{t.noNumeric}</p>}
-            {form.single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, form.numeric, "outcome")}
-            {kind === "compare_groups" &&
-              columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
+            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.theories && <TheoryQuestion choices={choices} change={change} />}
+            {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" ? t.pick.outcomeRegression : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
+            {(form.asGroups || kind === "association") &&
+              columnSelect("da-group", kind === "association" ? t.pick.second : t.pick.group, form.group, form.groups.filter((c) => !form.theories || c.distinct <= MAX_PARTS), "group")}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
             {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} />}
+            {form.cause && <CauseMapPicker cause={form.cause} columns={columns} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : t.pick.variables}
+                  {form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : t.pick.variables}
                 </legend>
+                {form.theories && <p className="sheet-meta">{theoriesText[locale].factorListHint}</p>}
                 {kind === "reliability" && axes.length > 0 && (
                   <div className="row-wrap sheet-meta">
                     <span>{q.pickAxis}</span>
@@ -301,7 +315,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 )}
                 <div className="row-wrap sheet-meta">
                   <span>{t.selected(form.variables.length)}</span>
-                  {kind !== "regression" && (
+                  {!form.asRegression && (
                     <button type="button" className="btn btn-sm" onClick={() => change({ chosen: form.options.map((c) => c.key) })}>
                       {t.selectAll}
                     </button>
@@ -316,6 +330,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                       <span>
                         <bdi>{c.name}</bdi>
+                        {kind === "repeated" && form.variables.includes(c.key) && <span className="sheet-meta"> ({form.variables.indexOf(c.key) + 1})</span>}
                         {c.description && <span className="sheet-meta"> {c.description}</span>}
                       </span>
                     </label>
@@ -351,7 +366,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
 
-            {kind === "compare_groups" && outcome && group && (
+            {form.asGroups && form.outcome && form.group && (
               <fieldset className="da-question">
                 <legend>{t.pairedQuestion}</legend>
                 {[false, true].map((v) => (
@@ -360,7 +375,47 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     <span>{v ? t.pairedYes : t.pairedNo}</span>
                   </label>
                 ))}
-                {paired && <p className="callout callout-warn">{t.pairedStop}</p>}
+                {paired && (
+                  <div className="callout callout-info qn-hint">
+                    <span>{t.pairedStop}</span>
+                    <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
+                      {t.pairedGo}
+                    </button>
+                  </div>
+                )}
+              </fieldset>
+            )}
+
+            {form.maybeTwice && (
+              <fieldset className="da-question">
+                <legend>{t.twiceQuestion}</legend>
+                {[false, true].map((v) => (
+                  <label key={String(v)} className="da-check">
+                    <input type="radio" name="da-twice" checked={choices.askedTwice === v} onChange={() => change({ askedTwice: v })} />
+                    <span>{v ? t.twiceYes : t.twiceNo}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
+            {((kind === "compare_groups" && form.group && !paired) || kind === "repeated") && (
+              <fieldset className="da-question">
+                <legend>{t.compareBy}</legend>
+                {[false, true].map((v) => (
+                  <label key={String(v)} className="da-check">
+                    <input type="radio" name="da-ranks" checked={choices.ranks === v} onChange={() => change({ ranks: v })} />
+                    <span>
+                      {v ? t.ranks : t.averages}
+                      <span className="sheet-meta"> {v ? t.ranksHint : t.averagesHint}</span>
+                    </span>
+                  </label>
+                ))}
+                {kind === "compare_groups" && !choices.ranks && form.threeGroups && (
+                  <label className="da-check">
+                    <input type="checkbox" checked={choices.scheffe} onChange={(e) => change({ scheffe: e.target.checked })} />
+                    <span>{t.scheffe}</span>
+                  </label>
+                )}
               </fieldset>
             )}
 
@@ -412,6 +467,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </fieldset>
             )}
 
+            {form.theories && <TheoryPicker form={form.theories} choices={choices} change={change} />}
+
             <div className="row-wrap da-run">
               <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request}>
                 <Play size={15} aria-hidden="true" />
@@ -453,6 +510,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       )}
 
       {result?.analysis === "regression" && result.factors && result.factors.length > 0 && <AskPanel factors={result.factors} result={result} session={session} />}
+      {result?.analysis === "regression" && <PredictPanel session={session} />}
 
       {report && result && fresh && ai.on && (
         <AiResult
@@ -588,7 +646,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             <strong>
               <bdi>{data.fileName}</bdi>
             </strong>
-            <span className="sheet-meta">{t.fileFacts(data.rows, fileColumns(data).length)}</span>
+            <span className="sheet-meta">{t.fileFacts(data.rows, fileColumnNames(data).length)}</span>
             {autosaved && <span className="sheet-meta">{t.work.saved}</span>}
             {data.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">

@@ -129,6 +129,26 @@ it("reads the items of an axis: mean, weight, level, highest and lowest", () => 
   expect(text).toContain("Its highest item is “أ” (4.500), and its lowest is “ب” (2.250).");
 });
 
+it("says that a row is a unit of two people, and how many units were left out", () => {
+  const joined = { unit: "Family", roles: ["Mother", "Father"], units: 40, leftOut: 3, otherRows: 1 };
+  const result = { ...tTest(0.5, 0), preparation: { codings: [], reversed: [], scores: [{ name: "All", items: 3, min: 1, max: 5, minAnswered: 1, total: true, partial: 0, unscored: 2 }], joined } } as DataAnalysisResult;
+  const text = JSON.stringify(buildReport(result, "en"));
+  expect(text).toContain("one unit of “Family” with two people: Mother and Father. Units: 40.");
+  expect(text).toContain("one person in each role: 3.");
+  expect(text).toContain("“All”: the mean of the scores of 3 axes");
+  expect(JSON.stringify(buildReport(result, "ar"))).toContain("عدد الوحدات: 40");
+});
+
+it("names the people left out, and says which way a difference runs", () => {
+  const joined = { unit: "Family", roles: ["Mother", "Father"], units: 4, leftOut: 0, otherRows: 0 };
+  const excluded = { total: 3, rows: [7], answers: [{ column: "City", text: "Giza", count: 2 }] };
+  const result = { ...tTest(0.5, 0), preparation: { codings: [], reversed: [], scores: [], joined, excluded, differences: [{ name: "Care (difference)", absolute: false }] } } as DataAnalysisResult;
+  const text = JSON.stringify(buildReport(result, "en"));
+  expect(text).toContain("decision (3): City = Giza (2), 1 rows of the file (7).");
+  expect(text).toContain("A difference here is Mother minus Father");
+  expect(text).not.toContain("size of a difference");
+});
+
 it("rounds halves the way people do", () => {
   expect(["3.4125", "-3.4125", "28.75", "2.0004", "123456.785"].map((v) => formatNumber("mean", Number(v)))).toEqual(["3.413", "-3.413", "28.750", "2.000", "123456.79"]);
   expect(formatNumber("percent", 28.75)).toBe("28.8");
@@ -239,6 +259,106 @@ it("shows an English name beside the Arabic one only where SPSS has that table",
   expect(buildReport(items, "ar").tables[0].title).toBe("إجابات كل فقرة: S");
 });
 
+describe("rank tests, repeated measures and categories", () => {
+  const table = (id: string, columns: string[], rows: [ReturnType<typeof word> | { key: string; names: string[] }, (number | null)[]][], subject: { key: string; names: string[] } | null = null) => ({
+    id, subject, columns: columns.map(word), rows: rows.map(([label, cells]) => ({ label, cells })),
+  });
+  const named = (...names: string[]) => ({ key: names.join("|"), names });
+  const base = { ...tTest(0.5, 0.1), notes: [] };
+
+  it("lets the exact p-value lead and names the higher group", () => {
+    const result: DataAnalysisResult = {
+      ...base,
+      tables: [
+        table("group_ranks", ["n", "mean_rank"], [[named("A"), [8, 5]], [named("B"), [8, 12]]]),
+        table("mann_whitney", ["u", "z", "p", "p_exact"], [[word("mann_whitney"), [10, -2.1, 0.036, 0.02]]]),
+        table("effect_size", ["value"], [[word("rank_biserial"), [-0.6]]]),
+      ],
+    };
+    const text = buildReport(result, "en").paragraphs.join(" ");
+    expect(text).toContain("higher in “B” than in “A”");
+    expect(text).toContain("p = .020");
+    expect(text).toContain("80.0% of cases");
+  });
+
+  it("uses Fisher's test when the expected counts are low, and never claims there is no relationship", () => {
+    const result: DataAnalysisResult = {
+      ...base,
+      analysis: "association",
+      tables: [
+        table("chi_square", ["chi2", "df", "p"], [[word("pearson_chi2"), [9, 4, 0.04]], [word("fisher_simulated"), [null, null, 0.07]]]),
+        table("effect_size", ["value"], [[word("cramer_v"), [0.3]]]),
+      ],
+      notes: [{ code: "fisher_leads", detail: word("44.0") }],
+    };
+    for (const locale of ["en", "ar"] as const) {
+      const report = buildReport(result, locale);
+      expect(report.paragraphs[0]).toContain("p = .070");
+      expect(report.paragraphs[0]).toContain(locale === "en" ? "does not prove" : "لا يثبت");
+      expect(report.title).toContain("الدرجة × النوع");
+    }
+  });
+
+  it("describes a change in the direction it went", () => {
+    const result: DataAnalysisResult = {
+      ...base,
+      analysis: "repeated",
+      outcome: null,
+      group: null,
+      tables: [
+        table("repeated_stats", ["mean"], [[named("قبل"), [2]], [named("بعد"), [3.5]]]),
+        table("paired_test", ["diff", "t", "p"], [[named("قبل", "بعد"), [-1.5, -4, 0.0004]]]),
+        table("effect_size", ["value"], [[word("cohen_dz"), [-0.8]]]),
+      ],
+    };
+    const report = buildReport(result, "ar");
+    expect(report.title).toContain("قبل، بعد");
+    expect(report.paragraphs[0]).toContain("متوسط «قبل» أقل من متوسط «بعد» بمقدار \u200e1.500\u200e");
+  });
+});
+
+describe("cause map report", () => {
+  const node = (name: string, hidden = false) => ({ name, hidden, x: 0, y: 0 });
+  const effect = (b: number, low: number, high: number) => cells("held", [], [b, low, high, low > 0 ? 0.001 : 0.4]);
+  const causeMap = (low: number, lacking: number[], p: number): DataAnalysisResult => ({
+    ...tTest(0.5, 0),
+    analysis: "cause_map",
+    outcome: "Y",
+    group: null,
+    map: { nodes: [node("X"), node("Y"), node("Z"), node("W"), node("U", true)], arrows: [[0, 1], [2, 0], [2, 1], [4, 0], [4, 1]], focal: 0, outcome: 1, held: [2], lacking, claims: [[0, 3]] },
+    tables: [
+      table("map_effect", null, ["b", "ci_low", "ci_high", "p"], [cells("alone", [], [0.7, 0.5, 0.9, 0.001]), effect(0.5, low, 0.8)]),
+      table("overturn", null, ["partial_r2", "to_unclear", "to_gone"], [cells("V1", ["X"], [20, 12.34, 23.1])]),
+      table("hidden_limit", null, ["times_unclear", "times_gone"], [cells("V3", ["Z"], [1.52, 3.44])]),
+      table("map_checks", null, ["r", "n", "p", "p_holm"], [cells("V1|V4|V3", ["X", "W", "Z"], [0.3, 100, p, p])]),
+    ],
+    notes: [],
+  });
+
+  it("ties the answer to the map, and says what could overturn it", () => {
+    const report = buildReport(causeMap(0.2, [], 0.5), "en");
+    const text = report.paragraphs.join("\n");
+    expect(text).toContain("If your map is right, each point more of “X” raises “Y” by 0.500");
+    expect(text).toContain("0.700 instead of 0.500");
+    expect(text).toContain("explains 23.1% of what is left");
+    expect(text).toContain("must be 1.5 times as strong to make the result unclear, and 3.4 times to remove it");
+    expect(text).toContain("do not contradict the map");
+    expect(report.tables.at(-1)!.rows[0][0]).toBe("X - W (holding Z)");
+    const figure = report.figures![0];
+    expect(figure.type === "map" && [figure.arrows[0].text, figure.nodes[2].tone, figure.nodes[4].dashed]).toEqual(["0.500", "accent", true]);
+  });
+
+  it("names a missing cause and a disagreement, and has nothing to overturn without a clear answer", () => {
+    const text = buildReport(causeMap(0.2, [4], 0.01), "en").paragraphs.join("\n");
+    expect(text).not.toContain("If your map is right");
+    expect(text).toContain("not complete, because “U” affects both sides");
+    expect(text).toContain("“X” and “W” are unrelated once “Z” is held constant, but in the data they are related");
+    const unclear = buildReport(causeMap(-0.2, [], 0.5), "ar").paragraphs.join("\n");
+    expect(unclear).toContain("لا توجد أدلة كافية على أن «X» يؤثر في «Y» بعد تثبيت «Z»");
+    expect(unclear).not.toContain("سبب ناقص يفسر");
+  });
+});
+
 describe("a question about a regression", () => {
   const cells = (cols: string[], rows: [string, number[]][]) => ({ columns: cols.map(word), rows: rows.map(([k, c]) => ({ label: word(k), cells: c })) });
   const asked = (diff: number, low: number, high: number, matters: number | null): DataAnalysisResult => ({
@@ -275,5 +395,49 @@ describe("a question about a regression", () => {
     expect(report.figures).toMatchObject([{ type: "change", points: [{ name: "2", value: 3 }, { name: "4", value: 3.6 }] }]);
     expect(report.tables[1].rows.map((r) => r[0])).toEqual(["Training: 2", "Training: 4"]);
     expect(buildReport(asked(0.6, 0.4, 0.8, null), "ar").tables.map((t) => t.title).join()).not.toContain("(");
+  });
+});
+
+describe("prediction for new people", () => {
+  const table = (id: string, cols: string[], rows: [string, (number | null)[]][]) => ({
+    id, subject: null, columns: cols.map(word), rows: rows.map(([k, cells]) => ({ label: word(k), cells })),
+  });
+  const tested = (unseen: number, miss: number): DataAnalysisResult => ({
+    ...tTest(0.01, -0.9),
+    analysis: "prediction",
+    outcome: "Satisfaction",
+    group: null,
+    notes: [
+      { code: "factor", detail: { key: "V1", names: ["Training"] } },
+      { code: "fold_repeats", detail: word("20") },
+      { code: "fold_seed", detail: word("7") },
+    ],
+    tables: [
+      table("prediction", ["r2", "mae", "rmse"], [["same_people", [0.45, 0.4, 0.5]], ["new_people", [unseen, miss, 0.6]], ["new_tenths", [unseen, miss, 0.6]], ["average_only", [0, 0.5, 0.7]]]),
+      table("prediction_range", ["half_width", "inside"], [["one_person", [1.1, 94.2]]]),
+      table("prediction_groups", ["n", "predicted", "actual", "low80", "high80"], [["group1", [12, 2, 2.1, 1.5, 2.9]], ["group2", [8, 3, 2.8, null, null]]]),
+    ],
+  });
+  const words = (r: DataAnalysisResult) => buildReport(r, "en").paragraphs.join(" ");
+
+  it("compares the misses with guessing the average", () => {
+    const text = words(tested(0.38, 0.42));
+    expect(text).toContain("misses by 0.420 on average. Guessing the average for everyone misses by 0.500");
+    expect(text).toContain("the model is 16% closer");
+    expect(text).toContain("45% of the differences among the people it learned from, and 38% among new people");
+    expect(text).toContain("inside its range for 94.2% of people");
+  });
+
+  it("never praises a model that does not help", () => {
+    expect(words(tested(-0.02, 0.49))).toMatch(/no better for new people than guessing the average.*none among new people/);
+    expect(words(tested(-0.02, 0.49))).not.toContain("closer");
+    expect(words(tested(0.01, 0.499))).toContain("hardly closer");
+  });
+
+  it("draws the groups and names the factors", () => {
+    const report = buildReport(tested(0.38, 0.42), "en");
+    expect(report.figures).toMatchObject([{ type: "guesses", groups: [{ guess: 2, real: 2.1, low: 1.5 }, { guess: 3, low: null }] }]);
+    expect(report.tables[2].rows.map((r) => r[0])).toEqual(["Group 1", "Group 2"]);
+    expect(report.footnotes.join(" ")).toMatch(/regression on: Training.*20 random divisions, seed 7/);
   });
 });

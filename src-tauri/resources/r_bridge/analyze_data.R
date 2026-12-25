@@ -153,6 +153,7 @@ compare_groups <- function(data) {
     put("anova", "within", ss = ss[[2L]], df = a$Df[[2L]], ms = ms[[2L]], f = NA_real_, p = NA_real_)
     put("anova", "total", ss = sum(ss), df = sum(a$Df), ms = NA_real_, f = NA_real_, p = NA_real_)
     pairwise("tukey", refs, m, function(i, j) c(sqrt(ms[[2L]] / 2 * (1 / n[[i]] + 1 / n[[j]])), a$Df[[2L]]))
+    if (identical(opts$scheffe, "yes")) scheffe(refs, n, m, ms[[2L]], a$Df[[2L]])
     ci <- eta_squared_ci(a[["F value"]][[1L]], a$Df[[1L]], a$Df[[2L]], length(y))
     put("effect_size", "eta_squared", value = ss[[1L]] / sum(ss), ci_low = ci[[1L]], ci_high = ci[[2L]])
   }
@@ -160,8 +161,9 @@ compare_groups <- function(data) {
 }
 
 # 95% interval of Cohen's d from the noncentral t distribution.
-cohen_d_ci <- function(t, n) {
-  df <- sum(n) - 2
+cohen_d_ci <- function(t, n) t_noncentrality_ci(t, sum(n) - 2) * sqrt(sum(1 / n))
+
+t_noncentrality_ci <- function(t, df) {
   bound <- function(prob) {
     tryCatch(
       suppressWarnings(uniroot(function(ncp) pt(t, df, ncp) - prob, t + c(-1, 1) * (5 + abs(t)), extendInt = "downX", tol = 1e-9)$root),
@@ -170,7 +172,7 @@ cohen_d_ci <- function(t, n) {
   }
   # R computes this distribution accurately only for moderate values.
   if (abs(t) > 30) return(c(NA_real_, NA_real_))
-  c(bound(0.975), bound(0.025)) * sqrt(sum(1 / n))
+  c(bound(0.975), bound(0.025))
 }
 
 # 95% interval of eta squared from the noncentral F distribution.
@@ -373,6 +375,8 @@ reliability <- function(data) {
 # reverse-worded item is already turned round; its counts are turned back to what people answered.
 item_table <- function(data) {
   axes <- opts[["axes"]]
+  # A total averages the scores of axes. It has no items of its own to count.
+  is_total <- axes %in% opts[["totals"]]
   option <- function(name, a) opts[[paste0(name, "_", a)]]
   ranges <- lapply(axes, function(a) as.numeric(option("range", a)))
   # Averages that are equal on paper must share a rank and a level.
@@ -386,9 +390,9 @@ item_table <- function(data) {
   }
   # The share of the highest possible mean has a meaning only when answers start at 1.
   weight_of <- function(m, lo, hi) if (lo == 1) 100 * m / hi else rep(NA_real_, length(m))
-  used <- unique(unlist(lapply(axes, function(a) option("items", a))))
+  used <- unique(c(axes[is_total], unlist(lapply(axes[!is_total], function(a) option("items", a)))))
   put("_n", "used", value = sum(rowSums(!is.na(data[used])) > 0L))
-  for (i in seq_along(axes)) {
+  for (i in which(!is_total)) {
     a <- axes[[i]]
     items <- option("items", a)
     reversed <- items %in% option("reversed", a)
@@ -418,8 +422,9 @@ item_table <- function(data) {
   }
   scores <- lapply(axes, function(a) data[[a]][!is.na(data[[a]])])
   m <- vapply(scores, mean, 0)
-  same_scale <- length(axes) > 1L && length(unique(ranges)) == 1L
-  rank <- if (same_scale) rank(-on_paper(m), ties.method = "min") else rep(NA_real_, length(m))
+  same_scale <- sum(!is_total) > 1L && length(unique(ranges[!is_total])) == 1L
+  rank <- rep(NA_real_, length(m))
+  if (same_scale) rank[!is_total] <- rank(-on_paper(m[!is_total]), ties.method = "min")
   for (i in seq_along(axes)) {
     r <- ranges[[i]]
     put("axis_scores", axes[[i]], n = length(scores[[i]]), mean = m[[i]], sd = sd(scores[[i]]),
@@ -427,12 +432,21 @@ item_table <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "ask", "pls")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls")) source("models.R", encoding = "UTF-8")
+if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("pls.R", "pls_more.R")) source(part, encoding = "UTF-8")
+if (mode == "theories") source("theories.R", encoding = "UTF-8")
+if (mode == "cause_map") source("cause_map.R", encoding = "UTF-8")
+source("tests.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
   compare_groups = compare_groups(data),
+  compare_ranks = compare_ranks(data),
+  repeated = repeated(data),
+  repeated_ranks = repeated_ranks(data),
+  association = association(data),
+  mcnemar = mcnemar(data),
   correlation = correlation(data),
   regression = regression(data),
   reliability = reliability(data),
@@ -440,7 +454,10 @@ switch(mode,
   mediation = mediation(data),
   moderation = moderation(data),
   pls = pls(data),
+  theories = theories(data),
+  cause_map = cause_map(data),
   ask = ask(data),
+  prediction = prediction(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

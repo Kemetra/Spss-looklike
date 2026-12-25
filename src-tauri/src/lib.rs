@@ -10,6 +10,7 @@ use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::prepare::Preparation;
+use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::AppService;
 
@@ -499,6 +500,14 @@ fn open_output_file(state: State<'_, AppState>, path: String) -> Result<serde_js
 }
 
 #[tauri::command(async)]
+fn read_thesis(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<thesis_studio_core::thesis_file::ThesisFile, String> {
+    state.service.read_thesis(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberCheckResult, String> {
     state.service.run_number_check(&id).map_err(Into::into)
 }
@@ -576,6 +585,23 @@ fn save_script_file(
 #[tauri::command(async)]
 fn list_libraries(state: State<'_, AppState>) -> Result<Vec<Library>, String> {
     state.service.list_libraries().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn list_commands(state: State<'_, AppState>) -> Result<Vec<RCommand>, String> {
+    state.service.list_commands().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn command_forms(
+    state: State<'_, AppState>,
+    library: String,
+    name: String,
+) -> Result<Vec<CommandForm>, String> {
+    state
+        .service
+        .command_forms(&library, &name)
+        .map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -731,6 +757,7 @@ pub fn run() {
             load_outputs_draft,
             save_output_file,
             open_output_file,
+            read_thesis,
             run_number_check,
             run_data_analysis,
             export_analysis_docx,
@@ -740,6 +767,8 @@ pub fn run() {
             stop_r_job,
             save_script_file,
             list_libraries,
+            list_commands,
+            command_forms,
             read_script_file,
             write_script_file,
             export_reports,
