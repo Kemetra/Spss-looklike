@@ -1,20 +1,21 @@
 import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileDown, Link2, Plus, Trash2, Unlink } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import { explainOutputError } from "../i18n/outputs";
-import { useLook } from "../look";
+import { useLook, type Look } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, decide, disagreements, isPrivate, kindOf, mixesVersions, parseHypotheses, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { buildChapter } from "./chapterReport";
-import { testName } from "./findings";
+import { findingsOf, testName } from "./findings";
 import { saveReports } from "./saveReports";
+import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisFiles, useThesisNames } from "./thesisFiles";
+import { chapterIn, itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
 import { titleOf } from "./outputExport";
-import { isItemOutOfDate, type AnalysisItem } from "./outputs";
+import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
 
@@ -35,11 +36,16 @@ const LinkEditor: React.FC<{
   const t = chapterText[locale];
   const keys = useMemo(() => tableKeys(item.result), [item.result]);
   const offered = keys.filter((_, i) => !isPrivate(item.result, i));
-  const tables = useMemo(() => buildReport(item.result, locale).tables, [item.result, locale]);
+  const tables = useReport(item.result)?.tables ?? [];
+  const { words } = useThesisNames();
+  // Read only: what is chosen here is kept by its key, which no language changes.
+  const labels = useMemo(() => new Map(findingsOf(translated(item.result, sayIn(words, locale)), locale).map((f) => [f.key, f])), [item.result, words, locale]);
   const chosenKeys = chosen.map((f) => f.key);
-  const directions = chosen.find((f) => f.directions)?.directions;
+  const directed = chosen.find((f) => f.directions);
+  const directions = directed && (labels.get(directed.key) ?? directed).directions;
   const toggle = (list: string[], key: string, on: boolean) => (on ? [...list, key] : list.filter((k) => k !== key));
-  const name = titleOf(item, locale);
+  const [shown] = useItemsShown(useMemo(() => [item], [item]));
+  const name = titleOf(shown, locale);
   return (
     <div className="ch-link stack" role="group" aria-label={name}>
       <div className="row-wrap">
@@ -70,7 +76,7 @@ const LinkEditor: React.FC<{
                   onChange={(e) => onChange({ ...link, findings: all.filter((x) => toggle(chosenKeys, f.key, e.target.checked).includes(x.key)).map((x) => x.key) })}
                 />
                 <span>
-                  <bdi>{f.label}</bdi> <bdi className="sheet-meta">{f.stat}</bdi>
+                  <bdi>{(labels.get(f.key) ?? f).label}</bdi> <bdi className="sheet-meta">{f.stat}</bdi>
                 </span>
               </label>
             ))}
@@ -111,6 +117,9 @@ export const ChapterView: React.FC<{
   const t = chapterText[locale];
   const look = useLook();
   const { items } = outputs;
+  const shownItems = useItemsShown(items);
+  const titleShown = (item: AnalysisItem) => titleOf(shownItems.find((i) => i.id === item.id) ?? item, locale);
+  const files = useThesisFiles();
   const chapter = outputs.chapter ?? NEW_CHAPTER;
   const d = documentText(locale, chapter.feminine);
   const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
@@ -143,13 +152,15 @@ export const ChapterView: React.FC<{
   };
 
   const save = async (kind: "docx" | "pdf") => {
-    const title = chapter.title.trim() || d.title;
-    const dest = await pickSaveFileDialog(t.save, `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || d.title}.${kind}`, kind);
-    if (!dest) return;
     setSaving(true);
     try {
-      await saveReports(dest, [buildChapter(chapter, items, look, locale)], look);
-      setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
+      const file = await files.save({
+        title: t.save,
+        name: (l) => sayIn(files.words, l)(chapter.title.trim()) || documentText(l, chapter.feminine).title,
+        ext: kind,
+        write: (dest, l, terms) => saveReports(dest, [chapterReport(chapter, items, files.words, look, l)], look, 0, terms),
+      });
+      if (file) setSaved({ file });
     } catch (error) {
       setSaved({ error });
     } finally {
@@ -280,11 +291,11 @@ export const ChapterView: React.FC<{
                 <p className="sheet-meta">{t.suggested}</p>
                 {suggested.map((i) => (
                   <div key={i.id} className="row-wrap">
-                    <button type="button" className="btn btn-sm" onClick={() => link(i.id)} aria-label={`${t.link}: ${titleOf(i, locale)}`}>
+                    <button type="button" className="btn btn-sm" onClick={() => link(i.id)} aria-label={`${t.link}: ${titleShown(i)}`}>
                       <Link2 size={15} aria-hidden="true" />
                       {t.link}
                     </button>
-                    <bdi>{titleOf(i, locale)}</bdi>
+                    <bdi>{titleShown(i)}</bdi>
                   </div>
                 ))}
               </div>
@@ -296,7 +307,7 @@ export const ChapterView: React.FC<{
                   <option value="">{t.choose}</option>
                   {free.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {titleOf(i, locale)}
+                      {titleShown(i)}
                     </option>
                   ))}
                 </select>
@@ -308,7 +319,7 @@ export const ChapterView: React.FC<{
                 <p>{t.disagree}</p>
                 {others.map((i) => (
                   <button key={i.id} type="button" className="link" onClick={() => onShowResult(i.id)}>
-                    <bdi>{titleOf(i, locale)}</bdi>
+                    <bdi>{titleShown(i)}</bdi>
                   </button>
                 ))}
               </div>
@@ -342,7 +353,7 @@ export const ChapterView: React.FC<{
                   checked={link !== undefined}
                   onChange={(e) => change({ before: e.target.checked ? describing.flatMap((x) => chapter.before.find((l) => l.itemId === x.id) ?? (x.id === i.id ? newLink(x.id) : [])) : chapter.before.filter((l) => l !== link) })}
                 />
-                <bdi>{titleOf(i, locale)}</bdi>
+                <bdi>{titleShown(i)}</bdi>
               </label>
             );
           })}
@@ -373,8 +384,9 @@ export const ChapterView: React.FC<{
             )}
           </div>
           {open > 0 && <p className="sheet-meta">{t.untested(open)}</p>}
+          <FileLanguagePicker />
           {api.isTauri() && (
-            <div>
+            <div className="row-wrap">
               <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
                 <FileDown size={15} aria-hidden="true" />
                 {saving ? t.saving : t.save}
@@ -393,7 +405,9 @@ export const ChapterView: React.FC<{
             <p className="callout callout-err" role="alert">{explainOutputError(saved.error, locale)}</p>
           ))}
           <Disclosure title={t.preview}>
-            <ChapterPreview chapter={chapter} items={items} />
+            <FilePreview locale={files.shown}>
+              <ChapterPreview chapter={chapter} items={items} words={files.words} />
+            </FilePreview>
           </Disclosure>
         </section>
       )}
@@ -401,8 +415,12 @@ export const ChapterView: React.FC<{
   );
 };
 
-const ChapterPreview: React.FC<{ chapter: Chapter; items: ReturnType<typeof useOutputs>["items"] }> = ({ chapter, items }) => {
+/** The chapter in one language: the texts of the person are exchanged first, and the decisions stay. */
+const chapterReport = (chapter: Chapter, items: OutputItem[], words: ThesisWords, look: Look, locale: "ar" | "en") =>
+  buildChapter(chapterIn(chapter, items, words, locale), itemsIn(items, words, locale), look, locale);
+
+const ChapterPreview: React.FC<{ chapter: Chapter; items: OutputItem[]; words: ThesisWords }> = ({ chapter, items, words }) => {
   const { locale } = useI18n();
   const look = useLook();
-  return <ChapterBody report={useMemo(() => buildChapter(chapter, items, look, locale), [chapter, items, look, locale])} />;
+  return <ChapterBody report={useMemo(() => chapterReport(chapter, items, words, look, locale), [chapter, items, words, look, locale])} />;
 };

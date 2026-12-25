@@ -21,6 +21,8 @@ import { versionsText } from "../i18n/versions";
 import { spssFilesText } from "../i18n/spssFiles";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
+import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
+import { itemsIn, setName } from "./thesisWords";
 import { FILE_KINDS, saveReports, type FileKind } from "./saveReports";
 import { cleanFileName, figuresBefore, reportsOf, tablesBefore, titleOf } from "./outputExport";
 import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
@@ -48,7 +50,9 @@ const tableTitles = (item: OutputItem, locale: "ar" | "en"): string[] =>
 export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
-  const { items, select, selected } = outputs;
+  const { select, selected } = outputs;
+  const items = useItemsShown(outputs.items);
+  const terms = useTerms(locale);
   return (
     <>
       <div className="out-list-head">
@@ -62,7 +66,7 @@ export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
         <React.Fragment key={item.id}>
           <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => select(item.id)}>
             {item.kind === "text" ? <StickyNote size={15} aria-hidden="true" /> : item.kind === "script" ? <Code2 size={15} aria-hidden="true" /> : <ChartColumn size={15} aria-hidden="true" />}
-            <bdi>{titleOf(item, locale)}</bdi>
+            <bdi>{terms(titleOf(item, locale))}</bdi>
           </button>
           {item.id === selected?.id &&
             tableTitles(item, locale).map((title, i) => (
@@ -72,7 +76,7 @@ export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
                 className="outline-item out-table"
                 onClick={() => document.getElementById(tableId(item, i))?.scrollIntoView({ block: "start" })}
               >
-                <bdi>{title}</bdi>
+                <bdi>{terms(title)}</bdi>
               </button>
             ))}
         </React.Fragment>
@@ -123,21 +127,35 @@ export const OutputsView: React.FC<{
   const [codeOf, setCodeOf] = useState<string | null>(null);
   const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
   const [exporting, setExporting] = useState(false);
-  const exportTo = async (which: OutputItem[], name: string, ext: FileKind) => {
-    const clean = cleanFileName(name) || t.defaultName;
-    const dest = await pickSaveFileDialog(t.exportTitle, `${clean}.${ext}`, ext);
-    if (!dest) return;
+  const files = useThesisFiles();
+  const terms = useTerms(locale);
+  const shownItems = useItemsShown(items);
+  const shown = shownItems.find((i) => i.id === selected?.id) ?? null;
+  const shownTitle = shown ? titleOf(shown, locale) : "";
+  const report = useReport(selected?.kind === "analysis" ? selected.result : null);
+  /** A title that has a translation keeps the one of the other language. */
+  const rename = (item: OutputItem, title: string) => {
+    const pair = files.words.names.find((n) => n.name === item.title);
+    if (item.title && pair?.[locale] && title.trim()) outputs.setWords(setName(files.words, item.title, locale, title.trim()));
+    else outputs.rename(item.id, title);
+  };
+  const exportTo = async (which: OutputItem[], name: (locale: "ar" | "en") => string, ext: FileKind) => {
     setExporting(true);
     try {
-      await saveReports(dest, reportsOf(which, locale, look, tablesBefore(items, which[0].id, locale)), look, figuresBefore(items, which[0].id, locale));
-      setExported({ file: dest.split(/[\\/]/).pop() ?? dest });
+      const file = await files.save({
+        title: t.exportTitle,
+        name: (l) => cleanFileName(name(l)) || outputsText[l].defaultName,
+        ext,
+        write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, look, tablesBefore(items, which[0].id, l)), look, figuresBefore(items, which[0].id, l), say),
+      });
+      if (file) setExported({ file });
     } catch (e) {
       setExported({ error: e });
     } finally {
       setExporting(false);
     }
   };
-  const exportButtons = (label: string, which: OutputItem[], name: string) =>
+  const exportButtons = (label: string, which: OutputItem[], name: (locale: "ar" | "en") => string) =>
     api.isTauri() && (
       <div className="row-wrap" role="group" aria-label={label}>
         <span className="sheet-meta">{label}</span>
@@ -226,7 +244,7 @@ export const OutputsView: React.FC<{
             {api.isTauri() && (
               <Menu icon={<FileDown size={15} aria-hidden="true" />} label={tx("Export all", "صدّر الكل")}>
                 {(Object.keys(FILE_KINDS) as FileKind[]).map((ext) => (
-                  <button key={ext} type="button" className="btn" disabled={exporting} onClick={() => exportTo(items, fileName.replace(/\.[^.]+$/, "") || t.defaultName, ext)}>
+                  <button key={ext} type="button" className="btn" disabled={exporting} onClick={() => exportTo(items, (l) => fileName.replace(/\.[^.]+$/, "") || outputsText[l].defaultName, ext)}>
                     <FileDown size={15} aria-hidden="true" />
                     {FILE_KINDS[ext]}
                   </button>
@@ -258,6 +276,7 @@ export const OutputsView: React.FC<{
               )}
             </Menu>
             <LookPicker />
+            {api.isTauri() && <FileLanguagePicker />}
             <span className="sheet-meta out-saved" role="status">{!path ? t.notInFile : unsaved ? t.changed(fileName) : t.inFile(fileName)}</span>
           </div>
           {exported && ("file" in exported ? (
@@ -276,19 +295,19 @@ export const OutputsView: React.FC<{
         </section>
       )}
 
-      {effects && items.length > 0 && <EffectForest items={items} onClose={() => setEffects(false)} />}
+      {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
       {repeating && items.length > 0 && <RepeatPanel items={items} repeat={repeat} onClose={() => setRepeating(false)} />}
 
       {selected && (
-        <section className="sheet stack" aria-label={titleOf(selected, locale)} key={selected.id}>
+        <section className="sheet stack" aria-label={shownTitle} key={selected.id}>
           <div className="out-head">
             <input
               className="input out-title"
               aria-label={t.rename}
-              defaultValue={titleOf(selected, locale)}
-              key={`${titleOf(selected, locale)}`}
+              defaultValue={terms(shownTitle)}
+              key={terms(shownTitle)}
               onBlur={(e) => {
-                if (e.target.value !== titleOf(selected, locale)) outputs.rename(selected.id, e.target.value);
+                if (e.target.value !== terms(shownTitle)) rename(selected, e.target.value);
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
@@ -314,8 +333,8 @@ export const OutputsView: React.FC<{
               </button>
             </div>
           </div>
-          {exportButtons(t.exportOne, [selected], titleOf(selected, locale))}
-          {selected.kind === "analysis" && codeOf === selected.id && <RCodePanel item={selected} title={titleOf(selected, locale)} onClose={() => setCodeOf(null)} />}
+          {exportButtons(t.exportOne, [selected], (l) => titleOf(itemsIn([selected], files.words, l)[0], l))}
+          {selected.kind === "analysis" && codeOf === selected.id && <RCodePanel item={selected} title={shownTitle} onClose={() => setCodeOf(null)} />}
           {selected.kind === "text" ? (
             <textarea
               className="textarea"
@@ -345,7 +364,7 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
-              <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
+              {report && <ReportBody report={numberTables(report, look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />}
               {/* This one has its reason already, written before its numbers. */}
               {selected.result.analysis !== "shake" && <label className="da-field">
                 <span>{chapterText[locale].why}</span>
@@ -359,7 +378,7 @@ export const OutputsView: React.FC<{
               {selected.aiDraft && (
                 <div>
                   <p className="sheet-meta">{t.aiDraft}</p>
-                  <p className="ai-text ai-reply">{selected.aiDraft}</p>
+                  <p className="ai-text ai-reply">{shown?.kind === "analysis" ? shown.aiDraft : selected.aiDraft}</p>
                 </div>
               )}
             </>

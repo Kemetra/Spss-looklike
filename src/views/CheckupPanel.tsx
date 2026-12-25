@@ -4,7 +4,7 @@ import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { classicText } from "../i18n/classicAnalyses";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
-import { buildReport } from "./analysisReport";
+import { useReport } from "./thesisFiles";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
 /** Asks whether the regression above it suits the data, and whether one person turns it. */
@@ -12,7 +12,7 @@ export const CheckupPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis
   const { locale } = useI18n();
   const t = classicText[locale].checkup;
   const { checkUp, checkedUp, checkUpError, busy, fresh } = session;
-  const report = checkedUp && buildReport(checkedUp, locale);
+  const report = useReport(checkedUp);
   return (
     <section className="sheet stack" aria-label={t.title}>
       <div>

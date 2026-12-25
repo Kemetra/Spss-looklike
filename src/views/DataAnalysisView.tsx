@@ -56,6 +56,8 @@ import "../styles/data-analysis.css";
 import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
+import { useReport, useTerms, useThesisFiles } from "./thesisFiles";
+import { sayIn, translated } from "./thesisWords";
 
 const LOOK_ROWS = 8;
 type ResultTab = "result" | "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -148,7 +150,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const [advice, setAdvice] = useState<string | null>(null);
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
-  const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
+  const report = useReport(result);
+  const files = useThesisFiles();
+  const terms = useTerms(locale);
 
   const chooseFile = async () => {
     const file = await pickDataFileDialog(t.openFile);
@@ -233,16 +237,21 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const save = async () => {
-    if (!report || !fresh) return;
-    const name = `${report.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)}.docx`;
-    const dest = await pickSaveFileDialog(t.saveWord, name, "docx");
-    if (!dest) return;
+    if (!result || !fresh) return;
+    const inLanguage = (l: "ar" | "en") => buildReport(translated(result, sayIn(files.words, l)), l);
     setBusy("save");
     setError(null);
     try {
-      const shown = numberTables(report, tableLook);
-      await saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, aiDraft] } : shown], tableLook);
-      setSaved(true);
+      const file = await files.save({
+        title: t.saveWord,
+        name: (l) => inLanguage(l).title,
+        ext: "docx",
+        write: (dest, l, say) => {
+          const shown = numberTables(inLanguage(l), tableLook);
+          return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
+        },
+      });
+      if (file) setSaved(true);
     } catch (e) {
       setError(e);
     } finally {
@@ -677,7 +686,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {!report && error === null && <p className="an-empty">{busy === "run" ? t.running : tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>}
       {report && (
         <div className="an-result-head">
-          <h2 className="an-result-title">{listInOrder(report.title, locale)}</h2>
+          <h2 className="an-result-title">{listInOrder(terms(report.title), locale)}</h2>
         </div>
       )}
       {report && (

@@ -432,6 +432,10 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .save_output_file(&req_s("path")?, args.get("doc").ok_or("Missing doc")?)
             .map(|()| Value::Null)
             .map_err(|e| e.to_string()),
+        "free_path" => svc
+            .free_path(&req_s("path")?, &req_s("ending")?)
+            .map(Value::String)
+            .map_err(|e| e.to_string()),
         "open_output_file" => svc
             .open_output_file(&req_s("path")?)
             .map_err(|e| e.to_string()),

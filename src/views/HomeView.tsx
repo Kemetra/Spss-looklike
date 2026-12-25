@@ -7,6 +7,7 @@ import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
 import { planningText } from "../i18n/planning";
 import { titleOf } from "./outputExport";
+import { useItemsShown } from "./thesisFiles";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import type { usePlanning } from "./usePlanning";
@@ -26,7 +27,7 @@ export const HomeView: React.FC<{
   const t = dataAnalysisText[locale];
   const { data, offer, busy } = analysis;
   const Forward = dir === "rtl" ? ChevronLeft : ChevronRight;
-  const last = outputs.items.filter((i) => i.kind === "analysis").at(-1);
+  const last = useItemsShown(outputs.items).filter((i) => i.kind === "analysis").at(-1);
   const axes = data?.columns.filter((c) => c.origin?.type === "score").length ?? 0;
   const scales = planning.library?.length ?? 0;
   const file = data?.fileName ?? offer?.fileName;

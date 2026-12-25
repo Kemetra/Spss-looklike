@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { api } from "./api/client";
@@ -32,6 +32,9 @@ import { PapersView } from "./views/PapersView";
 import { VersionsView } from "./views/VersionsView";
 import { CommentsView } from "./views/CommentsView";
 import { PriorStudiesView } from "./views/PriorStudiesView";
+import { WordsView } from "./views/WordsView";
+import { ThesisNamesProvider } from "./views/thesisFiles";
+import { itemsIn } from "./views/thesisWords";
 import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
 import { outputsText } from "./i18n/outputs";
@@ -56,6 +59,7 @@ import { scriptText } from "./i18n/scripts";
 import { thesisText } from "./i18n/thesis";
 import { versionsText } from "./i18n/versions";
 import { vivaText } from "./i18n/viva";
+import { wordsText } from "./i18n/words";
 
 const R_LOOK_EVERY = 5000;
 
@@ -269,6 +273,7 @@ const WorkspaceApp: React.FC = () => {
   const needsStudy = STUDY_SECTIONS.includes(activeSection) || activeSection === "settings";
 
   const { data } = dataAnalysis;
+  const shownItems = useMemo(() => itemsIn(outputs.items, outputs.words, locale), [outputs.items, outputs.words, locale]);
   const menuPlace = (id: MenuId, label: string): Place => ({ id, label, open: () => openMenu(id) });
   const page = (section: NavSection, label: string): Place => ({ id: section, label, open: () => handleNavigate({ section }) });
   const hasResults = outputs.items.some((i) => i.kind === "analysis");
@@ -281,6 +286,7 @@ const WorkspaceApp: React.FC = () => {
     menuPlace("writing", tx("Thesis", "الرسالة")),
     page("chapter", chapterText[locale].open),
     ...(outputs.items.length > 0 ? [page("thesis", thesisText[locale].open)] : []),
+    page("words", wordsText[locale].open),
     page("comments", commentsText[locale].open),
     ...(hasResults ? [page("papers", papersText[locale].open), page("prior", priorText[locale].open), page("viva", vivaText[locale].open), page("versions", versionsText[locale].open)] : []),
     menuPlace("scripts", scriptText[locale].nav),
@@ -298,13 +304,14 @@ const WorkspaceApp: React.FC = () => {
   };
 
   return (
+    <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
     <AppShell
       activeSection={activeSection}
       analysing={analysing}
       onOpenMenu={openMenu}
       file={data && { name: data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
       results={outputs.items.length}
-      find={<FindBox pages={places} results={outputs.items.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
+      find={<FindBox pages={places} results={shownItems.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
       onSelectSection={(section) => handleNavigate({ section })}
       onNavigate={handleNavigate}
       focusTarget={focusTarget}
@@ -353,6 +360,7 @@ const WorkspaceApp: React.FC = () => {
       {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
       {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
       {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+      {activeSection === "words" && <WordsView items={outputs.items} onBack={showWriting} />}
       {activeSection === "checks" && <NumberChecksView />}
       {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
       {needsStudy && !overview && loadState === "failed" && (
@@ -423,6 +431,7 @@ const WorkspaceApp: React.FC = () => {
         />
       )}
     </AppShell>
+    </ThesisNamesProvider>
   );
 };
 

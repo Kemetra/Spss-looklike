@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronLeft, ChevronRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
 import { commentsText } from "../i18n/comments";
@@ -7,6 +7,7 @@ import { papersText } from "../i18n/papers";
 import { priorText } from "../i18n/priorStudies";
 import { thesisText } from "../i18n/thesis";
 import { vivaText } from "../i18n/viva";
+import { wordsText } from "../i18n/words";
 import type { NavSection } from "../types/domain";
 import type { useOutputs } from "./useOutputs";
 import "../styles/home.css";
@@ -24,6 +25,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
         { icon: FileText, name: chapterText[locale].open, what: chapterText[locale].subtitle, open: go("chapter") },
         { icon: Files, name: papersText[locale].open, what: papersText[locale].subtitle, open: go("papers"), off: !some },
         { icon: Library, name: priorText[locale].open, what: priorText[locale].subtitle, open: go("prior"), off: !some && outputs.prior.questions.length === 0 },
+        { icon: Languages, name: wordsText[locale].open, what: wordsText[locale].subtitle, open: go("words") },
       ],
     },
     {

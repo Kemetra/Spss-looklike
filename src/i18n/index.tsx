@@ -66,6 +66,12 @@ export const I18nProvider: React.FC<{ children: React.ReactNode; initialLocale?:
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 };
 
+/** A part of the page in another language, such as a file before it is saved. The app around it stays as it is. */
+export const InLanguage: React.FC<{ locale: Locale; children: React.ReactNode }> = ({ locale, children }) => {
+  const value = useMemo(() => buildValue(locale, () => {}), [locale]);
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+};
+
 export function useI18n() {
   return useContext(I18nContext);
 }

@@ -5,6 +5,8 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "../views/analysisReport";
 import { changedTables } from "../views/compareResults";
 import { renamed, sameNumbers, type Renames } from "../views/repeat";
+import { useThesisNames } from "../views/thesisFiles";
+import { reportWith, sayIn, translated } from "../views/thesisWords";
 
 const NONE: Renames = {};
 
@@ -13,7 +15,11 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
   const { locale } = useI18n();
   const t = repeatText[locale];
   const same = sameNumbers(before, after);
-  const [was, is] = useMemo(() => [buildReport(renamed(before, names), locale), buildReport(after, locale)], [before, after, names, locale]);
+  const { words, terms } = useThesisNames();
+  const [was, is] = useMemo(
+    () => [renamed(before, names), after].map((r) => reportWith(buildReport(translated(r, sayIn(words, locale)), locale), terms[locale])),
+    [before, after, names, words, terms, locale],
+  );
   const tables = useMemo(() => changedTables(was, is), [was, is]);
   if (same) return <p>{t.identical}</p>;
   const said = was.paragraphs.join("\n") !== is.paragraphs.join("\n");

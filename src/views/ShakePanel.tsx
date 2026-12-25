@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { shakeText } from "../i18n/shake";
 import type { DataAnalysisResult, ShakeRecord } from "../types/dataAnalysis";
-import { buildReport } from "./analysisReport";
+import { useReport } from "./thesisFiles";
 import { peopleOf, testsOf } from "./shakeReport";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
@@ -46,7 +46,7 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
   const [tests, people] = [testsOf(base, groups), peopleOf(base)].map((all) => all.map(([, pair]) => pair[at]));
   const comma = locale === "ar" ? "، " : ", ";
 
-  const report = shaken && buildReport(shaken, locale);
+  const report = useReport(shaken);
   const open = !report || another;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

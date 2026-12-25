@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, FileDown } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
 import { BarsFigure } from "../components/BarsFigure";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
@@ -13,7 +13,10 @@ import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { buildDefinitions } from "./definitionsReport";
 import { buildMethod } from "./methodReport";
 import { saveReports } from "./saveReports";
+import { FileLanguagePicker, FilePreview, useItemsShown, useTerms, useThesisFiles } from "./thesisFiles";
+import { dataIn, itemsIn, papersIn, withTerms } from "./thesisWords";
 import { titleOf } from "./outputExport";
+import type { OutputItem } from "./outputs";
 import { MOST_RESULT_SLIDES, analysesIn, chosenIn, mixesCopies, onSlides, type Papers } from "./papers";
 import { buildPlain } from "./plainReport";
 import { buildReferences } from "./referencesReport";
@@ -92,25 +95,46 @@ export const PapersView: React.FC<{
     setPapers({ ...papers, ...patch });
   };
 
-  const report = useMemo(() => {
-    if (tab === "definitions") return data && buildDefinitions(data, preparation, locale);
-    if (tab === "slides" || chosen.length === 0) return null;
-    if (tab === "method") return buildMethod(chosen, locale);
-    return tab === "references" ? buildReferences(chosen.map((i) => i.result), locale) : buildPlain(chosen, papers.study, locale);
-  }, [tab, data, preparation, chosen, papers.study, locale]);
-  const deck = useMemo(() => (tab === "slides" && chosen.length > 0 ? buildDeck(chosen, papers, locale) : null), [tab, chosen, papers, locale]);
+  const titles = useItemsShown(items);
+  const titleShown = (item: OutputItem) => titleOf(titles.find((i) => i.id === item.id) ?? item, locale);
+  const files = useThesisFiles();
+  const { words, shown: inFile } = files;
+  const reportIn = useCallback(
+    (l: "ar" | "en") => {
+      if (tab === "definitions") return data && buildDefinitions(...dataIn(data, preparation, words, l), l);
+      if (tab === "slides" || chosen.length === 0) return null;
+      const results = analysesIn(itemsIn(chosen, words, l));
+      if (tab === "method") return buildMethod(results, l);
+      return tab === "references" ? buildReferences(results.map((i) => i.result), l) : buildPlain(results, papersIn(papers, words, l).study, l);
+    },
+    [tab, data, preparation, chosen, papers, words],
+  );
+  const deckIn = useCallback(
+    (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l)), papersIn(papers, words, l), l) : null),
+    [tab, chosen, papers, words],
+  );
+  const report = useMemo(() => reportIn(inFile), [reportIn, inFile]);
+  const terms = useTerms(inFile);
+  const deck = useMemo(() => withTerms(deckIn(inFile), terms), [deckIn, inFile, terms]);
   const shown = onSlides(chosen, papers).map((i) => i.id);
 
   const save = async (kind: "docx" | "pdf") => {
     const [ext, name] = deck ? ["pptx", "PowerPoint"] : [kind, kind.toUpperCase()];
     const label = deck ? t.savePowerPoint : t.save;
-    const dest = await pickSaveFileDialog(label, `${t.tabs[tab]}.${ext}`, ext, name);
-    if (!dest) return;
     setSaving(true);
     try {
-      if (deck) await api.exportSlides(dest, deck);
-      else if (report) await saveReports(dest, [report], look);
-      setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
+      const file = await files.save({
+        title: label,
+        name: (l) => papersText[l].tabs[tab],
+        ext,
+        kind: name,
+        write: async (dest, l, say) => {
+          const [slides, paper] = [deckIn(l), reportIn(l)];
+          if (slides) await api.exportSlides(dest, withTerms(slides, say));
+          else if (paper) await saveReports(dest, [paper], look, 0, say);
+        },
+      });
+      if (file) setSaved({ file });
     } catch (error) {
       setSaved({ error });
     } finally {
@@ -159,7 +183,7 @@ export const PapersView: React.FC<{
                       checked={!papers.without.includes(i.id)}
                       onChange={(e) => change({ without: e.target.checked ? papers.without.filter((id) => id !== i.id) : [...papers.without, i.id] })}
                     />
-                    <bdi>{titleOf(i, locale)}</bdi>
+                    <bdi>{titleShown(i)}</bdi>
                   </label>
                 ))}
               </div>
@@ -183,7 +207,7 @@ export const PapersView: React.FC<{
                 return (
                   <label key={i.id} className="da-check">
                     <input type="checkbox" checked={on} disabled={on ? shown.length === 1 : shown.length >= MOST_RESULT_SLIDES} onChange={() => change({ slides: on ? shown.filter((id) => id !== i.id) : [...shown, i.id] })} />
-                    <bdi>{titleOf(i, locale)}</bdi>
+                    <bdi>{titleShown(i)}</bdi>
                   </label>
                 );
               })}
@@ -200,6 +224,7 @@ export const PapersView: React.FC<{
                 </button>
               </div>
             ))}
+          {(report || deck) && <FileLanguagePicker />}
           {(report || deck) && (
             <div className="row-wrap">
               {api.isTauri() && (
@@ -224,15 +249,19 @@ export const PapersView: React.FC<{
           )}
           {report && (
             <section className={`sheet pp-paper pp-${tab}`} aria-label={t.preview}>
-              <ChapterBody report={report} />
+              <FilePreview locale={inFile}>
+                <ChapterBody report={report} />
+              </FilePreview>
             </section>
           )}
           {deck && (
-            <ol className="pp-slides" aria-label={t.preview}>
-              {deck.slides.map((s, i) => (
-                <SlidePreview key={i} slide={s} label={t.slide(i + 1, deck.slides.length)} />
-              ))}
-            </ol>
+            <FilePreview locale={inFile}>
+              <ol className="pp-slides" aria-label={t.preview}>
+                {deck.slides.map((s, i) => (
+                  <SlidePreview key={i} slide={s} label={t.slide(i + 1, deck.slides.length)} />
+                ))}
+              </ol>
+            </FilePreview>
           )}
         </div>
       </PageTabs>

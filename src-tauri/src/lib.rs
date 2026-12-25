@@ -552,6 +552,11 @@ fn save_output_file(
 }
 
 #[tauri::command(async)]
+fn free_path(state: State<'_, AppState>, path: String, ending: String) -> Result<String, String> {
+    state.service.free_path(&path, &ending).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn open_output_file(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, String> {
     state.service.open_output_file(&path).map_err(Into::into)
 }
@@ -973,6 +978,7 @@ pub fn run() {
             load_analysis_history,
             save_output_file,
             open_output_file,
+            free_path,
             read_thesis,
             read_comments,
             write_thesis_copy,

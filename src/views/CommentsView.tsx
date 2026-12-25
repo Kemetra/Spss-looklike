@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, FileDown, FolderOpen, Link2, Plus, Trash2 } from "lucide-react";
-import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
+import { api, pickOpenFileDialog } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
 import { useI18n } from "../i18n";
@@ -11,6 +11,8 @@ import type { DatasetSummary, WordComment } from "../types/dataAnalysis";
 import { CARD_STATES, hintsFor, merge, numbersFor, sourceOf, suggestedFor, tableOf, typedCards, type CardState, type CommentCard, type HintPlace } from "./comments";
 import { buildReplies, isUnanswered } from "./commentsReport";
 import { saveReports } from "./saveReports";
+import { FileLanguagePicker, FilePreview, useThesisFiles } from "./thesisFiles";
+import { AS_IS, deskIn } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { checkThesis } from "./thesisCheck";
@@ -197,7 +199,10 @@ export const CommentsView: React.FC<{
   const [found, setFound] = useState<{ lines: string[] } | { error: unknown } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
-  const report = useMemo(() => buildReplies(desk, locale), [desk, locale]);
+  const files = useThesisFiles();
+  const { words } = files;
+  const reportIn = useCallback((l: "ar" | "en") => buildReplies(deskIn(desk, words, l), l), [desk, words]);
+  const report = useMemo(() => reportIn(files.shown), [reportIn, files.shown]);
 
   const change = (next: (desk: CommentCard[]) => CommentCard[]) => {
     setSaved(null);
@@ -241,12 +246,11 @@ export const CommentsView: React.FC<{
   };
 
   const save = async (kind: "docx" | "pdf") => {
-    const dest = await pickSaveFileDialog(t.save, `${t.sheet}.${kind}`, kind);
-    if (!dest) return;
     setSaving(true);
     try {
-      await saveReports(dest, [report], look);
-      setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
+      // The supervisor's own words fill this sheet, so none of them is exchanged.
+      const file = await files.save({ title: t.save, name: (l) => commentsText[l].sheet, ext: kind, write: (dest, l) => saveReports(dest, [reportIn(l)], look, 0, AS_IS) });
+      if (file) setSaved({ file });
     } catch (error) {
       setSaved({ error });
     } finally {
@@ -389,8 +393,9 @@ export const CommentsView: React.FC<{
         <section className="sheet stack">
           <h2 className="sheet-title">{t.sheet}</h2>
           {unanswered > 0 && <p>{t.unanswered(unanswered)}</p>}
+          <FileLanguagePicker />
           {api.isTauri() && (
-            <div>
+            <div className="row-wrap">
               <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
                 <FileDown size={15} aria-hidden="true" />
                 {saving ? t.saving : t.save}
@@ -407,7 +412,9 @@ export const CommentsView: React.FC<{
             <p className="callout callout-err" role="alert">{explainOutputError(saved.error, locale)}</p>
           ))}
           <Disclosure title={t.preview}>
-            <ChapterBody report={report} />
+            <FilePreview locale={files.shown}>
+              <ChapterBody report={report} plain />
+            </FilePreview>
           </Disclosure>
         </section>
       )}

@@ -51,3 +51,20 @@ pub fn open(path: &Path) -> CoreResult<Value> {
         _ => Err(unreadable()),
     }
 }
+
+/// A name beside `path` that no file has yet. The save window asked about `path` only,
+/// so a second file must never land on another one.
+pub fn free_path(path: &Path, ending: &str) -> CoreResult<String> {
+    let not_a_file = || CoreError::InvalidArgument("The file has no name".to_string());
+    let stem = path.file_stem().ok_or_else(not_a_file)?.to_string_lossy();
+    let ext = path.extension().ok_or_else(not_a_file)?.to_string_lossy();
+    (1..1000)
+        .map(|n| match n {
+            1 => format!("{stem} - {ending}.{ext}"),
+            _ => format!("{stem} - {ending} ({n}).{ext}"),
+        })
+        .map(|name| path.with_file_name(name))
+        .find(|p| !p.exists())
+        .map(|p| p.to_string_lossy().into_owned())
+        .ok_or_else(|| CoreError::data("output_save_failed", "no free name"))
+}

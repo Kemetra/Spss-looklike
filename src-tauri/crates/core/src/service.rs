@@ -428,6 +428,11 @@ impl AppService {
         crate::output_file::open(Path::new(path))
     }
 
+    /// A free name beside `path` for its copy in another language: "Results - English.docx".
+    pub fn free_path(&self, path: &str, ending: &str) -> CoreResult<String> {
+        crate::output_file::free_path(Path::new(path), ending)
+    }
+
     /// The tables of a thesis. The file is only read, and nothing from it is kept.
     pub fn read_thesis(&self, path: &str) -> CoreResult<crate::thesis_file::ThesisFile> {
         crate::thesis_file::read(Path::new(path))

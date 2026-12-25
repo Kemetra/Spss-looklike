@@ -176,6 +176,8 @@ export const api = {
   loadAnalysisHistory: () => callBackend<unknown>("load_analysis_history"),
   saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
+  /** A name that no file has yet, for the second copy of a file. */
+  freePath: (path: string, ending: string) => callBackend<string>("free_path", { path, ending }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
   readComments: (path: string) => callBackend<CommentsFile>("read_comments", { path }),
   writeThesisCopy: (path: string, dest: string, sha256: string, edits: ThesisEdit[]) => callBackend<void>("write_thesis_copy", { path, dest, sha256, edits }),
