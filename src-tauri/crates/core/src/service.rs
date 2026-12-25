@@ -29,6 +29,7 @@ use crate::r_jobs::{
     RJobs, CRAN,
 };
 use crate::report::compose_deterministic_report;
+use crate::responses::{Added, Addition, Followed, Look as ResponsesLook, Progress};
 use crate::runner::{
     associate_output_dir, recover_orphaned_run, run_smoke_fixture_thread, snapshot_output_dirs,
     spawn_rscript_direct, summarize_log, terminate_verified_process_group, ActiveCancelFlag,
@@ -657,6 +658,21 @@ impl AppService {
             )
         };
         crate::versions::compare_versions(&read(old)?, &read(new)?, by)
+    }
+
+    /// How far the collecting of responses has come.
+    pub fn responses_progress(&self, path: &str, group: Option<&str>) -> CoreResult<Progress> {
+        crate::responses::progress(Path::new(path), group)
+    }
+
+    /// What adding an export would do. Writes nothing.
+    pub fn preview_responses(&self, addition: &Addition) -> CoreResult<Added> {
+        crate::responses::preview(addition)
+    }
+
+    /// Adds an export to the file of all responses, or starts that file.
+    pub fn add_responses(&self, addition: &Addition, seen: &ResponsesLook) -> CoreResult<Followed> {
+        crate::responses::add(addition, seen)
     }
 
     pub fn set_rscript_path(&self, path: Option<String>) -> CoreResult<RuntimeSnapshot> {
