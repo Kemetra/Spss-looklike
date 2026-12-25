@@ -9,7 +9,7 @@
 
 MUST_SEED <- 20261225L
 MUST_SHUFFLES <- 9999L
-# The drawing is made of counts, so that no single person is stored with the result.
+# The drawing is made of counts, not of a circle for each person.
 MUST_CELLS <- c(across = 12L, up = 10L)
 
 must_have <- function(data) {
