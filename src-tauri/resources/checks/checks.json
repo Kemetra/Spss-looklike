@@ -1670,6 +1670,576 @@
     ]
   },
   {
+    "id": "amos_wheaton_a",
+    "source": "amos",
+    "title": {
+      "en": "Example 6, Model A: feelings of alienation in 1967 and 1971",
+      "ar": "المثال 6، النموذج A: الشعور بالاغتراب في 1967 و1971"
+    },
+    "url": "https://www.ibm.com/docs/en/SSLVMB_26.0.0/pdf/amos/IBM_SPSS_Amos_User_Guide.pdf",
+    "file": "wheaton",
+    "analysis": "sem",
+    "structure": {
+      "constructs": [
+        {
+          "name": "ses",
+          "items": [
+            "education",
+            "SEI"
+          ]
+        },
+        {
+          "name": "alienation67",
+          "items": [
+            "anomia67",
+            "powles67"
+          ]
+        },
+        {
+          "name": "alienation71",
+          "items": [
+            "anomia71",
+            "powles71"
+          ]
+        }
+      ],
+      "paths": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "errors": []
+    },
+    "values": [
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "chi2",
+        "expected": "71.544",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      },
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "df",
+        "expected": "6",
+        "label": {
+          "en": "Degrees of freedom",
+          "ar": "درجات الحرية"
+        }
+      },
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "chi2_df",
+        "expected": "11.924",
+        "label": {
+          "en": "Chi-square / df",
+          "ar": "مربع كاي ÷ درجات الحرية"
+        }
+      },
+      {
+        "table": "sem_add_errors",
+        "row": 0,
+        "col": "mi_low",
+        "expected": "40.911",
+        "label": {
+          "en": "Largest modification index",
+          "ar": "أكبر مؤشر تعديل"
+        }
+      }
+    ]
+  },
+  {
+    "id": "amos_wheaton_b",
+    "source": "amos",
+    "title": {
+      "en": "Example 6, Model B: the same item asked twice, with correlated errors",
+      "ar": "المثال 6، النموذج B: نفس الفقرة مرتين مع ارتباط أخطائها"
+    },
+    "url": "https://www.ibm.com/docs/en/SSLVMB_26.0.0/pdf/amos/IBM_SPSS_Amos_User_Guide.pdf",
+    "file": "wheaton",
+    "analysis": "sem",
+    "structure": {
+      "constructs": [
+        {
+          "name": "ses",
+          "items": [
+            "education",
+            "SEI"
+          ]
+        },
+        {
+          "name": "alienation67",
+          "items": [
+            "anomia67",
+            "powles67"
+          ]
+        },
+        {
+          "name": "alienation71",
+          "items": [
+            "anomia71",
+            "powles71"
+          ]
+        }
+      ],
+      "paths": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "errors": [
+        [
+          "anomia67",
+          "anomia71"
+        ]
+      ]
+    },
+    "values": [
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "chi2",
+        "expected": "6.383",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      },
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "df",
+        "expected": "5",
+        "label": {
+          "en": "Degrees of freedom",
+          "ar": "درجات الحرية"
+        }
+      },
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "p",
+        "expected": "0.271",
+        "label": {
+          "en": "P",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 0,
+        "col": "b",
+        "expected": "-0.550",
+        "label": {
+          "en": "ses to alienation67: estimate",
+          "ar": "من ses إلى alienation67: التقدير"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 0,
+        "col": "se",
+        "expected": "0.053",
+        "label": {
+          "en": "ses to alienation67: standard error",
+          "ar": "من ses إلى alienation67: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 0,
+        "col": "z",
+        "expected": "-10.294",
+        "label": {
+          "en": "ses to alienation67: C.R.",
+          "ar": "من ses إلى alienation67: النسبة الحرجة"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 1,
+        "col": "b",
+        "expected": "-0.212",
+        "label": {
+          "en": "ses to alienation71: estimate",
+          "ar": "من ses إلى alienation71: التقدير"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 1,
+        "col": "se",
+        "expected": "0.049",
+        "label": {
+          "en": "ses to alienation71: standard error",
+          "ar": "من ses إلى alienation71: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 1,
+        "col": "z",
+        "expected": "-4.294",
+        "label": {
+          "en": "ses to alienation71: C.R.",
+          "ar": "من ses إلى alienation71: النسبة الحرجة"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 2,
+        "col": "b",
+        "expected": "0.617",
+        "label": {
+          "en": "alienation67 to alienation71: estimate",
+          "ar": "من alienation67 إلى alienation71: التقدير"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 2,
+        "col": "se",
+        "expected": "0.050",
+        "label": {
+          "en": "alienation67 to alienation71: standard error",
+          "ar": "من alienation67 إلى alienation71: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 2,
+        "col": "z",
+        "expected": "12.421",
+        "label": {
+          "en": "alienation67 to alienation71: C.R.",
+          "ar": "من alienation67 إلى alienation71: النسبة الحرجة"
+        }
+      },
+      {
+        "table": "sem_errors",
+        "row": 0,
+        "col": "b",
+        "expected": "1.886",
+        "label": {
+          "en": "Errors of anomia67 and anomia71: estimate",
+          "ar": "خطأ anomia67 مع خطأ anomia71: التقدير"
+        }
+      },
+      {
+        "table": "sem_errors",
+        "row": 0,
+        "col": "se",
+        "expected": "0.240",
+        "label": {
+          "en": "Errors of anomia67 and anomia71: standard error",
+          "ar": "خطأ anomia67 مع خطأ anomia71: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "sem_errors",
+        "row": 0,
+        "col": "z",
+        "expected": "7.866",
+        "label": {
+          "en": "Errors of anomia67 and anomia71: C.R.",
+          "ar": "خطأ anomia67 مع خطأ anomia71: النسبة الحرجة"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_sem",
+    "source": "python",
+    "title": {
+      "en": "Three axes and a pair of similar items (CB-SEM)",
+      "ar": "ثلاثة محاور وزوج من الفقرات المتشابهة (CB-SEM)"
+    },
+    "file": "sample",
+    "analysis": "sem",
+    "structure": {
+      "constructs": [
+        {
+          "name": "Ease",
+          "items": [
+            "Ease 1: The platform is easy to use",
+            "Ease 2: I reach the lessons quickly",
+            "Ease 3: The instructions are clear",
+            "Ease 5: It works well on my phone"
+          ]
+        },
+        {
+          "name": "Interaction",
+          "items": [
+            "Interaction 1: The teacher answers my questions",
+            "Interaction 2: I take part in discussions",
+            "Interaction 3: The teacher encourages dialogue",
+            "Interaction 4: I get useful feedback"
+          ]
+        },
+        {
+          "name": "Satisfaction",
+          "items": [
+            "Satisfaction 1: I am satisfied with the experience",
+            "Satisfaction 2: I recommend it to colleagues",
+            "Satisfaction 3: It met my expectations",
+            "Satisfaction 4: I want to repeat it"
+          ]
+        }
+      ],
+      "paths": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "errors": [
+        [
+          "Satisfaction 1: I am satisfied with the experience",
+          "Satisfaction 4: I want to repeat it"
+        ]
+      ]
+    },
+    "values": [
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "chi2",
+        "expected": "36.451807",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      },
+      {
+        "table": "sem_test",
+        "row": 0,
+        "col": "p",
+        "expected": "0.924037",
+        "label": {
+          "en": "P",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "sem_fit",
+        "row": 0,
+        "col": "value",
+        "expected": "1.000000",
+        "label": {
+          "en": "CFI",
+          "ar": "CFI"
+        }
+      },
+      {
+        "table": "sem_fit",
+        "row": 1,
+        "col": "value",
+        "expected": "1.040696",
+        "label": {
+          "en": "TLI",
+          "ar": "TLI"
+        }
+      },
+      {
+        "table": "sem_fit",
+        "row": 2,
+        "col": "value",
+        "expected": "0.000000",
+        "label": {
+          "en": "RMSEA",
+          "ar": "RMSEA"
+        }
+      },
+      {
+        "table": "sem_fit",
+        "row": 4,
+        "col": "value",
+        "expected": "0.045808",
+        "label": {
+          "en": "SRMR",
+          "ar": "SRMR"
+        }
+      },
+      {
+        "table": "sem_fit",
+        "row": 5,
+        "col": "value",
+        "expected": "0.951748",
+        "label": {
+          "en": "GFI",
+          "ar": "GFI"
+        }
+      },
+      {
+        "table": "sem_fit",
+        "row": 2,
+        "col": "ci_high",
+        "expected": "0.020119",
+        "label": {
+          "en": "RMSEA, end of the 90% interval",
+          "ar": "RMSEA: نهاية فترة الثقة 90%"
+        }
+      },
+      {
+        "table": "sem_quality",
+        "row": 2,
+        "col": "alpha",
+        "expected": "0.834663",
+        "label": {
+          "en": "Satisfaction: alpha",
+          "ar": "الرضا: ألفا"
+        }
+      },
+      {
+        "table": "sem_quality",
+        "row": 2,
+        "col": "rho_c",
+        "expected": "0.828910",
+        "label": {
+          "en": "Satisfaction: composite reliability",
+          "ar": "الرضا: الثبات المركب"
+        }
+      },
+      {
+        "table": "sem_quality",
+        "row": 2,
+        "col": "ave",
+        "expected": "0.554627",
+        "label": {
+          "en": "Satisfaction: AVE",
+          "ar": "الرضا: متوسط التباين المستخلص"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 0,
+        "col": "b",
+        "expected": "0.572319",
+        "label": {
+          "en": "Ease and satisfaction: estimate",
+          "ar": "السهولة والرضا: التقدير"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 0,
+        "col": "se",
+        "expected": "0.135054",
+        "label": {
+          "en": "Ease and satisfaction: standard error",
+          "ar": "السهولة والرضا: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 0,
+        "col": "beta",
+        "expected": "0.582966",
+        "label": {
+          "en": "Ease and satisfaction: standardised",
+          "ar": "السهولة والرضا: القيمة المعيارية"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 1,
+        "col": "b",
+        "expected": "0.100581",
+        "label": {
+          "en": "Interaction and satisfaction: estimate",
+          "ar": "التفاعل والرضا: التقدير"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 1,
+        "col": "se",
+        "expected": "0.106642",
+        "label": {
+          "en": "Interaction and satisfaction: standard error",
+          "ar": "التفاعل والرضا: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "sem_paths",
+        "row": 1,
+        "col": "beta",
+        "expected": "0.102940",
+        "label": {
+          "en": "Interaction and satisfaction: standardised",
+          "ar": "التفاعل والرضا: القيمة المعيارية"
+        }
+      },
+      {
+        "table": "sem_r2",
+        "row": 0,
+        "col": "r2",
+        "expected": "0.389552",
+        "label": {
+          "en": "Satisfaction: R²",
+          "ar": "الرضا: معامل التحديد"
+        }
+      },
+      {
+        "table": "sem_joined",
+        "row": 0,
+        "col": "r",
+        "expected": "0.325820",
+        "label": {
+          "en": "Ease and interaction: correlation",
+          "ar": "السهولة والتفاعل: الارتباط"
+        }
+      },
+      {
+        "table": "sem_errors",
+        "row": 0,
+        "col": "b",
+        "expected": "0.026214",
+        "label": {
+          "en": "The two similar items: covariance",
+          "ar": "الفقرتان المتشابهتان: التغاير"
+        }
+      },
+      {
+        "table": "sem_errors",
+        "row": 0,
+        "col": "se",
+        "expected": "0.068456",
+        "label": {
+          "en": "The two similar items: standard error",
+          "ar": "الفقرتان المتشابهتان: الخطأ المعياري"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_theories_groups",
     "source": "python",
     "title": {

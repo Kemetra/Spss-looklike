@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
+import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
@@ -412,6 +413,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   switch (figure.type) {
     case "paths":
       return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
+    case "measurement":
+      return <MeasurementDiagram constructs={figure.constructs} joined={figure.joined} label={figure.caption} />;
     case "structure":
       return <StructureDiagram constructs={figure.constructs} paths={figure.paths} label={figure.caption} />;
     case "map":

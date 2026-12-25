@@ -2,7 +2,7 @@
 //! invented answers. R invents the answers, uses them and forgets them; only summaries come back,
 //! so invented rows cannot be saved, exported or opened as data.
 
-use crate::data_analysis::{run_in_folder, RawRow, WorkDir, RUN_PREFIX};
+use crate::data_analysis::{run_in_folder, RawRow, WorkDir, RUN_PREFIX, TIME_LIMIT};
 use crate::error::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -312,7 +312,13 @@ fn run(rscript: &Path, files: &[(&str, String)], args: &[String]) -> CoreResult<
     for (name, text) in files {
         fs::write(work.0.join(name), text)?;
     }
-    read(run_in_folder(rscript, &work, "planning.R", args)?)
+    read(run_in_folder(
+        rscript,
+        &work,
+        "planning.R",
+        args,
+        TIME_LIMIT,
+    )?)
 }
 
 fn read(raw: Vec<RawRow>) -> CoreResult<PlanResult> {

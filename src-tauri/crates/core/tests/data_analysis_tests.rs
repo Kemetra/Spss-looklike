@@ -10,9 +10,12 @@ use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, Claim, Construct, CorrelationMethod, DataAnalysisRequest,
     DataAnalysisResult, MapNode, MissingCode, Model, Question, Structure, Theory,
 };
-use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset, DatasetSummary};
+use thesis_studio_core::dataset::{
+    load_built_in_csv, load_table_file, ColumnKind, Dataset, DatasetSummary,
+};
 use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
 use thesis_studio_core::look::{Look, LookStyle};
+use thesis_studio_core::number_checks;
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::spss_file::open_sav;
 use thesis_studio_core::{AppService, CoreError, CoreResult};
@@ -1102,6 +1105,7 @@ fn structure_request(
             })
             .collect(),
         paths: paths.to_vec(),
+        errors: vec![],
     });
     req
 }
@@ -1175,6 +1179,83 @@ fn pls_explains_models_that_cannot_work() {
     assert_eq!(run(&[[0, 1], [1, 0]], &ab), "model_circle");
     let three: [&[&str]; 3] = [&["a1", "a2"], &["b1", "b2"], &["b3"]];
     assert_eq!(run(&[[0, 1]], &three), "construct_alone");
+}
+
+fn sem_request(
+    data: &Dataset,
+    paths: &[[usize; 2]],
+    items: &[&[&str]],
+    errors: &[[&str; 2]],
+) -> DataAnalysisRequest {
+    let mut req = structure_request(data, paths, items);
+    req.analysis = AnalysisKind::Sem;
+    let key = |name: &str| {
+        let i = names(data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    req.structure.as_mut().unwrap().errors = errors.iter().map(|p| p.map(key)).collect();
+    req
+}
+
+const THREE_EACH: [&[&str]; 2] = [&["a1", "a2", "a3"], &["b1", "b2", "b3"]];
+const EASE: &str = "Ease 1: The platform is easy to use";
+const JOY: &str = "Satisfaction 1: I am satisfied with the experience";
+
+#[test]
+fn sem_tests_the_axes_with_and_without_arrows() {
+    let Some(r) = rscript() else { return };
+    let (name, bytes) = number_checks::sample_questionnaire("en");
+    let data = load_built_in_csv(name, bytes).unwrap();
+    let all = names(&data);
+    let starting = |word: &str| -> Vec<&str> {
+        let found = all.iter().filter(|n| n.starts_with(word));
+        found.map(|n| &**n).take(3).collect()
+    };
+    let (ease, joy) = (starting("Ease"), starting("Satisfaction"));
+    let axes: [&[&str]; 2] = [&ease, &joy];
+    let cfa = run_analysis(&data, &sem_request(&data, &[], &axes, &[]), &r).unwrap();
+    let has = |res: &DataAnalysisResult, id: &str| res.tables.iter().any(|t| t.id == id);
+    assert!(has(&cfa, "sem_joined") && !has(&cfa, "sem_paths"));
+    let req = sem_request(&data, &[[0, 1]], &axes, &[[EASE, JOY]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let table = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    assert_eq!(table("sem_paths").rows[0].label.names, ["Axis 1", "Axis 2"]);
+    assert_eq!(table("sem_errors").rows[0].label.names, [EASE, JOY]);
+    let kept = res.structure.as_ref().unwrap();
+    assert_eq!(kept.errors, [[EASE.to_string(), JOY.to_string()]]);
+    let again = run_analysis(&data, &req, &r).unwrap();
+    let paths = |r: &DataAnalysisResult| {
+        let t = r.tables.iter().find(|t| t.id == "sem_paths").unwrap();
+        t.rows[0].cells.clone()
+    };
+    assert_eq!(paths(&res), paths(&again));
+
+    // With one arrow between two axes, the arrow says the same as their correlation.
+    let plain = run_analysis(&data, &sem_request(&data, &[[0, 1]], &axes, &[]), &r).unwrap();
+    let cell = |res: &DataAnalysisResult, id: &str, col: &str| {
+        let t = res.tables.iter().find(|t| t.id == id).unwrap();
+        let c = t.columns.iter().position(|c| c.key == col).unwrap();
+        t.rows[0].cells[c].unwrap()
+    };
+    assert!((cell(&plain, "sem_paths", "beta") - cell(&cfa, "sem_joined", "r")).abs() < 1e-6);
+    assert!((cell(&plain, "sem_test", "chi2") - cell(&cfa, "sem_test", "chi2")).abs() < 1e-6);
+}
+
+#[test]
+fn sem_explains_models_that_cannot_work() {
+    let data = two_constructs();
+    let code = |req: &DataAnalysisRequest, r: &Path| error_code(run_analysis(&data, req, r));
+    let none = Path::new("none");
+    // A pair must be two different items of the model.
+    for pair in [["a1", "a1"], ["a1", "b3"]] {
+        let req = sem_request(&data, &[], &[&["a1", "a2", "a3"]], &[pair]);
+        assert!(run_analysis(&data, &req, none).is_err());
+    }
+    let Some(r) = rscript() else { return };
+    let two = sem_request(&data, &[], &[&["a1", "a2"]], &[]);
+    assert_eq!(code(&two, &r), "too_many_unknowns");
+    let circle = sem_request(&data, &[[0, 1], [1, 0]], &THREE_EACH, &[]);
+    assert_eq!(code(&circle, &r), "model_circle");
 }
 
 /// Each claim is a target, a sign and a place.

@@ -65,6 +65,12 @@ describe("repeating one result", () => {
     expect(run.mock.lastCall![0].variables).toEqual(["V1", "V2"]);
   });
 
+  it("moves the items and the pairs of a covariance model with their columns", async () => {
+    now = file(["unused", "extra", "score", "age"], "new");
+    await again(step({ kind: "sem", constructs: [{ name: "X", items: ["V1", "V2", "V3"], formative: false }], errors: [["V1", "V3"]] }));
+    expect(run.mock.lastCall![0].structure).toMatchObject({ constructs: [{ items: ["V4", "V3", "V2"] }], errors: [["V4", "V2"]] });
+  });
+
   it("stops instead of running with fewer columns or another question", async () => {
     now = file(["age", "extra"], "new");
     await expect(again(step({ chosen: ["V1", "V2", "V3"] }))).rejects.toMatchObject({ code: "columns_gone", detail: "score" });

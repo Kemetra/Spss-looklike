@@ -466,3 +466,23 @@ it("drops the answer about typed numbers that changed meanwhile", async () => {
   });
   expect([s.current.publishedResult, s.current.busy, onResult.mock.calls.length]).toEqual([null, null, 0]);
 });
+
+it("sends a covariance model with or without arrows, and only pairs that are still in it", () => {
+  const data = file("t1", ["a", "b", "c", "d"]);
+  const x = { name: "X", items: ["V1", "V2"], formative: true };
+  const y = { name: "Y", items: ["V3"], formative: false };
+  const sem = { ...NO_CHOICES, kind: "sem" as const, constructs: [x, y], errors: [["V1", "V2"], ["V1", "V3"], ["V1", "V4"]] as [string, string][] };
+  // An axis with one item has no error to correlate.
+  expect(readChoices(data, sem).request?.structure).toEqual({ constructs: [{ ...x, formative: false }, y], paths: [], errors: [["V1", "V2"]] });
+  expect(readChoices(data, { ...sem, constructs: [x] }).request).not.toBeNull();
+  expect(readChoices(data, { ...sem, kind: "pls" }).request).toBeNull();
+  // The range of answers belongs to PLS-SEM only.
+  expect(readChoices(data, { ...sem, constructs: [{ ...x, range: [1, 5] }] }).request?.structure?.constructs[0].range).toBeUndefined();
+  const moved = moveChoices(session({ choices: sem, columns: ["a", "b", "c", "d"] }), file("t2", ["b", "a", "c"], "two"));
+  expect(moved.errors).toEqual([["V2", "V1"], ["V2", "V3"]]);
+  // Saved before pairs existed, and broken.
+  const older: Partial<typeof sem> = { ...sem };
+  delete older.errors;
+  expect(readSession(session({ choices: older as typeof sem }))?.choices.errors).toEqual([]);
+  expect(readSession(session({ choices: { ...sem, errors: [["V1"]] as unknown as [string, string][] } }))).toBeNull();
+});

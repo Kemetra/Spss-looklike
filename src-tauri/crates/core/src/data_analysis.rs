@@ -18,6 +18,8 @@ const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 const PREDICTION: &str = include_str!("../../../resources/r_bridge/prediction.R");
 /// Models of constructs measured by several items (PLS-SEM), read by the script above.
 const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
+/// The same kind of models fitted to covariances (CB-SEM, as in AMOS), read after the two above.
+const SEM: &str = include_str!("../../../resources/r_bridge/sem.R");
 /// What matters most in such a model, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Two theories against the same data, read after the models.
@@ -31,7 +33,9 @@ const EXTRAS: &str = include_str!("../../../resources/r_bridge/extras.R");
 /// Numbers typed from the tables of a published study, read by the script above.
 const PUBLISHED: &str = include_str!("../../../resources/r_bridge/published.R");
 pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
-const TIME_LIMIT: Duration = Duration::from_secs(120);
+pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(120);
+/// Every sample of a covariance model is a search of its own, so a large one takes longer.
+const SEM_TIME_LIMIT: Duration = Duration::from_secs(300);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
 pub(crate) const SCRIPT_PREFIX: &str = "thesis-studio-script-";
 const SCRIPT_LEFTOVER_AGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -52,6 +56,9 @@ pub enum AnalysisKind {
     Moderation,
     /// Constructs measured by several items, and the arrows between them (PLS-SEM).
     Pls,
+    /// The same, fitted to the covariances of the items (CB-SEM). Without arrows it is a
+    /// confirmatory factor analysis.
+    Sem,
     /// Which of two theories fits better: on the averages of `group`, or on the relationships of
     /// `variables` with the result.
     Theories,
@@ -90,6 +97,7 @@ impl AnalysisKind {
             Self::Mediation => "mediation",
             Self::Moderation => "moderation",
             Self::Pls => "pls",
+            Self::Sem => "sem",
             Self::Theories => "theories",
             Self::Repeated => "repeated",
             Self::Association => "association",
@@ -153,7 +161,7 @@ pub struct DataAnalysisRequest {
     /// Mediation and moderation only.
     #[serde(default)]
     pub model: Option<Model>,
-    /// PLS-SEM only.
+    /// PLS-SEM and CB-SEM only.
     #[serde(default)]
     pub structure: Option<Structure>,
     /// Theories only: the two to compare.
@@ -173,13 +181,16 @@ pub struct DataAnalysisRequest {
     pub leave_out: Vec<usize>,
 }
 
-/// The constructs of a PLS-SEM model and its arrows: items by key in a request, by name in a result.
+/// The constructs of a PLS-SEM or CB-SEM model and its arrows: items by key in a request, by name in a result.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Structure {
     pub constructs: Vec<Construct>,
     /// Places in `constructs`: from, to.
     pub paths: Vec<[usize; 2]>,
+    /// CB-SEM only: pairs of items that share something beside their constructs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<[String; 2]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -465,7 +476,7 @@ pub fn remove_stale_run_folders() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         let limit = if name.starts_with(RUN_PREFIX) {
-            5 * TIME_LIMIT
+            5 * SEM_TIME_LIMIT
         } else if name.starts_with(SCRIPT_PREFIX) {
             SCRIPT_LEFTOVER_AGE
         } else {
@@ -489,19 +500,21 @@ pub(crate) fn run_script(
     rscript: &Path,
     work: &WorkDir,
     args: &[String],
+    limit: Duration,
 ) -> CoreResult<Vec<RawRow>> {
     let dir = &work.0;
     fs::write(dir.join("analyze_data.R"), SCRIPT)?;
     fs::write(dir.join("models.R"), MODELS)?;
     fs::write(dir.join("prediction.R"), PREDICTION)?;
     fs::write(dir.join("pls.R"), PLS)?;
+    fs::write(dir.join("sem.R"), SEM)?;
     fs::write(dir.join("pls_more.R"), PLS_MORE)?;
     fs::write(dir.join("theories.R"), THEORIES)?;
     fs::write(dir.join("tests.R"), TESTS)?;
     fs::write(dir.join("cause_map.R"), CAUSE_MAP)?;
     fs::write(dir.join("extras.R"), EXTRAS)?;
     fs::write(dir.join("published.R"), PUBLISHED)?;
-    run_in_folder(rscript, work, "analyze_data.R", args)
+    run_in_folder(rscript, work, "analyze_data.R", args, limit)
 }
 
 /// Runs a script that is already in the folder and reads the `result.csv` it leaves there.
@@ -510,6 +523,7 @@ pub(crate) fn run_in_folder(
     work: &WorkDir,
     script: &str,
     args: &[String],
+    limit: Duration,
 ) -> CoreResult<Vec<RawRow>> {
     let dir = &work.0;
     // Relative to the run folder: R on Windows can fail on a path with a non-English user name.
@@ -524,7 +538,7 @@ pub(crate) fn run_in_folder(
             .env_remove("R_LIBS_USER")
             .env_remove("R_LIBS_SITE");
     })?;
-    let deadline = Instant::now() + TIME_LIMIT;
+    let deadline = Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
@@ -866,7 +880,7 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 "Published numbers have their own command".into(),
             ));
         }
-        AnalysisKind::Pls => {
+        AnalysisKind::Pls | AnalysisKind::Sem => {
             let structure = chosen_structure(req)?;
             for v in structure.constructs.iter().flat_map(|c| &c.items) {
                 quantity(v)?;
@@ -876,12 +890,17 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             for (key, c) in keys.iter().zip(&structure.constructs) {
                 push(&format!("items_{key}"), &c.items.iter().collect::<Vec<_>>());
             }
-            let formative = structure.constructs.iter().zip(&keys);
-            let formative: Vec<&String> = formative
-                .filter(|(c, _)| c.formative)
-                .map(|(_, k)| k)
-                .collect();
-            push("formative", &formative);
+            if req.analysis == AnalysisKind::Pls {
+                let formative = structure.constructs.iter().zip(&keys);
+                let formative: Vec<&String> = formative
+                    .filter(|(c, _)| c.formative)
+                    .map(|(_, k)| k)
+                    .collect();
+                push("formative", &formative);
+            } else {
+                let errors: Vec<String> = structure.errors.iter().map(|p| p.join(":")).collect();
+                push("errors", &errors.iter().collect::<Vec<_>>());
+            }
             let paths: Vec<String> = structure
                 .paths
                 .iter()
@@ -1114,6 +1133,8 @@ fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
 
 const MAX_CONSTRUCTS: usize = 15;
 const MAX_ITEMS: usize = 100;
+/// The work for a covariance model grows much faster with its items.
+const MAX_SEM_ITEMS: usize = 60;
 
 /// The constructs and arrows of a request, if every construct has its own items and every arrow
 /// joins two different constructs. R checks for circles and for constructs without an arrow.
@@ -1121,8 +1142,9 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     let incomplete = || CoreError::data("choose_columns", "");
     let s = req.structure.as_ref().ok_or_else(incomplete)?;
     let count = s.constructs.len();
-    if count < 2
-        || s.paths.is_empty()
+    let sem = req.analysis == AnalysisKind::Sem;
+    if count < if sem { 1 } else { 2 }
+        || (s.paths.is_empty() && !sem)
         || s.constructs
             .iter()
             .any(|c| c.items.is_empty() || c.name.trim().is_empty())
@@ -1130,7 +1152,10 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
         return Err(incomplete());
     }
     let items: Vec<&String> = s.constructs.iter().flat_map(|c| &c.items).collect();
-    for (found, limit) in [(count, MAX_CONSTRUCTS), (items.len(), MAX_ITEMS)] {
+    for (found, limit) in [
+        (count, MAX_CONSTRUCTS),
+        (items.len(), if sem { MAX_SEM_ITEMS } else { MAX_ITEMS }),
+    ] {
         if found > limit {
             return Err(CoreError::data("too_many_columns", limit.to_string()));
         }
@@ -1149,6 +1174,18 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     for (i, [from, to]) in s.paths.iter().enumerate() {
         if from == to || *from >= count || *to >= count || s.paths[..i].contains(&[*from, *to]) {
             return Err(CoreError::InvalidArgument("Invalid path".into()));
+        }
+    }
+    // The only item of a construct has no error of its own in the model.
+    let has_error = |v: &String| {
+        s.constructs
+            .iter()
+            .any(|c| c.items.len() > 1 && c.items.contains(v))
+    };
+    for (i, [a, b]) in s.errors.iter().enumerate() {
+        let again = |p: &[String; 2]| p.contains(a) && p.contains(b);
+        if !sem || a == b || !has_error(a) || !has_error(b) || s.errors[..i].iter().any(again) {
+            return Err(CoreError::InvalidArgument("Invalid pair of errors".into()));
         }
     }
     Ok(s)
@@ -1293,7 +1330,12 @@ pub fn run_analysis(
     let args = script_args(data, req)?;
     let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
-    let raw = run_script(rscript, &work, &args)?;
+    let limit = if req.analysis == AnalysisKind::Sem {
+        SEM_TIME_LIMIT
+    } else {
+        TIME_LIMIT
+    };
+    let raw = run_script(rscript, &work, &args, limit)?;
 
     let used: Vec<String> = req.columns().cloned().collect();
     let (mut preparation, sources) = record_of(data, &used);
@@ -1343,6 +1385,9 @@ pub fn run_analysis(
                     items: c.items.iter().map(|k| column_name(data, k)).collect(),
                     ..c.clone()
                 })
+                .collect(),
+            errors: (s.errors.iter())
+                .map(|p| p.each_ref().map(|k| column_name(data, k)))
                 .collect(),
             ..s.clone()
         }),

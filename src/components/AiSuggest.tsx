@@ -9,7 +9,7 @@ import { AiSend } from "./AiSend";
 export type Suggestion = Extract<AiReply, { type: "suggestion" }>;
 
 /** A model has parts that a suggestion cannot name yet. */
-type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "theories" | "cause_map" | "agreement" | "turning" | "answer_signs" | "published" | FollowUpKind>;
+type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "sem" | "theories" | "cause_map" | "agreement" | "turning" | "answer_signs" | "published" | FollowUpKind>;
 
 const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
   descriptives: { needsOutcome: false, needsGroup: false, minVariables: 1 },
