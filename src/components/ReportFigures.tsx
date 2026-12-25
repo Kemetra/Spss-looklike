@@ -4,7 +4,7 @@ import { Chart, type ChartKey } from "./Chart";
 import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
-import { figureWords } from "../views/figureWords";
+import { figureWords, howToRead } from "../views/figureWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 
@@ -867,7 +867,7 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures 
             <Drawing figure={f} />
             {reading.length > 0 && (
               <figcaption>
-                <strong>{locale === "ar" ? "كيف تقرأ الرسم:" : "How to read it:"}</strong> {reading.join(" ")}
+                <strong>{howToRead(locale)}</strong> {reading.join(" ")}
               </figcaption>
             )}
           </figure>

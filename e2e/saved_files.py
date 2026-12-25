@@ -6,6 +6,7 @@ Needs R, Playwright for Python, and a debug build of preview_bridge. KEEP=folder
 import os
 import re
 import sys
+import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -16,10 +17,35 @@ from playwright.sync_api import expect, sync_playwright
 import shell
 from data_analysis import DESKTOP, ROOT, wait
 
-BRIDGE, UI = 14551, 14552
+BRIDGE, UI = 14661, 14662
 LOOKS = {"app": "البرنامج", "spss": "SPSS", "apa": "الأبحاث (APA)", "thesis": "الرسالة"}
 KINDS = {"docx": "Word", "xlsx": "Excel", "pdf": "PDF"}
 QUESTIONS = ("صف الطلاب", "هل يختلف الرضا بين السنوات الدراسية؟", "هل تختلف هذه العلاقة بين الذكور والإناث؟", "هل يختلف الرضا حسب السنة والنوع معًا؟", "هل ترتبط السهولة بالرضا من خلال التفاعل؟")
+
+
+def check(files):
+    """The same drawings, words and numbers in each kind of file."""
+    drawings = {}
+    for file in files:
+        if file.suffix == ".pdf":
+            assert file.read_bytes().startswith(b"%PDF-"), file
+            if not shutil.which("pdftotext"):
+                continue
+            text = subprocess.run(["pdftotext", "-layout", file, "-"], capture_output=True, check=True, text=True).stdout
+            numbers = ("21.256", "3.238", "13.338", "< .001")
+        else:
+            with zipfile.ZipFile(file) as z:
+                pictures = [z.read(n) for n in z.namelist() if "/media/" in n]
+                parts = [n for n in z.namelist() if re.search(r"word/document|sharedStrings|worksheets/sheet", n)]
+                text = "".join(z.read(n).decode() for n in parts)
+            # A drawing that failed would be white, which is a very small picture.
+            assert pictures and all(len(p) > 8000 for p in pictures), (file, [len(p) for p in pictures])
+            drawings[file.name] = len(pictures)
+            assert "كيف تقرأ الرسم" in text or "How to read it" in text, file
+            numbers = ("21.256", "3.238", "13.338") if file.suffix == ".docx" else ("21.25", "3.237", "13.33")
+        for number in numbers:
+            assert number in text, (file, number)
+    assert len(set(drawings.values())) <= 1, drawings
 
 
 def main():
@@ -53,12 +79,11 @@ def main():
             for lang in ("ar", "en"):
                 if lang == "en":
                     page.locator("[data-language-switch]").click()
-                    looks = [look for look in looks if look in ("app", "apa")]
+                    looks = looks[:1]
                 for look in looks:
-                    if lang == "ar":
-                        page.locator(".look-menu > summary").click()
-                        page.locator(".look-choice", has=page.get_by_text(LOOKS[look], exact=True)).click()
-                        page.locator(".look-menu > summary").click()
+                    page.locator(".look-menu > summary").click()
+                    page.locator(".look-choice").nth(list(LOOKS).index(look)).click()
+                    page.locator(".look-menu > summary").click()
                     for kind in kinds:
                         out = work / f"out.{kind}"
                         out.unlink(missing_ok=True)
@@ -70,9 +95,8 @@ def main():
                             page.wait_for_timeout(100)
                         page.wait_for_timeout(300)
                         out.rename(work / f"{lang}-{look}.{kind}")
-                    if lang == "en":
-                        break
             assert not errors, errors
+        check([f for f in work.iterdir() if f.suffix[1:] in KINDS])
         print("Saved files: done.", work)
     finally:
         for s in started:

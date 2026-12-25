@@ -42,8 +42,8 @@ async function readStyles(): Promise<string> {
 }
 
 const PLAIN = `html, body { margin: 0; padding: 0; width: ${ROOM}px; height: auto; min-height: 0; overflow: visible; background: #ffffff; }
-.file-picture figcaption { display: none; }
-.file-picture figure { margin: 0; }`;
+.file-picture figcaption, .file-picture .da-figure-title { display: none; }
+.file-picture figure { margin: 0; border: 0; padding: 0; background: none; }`;
 
 /** Draws one element of the app as it stands on the screen at the normal size of letters. */
 export async function drawPicture(element: React.ReactElement, locale: Locale): Promise<DrawnPicture> {
