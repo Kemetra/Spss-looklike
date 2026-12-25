@@ -68,8 +68,8 @@ weighted <- function(data) {
     if (is.null(w)) fail("no_weights")
     for (j in seq_along(raked)) for (l in seq_along(codes[[j]])) {
       its <- columns[[j]] == l
-      put("weight_shares", level_ref(raked[[j]], codes[[j]][[l]]), n = sum(its), sample_percent = 100 * mean(its),
-        population_percent = 100 * shares[[j]][[l]], weight = mean(w[its]))
+      put("weight_shares", paste(raked[[j]], level_ref(raked[[j]], codes[[j]][[l]]), sep = "|"), n = sum(its), sample_percent = 100 * mean(its),
+        population_percent = 100 * shares[[j]][[l]], person_weight = mean(w[its]))
     }
   } else {
     w <- data[[opts$weight]]

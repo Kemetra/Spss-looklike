@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
+import { laterRow } from "./laterReport";
 import { mixedRow } from "./moreReport";
 import { words } from "./thesisNumbers";
 
@@ -81,6 +82,16 @@ const TESTS: Record<string, Pair> = {
   known_share: ["Exact binomial test", "اختبار ذات الحدين الدقيق"],
   many_choices: ["Counts of a question with several answers", "تكرارات سؤال متعدد الإجابات"],
   many_choices_groups: ["Chi-square test for each choice, with the Holm correction for their number", "اختبار مربع كاي لكل اختيار، مع تصحيح هولم لعددها"],
+  ordered: ["Ordinal logistic regression (proportional odds)", "الانحدار اللوجستي الترتيبي (الأرجحيات المتناسبة)"],
+  unordered: ["Multinomial logistic regression", "الانحدار اللوجستي متعدد الحدود"],
+  count_nb: ["Negative binomial regression", "انحدار ذي الحدين السالب"],
+  count_poisson: ["Poisson regression", "انحدار بواسون"],
+  waiting_curves: ["Kaplan-Meier curves", "منحنيات كابلان-ماير"],
+  waiting_groups: ["Kaplan-Meier curves with the log-rank test, and Cox regression", "منحنيات كابلان-ماير مع اختبار لوج-رانك، وانحدار كوكس"],
+  waiting_logrank: ["Kaplan-Meier curves with the log-rank test", "منحنيات كابلان-ماير مع اختبار لوج-رانك"],
+  waiting_cox: ["Kaplan-Meier curves and Cox regression", "منحنيات كابلان-ماير وانحدار كوكس"],
+  weighted: ["Weighted averages and percentages, with errors by Taylor linearisation", "متوسطات ونسب بالأوزان، وأخطاؤها المعيارية بطريقة Taylor"],
+  weighted_groups: ["Weighted comparison of the groups (Wald F test), with errors by Taylor linearisation", "مقارنة المجموعات بالأوزان (اختبار Wald F)، والأخطاء المعيارية بطريقة Taylor"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -130,6 +141,10 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
       : result.analysis === "partial" ? (result.method === "spearman" ? "partial_ranks" : "partial")
       : result.analysis === "known_number" ? (find(result, "known_share") ? "known_share" : "known_mean")
       : result.analysis === "many_choices" ? (find(result, "choice_tests") ? "many_choices_groups" : "many_choices")
+      : result.analysis === "many_answers" ? (find(result, "ordered_coefficients") ? "ordered" : "unordered")
+      : result.analysis === "counts" ? (noted(result, "leads_poisson") ? "count_poisson" : "count_nb")
+      : result.analysis === "waiting" ? (find(result, "logrank") ? (find(result, "cox_model") ? "waiting_groups" : "waiting_logrank") : find(result, "cox_model") ? "waiting_cox" : "waiting_curves")
+      : result.analysis === "weighted" ? (find(result, "weighted_tests") ? "weighted_groups" : "weighted")
       : result.analysis === "raters"
       ? (judged ?? (result.rating?.task === "ordered" ? "weighted_kappa" : "kappa"))
       : result.analysis === "outcomes"
@@ -473,6 +488,74 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const [here, known] = ["share_percent", "known_percent"].map((c) => cell(share, 0, c) ?? 0);
       byP(cell(share, 0, "p"), { key: "known_share", names: [outcome, answer], label: L(`${quote(answer)} in ${quote(outcome)} against ${formatNumber("percent", known)}%`, `${quote(answer)} في ${quote(outcome)} مقابل ${formatNumber("percent", known)}%`), sign: signOf(here - known), directions: sides }, `${formatNumber("percent", here)}%`);
     }
+  }
+
+  /** One finding for each line of a table of coefficients, but for the constant. */
+  const factorsOf = (id: string, ratio: string, ratioName: string, directions: [string, string], say: (name: string) => string) => {
+    const t = find(result, id);
+    t?.rows.forEach((row, i) => {
+      if (row.label.key.endsWith("constant")) return;
+      const b = cell(t, i, "b");
+      const name = laterRow(id, row.label, locale) ?? row.label.names.join(" - ");
+      byP(
+        cell(t, i, "p"),
+        { key: `factor:${row.label.key}`, names: [...row.label.names, outcome], main: false, label: say(name), ...(b !== null && { sign: signOf(b), directions }) },
+        part("Wald χ²", "wald", cell(t, i, "wald"), [cell(t, i, "df")]),
+        part(ratioName, ratio, cell(t, i, ratio)),
+      );
+    });
+  };
+  const wholeModel = (id: string, factors: string[], main = true) => {
+    const t = find(result, id);
+    byP(cell(t, 0, "p"), { key: "model", names: [outcome, ...new Set(factors)], main, label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("χ²", "chi2", cell(t, 0, "chi2"), [cell(t, 0, "df")]));
+  };
+  const heldText = (name: string) => L(`${quote(name)} with ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع ${quote(outcome)}، بتثبيت باقي العوامل`);
+
+  if (result.analysis === "many_answers") {
+    const factors = find(result, "answer_factors");
+    wholeModel("answer_model", factors?.rows.flatMap((r) => r.label.names) ?? []);
+    const oddsRatio = L("odds ratio", "نسبة الأرجحية");
+    if (find(result, "ordered_coefficients")) {
+      factorsOf("ordered_coefficients", "odds", oddsRatio, [L("It goes with lower answers", "يرتبط بإجابات أقل"), L("It goes with higher answers", "يرتبط بإجابات أعلى")], heldText);
+    } else {
+      factors?.rows.forEach((row, i) => {
+        const name = row.label.names.join(" - ");
+        byP(cell(factors, i, "p"), { key: `whole:${row.label.key}`, names: [name, outcome], main: false, label: heldText(name) }, part("χ²", "chi2", cell(factors, i, "chi2"), [cell(factors, i, "df")]));
+      });
+      const base = result.notes.find((n) => n.code === "compared_with")?.detail.names[0] ?? "";
+      factorsOf("unordered_coefficients", "odds", oddsRatio, [L(`${quote(base)} is more likely`, `احتمال ${quote(base)} أكبر`), L(`${quote(base)} is less likely`, `احتمال ${quote(base)} أقل`)], (name) => L(`${name}, against ${quote(base)}`, `${name}، مقابل ${quote(base)}`));
+    }
+  }
+
+  if (result.analysis === "counts") {
+    const t = find(result, "count_coefficients");
+    wholeModel("count_model", t?.rows.flatMap((r) => r.label.names.slice(0, 1)) ?? []);
+    factorsOf("count_coefficients", "rate_ratio", L("rate ratio", "نسبة المعدلين"), together, heldText);
+  }
+
+  if (result.analysis === "waiting") {
+    const [test, pairs, t] = ["logrank", "logrank_pairs", "cox_coefficients"].map((id) => find(result, id));
+    const by = result.group ?? "";
+    byP(cell(test, 0, "p"), { key: "groups", names: [outcome, by], label: `${outcome} ${L("by", "حسب")} ${by}` }, part(L("log-rank χ²", "لوج-رانك χ²"), "chi2", cell(test, 0, "chi2"), [cell(test, 0, "df")]));
+    pairs?.rows.forEach((row, i) => {
+      const [a = "", b = ""] = row.label.names;
+      byP(cell(pairs, i, "p_holm"), { key: `pair:${row.label.key}`, names: [outcome, by, a, b], main: false, label: L(`${outcome}: ${a} against ${b}`, `${outcome}: ${a} مقابل ${b}`) }, part("χ²", "chi2", cell(pairs, i, "chi2"), [cell(pairs, i, "df")]));
+    });
+    wholeModel("cox_model", t?.rows.flatMap((r) => r.label.names.slice(0, 1)) ?? [], !test);
+    factorsOf("cox_coefficients", "hazard_ratio", L("hazard ratio", "نسبة الخطر"), [L("It comes later", "يحدث أبطأ"), L("It comes sooner", "يحدث أسرع")], heldText);
+  }
+
+  if (result.analysis === "weighted") {
+    const [tests, gaps] = [find(result, "weighted_tests"), find(result, "weighted_gaps")];
+    const by = result.group ?? "";
+    tests?.rows.forEach((row, i) => {
+      const name = row.label.names[0] ?? row.label.key;
+      byP(cell(tests, i, "p"), { key: `groups:${row.label.key}`, names: [name, by], label: L(`${name} by ${by}, with weights`, `${name} حسب ${by}، بالأوزان`) }, part("F", "f", cell(tests, i, "f"), [cell(tests, i, "df1"), cell(tests, i, "df2")]));
+    });
+    gaps?.rows.forEach((row, i) => {
+      const [name = "", a = "", b = ""] = row.label.names;
+      byP(cell(gaps, i, "p_holm") ?? cell(gaps, i, "p"), { key: `gap:${row.label.key}`, names: [name, by, a, b], main: false, label: L(`${name}: ${a} against ${b}, with weights`, `${name}: ${a} مقابل ${b}، بالأوزان`), sign: signOf(cell(gaps, i, "diff")), directions: higher(a, b) }, part(L("difference", "الفرق"), "diff", cell(gaps, i, "diff")));
+    });
   }
 
   if (result.analysis === "many_choices") {

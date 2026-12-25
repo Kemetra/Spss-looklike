@@ -218,7 +218,7 @@ many_answers <- function(data) {
   chances <- function(X) if (ordered) chances_ordered(fit, X, k) else chances_unordered(fit, X)
   for (s in scenes(data, f)) {
     each <- 100 * colMeans(chances(imagine(f$X, s)))
-    do.call(put, c(list("answer_chances", s$row, at_value = s$at), setNames(as.list(each), paste("chance", refs, sep = "|"))))
+    do.call(put, c(list("answer_chances", s$row, at_value = s$at), setNames(as.list(each), paste("percent", refs, sep = "|"))))
   }
   guess <- max.col(signif(chances(f$X), 12L), ties.method = "first")
   put("answer_guesses", "model", right_percent = 100 * mean(guess == y), common_percent = 100 * max(counts) / n)

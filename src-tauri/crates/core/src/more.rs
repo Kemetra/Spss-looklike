@@ -156,8 +156,7 @@ impl Asked<'_> {
     fn push_order(&mut self, key: &String) -> CoreResult<()> {
         let codes = self.codes(key)?;
         if codes.len() > MOST_ANSWERS {
-            let name = &self.data.summary.columns[known_column(self.data, key)?].name;
-            return Err(CoreError::data("too_many_answers", name));
+            return Err(CoreError::data("too_many_answers", MOST_ANSWERS.to_string()));
         }
         let order = &self.req.more.order;
         let mut sorted = order.clone();

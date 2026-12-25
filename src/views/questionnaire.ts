@@ -181,6 +181,16 @@ function draftFor(family: number, columns: DataColumn[]): CodingDraft {
   });
 }
 
+/** Answers in words from the lowest to the highest, when the app knows them all or the form numbered them; otherwise null. */
+export function suggestOrder(texts: string[]): string[] | null {
+  const ranks = [(t: string) => written(t)?.value, ...FAMILIES.map((_, family) => (t: string) => place(family, t))];
+  for (const rank of ranks) {
+    const places = texts.map(rank);
+    if (places.every((p) => typeof p === "number") && new Set(places).size === texts.length) return [...texts].sort((a, b) => Number(rank(a)) - Number(rank(b)));
+  }
+  return null;
+}
+
 /** Text columns whose words the app recognises, grouped by kind of answer. */
 export function suggestCodings(data: DatasetSummary, preparation: Preparation): CodingDraft[] {
   const done = new Set(preparation.codings.flatMap((c) => c.columns));

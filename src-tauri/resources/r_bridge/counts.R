@@ -91,7 +91,7 @@ counts <- function(data) {
   note(if (wide) "leads_negative_binomial" else "leads_poisson")
 
   zero_chance <- function(fit) if (fit$alpha == 0) exp(-fit$mu) else dnbinom(0, size = 1 / fit$alpha, mu = fit$mu)
-  put("count_result", yv, n = n, mean = mean(y), variance = var(y), max = max(y), zeros = sum(y == 0), zeros_percent = 100 * mean(y == 0))
+  put("count_result", yv, n = n, mean = mean(y), variance = var(y), highest_count = max(y), zeros = sum(y == 0), zeros_percent = 100 * mean(y == 0))
   null <- fit_counts(y, NULL, offset, spread = wide)
   chi2 <- max(0, 2 * (best$value - null$value))
   put("count_model", "model", chi2 = chi2, df = k, p = pchisq(chi2, k, lower.tail = FALSE))

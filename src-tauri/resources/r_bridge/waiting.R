@@ -176,7 +176,7 @@ waiting <- function(data) {
   if (!is.null(gv)) {
     levels <- sort(unique(data[[gv]]))
     if (length(levels) < 2L) fail("need_two_groups", gv)
-    if (length(levels) > 10L) fail("too_many_groups", gv)
+    if (length(levels) > 20L) fail("too_many_groups", gv)
     refs <- vapply(levels, function(l) level_ref(gv, l), "")
     for (i in seq_along(levels)) {
       its <- data[[gv]] == levels[[i]]
