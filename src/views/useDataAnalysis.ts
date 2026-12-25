@@ -150,7 +150,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (patch.kind && patch.kind !== choices.kind) startOver();
     // A smallest difference is in the units of one result, so it does not go to another.
     const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
-    setChoices((prev) => ({ ...prev, ...(other && { matters: "" }), ...patch }));
+    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...patch }));
     setAiDraft(null);
     setError(null);
     setFailed(null);
@@ -212,6 +212,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const ask = (question: AnalysisQuestion) => followUp("ask", question);
   /** Tests the regression on people it has not seen. */
   const predict = () => followUp("prediction");
+  /** Asks whether the regression suits the data, and whether one person turns it. */
+  const checkUp = () => followUp("checkup");
   /** Repeats the main analysis without these rows of the file. The data themselves stay as they are. */
   const compareWithout = async (rows: number[]) => {
     if (!main || !key || !fresh) return;
@@ -420,6 +422,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     result: showResult ? (shown?.result ?? null) : null, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
+    checkUp, checkedUp: about("checkup")?.result ?? null, checkUpError: about("checkup")?.error ?? null,
     main, compareWithout, without: beside?.result ?? null, withoutError: beside?.error ?? null,
     published, publishedResult, publishedError, analysePublished,
     /** The result of other numbers would be misleading beside the new ones. */

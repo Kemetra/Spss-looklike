@@ -342,6 +342,445 @@
     ]
   },
   {
+    "id": "spss_logistic",
+    "source": "spss",
+    "title": {
+      "en": "Logistic regression",
+      "ar": "الانحدار اللوجستي"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/output/logistic-regression/",
+    "file": "hsb2",
+    "analysis": "logistic",
+    "outcome": "honors",
+    "event": 1,
+    "variables": [
+      "read",
+      "science",
+      "ses"
+    ],
+    "values": [
+      {
+        "table": "omnibus",
+        "row": 0,
+        "col": "chi2",
+        "expected": "65.588",
+        "label": {
+          "en": "Chi-square of the model",
+          "ar": "مربع كاي للنموذج"
+        }
+      },
+      {
+        "table": "logit_summary",
+        "row": 0,
+        "col": "minus2ll",
+        "expected": "165.701",
+        "label": {
+          "en": "-2 Log likelihood",
+          "ar": "‎-2 Log likelihood‎"
+        }
+      },
+      {
+        "table": "logit_summary",
+        "row": 0,
+        "col": "cox_snell",
+        "expected": ".280",
+        "label": {
+          "en": "Cox & Snell R square",
+          "ar": "معامل التحديد (Cox & Snell)"
+        }
+      },
+      {
+        "table": "logit_summary",
+        "row": 0,
+        "col": "nagelkerke",
+        "expected": ".408",
+        "label": {
+          "en": "Nagelkerke R square",
+          "ar": "معامل التحديد (Nagelkerke)"
+        }
+      },
+      {
+        "table": "classification",
+        "row": 2,
+        "col": "correct_percent",
+        "expected": "79.5",
+        "label": {
+          "en": "Correct guesses, %",
+          "ar": "نسبة التوقع الصحيح %"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 0,
+        "col": "b",
+        "expected": ".098",
+        "label": {
+          "en": "B of reading",
+          "ar": "معامل B للقراءة"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 0,
+        "col": "wald",
+        "expected": "15.199",
+        "label": {
+          "en": "Wald of reading",
+          "ar": "قيمة والد للقراءة"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 1,
+        "col": "p",
+        "expected": ".015",
+        "label": {
+          "en": "p of science",
+          "ar": "القيمة الاحتمالية للعلوم"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 2,
+        "col": "wald",
+        "expected": "6.690",
+        "label": {
+          "en": "Wald of the three social groups",
+          "ar": "قيمة والد للمستويات الاجتماعية الثلاثة"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 4,
+        "col": "b",
+        "expected": "-1.013",
+        "label": {
+          "en": "B, middle against high",
+          "ar": "معامل B للمستوى المتوسط مقابل المرتفع"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 4,
+        "col": "odds",
+        "expected": ".363",
+        "label": {
+          "en": "Odds ratio, middle against high",
+          "ar": "نسبة الأرجحية للمتوسط مقابل المرتفع"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 5,
+        "col": "se",
+        "expected": "1.662",
+        "label": {
+          "en": "Standard error of the constant",
+          "ar": "الخطأ المعياري للثابت"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_two_way",
+    "source": "spss",
+    "title": {
+      "en": "Two-way analysis of variance",
+      "ar": "تحليل التباين الثنائي"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/whatstat/what-statistical-analysis-should-i-usestatistical-analyses-using-spss/",
+    "file": "hsb2",
+    "analysis": "factorial",
+    "outcome": "write",
+    "group": "gender",
+    "second": "ses",
+    "values": [
+      {
+        "table": "between_effects",
+        "row": 0,
+        "col": "f",
+        "expected": "5.666",
+        "label": {
+          "en": "F of the model",
+          "ar": "قيمة ف للنموذج"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 2,
+        "col": "f",
+        "expected": "16.595",
+        "label": {
+          "en": "F of gender",
+          "ar": "قيمة ف للنوع"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 3,
+        "col": "f",
+        "expected": "6.611",
+        "label": {
+          "en": "F of social status",
+          "ar": "قيمة ف للمستوى الاجتماعي"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 3,
+        "col": "p",
+        "expected": ".002",
+        "label": {
+          "en": "p of social status",
+          "ar": "القيمة الاحتمالية للمستوى الاجتماعي"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 4,
+        "col": "f",
+        "expected": ".133",
+        "label": {
+          "en": "F of the interaction",
+          "ar": "قيمة ف للتفاعل"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 4,
+        "col": "p",
+        "expected": ".875",
+        "label": {
+          "en": "p of the interaction",
+          "ar": "القيمة الاحتمالية للتفاعل"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_ancova",
+    "source": "spss",
+    "title": {
+      "en": "Analysis of covariance",
+      "ar": "تحليل التباين المصاحب (ANCOVA)"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/whatstat/what-statistical-analysis-should-i-usestatistical-analyses-using-spss/",
+    "file": "hsb2",
+    "analysis": "factorial",
+    "outcome": "write",
+    "group": "prog",
+    "variables": [
+      "read"
+    ],
+    "values": [
+      {
+        "table": "between_effects",
+        "row": 0,
+        "col": "ss",
+        "expected": "7017.681",
+        "label": {
+          "en": "Sum of squares of the model",
+          "ar": "مجموع مربعات النموذج"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 1,
+        "col": "f",
+        "expected": "87.847",
+        "label": {
+          "en": "F of the intercept",
+          "ar": "قيمة ف للثابت"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 2,
+        "col": "ss",
+        "expected": "3841.983",
+        "label": {
+          "en": "Sum of squares of reading",
+          "ar": "مجموع مربعات القراءة"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 2,
+        "col": "f",
+        "expected": "69.332",
+        "label": {
+          "en": "F of reading",
+          "ar": "قيمة ف للقراءة"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 3,
+        "col": "ss",
+        "expected": "650.260",
+        "label": {
+          "en": "Sum of squares of the programme",
+          "ar": "مجموع مربعات البرنامج"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 3,
+        "col": "f",
+        "expected": "5.867",
+        "label": {
+          "en": "F of the programme",
+          "ar": "قيمة ف للبرنامج"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 3,
+        "col": "p",
+        "expected": ".003",
+        "label": {
+          "en": "p of the programme",
+          "ar": "القيمة الاحتمالية للبرنامج"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 4,
+        "col": "ms",
+        "expected": "55.414",
+        "label": {
+          "en": "Mean square of the error",
+          "ar": "متوسط مربعات الخطأ"
+        }
+      },
+      {
+        "table": "factorial_fit",
+        "row": 0,
+        "col": "r2",
+        "expected": ".393",
+        "label": {
+          "en": "R square",
+          "ar": "معامل التحديد"
+        }
+      },
+      {
+        "table": "factorial_fit",
+        "row": 0,
+        "col": "adj_r2",
+        "expected": ".383",
+        "label": {
+          "en": "Adjusted R square",
+          "ar": "معامل التحديد المعدل"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_components",
+    "source": "spss",
+    "title": {
+      "en": "Principal components with Varimax",
+      "ar": "المكونات الأساسية مع تدوير Varimax"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/whatstat/what-statistical-analysis-should-i-usestatistical-analyses-using-spss/",
+    "file": "hsb2",
+    "analysis": "find_factors",
+    "variables": [
+      "read",
+      "write",
+      "math",
+      "science",
+      "socst"
+    ],
+    "factoring": {
+      "count": 2,
+      "extraction": "components",
+      "rotation": "varimax"
+    },
+    "values": [
+      {
+        "table": "factor_loadings",
+        "row": 0,
+        "col": "factor1",
+        "expected": ".900",
+        "label": {
+          "en": "Science, first axis",
+          "ar": "العلوم، المحور الأول"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 0,
+        "col": "factor2",
+        "expected": ".198",
+        "label": {
+          "en": "Science, second axis",
+          "ar": "العلوم، المحور الثاني"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 1,
+        "col": "factor1",
+        "expected": ".757",
+        "label": {
+          "en": "Mathematics, first axis",
+          "ar": "الرياضيات، المحور الأول"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 2,
+        "col": "factor1",
+        "expected": ".650",
+        "label": {
+          "en": "Reading, first axis",
+          "ar": "القراءة، المحور الأول"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 2,
+        "col": "factor2",
+        "expected": ".559",
+        "label": {
+          "en": "Reading, second axis",
+          "ar": "القراءة، المحور الثاني"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 3,
+        "col": "factor2",
+        "expected": ".922",
+        "label": {
+          "en": "Social studies, second axis",
+          "ar": "الدراسات الاجتماعية، المحور الثاني"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 4,
+        "col": "factor1",
+        "expected": ".508",
+        "label": {
+          "en": "Writing, first axis",
+          "ar": "الكتابة، المحور الأول"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 4,
+        "col": "factor2",
+        "expected": ".667",
+        "label": {
+          "en": "Writing, second axis",
+          "ar": "الكتابة، المحور الثاني"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_reliability",
     "source": "python",
     "title": {
@@ -2150,6 +2589,402 @@
         "label": {
           "en": "R squared of two lines",
           "ar": "معامل التحديد بخطين"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_logistic",
+    "source": "python",
+    "title": {
+      "en": "Logistic regression",
+      "ar": "الانحدار اللوجستي"
+    },
+    "file": "sample",
+    "analysis": "logistic",
+    "outcome": "Gender",
+    "event": 1,
+    "variables": [
+      "Mean ease",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "logit_summary",
+        "row": 0,
+        "col": "minus2ll",
+        "expected": "164.998016",
+        "label": {
+          "en": "-2 Log likelihood",
+          "ar": "‎-2 Log likelihood‎"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 0,
+        "col": "b",
+        "expected": "0.081761",
+        "label": {
+          "en": "B, ease",
+          "ar": "معامل B للسهولة"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.250491",
+        "label": {
+          "en": "Standard error, satisfaction",
+          "ar": "الخطأ المعياري للرضا"
+        }
+      },
+      {
+        "table": "logit_coefficients",
+        "row": 1,
+        "col": "odds",
+        "expected": "0.915436",
+        "label": {
+          "en": "Odds ratio, satisfaction",
+          "ar": "نسبة الأرجحية للرضا"
+        }
+      },
+      {
+        "table": "auc",
+        "row": 0,
+        "col": "value",
+        "expected": "0.513749",
+        "label": {
+          "en": "Area under the curve",
+          "ar": "المساحة تحت المنحنى"
+        }
+      },
+      {
+        "table": "auc",
+        "row": 0,
+        "col": "se",
+        "expected": "0.053312",
+        "label": {
+          "en": "Its standard error (DeLong)",
+          "ar": "خطؤها المعياري (DeLong)"
+        }
+      },
+      {
+        "table": "hosmer",
+        "row": 0,
+        "col": "chi2",
+        "expected": "5.564371",
+        "label": {
+          "en": "Hosmer-Lemeshow chi-square",
+          "ar": "مربع كاي لاختبار هوسمر وليمشو"
+        }
+      },
+      {
+        "table": "chances",
+        "row": 0,
+        "col": "chance_percent",
+        "expected": "53.317166",
+        "label": {
+          "en": "Expected chance at low ease, %",
+          "ar": "الاحتمال المتوقع عند سهولة منخفضة %"
+        }
+      },
+      {
+        "table": "chances",
+        "row": 0,
+        "col": "high_percent",
+        "expected": "66.197751",
+        "label": {
+          "en": "The top of its interval, %",
+          "ar": "أعلى فترة الثقة له %"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_factorial",
+    "source": "python",
+    "title": {
+      "en": "Two groupings, one column held constant, HC3",
+      "ar": "عمودا مجموعات مع تثبيت عمود، HC3"
+    },
+    "file": "sample",
+    "analysis": "factorial",
+    "outcome": "Mean satisfaction",
+    "group": "Study year",
+    "second": "Gender",
+    "variables": [
+      "Mean ease"
+    ],
+    "robust": true,
+    "values": [
+      {
+        "table": "between_effects",
+        "row": 3,
+        "col": "f",
+        "expected": "5.756937",
+        "label": {
+          "en": "F of the year",
+          "ar": "قيمة ف للسنة"
+        }
+      },
+      {
+        "table": "between_effects",
+        "row": 5,
+        "col": "f",
+        "expected": "1.072699",
+        "label": {
+          "en": "F of the interaction",
+          "ar": "قيمة ف للتفاعل"
+        }
+      },
+      {
+        "table": "adjusted_means",
+        "row": 0,
+        "col": "mean",
+        "expected": "3.242221",
+        "label": {
+          "en": "Adjusted average of the first year",
+          "ar": "المتوسط المعدل للسنة الأولى"
+        }
+      },
+      {
+        "table": "adjusted_means",
+        "row": 0,
+        "col": "se",
+        "expected": "0.108862",
+        "label": {
+          "en": "Its standard error",
+          "ar": "خطؤه المعياري"
+        }
+      },
+      {
+        "table": "adjusted_pairs",
+        "row": 0,
+        "col": "p",
+        "expected": "0.446452",
+        "label": {
+          "en": "p of the first pair",
+          "ar": "القيمة الاحتمالية لأول زوج"
+        }
+      },
+      {
+        "table": "simple_effects",
+        "row": 0,
+        "col": "f",
+        "expected": "1.026088",
+        "label": {
+          "en": "F of the year inside the first gender",
+          "ar": "قيمة ف للسنة داخل النوع الأول"
+        }
+      },
+      {
+        "table": "slopes_check",
+        "row": 0,
+        "col": "f",
+        "expected": "0.905596",
+        "label": {
+          "en": "F of unequal slopes",
+          "ar": "قيمة ف لاختلاف الميول"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_factors",
+    "source": "python",
+    "title": {
+      "en": "Axes behind the items (principal axis, Promax)",
+      "ar": "المحاور وراء الفقرات (المحاور الأساسية، Promax)"
+    },
+    "file": "sample",
+    "analysis": "find_factors",
+    "variables": [
+      "Ease 1: The platform is easy to use",
+      "Ease 2: I reach the lessons quickly",
+      "Ease 3: The instructions are clear",
+      "Ease 4: I find the platform confusing",
+      "Ease 5: It works well on my phone",
+      "Interaction 1: The teacher answers my questions",
+      "Interaction 2: I take part in discussions",
+      "Interaction 3: The teacher encourages dialogue",
+      "Interaction 4: I get useful feedback",
+      "Satisfaction 1: I am satisfied with the experience",
+      "Satisfaction 2: I recommend it to colleagues",
+      "Satisfaction 3: It met my expectations",
+      "Satisfaction 4: I want to repeat it"
+    ],
+    "factoring": {
+      "count": 3,
+      "extraction": "axis",
+      "rotation": "promax"
+    },
+    "values": [
+      {
+        "table": "kmo",
+        "row": 0,
+        "col": "kmo",
+        "expected": "0.855270",
+        "label": {
+          "en": "KMO",
+          "ar": "مقياس KMO"
+        }
+      },
+      {
+        "table": "kmo",
+        "row": 0,
+        "col": "chi2",
+        "expected": "569.436310",
+        "label": {
+          "en": "Bartlett's chi-square",
+          "ar": "مربع كاي لاختبار بارتليت"
+        }
+      },
+      {
+        "table": "factor_variance",
+        "row": 0,
+        "col": "eigenvalue",
+        "expected": "4.628009",
+        "label": {
+          "en": "First eigenvalue",
+          "ar": "أول جذر كامن"
+        }
+      },
+      {
+        "table": "factor_variance",
+        "row": 0,
+        "col": "extracted",
+        "expected": "4.173970",
+        "label": {
+          "en": "The same after extraction",
+          "ar": "نفسه بعد الاستخلاص"
+        }
+      },
+      {
+        "table": "factor_loadings",
+        "row": 0,
+        "col": "factor1",
+        "expected": "-0.827296",
+        "label": {
+          "en": "Strongest loading",
+          "ar": "أقوى تشبع"
+        }
+      },
+      {
+        "table": "factor_structure",
+        "row": 0,
+        "col": "factor2",
+        "expected": "-0.418192",
+        "label": {
+          "en": "The same item with the second axis",
+          "ar": "نفس الفقرة مع المحور الثاني"
+        }
+      },
+      {
+        "table": "factor_correlations",
+        "row": 0,
+        "col": "factor2",
+        "expected": "0.572011",
+        "label": {
+          "en": "Correlation of the first two axes",
+          "ar": "ارتباط أول محورين"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_checkup",
+    "source": "python",
+    "title": {
+      "en": "Check-up of a regression",
+      "ar": "الكشف على الانحدار"
+    },
+    "file": "sample",
+    "analysis": "checkup",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "values": [
+      {
+        "table": "assumption_checks",
+        "row": 0,
+        "col": "statistic",
+        "expected": "0.133014",
+        "label": {
+          "en": "Breusch-Pagan (Koenker)",
+          "ar": "قيمة Breusch-Pagan (Koenker)"
+        }
+      },
+      {
+        "table": "assumption_checks",
+        "row": 1,
+        "col": "statistic",
+        "expected": "1.121532",
+        "label": {
+          "en": "F of RESET",
+          "ar": "قيمة ف لاختبار RESET"
+        }
+      },
+      {
+        "table": "assumption_checks",
+        "row": 2,
+        "col": "statistic",
+        "expected": "0.986822",
+        "label": {
+          "en": "Shapiro-Wilk W",
+          "ar": "قيمة W لاختبار Shapiro-Wilk"
+        }
+      },
+      {
+        "table": "error_shape",
+        "row": 0,
+        "col": "durbin_watson",
+        "expected": "1.760273",
+        "label": {
+          "en": "Durbin-Watson",
+          "ar": "دربن-واتسون"
+        }
+      },
+      {
+        "table": "without_one",
+        "row": 0,
+        "col": "b_lowest",
+        "expected": "0.450443",
+        "label": {
+          "en": "Lowest B without one person",
+          "ar": "أقل B عند إبعاد شخص"
+        }
+      },
+      {
+        "table": "without_one",
+        "row": 0,
+        "col": "p_highest",
+        "expected": "0.000000",
+        "label": {
+          "en": "Highest p without one person",
+          "ar": "أعلى قيمة احتمالية عند إبعاد شخص"
+        }
+      },
+      {
+        "table": "pulling_people",
+        "row": 0,
+        "col": "cook",
+        "expected": "0.077819",
+        "label": {
+          "en": "Largest Cook's distance",
+          "ar": "أكبر مسافة كوك"
+        }
+      },
+      {
+        "table": "pulling_people",
+        "row": 0,
+        "col": "studentized",
+        "expected": "1.710697",
+        "label": {
+          "en": "Studentized deleted residual of that person",
+          "ar": "الباقي المعياري عند الحذف لنفس الشخص"
         }
       }
     ]

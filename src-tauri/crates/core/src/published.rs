@@ -380,6 +380,8 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         map: None,
         question: None,
         matters: req.matters,
+        second: None,
+        factoring: None,
         left_out: vec![],
         factors: vec![],
         tables: vec![],

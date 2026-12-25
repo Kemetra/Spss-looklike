@@ -62,7 +62,7 @@ function isTable(x: unknown): boolean {
 }
 
 /** Every kind of result that this version can show. */
-const KNOWN: string[] = [...KINDS, "published", "ask", "prediction"];
+const KNOWN: string[] = [...KINDS, "published", "ask", "prediction", "checkup"];
 
 const isCount = (x: unknown) => typeof x === "number";
 
