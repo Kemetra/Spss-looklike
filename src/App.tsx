@@ -177,7 +177,7 @@ const WorkspaceApp: React.FC = () => {
     const work = before.find((w) => w?.source.type === "file" && w.source.path === path);
     if (work) dataAnalysis.continueWith(work);
     else dataAnalysis.lookAt(path);
-    handleNavigate({ section: "data" });
+    openMenu("data");
   };
 
   const showOutputs = () => handleNavigate({ section: "outputs" });

@@ -293,23 +293,25 @@ export const OutputsView: React.FC<{
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
-            <button type="button" className="btn btn-sm" aria-label={t.up} title={t.up} onClick={() => outputs.move(selected.id, -1)} disabled={index === 0}>
-              <ArrowUp size={16} aria-hidden="true" />
-            </button>
-            <button type="button" className="btn btn-sm" aria-label={t.down} title={t.down} onClick={() => outputs.move(selected.id, 1)} disabled={index === items.length - 1}>
-              <ArrowDown size={16} aria-hidden="true" />
-            </button>
-            {/* Numbers typed from a published study have no answers behind them. */}
-            {selected.kind === "analysis" && selected.result.analysis !== "published" && (
-              <button type="button" className="btn btn-sm" aria-expanded={codeOf === selected.id} onClick={() => setCodeOf(codeOf === selected.id ? null : selected.id)}>
-                <Code2 size={15} aria-hidden="true" />
-                {rCodeText[locale].open}
+            <div className="out-acts">
+              <button type="button" className="btn btn-sm" aria-label={t.up} title={t.up} onClick={() => outputs.move(selected.id, -1)} disabled={index === 0}>
+                <ArrowUp size={16} aria-hidden="true" />
               </button>
-            )}
-            <button type="button" className="btn btn-sm" onClick={() => outputs.remove(selected.id)}>
-              <Trash2 size={15} aria-hidden="true" />
-              {t.remove}
-            </button>
+              <button type="button" className="btn btn-sm" aria-label={t.down} title={t.down} onClick={() => outputs.move(selected.id, 1)} disabled={index === items.length - 1}>
+                <ArrowDown size={16} aria-hidden="true" />
+              </button>
+              {/* Numbers typed from a published study have no answers behind them. */}
+              {selected.kind === "analysis" && selected.result.analysis !== "published" && (
+                <button type="button" className="btn btn-sm" aria-expanded={codeOf === selected.id} onClick={() => setCodeOf(codeOf === selected.id ? null : selected.id)}>
+                  <Code2 size={15} aria-hidden="true" />
+                  {rCodeText[locale].open}
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => outputs.remove(selected.id)}>
+                <Trash2 size={15} aria-hidden="true" />
+                {t.remove}
+              </button>
+            </div>
           </div>
           {exportButtons(t.exportOne, [selected], titleOf(selected, locale))}
           {selected.kind === "analysis" && codeOf === selected.id && <RCodePanel item={selected} title={titleOf(selected, locale)} onClose={() => setCodeOf(null)} />}

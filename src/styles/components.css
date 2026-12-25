@@ -49,6 +49,7 @@
 }
 
 .top-file bdi {
+  padding-block: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1596,6 +1597,12 @@ input[type="checkbox"] {
     grid-template-columns: 170px minmax(0, 1fr) 120px;
   }
 
+  .forest-col small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .report-layout {
     grid-template-columns: 230px minmax(0, 1fr);
     gap: 24px;
@@ -1734,6 +1741,10 @@ ul.prose {
 
 [data-large-text] .page-tabs {
   flex-wrap: wrap;
+}
+
+[data-large-text] .track {
+  overflow-x: auto;
 }
 
 @media (max-width: 1180px) {

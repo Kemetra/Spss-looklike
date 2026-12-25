@@ -265,6 +265,7 @@ def main():
             lines = [["المكتبة", "الصفة", *codes], *([r[0], r[1], *(f"{a} - {WORDS[a]}" for a in r[2:])] for r in people)]
             second.write_text("\ufeff" + "\n".join(",".join(line) for line in lines) + "\n", encoding="utf-8")
             page.goto(url)
+            shell.go(page, shell.ANALYSIS)
             page.get_by_label("مكان الملف").fill(str(second))
             button("افتح").click()
             button("استخدم هذا الملف").click()
@@ -301,7 +302,7 @@ def main():
             shot("10-joined")
             shell.side(page, "راجع البيانات")
             page.get_by_text("ارجع أولًا إلى صف لكل شخص").wait_for()
-            nav("التحليل")
+            shell.go(page, shell.ANALYSIS)
             shell.pick(page, "descriptives")
             button("مسح").click()
             want = paired_scores(people)
@@ -353,7 +354,7 @@ def main():
             button("اجمعهما في صف واحد").click()
             want = paired_scores([r for i, r in enumerate(people) if i not in out])
             page.get_by_text(f"كل صف الآن وحدة واحدة من «المكتبة». عدد الوحدات: {len(want['both'][0])}").wait_for()
-            nav("التحليل")
+            shell.go(page, shell.ANALYSIS)
             button("مسح").click()
             gap = [b - a for a, b in zip(want[PEOPLE[0]][2], want[PEOPLE[1]][2])]
             order = [("الكل (الفرق)", gap), ("الكل (حجم الفرق)", [abs(g) for g in gap])]

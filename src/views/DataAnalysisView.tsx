@@ -741,7 +741,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     <div className="page-header">
       <div>
         <h1 className="page-title">{analysing ? t.analyseTitle : t.title}</h1>
-        <p className="page-subtitle">{t.subtitle}</p>
+        <p className="page-subtitle">{analysing ? t.subtitle : tx("Open your file, check it and prepare it. The file itself is never changed and never leaves this computer.", "افتح ملفك وراجعه وجهّزه. الملف نفسه لا يتغير ولا يخرج من جهازك.")}</p>
       </div>
       {!look && (
         <div className="page-actions">

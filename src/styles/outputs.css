@@ -7,12 +7,18 @@
 
 .out-head {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
 }
 
 .out-title {
-  flex: 1;
+  /* As wide as its words, so that a long title takes the whole line and the buttons go under it. */
+  field-sizing: content;
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 100%;
+  text-overflow: ellipsis;
   min-height: 52px;
   line-height: 1.9;
   font-size: var(--text-lg);
@@ -25,6 +31,11 @@
 .out-title:focus {
   border-color: var(--border-strong);
   padding-inline: 12px;
+}
+
+.out-acts {
+  display: flex;
+  gap: var(--sp-2);
 }
 
 .out-grow {

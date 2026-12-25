@@ -267,7 +267,8 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
 
 /** Whether every number is the same, to the last digit. */
 export const sameNumbers = (a: DataAnalysisResult, b: DataAnalysisResult) => {
-  const numbers = (r: DataAnalysisResult) => JSON.stringify([r.rowsUsed, r.tables.map((t) => [t.id, t.rows.map((row) => row.cells)])]);
+  // Drawn from the averages that are compared anyway. Entries of older versions do not have it.
+  const numbers = (r: DataAnalysisResult) => JSON.stringify([r.rowsUsed, r.tables.filter((t) => t.id !== "group_ranges").map((t) => [t.id, t.rows.map((row) => row.cells)])]);
   return numbers(a) === numbers(b);
 };
 

@@ -60,7 +60,7 @@ def main():
             nav("المخرجات")
             page.get_by_text("لا يوجد شيء هنا بعد").wait_for()
             shot("1-empty")
-            button("تحليل بياناتي").last.click()
+            page.locator(".main-content .btn-primary").first.click()
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             button("استخدم هذا الملف").click()
@@ -114,7 +114,7 @@ def main():
 
             # 4. Saved to a file, emptied, opened again: the same numbers, and the data opens with it.
             desktop()
-            nav("التحليل")
+            nav("بياناتي")
             button("احفظ البيانات بصيغة SPSS").click()
             page.get_by_text("ملفك الأصلي لم يتغير").wait_for()
             sav = saved.with_suffix(".sav").read_bytes()
@@ -147,7 +147,7 @@ def main():
             expect(entries).to_have_count(3)
             entries.first.click()
             assert numbers() == before
-            nav("التحليل")
+            nav("بياناتي")
             page.locator(".main-content").get_by_text("درجات.csv").first.wait_for()
             expect(result).to_have_count(0)
 
