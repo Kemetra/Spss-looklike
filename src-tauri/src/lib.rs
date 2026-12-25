@@ -16,6 +16,7 @@ use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
+use thesis_studio_core::responses::{Added, Addition, Followed, Look as ResponsesLook, Progress};
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
 use thesis_studio_core::AppService;
@@ -771,6 +772,38 @@ fn export_slides(state: State<'_, AppState>, dest_path: String, deck: Deck) -> R
 }
 
 #[tauri::command(async)]
+fn responses_progress(
+    state: State<'_, AppState>,
+    path: String,
+    group: Option<String>,
+) -> Result<Progress, String> {
+    state
+        .service
+        .responses_progress(&path, group.as_deref())
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn preview_responses(state: State<'_, AppState>, addition: Addition) -> Result<Added, String> {
+    state
+        .service
+        .preview_responses(&addition)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn add_responses(
+    state: State<'_, AppState>,
+    addition: Addition,
+    seen: ResponsesLook,
+) -> Result<Followed, String> {
+    state
+        .service
+        .add_responses(&addition, &seen)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn compare_versions(
     state: State<'_, AppState>,
     old: FileVersion,
@@ -929,6 +962,9 @@ pub fn run() {
             export_reports,
             export_slides,
             compare_versions,
+            responses_progress,
+            preview_responses,
+            add_responses,
             save_dataset,
             ai_has_key,
             ai_save_key,
