@@ -40,8 +40,8 @@ export const STRONGER_TABLES: Record<string, Pair> = {
 };
 /** The answer first, and what it was made of after it. */
 export function inStrongerOrder<T extends { id: string }>(tables: T[]): T[] {
-  const order = Object.keys(STRONGER_TABLES);
-  return [...tables].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const place = (t: T) => Object.keys(STRONGER_TABLES).indexOf(t.id) + 1 || Infinity;
+  return [...tables].sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : 0));
 }
 
 /** Kept with the result for the drawing only. */
@@ -189,7 +189,8 @@ export function describeStronger(result: DataAnalysisResult, tools: Tools): Repo
 /** Whether a factor reads as a must-have: a corner large enough, and rare when the result is shuffled. */
 export const isMust = (t: ResultTable | undefined, row: number) => (at(t, row, "steps_d") ?? 0) >= LEAST_CORNER && (at(t, row, "p_holm") ?? at(t, row, "p") ?? 1) < 0.05;
 
-function describeMust({ result, report, say, foot, find, notes, num, pText, quote, list, label, ltr, L, ar }: Writer) {
+function describeMust({ result, report, say, foot, find, notes, num, pText, quote, label, ltr, L, ar }: Writer) {
+  const comma = ar ? "، " : ", ";
   const [effects, levels] = [find("must_effects"), find("must_levels")];
   const low = result.more?.task === "low";
   const y = quote(result.outcome ?? "");
@@ -212,10 +213,10 @@ function describeMust({ result, report, say, foot, find, notes, num, pText, quot
       `هذه النتيجة تعتمد على عدد قليل جدًا: بدون شخص واحد فقط يصبح الحجم ${num("steps_d", r.one)}.`,
     );
   }
-  const not = rows.filter((r) => !r.must).map((r) => r.name);
+  const not = rows.filter((r) => !r.must).map((r) => `${quote(r.name)} (${pText(r.p)})`);
   if (not.length > 0) say(
-    `There is no sufficient evidence that a high ${y} needs: ${list(not)}. ${not.length === 1 ? "It" : "They"} may still go with it.`,
-    `لا توجد أدلة كافية على أن القيمة العالية في ${y} تحتاج إلى: ${list(not)}. وقد تكون بينهما علاقة رغم ذلك.`,
+    `There is no sufficient evidence that a high ${y} needs: ${not.join(comma)}. ${not.length === 1 ? "It" : "They"} may still go with it.`,
+    `لا توجد أدلة كافية على أن القيمة العالية في ${y} تحتاج إلى: ${not.join(comma)}. وقد تكون بينهما علاقة رغم ذلك.`,
   );
   foot(
     "A must-have is not a promise: with it, the result can still be low. What was not seen among these people may exist among others.",
@@ -270,7 +271,7 @@ function describeRecipes({ result, say, foot, find, notes, num, percent, pText, 
   const p = at(chance, 0, "p");
   if (p !== null) {
     if (p < 0.05) say(`Chance hardly gives this much: in shuffled data the combinations covered ${share(at(chance, 0, "chance_mean"))} on average (${pText(p)}).`, `من الصعب أن تعطي الصدفة هذا القدر: ففي بيانات مخلوطة غطت الخلطات ${share(at(chance, 0, "chance_mean"))} في المتوسط (${pText(p)}).`);
-    else say(`Take care: shuffled data often gives combinations that cover as much (${pText(p)}), so these recipes may be chance.`, `انتبه: البيانات المخلوطة تعطي كثيرًا خلطات تغطي نفس القدر (${pText(p)})، فقد تكون هذه الخلطات صدفة.`);
+    else say(`These recipes may be chance: shuffled data often gives combinations that cover as much (${pText(p)}).`, `قد تكون هذه الخلطات صدفة: فالبيانات المخلوطة تعطي كثيرًا خلطات تغطي نفس القدر (${pText(p)}).`);
   }
   const always = needed?.rows.flatMap((r, i) => ((at(needed, i, "consistency") ?? 0) >= NEEDED ? [{ name: recipeName(r.label, locale), telling: (at(needed, i, "ron") ?? 1) >= TELLING }] : [])) ?? [];
   if (always.length > 0) {
@@ -293,15 +294,15 @@ function describeRecipes({ result, say, foot, find, notes, num, percent, pText, 
   foot("The answer depends on the marks of the sets. Recipes say what goes together with the result, and do not show that one thing makes another.", "الإجابة تعتمد على علامات المجموعات. والخلطات تقول ما يجتمع مع النتيجة، ولا تثبت أن شيئًا يسبب شيئًا.");
 }
 
-function describeChoices({ report, say, foot, find, notes, plain, percent, quote, list, label, ltr, L, ar }: Writer) {
+function describeChoices({ report, say, foot, find, notes, plain, percent, pText, quote, list, label, ltr, L, ar }: Writer) {
   const [parts, effects, fit, counts] = [find("choice_importance"), find("choice_effects"), find("choice_fit"), find("offer_counts")];
   const comma = ar ? "، " : ", ";
   const range = (i: number) => ltr(`${plain("importance", at(parts, i, "ci_low"))}% - ${plain("importance", at(parts, i, "ci_high"))}%`);
-  const order = parts?.rows.map((r, i) => ({ i, name: label(r.label), clear: (at(parts, i, "p") ?? 1) < 0.05, share: percent(at(parts, i, "importance")) })) ?? [];
+  const order = parts?.rows.map((r, i) => ({ i, name: label(r.label), clear: (at(parts, i, "p") ?? 1) < 0.05, share: percent(at(parts, i, "importance")), p: pText(at(parts, i, "p") ?? 1) })) ?? [];
   const lead = order[0];
   if (lead && order.length > 1) say(
-    `${quote(lead.name)} moves the choice most: ${lead.share} of the importance (95% interval ${range(0)}). The order is: ${order.map((o) => `${quote(o.name)} (${o.share})`).join(comma)}.`,
-    `${quote(lead.name)} هو الأكثر تأثيرًا في الاختيار: ${lead.share} من الأهمية (فترة الثقة 95%: ${range(0)}). والترتيب: ${order.map((o) => `${quote(o.name)} (${o.share})`).join(comma)}.`,
+    `${quote(lead.name)} moves the choice most: ${lead.share} of the importance (95% interval ${range(0)}). The order is: ${order.map((o) => `${quote(o.name)} (${o.share}${comma}${o.p})`).join(comma)}.`,
+    `${quote(lead.name)} هو الأكثر تأثيرًا في الاختيار: ${lead.share} من الأهمية (فترة الثقة 95%: ${range(0)}). والترتيب: ${order.map((o) => `${quote(o.name)} (${o.share}${comma}${o.p})`).join(comma)}.`,
   );
   const groups = order.map((o) => {
     const rows = effects?.rows.flatMap((r, i) => (r.label.names.length === 2 && r.label.names[0] === o.name ? [{ level: r.label.names[1], b: at(effects, i, "b") ?? 0 }] : [])) ?? [];
@@ -380,7 +381,7 @@ function describeJoint({ report, say, foot, find, notes, num, plain, pText, quot
   if (few) say(`There are only ${few} studies, so how much studies differ is known poorly.`, `عدد الدراسات ${ltr(few)} فقط، لذلك لا نعرف جيدًا مدى اختلاف الدراسات.`);
   if (single) say(`Correlations that come from one study only: ${single}.`, `ارتباطات جاءت من دراسة واحدة فقط، وعددها ${ltr(single)}.`);
   const odd = notes("impossible_table");
-  if (odd.length > 0) say(`The correlations of these studies cannot all come from the same people. Check what you typed: ${list(odd)}.`, `ارتباطات هذه الدراسات لا يمكن أن تأتي كلها من نفس الأشخاص. راجع ما كتبته: ${list(odd)}.`);
+  if (odd.length > 0) say(`The correlations of these studies cannot all come from the same people, so one of them was printed or typed wrong: ${list(odd)}.`, `ارتباطات هذه الدراسات لا يمكن أن تأتي كلها من نفس الأشخاص، فيوجد رقم خطأ في البحث أو في الكتابة: ${list(odd)}.`);
   foot(
     "Two-stage meta-analytic structural equation modelling (Cheung): the tables become one with random effects by maximum likelihood, then the arrows are fitted to it by weighted least squares.",
     "نمذجة المعادلات البنائية للتحليل البعدي على مرحلتين (Cheung): تُجمع الجداول في جدول واحد بنموذج الآثار العشوائية، ثم تُحسب الأسهم منه بطريقة المربعات الصغرى الموزونة.",

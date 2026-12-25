@@ -21,6 +21,7 @@ const MAX_PEOPLE: u32 = 5000;
 pub enum Saved {
     Scales,
     Rehearsal,
+    ChoiceQuestions,
 }
 
 impl Saved {
@@ -28,6 +29,7 @@ impl Saved {
         match self {
             Self::Scales => "scale_library",
             Self::Rehearsal => "study_rehearsal",
+            Self::ChoiceQuestions => "choice_questions",
         }
     }
 }

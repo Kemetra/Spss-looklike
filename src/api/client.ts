@@ -160,8 +160,8 @@ export const api = {
   writeThesisCopy: (path: string, dest: string, sha256: string, edits: ThesisEdit[]) => callBackend<void>("write_thesis_copy", { path, dest, sha256, edits }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   /** What the app keeps for the person, apart from any data file. */
-  savePlan: (kind: "scales" | "rehearsal", plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
-  loadPlan: (kind: "scales" | "rehearsal") => callBackend<unknown>("load_plan", { kind }),
+  savePlan: (kind: "scales" | "rehearsal" | "choice_questions", plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
+  loadPlan: (kind: "scales" | "rehearsal" | "choice_questions") => callBackend<unknown>("load_plan", { kind }),
   planSampleSize: (plan: SamplePlan) => callBackend<PlanResult>("plan_sample_size", { plan }),
   rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
