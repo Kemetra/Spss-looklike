@@ -243,9 +243,12 @@ repeated_ranks <- function(data) {
     put(table_id, "total", n = n)
     put("wilcoxon", "wilcoxon", z = w$z, p = w$p, p_exact = w$p_exact)
     changed <- c(length(w$first), length(w$second))
-    # SPSS prints this approximation instead of the exact p-value when more than 25 people changed.
-    z <- if (sum(changed) > 25L) min(0, (min(changed) + 0.5 - sum(changed) / 2) / sqrt(sum(changed) / 4)) else NA_real_
-    put("sign_test", "sign_test", n = sum(changed), p = min(1, 2 * pbinom(min(changed), sum(changed), 0.5)), z = z, p_approx = two_sided(z))
+    put("sign_test", "sign_test", n = sum(changed), p = min(1, 2 * pbinom(min(changed), sum(changed), 0.5)))
+    if (sum(changed) > 25L) {
+      # SPSS prints this approximation instead of the exact p-value when more than 25 people changed.
+      z <- min(0, (min(changed) + 0.5 - sum(changed) / 2) / sqrt(sum(changed) / 4))
+      put("sign_test", "sign_test", z = z, p_approx = two_sided(z))
+    }
     put("effect_size", "matched_rank_biserial", value = w$effect)
     return(invisible())
   }
