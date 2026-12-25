@@ -110,7 +110,9 @@ def main():
             heads = [MARKS.sub("", x.text) for x in doc.paragraphs if x.style.name.startswith("Heading")]
             assert heads[0] == "نتائج الدراسة" and [h for h in heads if h.startswith(("الفرض ", "السؤال "))] == ["الفرض الأول", "الفرض الثاني", "الفرض الثالث", "السؤال الأول"], heads
             captions = [MARKS.sub("", x.text) for x in doc.paragraphs if x.style.name.lower() == "caption"]
-            assert [c.split(":")[0] for c in captions] == [f"جدول (4-{i + 1})" for i in range(len(doc.tables))], captions
+            named = lambda word: [c.split(":")[0] for c in captions if c.startswith(word)]
+            assert named("جدول") == [f"جدول (4-{i + 1})" for i in range(len(doc.tables))], captions
+            assert named("شكل") == [f"شكل (4-{i + 1})" for i in range(len(doc.inline_shapes))] and len(doc.inline_shapes) > 0, captions
             assert "سبب اختياره: العلاقة بين الدرجتين خطية" in text and "كلام الباحث هنا." in text
             assert "[لم تُربط نتيجة بهذا الجزء بعد]" in text
             request = urllib.request.Request(f"http://127.0.0.1:{BRIDGE}/rpc", json.dumps({"cmd": "load_outputs_draft", "args": {}}).encode(), {"Content-Type": "application/json"})

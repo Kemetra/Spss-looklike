@@ -16,7 +16,7 @@ const report: AnalysisReport = {
   paragraphs: [],
   tables: [table],
   figures: [figure],
-  blocks: [{ type: "figure", figure }, { type: "table", own: true, ...table }, { type: "table", ...table }],
+  blocks: [{ type: "figure", figure, name: "Figure 4-1" }, { type: "table", own: true, ...table }, { type: "table", ...table }],
   footnotes: [],
 };
 
@@ -37,7 +37,7 @@ describe("saved files", () => {
     const heads = [{ text: "", parts: [] }, { text: "95% CI", parts: ["Lower", "Upper"] }];
     expect(file.tables).toEqual([{ ...table, heads }]);
     expect(file.blocks).toEqual([
-      expect.objectContaining({ type: "picture", title: "Figure 4\nScore in each group" }),
+      expect.objectContaining({ type: "picture", title: "Figure 4-1\nScore in each group", reading: [expect.stringMatching(/^The circle/)] }),
       { type: "table", own: true, ...table, heads },
       { type: "table", ...table },
     ]);

@@ -853,7 +853,7 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   }
 };
 
-export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => {
+export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string }> = ({ figures = [], name }) => {
   const { locale } = useI18n();
   return (
     <>
@@ -862,12 +862,13 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures 
         return (
           <figure key={f.caption} className="da-figure">
             <h3 className="da-figure-title">
-              <bdi>{title}</bdi>
+              <bdi>{name ? `${name}: ${title}` : title}</bdi>
             </h3>
             <Drawing figure={f} />
             {reading.length > 0 && (
               <figcaption>
-                <strong>{howToRead(locale)}</strong> {reading.join(" ")}
+                {!name && <strong>{howToRead(locale)} </strong>}
+                {reading.join(" ")}
               </figcaption>
             )}
           </figure>

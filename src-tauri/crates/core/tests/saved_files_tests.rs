@@ -75,9 +75,9 @@ fn a_drawing_and_shared_headings_go_to_excel() {
             .unwrap()
             .unwrap();
         let at = |text: &str| {
-            let same = |c: &&(usize, usize, &calamine::Data)| c.2.to_string() == text;
-            let found = sheet.used_cells().collect::<Vec<_>>();
-            let cell = found.iter().find(same);
+            let shown = |c: &calamine::Data| c.to_string();
+            let mut cells = sheet.used_cells();
+            let cell = cells.find(|c| shown(c.2) == text);
             cell.map(|c| (c.0, c.1)).unwrap_or_else(|| panic!("{text}"))
         };
         // The drawing is 200 dots high, which is ten rows.

@@ -19,7 +19,7 @@ export const ChapterBody: React.FC<{ report: AnalysisReport }> = ({ report }) =>
         );
       }
       if (block.type === "table") return <ReportTable key={i} table={block} />;
-      if (block.type === "figure") return <ReportFigures key={i} figures={[block.figure]} />;
+      if (block.type === "figure") return <ReportFigures key={i} figures={[block.figure]} name={block.name} />;
       if (block.type === "bars") return <BarsFigure key={i} bars={block} />;
       if (block.type === "source")
         return (

@@ -32,7 +32,8 @@ export function figureTitle(name: string, n: number, look: Look, locale: "ar" | 
 /** Writes results to one Word, Excel or PDF file. Each drawing goes in as a picture. `before`: the drawings that stand before the first. */
 export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0): Promise<void> {
   let n = before;
-  const picture = async (figure: ReportFigure, locale: "ar" | "en"): Promise<FilePicture> => {
+  // In a chapter, a drawing has a name of its own, and the words under it do not speak to the reader.
+  const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
     const drawn = await drawPicture(
       <LookFrame as={look.style}>
         <div className="file-picture">
@@ -42,7 +43,11 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
       locale,
     );
     const { title, reading } = figureWords(figure, locale);
-    return { ...drawn, title: figureTitle(title, ++n, look, locale), reading: reading.length > 0 ? [`${howToRead(locale)} ${reading.join(" ")}`] : [] };
+    return {
+      ...drawn,
+      title: name ? `${name}${look.style === "apa" ? "\n" : ": "}${title}` : figureTitle(title, ++n, look, locale),
+      reading: reading.length > 0 ? [[...(name ? [] : [howToRead(locale)]), ...reading].join(" ")] : [],
+    };
   };
   const files = [];
   for (const { figures = [], blocks = [], tables, ...report } of reports) {
@@ -50,7 +55,7 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     for (const figure of figures) pictures.push(await picture(figure, report.locale));
     const drawn: (Exclude<ReportBlock, { type: "figure" }> | ({ type: "picture" } & FilePicture))[] = [];
     for (const block of blocks) {
-      if (block.type === "figure") drawn.push({ type: "picture", ...(await picture(block.figure, report.locale)) });
+      if (block.type === "figure") drawn.push({ type: "picture", ...(await picture(block.figure, report.locale, block.name)) });
       // R's own tables, and those of an SPSS file, keep the headings they came with.
       else drawn.push(block.type === "table" && block.own ? withHeads(block) : block);
     }
