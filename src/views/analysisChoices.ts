@@ -56,7 +56,8 @@ function readModel(columns: DataColumn[], choices: Choices) {
   const numeric = usable.filter((c) => c.kind === "numeric");
   const pick = (key: string, from: DataColumn[]) => (from.some((c) => c.key === key) ? key : "");
   const without = (list: DataColumn[], ...keys: string[]) => list.filter((c) => !keys.includes(c.key));
-  const outcome = pick(choices.outcome, numeric);
+  const outcomes = numeric.filter((c) => c.distinct > 2);
+  const outcome = pick(choices.outcome, outcomes);
   // A factor gives one number per path, so words fit only when there are two of them.
   const focals = without(usable, outcome).filter((c) => c.kind === "numeric" || c.distinct === 2);
   const focal = pick(choices.focal, focals);
@@ -70,7 +71,7 @@ function readModel(columns: DataColumn[], choices: Choices) {
   const serial = choices.serial && mediators.length > 1;
   const tooMany = mediators.length > (serial ? MAX_MEDIATORS.serial : MAX_MEDIATORS.parallel);
   return {
-    outcome, outcomes: numeric.filter((c) => c.distinct > 2), focal, focals, mediators, between, moderator, moderators, covariates, others, serial, tooMany,
+    outcome, outcomes, focal, focals, mediators, between, moderator, moderators, covariates, others, serial, tooMany,
     complete: Boolean(outcome && focal && (mediation ? mediators.length > 0 && !tooMany : moderator)),
   };
 }

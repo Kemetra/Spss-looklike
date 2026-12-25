@@ -368,7 +368,6 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   const figures: ReportFigure[] = [];
   const model = result.model;
-  const coefficientsOf = (name: string) => result.tables.find((t) => t.id === "coefficients" && t.subject && label(t.subject) === name);
 
   if (result.analysis === "mediation" && model) {
     const t = find("indirect");
@@ -421,8 +420,10 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
     // The rows of an equation: the constant, the factor, then the mediators that take part, then the rest.
     const places = [model.focal, ...model.mediators, outcome];
-    const paths = places.flatMap((name, to) => {
-      const equation = to === 0 ? undefined : coefficientsOf(name);
+    // One equation for each mediator in order, then the result. Two columns may share a name, so names cannot find them.
+    const equations = result.tables.filter((t) => t.id === "coefficients");
+    const paths = places.flatMap((_, to) => {
+      const equation = to === 0 ? undefined : equations[to - 1];
       const parts = to === places.length - 1 ? to : model.serial ? to : 1;
       return equation
         ? Array.from({ length: parts }, (_, from) => ({ from, to, text: formatNumber("b", at(equation, from + 1, "b")), clear: (at(equation, from + 1, "p") ?? 1) < 0.05 }))

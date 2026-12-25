@@ -295,7 +295,8 @@ moderation <- function(data) {
     rows <- rows[keep]
   }
   # Where the lines of the picture start and end.
-  x_ends <- if (two_values(X)) range(X) else quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
+  x_ends <- quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
+  if (two_values(X) || is_constant(x_ends)) x_ends <- range(X)
   for (i in seq_along(values)) {
     e <- slope_at(values[[i]])
     put("conditional", rows[[i]], w_value = if (grouped) NA_real_ else values[[i]], b = e$b, se = e$se, t = e$t, p = e$p,
