@@ -44,6 +44,13 @@ const FAMILIES: string[][][] = [
     ["راض", "satisfied"],
     ["راض جدا", "راض تماما", "راض بشدة", "very satisfied"],
   ],
+  [
+    ["ضعيف", "ضعيفة", "poor"],
+    ["مقبول", "مقبولة", "fair"],
+    ["جيد", "جيدة", "good"],
+    ["جيد جدا", "جيدة جدا", "very good"],
+    ["ممتاز", "ممتازة", "excellent"],
+  ],
   [[], ["لا", "no"], ["إلى حد ما", "أحيانا", "ربما", "sometimes", "maybe", "to some extent"], ["نعم", "yes"], []],
 ];
 
@@ -59,6 +66,16 @@ const withoutDegree = (text: string) => plainText(text).replace(/^(بدرجه|ا
 function place(family: number, text: string): number | "none" | undefined {
   if (NO_ANSWER.includes(plainText(text))) return "none";
   return LEVELS[family].get(withoutDegree(text));
+}
+
+/** Different answers of one column that would get the same number. The app must not merge them by itself. */
+function sharing(family: number, column: DataColumn): Set<string> {
+  const byPlace = new Map<number, Set<string>>();
+  for (const { text } of column.answers) {
+    const p = place(family, text);
+    if (typeof p === "number") byPlace.set(p, (byPlace.get(p) ?? new Set()).add(withoutDegree(text)));
+  }
+  return new Set([...byPlace.values()].filter((texts) => texts.size > 1).flatMap((texts) => [...texts]));
 }
 
 export interface CodingDraft {
@@ -101,11 +118,12 @@ function draftFor(family: number, columns: DataColumn[]): CodingDraft {
   const placesOf = (c: DataColumn) => c.answers.map((a) => place(family, a.text)).filter((p): p is number => typeof p === "number");
   const seen = new Set(columns.flatMap(placesOf));
   const toNumber = numbersFor(seen);
+  const shared = new Set(columns.flatMap((c) => [...sharing(family, c)]));
   const outer = seen.has(1) || seen.has(5);
   return sortDraft({
     columns: columns.map((c) => c.key),
     answers: answersOf(columns).map((a) => {
-      const p = place(family, a.text);
+      const p = shared.has(withoutDegree(a.text)) ? undefined : place(family, a.text);
       return { ...a, value: p === "none" ? null : p === undefined ? undefined : toNumber(p) };
     }),
     narrow: outer ? columns.filter((c) => !placesOf(c).some((p) => p === 1 || p === 5)).map((c) => c.key) : [],
@@ -123,12 +141,19 @@ export function suggestCodings(data: DatasetSummary, preparation: Preparation): 
       continue;
     }
     // Most cells must be known answers; a typing mistake may remain and is asked about.
-    const family = FAMILIES.findIndex((_, f) => {
+    // Of two kinds that fit, the one that keeps all answers apart is the better reading.
+    const clear = (f: number) => {
+      const shared = sharing(f, c);
+      return c.answers.filter((a) => place(f, a.text) !== undefined && !shared.has(withoutDegree(a.text))).reduce((n, a) => n + a.count, 0);
+    };
+    const fitting = FAMILIES.map((_, f) => f).filter((f) => {
       const places = c.answers.map((a) => ({ count: a.count, place: place(f, a.text) }));
       const known = places.filter((p) => p.place !== undefined).reduce((n, p) => n + p.count, 0);
       return known >= 0.8 * c.valid && new Set(places.map((p) => p.place).filter((p) => typeof p === "number")).size > 1;
     });
-    if (family >= 0) groups.set(family, [...(groups.get(family) ?? []), c]);
+    if (fitting.length === 0) continue;
+    const family = fitting.reduce((best, f) => (clear(f) > clear(best) ? f : best));
+    groups.set(family, [...(groups.get(family) ?? []), c]);
   }
   return [...[...groups].map(([family, columns]) => draftFor(family, columns)), ...numbers];
 }

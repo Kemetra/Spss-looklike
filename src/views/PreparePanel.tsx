@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
@@ -133,6 +133,8 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onS
   const [ends, setEnds] = useState([String(start.min), String(start.max)]);
   const [error, setError] = useState<unknown>(null);
   const [against, setAgainst] = useState<string[] | "looking" | null>(null);
+  const itemsNow = useRef(axis.items);
+  itemsNow.current = axis.items;
 
   const toggle = (key: string) => {
     const items = axis.items.includes(key) ? axis.items.filter((k) => k !== key) : eligible.map((c) => c.key).filter((k) => k === key || axis.items.includes(k));
@@ -152,13 +154,15 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; busy: boolean; onS
 
   /** The answers as people gave them: an item that goes against the others may be worded in reverse. */
   const lookForReversed = async () => {
+    const asked = axis.items;
     setAgainst("looking");
     setError(null);
     try {
       const { request } = readChoices(data, { ...NO_CHOICES, kind: "reliability", chosen: axis.items });
       if (!request) return setAgainst(null);
       const result = await api.runDataAnalysis(request);
-      setAgainst(result.notes.filter((n) => n.code === "reversed_item").map((n) => n.detail.key));
+      // The person may have changed the items meanwhile.
+      if (itemsNow.current === asked) setAgainst(result.notes.filter((n) => n.code === "reversed_item").map((n) => n.detail.key));
     } catch (e) {
       setAgainst(null);
       setError(e);
