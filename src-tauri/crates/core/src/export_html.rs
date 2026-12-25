@@ -3,7 +3,7 @@
 //! its rules forbid it to. Every text of a result is escaped, so nothing in it is read as code.
 
 use crate::export_docs::{
-    html_escape, Mark, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone,
+    html_escape, Mark, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Spot, Tone,
 };
 use crate::table_shape::{has_two_rows, plain, term_of, Head};
 use base64::Engine;
@@ -92,7 +92,7 @@ enum Part<'a> {
 struct Card<'a> {
     part: String,
     name: String,
-    /// The English name of its one table.
+    /// Its English name.
     term: Option<String>,
     panes: Vec<Pane<'a>>,
 }
@@ -111,64 +111,74 @@ impl<'a> Card<'a> {
     }
 }
 
+/// A line of a source, where the part between two asterisks is in italics.
+fn source(line: &str) -> String {
+    let parts: Vec<String> = line.split('*').map(text).collect();
+    let line = match parts.len() % 2 {
+        1 => (parts.iter().enumerate())
+            .map(|(i, p)| match i % 2 {
+                1 => format!("<i>{p}</i>"),
+                _ => p.clone(),
+            })
+            .collect(),
+        _ => text(line),
+    };
+    format!("<p class=\"source\" dir=\"ltr\">{line}</p>")
+}
+
+/// The sentences that say what was found.
+fn answer_card<'a>(doc: &SimpleDoc, part: &str, name: &str) -> Option<Card<'a>> {
+    let html: String = (doc.paragraphs.iter().enumerate())
+        .map(|(i, p)| {
+            let class = match i == 0 && doc.answer {
+                true => " class=\"lead\"",
+                false => "",
+            };
+            format!("<p{class}>{}</p>", text(p))
+        })
+        .collect();
+    (!html.is_empty()).then(|| Card::of_html(part, name, html))
+}
+
 /// Everything of one result in cards, in the order of reading.
 fn cards(doc: &SimpleDoc) -> Vec<Card<'_>> {
     let rtl = doc.locale == "ar";
     let answer = tr(rtl, "The answer", "النتيجة");
     let mut all: Vec<Card> = Vec::new();
-    if !doc.paragraphs.is_empty() {
-        let mut html = String::new();
-        for (i, p) in doc.paragraphs.iter().enumerate() {
-            let class = if i == 0 && doc.answer {
-                " class=\"lead\""
-            } else {
-                ""
-            };
-            let _ = write!(html, "<p{class}>{}</p>", text(p));
-        }
-        all.push(Card::of_html(answer, tr(rtl, "In short", "الخلاصة"), html));
+    if doc.explained.is_none() {
+        all.extend(answer_card(doc, answer, tr(rtl, "In short", "الخلاصة")));
     }
 
     // Drawings without a place follow the sentences, and tables without one come last.
-    let mut entries: Vec<(i64, String, String, String, Part)> = Vec::new();
+    let mut entries: Vec<(Spot, Part)> = Vec::new();
+    let spot = |part: &str, card: String, at: i64| Spot {
+        part: part.into(),
+        card,
+        term: None,
+        tab: String::new(),
+        at,
+    };
     for picture in &doc.pictures {
-        entries.push(match &picture.place {
-            Some(s) => (
-                s.at,
-                s.part.clone(),
-                s.card.clone(),
-                s.tab.clone(),
-                Part::Picture(picture),
-            ),
-            None => (
-                -1,
-                answer.into(),
-                last_line(&picture.title).into(),
-                String::new(),
-                Part::Picture(picture),
-            ),
-        });
+        let place = (picture.place.clone())
+            .unwrap_or_else(|| spot(answer, last_line(&picture.title).into(), -1));
+        entries.push((place, Part::Picture(picture)));
     }
     for table in &doc.tables {
-        let part = Part::Tables(vec![table]);
-        entries.push(match &table.place {
-            Some(s) => (s.at, s.part.clone(), s.card.clone(), s.tab.clone(), part),
-            None => (
-                i64::MAX,
-                tr(rtl, "The tables", "الجداول").into(),
-                table.name(),
-                String::new(),
-                part,
-            ),
-        });
+        let tables = tr(rtl, "The tables", "الجداول");
+        let place = (table.place.clone()).unwrap_or_else(|| spot(tables, table.name(), i64::MAX));
+        entries.push((place, Part::Tables(vec![table])));
     }
-    entries.sort_by_key(|e| e.0);
+    entries.sort_by_key(|e| e.0.at);
     let first = all.len();
-    for (_, part, name, tab, entry) in entries {
-        let place = all[first..]
-            .iter()
-            .position(|c| c.part == part && c.name == name);
-        let at = match place {
+    for (place, entry) in entries {
+        let Spot {
+            part,
+            card: name,
+            term,
+            tab,
+            ..
+        } = place;
+        let at = match (all[first..].iter()).position(|c| c.part == part && c.name == name) {
             Some(at) => first + at,
             None => {
                 // A part that has begun goes on where it stands.
@@ -177,7 +187,7 @@ fn cards(doc: &SimpleDoc) -> Vec<Card<'_>> {
                 let card = Card {
                     part,
                     name,
-                    term: None,
+                    term,
                     panes: Vec::new(),
                 };
                 all.insert(at, card);
@@ -207,33 +217,43 @@ fn cards(doc: &SimpleDoc) -> Vec<Card<'_>> {
             (_, entry) => pane.parts.push(entry),
         }
     }
-    // A card with one table says its English name too.
     for card in &mut all[first..] {
-        if let [Pane { parts, .. }] = card.panes.as_slice() {
+        // A card with one table says its English name too.
+        if let ([Pane { parts, .. }], None) = (card.panes.as_slice(), &card.term) {
             if let [Part::Tables(tables)] = parts.as_slice() {
                 if shared_name(tables[0]) == card.name {
                     card.term = tables[0].term.clone();
                 }
             }
         }
+        // What stands under the tabs comes after them.
+        card.panes.sort_by_key(|p| p.tab.is_empty());
     }
     all.extend(block_cards(doc));
-    if !doc.footnotes.is_empty() {
-        let mut html = String::new();
-        for (i, note) in doc.footnotes.iter().enumerate() {
-            let class = if doc.is_source(i) {
-                "note source"
-            } else {
-                "note"
+
+    let mut end = tr(rtl, "How it was calculated", "طريقة الحساب").to_string();
+    if let Some(place) = &doc.explained {
+        all.extend(answer_card(doc, &place.part, &place.card));
+        end.clone_from(&place.part);
+    }
+    let notes: String = (doc.footnotes.iter().enumerate())
+        .map(|(i, note)| {
+            let class = match doc.is_source(i) {
+                true => "note source",
+                false => "note",
             };
-            let _ = write!(html, "<p class=\"{class}\">{}</p>", text(note));
-        }
-        let method = tr(rtl, "How it was calculated", "طريقة الحساب");
-        all.push(Card::of_html(
-            method,
-            tr(rtl, "Notes and method", "ملاحظات وطريقة الحساب"),
-            html,
-        ));
+            format!("<p class=\"{class}\">{}</p>", text(note))
+        })
+        .collect();
+    if !notes.is_empty() {
+        let name = tr(rtl, "Notes and method", "ملاحظات وطريقة الحساب");
+        all.push(Card::of_html(&end, name, notes));
+    }
+    if !doc.sources.is_empty() {
+        let name = tr(rtl, "How to cite", "مراجع تُكتب مع هذه النتيجة");
+        let mut card = Card::of_html(&end, name, doc.sources.iter().map(|s| source(s)).collect());
+        card.term = rtl.then(|| "How to cite".into());
+        all.push(card);
     }
     all
 }
@@ -294,22 +314,7 @@ fn block_html(block: &SimpleBlock) -> String {
             Some(plot) => drawing(data, plot.width.min(900.0), alt, None, &[]),
             None => String::new(),
         },
-        SimpleBlock::Source { text: t } => {
-            let parts: Vec<String> = t.split('*').map(text).collect();
-            let line = match parts.len() % 2 {
-                1 => (parts.iter().enumerate())
-                    .map(|(i, p)| {
-                        if i % 2 == 1 {
-                            format!("<i>{p}</i>")
-                        } else {
-                            p.clone()
-                        }
-                    })
-                    .collect(),
-                _ => text(t),
-            };
-            format!("<p class=\"source\" dir=\"ltr\">{line}</p>")
-        }
+        SimpleBlock::Source { text: t } => source(t),
         SimpleBlock::Bars(bars) => {
             let mut out = format!(
                 "<figure><figcaption>{}</figcaption><ul class=\"bars\">",
@@ -438,6 +443,8 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
     // R's own tables, and those of an SPSS file, are read from the left.
     let left = if inside && !first.own {
         " class=\"r\" dir=\"ltr\""
+    } else if first.grid {
+        " class=\"grid\""
     } else {
         ""
     };
@@ -491,6 +498,11 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
                     let _ = write!(out, "<th scope=\"row\"><bdi>{}</bdi></th>", text(cell));
                     continue;
                 }
+                // Thousands of answers: the style of the whole table says what each cell would.
+                if table.grid {
+                    let _ = write!(out, "<td>{}</td>", text(cell));
+                    continue;
+                }
                 let (mark, sign) = match table
                     .marks
                     .get(r)
@@ -499,6 +511,8 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
                     .flatten()
                 {
                     Some(Mark::Clear) => ("clear", ""),
+                    Some(Mark::Good) => ("good", ""),
+                    Some(Mark::Unclear) => ("out", ""),
                     Some(Mark::Low) => ("out", "▾ "),
                     Some(Mark::High) => ("out", "▴ "),
                     None => ("", ""),
@@ -549,17 +563,23 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
     out + "</figure>"
 }
 
-fn pane_html(pane: &Pane, id: &str, many: bool, inside: bool) -> String {
-    let mut out = format!(
-        "<div class=\"pane\" id=\"{id}\" data-tab=\"{}\">",
-        text(&pane.tab)
-    );
-    if many {
+/// `tabs`: how many tabs its card has.
+fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
+    let below = tabs > 0 && pane.tab.is_empty();
+    let mut out = match below {
+        true => "<div class=\"below\">".into(),
+        false => format!(
+            "<div class=\"pane\" id=\"{id}\" data-tab=\"{}\">",
+            text(&pane.tab)
+        ),
+    };
+    if tabs > 1 && !below {
         let _ = write!(out, "<h4 class=\"pane-title\">{}</h4>", text(&pane.tab));
     }
     for part in &pane.parts {
         // One table or drawing under a tab is named by the tab, and one in a card by the card.
-        let named = |name: &str| (pane.parts.len() > 1 || inside).then(|| name.to_string());
+        let named =
+            |name: &str| (pane.parts.len() > 1 || inside || below).then(|| name.to_string());
         match part {
             Part::Html(html) => out.push_str(html),
             Part::Tables(tables) => {
@@ -683,13 +703,9 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             body.push_str("</h3>");
             let inside = !doc.blocks.is_empty()
                 && card.part == tr(doc.locale == "ar", "The content", "المحتوى");
+            let tabs = card.panes.iter().filter(|p| !p.tab.is_empty()).count();
             for (p, pane) in card.panes.iter().enumerate() {
-                body.push_str(&pane_html(
-                    pane,
-                    &format!("c{count}-{p}"),
-                    card.panes.len() > 1,
-                    inside,
-                ));
+                body.push_str(&pane_html(pane, &format!("c{count}-{p}"), tabs, inside));
             }
             body.push_str("</section>");
         }

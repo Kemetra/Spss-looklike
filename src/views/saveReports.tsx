@@ -37,9 +37,14 @@ export const lookFor = (ext: FileKind, look: Look): Look => (ext === "html" ? { 
 
 /** A page in a browser and a workbook have room for everything; what is printed keeps to what a thesis shows. */
 const hasRoom = (dest: string) => /\.(html|xlsx)$/i.test(dest);
-function withMore({ more, ...report }: AnalysisReport, dest: string): AnalysisReport {
+function withMore({ more, printout, ...report }: AnalysisReport, dest: string): AnalysisReport {
   if (!more || !hasRoom(dest)) return report;
-  return { ...report, tables: [...report.tables, ...more.tables], figures: [...(report.figures ?? []), ...more.figures], footnotes: [...more.notes, ...report.footnotes] };
+  return {
+    ...report,
+    tables: [...report.tables, ...more.tables, ...(printout?.tables ?? [])],
+    figures: [...(report.figures ?? []), ...more.figures, ...(printout?.figures ?? [])],
+    footnotes: [...more.notes, ...(printout?.notes ?? []), ...report.footnotes],
+  };
 }
 /** The whole model with its items needs more than the width of a page. */
 const WIDE = 960;
@@ -47,6 +52,7 @@ const WIDE = 960;
 /** Writes results to one Word, Excel or PDF file, or a page for a browser. Each drawing goes in as a picture. `before`: the drawings that stand before the first. `terms`: the supervisor's words. */
 export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0, terms: Say = AS_IS): Promise<void> {
   let n = before;
+  const page = /\.html$/i.test(dest);
   // In a chapter, a drawing has a name of its own, and the words under it do not speak to the reader.
   const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
     const drawn = await drawPicture(
@@ -59,6 +65,8 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
       </WithTerms>,
       locale,
       figure.type === "structure" && figure.items ? WIDE : undefined,
+      // A page for a browser may have dozens of drawings, and is sent by mail.
+      page ? 2 : undefined,
     );
     const { title, reading } = withTerms(figureWords(figure, locale), terms);
     return {
@@ -81,7 +89,9 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     // What a person or a script wrote has no tables of its own, and no answer that the app found.
     const answer = tables.length > 0 && isAnswer(report.paragraphs);
     const inOrder = (lines: string[]) => lines.map((l) => listInOrder(l, report.locale));
-    files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: tables.map(withHeads), blocks: drawn, pictures });
+    // A browser shows the numbers as they are written, and reads no others.
+    const written = page ? tables.map(({ numbers: _, ...t }) => t) : tables;
+    files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: written.map(withHeads), blocks: drawn, pictures });
   }
   await api.exportReports(dest, files, look);
 }

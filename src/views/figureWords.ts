@@ -11,6 +11,11 @@ export const howToRead = (locale: "en" | "ar") => (locale === "ar" ? "كيف ت�
 
 /** What a drawing shows, as its title, and how to read it. The caption of the figure says what is special about it. */
 export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title: string; reading: string[] } {
+  const words = wordsOf(figure, locale);
+  return figure.title ? { ...words, title: figure.title } : words;
+}
+
+function wordsOf(figure: ReportFigure, locale: "en" | "ar"): { title: string; reading: string[] } {
   const L = (en: string, ar: string) => (locale === "ar" ? ar : en);
   const own = [figure.caption];
   switch (figure.type) {
@@ -70,7 +75,7 @@ export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title:
         title: figure.x,
         reading: [
           ...(figure.caption === figure.x ? [L("The circle is the size, and the line around it is its 95% interval.", "الدائرة هي المقدار، والخط حولها هو فترة الثقة 95%.")] : own),
-          L(`The dashed line at ${figure.none} means no effect.`, `الخط المتقطع عند ${figure.none} يعني أنه لا يوجد أثر.`),
+          figure.guide ?? L(`The dashed line at ${figure.none} means no effect.`, `الخط المتقطع عند ${figure.none} يعني أنه لا يوجد أثر.`),
           ...marks,
         ],
       };

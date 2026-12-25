@@ -11,7 +11,7 @@ export interface DrawnPicture {
 }
 
 /** Dots for each dot of the screen: sharp on paper. */
-const SHARP = 3;
+const PAPER = 3;
 const ROOM = 720;
 
 const base64 = (blob: Blob) =>
@@ -45,8 +45,8 @@ const plain = (room: number) => `html, body { margin: 0; padding: 0; width: ${ro
 .file-picture figcaption, .file-picture .da-figure-title { display: none; }
 .file-picture figure { margin: 0; border: 0; padding: 0; background: none; }`;
 
-/** Draws one element of the app as it stands on the screen at the normal size of letters. `room`: the widest it may be. */
-export async function drawPicture(element: React.ReactElement, locale: Locale, room = ROOM): Promise<DrawnPicture> {
+/** Draws one element of the app as it stands on the screen at the normal size of letters. `room`: the widest it may be. `sharp`: dots for each dot of the screen. */
+export async function drawPicture(element: React.ReactElement, locale: Locale, room = ROOM, sharp = PAPER): Promise<DrawnPicture> {
   styles ??= readStyles().catch((e) => {
     styles = null;
     throw e;
@@ -84,7 +84,7 @@ export async function drawPicture(element: React.ReactElement, locale: Locale, r
       image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(whole)}`;
       await image.decode();
       const canvas = document.createElement("canvas");
-      [canvas.width, canvas.height] = [width * SHARP, height * SHARP];
+      [canvas.width, canvas.height] = [width * sharp, height * sharp];
       const paper = canvas.getContext("2d")!;
       paper.fillStyle = "#ffffff";
       paper.fillRect(0, 0, canvas.width, canvas.height);

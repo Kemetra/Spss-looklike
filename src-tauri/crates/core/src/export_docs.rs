@@ -883,6 +883,12 @@ pub struct SimpleDoc {
     /// The file, the number of people and the day, for the top of the page in a browser.
     #[serde(default)]
     pub facts: Vec<(String, String)>,
+    /// Where the sentences stand in the page for a browser, when they do not come first.
+    #[serde(default)]
+    pub explained: Option<Spot>,
+    /// What to cite, for the end of that page.
+    #[serde(default)]
+    pub sources: Vec<String>,
 }
 
 /// Where a table or a drawing stands in the page for a browser: the part, the card and its tab.
@@ -890,17 +896,23 @@ pub struct SimpleDoc {
 pub struct Spot {
     pub part: String,
     pub card: String,
+    /// The English name of the card in an Arabic report.
+    #[serde(default)]
+    pub term: Option<String>,
+    /// What has no tab in a card with tabs stands under them, always in sight.
     #[serde(default)]
     pub tab: String,
     pub at: i64,
 }
 
-/// What is special about a number in the page for a browser: a clear p-value, or a number below or
-/// above its usual guide.
+/// What is special about a number in the page for a browser: a p-value below 0.05; one that is not,
+/// where it is about a relationship; a number as wished; and one below or above its usual guide.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mark {
     Clear,
+    Unclear,
+    Good,
     Low,
     High,
 }
@@ -1054,6 +1066,9 @@ pub struct SimpleTable {
     /// What the marks mean.
     #[serde(default)]
     pub legend: String,
+    /// A matrix of many small numbers, drawn lightly.
+    #[serde(default)]
+    pub grid: bool,
 }
 
 impl SimpleTable {

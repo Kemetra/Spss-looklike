@@ -448,6 +448,8 @@ export interface DataAnalysisResult {
   /** Regression only; missing in results of an older version. */
   factors?: Factor[];
   tables: ResultTable[];
+  /** Everything behind a PLS-SEM model, also the scores and answers of each person. Only the report page reads it. */
+  printout?: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
   /** Missing in results of an older version. */
@@ -490,7 +492,9 @@ export interface AnalysisReport {
     /** Where the table stands in the report that opens in a browser, and what it is about when several tables say the same about different things. */
     place?: Place;
     about?: string;
-    /** For each cell of `numbers`: a clear p-value, or a number below or above its usual guide. `legend` says it in words. */
+    /** A matrix of many small numbers, drawn lightly. */
+    grid?: boolean;
+    /** For each cell of `numbers`: what is special about it. `legend` says it in words. */
     marks?: (CellMark | null)[][];
     legend?: string;
   }[];
@@ -499,20 +503,29 @@ export interface AnalysisReport {
   facts?: [name: string, value: string][];
   /** Tables and drawings for the reader who asks for more. They have no numbers of their own, and stay out of Word, PDF and the chapter. */
   more?: { tables: AnalysisReport["tables"]; figures: ReportFigure[]; notes: string[] };
+  /** Everything else that a printed report of a model has. Only the page for a browser has room for it. */
+  printout?: { tables: AnalysisReport["tables"]; figures: ReportFigure[]; notes: string[] };
+  /** Where the sentences stand in the page for a browser, when they do not come first. */
+  explained?: Place;
+  /** What to cite, for the end of the page. Always English; the part between two asterisks is in italics. */
+  sources?: string[];
   /** What a script showed, or the parts of a chapter, in their own order. Stands after the tables. */
   blocks?: ReportBlock[];
   /** Every number in them is also in a table. Files get them as pictures. */
   figures?: ReportFigure[];
 }
 
-/** A part of the report, a card in it, and a tab of the card. `at` puts them in order. */
+/** A part of the report, a card in it, and a tab of the card. What has no tab stands under the tabs. `at` puts them in order. */
 export interface Place {
   part: string;
   card: string;
+  /** The English name of the card in an Arabic report. */
+  term?: string;
   tab?: string;
   at: number;
 }
-export type CellMark = "clear" | "low" | "high";
+/** A p-value below 0.05; one that is not, where that is about a relationship; a number that is as wished; and one below or above its usual guide. */
+export type CellMark = "clear" | "unclear" | "good" | "low" | "high";
 
 export type ReportTable = AnalysisReport["tables"][number];
 export type ReportBlock =
@@ -543,8 +556,8 @@ export interface PathModel {
   serial: boolean;
 }
 
-/** Every drawing of a report. `place`: where it stands in the report that opens in a browser. */
-export type ReportFigure = Drawing & { place?: Place };
+/** Every drawing of a report. `place`: where it stands in the report that opens in a browser. `title`: where its kind alone does not say what it is about. */
+export type ReportFigure = Drawing & { place?: Place; title?: string };
 
 type Drawing =
   | {
@@ -643,6 +656,8 @@ type Drawing =
       x: string;
       /** The value that means no difference or no relationship; null for averages, which have none. */
       none: number | null;
+      /** `none` is a usual guide, and this is what it says. */
+      guide?: string;
       /** Ratios are drawn so that 0.5 and 2 lie equally far from 1. */
       ratio?: boolean;
       /** `weight`: the share of a study, shown by the size of its mark. `total`: all of them together, with the range of a new one. */

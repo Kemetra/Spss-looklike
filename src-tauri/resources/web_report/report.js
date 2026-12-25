@@ -42,14 +42,17 @@
   });
   document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
 
-  // Tabs
+  // Tabs. What belongs to the one table of a tab, its search and its copy button, stands beside the tabs.
+  const beside = new Map();
+  const opened = [];
   for (const card of all(".card")) {
     const panes = all(":scope > .pane", card);
     if (panes.length < 2) continue;
     card.classList.add("has-tabs");
-    const bar = make("div", { className: "tabs" });
-    bar.setAttribute("role", "tablist");
-    bar.setAttribute("aria-label", card.querySelector("h3").textContent);
+    const list = make("div", { className: "tab-list" });
+    const bar = make("div", { className: "tabs" }, list);
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-label", card.querySelector("h3").textContent);
     const tabs = panes.map((pane, i) => {
       const tab = make("button", { type: "button", id: `${pane.id}-tab`, textContent: pane.dataset.tab });
       tab.setAttribute("role", "tab");
@@ -65,9 +68,11 @@
         tab.tabIndex = i === chosen ? 0 : -1;
         panes[i].hidden = i !== chosen;
       });
+      bar.querySelector(":scope > .rows")?.remove();
+      if (beside.has(panes[chosen])) bar.append(beside.get(panes[chosen]));
       if (focus) tabs[chosen].focus();
     };
-    bar.addEventListener("keydown", (e) => {
+    list.addEventListener("keydown", (e) => {
       const now = tabs.indexOf(document.activeElement);
       const next = getComputedStyle(bar).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
       const back = next === "ArrowLeft" ? "ArrowRight" : "ArrowLeft";
@@ -76,9 +81,9 @@
       e.preventDefault();
       show(to, true);
     });
-    bar.append(...tabs);
+    list.append(...tabs);
     panes[0].before(bar);
-    show(0);
+    opened.push(() => show(0));
   }
 
   // A search does not mind the shapes of letters or the marks over them.
@@ -137,6 +142,11 @@
     // One table alone in a card: its button stands beside the name of the card.
     const figure = holder.parentElement;
     const title = figure.closest(".card")?.querySelector(":scope > h3");
+    const pane = figure.parentElement;
+    if (pane.matches(".has-tabs > .pane") && all(".scroll", pane).length === 1 && holder === figure.firstElementChild) {
+      beside.set(pane, tools);
+      continue;
+    }
     const alone = title && figure.closest(".card").querySelectorAll("figure").length === 1 && figure.firstElementChild === holder && !figure.previousElementSibling;
     if (alone && rows.length <= 8) {
       const head = make("div", { className: "card-head" });
@@ -146,6 +156,7 @@
       holder.before(tools);
     }
   }
+  for (const open of opened) open();
   for (const drawing of all(".drawing")) {
     const image = drawing.querySelector("img");
     const link = make("a", { className: "btn small", href: image.src, download: `${image.alt.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "drawing"}.png`, textContent: words.save });

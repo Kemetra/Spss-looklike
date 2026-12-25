@@ -24,6 +24,8 @@ const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
 const SEM: &str = include_str!("../../../resources/r_bridge/sem.R");
 /// What stands behind such a model: fit, the bootstrap in full, power and the answers to each item.
 const PLS_DETAIL: &str = include_str!("../../../resources/r_bridge/pls_detail.R");
+/// Everything a printed report of it has: matrices, scores, residuals, answers and settings.
+const PLS_PRINTOUT: &str = include_str!("../../../resources/r_bridge/pls_printout.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Two theories against the same data, read after the models.
@@ -78,13 +80,14 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 42] = [
+pub(crate) const PARTS: [(&str, &str); 43] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
     ("pls.R", PLS),
     ("sem.R", SEM),
     ("pls_detail.R", PLS_DETAIL),
+    ("pls_printout.R", PLS_PRINTOUT),
     ("pls_more.R", PLS_MORE),
     ("theories.R", THEORIES),
     ("tests.R", TESTS),
@@ -732,6 +735,10 @@ pub struct DataAnalysisResult {
     /// Regression only.
     pub factors: Vec<Factor>,
     pub tables: Vec<ResultTable>,
+    /// Everything behind the result, for the report page only. It can hold the answers and scores
+    /// of each person, so nothing that reads `tables` meets it: not the AI, the chapter or Word.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub printout: Vec<ResultTable>,
     pub notes: Vec<ResultNote>,
     pub complete_rows: bool,
     pub robust: bool,
@@ -2219,6 +2226,7 @@ pub fn run_analysis(
         },
         factors: vec![],
         tables: vec![],
+        printout: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
         robust: req.robust && uses_robust_errors(req),
@@ -2262,11 +2270,17 @@ pub fn run_analysis(
                     [&table, &row, &col, &value],
                 );
             }
-            _ => add_cell(
-                |r| resolve(data, constructs, r),
-                &mut result.tables,
-                [&table, &row, &col, &value],
-            ),
+            _ => {
+                let (tables, table) = match table.strip_prefix("full/") {
+                    Some(table) => (&mut result.printout, table),
+                    None => (&mut result.tables, table.as_str()),
+                };
+                add_cell(
+                    |r| resolve(data, constructs, r),
+                    tables,
+                    [table, &row, &col, &value],
+                );
+            }
         }
     }
     if matches!(
@@ -2275,9 +2289,11 @@ pub fn run_analysis(
     ) {
         name_rows(data, &mut result.tables);
     }
+    name_rows(data, &mut result.printout);
     let notes = result.notes.iter_mut().map(|n| &mut n.detail);
     more::name_parts(data, req, &mut result.tables, notes)?;
     fill_rows(&mut result.tables);
+    fill_rows(&mut result.printout);
     Ok(result)
 }
 
@@ -2398,7 +2414,8 @@ pub(crate) fn add_cell(
     tables: &mut Vec<ResultTable>,
     [table, row, col, value]: [&str; 4],
 ) {
-    let t = match tables.iter().position(|t| {
+    // R writes a table row by row, so the place is nearly always the last one.
+    let t = match tables.iter().rposition(|t| {
         t.id == table
             || t.subject
                 .as_ref()
@@ -2426,7 +2443,7 @@ pub(crate) fn add_cell(
             t.columns.len() - 1
         }
     };
-    let r = match t.rows.iter().position(|r| r.label.key == row) {
+    let r = match t.rows.iter().rposition(|r| r.label.key == row) {
         Some(r) => r,
         None => {
             t.rows.push(ResultRow {

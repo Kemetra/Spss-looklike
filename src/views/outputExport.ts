@@ -1,3 +1,4 @@
+import { SOURCES, citeR, inOrder, partsOf, sourcesOf } from "./references";
 import { ARABIC_RUN } from "../components/RText";
 import { outputsText } from "../i18n/outputs";
 import { scriptFacts, scriptText } from "../i18n/scripts";
@@ -16,6 +17,9 @@ function firstLine(code: string | null): string {
   const lines = (code ?? "").split("\n").filter((line) => !STARTERS.includes(line.trim()));
   return lines.map((line) => line.replace(/^[#\s'-]+/, "").trim()).find(Boolean)?.slice(0, 60) ?? "";
 }
+
+/** Whether one of the results holds the answers of each person, for its page in a browser. */
+export const hasPeople = (items: OutputItem[]) => items.some((i) => i.kind === "analysis" && i.result.printout?.some((t) => t.id === "pls_answers"));
 
 export function titleOf(item: OutputItem, locale: Locale): string {
   if (item.title) return item.title;
@@ -108,8 +112,8 @@ export function figuresBefore(items: OutputItem[], id: string, locale: Locale): 
   return before.reduce((n, item) => n + (item.kind === "analysis" ? (buildReport(item.result, locale).figures?.length ?? 0) : 0), 0);
 }
 
-/** The entries as Word and Excel receive them: what the page shows, in the same order. `before`: the tables that stand before the first. */
-export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0): AnalysisReport[] {
+/** The entries as Word and Excel receive them: what the page shows, in the same order. `before`: the tables that stand before the first. `all`: with what only the page for a browser has room for. `people`: also the tables with a row for each person. */
+export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0, all = false, people = true): AnalysisReport[] {
   return items.map((item) => {
     const title = titleOf(item, locale);
     if (item.kind === "text") {
@@ -117,9 +121,17 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     }
     if (item.kind === "script") return scriptReport(item, title, locale);
     if (item.kind === "spss") return spssReport(item, title, locale);
-    const report = numberTables(buildReport(item.result, locale), look, before);
+    const report = numberTables(buildReport(item.result, locale, all), look, before);
     before += report.tables.length;
     const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
-    return { ...report, title, paragraphs: [...report.paragraphs, ...draft] };
+    const sources = all && sourcesOf(item.result);
+    const { printout } = report;
+    return {
+      ...report,
+      ...(printout && !people ? { printout: { ...printout, tables: printout.tables.filter((t) => !t.onePerRow) } } : {}),
+      title,
+      paragraphs: [...report.paragraphs, ...draft],
+      ...(sources ? { sources: inOrder([...[...sources, ...partsOf(item.result).flatMap((p) => p.sources)].map((id) => SOURCES[id]), citeR(item.result.rVersion, item.result.ranAt.slice(0, 4))]) } : {}),
+    };
   });
 }

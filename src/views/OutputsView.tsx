@@ -24,7 +24,7 @@ import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
 import { itemsIn, setName } from "./thesisWords";
 import { FILE_KINDS, lookFor, saveReports, type FileKind } from "./saveReports";
-import { cleanFileName, figuresBefore, reportsOf, tablesBefore, titleOf } from "./outputExport";
+import { cleanFileName, figuresBefore, hasPeople, reportsOf, tablesBefore, titleOf } from "./outputExport";
 import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -90,6 +90,23 @@ export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
   );
 };
 
+/** Whether the page for a browser also shows the answers and scores of each person. Remembered on this computer. */
+const PEOPLE_KEY = "thesis-studio-page-people";
+const withPeople = () => {
+  try {
+    return localStorage.getItem(PEOPLE_KEY) !== "no";
+  } catch {
+    return true;
+  }
+};
+const keepPeople = (yes: boolean) => {
+  try {
+    localStorage.setItem(PEOPLE_KEY, yes ? "yes" : "no");
+  } catch {
+    // It holds until the program closes.
+  }
+};
+
 export const OutputsView: React.FC<{
   outputs: Outputs;
   analysis: ReturnType<typeof useDataAnalysis>;
@@ -127,6 +144,7 @@ export const OutputsView: React.FC<{
   const [codeOf, setCodeOf] = useState<string | null>(null);
   const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [people, setPeople] = useState(withPeople);
   const files = useThesisFiles();
   const terms = useTerms(locale);
   const shownItems = useItemsShown(items);
@@ -146,7 +164,7 @@ export const OutputsView: React.FC<{
         title: t.exportTitle,
         name: (l) => cleanFileName(name(l)) || outputsText[l].defaultName,
         ext,
-        write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l)), lookFor(ext, look), figuresBefore(items, which[0].id, l), say),
+        write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people), lookFor(ext, look), figuresBefore(items, which[0].id, l), say),
       });
       if (file) setExported({ file });
     } catch (e) {
@@ -253,6 +271,12 @@ export const OutputsView: React.FC<{
                   </button>
                 ))}
               </Menu>
+            )}
+            {api.isTauri() && hasPeople(items) && (
+              <label className="check-row">
+                <input type="checkbox" checked={people} onChange={(e) => (setPeople(e.target.checked), keepPeople(e.target.checked))} />
+                {t.people}
+              </label>
             )}
             <Menu icon={<Ellipsis size={16} aria-hidden="true" />} label={tx("More", "المزيد")}>
               {openButton}

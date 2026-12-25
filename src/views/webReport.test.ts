@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { namePlaces } from "../components/namePlaces";
 import { sharedHeadings } from "../components/ReportBody";
 import type { DataAnalysisResult, ReportFigure, ResultTable } from "../types/dataAnalysis";
+import { DEFAULT_SAVED, lookOf } from "../look";
 import { buildReport } from "./analysisReport";
 import { figureWords } from "./figureWords";
+import { hasPeople, reportsOf } from "./outputExport";
+import type { OutputItem } from "./outputs";
 import { marksOf, placeOf } from "./reportParts";
 
 const word = (key: string) => ({ key, names: [] as string[] });
@@ -63,7 +66,7 @@ describe("the detail behind a model", () => {
     const square = report.more!.tables.find((t) => t.title.startsWith("HTMT: every pair"))!;
     expect(square.headers).toEqual(["", "A", "B"]);
     expect(square.rows).toEqual([["B", "0.950", ""], ["Y", "", "0.400"]]);
-    expect(square.marks).toEqual([["high", null], [null, null]]);
+    expect(square.marks).toEqual([["high", null], [null, "good"]]);
   });
 
   it("puts the loading or the weight of every item in the drawing of the whole model", () => {
@@ -107,16 +110,84 @@ describe("places and marks", () => {
 
   it("marks what is outside a guide and explains only the marks that are there", () => {
     const { marks, legend } = marksOf("pls_quality", [[0.63, 0.47], [0.87, 0.77]], [["rho_c", "ave"], ["rho_c", "ave"]], () => false, "en");
-    expect(marks).toEqual([["low", "low"], [null, null]]);
-    expect(legend).toContain("AVE");
+    expect(marks).toEqual([["low", "low"], ["good", "good"]]);
+    expect(legend).toContain("AVE ≥ 0.50");
+    expect(legend).toContain("▾");
     expect(legend).not.toContain("HTMT");
-    expect(marksOf("pls_quality", [[0.9]], [["rho_c"]], () => false, "en")).toEqual({});
+    expect(marksOf("pls_quality", [[0.9]], [["rho_c"]], () => false, "en").legend).not.toContain("▾");
     // A guide belongs to its own table only.
     expect(marksOf("frequencies", [[0.1]], [["ave"]], () => false, "en")).toEqual({});
   });
 
+  it("paints a p-value red only where it is about a relationship", () => {
+    const p = (id: string) => marksOf(id, [[0.01], [0.4]], [["p"], ["p"]], (k) => k === "p", "en").marks;
+    expect(p("pls_paths")).toEqual([["good"], ["unclear"]]);
+    expect(p("normality")).toEqual([["clear"], [null]]);
+  });
+
   it("tells where the numbers come from at the top of the page", () => {
     expect(buildReport(model, "en").facts).toEqual([["Data file", "f.csv"], ["People used", "98 of 100"], ["Calculated on", "2026-12-25"], ["Programs", "Thesis Studio 1, R 4"]]);
+  });
+});
+
+describe("everything behind a model, for the page in a browser", () => {
+  const people = (id: string, columns: string[], cells: number[][]) => table(id, null, columns, cells.map((c, i) => row(`row${i + 2}`, [], c)));
+  const full = {
+    ...model,
+    printout: [
+      people("pls_answers", ["V1", "V2"], [[4, 1.5], [3, 2]]),
+      people("pls_scores", ["L1"], [[0.12345], [-1]]),
+      table("pls_settings", null, ["value"], [row("most_rounds", [], [300]), row("tolerance", [], [1e-7]), row("rounds", [], [5])]),
+      table("pls_weights_spread", axis(1, "A"), ["start", "step", "bar1", "bar2"], [row("V1", ["A1"], [0.5, 0.1, 40, 60])]),
+    ],
+  } as DataAnalysisResult;
+  const page = (locale: "ar" | "en" = "en") => buildReport(full, locale, true);
+  const found = (title: string) => page().printout!.tables.find((t) => t.title === title)!;
+
+  it("goes to that page and nowhere else", () => {
+    expect(buildReport(full, "en").printout).toBeUndefined();
+    const rest = { ...page(), printout: undefined };
+    expect(JSON.stringify(rest)).not.toContain("0.123");
+  });
+
+  it("draws each result as a square and as a list", () => {
+    expect(found("Path coefficients")).toMatchObject({ headers: ["", "A", "B", "Y"], rows: [["A", "", "", "0.500"], ["B", "", "", "0.100"], ["Y", "", "", ""]] });
+    expect(found("Outer loadings").rows.slice(2, 4)).toEqual([["B1", "", "0.800", ""], ["B2", "", "0.550", ""]]);
+    expect(found("Outer loadings").marks![3]).toEqual([null, "low", null]);
+    expect(found("Inner model").rows.map((r) => r[3])).toEqual(["1", "1", ""]);
+    expect(found("Effect size f²").legend).toMatch(/^From the axis of the row/);
+  });
+
+  it("names a person by the row in the file, and writes the answers as they were given", () => {
+    expect(found("Answers of each person")).toMatchObject({ rows: [["2", "4", "1.500"], ["3", "3", "2.000"]], onePerRow: true, grid: true });
+    expect(found("Scores of the axes for each person").rows).toEqual([["2", "0.123"], ["3", "-1.000"]]);
+  });
+
+  it("starts with the drawing of the model and ends with the words", () => {
+    for (const locale of ["ar", "en"] as const) {
+      const report = page(locale);
+      const all = [...report.tables, ...report.figures!, ...report.more!.tables, ...report.more!.figures, ...report.printout!.tables, ...report.printout!.figures];
+      const first = all.reduce((a, b) => (a.place!.at <= b.place!.at ? a : b));
+      expect(first).toMatchObject({ type: "structure" });
+      expect(Math.max(...all.map((x) => x.place!.at))).toBeLessThan(report.explained!.at);
+      // Every table has a place that is made for it.
+      expect(all.filter((x) => x.place!.part === (locale === "ar" ? "الجداول" : "The tables"))).toEqual([]);
+    }
+  });
+
+  it("gives the weights of each axis a tab of its own", () => {
+    const [weights] = page().printout!.figures.filter((f) => f.type === "spread");
+    expect(weights.place).toMatchObject({ card: "Outer weights: histogram", tab: "A" });
+  });
+
+  it("leaves the people out when asked", () => {
+    const item = { kind: "analysis", id: "1", title: "", result: full, aiDraft: null, made: null } as OutputItem;
+    const titles = (people: boolean) => reportsOf([item], "en", lookOf(DEFAULT_SAVED), 0, true, people)[0].printout!.tables.map((t) => t.title);
+    expect(hasPeople([item])).toBe(true);
+    expect(titles(true)).toContain("Answers of each person");
+    expect(titles(false)).not.toContain("Answers of each person");
+    expect(titles(false)).toContain("Path coefficients");
+    expect(reportsOf([item], "en", lookOf(DEFAULT_SAVED), 0, true)[0].sources!.length).toBeGreaterThan(1);
   });
 });
 

@@ -10,8 +10,8 @@
   --deep: #00525a;
   --tint: #e0f0f0;
   --on-accent: #ffffff;
-  --warn-ink: #674500;
-  --warn: #fdf0d2;
+  --good: #17713f;
+  --bad: #b3261e;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -26,8 +26,8 @@
   --deep: #9ddde1;
   --tint: #1d3a3f;
   --on-accent: #08282b;
-  --warn-ink: #ffd98a;
-  --warn: #43350f;
+  --good: #7fdca2;
+  --bad: #ffa49b;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -123,10 +123,13 @@ h2 { font-size: 21px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhe
 .strong { font-weight: 600; }
 
 /* The tabs of a card */
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
-.tabs button { margin-bottom: -1px; padding: 6px 14px; border: 0; border-bottom: 3px solid transparent; background: none; cursor: pointer; }
-.tabs button:hover { background: var(--soft); }
-.tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--deep); font-weight: 600; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.tab-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.tabs > .rows { flex: 1; justify-content: flex-end; align-self: center; margin: 0 0 5px; }
+.tabs > .rows .left { display: none; }
+.tab-list button { margin-bottom: -1px; padding: 6px 14px; border: 0; border-bottom: 3px solid transparent; background: none; cursor: pointer; }
+.tab-list button:hover { background: var(--soft); }
+.tab-list button[aria-selected="true"] { border-color: var(--accent); color: var(--deep); font-weight: 600; }
 .pane + .pane { margin-top: 22px; }
 .has-tabs .pane + .pane { margin-top: 0; }
 .pane-title { margin-bottom: 8px; color: var(--deep); font-size: 15px; font-weight: 600; }
@@ -154,9 +157,22 @@ tbody tr:hover > * { background: var(--soft); }
 td.n { white-space: nowrap; }
 .group th { padding-top: 12px; background: var(--soft); color: var(--deep); }
 .clear { font-weight: 600; color: var(--deep); }
-.out { background: var(--warn); color: var(--warn-ink); font-weight: 600; }
+.good { color: var(--good); font-weight: 600; }
+.out { color: var(--bad); font-weight: 600; }
+/* Whole matrices, and the answers of each person. The names of the rows stay in sight. */
+.grid td, .grid thead th { padding: 5px 11px; white-space: nowrap; text-align: right; }
+.grid td { direction: ltr; unicode-bidi: isolate; }
+.grid tbody th, .grid thead th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; min-width: 0; padding: 5px 13px; background: var(--card); text-align: start; }
+.grid thead th:first-child { background: var(--soft); }
+.grid tr > :first-child { border-inline-end: 1px solid var(--line); }
 .r { direction: ltr; }
 pre { margin: 8px 0; padding: 12px 14px; overflow-x: auto; border-radius: 8px; background: var(--soft); font: 13px/1.6 "Cascadia Mono", Consolas, monospace; text-align: left; }
+
+/* What stands under the tabs of a card, always in sight. */
+.below { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; margin-top: 18px; }
+.below > figure { display: flex; flex-direction: column; min-width: 0; margin: 0 !important; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.below .paper { margin: auto 0; padding: 6px; }
+.below .reading { max-width: none; }
 
 /* Drawings are made on white paper, and keep it in the dark. */
 .drawing .paper { padding: 14px; border-radius: 8px; background: #ffffff; text-align: center; overflow-x: auto; }
@@ -185,7 +201,7 @@ html:not(.js) main { margin-inline-start: 0; }
   @page { margin: 14mm; }
   :root, :root[data-theme="dark"] {
     --page: #fff; --card: #fff; --soft: #f3f6f6; --ink: #000; --quiet: #333; --line: #bbb; --strong-line: #555;
-    --accent: #00747d; --deep: #00525a; --tint: #f3f6f6; --warn-ink: #000; --warn: #f3f3f3;
+    --accent: #00747d; --deep: #00525a; --tint: #f3f6f6; --good: #17713f; --bad: #b3261e;
   }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body { font-size: 10.5pt; }
@@ -202,4 +218,8 @@ html:not(.js) main { margin-inline-start: 0; }
   h2, h3, .part-title, .pane-title, figcaption { break-after: avoid; }
   tr, .drawing, .whole { break-inside: avoid; }
   .drawing .paper { padding: 0; }
+  .below { display: block; }
+  .below > figure { margin-top: 14px !important; padding: 0; border: 0; }
+  .grid tbody th, .grid thead th:first-child { position: static; }
+  .grid td, .grid th { padding: 2px 4px !important; font-size: 6.5pt; }
 }

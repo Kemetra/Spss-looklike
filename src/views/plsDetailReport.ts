@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { PRINTOUT_TABLES, isPrintedPair } from "./plsPrintout";
 
 /** What stands behind a PLS-SEM model: fit, power, the bootstrap in full, squares of the lists, and their drawings. */
 type Pair = readonly [en: string, ar: string];
@@ -17,7 +18,7 @@ const MORE: Record<string, Pair> = {
   pls_least: ["The smallest relationship that this sample can show", "أصغر علاقة تستطيع هذه العينة إظهارها"],
   pls_items_seen: ["Answers to each item", "وصف إجابات كل فقرة"],
 };
-export const PLS_DETAIL_TABLES: Record<string, Pair> = { ...FIT, ...MORE };
+export const PLS_DETAIL_TABLES: Record<string, Pair> = { ...FIT, ...MORE, ...PRINTOUT_TABLES };
 export const isDetail = (id: string) => id in MORE;
 /** Points of a drawing, never shown as a table. */
 export const PLS_DRAWN_ONLY = ["pls_spread"];
@@ -25,7 +26,15 @@ export const PLS_DRAWN_ONLY = ["pls_spread"];
 export const PLS_DETAIL_WORDS: Record<string, Pair> = {
   saturated: ["Saturated model", "النموذج المشبع (Saturated)"],
   estimated: ["Estimated model", "النموذج المقدَّر (Estimated)"],
+  saturated_factors: ["Saturated model, axes as common factors", "النموذج المشبع، والمحاور عوامل مشتركة"],
+  estimated_factors: ["Estimated model, axes as common factors", "النموذج المقدَّر، والمحاور عوامل مشتركة"],
   d_uls: ["d_ULS", "d_ULS"],
+  d_g: ["d_G", "d_G"],
+  high_95: ["95% of the samples are below", "95% من العينات أقل من"],
+  high_99: ["99% of the samples are below", "99% من العينات أقل من"],
+  sd_n: ["Standard deviation", "الانحراف المعياري"],
+  cvm: ["Cramér-von Mises", "اختبار Cramér-von Mises"],
+  cvm_p: ["p of that test", "القيمة الاحتمالية للاختبار"],
   boot_mean: ["Mean of the samples", "متوسط العينات"],
   bias: ["Bias", "التحيز (Bias)"],
   bc_low: ["95% bias-corrected CI, low", "فترة الثقة المصححة 95%: من"],
@@ -46,12 +55,19 @@ export const PLS_DETAIL_ONE_DECIMAL = ["power_05", "power_01"];
 export const PLS_DETAIL_COUNTS = ["need_05_80", "need_01_80", "need_05_90", "need_01_90"];
 
 /** Numbers of the bootstrap keep three decimals, so that an interval from 0.00012 to 0.114 does not look like two kinds of number. */
-export const plsDetailFormat = (table: string, column: string) => (/^pls_.+_boot$/.test(table) && /^(b|boot_.+|bc_.+)$/.test(column) ? "bias" : column);
+export const plsDetailFormat = (table: string, column: string) =>
+  (/^pls_.+_boot$/.test(table) && /^(b|boot_.+|bc_.+|high_.+)$/.test(column)) || (/_seen$/.test(table) && column !== "cvm_p") ? "bias" : table === "pls_importance" && column === "importance" ? "b" : column;
 
 /** The same column key means something else in these tables. */
 export function plsDetailHeading(table: string, column: string): Pair | undefined {
-  if (column === "kurtosis" && table === "pls_items_seen") return ["Kurtosis", "التفرطح"];
+  if (column === "kurtosis" && /^pls_.+_seen$/.test(table)) return ["Kurtosis", "التفرطح"];
   if (column !== "b") return undefined;
+  if (table === "pls_loadings_boot") return ["Loading", "التشبع"];
+  if (table === "pls_weights_boot") return ["Weight", "الوزن"];
+  if (table === "pls_fit_boot") return ["This data", "بياناتك"];
+  if (/^pls_(item_)?vif_boot$/.test(table)) return ["VIF", "VIF"];
+  if (table === "pls_joined_boot") return ["Correlation", "الارتباط"];
+  if (isPrintedPair(table)) return ["HTMT", "HTMT"];
   if (table === "pls_paths_boot" || table === "pls_power") return ["Path coefficient", "معامل المسار"];
   if (table === "pls_r2_boot") return ["R²", "معامل التحديد R²"];
   if (table === "pls_f2_boot") return ["f²", "حجم الأثر f²"];
@@ -120,7 +136,7 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
   const of = reader(paths);
   if (paths && new Set(paths.rows.map((r) => r.label.key.split("|")[1])).size > 1) {
     const shape = square(paths, "b", false, tools);
-    if (shape) tables.push({ id: "pls_paths_square", title: L(["Direct relationships: from the row to the column", "العلاقات المباشرة: من الصف إلى العمود"]), ...shape });
+    if (shape) tables.push({ id: "paths_square", title: L(["Direct relationships: from the row to the column", "العلاقات المباشرة: من الصف إلى العمود"]), ...shape });
   }
   const htmt = find("htmt");
   const shape = htmt && htmt.rows.length > 1 ? square(htmt, "htmt", true, tools) : null;

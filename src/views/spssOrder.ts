@@ -54,7 +54,7 @@ function pick(table: ResultTable, columns: Pick[], id = table.id): ShownTable {
   };
 }
 
-const asItIs = (t: ResultTable): ShownTable => ({
+export const asItIs = (t: ResultTable): ShownTable => ({
   ...t,
   columns: t.columns.map((c) => ({ label: c, format: c.key })),
 });

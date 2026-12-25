@@ -22,17 +22,29 @@ pls_reliability <- function(R, s, m, l) {
     rho_c = sum(loading)^2 / (sum(loading)^2 + sum(1 - loading^2)), ave = mean(loading^2))
 }
 
-# Cohen's f2: the R2 that is lost without an arrow, over what stays unexplained.
-pls_f2 <- function(s, m, arrows) {
-  own <- lapply(setNames(m$explained, m$explained), function(l) {
-    from <- m$causes[[l]]
-    inverse <- tryCatch(solve(s$C[from, from, drop = FALSE], tol = 1e-30), error = function(e) matrix(NA_real_, length(from), length(from)))
-    s$B[from, l]^2 / diag(inverse) / (1 - s$r2[[l]])
-  })
-  vapply(seq_len(nrow(arrows)), function(i) {
-    l <- arrows[i, 2L]
-    own[[m$lv[[l]]]][[match(arrows[i, 1L], m$causes[[l]])]]
-  }, 0)
+# The three of them that have a bootstrap interval, for all constructs at once: this runs for every sample.
+pls_qualities <- function(R, s, m) {
+  p <- colSums(m$member)
+  L <- s$L * m$member
+  part <- colSums(L)^2
+  squares <- colSums(L^2)
+  rbind(alpha_std = p / (p - 1) * (1 - p / colSums(m$member * (R %*% m$member))),
+    rho_c = part / (part + p - squares), ave = squares / p)
+}
+
+# How much of each item the other items of its construct repeat. `inside`: the item and construct
+# of each number. All constructs are turned over at once, as blocks of one matrix.
+pls_item_vif <- function(R, m, inside) {
+  alone <- colSums(m$member)[inside[, 2L]] < 2
+  whole <- tryCatch(diag(chol2inv(chol(R * tcrossprod(m$member)))), error = function(e) NULL)
+  if (!is.null(whole)) return(ifelse(alone, NA_real_, whole[inside[, 1L]]))
+  found <- rep(NA_real_, nrow(inside))
+  for (l in unique(inside[!alone, 2L])) {
+    at <- which(inside[, 2L] == l)
+    b <- inside[at, 1L]
+    found[at] <- tryCatch(diag(solve(R[b, b], tol = 1e-15)), error = function(e) rep(NA_real_, length(b)))
+  }
+  found
 }
 
 # The interval that allows for samples that lie more to one side of the value.
@@ -52,10 +64,22 @@ boot_facts <- function(x, value) {
     boot_low = ci[[1L]], boot_high = ci[[2L]], bc_low = bc[[1L]], bc_high = bc[[2L]])
 }
 
-# How far the correlations that a model implies lie from those of the answers.
+# How far the correlations that a model implies lie from those of the answers: the part that is
+# also worked out for samples, SRMR, d_ULS and d_G.
+pls_gaps <- function(R, implied) {
+  gaps <- (R - implied)[lower.tri(R, diag = TRUE)]
+  # The logarithm to the base 10, as SmartPLS prints it; the paper has the natural one.
+  d_g <- tryCatch({
+    root <- chol(implied)
+    half <- backsolve(root, R, transpose = TRUE)
+    ratios <- eigen(backsolve(root, t(half), transpose = TRUE), symmetric = TRUE, only.values = TRUE)$values
+    if (any(ratios <= 0)) NA_real_ else sum(log10(ratios)^2) / 2
+  }, error = function(e) NA_real_)
+  c(srmr = sqrt(mean(gaps^2)), d_uls = sum(gaps^2), d_g = d_g)
+}
+
 pls_distance <- function(R, implied, n) {
   p <- nrow(R)
-  gaps <- (R - implied)[lower.tri(R, diag = TRUE)]
   size <- function(M) determinant(M, logarithm = TRUE)
   inverse <- tryCatch(solve(implied, tol = 1e-30), error = function(e) NULL)
   whole <- size(R)
@@ -64,7 +88,7 @@ pls_distance <- function(R, implied, n) {
     chi2 <- (n - 1) * (sum(R * inverse) + size(implied)$modulus[[1L]] - whole$modulus[[1L]] - p)
   }
   none <- -(n - 1) * whole$modulus[[1L]]
-  c(srmr = sqrt(mean(gaps^2)), d_uls = sum(gaps^2), chi2 = chi2, nfi = 1 - chi2 / none)
+  c(pls_gaps(R, implied), chi2 = chi2, nfi = 1 - chi2 / none)
 }
 
 # The correlations of the constructs that the arrows alone would give.
@@ -81,22 +105,25 @@ pls_implied <- function(s, m) {
   C
 }
 
-pls_fit <- function(R, s, m, n) {
-  owner <- max.col(m$member)
+# The correlations of the items that a model gives. `C`: those of its constructs.
+pls_model_square <- function(R, s, m, C, factors) {
+  owner <- max.col(m$member, ties.method = "first")
   loading <- s$L[cbind(seq_along(owner), owner)]
   same <- outer(owner, owner, "==")
   free <- outer(m$lv[owner] %in% m$formative, rep(TRUE, length(owner)))
-  implied <- function(C, factors) {
-    S <- outer(loading, loading) * C[owner, owner]
-    # Items of a composite keep their own correlations; those of a factor share only the factor.
-    own <- if (factors) same & free else same
-    S[own] <- R[own]
-    diag(S) <- 1
-    S
-  }
+  S <- outer(loading, loading) * C[owner, owner]
+  # Items of a composite keep their own correlations; those of a factor share only the factor.
+  own <- if (factors) same & free else same
+  S[own] <- R[own]
+  diag(S) <- 1
+  dimnames(S) <- dimnames(R)
+  S
+}
+
+pls_fit <- function(R, s, m, n) {
   models <- list(saturated = s$C, estimated = pls_implied(s, m))
   put_fit <- function(table, factors) {
-    found <- lapply(models, function(C) pls_distance(R, implied(C, factors), n))
+    found <- lapply(models, function(C) pls_distance(R, pls_model_square(R, s, m, C, factors), n))
     for (k in names(found$saturated)) put(table, k, saturated = found$saturated[[k]], estimated = found$estimated[[k]])
   }
   put_fit("pls_fit", FALSE)
@@ -119,25 +146,32 @@ pls_power <- function(paths, names, n) {
     least_05_90 = least(0.05, 0.9), least_01_90 = least(0.01, 0.9))
 }
 
-# The answers of each item. Skewness and kurtosis as SPSS and Excel print them.
+# Skewness and kurtosis as SPSS and Excel print them.
+skewness_of <- function(x) {
+  n <- length(x)
+  if (n > 2L) n / ((n - 1) * (n - 2)) * sum(((x - mean(x)) / sd(x))^3) else NA_real_
+}
+kurtosis_of <- function(x) {
+  n <- length(x)
+  if (n < 4L) return(NA_real_)
+  n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * sum(((x - mean(x)) / sd(x))^4) - 3 * (n - 1)^2 / ((n - 2) * (n - 3))
+}
+
+# The answers of each item.
 pls_item_facts <- function(data) {
   for (v in names(data)) {
     x <- data[[v]]
-    n <- length(x)
-    z <- (x - mean(x)) / sd(x)
-    skew <- if (n > 2L) n / ((n - 1) * (n - 2)) * sum(z^3) else NA_real_
-    kurtosis <- if (n > 3L) n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * sum(z^4) - 3 * (n - 1)^2 / ((n - 2) * (n - 3)) else NA_real_
     put("pls_items_seen", v, mean = mean(x), median = median(x), min = min(x), max = max(x), sd = sd(x),
-      skewness = skew, kurtosis = kurtosis)
+      skewness = skewness_of(x), kurtosis = kurtosis_of(x))
   }
 }
 
 # Bars of equal width for the drawing of where the samples of each path fell.
-pls_spread <- function(x, name) {
+pls_spread <- function(x, name, table = "pls_spread") {
   ends <- range(x)
   if (diff(ends) < 1e-10) return(invisible())
   step <- diff(ends) / SPREAD_BARS
   bar <- pmin(floor((x - ends[[1L]]) / step) + 1, SPREAD_BARS)
   counts <- tabulate(bar, SPREAD_BARS)
-  do.call(put, c(list("pls_spread", name, start = ends[[1L]], step = step), setNames(as.list(counts), paste0("bar", seq_len(SPREAD_BARS)))))
+  do.call(put, c(list(table, name, start = ends[[1L]], step = step), setNames(as.list(counts), paste0("bar", seq_len(SPREAD_BARS)))))
 }

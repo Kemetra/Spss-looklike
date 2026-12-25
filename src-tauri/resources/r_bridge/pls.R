@@ -54,35 +54,48 @@ pls_routes <- function(m) {
   found
 }
 
-# Outer weights from the correlations of the items. NULL when the sample has no solution.
-pls_weights <- function(R, m) {
-  unit <- function(W) sweep(W, 2L, sqrt(colSums(W * (R %*% W))), "/")
-  inverse <- list()
-  for (l in m$formative) {
-    b <- m$items[[l]]
-    inverse[[l]] <- tryCatch(chol2inv(chol(R[b, b, drop = FALSE])), error = function(e) NULL)
-    if (is.null(inverse[[l]])) return(NULL)
-  }
-  W <- unit(m$member)
-  for (round in seq_len(PLS_ROUNDS)) {
-    C <- crossprod(W, R %*% W)
-    # Path weighting: results count by their correlation, causes by their regression slopes.
-    E <- t(m$P) * C
-    for (l in m$explained) {
-      from <- m$causes[[l]]
-      slopes <- tryCatch(solve(C[from, from, drop = FALSE], C[from, l]), error = function(e) NULL)
-      if (is.null(slopes)) return(NULL)
-      E[from, l] <- slopes
+# Outer weights from the correlations of the items. NULL when the sample has no solution. This runs
+# for every bootstrap sample, so each round multiplies by the correlations only once.
+pls_weights <- function(R, m, seen = NULL) {
+  tryCatch({
+    inverse <- lapply(m$items[m$formative], function(b) chol2inv(chol(R[b, b, drop = FALSE])))
+    p <- nrow(R)
+    W <- m$member
+    RW <- R %*% W
+    size <- rep(sqrt(colSums(W * RW)), each = p)
+    W <- W / size
+    RW <- RW / size
+    if (!is.null(seen)) seen(W)
+    results <- t(m$P)
+    for (round in seq_len(PLS_ROUNDS)) {
+      C <- crossprod(W, RW)
+      # Path weighting: results count by their correlation, causes by their regression slopes.
+      E <- results * C
+      for (l in m$explained) {
+        from <- m$causes[[l]]
+        E[from, l] <- if (length(from) == 1L) C[from, l] / C[from, from] else solve.default(C[from, from], C[from, l])
+      }
+      V <- (RW %*% E) * m$member
+      for (l in m$formative) V[m$items[[l]], l] <- inverse[[l]] %*% V[m$items[[l]], l]
+      RW <- R %*% V
+      size <- rep(sqrt(colSums(V * RW)), each = p)
+      V <- V / size
+      if (anyNA(V)) return(NULL)
+      RW <- RW / size
+      done <- max(abs(V - W)) < PLS_TOLERANCE
+      W <- V
+      if (!is.null(seen)) seen(W)
+      if (done) return(W)
     }
-    V <- (R %*% (W %*% E)) * m$member
-    for (l in m$formative) V[m$items[[l]], l] <- inverse[[l]] %*% V[m$items[[l]], l]
-    V <- unit(V)
-    if (anyNA(V)) return(NULL)
-    done <- max(abs(V - W)) < PLS_TOLERANCE
-    W <- V
-    if (done) return(W)
-  }
-  NULL
+    NULL
+  }, error = function(e) NULL)
+}
+
+# The weights after each round, from the first guess to the answer.
+pls_rounds <- function(R, m) {
+  rounds <- list()
+  pls_weights(R, m, function(W) rounds[[length(rounds) + 1L]] <<- W)
+  rounds
 }
 
 # Everything that follows from the correlations of the items. `like` gives the weights of the
@@ -92,21 +105,26 @@ pls_solve <- function(R, m, like = NULL) {
   if (is.null(W)) return(NULL)
   RW <- R %*% W
   signs <- if (is.null(like)) colSums(RW * m$member) else colSums(RW * like)
-  W <- sweep(W, 2L, ifelse(signs < 0, -1, 1), "*")
-  L <- R %*% W
+  turn <- rep(ifelse(signs < 0, -1, 1), each = nrow(W))
+  W <- W * turn
+  L <- RW * turn
   C <- crossprod(W, L)
-  B <- 0 * m$P
+  B <- vif <- 0 * m$P
   r2 <- setNames(numeric(length(m$explained)), m$explained)
   for (l in m$explained) {
     from <- m$causes[[l]]
-    B[from, l] <- tryCatch(solve(C[from, from, drop = FALSE], C[from, l]), error = function(e) NA_real_)
+    inverse <- tryCatch(solve.default(C[from, from, drop = FALSE]), error = function(e) NULL)
+    if (is.null(inverse)) return(NULL)
+    B[from, l] <- inverse %*% C[from, l]
+    # How much of each cause the other causes of the same result repeat.
+    vif[from, l] <- diag(inverse)
     r2[[l]] <- sum(B[from, l] * C[from, l])
   }
   if (anyNA(B)) return(NULL)
-  k <- length(m$lv)
-  total <- solve(diag(k) - B) - diag(k)
+  one <- diag(length(m$lv))
+  total <- solve.default(one - B) - one
   dimnames(total) <- dimnames(B)
-  list(W = W, L = L, C = C, B = B, r2 = r2, total = total, htmt = pls_htmt(R, m))
+  list(W = W, L = L, C = C, B = B, r2 = r2, vif = vif, total = total, htmt = pls_htmt(R, m))
 }
 
 # HTMT: Henseler, Ringle & Sarstedt (2015), with absolute correlations. A single item is its own
@@ -165,10 +183,14 @@ pls <- function(data) {
   inside <- which(m$member == 1, arr.ind = TRUE)
   reflective <- setdiff(m$lv, m$formative)
   pairs <- if (length(reflective) > 1L) t(combn(match(reflective, m$lv), 2L)) else matrix(0L, 0L, 2L)
+  all_pairs <- t(combn(seq_along(m$lv), 2L))
 
   measured <- Filter(function(l) length(m$items[[l]]) > 1L, reflective)
   # Not rho_a: in samples with weak paths it leaves any sensible range, in other programs too.
   QUALITY <- c("alpha_std", "rho_c", "ave")
+  # Each measure of all constructs, then the next measure.
+  by_measure <- cbind(rep(seq_along(QUALITY), each = length(measured)), rep(seq_along(measured), length(QUALITY)))
+  results <- m$lv[arrows[, 2L]]
 
   # One long vector for each sample, in the order of these pieces.
   pieces <- function(s, R) {
@@ -176,9 +198,11 @@ pls <- function(data) {
       paths = s$B[arrows], loadings = s$L[inside], weights = s$W[inside],
       routes = vapply(all_routes, function(r) route_product(s$B, r), 0),
       indirect = s$total[between] - s$B[between], total = s$total[reached], htmt = s$htmt[pairs],
-      r2 = unname(s$r2), f2 = pls_f2(s, m, arrows),
-      # Each measure of all constructs, then the next measure.
-      quality = as.vector(t(vapply(measured, function(l) pls_reliability(R, s, m, l)[QUALITY], numeric(length(QUALITY)))))
+      r2 = unname(s$r2),
+      # Cohen's f2: the R2 that is lost without an arrow, over what stays unexplained.
+      f2 = s$B[arrows]^2 / s$vif[arrows] / (1 - unname(s$r2[results])),
+      quality = pls_qualities(R, s, m)[, measured, drop = FALSE][by_measure],
+      joined = s$C[all_pairs], vif = s$vif[arrows], item_vif = pls_item_vif(R, m, inside)
     )
   }
   # The time grows with the people and with the square of the items: 20,000 people and 40 items
@@ -186,12 +210,14 @@ pls <- function(data) {
   samples <- if (n * length(keys)^2 > 1.2e7) 1000L else boot_samples(n)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
+  drawn <- vector("list", FIT_SAMPLES)
   for (i in seq_len(samples)) {
     D <- X[sample.int(n, n, replace = TRUE), , drop = FALSE]
     middle <- colMeans(D)
     S <- crossprod(D) / n - tcrossprod(middle)
     spread <- sqrt(pmax(diag(S), 0))
     if (any(spread < 1e-8)) next
+    if (i <= FIT_SAMPLES) drawn[[i]] <- S
     S <- S / tcrossprod(spread)
     b <- pls_solve(S, m, s$W)
     if (!is.null(b)) found[[i]] <- unlist(pieces(b, S), use.names = FALSE)
@@ -267,12 +293,11 @@ pls <- function(data) {
   worst <- 0
   for (i in seq_len(nrow(arrows))) {
     to <- arrows[i, 2L]
-    from <- m$causes[[to]]
-    vif <- diag(solve(s$C[from, from, drop = FALSE], tol = 1e-30))[[match(arrows[i, 1L], from)]]
+    vif <- whole$vif[[i]]
     b <- whole$paths[[i]]
     do.call(put, c(list("pls_paths", ref(arrows[i, ]), b = b), tested("paths", i),
       list(f2 = whole$f2[[i]], vif = vif)))
-    if (vif > max(5, worst)) {
+    if (isTRUE(vif > max(5, worst))) {
       worst <- vif
       overlapping <- m$lv[[arrows[i, 1L]]]
     }
@@ -291,13 +316,13 @@ pls <- function(data) {
   # The details: what else other programs print, for whoever asks.
   arrow_refs <- apply(arrows, 1L, ref)
   pls_fit(R, s, m, n)
-  details <- function(table, piece, names, at = seq_along(names), test = FALSE, ...) {
+  details <- function(table, piece, names, at = seq_along(names), test = FALSE, into = put) {
     for (i in seq_along(names)) {
       value <- whole[[piece]][[at[[i]]]]
       found <- boot_facts(sampled[[piece]][, at[[i]]], value)
       if (found$boot_se < 1e-10) next
       if (test) found <- append(found, tested(piece, at[[i]])[c("t", "p")], after = 3L)
-      do.call(put, c(list(table, names[[i]], b = value), found))
+      do.call(into, c(list(table, names[[i]], b = value), found))
     }
   }
   details("pls_paths_boot", "paths", arrow_refs, test = TRUE)
@@ -311,6 +336,33 @@ pls <- function(data) {
     i <- which(inside[, 1L] == match(v, keys) & inside[, 2L] == match(l, m$lv))
     do.call(put, c(list(paste0("pls_item_weights:", l), v, weight_b = s$W[v, l]), tested("weights", i)))
   }
+  # For the report page only: the same facts of the samples for all the rest.
+  every <- function(...) details(..., into = put_full)
+  every("pls_total_boot", "total", apply(reached, 1L, ref), test = TRUE)
+  if (nrow(between) > 0L) every("pls_total_indirect_boot", "indirect", apply(between, 1L, ref), test = TRUE)
+  for (l in measured) {
+    i <- match(m$items[[l]], keys)
+    at <- match(paste(i, match(l, m$lv)), paste(inside[, 1L], inside[, 2L]))
+    every(paste0("pls_loadings_boot:", l), "loadings", m$items[[l]], at, test = TRUE)
+  }
+  for (l in m$lv[lengths(m$items) > 1L]) {
+    i <- match(m$items[[l]], keys)
+    at <- match(paste(i, match(l, m$lv)), paste(inside[, 1L], inside[, 2L]))
+    every(paste0("pls_weights_boot:", l), "weights", m$items[[l]], at, test = TRUE)
+    every(paste0("pls_item_vif_boot:", l), "item_vif", m$items[[l]], at)
+    for (j in seq_along(at)) pls_spread(sampled$weights[, at[[j]]], m$items[[l]][[j]], paste0("full/pls_weights_spread:", l))
+  }
+  if (nrow(pairs) > 0L) every("pls_htmt_boot", "htmt", apply(pairs, 1L, ref))
+  every("pls_joined_boot", "joined", apply(all_pairs, 1L, ref), test = TRUE)
+  every("pls_vif_boot", "vif", arrow_refs)
+  for (i in seq_len(nrow(between))) {
+    pls_spread(sampled$total[, match(ref(between[i, ]), apply(reached, 1L, ref))], ref(between[i, ]), "full/pls_total_spread")
+  }
+  pls_fit_boot(drawn, n, R, s, m)
+  pls_printout(X, data, R, s, m)
+  put_full("pls_settings", "boot_samples", value = samples)
+  put_full("pls_settings", "boot_used", value = NROW(boot))
+  put_full("pls_settings", "boot_seed", value = BOOT_SEED)
   pls_item_facts(data)
   pls_power(whole$paths, arrow_refs, n)
   for (i in seq_along(arrow_refs)) pls_spread(sampled$paths[, i], arrow_refs[[i]])

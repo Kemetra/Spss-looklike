@@ -128,7 +128,7 @@ fn marks_never_speak_by_colour_alone() {
     let html = page(
         &[doc(serde_json::json!({"locale": "ar", "tables": [{
             "title": "ت", "headers": ["", "AVE", "VIF", "Sig."], "rows": [["س", "0.41", "6.2", "< .001"], ["ص", "0.70", "1.0", ".400"]],
-            "marks": [["low", "high", "clear"], [null, null, null]], "legend": "العلامة ▾ تعني أقل من الحد",
+            "marks": [["low", "high", "clear"], ["good", null, "unclear"]], "legend": "العلامة ▾ تعني أقل من الحد",
         }]}))],
         "",
     );
@@ -137,7 +137,10 @@ fn marks_never_speak_by_colour_alone() {
     assert!(body.contains("<td class=\"n out\"><bdi dir=\"ltr\">▾ 0.41</bdi></td>"));
     assert!(body.contains("▴ 6.2"));
     assert!(body.contains("<td class=\"n clear\"><bdi dir=\"ltr\">&lt; .001</bdi></td>"));
-    assert!(body.contains("<td class=\"n\"><bdi dir=\"ltr\">0.70</bdi></td>"));
+    // A number as wished, and a relationship that is not clear, are read from the number itself.
+    assert!(body.contains("<td class=\"n good\"><bdi dir=\"ltr\">0.70</bdi></td>"));
+    assert!(body.contains("<td class=\"n out\"><bdi dir=\"ltr\">.400</bdi></td>"));
+    assert!(body.contains("<td class=\"n\"><bdi dir=\"ltr\">1.0</bdi></td>"));
     assert!(body.contains("<p class=\"legend\">"));
 }
 
@@ -190,4 +193,55 @@ fn a_chapter_and_the_output_of_a_script_keep_their_order() {
     // The tables of R read from the left.
     assert!(body.contains("<table class=\"r\" dir=\"ltr\">"));
     assert!(body.contains("<i>Biometrika</i>"));
+}
+
+#[test]
+fn drawings_stand_under_the_tabs_and_the_words_at_the_end() {
+    let table = |title: &str, place: serde_json::Value| serde_json::json!({"title": title, "headers": ["", "A"], "rows": [["B", "0.8"]], "place": place});
+    let end = serde_json::json!({"part": "In words", "card": "In short", "at": 99});
+    let html = page(
+        &[doc(serde_json::json!({
+            "paragraphs": ["A leads to B."], "footnotes": ["How it was done."], "sources": ["Hair, J. (2019). *Book <b>*. Press."], "explained": end,
+            "tables": [
+                {"title": "List", "headers": ["", "A"], "rows": [["B", "0.8"]],
+                    "place": {"part": "Results", "card": "Paths", "term": "Path coefficients", "tab": "List", "at": 2}},
+                {"title": "Square", "grid": true, "headers": ["Row", "A"], "rows": [["2", "-0.8"]],
+                    "place": {"part": "Results", "card": "Paths", "term": "Path coefficients", "tab": "Matrix", "at": 1}},
+                table("Alone", serde_json::json!({"part": "Results", "card": "Fit", "tab": "List", "at": 4})),
+            ],
+            "pictures": [
+                {"data": DOT, "width": 60, "height": 20, "title": "Bars", "place": {"part": "Results", "card": "Paths", "tab": "", "at": 0}},
+                {"data": DOT, "width": 60, "height": 20, "title": "Fit bars", "place": {"part": "Results", "card": "Fit", "tab": "", "at": 5}},
+            ],
+        }))],
+        "",
+    );
+    let body = body(&html);
+    let names: Vec<&str> = (body.split("<h3>").skip(1))
+        .map(|c| c.split_once("</h3>").unwrap().0)
+        .collect();
+    assert_eq!(
+        names[1..],
+        ["Fit", "In short", "Notes and method", "How to cite"]
+    );
+    let paths = between(body, "<h3>Paths", "</section>");
+    let order = [
+        "data-tab=\"Matrix\"",
+        "data-tab=\"List\"",
+        "<div class=\"below\">",
+        "<figcaption>Bars</figcaption>",
+    ];
+    let places: Vec<usize> = (order.iter())
+        .map(|o| paths.find(o).unwrap_or_else(|| panic!("{o}")))
+        .collect();
+    assert!(places.is_sorted(), "{places:?}");
+    assert_eq!(paths.matches("class=\"pane\"").count(), 2);
+    // Thousands of numbers without a style of their own.
+    assert!(paths.contains("<table class=\"grid\">") && paths.contains("<td>-0.8</td>"));
+    // One tab needs no name.
+    let fit = between(body, "<h3>Fit</h3>", "</section>");
+    assert!(!fit.contains("pane-title") && fit.contains("class=\"below\""));
+    assert!(body.contains(
+        "<p class=\"source\" dir=\"ltr\">Hair, J. (2019). <i>Book &lt;b&gt;</i>. Press.</p>"
+    ));
 }

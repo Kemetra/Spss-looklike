@@ -12,24 +12,27 @@ Two additions. The report page works for every analysis and for the whole output
    - Weights of the items, BIC, pairs as squares (HTMT, correlations, f², total effects).
    - Was the sample enough: power, the number of people that each path needs, and the smallest path this sample can show.
    - The answers to each item: mean, median, range, skewness and kurtosis.
-4. **Drawings**: the whole model with its items and loadings, reliability and AVE with their usual limits, R², f², every path with its interval, and where the bootstrap samples fell.
+4. **Everything behind a PLS-SEM model, on the page only.** The page starts with the drawing of the model and ends with the words. Each result stands as a square and as a list in tabs, with its drawing below them. Then come the scores of the axes, what is left of each item and of each result, the answers as given and standardised, their correlations as seen and as the model implies them, the weights round by round, the settings, and a histogram of the bootstrap samples for each path, loading and weight.
+5. **Drawings**: the whole model with its items and loadings, reliability and AVE with their usual limits, R², f², every path with its interval, and where the bootstrap samples fell.
 
 ## Decisions
 
 - **The detail rule.** What a reader needs first stays as it was. What only a supervisor or a reviewer asks for is `more` in a report: folded on the screen under "More details", present in the page and in Excel, absent from Word, PDF, slides and the results chapter. It has no table numbers, so the numbers of the handed-in tables do not move.
-- **No raw answers in the page.** Other programs put every row of the data and the score of every person in their report. This page is made to be sent, so it holds results only.
+- **Everything is kept apart.** R writes these tables as `full/...`, and the core puts them in `printout`, not in `tables`. The AI, the chapter, the comparison of versions, Word and Excel read `tables`, so none of them can meet the answers of a person by accident.
+- **Answers of each person are a choice.** At first the page held no answers of people. A reader who knows such reports looks for the scores and the data, so they are in it now, and the export window has a box to leave them out ("Answers of each person in the HTML page"). It is remembered. A person is named by the row in the data file. Above 30,000 answers they are left out, and a note says so.
 - **One file that asks for nothing.** Styles, script and letters are inside, pictures are data, and the page forbids every connection. All text is escaped, and only the one script whose fingerprint the page names may run.
-- **Limits are guides.** Usual limits (0.70, 0.50, 0.90, 0.08) are drawn as lines, and a number outside one gets a small ▾ or ▴ that the line under the table explains. Nothing is called good or bad.
+- **Limits are guides.** Usual limits (0.70, 0.50, 0.90, 0.08) are drawn as lines, a number that meets one is green, and a number outside one is red with a small ▾ or ▴, so colour never speaks alone. The line under the table names the limit. In tables of relationships a p-value above .05 is red. In a check such as normality it is not, because there a small p is no success.
 - **Drawings stand on white paper in dark colours too**, so that a copied drawing looks the same everywhere.
 - **Written by us.** The idea of cards, tabs and a menu is common to reports of statistics programs. No code, text or style was taken from any.
 
 ## Compared with another program
 
-The same three models were run in SmartPLS 4 by a person and here. All 645 numbers of the tables that the app already had (paths, loadings, reliability, HTMT, R², f², VIF) were equal in every printed digit. Of 774 numbers in the new tables, only the 69 standard deviations of the items differed. Bootstrap numbers come from other random samples, and differed by at most 0.011. The reasons, and what is left out:
+The same three models were run in SmartPLS 4 by a person and here. All 645 numbers of the first tables that the app already had (paths, loadings, reliability, HTMT, R², f², VIF) were equal in every printed digit. Of 774 numbers in the new tables, only the 69 standard deviations of the items differed. Bootstrap numbers come from other random samples, and differed by at most 0.011. The reasons, and what is left out:
 
-- **SD of the items**: here divided by n − 1, as SPSS does; there by n.
-- **d_G** is not printed. It adds nothing to d_ULS and SRMR, and programs do not agree on its logarithm.
+- **SD of the items**: here divided by n − 1, as SPSS does; there by n. The tables on the page only (scores, residuals) divide by n, so that a score has a spread of exactly 1, and a note says so.
 - **rho_a** has no bootstrap interval. In samples with weak paths it leaves any sensible range.
+
+The tables on the page only were compared too: scores, residuals, answers, standardised answers and the squares of the items, about 27,000 numbers in each of the three files. None differed by more than rounding (0.0005).
 
 ## Direction of arrows in files
 
@@ -39,6 +42,10 @@ In Arabic files, a relationship between two English names ("A ← B") was writte
 
 The page in a real Microsoft Edge on Windows, and with a screen reader. Models with formative axes were not compared with another program's report.
 
+## Time
+
+A model runs again whenever an arrow changes, so these tables must not slow it. For 325 people, 23 items and 5,000 samples it takes as long as before them (about 7.5 seconds): each round of the weights multiplies by the correlations once, and the 500 samples behind the fit are samples that the bootstrap had already drawn. Their mean is within 1% of a run with 4,000.
+
 ## Checks
 
-`crates/core/tests/web_report_tests.rs`, `pls_shows_what_is_behind_the_model` in `data_analysis_tests.rs`, `src/views/webReport.test.ts`, and `e2e/saved_files.py`, which also opens the page and walks through it.
+`crates/core/tests/web_report_tests.rs`, `pls_shows_what_is_behind_the_model` and `pls_keeps_the_people_and_the_squares_for_the_page` in `data_analysis_tests.rs`, `src/views/webReport.test.ts`, and `e2e/saved_files.py`, which also opens the page and walks through it.

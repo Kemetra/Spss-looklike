@@ -108,6 +108,51 @@ def browse(browser, file):
     context.close()
 
 
+def model_page(page, work):
+    """A model of axes: the page starts with its drawing, and the answers of each person are there only when asked for."""
+    shell.go(page, "data")
+    shell.example(page, "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟")
+    page.wait_for_timeout(200)
+    expect(page.locator("section[aria-label='النتيجة']")).to_have_attribute("aria-busy", "false", timeout=60000)
+    shell.go(page, "outputs")
+    box = page.get_by_role("checkbox", name="إجابات كل شخص في صفحة HTML")
+    expect(box).to_be_checked()
+    out = work / "out.html"
+    texts = []
+    for name in ("with", "without"):
+        out.unlink(missing_ok=True)
+        shell.export_all(page, "HTML")
+        for _ in range(600):
+            if out.exists() and out.read_text().rstrip().endswith("</html>"):
+                break
+            page.wait_for_timeout(100)
+        (work / "model").mkdir(exist_ok=True)
+        texts.append(out.rename(work / "model" / f"ar-{name}.html").read_text())
+        box.uncheck()
+    # A card that holds only the answers of people goes with them.
+    for text, there in zip(texts, (True, False)):
+        assert ("Indicator data (standardized)" in text) == there
+        assert "معاملات المسار" in text and "توزيع أوزان الفقرات" in text
+
+
+def model_browse(browser, file):
+    page = browser.new_page(viewport={"width": 1024, "height": 860})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(file.as_uri())
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, (file, "wider than the window")
+    # The last result of the page is the model.
+    page.locator(".menu details").last.locator("summary").click()
+    card = page.locator(".card", has=page.get_by_role("heading", name="توزيع أوزان الفقرات")).last
+    tabs = card.get_by_role("tab")
+    expect(tabs).to_have_count(3)
+    tabs.nth(2).click()
+    expect(card.locator(".pane:visible")).to_have_count(1)
+    expect(card.locator(".pane:visible img")).to_have_count(1)
+    assert not errors, (file, errors)
+    page.close()
+
+
 def main():
     work = Path(os.environ.get("KEEP") or tempfile.mkdtemp())
     looks = os.environ.get("ONLY", " ".join(LOOKS)).split()
@@ -156,9 +201,14 @@ def main():
                             page.wait_for_timeout(100)
                         page.wait_for_timeout(300)
                         out.rename(work / f"{lang}-{look}.{kind}")
+            if "html" in kinds:
+                page.locator("[data-language-switch]").click()
+                model_page(page, work)
             assert not errors, errors
             for file in sorted(work.glob("*.html")):
                 browse(browser, file)
+            for file in sorted((work / "model").glob("*.html")):
+                model_browse(browser, file)
         check([f for f in work.iterdir() if f.suffix[1:] in KINDS])
         print("Saved files: done.", work)
     finally:

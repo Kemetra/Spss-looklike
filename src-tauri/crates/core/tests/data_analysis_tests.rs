@@ -1259,6 +1259,74 @@ fn pls_shows_what_is_behind_the_model() {
     assert!(end > cell("pls_paths_boot", 0, "boot_high"));
 }
 
+/// Everything a printed report of the model has, kept away from the tables that others read.
+#[test]
+fn pls_keeps_the_people_and_the_squares_for_the_page() {
+    let Some(r) = rscript() else { return };
+    let data = two_constructs();
+    let items = ["a1", "a2", "a3", "b1", "b2", "b3"];
+    let req = structure_request(&data, &[[0, 1]], &[&items[..3], &items[3..]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert!(res.tables.iter().all(|t| !t.id.starts_with("full/")));
+    let table = |id: &str| {
+        let found = res.printout.iter().find(|t| t.id == id);
+        found.unwrap_or_else(|| panic!("{id}"))
+    };
+    let of = |t: &ResultTable, name: &str, row: usize| {
+        let c = t.columns.iter().position(|c| c.names == [name]);
+        t.rows[row].cells[c.unwrap_or_else(|| panic!("{} {name}", t.id))].unwrap()
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-5, "{a} {b}");
+
+    // A person is named by the row in the file: the first one stands under the headings.
+    let answers = table("pls_answers");
+    assert_eq!(answers.rows.len(), 80);
+    assert_eq!(answers.rows[0].label.key, "row2");
+    assert_eq!(answers.columns.len(), 6);
+
+    // Scores have a mean of 0 and a spread of 1, and an item is its loading times the score and
+    // what is left of it.
+    let scores = table("pls_scores");
+    let axes: Vec<&str> = (scores.columns.iter())
+        .map(|c| c.names[0].as_str())
+        .collect();
+    let loading = |item: &str| {
+        let t = (res.tables.iter())
+            .find(|t| t.id == "pls_loadings" && t.rows.iter().any(|r| r.label.names == [item]));
+        let t = t.unwrap_or_else(|| panic!("{item}"));
+        let row = t.rows.iter().find(|r| r.label.names == [item]).unwrap();
+        row.cells[t.columns.iter().position(|c| c.key == "loading").unwrap()].unwrap()
+    };
+    for (axis, item) in [(axes[0], "a1"), (axes[1], "b2")] {
+        let x: Vec<f64> = (0..80).map(|i| of(scores, axis, i)).collect();
+        same(x.iter().sum::<f64>() / 80.0, 0.0);
+        same(x.iter().map(|v| v * v).sum::<f64>() / 80.0, 1.0);
+        for i in [0, 41, 79] {
+            let whole = of(table("pls_answers_standard"), item, i);
+            same(
+                whole,
+                loading(item) * x[i] + of(table("pls_item_left"), item, i),
+            );
+        }
+    }
+    // One arrow: the square of the axes holds its size.
+    let paths = res.tables.iter().find(|t| t.id == "pls_paths").unwrap();
+    let b = (paths.columns.iter()).position(|c| c.key == "b").unwrap();
+    same(
+        of(table("pls_joined"), axes[1], 0),
+        paths.rows[0].cells[b].unwrap(),
+    );
+
+    let settings = table("pls_settings");
+    let keys: Vec<&str> = (settings.rows.iter())
+        .map(|r| r.label.key.as_str())
+        .collect();
+    assert_eq!(keys[..3], ["most_rounds", "tolerance", "rounds"]);
+    assert_eq!(keys[3..], ["boot_samples", "boot_used", "boot_seed"]);
+    let rounds = settings.rows[2].cells[0].unwrap();
+    assert_eq!(table("pls_rounds").rows.len() as f64, rounds + 1.0);
+}
+
 #[test]
 fn pls_explains_models_that_cannot_work() {
     let data = two_constructs();
