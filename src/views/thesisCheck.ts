@@ -101,9 +101,9 @@ const ROW_WORDS: Record<string, string[]> = {
 /** The group that is subtracted from the other is a matter of order, so the sign may be turned round. */
 const EITHER_SIGN = new Set(["t_test", "effect_size", "games_howell", "tukey", "scheffe", "paired_test", "repeated_pairs"]);
 /** Tables that repeat numbers of others, or hold points of a drawing. */
-const NOT_A_SOURCE = new Set(["correlation_matrix", "lines", "regions", "prediction", "prediction_range", "prediction_groups", "theory_support", "theory_ratio", "theory_factors", "theory_prior"]);
+const NOT_A_SOURCE = new Set(["correlation_matrix", "lines", "regions", "prediction", "prediction_range", "prediction_groups", "theory_support", "theory_ratio", "theory_factors", "theory_prior", "surface"]);
 /** Results whose tables a thesis may lay out in ways these rules were not tried on: a number can match them, never differ from them. */
-const ONLY_MATCHES = new Set<string>(["repeated", "association", "pls", "sem", "cause_map", "group_ranks", "mann_whitney", "kruskal", "dunn"]);
+const ONLY_MATCHES = new Set<string>(["repeated", "association", "pls", "sem", "cause_map", "agreement", "importance", "turning", "answer_signs", "published", "group_ranks", "mann_whitney", "kruskal", "dunn"]);
 /** Where the test of a whole table is looked for, once its result is known. */
 const MAIN_TEST = new Set(["t_test", "welch_anova", "anova", "robust_test", "effect_size", "model", "reliability"]);
 /** Numbers that several tables of one result share say little about which table is meant. */
