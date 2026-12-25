@@ -474,7 +474,7 @@ switch(mode,
   published_matrix = published_matrix(data),
   published_check = published_check(data),
   logistic = logistic(data),
-  factorial = factorial(data),
+  factorial = factorial_groups(data),
   checkup = checkup(data),
   find_factors = find_factors(data),
   stop("Unknown mode: ", mode)

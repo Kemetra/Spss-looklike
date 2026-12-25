@@ -12,6 +12,7 @@ use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::planning::{PlanResult, RehearsalPlan, SamplePlan, Saved};
 use thesis_studio_core::prepare::Preparation;
+use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::AppService;
@@ -675,6 +676,23 @@ fn write_script_file(state: State<'_, AppState>, path: String, code: String) -> 
 }
 
 #[tauri::command(async)]
+fn r_code(state: State<'_, AppState>, ask: RCodeRequest) -> Result<RCode, String> {
+    state.service.r_code(&ask).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn save_r_code(
+    state: State<'_, AppState>,
+    ask: RCodeRequest,
+    dest_path: String,
+) -> Result<String, String> {
+    state
+        .service
+        .save_r_code(&ask, &dest_path)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn save_dataset(
     state: State<'_, AppState>,
     token: String,
@@ -835,6 +853,8 @@ pub fn run() {
             command_forms,
             read_script_file,
             write_script_file,
+            r_code,
+            save_r_code,
             export_reports,
             save_dataset,
             ai_has_key,

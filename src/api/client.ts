@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, ThesisFile } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisFile } from "../types/dataAnalysis";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
@@ -160,6 +160,10 @@ export const api = {
   rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  /** A saved result as an R script. The app runs it and compares every number first. */
+  rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
+  /** Saves the script and its data beside it; gives the name of the data file. */
+  saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
   analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport, look: Look) =>
     callBackend<void>("export_analysis_docx", { destPath, doc, look }),

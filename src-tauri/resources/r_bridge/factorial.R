@@ -26,7 +26,7 @@ products <- function(A, B) {
   out
 }
 
-factorial <- function(data) {
+factorial_groups <- function(data) {
   yv <- opts$outcome
   groups <- c(opts$group, opts$second)
   held <- opts$covariates

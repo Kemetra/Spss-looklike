@@ -1,0 +1,16 @@
+# <<نأخذ من عنده الإجابتان فقط|Only people with both answers take part>>
+complete <- complete.cases(outcome, group)
+# <<نقرّب حتى يتساوى المتوسطان المتساويان فعلًا في الترتيب|Rounded, so that averages that are equal on paper share a rank>>
+outcome <- signif(outcome[complete], 12)
+group <- droplevels(group[complete])
+ranks <- rank(outcome)
+n <- as.vector(table(group))
+sums <- as.vector(tapply(ranks, group, sum))
+total <- sum(n)
+#use tie_sum
+# <<تباين الرتبة الواحدة بعد خصم التكرارات|The variance of one rank, less what ties take away>>
+spread <- total * (total + 1) / 12 - tie_sum(ranks) / (12 * (total - 1))
+result("group_ranks", "<<الرتب في كل مجموعة|Ranks in each group>>", data.frame(
+  n = n, median = as.vector(tapply(outcome, group, median)), mean_rank = sums / n, sum_ranks = sums, row.names = levels(group)
+))
+

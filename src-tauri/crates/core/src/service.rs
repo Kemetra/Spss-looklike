@@ -21,6 +21,7 @@ use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
 use crate::planning::{PlanResult, RehearsalPlan, SamplePlan};
 use crate::prepare::{prepare, Preparation};
 use crate::published::PublishedRequest;
+use crate::r_code::{RCode, RCodeRequest};
 use crate::r_commands::{self, Command as RCommand, CommandForm};
 use crate::r_jobs::{
     library_folder_name, own_libraries, read_script, write_script, JobView, Library, LibraryAction,
@@ -260,6 +261,23 @@ impl AppService {
         Ok(self.use_dataset(load_built_in_csv(name, bytes)?))
     }
 
+    /// The file a saved result came from. Without a path it is the sample.
+    fn read_again(
+        &self,
+        path: Option<&str>,
+        sheet: Option<&str>,
+        encoding: Option<&str>,
+        locale: &str,
+    ) -> CoreResult<Dataset> {
+        match path {
+            Some(path) => self.read_dataset(path, sheet, encoding),
+            None => {
+                let (name, bytes) = sample_questionnaire(locale);
+                load_built_in_csv(name, bytes)
+            }
+        }
+    }
+
     /// Reads a data file to repeat earlier analyses on, beside the open one. Without a path it is the sample.
     pub fn open_repeat_dataset(
         &self,
@@ -268,13 +286,7 @@ impl AppService {
         encoding: Option<&str>,
         locale: &str,
     ) -> CoreResult<DatasetSummary> {
-        let dataset = match path {
-            Some(path) => self.read_dataset(path, sheet, encoding)?,
-            None => {
-                let (name, bytes) = sample_questionnaire(locale);
-                load_built_in_csv(name, bytes)?
-            }
-        };
+        let dataset = self.read_again(path, sheet, encoding, locale)?;
         let summary = dataset.summary.clone();
         *self.repeated.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(dataset));
         Ok(summary)
@@ -421,6 +433,29 @@ impl AppService {
 
     pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
         run_analysis(&self.data_of(&req.token)?.1, req, &self.rscript()?)
+    }
+
+    /// A saved result as an R script, after running it here and comparing every number.
+    pub fn r_code(&self, ask: &RCodeRequest) -> CoreResult<RCode> {
+        let data = self.read_again(
+            ask.path.as_deref(),
+            ask.sheet.as_deref(),
+            ask.encoding.as_deref(),
+            &ask.sample_locale,
+        )?;
+        if data.summary.sha256 != ask.sha256 {
+            return Err(CoreError::data("source_changed", ""));
+        }
+        crate::r_code::r_code(&Arc::new(data), ask, &self.rscript()?)
+    }
+
+    /// Saves the script and its data; gives the name of the data file.
+    pub fn save_r_code(&self, ask: &RCodeRequest, dest: &str) -> CoreResult<String> {
+        let data = self.r_code(ask)?.save(Path::new(dest))?;
+        Ok(data
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default())
     }
 
     /// Analyses numbers typed from a published study. No file needs to be open.
