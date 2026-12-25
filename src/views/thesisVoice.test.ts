@@ -38,6 +38,18 @@ describe("the voice of a thesis", () => {
     }
   });
 
+  it("keeps the interval, and not the advice, beside the smallest value that matters", () => {
+    const voiced = (name: string, matters: number | null, locale: "ar" | "en") => buildReport({ ...results[name], matters }, locale).paragraphs.map((t) => inThesisVoice(t, locale));
+    for (const locale of ["ar", "en"] as const) {
+      for (const name of ["welch", "anova", "correlation", "correlations", "paired", "repeated"]) {
+        for (const matters of [null, 0.001, 0.05, 0.3, 0.5, 0.9]) for (const text of voiced(name, matters, locale)) expect(text, `${name}, ${matters}`).not.toMatch(TO_THE_PERSON);
+      }
+    }
+    expect(voiced("welch", null, "en")).toContain("The real difference could be anywhere from -0.346 to 0.279.");
+    expect(voiced("correlation", 0.1, "en").join("\n")).toContain("The relationship is large enough to matter: the whole interval is beyond 0.100, the smallest value set as important.");
+    expect(voiced("welch", 0.9, "ar").join("\n")).toContain("لا يوجد فرق بالقدر الذي اعتُبر مهمًا: القيمة الحقيقية بين");
+  });
+
   it("changes no number and no name", () => {
     expect(inThesisVoice("“Your data plan” is 3.21 (p = .031).", "en")).toBe("“Your data plan” is 3.21 (p = .031).");
     expect(inThesisVoice("تؤيد بياناتك «النمو» بقدر 4.20 مرة.", "ar")).toBe("تؤيد البيانات «النمو» بقدر 4.20 مرة.");

@@ -40,6 +40,14 @@ const TESTS: Record<string, Pair> = {
   mediation: ["Mediation analysis by linear regression, with bootstrap intervals", "تحليل الوساطة بالانحدار الخطي، مع فترات ثقة بإعادة المعاينة"],
   moderation: ["Moderation analysis by linear regression with an interaction", "تحليل المتغير المعدِّل بالانحدار الخطي مع التفاعل"],
   pls: ["Partial least squares structural equation modelling (PLS-SEM)", "النمذجة بالمعادلات البنائية بطريقة المربعات الصغرى الجزئية (PLS-SEM)"],
+  sem: ["Covariance-based structural equation modelling (CB-SEM), by maximum likelihood", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) بطريقة الأرجحية العظمى"],
+  cfa: ["Confirmatory factor analysis (CFA), by maximum likelihood", "التحليل العاملي التوكيدي (CFA) بطريقة الأرجحية العظمى"],
+  agreement: ["Polynomial regression with response surface analysis", "الانحدار كثير الحدود مع تحليل سطح الاستجابة"],
+  turning: ["Regression with a turning point (threshold regression)", "الانحدار بنقطة تحول (Threshold regression)"],
+  importance: ["Relative importance of the factors in a multiple linear regression (LMG)", "الأهمية النسبية للعوامل في الانحدار الخطي المتعدد (LMG)"],
+  answer_signs: ["Checks for signs of answering without reading", "فحص علامات الإجابة من غير قراءة"],
+  published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
+  published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
   paired_test: ["Paired-samples t-test", "اختبار ت لعينتين مرتبطتين"],
   repeated_anova: ["Repeated-measures analysis of variance (Greenhouse-Geisser)", "تحليل التباين للقياسات المتكررة بتصحيح جرينهاوس-جيسر"],
@@ -86,11 +94,15 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
             ? factors > 1 ? "multiple" : "simple"
             : result.analysis === "ask"
               ? (result.question?.others.length ?? 0) > 0 ? "multiple" : "simple"
-              : (leadingCategoryTest(result) ?? result.analysis);
+              : result.analysis === "sem"
+                ? result.structure?.paths.length ? "sem" : "cfa"
+                : find(result, "published_slopes")
+                  ? "published_slopes"
+                  : (leadingCategoryTest(result) ?? result.analysis);
   const name = key ? TESTS[key] : undefined;
   if (!name) return null;
   const at = locale === "ar" ? 1 : 0;
-  return name[at] + (result.robust && ["regression", "moderation", "mediation", "ask"].includes(result.analysis) ? ROBUST[at] : "");
+  return name[at] + (result.robust && ["regression", "moderation", "mediation", "ask", "agreement"].includes(result.analysis) ? ROBUST[at] : "");
 }
 
 const signOf = (v: number | null): -1 | 0 | 1 => (v === null || v === 0 ? 0 : v > 0 ? 1 : -1);
@@ -119,11 +131,11 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   const byP = (p: number | null, f: Omit<Parameters<typeof add>[0], "clear" | "stat">, ...parts: (string | null)[]) => {
     if (p !== null) add({ ...f, clear: p < 0.05, stat: stat(...parts, pPart(p)) });
   };
-  const byInterval = (t: ResultTable, i: number, low: string, high: string, f: Omit<Parameters<typeof add>[0], "clear" | "stat" | "sign">) => {
-    const [b, from, to] = ["b", low, high].map((c) => cell(t, i, c));
+  const byInterval = (t: ResultTable, i: number, low: string, high: string, f: Omit<Parameters<typeof add>[0], "clear" | "stat" | "sign">, size: "b" | "beta" = "b") => {
+    const [b, from, to] = [size, low, high].map((c) => cell(t, i, c));
     if (b === null || from === null || to === null) return;
     const range = `[${formatNumber("b", from)}, ${formatNumber("b", to)}]`;
-    add({ ...f, sign: signOf(b), clear: from > 0 || to < 0, stat: ltr(`B = ${formatNumber("b", b)}, 95% CI ${range}`) });
+    add({ ...f, sign: signOf(b), clear: from > 0 || to < 0, stat: ltr(`${size === "b" ? "B" : "β"} = ${formatNumber("b", b)}, 95% CI ${range}`) });
   };
   const namesOf = (id: string) => find(result, id)?.rows.map((r) => r.label.names.join(" - ")).filter(Boolean) ?? [];
   const higher = (a: string, b: string): [string, string] => [L(`${quote(b)} is higher`, `${quote(b)} أعلى`), L(`${quote(a)} is higher`, `${quote(a)} أعلى`)];
@@ -218,6 +230,65 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     );
   }
 
+  if (result.analysis === "sem") {
+    const [direct, indirect, joined] = ["sem_paths", "sem_indirect", "sem_joined"].map((id) => find(result, id));
+    direct?.rows.forEach((row, i) => {
+      const beta = cell(direct, i, "beta");
+      byP(cell(direct, i, "p"), { key: `path:${row.label.key}`, names: row.label.names, label: route(row.label.names), sign: signOf(beta), directions: together }, part("β", "beta", beta), part("C.R.", "z", cell(direct, i, "z")));
+    });
+    // The intervals belong to the standardised values.
+    indirect?.rows.forEach((row, i) =>
+      byInterval(indirect, i, "boot_low", "boot_high", { key: `indirect:${row.label.key}`, names: row.label.names, main: false, label: L(`Indirect: ${route(row.label.names)}`, `غير مباشرة: ${route(row.label.names)}`), directions: together }, "beta"),
+    );
+    // With no arrows, the axes are only correlated. With arrows, such a pair is a part of the model, not its question.
+    joined?.rows.forEach((row, i) => {
+      const r = cell(joined, i, "r");
+      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
+    });
+  }
+
+  if (result.analysis === "agreement" && result.model?.moderator) {
+    const [tests, lines] = [find(result, "agreement_tests"), find(result, "agreement_lines")];
+    const { focal: a, moderator: b } = result.model;
+    const names = [a, b, outcome];
+    const overall = cell(tests, "both_people", "p");
+    // As on the result page: when the two columns together say nothing about the outcome, the lines are not read.
+    const read = overall !== null && overall < 0.05;
+    byP(overall, { key: "model", names, main: !read, label: L(`${quote(a)} and ${quote(b)} together with ${quote(outcome)}`, `${quote(a)} و${quote(b)} معًا مع ${quote(outcome)}`) }, part("F", "f", cell(tests, "both_people", "f"), [cell(tests, "both_people", "df1"), cell(tests, "both_people", "df2")]), part("R²", "r2", cell(tests, "both_people", "r2")));
+    const line = (key: string, label: string, directions: [string, string], about = names, main = false) => {
+      const v = cell(lines, key, "b");
+      byP(cell(lines, key, "p"), { key, names: about, main, about: `agreement|${key}|${about.join("|")}`, label, sign: signOf(v), directions }, part("B", "b", v), part("t", "t", cell(lines, key, "t")));
+    };
+    if (read) {
+      line("differ_curve", L(`${quote(outcome)} as ${quote(a)} and ${quote(b)} move apart`, `${quote(outcome)} كلما ابتعد ${quote(a)} عن ${quote(b)}`), [L("It is lower: agreement is better", "يقل: الاتفاق أفضل"), L("It is higher: agreement is worse", "يزيد: الاتفاق أسوأ")], names, true);
+      line("differ_slope", L(`${quote(outcome)} by which of ${quote(a)} and ${quote(b)} is higher`, `${quote(outcome)} حسب الأعلى من ${quote(a)} و${quote(b)}`), [L(`Better when ${quote(b)} is higher`, `أعلى عندما يزيد ${quote(b)}`), L(`Better when ${quote(a)} is higher`, `أعلى عندما يزيد ${quote(a)}`)]);
+      line("agree_slope", L(`${quote(outcome)} as ${quote(a)} and ${quote(b)} rise together`, `${quote(outcome)} كلما ارتفع ${quote(a)} و${quote(b)} معًا`), together);
+      for (const [key, who, other] of [["first_alone", a, b], ["second_alone", b, a]]) {
+        line(key, L(`${quote(who)} with ${quote(outcome)}, ${quote(other)} held constant`, `${quote(who)} مع ${quote(outcome)}، بتثبيت ${quote(other)}`), together, [who, outcome]);
+      }
+    }
+  }
+
+  if (result.analysis === "turning" && result.model) {
+    const [point, slopes] = [find(result, "turning_point"), find(result, "turning_slopes")];
+    const x = result.model.focal;
+    const names = [x, outcome];
+    const p = cell(point, 0, "p");
+    const bent = p !== null && p < 0.05;
+    byP(p, { key: "turning_point", names, label: L(`A turning point in the relationship of ${quote(x)} with ${quote(outcome)}`, `نقطة تحول في علاقة ${quote(x)} بـ${quote(outcome)}`) }, bent ? part(L("the point", "النقطة"), "mean", cell(point, 0, "value")) : null, part("F", "f", cell(point, 0, "f")));
+    const parts: [string, string][] = bent ? [["before_turn", L("before the point", "قبل النقطة")], ["after_turn", L("after the point", "بعد النقطة")]] : [["whole_line", L("on the whole", "إجمالًا")]];
+    for (const [key, where] of parts) {
+      const b = cell(slopes, key, "b");
+      byP(cell(slopes, key, "p"), { key, names, main: false, about: `turning|${key}|${names.join("|")}`, label: L(`${quote(x)} with ${quote(outcome)}, ${where}`, `${quote(x)} مع ${quote(outcome)}، ${where}`), sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(slopes, key, "t")));
+    }
+  }
+
+  if (result.analysis === "importance") {
+    const fit = find(result, "model_fit");
+    const factors = find(result, "importance")?.rows.filter((r) => r.label.key !== "together").flatMap((r) => r.label.names) ?? [];
+    byP(cell(fit, 0, "p"), { key: "model", names: [outcome, ...factors], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(fit, 0, "f"), [cell(fit, 0, "df1"), cell(fit, 0, "df2")]), part("R²", "r2", cell(fit, 0, "r2")));
+  }
+
   if (result.analysis === "cause_map" && result.map) {
     const t = find(result, "map_effect");
     const row = (t?.rows.length ?? 0) - 1;
@@ -260,7 +331,9 @@ export function findingsFor(all: Finding[], text: string): Finding[] {
   // The route through a third column says more than the two ends of it.
   const longest = Math.max(0, ...named.map((f) => f.names.length));
   const exact = named.filter((f) => f.names.length === longest);
-  return exact.length > 0 ? exact : all.filter((f) => f.main);
+  // Several findings can be about the same columns: the one that the analysis is made for leads.
+  const leading = exact.filter((f) => f.main);
+  return leading.length > 0 ? leading : exact.length > 0 ? exact : all.filter((f) => f.main);
 }
 
 /** How well a result fits a text: how many of the columns behind it are mentioned. */
