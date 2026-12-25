@@ -3,6 +3,7 @@ import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview }
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
+import { scriptText } from "../i18n/scripts";
 import { shortNameById, shortName } from "../study/names";
 import {
   GROUP_LABELS,
@@ -75,6 +76,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const navItems: { id: NavSection; label: string }[] = [
     { id: "research", label: t.nav.research },
     { id: "data", label: dataAnalysisText[locale].nav },
+    { id: "scripts", label: scriptText[locale].nav },
     { id: "outputs", label: outputsText[locale].nav },
     { id: "analysis", label: t.nav.analysis },
     { id: "results", label: t.nav.results },

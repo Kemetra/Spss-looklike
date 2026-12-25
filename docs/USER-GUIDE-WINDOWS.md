@@ -3,7 +3,7 @@
 > **Notice:** This V1 repository was built and verified on Linux (using synthetic fictional fixtures). Native Windows WebView2 execution, Job Object cancellation, R 4.6.2 invocation, real Thesis V38 bundle onboarding, and MSI/NSIS installer packaging remain explicitly marked **`NOT RUN`** until executed on a Windows machine.
 
 ## 1. Prerequisites on Windows 10/11
-- **Existing R installation** (e.g., R 4.6.2) with your already-approved study packages installed. Thesis Studio **never** installs, updates, or removes R or its packages.
+- **Existing R installation** (e.g., R 4.6.2) with your already-approved study packages installed. Thesis Studio **never** changes R or your own packages. Libraries you install on the **R scripts** page go to a separate folder of the app.
 - **Rust toolchain** (MSVC target), **Node.js 20+**, **pnpm**, and **WebView2 Runtime** (preinstalled on modern Windows 10/11).
 
 ## 2. Launching Locally in Development or Building Installer
