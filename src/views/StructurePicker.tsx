@@ -1,5 +1,6 @@
 import React from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { ItemPairs } from "./ItemPairs";
 import { StructureDiagram } from "../components/StructureDiagram";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -8,7 +9,7 @@ import { MAX_CONSTRUCTS, leadsTo, withoutConstruct, type Choices, type readChoic
 
 type Form = NonNullable<ReturnType<typeof readChoices>["structure"]>;
 
-/** The constructs of a PLS-SEM model, the items of each, and what leads to what. */
+/** The constructs of a PLS-SEM or CB-SEM model, the items of each, and what leads to what. */
 export const StructurePicker: React.FC<{
   form: Form;
   choices: Choices;
@@ -30,6 +31,7 @@ export const StructurePicker: React.FC<{
       <fieldset className="da-field stack">
         <legend className="field-label">{s.constructs}</legend>
         <p className="sheet-meta">{s.constructsHint}</p>
+        {form.sem && <p className="sheet-meta">{s.itemsNeeded}</p>}
         {constructs.map((c, i) => {
           const items = form.constructs[i].items;
           return (
@@ -71,13 +73,15 @@ export const StructurePicker: React.FC<{
                       </label>
                     ))}
                 </div>
-                <label className="da-check">
-                  <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
-                  <span>
-                    {s.formative}
-                    <span className="sheet-meta"> {s.formativeHint}</span>
-                  </span>
-                </label>
+                {!form.sem && (
+                  <label className="da-check">
+                    <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
+                    <span>
+                      {s.formative}
+                      <span className="sheet-meta"> {s.formativeHint}</span>
+                    </span>
+                  </label>
+                )}
               </details>
             </div>
           );
@@ -109,7 +113,7 @@ export const StructurePicker: React.FC<{
       {constructs.length > 1 && (
         <fieldset className="da-field stack">
           <legend className="field-label">{s.arrows}</legend>
-          <p className="sheet-meta">{s.arrowsHint}</p>
+          <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
           {constructs.map((_, to) => (
             <div key={to} className="da-role" role="group" aria-label={s.leadsTo(nameOf(to))}>
               <span>{s.leadsTo(nameOf(to))}</span>
@@ -135,9 +139,11 @@ export const StructurePicker: React.FC<{
         </fieldset>
       )}
 
-      {constructs.length > 1 && form.unfinished && <p className="sheet-meta">{s.unfinished}</p>}
+      {form.sem && <ItemPairs form={form} change={(errors) => change({ errors })} />}
+
+      {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{s.unfinished}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
-      {paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(locale === "ar" ? "، " : ", "))}</p>}
+      {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(locale === "ar" ? "، " : ", "))}</p>}
       {paths.length > 0 && (
         <figure className="da-figure" aria-label={t.model.preview}>
           <StructureDiagram constructs={constructs.map((_, i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from, to, text: "", clear: true }))} label={t.model.preview} />

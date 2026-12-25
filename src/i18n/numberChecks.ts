@@ -24,6 +24,10 @@ const en = {
       title: "Answers printed by SPSS",
       text: "The JASP team published the output of SPSS 26 for examples from a statistics textbook (Hays, 1974). Our numbers must agree in every digit they printed. For the t-test they published only the averages, spreads and group sizes, so we built two groups with exactly those values.",
     },
+    amos: {
+      title: "Answers printed by AMOS",
+      text: "The user's guide of IBM SPSS Amos prints the results of a study of 932 people (Wheaton and others, 1977), but only the covariances of the answers. We built 932 made-up people with those covariances. Our numbers must agree in every digit the guide prints.",
+    },
     python: {
       title: "A second calculation in Python",
       text: "For analyses without a published example, we calculated the answers a second time with another program, Python, on the app's sample questionnaire. They must agree in every decimal shown.",
@@ -61,6 +65,10 @@ const ar: typeof en = {
     spss: {
       title: "إجابات أخرجها برنامج SPSS",
       text: "نشر فريق برنامج JASP نتائج SPSS 26 لأمثلة من كتاب إحصاء (Hays, 1974). يجب أن تتطابق أرقامنا في كل رقم عشري نشروه. في اختبار ت نشروا المتوسطات والانحرافات وأعداد المجموعتين فقط، فكوّنّا مجموعتين لهما هذه القيم نفسها بالضبط.",
+    },
+    amos: {
+      title: "إجابات مطبوعة في دليل برنامج AMOS",
+      text: "يطبع دليل برنامج IBM SPSS Amos نتائج دراسة على 932 شخصًا (Wheaton وآخرون، 1977)، لكنه يذكر تغاير الإجابات فقط. لذلك كوّنّا 932 شخصًا افتراضيًا لهم هذا التغاير نفسه. يجب أن تتطابق أرقامنا في كل رقم عشري مطبوع في الدليل.",
     },
     python: {
       title: "حساب ثانٍ ببرنامج Python",

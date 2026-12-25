@@ -408,3 +408,21 @@ it("keeps an answer with the regression it was asked about, beside the other res
   await wait(700);
   expect([s.current.fresh, s.current.answer, s.current.askError, s.current.predicted]).toEqual([true, null, null, null]);
 });
+
+it("sends a covariance model with or without arrows, and only pairs that are still in it", () => {
+  const data = file("t1", ["a", "b", "c", "d"]);
+  const x = { name: "X", items: ["V1", "V2"], formative: true };
+  const y = { name: "Y", items: ["V3"], formative: false };
+  const sem = { ...NO_CHOICES, kind: "sem" as const, constructs: [x, y], errors: [["V1", "V2"], ["V1", "V3"], ["V1", "V4"]] as [string, string][] };
+  // An axis with one item has no error to correlate.
+  expect(readChoices(data, sem).request?.structure).toEqual({ constructs: [{ ...x, formative: false }, y], paths: [], errors: [["V1", "V2"]] });
+  expect(readChoices(data, { ...sem, constructs: [x] }).request).not.toBeNull();
+  expect(readChoices(data, { ...sem, kind: "pls" }).request).toBeNull();
+  const moved = moveChoices(session({ choices: sem, columns: ["a", "b", "c", "d"] }), file("t2", ["b", "a", "c"], "two"));
+  expect(moved.errors).toEqual([["V2", "V1"], ["V2", "V3"]]);
+  // Saved before pairs existed, and broken.
+  const older: Partial<typeof sem> = { ...sem };
+  delete older.errors;
+  expect(readSession(session({ choices: older as typeof sem }))?.choices.errors).toEqual([]);
+  expect(readSession(session({ choices: { ...sem, errors: [["V1"]] as unknown as [string, string][] } }))).toBeNull();
+});

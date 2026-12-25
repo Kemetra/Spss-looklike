@@ -9,6 +9,7 @@ export type AnalysisKind =
   | "mediation"
   | "moderation"
   | "pls"
+  | "sem"
   | "theories"
   | "repeated"
   | "association"
@@ -146,7 +147,7 @@ export interface AnalysisModel {
   serial: boolean;
 }
 
-/** Constructs measured by several items, and the arrows between them (PLS-SEM): items by key in a request, by name in a result. */
+/** Constructs measured by several items, and the arrows between them (PLS-SEM or CB-SEM): items by key in a request, by name in a result. */
 export interface Construct {
   name: string;
   items: string[];
@@ -158,6 +159,8 @@ export interface Structure {
   constructs: Construct[];
   /** Places in `constructs`: from, to. */
   paths: [from: number, to: number][];
+  /** CB-SEM only: pairs of items that share something beside their constructs. */
+  errors?: [string, string][];
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
@@ -316,6 +319,13 @@ export type ReportFigure =
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
+    }
+  | {
+      type: "measurement";
+      caption: string;
+      constructs: { name: string; items: { name: string; text: string }[] }[];
+      /** Correlations, by places in `constructs`. */
+      joined: { from: number; to: number; text: string; clear: boolean }[];
     }
   | {
       type: "lines";

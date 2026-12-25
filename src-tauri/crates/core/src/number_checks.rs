@@ -56,6 +56,8 @@ pub enum CheckSource {
     Nist,
     /// Printed by SPSS, in a comparison published by the JASP team.
     Spss,
+    /// Printed in the user's guide of IBM SPSS Amos.
+    Amos,
     /// Calculated by `scripts/reference_values.py`, which does not use R.
     Python,
 }
@@ -106,6 +108,7 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "hays_courses" => include_bytes!("../../../resources/checks/hays_courses.csv"),
         "hays_groups" => include_bytes!("../../../resources/checks/hays_groups.csv"),
         "hays_trials" => include_bytes!("../../../resources/checks/hays_trials.csv"),
+        "wheaton" => include_bytes!("../../../resources/checks/wheaton.csv"),
         "sample" => sample_questionnaire("en").1,
         _ => return None,
     })
@@ -177,6 +180,9 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         structure: match check.structure {
             Some(mut s) => {
                 for item in s.constructs.iter_mut().flat_map(|c| &mut c.items) {
+                    *item = key(&data, item)?;
+                }
+                for item in s.errors.iter_mut().flatten() {
                     *item = key(&data, item)?;
                 }
                 Some(s)
