@@ -87,6 +87,11 @@ The status line always shows whether the data is fictional, that files stay loca
 - Code identifiers, file paths, SHA256 hashes, R commands, numeric values, confidence intervals, and ECharts canvases stay explicitly `dir="ltr"` (`unicode-bidi: isolate`) so mixed Arabic/English text never reverses numbers or minus signs.
 - Original academic source text and variable codes are preserved verbatim without translation or duplication.
 
+### Text size, keyboard and screen readers
+- Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the top bar and the status bar may take more than one line.
+- The first Tab stop is a link that skips to the page. When a button replaces its own part of the page, focus goes to the new heading (`Chooser.tsx`).
+- Every picture made of bars writes its number beside the bar, and column headers of result tables carry `scope="col"`.
+
 ## 8. Visual & Usability Test Record
 `e2e/verify_ui.py` drives the built interface on copies of the fictional studies. It covers the Arabic first launch, the remembered language, blocked gates, a full smoke run, restricted files, exports, keyboard navigation, and every section in both languages at 1366x840, 1920x1080, 1092x614 and 1024x680 without horizontal overflow.
 

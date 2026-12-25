@@ -1,9 +1,10 @@
 import React from "react";
 import type { AnalysisReport } from "../types/dataAnalysis";
+import { BarsFigure } from "./BarsFigure";
 import { LookFrame } from "./LookFrame";
 import { ReportTable } from "./ReportBody";
 
-/** The chapter as Word will show it. */
+/** A chapter or another paper of the thesis, as Word will show it. */
 export const ChapterBody: React.FC<{ report: AnalysisReport }> = ({ report }) => (
   <LookFrame>
     <h2 className="ch-title">{report.title}</h2>
@@ -17,6 +18,13 @@ export const ChapterBody: React.FC<{ report: AnalysisReport }> = ({ report }) =>
         );
       }
       if (block.type === "table") return <ReportTable key={i} table={block} />;
+      if (block.type === "bars") return <BarsFigure key={i} bars={block} />;
+      if (block.type === "source")
+        return (
+          <p key={i} className="pp-source" dir="ltr" lang="en">
+            {block.text.split("*").map((part, n) => (n % 2 === 1 ? <em key={n}>{part}</em> : part))}
+          </p>
+        );
       if (block.type !== "text") return null;
       const text = <bdi>{block.text}</bdi>;
       return (

@@ -1,0 +1,73 @@
+export const PAPERS = ["method", "references", "definitions", "plain", "slides"] as const;
+export type PaperId = (typeof PAPERS)[number];
+
+/** Texts of the page that writes the parts of a thesis around the analysis. */
+const en = {
+  open: "Papers of the thesis",
+  title: "Papers of the thesis",
+  subtitle: "What a thesis needs around the results, written from your saved results by fixed rules. Read every line before you use it, and fill in what stands between square brackets.",
+  back: "Back to Output",
+  empty: "Your output list has no analysis yet. These papers are written from saved results only.",
+  tabs: { method: "Method", references: "References", definitions: "Definitions", plain: "In plain words", slides: "Defence slides" } satisfies Record<PaperId, string>,
+  about: {
+    method: "What was done to the data, in the order in which it was done.",
+    references: "The published source of each test that your results used, in APA form. Add the sources of your own scales and theory yourself.",
+    definitions: "Each column of the open file: its meaning, its answers and their numbers. It goes in the appendix.",
+    plain: "The results for a reader who knows no statistics, with pictures and without symbols.",
+    slides: "Five to eight slides for PowerPoint. You can change every word there.",
+  } satisfies Record<PaperId, string>,
+  details: "About the study",
+  study: "Title of the study",
+  author: "Your name",
+  place: "University and faculty",
+  chosen: "Results that these papers are about",
+  chosenCount: (n: number, all: number) => `${n} of ${all}`,
+  noneChosen: "Choose one result at least.",
+  onSlides: (most: number) => `Results with a slide of their own (${most} at the most)`,
+  mixed: "Some of the chosen results come from an older copy of the same file, so their numbers may not belong together. Run them again, or leave the old ones out.",
+  noData: "This table is written from the open data file. Open your file first.",
+  openData: "Go to “Analyse my data”",
+  privacy: "Columns with a different answer from each person, such as a name or a phone number, are described without their contents. Check the table before you share it.",
+  save: "Save in Word",
+  savePowerPoint: "Save for PowerPoint",
+  saving: "Saving...",
+  saved: (file: string) => `Saved: ${file}`,
+  slide: (n: number, all: number) => `Slide ${n} of ${all}`,
+  preview: "Preview",
+};
+
+const ar: typeof en = {
+  open: "أوراق الرسالة",
+  title: "أوراق الرسالة",
+  subtitle: "ما تحتاجه الرسالة حول النتائج، مكتوبًا من نتائجك المحفوظة بقواعد ثابتة. اقرأ كل سطر قبل أن تستخدمه، وأكمل ما بين الأقواس المربعة.",
+  back: "ارجع إلى المخرجات",
+  empty: "ليس في قائمة المخرجات تحليل بعد. هذه الأوراق تُكتب من النتائج المحفوظة فقط.",
+  tabs: { method: "المنهج", references: "المراجع", definitions: "جدول التعريفات", plain: "شرح مبسط", slides: "عرض المناقشة" },
+  about: {
+    method: "ما جرى على البيانات، بالترتيب الذي جرى به.",
+    references: "المصدر المنشور لكل اختبار استخدمته نتائجك، بصيغة APA. أضف بنفسك مراجع مقاييسك وإطارك النظري.",
+    definitions: "كل عمود في الملف المفتوح: معناه وإجاباته وأرقامها. مكانه ملاحق الرسالة.",
+    plain: "النتائج لقارئ لا يعرف الإحصاء، بالرسوم ومن غير رموز.",
+    slides: "من خمس إلى ثماني شرائح لبرنامج PowerPoint. يمكنك تغيير كل كلمة هناك.",
+  },
+  details: "عن الدراسة",
+  study: "عنوان الدراسة",
+  author: "اسمك",
+  place: "الجامعة والكلية",
+  chosen: "النتائج التي تتحدث عنها هذه الأوراق",
+  chosenCount: (n, all) => `${n} من ${all}`,
+  noneChosen: "اختر نتيجة واحدة على الأقل.",
+  onSlides: (most) => `النتائج التي لها شريحة خاصة (${most} على الأكثر)`,
+  mixed: "بعض النتائج المختارة من نسخة أقدم من الملف نفسه، فقد لا تتفق أرقامها معًا. أعد تشغيلها، أو استبعد القديمة.",
+  noData: "هذا الجدول يُكتب من ملف البيانات المفتوح. افتح ملفك أولًا.",
+  openData: "انتقل إلى «تحليل بياناتي»",
+  privacy: "الأعمدة التي تختلف إجابتها من شخص إلى آخر، مثل الاسم ورقم الهاتف، توصف من غير محتواها. راجع الجدول قبل أن ترسله إلى أحد.",
+  save: "احفظ في Word",
+  savePowerPoint: "احفظ لبرنامج PowerPoint",
+  saving: "جارٍ الحفظ...",
+  saved: (file) => `تم الحفظ: ${file}`,
+  slide: (n, all) => `الشريحة ${n} من ${all}`,
+  preview: "معاينة",
+};
+
+export const papersText = { en, ar };

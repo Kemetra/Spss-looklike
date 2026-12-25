@@ -147,7 +147,7 @@ impl Page {
     }
 
     /// The same place, measured from the side where the language starts.
-    fn from_start(&self, start: i64, w: i64) -> i64 {
+    fn place_from_start(&self, start: i64, w: i64) -> i64 {
         if self.rtl {
             WIDTH - start - w
         } else {
@@ -178,15 +178,18 @@ impl Page {
             let part = (bar.value / bars.max).clamp(0.0, 1.0);
             let length = ((longest as f64 * part) as i64).max(POINT);
             let place = |x, w| Area { x, y, w, h };
-            let name = place(self.from_start(area.x, names), names);
+            let name = place(self.place_from_start(area.x, names), names);
             let size = if step < 420_000 { 14 } else { 18 };
             self.text(name, None, "ctr", &[(bar.name.clone(), small(size, INK))]);
             let start = area.x + names + 120_000;
-            let whole = place(self.from_start(start, longest), longest);
+            let whole = place(self.place_from_start(start, longest), longest);
             self.block(whole, PALE, "");
-            let filled = place(self.from_start(start, length), length);
+            let filled = place(self.place_from_start(start, length), length);
             self.block(filled, ACCENT, &format!("{}: {}", bar.name, bar.text));
-            let value = place(self.from_start(start + longest + 120_000, values), values);
+            let value = place(
+                self.place_from_start(start + longest + 120_000, values),
+                values,
+            );
             let strong = Letters {
                 bold: true,
                 ..small(size, INK)
@@ -250,7 +253,7 @@ fn slide_xml(slide: &Slide, rtl: bool) -> String {
     if slide.cover {
         page.block(
             Area {
-                x: page.from_start(0, 240_000),
+                x: page.place_from_start(0, 240_000),
                 y: 0,
                 w: 240_000,
                 h: HEIGHT,

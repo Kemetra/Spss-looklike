@@ -6,6 +6,7 @@ import { useI18n } from "../i18n";
 import { Disclosure } from "../components/Disclosure";
 import { AiSettings } from "../components/AiSettings";
 import { MetricCard } from "../components/MetricCard";
+import { TEXT_SIZES, saveTextSize, savedTextSize } from "../textSize";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
 
@@ -16,6 +17,7 @@ export const SettingsView: React.FC<{
   onRuntimeChange: (rt: RuntimeSnapshot) => void;
 }> = ({ runtime, adapters, activeWorkspace, onRuntimeChange }) => {
   const { locale, setLocale, t, tx, tb } = useI18n();
+  const [size, setSize] = useState(savedTextSize);
   const [customPath, setCustomPath] = useState(runtime?.rscriptPath ?? "");
   const [audit, setAudit] = useState<EnvironmentAuditReport | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -83,6 +85,26 @@ export const SettingsView: React.FC<{
           >
             English
           </button>
+        </div>
+      </section>
+
+      <section className="row-wrap" style={{ gap: 16 }}>
+        <h2 className="sheet-title">{tx("Text size", "حجم الخط")}</h2>
+        <div className="tabs" role="group" aria-label={tx("Text size", "حجم الخط")}>
+          {TEXT_SIZES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="tab-btn"
+              aria-pressed={size === s}
+              onClick={() => {
+                setSize(s);
+                saveTextSize(s);
+              }}
+            >
+              <bdi>{s}%</bdi>
+            </button>
+          ))}
         </div>
       </section>
 

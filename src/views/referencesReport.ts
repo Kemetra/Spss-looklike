@@ -42,5 +42,5 @@ export function buildReferences(results: DataAnalysisResult[], locale: "ar" | "e
     table(L("The source of other parts of the results", "مصادر أجزاء أخرى من النتائج"), L("Part", "الجزء"), extra);
     for (const text of inOrder(extra.flatMap(({ ids }) => ids.filter((id) => !needed.includes(id)).map((id) => SOURCES[id])))) blocks.push({ type: "source", text });
   }
-  return { locale, title: L("References of the statistical methods", "مراجع الأساليب الإحصائية"), paragraphs: [], tables: [], footnotes: [], blocks };
+  return { locale, title: L("References of the statistical methods", "مصادر الأساليب الإحصائية"), paragraphs: [], tables: [], footnotes: [], blocks };
 }

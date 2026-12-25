@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, Code2, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Code2, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, Files, GitCompare, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -14,6 +14,8 @@ import { explainOutputError, outputsText } from "../i18n/outputs";
 import { rCodeText } from "../i18n/rCode";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
+import { papersText } from "../i18n/papers";
+import { versionsText } from "../i18n/versions";
 import { vivaText } from "../i18n/viva";
 import { thesisText } from "../i18n/thesis";
 import { numberTables, useLook } from "../look";
@@ -76,7 +78,9 @@ export const OutputsView: React.FC<{
   onCheckThesis: () => void;
   onWriteChapter: () => void;
   onPractise: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise }) => {
+  onPapers: () => void;
+  onVersions: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise, onPapers, onVersions }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -215,6 +219,18 @@ export const OutputsView: React.FC<{
               <button type="button" className="btn" onClick={onPractise}>
                 <MessagesSquare size={15} aria-hidden="true" />
                 {vivaText[locale].open}
+              </button>
+            )}
+            {items.some((i) => i.kind === "analysis") && (
+              <button type="button" className="btn" onClick={onPapers}>
+                <Files size={15} aria-hidden="true" />
+                {papersText[locale].open}
+              </button>
+            )}
+            {items.some((i) => i.kind === "analysis") && (
+              <button type="button" className="btn" onClick={onVersions}>
+                <GitCompare size={15} aria-hidden="true" />
+                {versionsText[locale].open}
               </button>
             )}
             {!repeating && items.some((i) => i.kind === "analysis") && (

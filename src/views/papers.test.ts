@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import type { AnalysisReport, DataAnalysisResult, DataColumn, DatasetSummary, VersionChanges } from "../types/dataAnalysis";
+import { NO_CHOICES, NO_PREPARATION, type Made } from "./analysisChoices";
+import { buildDefinitions } from "./definitionsReport";
+import { TEST_KEYS } from "./findings";
+import { buildMethod } from "./methodReport";
+import type { AnalysisItem } from "./outputs";
+import { MOST_RESULT_SLIDES, NO_PAPERS, chosenIn, mixesCopies, onSlides, readPapers, sameWork } from "./papers";
+import { buildPlain, explain } from "./plainReport";
+import { SOURCES, TEST_SOURCES, inText, sourcesOf } from "./references";
+import { buildReferences } from "./referencesReport";
+import { buildDeck } from "./slides";
+import sample from "./testData/sampleResults.json";
+import { TO_THE_PERSON } from "./thesisVoice";
+import { touchedBy } from "./versions";
+
+const results = Object.entries(sample as unknown as Record<string, DataAnalysisResult>);
+const item = (result: DataAnalysisResult, i = 0, made: Made | null = null): AnalysisItem => ({ kind: "analysis", id: `i${i}`, title: null, addedAt: `2026-01-01T00:00:${String(i).padStart(2, "0")}Z`, result, aiDraft: null, made });
+const items = results.map(([, r], i) => item(r, i));
+const byName = (name: string) => (sample as unknown as Record<string, DataAnalysisResult>)[name];
+const LOCALES = ["ar", "en"] as const;
+const textsOf = (r: AnalysisReport) =>
+  (r.blocks ?? []).flatMap((b) => (b.type === "text" || b.type === "heading" ? [b.text] : b.type === "table" ? [b.title, ...b.headers, ...b.rows.flat()] : b.type === "bars" ? [b.caption, ...b.bars.flatMap((x) => [x.name, x.text])] : []));
+
+describe("references", () => {
+  it("has a published source with an address for every test", () => {
+    expect(TEST_KEYS.filter((k) => TEST_SOURCES[k] === undefined)).toEqual([]);
+    for (const [id, text] of Object.entries(SOURCES)) {
+      expect(text.split("*").length % 2, id).toBe(1);
+      expect(text, id).toMatch(/\((18|19|20)\d\d\)/);
+      expect(text, id).toMatch(/https:\/\/(doi\.org\/10\.|www\.jstor\.org\/|[a-z.]+\/)|Erlbaum|Sage|Guilford|Wiley|Press|Springer|Academic/);
+      expect(inText(text), id).toMatch(/, (18|19|20)\d\d$/);
+    }
+  });
+  it("lists the source of every sample result once", () => {
+    for (const [name, r] of results) expect(sourcesOf(r), name).not.toBeUndefined();
+    const listed = buildReferences(results.map(([, r]) => r), "ar").blocks!.flatMap((b) => (b.type === "source" ? [b.text] : []));
+    expect(listed.length).toBeGreaterThan(20);
+    expect(new Set(listed).size).toBe(listed.length);
+  });
+});
+
+describe("the papers of a thesis", () => {
+  it("never speaks to the person, in any result", () => {
+    for (const locale of LOCALES)
+      for (const i of items)
+        for (const report of [buildMethod([i], locale), buildPlain([i], "", locale)]) for (const text of textsOf(report)) expect(text, i.result.analysis).not.toMatch(TO_THE_PERSON);
+  });
+
+  it("explains without symbols, probabilities or causes", () => {
+    for (const locale of LOCALES)
+      for (const [name, r] of results) {
+        const { ask, say } = explain(r, locale);
+        expect(ask.length, name).toBeGreaterThan(3);
+        expect(say.length, name).toBeGreaterThan(0);
+        for (const text of say) expect(text, name).not.toMatch(/\b[pFtrdRβαη]\u200e? ?[=<]|χ|p-value|القيمة الاحتمالية|proves?\b|يثبت|undefined|NaN|null/);
+      }
+  });
+
+  it("writes five to eight slides", () => {
+    for (const locale of LOCALES)
+      for (const chosen of [items.slice(0, 1), items.slice(0, 2), items]) {
+        const { slides } = buildDeck(chosen, NO_PAPERS, locale);
+        expect(slides.length).toBeGreaterThanOrEqual(5);
+        expect(slides.length).toBeLessThanOrEqual(8);
+        expect(slides.every((s) => s.title.trim() && s.lines.length <= 7 && (s.table?.rows.length ?? 0) <= 5)).toBe(true);
+      }
+    expect(onSlides(items, { ...NO_PAPERS, slides: items.map((i) => i.id) })).toHaveLength(MOST_RESULT_SLIDES);
+    expect(onSlides(items, { ...NO_PAPERS, slides: ["i3", "gone"] }).map((i) => i.id)).toEqual(["i3"]);
+  });
+
+  it("keeps the order of the work, leaves out what was taken out, and reads damaged files", () => {
+    const [a, b] = [item(results[0][1], 1), item(results[1][1], 2)];
+    expect(chosenIn([b, a], NO_PAPERS)).toEqual([a, b]);
+    expect(chosenIn([b, a], { ...NO_PAPERS, without: ["i1"] })).toEqual([b]);
+    expect(readPapers({ without: ["x", 3], study: 5, slides: "no" })).toEqual({ ...NO_PAPERS, without: ["x"] });
+    expect(readPapers(undefined)).toEqual(NO_PAPERS);
+  });
+
+  it("does not mix two copies of a file in one description", () => {
+    const r = byName("compare_groups") ?? results[0][1];
+    const later = { ...r, fileSha256: "other", rowsTotal: r.rowsTotal + 5 };
+    expect(sameWork([item(r, 1), item(later, 2), item(r, 3)]).map((g) => g.items.length)).toEqual([2, 1]);
+    expect(mixesCopies([item(r, 1), item(later, 2)])).toBe(true);
+    expect(mixesCopies([item(r, 1), item(r, 2)])).toBe(false);
+  });
+});
+
+const column = (key: string, name: string, more: Partial<DataColumn>): DataColumn => ({ key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 5, answers: [], labelled: false, strayText: [], origin: null, ...more }) as DataColumn;
+
+describe("the table of definitions", () => {
+  const people = Array.from({ length: 60 }, (_, i) => ({ value: i, text: `Person ${i}`, count: 1 }));
+  const data = {
+    columns: [
+      column("V1", "Name", { kind: "text", distinct: 60, answers: people }),
+      column("V2", "Phone", { distinct: 60, low: 1000001, high: 1999999 }),
+      column("V3", "Age", { distinct: 25, low: 18, high: 61 }),
+      column("V4", "Gender", { kind: "text", distinct: 2, answers: [{ value: 1, text: "Male", count: 30 }, { value: 2, text: "Female", count: 30 }] }),
+    ],
+  } as unknown as DatasetSummary;
+  it("says nothing of what tells people apart, and gives the range of the rest", () => {
+    for (const locale of LOCALES) {
+      const text = textsOf(buildDefinitions(data, NO_PREPARATION, locale)).join("|");
+      expect(text).not.toMatch(/Person \d|1000001|1999999/);
+      expect(text).toMatch(/18.*61/);
+      expect(text).toContain("Female");
+    }
+  });
+});
+
+describe("two versions of the data", () => {
+  const base = results.find(([, r]) => r.group !== null)![1];
+  const made = (outcome: string, excluded: unknown[] = []) =>
+    ({
+      request: { analysis: "compare_groups", outcome, group: "V1", variables: [], categories: [], missingCodes: [], theories: [], further: { others: [] } },
+      work: { v: 1, source: { type: "file", path: "/a.csv" }, sheet: base.sheet, encoding: null, sha256: base.fileSha256, columns: ["Gender", "Mark", "Age"], choices: NO_CHOICES, preparation: { ...NO_PREPARATION, excluded } },
+    }) as unknown as Made;
+  const facts = { fileName: "a.csv", sheet: base.sheet, sheets: [], sha256: base.fileSha256, rows: 9 };
+  const none: VersionChanges = {
+    old: facts, new: { ...facts, sha256: "new" }, keys: [], key: null, matched: 9, reordered: false, rowsAdded: [], rowsAddedTotal: 0, rowsRemoved: [], rowsRemovedTotal: 0, columnsAdded: ["x"], columnsRemoved: [], columnsRenamed: [], changed: [],
+  };
+  const list = [item(base, 1, made("V2")), item(base, 2, made("V3")), item({ ...base, fileSha256: "another" }, 3, made("V2")), item(base, 4), item(base, 5, made("V3", [{ type: "rows", rows: [2] }]))];
+  const ids = (changes: Partial<VersionChanges>) => {
+    const { touched, same, others } = touchedBy(list, { ...none, ...changes });
+    return [touched.map((x) => x.item.id), same.map((x) => x.id), others.map((x) => x.id)];
+  };
+  it("names only the results that use what changed", () => {
+    const changed = [{ name: "Mark", cells: 1, filled: 0, emptied: 0, examples: [] }];
+    expect(ids({ changed })).toEqual([["i1"], ["i2", "i5"], ["i3", "i4"]]);
+    expect(ids({})).toEqual([[], ["i1", "i2", "i5"], ["i3", "i4"]]);
+    expect(ids({ columnsRemoved: ["Age"] })[0]).toEqual(["i2", "i5"]);
+    expect(ids({ rowsAddedTotal: 1 })[0]).toEqual(["i1", "i2", "i5"]);
+    expect(ids({ reordered: true })[0]).toEqual(["i5"]);
+  });
+});

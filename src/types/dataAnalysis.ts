@@ -684,6 +684,7 @@ export interface FileVersion {
 interface VersionFacts {
   fileName: string;
   sheet: string | null;
+  sheets: string[];
   sha256: string;
   rows: number;
 }

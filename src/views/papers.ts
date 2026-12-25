@@ -94,3 +94,14 @@ export function sameWork(items: AnalysisItem[]): SameWork[] {
   }
   return all;
 }
+
+/** Whether two results come from different contents of one file. */
+export function mixesCopies(items: AnalysisItem[]): boolean {
+  const copies = new Map<string, string>();
+  return items.some(({ result: r }) => {
+    const file = `${r.fileName}|${r.sheet ?? ""}`;
+    const known = copies.get(file);
+    copies.set(file, r.fileSha256);
+    return known !== undefined && known !== r.fileSha256;
+  });
+}

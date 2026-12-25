@@ -28,6 +28,8 @@ pub struct FileVersion {
 pub struct VersionFacts {
     pub file_name: String,
     pub sheet: Option<String>,
+    /// All sheets of the file, for the person to choose from.
+    pub sheets: Vec<String>,
     pub sha256: String,
     pub rows: usize,
 }
@@ -104,10 +106,14 @@ impl<'a> Texts<'a> {
     fn name(&self, column: usize) -> &str {
         self.data.summary.columns[column].name.trim()
     }
+    fn contents(&self, row: usize, columns: impl Iterator<Item = usize>) -> Vec<&str> {
+        columns.map(|c| self.cells[c][row].as_str()).collect()
+    }
     fn facts(&self) -> VersionFacts {
         VersionFacts {
             file_name: self.data.summary.file_name.clone(),
             sheet: self.data.summary.sheet.clone(),
+            sheets: self.data.summary.sheets.clone(),
             sha256: self.data.summary.sha256.clone(),
             rows: self.rows(),
         }
@@ -152,15 +158,13 @@ fn likeness(old: &Texts, new: &Texts, shared: &[(usize, usize)], (r, s): (usize,
 fn match_by_contents(old: &Texts, new: &Texts, shared: &[(usize, usize)]) -> Pairs {
     let mut places: HashMap<Vec<&str>, std::collections::VecDeque<usize>> = HashMap::new();
     for row in 0..new.rows() {
-        let contents = (shared.iter()).map(|(_, b)| new.cells[*b][row].as_str());
-        places.entry(contents.collect()).or_default().push_back(row);
+        let contents = new.contents(row, shared.iter().map(|p| p.1));
+        places.entry(contents).or_default().push_back(row);
     }
     let mut pairs: Pairs = vec![];
     let mut left: Vec<usize> = vec![];
     for row in 0..old.rows() {
-        let contents: Vec<&str> = (shared.iter())
-            .map(|(a, _)| old.cells[*a][row].as_str())
-            .collect();
+        let contents = old.contents(row, shared.iter().map(|p| p.0));
         match places.get_mut(&contents).and_then(|p| p.pop_front()) {
             Some(n) => pairs.push((row, n)),
             None => left.push(row),

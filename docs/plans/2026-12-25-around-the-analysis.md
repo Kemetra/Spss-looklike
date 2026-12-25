@@ -13,7 +13,7 @@ no part calculates a statistic of its own.
 | References | the same page | the tests behind the saved results, and `references.ts` |
 | Definitions | the same page | the open data file with its preparation |
 | Plain explanation | the same page | the findings of the chosen results |
-| Defence slides | the same page | the chosen results, up to five |
+| Defence slides | the same page | the chosen results, up to four |
 | Two versions of the data | a page opened from Output | two files, and the columns behind each saved result |
 | Text size, skip link, labels | Settings and every page | |
 

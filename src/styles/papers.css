@@ -1,0 +1,210 @@
+/* Papers of the thesis, comparison of two files, and the questions that lead to an analysis. */
+.pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-width: 28rem;
+  min-width: min(100%, 15rem);
+}
+
+.pp-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pp-details > .pp-field {
+  flex: 1;
+  max-width: none;
+}
+
+.pp-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.pp-paper {
+  max-width: 60rem;
+}
+
+.pp-source {
+  max-width: 48rem;
+  padding-left: 2.25em;
+  text-indent: -2.25em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pp-bars {
+  max-width: 42rem;
+  margin: var(--sp-3) 0;
+}
+
+.pp-bars ul {
+  display: grid;
+  grid-template-columns: fit-content(40%) 1fr auto;
+  gap: var(--sp-2) var(--sp-3);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-bars li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.pp-bar-track {
+  block-size: 1.1rem;
+  background: var(--border-subtle);
+  forced-color-adjust: none;
+}
+
+.pp-bar-track > span {
+  display: block;
+  block-size: 100%;
+  background: var(--accent);
+}
+
+.pp-slides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-slide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 14rem;
+  padding: var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+  overflow-wrap: anywhere;
+}
+
+.pp-slide h2 {
+  font-size: var(--text-md);
+}
+
+.pp-slide ul {
+  margin: 0;
+  padding-inline-start: var(--sp-5);
+}
+
+.pp-slide .pp-bars ul {
+  padding: 0;
+}
+
+.pp-slide table {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.pp-slide th,
+.pp-slide td {
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: start;
+}
+
+.pp-cover {
+  justify-content: center;
+  text-align: center;
+}
+
+.pp-cover ul {
+  padding: 0;
+  list-style: none;
+}
+
+.pp-note {
+  margin-top: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.pp-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--sp-4);
+}
+
+.pp-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pp-list {
+  margin: var(--sp-1) 0;
+  padding-inline-start: var(--sp-5);
+}
+
+.pp-list .link {
+  text-align: start;
+}
+
+.pp-choose {
+  margin-top: var(--sp-3);
+}
+
+.pp-chooser {
+  margin-top: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+}
+
+.pp-trail {
+  margin: 0;
+  padding-inline-start: var(--sp-5);
+}
+
+.pp-trail .link {
+  text-align: start;
+}
+
+.pp-ask {
+  font-size: var(--text-md);
+}
+
+.pp-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.pp-option {
+  display: flex;
+  flex-direction: column;
+  min-height: 44px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pp-option:hover {
+  border-color: var(--accent);
+}
+
+.pp-definitions .result-table th:first-child {
+  width: 3rem;
+}

@@ -74,8 +74,11 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
 
   if (analysis === "compare_groups" && outcome) {
     ask = L(`Does ${quote(outcome)} differ between the groups of ${quote(result.group ?? "")}?`, `هل يختلف ${quote(outcome)} بين مجموعات ${quote(result.group ?? "")}؟`);
-    if (find(result, "group_stats")) compared("group_stats", "mean", average, L(`of ${quote(outcome)}`, quote(outcome)));
-    else compared("group_ranks", "median", middle, L(`about ${quote(outcome)}`, quote(outcome)));
+    if (find(result, "group_stats")) {
+      // The score of an axis is already called a mean.
+      const isMean = /^(mean|average|متوسط)\s/i.test(outcome);
+      compared("group_stats", "mean", isMean ? L("By group:", "حسب المجموعة:") : average, isMean ? quote(outcome) : L(`of ${quote(outcome)}`, quote(outcome)));
+    } else compared("group_ranks", "median", middle, L(`about ${quote(outcome)}`, quote(outcome)));
   } else if (analysis === "repeated") {
     const id = find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians";
     const names = find(result, id)?.rows.map((r) => quote(r.label.names.join(" - "))) ?? [];
@@ -135,7 +138,7 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     if (alpha !== null) {
       say.push(
         alpha >= USUAL_ALPHA
-          ? L(`Yes, as far as is usually asked. The ${items} items seem to measure one thing.`, `نعم، بالقدر المطلوب عادة. ويبدو أن الفقرات، وعددها ${items}، تقيس شيئًا واحدًا.`)
+          ? L(`Yes, as far as is usually asked. People who score high on one of the ${items} items tend to score high on the others.`, `نعم، بالقدر المطلوب عادة. فمن يرتفع في إحدى الفقرات، وعددها ${items}، يميل إلى الارتفاع في باقيها.`)
           : L(`Less than is usually asked. The average of these ${items} items is therefore less dependable.`, `أقل من القدر المطلوب عادة. ولذلك فمتوسط هذه الفقرات، وعددها ${items}، أقل دقة.`),
       );
     }
