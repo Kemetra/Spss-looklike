@@ -1366,6 +1366,31 @@ input[type="checkbox"] {
 }
 
 /* ---------- Smaller windows ---------- */
+/* Seven sections, the open study and the language have to share the top row. */
+@media (max-width: 1460px) {
+  .nav-list,
+  .topbar-end {
+    gap: 0;
+  }
+
+  .nav-item {
+    padding-inline: 9px;
+    font-size: 0.84375rem;
+  }
+
+  .nav-item:first-child {
+    margin-inline-start: 14px;
+  }
+
+  .nav-item[aria-current="page"]::after {
+    inset-inline: 9px;
+  }
+
+  .study-select {
+    max-width: 200px;
+  }
+}
+
 @media (max-width: 1180px) {
   :root {
     --nav-width: 226px;
@@ -1376,12 +1401,8 @@ input[type="checkbox"] {
     padding-inline-start: 16px;
   }
 
-  .nav-item {
-    padding-inline: 13px;
-  }
-
-  .nav-item[aria-current="page"]::after {
-    inset-inline: 13px;
+  .brand {
+    width: auto;
   }
 
   .study-select {

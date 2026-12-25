@@ -453,6 +453,33 @@ fn load_analysis_session(state: State<'_, AppState>) -> Result<Option<serde_json
 }
 
 #[tauri::command(async)]
+fn save_outputs_draft(state: State<'_, AppState>, draft: serde_json::Value) -> Result<(), String> {
+    state.service.save_outputs_draft(&draft).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn load_outputs_draft(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+    state.service.load_outputs_draft().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn save_output_file(
+    state: State<'_, AppState>,
+    path: String,
+    doc: serde_json::Value,
+) -> Result<(), String> {
+    state
+        .service
+        .save_output_file(&path, &doc)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_output_file(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, String> {
+    state.service.open_output_file(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberCheckResult, String> {
     state.service.run_number_check(&id).map_err(Into::into)
 }
@@ -655,6 +682,10 @@ pub fn run() {
             open_sample_dataset,
             save_analysis_session,
             load_analysis_session,
+            save_outputs_draft,
+            load_outputs_draft,
+            save_output_file,
+            open_output_file,
             run_number_check,
             run_data_analysis,
             export_analysis_docx,

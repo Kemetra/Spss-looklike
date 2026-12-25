@@ -1,0 +1,28 @@
+.out-table {
+  min-height: 30px;
+  padding-inline-start: 42px;
+  color: var(--frame-soft);
+  font-size: var(--text-xs);
+}
+
+.out-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.out-title {
+  flex: 1;
+  min-height: 52px;
+  line-height: 1.9;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  border-color: transparent;
+  padding-inline: 0;
+}
+
+.out-title:hover,
+.out-title:focus {
+  border-color: var(--border-strong);
+  padding-inline: 12px;
+}
