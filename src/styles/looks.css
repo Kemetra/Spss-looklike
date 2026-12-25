@@ -1,0 +1,253 @@
+/* The look of tables and drawings. The frame adds no box of its own; each look only sets fonts, lines and colours. */
+.look {
+  display: contents;
+}
+
+/* What the looks other than the app's own share: plain black on white, and headings that do not stick over the lines. */
+.look:not(.look-app) {
+  --line-1: #111111;
+  --line-2: #555555;
+  --line-3: #111111;
+  --line-4: #777777;
+  --step-1: #999999;
+  --step-2: #555555;
+  --step-3: #111111;
+  --accent: #222222;
+  --accent-soft: #f2f2f2;
+  --text-primary: #000000;
+  --text-secondary: #333333;
+  color: #000000;
+}
+
+.main-content .look:not(.look-app) .data-table th {
+  position: static;
+  padding: 4px 8px;
+  background: none;
+  box-shadow: none;
+  color: #000000;
+  font-size: inherit;
+  text-align: center;
+}
+
+.look:not(.look-app) .data-table td {
+  padding: 4px 8px;
+  border: 0;
+  text-align: center;
+}
+
+.look:not(.look-app) .data-table td:first-child {
+  text-align: start;
+}
+
+.look:not(.look-app) .data-table tbody tr:hover td {
+  background: none;
+}
+
+/* SPSS */
+.look-spss.look:not(.look-app) {
+  --accent: #3e58ac;
+  --accent-soft: #eef1fa;
+  --line-1: #3e58ac;
+  --line-2: #2e8b3d;
+  --line-3: #8a7a2e;
+  --line-4: #7a3c8c;
+  --step-1: #8b9cd3;
+  --step-2: #3e58ac;
+  --step-3: #1b2a5c;
+  font-family: Arial, sans-serif;
+}
+
+.look-spss .report-table {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.look-spss .da-table-title,
+.look-thesis .da-table-title {
+  font-weight: 700;
+  text-align: center;
+}
+
+.look-spss .data-table {
+  border: 2px solid #000000;
+  font-size: 9pt;
+}
+
+.main-content .look-spss.look .data-table th {
+  border: 1px solid #000000;
+  border-bottom-width: 2px;
+  font-weight: 400;
+}
+
+.look-spss.look:not(.look-app) .data-table td {
+  border: 1px solid #000000;
+  text-align: end;
+}
+
+.look-spss.look:not(.look-app) .data-table td:first-child,
+.main-content .look-spss.look .data-table th:first-child {
+  border-inline-end-width: 2px;
+  text-align: start;
+}
+
+/* APA */
+.look-apa {
+  font-family: "Times New Roman", serif;
+}
+
+.look-apa .da-summary,
+.look-apa .da-table-title,
+.look-apa .data-table {
+  font-size: 12pt;
+}
+
+.look-apa .da-table-title {
+  font-weight: 400;
+}
+
+.look-apa .title-number {
+  display: block;
+  font-weight: 700;
+}
+
+/* Arabic letters have no italics. */
+[dir="ltr"] .look-apa .title-text {
+  font-style: italic;
+}
+
+.look-apa .data-table {
+  border-block: 1.5px solid #000000;
+}
+
+.main-content .look-apa.look .data-table th {
+  border-bottom: 1px solid #000000;
+  font-weight: 400;
+}
+
+/* Thesis */
+.look-thesis {
+  font-family: var(--look-font);
+}
+
+.look-thesis .da-summary,
+.look-thesis .da-table-title {
+  font-size: var(--look-text);
+}
+
+.look-thesis .data-table {
+  border: 1px solid #000000;
+  font-size: var(--look-table);
+}
+
+.main-content .look-thesis.look .data-table th {
+  border: 1px solid #000000;
+  background: #e7e6e6;
+  font-weight: 700;
+}
+
+.look-thesis.look:not(.look-app) .data-table td {
+  border: 1px solid #000000;
+}
+
+/* The choice */
+.look-menu > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.look-menu > summary:hover {
+  color: var(--accent);
+}
+
+.look-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.look-picker .look-choices {
+  margin-top: var(--sp-3);
+}
+
+.look-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.look-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.look-choice:hover {
+  background: var(--surface-subtle);
+}
+
+.look-choice:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.look-choice:has(input:focus-visible) {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.look-name {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+}
+
+.look-name input {
+  accent-color: var(--accent);
+}
+
+.look-sample {
+  display: block;
+  margin-top: auto;
+  padding: var(--sp-3);
+  background: #ffffff;
+  pointer-events: none;
+}
+
+/* Every sample has one size, whatever size the thesis has. */
+.main-content .look-sample .look .data-table {
+  font-size: 13px;
+}
+
+.main-content .look-sample .data-table th {
+  position: static;
+}
+
+.look-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-4);
+  align-items: end;
+  margin-bottom: var(--sp-3);
+}
+
+.look-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--text-sm);
+}
+
+.look-number {
+  width: 7rem;
+}
+
+/* Starts a new line: the settings of the thesis stand below its name. */
+.look-break {
+  flex-basis: 100%;
+}

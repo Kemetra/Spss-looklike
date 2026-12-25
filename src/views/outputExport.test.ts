@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { reportsOf } from "./outputExport";
+import { DEFAULT_SAVED, lookOf } from "../look";
+import { reportsOf, tablesBefore } from "./outputExport";
 import type { OutputItem } from "./outputs";
 
+const DEFAULT_LOOK = lookOf(DEFAULT_SAVED);
 const result: DataAnalysisResult = {
   analysis: "descriptives", method: "pearson", outcome: null, group: null, notes: [], completeRows: false, preparation: { codings: [], reversed: [], scores: [] }, missingCodes: [], rowsUsed: 9, rowsTotal: 9,
   fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z",
@@ -12,19 +14,27 @@ const analysis = (patch: object = {}): OutputItem => ({ id: "1", kind: "analysis
 
 describe("the list as a document", () => {
   it("keeps the order, the person's titles and the notes", () => {
-    const docs = reportsOf([analysis({ title: "My title" }), { id: "2", kind: "text", title: null, addedAt: "x", text: "Ask about this\nand that\n\n" }], "en");
+    const docs = reportsOf([analysis({ title: "My title" }), { id: "2", kind: "text", title: null, addedAt: "x", text: "Ask about this\nand that\n\n" }], "en", DEFAULT_LOOK);
     expect(docs.map((d) => d.title)).toEqual(["My title", "Ask about this"]);
     expect(docs[1]).toMatchObject({ paragraphs: ["Ask about this", "and that"], tables: [] });
   });
 
   it("gives Excel the full number beside the one on the screen", () => {
-    const [table] = reportsOf([analysis()], "en")[0].tables;
+    const [table] = reportsOf([analysis()], "en", DEFAULT_LOOK)[0].tables;
     expect(table.rows).toEqual([["a", "9", "1.123"]]);
     expect(table.numbers).toEqual([[9, 1.123456789]]);
   });
 
+  it("numbers the tables through the list, and one entry alone keeps its number", () => {
+    const items = [analysis(), { id: "2", kind: "text", title: null, addedAt: "x", text: "n" } as OutputItem, analysis({ id: "3" })];
+    const look = { ...DEFAULT_LOOK, style: "thesis" as const };
+    const titles = reportsOf(items, "en", look).flatMap((d) => d.tables.map((t) => t.title));
+    expect(titles).toEqual([expect.stringMatching(/^Table \(1\): /), expect.stringMatching(/^Table \(2\): /)]);
+    expect(reportsOf([items[2]], "en", look, tablesBefore(items, "3", "en"))[0].tables[0].title).toBe(titles[1]);
+  });
+
   it("keeps the warning above a draft written with AI", () => {
-    const [doc] = reportsOf([analysis({ aiDraft: "A draft." })], "en");
+    const [doc] = reportsOf([analysis({ aiDraft: "A draft." })], "en", DEFAULT_LOOK);
     expect(doc.paragraphs.slice(-2)).toEqual(["Draft written with AI. Check it before you use it.", "A draft."]);
   });
 
@@ -41,7 +51,7 @@ describe("the list as a document", () => {
         ],
       },
     };
-    const [doc] = reportsOf([script], "en");
+    const [doc] = reportsOf([script], "en", DEFAULT_LOOK);
     expect(doc.title).toBe("R script: Scores by group");
     expect(doc.paragraphs[0]).toMatch(/did not check/);
     expect(doc.blocks?.map((b) => b.type)).toEqual(["text", "code", "text", "code", "table", "text", "image", "text", "code"]);
