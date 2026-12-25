@@ -1,7 +1,7 @@
 const en = {
   tabs: { check: "Check the data", prepare: "Prepare the questionnaire", analyse: "Analyse" },
   tabsLabel: "Steps for this file",
-  words: { coded: "number", reversed: "reversed", difference: "difference", distance: "size of the difference" },
+  words: { coded: "number", reversed: "reversed", difference: "difference", distance: "size of the difference", mentioned: "mentioned", notMentioned: "not mentioned", secondReader: "second reader" },
   added: "added by the app",
   lost: (n: number) => `${n} of your preparation steps no longer fit this file and were left out. Look at “Prepare the questionnaire”.`,
   wordsFound: (n: number) => `${n} columns hold answers in words, such as “agree”. Turn them into numbers to analyse them.`,
@@ -167,7 +167,7 @@ const en = {
 const ar: typeof en = {
   tabs: { check: "راجع البيانات", prepare: "جهّز الاستبيان", analyse: "حلّل" },
   tabsLabel: "خطوات العمل على الملف",
-  words: { coded: "بالأرقام", reversed: "معكوسة", difference: "الفرق", distance: "حجم الفرق" },
+  words: { coded: "بالأرقام", reversed: "معكوسة", difference: "الفرق", distance: "حجم الفرق", mentioned: "ذُكر", notMentioned: "لم يُذكر", secondReader: "القارئ الثاني" },
   added: "أضافه البرنامج",
   lost: (n) => `عدد ${n} من خطوات تجهيز الاستبيان لم يعد مناسبًا لهذا الملف فتركناه. راجع «جهّز الاستبيان».`,
   wordsFound: (n) => `إجابات مكتوبة بالكلام مثل «موافق» في أعمدة عددها ${n}. حوّلها إلى أرقام حتى تستطيع تحليلها.`,

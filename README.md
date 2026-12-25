@@ -27,6 +27,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - `src-tauri/crates/core/src/thesis_file.rs`, `src/views/{thesisNumbers,thesisCheck,useThesis}.ts`, `src/views/ThesisView.tsx` — **Check the numbers in my thesis**: reads the tables of a `.docx` (never changes it) and compares each number with the saved results. `thesisUpdate.ts` picks the numbers that changed after an analysis was repeated, and writes them into a **new copy** of the file.
 - `src/views/{viva,vivaReport}.ts`, `src/views/VivaView.tsx` — **Viva room**: questions that a committee may ask, made by fixed rules from the saved results, each with its numbers. Plan: `docs/plans/2026-12-25-viva-room.md`.
 - `src-tauri/resources/r_bridge/{mixed,missing,profiles}.R`, `src/views/{FurtherPicker.tsx,furtherReport.ts}` — people inside places (multilevel), change over three or more times, regression with missing answers (multiple imputation) and hidden groups (latent profiles), in our own base R ([plan, comparisons and limits](docs/plans/2026-12-25-places-change-gaps-groups.md)).
+- `src-tauri/crates/core/src/themes.rs`, `src/views/{OpenAnswersPanel.tsx,openAnswers.ts}`, `r_bridge/readers.R` — written answers read by hand into columns, and how far two people agree (Cohen's kappa) ([plan, comparisons and limits](docs/plans/2026-12-25-open-answers.md)).
 - `src-tauri/crates/ai/` — **Optional AI assistant**, off until a person turns it on and adds their own key ([design](docs/superpowers/specs/2026-12-24-optional-ai-assistant-design.md)). It fills in the analysis form, explains a result or drafts a paragraph. It never calculates or runs anything, its requests have no place for data rows, and `core` does not depend on it.
 - **R scripts** (`core/src/r_jobs.rs`, `src/views/ScriptsView.tsx`): the person writes or opens an R script, runs it on the open file, and installs or updates R libraries from CRAN ([plan](docs/plans/2026-12-25-r-scripts.md)). Separate from the menu analyses, which never run the person's code.
 - `src-tauri/` — Tauri 2 desktop binary with minimal permissions (`core:default`, `dialog:allow-open`, `dialog:allow-save`), static audited `resources/r_bridge/invoke_approved.R` (incl. validated `custom_r_entrypoint`), and the dev/E2E-only `crates/preview_bridge/` server, which is not part of the installer.
@@ -52,6 +53,8 @@ python3 e2e/models.py  # needs R; mediation, moderation, PLS-SEM and CB-SEM, the
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
 python3 e2e/six_questions.py  # needs R; two people, limits, careless answers, shares, turning points, published studies
 python3 e2e/classic_analyses.py  # needs R; two answers, two groupings, axes behind items, check-up of a regression
+python3 e2e/further.py  # needs R; people inside places, change over time, missing answers, hidden groups
+python3 e2e/open_answers.py  # needs R; written answers read by hand, a second reader, counts, a repeat
 python3 e2e/ask.py     # needs R; questions about a regression
 python3 e2e/prediction.py  # needs R; how well a regression predicts new people
 python3 e2e/cause_map.py  # needs R; drawing a cause map and its answer

@@ -978,7 +978,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
       ? `عدد الصفوف في الملف: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `Rows in the file: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
   ];
-  if (excluded > MANY_EXCLUDED * result.rowsTotal) {
+  // A second reader often judges only a part of the cases, on purpose.
+  if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
     footnotes.push(
       L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]),
     );
@@ -1174,7 +1175,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
   }
   const comma = locale === "ar" ? "، " : ", ";
-  const { codings, reversed, scores, joined, excluded: peopleOut, differences = [] } = result.preparation;
+  const { codings, themes = [], reversed, scores, joined, excluded: peopleOut, differences = [] } = result.preparation;
   if (peopleOut) {
     const parts = peopleOut.answers.map((a) => `${a.column} = ${a.text} (${a.count})`);
     if (peopleOut.rows.length > 0) {
@@ -1206,6 +1207,13 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
   for (const answers of codings) {
     const text = answers.map((a) => `${a.text} = ${a.value === null ? L(["no answer", "بلا إجابة"]) : ltr(String(a.value), locale)}`).join(comma);
     footnotes.push(locale === "ar" ? `أرقام الإجابات: ${text}.` : `Numbers of the answers: ${text}.`);
+  }
+  for (const { question: asked, second, read, unread } of themes) {
+    footnotes.push(
+      locale === "ar"
+        ? `أفكار «${asked}» علّم عليها ${second ? "القارئ الثاني" : "الباحث"} بعد قراءة الإجابات. إجابات مقروءة: ${read}. إجابات لم تُقرأ ولم تدخل: ${unread}.`
+        : `The ideas in “${asked}” were ticked by ${second ? "a second reader" : "the researcher"} while reading the answers. Read: ${read}. Not read, and left out: ${unread}.`,
+    );
   }
   if (reversed.length > 0) {
     const names = reversed.map((r) => r.name).join(comma);

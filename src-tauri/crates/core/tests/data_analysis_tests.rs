@@ -2760,3 +2760,116 @@ fn hidden_groups_are_found_and_compared() {
     assert!(shown(&res, "profile_z", "V1", "group2") > 0.5);
     assert!(shown(&res, "profile_differences", "V3", "p") < 0.05);
 }
+
+const THOUGHTS: &str = "who,why,why2,again\n\
+    a,السعر غالي,x,x\n\
+    b,السعر غالي,x,x\n\
+    c,الموقع بطيء والسعر عالي,y,z\n\
+    d,,z,y\n\
+    e,لا أعرف,z,z\n\
+    f,الموقع بطيء,x,x\n";
+
+/// Written answers with two codes, one answer not read yet, and a second reader for three of them.
+fn coded_thoughts(svc: &AppService, dir: &Path) -> (DatasetSummary, serde_json::Value) {
+    let path = dir.join("thoughts.csv");
+    fs::write(&path, THOUGHTS).unwrap();
+    let opened = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    let written = svc.written_answers(&opened.token, "V2").unwrap();
+    assert_eq!((written.answers.len(), written.blank), (4, 1));
+    assert_eq!((written.answers[0].count, written.answers[0].row), (2, 2));
+    let id: Vec<&String> = written.answers.iter().map(|a| &a.id).collect();
+    let preparation = serde_json::json!({
+        "themes": [{
+            "column": "V2",
+            "codes": [{"id": 1, "name": "السعر"}, {"id": 3, "name": "السرعة"}],
+            "answers": {id[0].as_str(): [1], id[1].as_str(): [1, 3], id[2].as_str(): [], "gone": [3]},
+            "second": {id[0].as_str(): [1], id[1].as_str(): [1], id[2].as_str(): []},
+        }],
+        "words": {"mentioned": "ذُكر", "notMentioned": "لم يُذكر", "secondReader": "القارئ الثاني"},
+    });
+    let wanted = serde_json::from_value(preparation.clone()).unwrap();
+    (
+        svc.prepare_dataset(&opened.token, &wanted).unwrap(),
+        preparation,
+    )
+}
+
+#[test]
+fn codes_of_written_answers_become_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let (data, preparation) = coded_thoughts(&svc, dir.path());
+    let about = |key: &str| data.columns.iter().find(|c| c.key == key).unwrap();
+    // The blank answer and the one that nobody has read yet are gaps, not "not mentioned".
+    let price = about("T2x1");
+    assert_eq!((price.valid, price.missing), (4, 2));
+    assert_eq!(price.name, "السعر");
+    assert_eq!(price.description.as_deref(), Some("why"));
+    let counts: Vec<_> = (price.answers.iter())
+        .map(|a| (a.text.as_str(), a.value, a.count))
+        .collect();
+    assert_eq!(counts, [("لم يُذكر", 0.0, 1), ("ذُكر", 1.0, 3)]);
+    assert_eq!(about("T2x3").answers[1].count, 1);
+    assert_eq!(about("U2x3").name, "السرعة (القارئ الثاني)");
+
+    let refused = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut next = preparation.clone();
+        change(&mut next["themes"][0]);
+        let next = serde_json::from_value(next).unwrap();
+        svc.prepare_dataset(&data.token, &next)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(refused(&|t| t["codes"][1]["name"] = " السعر".into()).contains("theme_codes"));
+    assert!(refused(&|t| t["codes"][1]["id"] = 1.into()).contains("theme_codes"));
+    assert!(refused(&|t| t["codes"][1]["id"] = 9.into()).contains("theme_codes"));
+    assert!(svc.written_answers(&data.token, "T2x1").is_err());
+
+    // In SPSS they are numbers with labels.
+    let sav = dir.path().join("coded.sav");
+    svc.save_dataset(&data.token, sav.to_str().unwrap())
+        .unwrap();
+    let saved = open_sav(&sav).unwrap();
+    assert_eq!(saved.columns[4].labels[&1], "ذُكر");
+    assert_eq!(saved.columns[4].values[3], None);
+}
+
+#[test]
+fn codes_are_counted_and_two_readers_compared() {
+    if rscript().is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let (data, _) = coded_thoughts(&svc, dir.path());
+    let mut req: DataAnalysisRequest = serde_json::from_value(serde_json::json!({
+        "token": data.token, "analysis": "descriptives", "variables": ["T2x3", "T2x1"],
+    }))
+    .unwrap();
+    let res = svc.run_data_analysis(&req).unwrap();
+    let ids: Vec<_> = res.tables.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["theme_counts"]);
+    assert_eq!(shown(&res, "theme_counts", "T2x1", "n"), 3.0);
+    assert_eq!(shown(&res, "theme_counts", "T2x1", "percent"), 75.0);
+    assert_eq!(shown(&res, "theme_counts", "no_theme", "n"), 1.0);
+    assert_eq!(shown(&res, "theme_counts", "answers_read", "n"), 4.0);
+    assert_eq!(res.preparation.themes.len(), 1);
+    assert_eq!(res.preparation.themes[0].unread, 1);
+
+    req.analysis = AnalysisKind::Readers;
+    req.further.others = vec!["U2x3".into(), "U2x1".into()];
+    let res = svc.run_data_analysis(&req).unwrap();
+    assert_eq!(shown(&res, "readers", "T2x3", "agreed"), 75.0);
+    assert_eq!(shown(&res, "readers", "T2x1", "kappa"), 1.0);
+
+    // The same answers have other codes in the other column, because each column counts its own.
+    req.variables = vec!["V3".into()];
+    req.further.others = vec!["V4".into()];
+    let res = svc.run_data_analysis(&req).unwrap();
+    assert!((shown(&res, "readers", "V3", "agreed") - 400.0 / 6.0).abs() < 1e-9);
+    req.further.others = vec!["V3".into()];
+    let same = svc.run_data_analysis(&req).unwrap_err();
+    assert!(same.to_string().contains("same_column_twice"));
+}

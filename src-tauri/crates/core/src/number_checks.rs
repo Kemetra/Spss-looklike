@@ -114,6 +114,7 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "hays_groups" => include_bytes!("../../../resources/checks/hays_groups.csv"),
         "hays_trials" => include_bytes!("../../../resources/checks/hays_trials.csv"),
         "hsb2" => include_bytes!("../../../resources/checks/hsb2.csv"),
+        "two_readers" => include_bytes!("../../../resources/checks/two_readers.csv"),
         "potthoff_long" => include_bytes!("../../../resources/checks/potthoff_long.csv"),
         "potthoff_wide" => include_bytes!("../../../resources/checks/potthoff_wide.csv"),
         "gaps" => include_bytes!("../../../resources/checks/gaps.csv"),

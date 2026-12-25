@@ -41,7 +41,7 @@ export class CannotRepeat extends Error {
 }
 
 /** What differs from the first time without changing the question. */
-export type Notice = { code: "rows_kept" | "answer_absent" | "new_code"; detail: string };
+export type Notice = { code: "rows_kept" | "answer_absent" | "unread_answers" | "new_code"; detail: string };
 
 /** A request with every column key put through `move`. */
 function withKeys(request: DataAnalysisRequest, move: (key: string) => string): DataAnalysisRequest {
@@ -89,7 +89,7 @@ function keysOf(request: DataAnalysisRequest, preparation: Preparation): Set<str
   return keys;
 }
 
-const numberOf = (key: string) => /^[VCR](\d+)[abdg]?$/.exec(key)?.[1];
+const numberOf = (key: string) => /^[VCRTU](\d+)(?:x\d+)?[abdg]?$/.exec(key)?.[1];
 
 /** The columns of the file that a result needs, by name. */
 export function columnsOf({ request, work }: Made): string[] {
@@ -193,6 +193,7 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
           ...preparation,
           missing: preparation.missing.filter((m) => isUsed(m.column)),
           codings: preparation.codings.map((c) => ({ ...c, columns: c.columns.filter(isUsed) })).filter((c) => c.columns.length > 0),
+          themes: preparation.themes?.filter((s) => isUsed(s.column)),
           axes: preparation.axes.filter((a) => used.has(a.key)),
         };
       } else throw error;
@@ -231,6 +232,10 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (!request || questionOf(request) !== questionOf(asked)) throw new CannotRepeat("other_question");
   if (!same) {
     for (const s of readChoices(data, choices).suspects) if (!choices.noAnswer[s.id]) notices.push({ code: "new_code", detail: `${s.column.name}: ${s.value}` });
+    // Nobody has read the new written answers yet, so they count as missing.
+    const used = keysOf(request, preparation);
+    const unread = new Map(data.columns.flatMap((c) => (used.has(c.key) && c.origin?.type === "theme" && !c.origin.second && c.origin.unread > 0 ? [[c.description ?? c.name, c.origin.unread] as const] : [])));
+    for (const [question, n] of unread) notices.push({ code: "unread_answers", detail: `${question}: ${n}` });
   }
 
   const result = await api.runDataAnalysis(request);

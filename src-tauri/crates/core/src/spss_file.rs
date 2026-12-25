@@ -255,7 +255,8 @@ fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
                 .insert(name.clone(), cut(&label, LABEL_BYTES).to_string());
         }
 
-        if about.kind == ColumnKind::Text {
+        let theme = matches!(about.origin, Some(Origin::Theme { .. }));
+        if about.kind == ColumnKind::Text && !theme {
             let text = |v: &Option<f64>| {
                 let text = v.and_then(|v| column.labels.get(&(v as i64)));
                 text.map_or("", |t| cut(t, TEXT_BYTES))
@@ -305,6 +306,7 @@ fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
         );
         let measure = match about.origin {
             Some(Origin::Coded { .. } | Origin::Reversed { .. }) => Measure::Ordinal,
+            Some(Origin::Theme { .. }) => Measure::Nominal,
             // Whether 1 and 2 are groups or ranks is for the person to say.
             None if about.categorical => Measure::Unknown,
             _ => Measure::Scale,

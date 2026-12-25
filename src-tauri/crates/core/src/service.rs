@@ -42,6 +42,7 @@ use crate::security::{
     canonicalize_within, sha256_bytes, sha256_file, validate_identifier, validate_worker_count,
     MAX_HASH_BYTES,
 };
+use crate::themes::WrittenAnswers;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -331,6 +332,15 @@ impl AppService {
         }
         *open = Some(Arc::new(prepared));
         Ok(summary)
+    }
+
+    /// The written answers of one column, for the person who gives them codes.
+    pub fn written_answers(&self, token: &str, column: &str) -> CoreResult<WrittenAnswers> {
+        let data = self.open_data()?;
+        if data.summary.token != token {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        crate::themes::written_answers(&data, column)
     }
 
     pub fn check_dataset(&self, token: &str) -> CoreResult<DataCheck> {

@@ -307,7 +307,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "readers" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
@@ -329,7 +329,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : t.pick.variables}
+                  {kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : kind === "readers" ? more.judged : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : t.pick.variables}
                 </legend>
                 {form.theories && <p className="sheet-meta">{theoriesText[locale].factorListHint}</p>}
                 {kind === "find_factors" && <p className="sheet-meta">{classic.factors.hint}</p>}

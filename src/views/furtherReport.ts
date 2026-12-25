@@ -8,6 +8,7 @@ export const FURTHER_TITLES: Record<string, Pair> = {
   growth: ["Change over time", "التغير مع الوقت"],
   missing_answers: ["Regression with missing answers", "الانحدار مع الإجابات الناقصة"],
   profiles: ["Hidden groups of people", "أنواع الناس"],
+  readers: ["Agreement between two people", "الاتفاق بين شخصين"],
 };
 
 export const FURTHER_TABLES: Record<string, Pair> = {
@@ -42,6 +43,9 @@ export const FURTHER_TABLES: Record<string, Pair> = {
   profile_z: ["Distance from everyone's average, in standard deviations", "البعد عن متوسط الجميع، بالانحراف المعياري"],
   profile_others: ["Other columns: averages", "أعمدة أخرى: المتوسطات"],
   profile_shares: ["Other columns: percentages", "أعمدة أخرى: النسب المئوية"],
+  theme_counts: ["What people mentioned", "ما ذكره الناس"],
+  readers: ["How far the two people agree (Cohen's kappa)", "مدى اتفاق الشخصين (كابا كوهين)"],
+  readers_counts: ["The first person in rows, the second in columns", "الشخص الأول في الصفوف والثاني في الأعمدة"],
   profile_differences: ["Do the groups differ in the other columns?", "هل تختلف الأنواع في الأعمدة الأخرى؟"],
 };
 
@@ -85,6 +89,10 @@ export const FURTHER_WORDS: Record<string, Pair> = {
   lost: ["Information lost %", "المعلومات المفقودة %"],
   mean_seen: ["Average of given answers", "متوسط الإجابات الموجودة"],
   mean_filled: ["Average of filled ones", "متوسط المقدَّرة"],
+  agreed: ["Agreement %", "نسبة الاتفاق %"],
+  kappa: ["Kappa", "كابا"],
+  no_theme: ["None of these", "لم يذكر أيًا منها"],
+  answers_read: ["Answers read", "الإجابات المقروءة"],
   loglik: ["Log-likelihood", "لوغاريتم الاحتمال"],
   parameters: ["Parameters", "عدد المعالم"],
   aic: ["AIC", "AIC"],
@@ -100,7 +108,7 @@ export const FURTHER_WORDS: Record<string, Pair> = {
 };
 
 export const FURTHER_COUNTS = ["places", "fewest", "most", "up", "unclear", "down", "answered", "gone", "patterns", "parameters", "smallest", "samples"];
-export const FURTHER_ONE_DECIMAL = ["lost", "certainty"];
+export const FURTHER_ONE_DECIMAL = ["lost", "certainty", "agreed"];
 export const FURTHER_PROBABILITIES = ["p_plain", "p_nested"];
 
 /** Words that mean something else in one table than in the rest. */
@@ -167,12 +175,18 @@ export const FURTHER_NOTES: Record<string, (x: string) => Pair> = {
   profiles_unsure: () => ["The best solution was found from only one starting point, so another may exist. Try fewer groups.", "أفضل حل ظهر من نقطة بداية واحدة فقط، فقد يوجد حل آخر. جرّب عددًا أقل من الأنواع."],
   profiles_tiny: () => ["One group holds fewer than 5% of the people. It may be a few unusual people instead of a kind of its own.", "أحد الأنواع فيه أقل من 5% من الأشخاص. قد يكون بضعة أشخاص مختلفين وليس نوعًا قائمًا بذاته."],
   profiles_blurred: () => ["The groups overlap (entropy below 0.60), so do not rely on the group of a single person.", "الأنواع متداخلة (وضوح التقسيم أقل من 0.60)، فلا تعتمد على تصنيف شخص بعينه."],
+  one_answer_only: (x) => [`Kappa cannot be calculated for “${x}”, because both people gave every case the same answer.`, `لا يمكن حساب كابا في «${x}»، لأن الشخصين أعطيا كل الحالات نفس الإجابة.`],
+  uneven_answers: (x) => [
+    `For “${x}”, the two agree on most cases, but kappa is low because almost all cases have the same answer. Report both numbers.`,
+    `في «${x}» يتفق الشخصان في معظم الحالات، لكن كابا منخفضة لأن أغلب الحالات لها نفس الإجابة. اذكر الرقمين.`,
+  ],
+  few_shared_cases: (x) => [`Fewer than ${x} cases were judged by both people, so the numbers are rough. 50 or more is better.`, `الحالات التي حكم عليها الشخصان أقل من ${x}، لذلك فالأرقام تقريبية. الأفضل 50 أو أكثر.`],
   other_unusable: (x) => [`These columns could not be compared between the groups: ${x}.`, `أعمدة تعذرت مقارنتها بين الأنواع: ${x}.`],
 };
 
 /** What stands after the title, for results without an outcome: the first and the last of their columns. */
 export function furtherAbout(result: DataAnalysisResult, locale: "ar" | "en"): string | undefined {
-  const id = { growth: "growth_means", profiles: "profile_means" }[result.analysis as "growth"];
+  const id = { growth: "growth_means", profiles: "profile_means", readers: "readers" }[result.analysis as "growth"];
   const names = result.tables.find((t) => t.id === id)?.rows.map((r) => r.label.names[0]) ?? [];
   const comma = locale === "ar" ? "، " : ", ";
   return names.length > 3 ? `${names[0]} ... ${names[names.length - 1]}` : names.join(comma) || undefined;
@@ -184,6 +198,10 @@ interface Tools {
   pText: (p: number) => string;
   ltr: (s: string) => string;
 }
+
+/** The usual words for a value of kappa. */
+const agreementWord = (kappa: number): Pair =>
+  kappa <= 0 ? ["no", "غير موجود"] : kappa <= 0.2 ? ["slight", "طفيفًا"] : kappa <= 0.4 ? ["fair", "مقبولًا"] : kappa <= 0.6 ? ["moderate", "متوسطًا"] : kappa <= 0.8 ? ["substantial", "كبيرًا"] : ["almost perfect", "شبه تام"];
 
 /** How far a group's average must lie from everyone's to be called high or low, in standard deviations. */
 const NOTABLE = 0.5;
@@ -200,6 +218,17 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
   const figures: ReportFigure[] = [];
   const footnotes: string[] = [];
   const nothing = { paragraphs, figures, footnotes };
+  if (result.analysis === "descriptives") {
+    const L = (en: string, ar: string) => (locale === "ar" ? ar : en);
+    for (const t of result.tables.filter((x) => x.id === "theme_counts")) {
+      const top = t.rows.flatMap((r, i) => (r.label.names.length > 0 && (cell(t, i, "n") ?? 0) > 0 ? [{ name: r.label.names[0], n: cell(t, i, "n"), percent: cell(t, i, "percent") }] : [])).slice(0, 3);
+      const read = num("n", cell(t, t.rows.findIndex((r) => r.label.key === "answers_read"), "n"));
+      const names = top.map((x) => L(`“${x.name}” (${num("n", x.n)}, ${ltr(`${(x.percent ?? 0).toFixed(1)}%`)})`, `«${x.name}» (${num("n", x.n)}، ${ltr(`${(x.percent ?? 0).toFixed(1)}%`)})`));
+      if (top.length > 0) paragraphs.push(L(`In ${read} answers read, people mentioned most: ${names.join(", ")}.`, `من ${read} إجابة مقروءة، أكثر ما ذكره الناس: ${names.join("، ")}.`));
+      footnotes.push(L("One person can mention several ideas, so the percentages do not add up to 100.", "يمكن للشخص الواحد أن يذكر أكثر من فكرة، لذلك لا يكون مجموع النسب 100."));
+    }
+    return nothing;
+  }
   if (!isOurs(result.analysis)) return nothing;
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
   const say = (en: string, ar: string) => paragraphs.push(L([en, ar]));
@@ -215,6 +244,38 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
   const size = (v: number | null) => num("b", v === null ? null : Math.abs(v));
   /** The groups that the categories of a model are compared with. */
   const references = result.notes.filter((n) => n.code === "reference_group").map((n) => rowName("", n.detail));
+
+  if (result.analysis === "readers") {
+    const t = find("readers");
+    const rows = t?.rows.map((r, i) => {
+      const [n, agreed, kappa, low, high] = ["n", "agreed", "kappa", "ci_low", "ci_high"].map((c) => cell(t, i, c));
+      return { name: quote(rowName("", r.label)), n, agreed, kappa, low, high };
+    }) ?? [];
+    for (const r of rows.slice(0, 12)) {
+      const part = (en: string, ar: string) => (r.kappa === null ? "" : L([en, ar]));
+      const range = r.low === null ? "" : L([`, 95% interval ${num("kappa", r.low)} to ${num("kappa", r.high)}`, `، وفترة الثقة 95% من ${num("kappa", r.low)} إلى ${num("kappa", r.high)}`]);
+      const word = agreementWord(r.kappa ?? 0);
+      say(
+        `${r.name}: the two agree on ${percent(r.agreed)} of ${num("n", r.n)} cases${part(` (kappa ${num("kappa", r.kappa)}${range}). Beyond chance, this is usually called ${word[0]} agreement`, "")}.`,
+        `${r.name}: يتفق الشخصان في ${percent(r.agreed)} من الحالات، وعددها ${num("n", r.n)}${part("", ` (كابا ${num("kappa", r.kappa)}${range}). ويسمى هذا عادة اتفاقًا ${word[1]} بعد استبعاد أثر الصدفة`)}.`,
+      );
+    }
+    const weak = rows.filter((r) => r.kappa !== null && r.kappa < 0.6).map((r) => r.name);
+    if (weak.length > 0) {
+      say(
+        `Discuss the cases where the two differ, above all for: ${weak.join(", ")}. A clearer description of the choices often helps.`,
+        `ناقشا الحالات المختلف عليها، وخصوصًا في: ${weak.join("، ")}. غالبًا يساعد توضيح معنى كل اختيار.`,
+      );
+    }
+    foot(
+      "Kappa is the agreement beyond what chance would give: 0 is no better than chance and 1 is full agreement (Cohen). Its interval uses the large-sample formula of Fleiss, Cohen and Everitt.",
+      "كابا هي الاتفاق الزائد عما تعطيه الصدفة: صفر يعني لا أفضل من الصدفة، و1 يعني اتفاقًا كاملًا (كوهين). وفترة الثقة بمعادلة فليس وكوهين وإيفريت للعينات الكبيرة.",
+    );
+    foot(
+      `The words for kappa are a common convention, not a test: ${ltr("≤ 0.20")} slight, ${ltr("≤ 0.40")} fair, ${ltr("≤ 0.60")} moderate, ${ltr("≤ 0.80")} substantial, above that almost perfect (Landis and Koch).`,
+      `أوصاف كابا عُرف شائع، وليست اختبارًا: ${ltr("≤ 0.20")} طفيف، ${ltr("≤ 0.40")} مقبول، ${ltr("≤ 0.60")} متوسط، ${ltr("≤ 0.80")} كبير، وما فوقها شبه تام (Landis & Koch).`,
+    );
+  }
 
   if (result.analysis === "nested") {
     const about = find("place_share");

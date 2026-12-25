@@ -6,6 +6,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::prepare::{prepare, record_of, Exclusion, Origin, PreparationRecord};
 use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,6 +31,7 @@ const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
 const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
 /// People inside places, and change over time.
 const MIXED: &str = include_str!("../../../resources/r_bridge/mixed.R");
+const READERS: &str = include_str!("../../../resources/r_bridge/readers.R");
 /// A regression with missing answers.
 const MISSING: &str = include_str!("../../../resources/r_bridge/missing.R");
 /// Groups that are hidden in the answers.
@@ -47,7 +49,7 @@ const CHECKUP: &str = include_str!("../../../resources/r_bridge/checkup.R");
 /// The axes behind a set of items.
 const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 17] = [
+pub(crate) const PARTS: [(&str, &str); 18] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("pls.R", PLS),
@@ -63,6 +65,7 @@ pub(crate) const PARTS: [(&str, &str); 17] = [
     ("checkup.R", CHECKUP),
     ("factors.R", FACTORS),
     ("mixed.R", MIXED),
+    ("readers.R", READERS),
     ("missing.R", MISSING),
     ("profiles.R", PROFILES),
 ];
@@ -129,6 +132,9 @@ pub enum AnalysisKind {
     Nested,
     /// How the same people change over three or more times. `variables` are the times in order.
     Growth,
+    /// Do two people who judged the same cases agree? `further.others` are the second person's
+    /// columns, in the order of `variables`.
+    Readers,
     /// A regression that fills the missing answers many times instead of leaving people out.
     MissingAnswers,
     /// Hidden groups of people with alike answers to `variables`.
@@ -165,6 +171,7 @@ impl AnalysisKind {
             Self::Checkup => "checkup",
             Self::Nested => "nested",
             Self::Growth => "growth",
+            Self::Readers => "readers",
             Self::MissingAnswers => "missing_answers",
             Self::Profiles => "profiles",
         }
@@ -780,6 +787,15 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
             push("numeric", &numeric);
             push("categorical", &categorical);
+            let themes: Vec<&String> = (categorical.iter().copied())
+                .filter(|v| {
+                    let origin = data.index_of(v).map(|i| &data.summary.columns[i].origin);
+                    matches!(origin, Some(Some(Origin::Theme { second: false, .. })))
+                })
+                .collect();
+            if themes.len() > 1 {
+                push("themes", &themes);
+            }
         }
         AnalysisKind::CompareGroups => {
             let outcome = chosen(&req.outcome)?;
@@ -1241,6 +1257,36 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push(&format!("check{i}"), &keys.collect::<CoreResult<Vec<_>>>()?);
             }
         }
+        AnalysisKind::Readers => {
+            let others: Vec<&String> = req.further.others.iter().collect();
+            at_least(1)?;
+            if variables.len() != others.len() {
+                return Err(CoreError::data("choose_columns", ""));
+            }
+            if variables.len() > MOST_PAIRS {
+                return Err(CoreError::data("too_many_columns", MOST_PAIRS.to_string()));
+            }
+            let mut seen: Vec<&String> = Vec::new();
+            for v in variables.iter().chain(&others) {
+                if seen.contains(v) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                seen.push(v);
+            }
+            push("variables", &variables);
+            push("others", &others);
+            for (i, (a, b)) in variables.iter().zip(&others).enumerate() {
+                let (first, second) = shared_answers(data, req, a, b)?;
+                push(
+                    &format!("first{}", i + 1),
+                    &first.iter().collect::<Vec<_>>(),
+                );
+                push(
+                    &format!("second{}", i + 1),
+                    &second.iter().collect::<Vec<_>>(),
+                );
+            }
+        }
         AnalysisKind::Nested
         | AnalysisKind::Growth
         | AnalysisKind::MissingAnswers
@@ -1341,6 +1387,46 @@ const MAX_SHARED_FACTORS: usize = 10;
 const MIN_SIGN_ITEMS: usize = 8;
 /// The most groups or factors that the two theories may speak about.
 const MAX_THEORY_PARTS: usize = 10;
+
+/// The most pairs of columns in one comparison of two readers.
+const MOST_PAIRS: usize = 60;
+/// More different answers than this are not categories that two people can agree on.
+const MOST_AGREED_ANSWERS: usize = 20;
+
+/// The codes of every answer in either column, one answer after another; "NA" where a column does
+/// not have it. The same word can have another code in the other column.
+fn shared_answers(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    first: &str,
+    second: &str,
+) -> CoreResult<(Vec<String>, Vec<String>)> {
+    let mut codes: BTreeMap<String, [Option<f64>; 2]> = BTreeMap::new();
+    let mut order: Vec<(f64, String)> = Vec::new();
+    for (side, key) in [first, second].into_iter().enumerate() {
+        let i = known_column(data, key)?;
+        let about = &data.summary.columns[i];
+        if !data.is_categorical(i) || about.distinct > MOST_AGREED_ANSWERS {
+            return Err(CoreError::data("not_categories", &about.name));
+        }
+        for value in data.columns[i].values.iter().flatten() {
+            if is_left_out(data, req, i, *value) {
+                continue;
+            }
+            let text = data.value_text(i, *value);
+            if !codes.contains_key(&text) {
+                order.push((*value, text.clone()));
+            }
+            codes.entry(text).or_default()[side] = Some(*value);
+        }
+    }
+    order.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let of = |side: usize| {
+        let code = |t: &String| codes[t][side].map_or("NA".to_string(), |v| v.to_string());
+        order.iter().map(|(_, t)| code(t)).collect()
+    };
+    Ok((of(0), of(1)))
+}
 
 /// The codes of the two answers that both columns share, in the same order. R sees codes only, and
 /// the same word can have another code in the other column.

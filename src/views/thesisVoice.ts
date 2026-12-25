@@ -71,6 +71,8 @@ const ENGLISH: Rule[] = [
   ["so read the counts of people as a description.", "so the counts of people are a description only."],
   [" Read the averages at each time as well.", " The averages at each time say more than the line."],
   [". Report both.", "."],
+  [". Report both numbers.", "."],
+  [/^Discuss the cases where the two differ, above all for: (?:“|X).*$/, ""],
   ["the columns you chose can explain", "the chosen columns can explain"],
   ["so do not rely on the group of a single person", "so the group of a single person is not dependable"],
   [" Try fewer groups.", ""],
@@ -157,6 +159,8 @@ const ARABIC: Rule[] = [
   ["، فاقرأ أعداد الأشخاص كوصف فقط.", "، لذلك فأعداد الأشخاص وصف فقط."],
   [" اقرأ متوسطات كل مرة أيضًا.", " ومتوسطات كل مرة أدق من الخط."],
   [". اذكر النتيجتين.", "."],
+  [". اذكر الرقمين.", "."],
+  [/^ناقشا الحالات المختلف عليها، وخصوصًا في: (?:«|X).*$/, ""],
   ["الأعمدة التي اخترتها تفسر", "الأعمدة المختارة تفسر"],
   ["فلا تعتمد على تصنيف شخص بعينه", "فلا يُعتمد على تصنيف شخص بعينه"],
   [" جرّب عددًا أقل من الأنواع.", ""],
@@ -185,4 +189,4 @@ export function inThesisVoice(text: string, locale: "ar" | "en"): string {
 
 /** Words that talk to the person. The test looks for them in every sentence that the app can write. */
 export const TO_THE_PERSON =
-  /بياناتك|خريطتك|ملفك|منك(?![\u0621-\u064a])|يهمك|راجع|احكم|تأكد|(?<![\u0621-\u064a])(ف?لا )?تعتمد عليها وحدها|لا تعتمد|فاعتبر|استخدم |فاعكس|أخذنا|نعتبر|رأيك|نظرك|الجملة|الجمل |(?<![\u0621-\u064a])(ف?(?:اعتمد|اقرأ|اكتب|انظر|تهمك)|لا تعدّل|لتحصل|و?اذكر|اخترت|جرّب|فوضّح|قرارك|اختيارك)|تكتفِ|طلبته|اخترتها|أبعدت|فجرّب|فاختر |ابدأ ب|ابحث |تستبعد |لتطلع|يساعدانك|خذ شخص|أعد الانحدار|اذكر ذلك|نبحث|انتبه|\b([Yy]ours?|[Yy]ou|[Jj]udge|[Cc]heck that|check their|[Rr]eview|[Uu]se this|[Ss]ee the|we|treat these|[Dd]o not rely|[Rr]ead the relationships|so read it|[Tt]rust the|[Cc]hange the model|write (?:them|the)|[Ss]ee whether|[Rr]eport both|[Tt]ry (?:fewer|more)|[Rr]ead the (?:averages|counts)|explain your|[Tt]he sentences?|sentences above|[Tt]ake (?:one person|anyone)|[Ss]o read|read the axes|Careful|choose (?:by|the robust)|[Ss]tart with|[Ss]ay so|[Rr]un the|[Ll]ook for typing|[Dd]o not leave|[Ss]o try)\b/;
+  /بياناتك|خريطتك|ملفك|منك(?![\u0621-\u064a])|يهمك|راجع|احكم|تأكد|(?<![\u0621-\u064a])(ف?لا )?تعتمد عليها وحدها|لا تعتمد|فاعتبر|استخدم |فاعكس|أخذنا|نعتبر|رأيك|نظرك|الجملة|الجمل |(?<![\u0621-\u064a])(ف?(?:اعتمد|اقرأ|اكتب|انظر|تهمك)|لا تعدّل|لتحصل|و?اذكر|اخترت|جرّب|ناقشا|فوضّح|قرارك|اختيارك)|تكتفِ|طلبته|اخترتها|أبعدت|فجرّب|فاختر |ابدأ ب|ابحث |تستبعد |لتطلع|يساعدانك|خذ شخص|أعد الانحدار|اذكر ذلك|نبحث|انتبه|\b([Yy]ours?|[Yy]ou|[Jj]udge|[Cc]heck that|check their|[Rr]eview|[Uu]se this|[Ss]ee the|we|treat these|[Dd]o not rely|[Rr]ead the relationships|so read it|[Tt]rust the|[Cc]hange the model|write (?:them|the)|[Ss]ee whether|[Rr]eport both|[Tt]ry (?:fewer|more)|[Rr]ead the (?:averages|counts)|explain your|[Tt]he sentences?|sentences above|[Tt]ake (?:one person|anyone)|[Ss]o read|read the axes|Careful|choose (?:by|the robust)|[Ss]tart with|[Ss]ay so|[Rr]un the|[Ll]ook for typing|[Dd]o not leave|[Ss]o try)\b/;

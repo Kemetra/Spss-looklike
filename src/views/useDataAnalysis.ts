@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation, PublishedRequest } from "../types/dataAnalysis";
+import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ThemeSet } from "../types/dataAnalysis";
 import {
   NO_CHOICES,
   NO_PREPARATION,
@@ -20,6 +20,7 @@ import {
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
 import type { HistoryStep, Run, StepKind } from "./history";
+import { placeSet } from "./openAnswers";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
@@ -30,18 +31,20 @@ export type DataTab = "check" | "prepare" | "analyse" | "history";
 /** Replays saved decisions one after another, so that one that no longer fits does not take the others with it. */
 async function replay(opened: DatasetSummary, wanted: Preparation) {
   const excluded = wanted.excluded ?? [];
-  const all = excluded.length + wanted.missing.length + wanted.codings.length + wanted.axes.length + (wanted.joined ? 1 : 0);
+  const themes = wanted.themes ?? [];
+  const all = excluded.length + wanted.missing.length + wanted.codings.length + themes.length + wanted.axes.length + (wanted.joined ? 1 : 0);
   if (all === 0) return { data: opened, preparation: wanted, lost: 0 };
   try {
     return { data: await api.prepareDataset(opened.token, wanted), preparation: wanted, lost: 0 };
   } catch {
     let data = opened;
-    let kept: Preparation = { ...wanted, excluded: [], missing: [], codings: [], axes: [], joined: null };
+    let kept: Preparation = { ...wanted, excluded: [], missing: [], codings: [], themes: [], axes: [], joined: null };
     let lost = 0;
     const steps = [
       ...excluded.map((e) => (p: Preparation) => ({ ...p, excluded: [...(p.excluded ?? []), e] })),
       ...wanted.missing.map((m) => (p: Preparation) => ({ ...p, missing: [...p.missing, m] })),
       ...wanted.codings.map((c) => (p: Preparation) => ({ ...p, codings: [...p.codings, c] })),
+      ...themes.map((s) => (p: Preparation) => ({ ...p, themes: [...(p.themes ?? []), s] })),
       // A total needs its axes first.
       ...[...wanted.axes].sort((a, b) => Number(isTotal(a)) - Number(isTotal(b))).map((a) => (p: Preparation) => ({ ...p, axes: [...p.axes, a] })),
       ...(wanted.joined ? [(p: Preparation) => ({ ...p, joined: wanted.joined })] : []),
@@ -143,6 +146,10 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const round = useRef(0);
   const sink = useRef(outputs);
   sink.current = outputs;
+
+  /** The data as the backend knows it, also between a save and the next drawing of the page. */
+  const open = useRef({ token: "", preparation: NO_PREPARATION, file: 0 });
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const startOver = () => {
     round.current += 1;
@@ -261,14 +268,16 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const about = (kind: FollowUpKind) => (fresh && followUps[kind]?.about === key ? followUps[kind] : undefined);
 
   useEffect(() => {
-    if (!updating || !request || busy !== null) return;
+    // While the data are being prepared, nobody sees the result.
+    if (!updating || !request || busy !== null || tab !== "analyse") return;
     const timer = setTimeout(() => execute(request, "update", snapshot()), UPDATE_DELAY);
     return () => clearTimeout(timer);
-  }, [updating, request, busy, execute, snapshot]);
+  }, [updating, request, busy, tab, execute, snapshot]);
 
   const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION, back?: HistoryStep) => {
     sink.current?.onStep?.(back ? "back" : "open", sessionOf(opened, from, next, prepared, false, autoUpdate), back && { title: back.title });
     startOver();
+    open.current = { token: opened.token, preparation: prepared, file: open.current.file + 1 };
     setMain(null);
     setData(opened);
     setSource(from);
@@ -324,7 +333,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (!data) return null;
     setBusy("prepare");
     try {
-      const prepared = await api.prepareDataset(data.token, next);
+      const prepared = await api.prepareDataset(open.current.token, next);
+      open.current = { ...open.current, token: prepared.token, preparation: next };
       setData(prepared);
       setMain(null);
       setPreparation(next);
@@ -340,6 +350,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Saves the codes of written answers, one save after another. An empty set removes them. */
+  const saveThemes = (set: ThemeSet, words: Preparation["words"]): Promise<unknown> => {
+    const { file } = open.current;
+    const job = saving.current.then(() => {
+      const { preparation: now, file: still } = open.current;
+      // Another file may have been opened while an earlier save was running.
+      return still === file ? prepare({ ...now, themes: placeSet(now.themes ?? [], set), words }) : null;
+    });
+    saving.current = job;
+    return job;
   };
 
   /** Fills the form with a complete example and runs it, as one press of a button. */
@@ -449,6 +471,6 @@ export function useDataAnalysis(outputs?: ResultSink) {
     },
     runExample, startOver,
     lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, goBackTo, snapshot, forget, fileChanged, autosaved,
-    preparation, prepare, lostSteps, tab, setTab,
+    preparation, prepare, saveThemes, lostSteps, tab, setTab,
   };
 }

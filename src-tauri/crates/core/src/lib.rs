@@ -32,6 +32,7 @@ pub mod search;
 pub mod security;
 pub mod service;
 pub mod spss_file;
+pub mod themes;
 pub mod thesis_file;
 
 pub use error::{CoreError, CoreResult};

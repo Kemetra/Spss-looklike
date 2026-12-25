@@ -7,6 +7,7 @@ use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
 use thesis_studio_core::number_checks::sample_questionnaire;
 use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest};
 use thesis_studio_core::runtime::find_rscript_executable;
+use thesis_studio_core::themes::written_answers;
 use thesis_studio_core::AppService;
 
 fn rscript() -> Option<PathBuf> {
@@ -272,6 +273,46 @@ fn newer_questions() {
     let all = repeats(&data, nothing(), all, true).result.rows_used;
     let fewer = repeats(&data, nothing(), fewer, true).result.rows_used;
     assert_eq!(fewer, all - 3);
+}
+
+/// Ideas that a person gave to written answers, one answer not read yet, and a second reader.
+#[test]
+fn written_answers_read_by_hand() {
+    if rscript().is_none() {
+        return;
+    }
+    let said = [
+        "السعر \"غالي\"",
+        "الجودة، والسعر",
+        "لا شيء",
+        "",
+        "كلام لم يُقرأ",
+    ];
+    let mut text = String::from("الدرجة,لماذا؟\n");
+    for i in 0..60usize {
+        let answer = said[(i * i + i / 7) % 5].replace('"', "\"\"");
+        text += &format!("{},\"{answer}\"\n", 3 + i % 5 + i % 3);
+    }
+    let data = Arc::new(load_built_in_csv("آراء.csv", text.as_bytes()).unwrap());
+    let written = written_answers(&data, "V2").unwrap().answers;
+    let id = |text: &str| written.iter().find(|a| a.text == text).unwrap().id.clone();
+    let preparation = json!({
+        "themes": [{
+            "column": "V2",
+            "codes": [{"id": 1, "name": "السعر"}, {"id": 4, "name": "الجودة"}, {"id": 5, "name": "لم يذكرها أحد"}],
+            "answers": {id(said[0]): [1], id(said[1]): [1, 4], id(said[2]): []},
+            "second": {id(said[0]): [1], id(said[1]): [4], id(said[2]): []},
+        }],
+        "words": {"mentioned": "ذُكر", "notMentioned": "لم يُذكر", "secondReader": "الثاني"},
+    });
+    for request in [
+        json!({"analysis": "descriptives", "variables": ["T2x1", "T2x4", "T2x5"]}),
+        json!({"analysis": "compare_groups", "outcome": "V1", "group": "T2x1"}),
+        json!({"analysis": "readers", "variables": ["T2x1", "T2x4"], "further": {"others": ["U2x1", "U2x4"]}}),
+    ] {
+        let plain = request["analysis"] == "compare_groups";
+        repeats(&data, preparation.clone(), request, plain);
+    }
 }
 
 /// Words with numbers, reversed items, axes, a total, people left out and codes for no answer.
