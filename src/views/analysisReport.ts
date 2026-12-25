@@ -703,7 +703,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       footnotes.push(
         L([
           `A tenth hidden at a time: 10-fold cross-validation, the average of ${repeats} random divisions, seed ${seed}. The same file gives the same numbers every time.`,
-          `إخفاء العُشر في كل مرة: طريقة 10-fold، بمتوسط ${ltr(repeats, locale)} تقسيمًا عشوائيًا وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+          `إخفاء العُشر في كل مرة: طريقة ${ltr("10-fold", locale)}، بمتوسط ${ltr(repeats, locale)} تقسيمًا عشوائيًا وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
         ]),
       );
     }
