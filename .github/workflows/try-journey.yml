@@ -1,0 +1,18 @@
+# Temporary: a picture of the message. Removed before merging.
+name: Try the journey
+on:
+  pull_request:
+    paths: [".github/workflows/try-journey.yml"]
+jobs:
+  try:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          $r = [char]0x202B; $e = [char]0x202C
+          $t = @("${r}جزء من Windows اسمه WebView2 غير موجود على${e}", "${r}جهازك، والبرنامج لا يفتح من غيره.${e}", "${r}هل نفتح لك صفحة تنزيله من Microsoft؟${e}", "${r}ثبّته، ثم افتح البرنامج مرة أخرى.${e}", "", "A part of Windows called WebView2 is missing, and the app cannot open without it.") -join "`n"
+          $b = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show(([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('$([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($t)))'))), 'Thesis Studio', 'YesNo', 'Error')"))
+          Start-Process pwsh -ArgumentList '-NoProfile', '-EncodedCommand', $b
+          Start-Sleep 8
+          python -m pip install --quiet pillow
+          python -c "import base64, io; from PIL import ImageGrab; i = ImageGrab.grab().convert('RGB'); b = io.BytesIO(); i.save(b, 'JPEG', quality=70); print('PIC', 'message.png', base64.b64encode(b.getvalue()).decode())"
