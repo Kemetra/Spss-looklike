@@ -1,3 +1,4 @@
+import type { ScriptResult } from "../types/scripts";
 import { explainError } from "./dataAnalysis";
 
 /** Libraries worth having for a thesis, all on CRAN. Any other name can be typed in. */
@@ -200,6 +201,14 @@ const ar: typeof en = {
 };
 
 export const scriptText = { en, ar };
+
+/** Where a result came from: its data, R, the time and the libraries. */
+export function scriptFacts(result: Omit<ScriptResult, "files">, locale: "ar" | "en"): string[] {
+  const t = scriptText[locale];
+  const file = result.fileName && `\u2068${result.fileName}\u2069${result.sheet ? ` (\u2068${result.sheet}\u2069)` : ""}`;
+  const when = new Date(result.ranAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB");
+  return [t.facts(file, result.rVersion, when), ...(result.libraries.length > 0 ? [`${t.usedLibraries}: \u2066${result.libraries.join(", ")}\u2069`] : [])];
+}
 
 export function explainScriptError(error: unknown, locale: "ar" | "en"): string {
   const raw = error instanceof Error ? error.message : String(error);

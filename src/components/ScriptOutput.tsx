@@ -2,41 +2,24 @@ import React, { useState } from "react";
 import { FileDown } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
-import { scriptText } from "../i18n/scripts";
-import type { ScriptBlock } from "../types/scripts";
+import { scriptFacts, scriptText } from "../i18n/scripts";
+import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import type { ShownScript } from "../views/useScripts";
 import { RText } from "./RText";
 
-/** The output of the person's own script, in the order R produced it. */
-export const ScriptOutput: React.FC<{
-  shown: ShownScript;
-  /** Whether the script and the open file are still the ones that produced it. */
-  current: boolean;
-  /** Whether its plots and files can still be saved. */
-  kept: boolean;
-  busy: boolean;
-  onInstall: (name: string) => void;
-  onError: (e: unknown) => void;
-}> = ({ shown, current, kept, busy, onInstall, onError }) => {
+/** What a script showed, in the order R produced it. The output list shows the same without the buttons. */
+export const ScriptBody: React.FC<{
+  code: string | null;
+  result: Omit<ScriptResult, "files">;
+  busy?: boolean;
+  onInstall?: (name: string) => void;
+  onSave?: (file: string) => void;
+  /** The file that was saved last. */
+  saved?: string | null;
+}> = ({ code, result, busy, onInstall, onSave, saved }) => {
   const { locale } = useI18n();
   const t = scriptText[locale];
-  const { result } = shown;
-  const [saved, setSaved] = useState<string | null>(null);
-  const canSave = kept && api.isTauri();
-  const codeLines = (shown.code ?? "").split("\n");
-
-  const saveFile = async (name: string) => {
-    const dot = name.lastIndexOf(".");
-    const dest = await pickSaveFileDialog(t.saveFile, name, dot > 0 ? name.slice(dot + 1) : "txt");
-    if (!dest) return;
-    onError(null);
-    try {
-      await api.saveScriptFile(name, dest);
-      setSaved(name);
-    } catch (e) {
-      onError(e);
-    }
-  };
+  const codeLines = (code ?? "").split("\n");
 
   let plots = 0;
   const show = (block: ScriptBlock, i: number) => {
@@ -87,9 +70,9 @@ export const ScriptOutput: React.FC<{
       return (
         <figure key={i} className="rs-plot">
           <img src={`data:image/png;base64,${block.image}`} alt={t.plot(plots)} />
-          {canSave && (
+          {onSave && (
             <figcaption className="row-wrap">
-              <button type="button" className="btn btn-sm" onClick={() => saveFile(block.file)}>
+              <button type="button" className="btn btn-sm" onClick={() => onSave(block.file)}>
                 <FileDown size={14} aria-hidden="true" />
                 {t.savePlot}
               </button>
@@ -112,9 +95,11 @@ export const ScriptOutput: React.FC<{
           {block.missingLibrary ? (
             <>
               <p>{t.missing(`\u2066${block.missingLibrary}\u2069`)}</p>
-              <button type="button" className="btn" disabled={busy} onClick={() => onInstall(block.missingLibrary!)}>
-                {t.install(`\u2066${block.missingLibrary}\u2069`)}
-              </button>
+              {onInstall && (
+                <button type="button" className="btn" disabled={busy} onClick={() => onInstall(block.missingLibrary!)}>
+                  {t.install(`\u2066${block.missingLibrary}\u2069`)}
+                </button>
+              )}
             </>
           ) : (
             <pre dir="ltr" className="mono">
@@ -127,15 +112,63 @@ export const ScriptOutput: React.FC<{
   };
 
   return (
+    <>
+      <p role="status">{result.status === "finished" && result.blocks.length === 0 ? t.nothing : t.status[result.status]}</p>
+      {result.blocks.map(show)}
+      {result.shortened && <p className="callout callout-warn">{t.shortened}</p>}
+    </>
+  );
+};
+
+export const ScriptFacts: React.FC<{ result: Omit<ScriptResult, "files"> }> = ({ result }) => {
+  const { locale } = useI18n();
+  return (
+    <div className="sheet-meta">
+      {scriptFacts(result, locale).map((fact) => (
+        <p key={fact}>{fact}</p>
+      ))}
+    </div>
+  );
+};
+
+/** The output of the person's own script, in the order R produced it. */
+export const ScriptOutput: React.FC<{
+  shown: ShownScript;
+  /** Whether the script and the open file are still the ones that produced it. */
+  current: boolean;
+  /** Whether its plots and files can still be saved. */
+  kept: boolean;
+  busy: boolean;
+  onInstall: (name: string) => void;
+  onError: (e: unknown) => void;
+}> = ({ shown, current, kept, busy, onInstall, onError }) => {
+  const { locale } = useI18n();
+  const t = scriptText[locale];
+  const { result } = shown;
+  const [saved, setSaved] = useState<string | null>(null);
+  const canSave = kept && api.isTauri();
+
+  const saveFile = async (name: string) => {
+    const dot = name.lastIndexOf(".");
+    const dest = await pickSaveFileDialog(t.saveFile, name, dot > 0 ? name.slice(dot + 1) : "txt");
+    if (!dest) return;
+    onError(null);
+    try {
+      await api.saveScriptFile(name, dest);
+      setSaved(name);
+    } catch (e) {
+      onError(e);
+    }
+  };
+
+  return (
     <section className="sheet stack" aria-label={t.result}>
       <div>
         <h2 className="sheet-title">{t.result}</h2>
         <p className="sheet-meta">{t.fromScript}</p>
       </div>
       {!current && <p className="callout callout-warn">{t.changed}</p>}
-      <p role="status">{result.status === "finished" && result.blocks.length === 0 ? t.nothing : t.status[result.status]}</p>
-      {result.blocks.map(show)}
-      {result.shortened && <p className="callout callout-warn">{t.shortened}</p>}
+      <ScriptBody code={shown.code} result={result} busy={busy} onInstall={onInstall} onSave={canSave ? saveFile : undefined} saved={saved} />
       {result.files.length > 0 && kept && (
         <div>
           <h3 className="da-table-title">{t.files}</h3>
@@ -155,20 +188,7 @@ export const ScriptOutput: React.FC<{
           </ul>
         </div>
       )}
-      <div className="sheet-meta">
-        <p>
-          {t.facts(
-            result.fileName && `\u2068${result.fileName}\u2069${result.sheet ? ` (\u2068${result.sheet}\u2069)` : ""}`,
-            result.rVersion,
-            new Date(result.ranAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB"),
-          )}
-        </p>
-        {result.libraries.length > 0 && (
-          <p>
-            {t.usedLibraries}: <bdi dir="ltr">{result.libraries.join(", ")}</bdi>
-          </p>
-        )}
-      </div>
+      <ScriptFacts result={result} />
     </section>
   );
 };

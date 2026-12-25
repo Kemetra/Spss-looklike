@@ -199,11 +199,20 @@ export interface AnalysisReport {
   locale: "ar" | "en";
   title: string;
   paragraphs: string[];
-  tables: { title: string; headers: string[]; rows: string[][] }[];
+  /** `numbers` has the full number behind each cell after the row's name, for Excel. */
+  tables: { title: string; headers: string[]; rows: string[][]; numbers?: (number | null)[][] }[];
   footnotes: string[];
+  /** What a script showed, in its own order. Stands after the tables. */
+  blocks?: ReportBlock[];
   /** Drawn on the screen only; every number in them is also in a table. */
   figures?: ReportFigure[];
 }
+
+type ReportTable = AnalysisReport["tables"][number];
+export type ReportBlock =
+  | { type: "text" | "code"; text: string }
+  | ({ type: "table" } & ReportTable)
+  | { type: "image"; data: string; alt: string };
 
 export interface PathModel {
   focal: string;

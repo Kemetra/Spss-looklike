@@ -44,7 +44,8 @@ class Model(BaseHTTPRequestHandler):
             text = json.dumps({"analysis": "compare_groups", "outcome": "V3", "group": "V2", "variables": [],
                                "reason": "لأنك تقارن متوسط الدرجة بين مجموعتين مختلفتين."}, ensure_ascii=False)
         else:
-            t = re.search(r'"label": "(?:Welch|ولش)[^"]*",\s*"cells": \[\s*"([^"]+)"', body["messages"][1]["content"]).group(1)
+            # The Welch row starts with two empty cells: Levene's test stands beside the other row.
+            t = re.search(r'"label": "[^"]*(?:Welch|ولش)[^"]*",\s*"cells": \[(?:\s*"",)*\s*"([^"]+)"', body["messages"][1]["content"]).group(1)
             text = f"أظهر اختبار ولش أن قيمة ت تساوي {t}، وبلغ حجم الأثر ٩٫٩٩."
         self.reply({"choices": [{"finish_reason": "stop", "message": {"content": text}}]})
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { LibraryAction, LibraryResult, RJob, RLibrary, ScriptResult } from "../types/scripts";
 
@@ -22,7 +22,11 @@ export interface ShownScript {
 }
 
 /** Lives in the app, not in the page, so a running script and its result survive a visit to another section. */
-export function useScripts() {
+export function useScripts({ onResult }: { onResult?: (code: string | null, result: ScriptResult) => void } = {}) {
+  const finished = useRef(onResult);
+  useEffect(() => {
+    finished.current = onResult;
+  });
   /** null until the person writes something; the page then shows its starting text. */
   const [code, setCodeState] = useState<string | null>(savedDraft);
   /** The text as it is in the file, to know whether anything would be lost. */
@@ -64,6 +68,7 @@ export function useScripts() {
       const outcome = now?.outcome;
       if (outcome?.type === "script") {
         setShown({ jobId: now!.id, code: started?.code ?? null, token: started?.token ?? null, result: outcome.value });
+        finished.current?.(started?.code ?? null, outcome.value);
       } else if (outcome?.type === "libraries") {
         setLibraryResult(outcome.value);
         loadLibraries();
