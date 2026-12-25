@@ -26,6 +26,7 @@ const TESTS: Record<"two" | "many" | "other", Record<string, Pair>> = {
   other: {
     pearson: ["Pearson", "ارتباط بيرسون"],
     spearman: ["Spearman, by ranks", "ارتباط سبيرمان بالرتب"],
+    kendall: ["Kendall, by the order of each two people", "ارتباط كندال بترتيب كل شخصين"],
     usual: ["Usual errors", "أخطاء معيارية معتادة"],
     hc3: ["Robust errors (HC3)", "أخطاء معيارية متينة (HC3)"],
   },
@@ -41,7 +42,7 @@ const PEOPLE: Record<string, Pair> = {
 
 export const testsOf = (base: ShakeRecord["base"], groups: number) =>
   Object.entries(base === "compare_groups" ? TESTS[groups === 2 ? "two" : "many"] : TESTS.other)
-    .filter(([key]) => base === "compare_groups" || ["pearson", "spearman"].includes(key) === (base === "correlation"));
+    .filter(([key]) => base === "compare_groups" || ["pearson", "spearman", "kendall"].includes(key) === (base === "correlation"));
 export const peopleOf = (base: ShakeRecord["base"]) =>
   Object.entries(PEOPLE).filter(([key]) => key === "all" || ["no_residual", "no_pull"].includes(key) === (base === "regression"));
 

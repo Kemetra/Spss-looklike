@@ -34,6 +34,9 @@ if (is.factor(moderator)) {
 } else if (grouped) {
   values <- sort(unique(moderator))
   names(values) <- values
+} else if (around_mean) {
+  # <<المتوسط، وانحراف معياري واحد تحته وفوقه، داخل القيم الموجودة فقط|The mean and one standard deviation below and above it, within the values that people have>>
+  values <- pmin(pmax(mean(moderator) + c("-1 SD" = -1, "<<المتوسط|Mean>>" = 0, "+1 SD" = 1) * sd(moderator), min(moderator)), max(moderator))
 } else {
   values <- quantile(moderator, c(0.16, 0.5, 0.84), type = 6)
   values <- values[!duplicated(signif(values, 12))]
@@ -44,7 +47,7 @@ slopes <- do.call(rbind, lapply(values, slope_at))
 result("conditional", "<<العلاقة عند كل قيمة|The relationship at each value>>", cbind(w_value = if (grouped) NA else as.numeric(values), slopes))
 
 # <<بداية ونهاية كل خط في الرسمة|Where each line of the picture starts and ends>>
-ends <- quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
+ends <- if (around_mean) pmin(pmax(mean(X) + c(-1, 1) * sd(X), min(X)), max(X)) else quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
 if (length(unique(X[, 1])) == 2 || diff(ends) <= 1e-10 * max(abs(ends))) ends <- range(X)
 line_at <- function(v) {
   start <- sum(c(1, 0, at_value(v), rep(0, ncol(XW)), colMeans(C)) * fit$b)

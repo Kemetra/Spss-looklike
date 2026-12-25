@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Factoring, FollowUpKind, Preparation, RatingTask, ShakeRecord, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Preparation, RatingTask, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { isMore, readMore } from "./moreChoices";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
@@ -94,6 +94,20 @@ export interface Choices extends TheoryChoices {
   factorCount: string;
   extraction: Factoring["extraction"];
   rotation: Factoring["rotation"];
+  /** What finds the number of axes when none is typed. */
+  countRule: "parallel" | "eigenvalue";
+  /** Loadings below this many hundredths are left blank in the table; 0 shows all. */
+  hideBelow: number;
+  /** 10,000 samples behind the intervals of a model instead of 5,000. */
+  manySamples: boolean;
+  /** How many words for the mean of an item or an axis; empty for as many as the scale has answers. */
+  levels: "" | "3" | "5" | "none";
+  /** Moderation: at the mean of the moderator and one standard deviation around it, instead of percentiles. */
+  aroundMean: boolean;
+  /** Mediation: the routes against each other. */
+  contrasts: boolean;
+  /** Descriptives: skewness, kurtosis and the tests of a normal shape. */
+  shape: boolean;
   /** What the judges gave to each thing they judged. */
   rating: RatingTask;
   /** The answers by which an expert accepts an item. */
@@ -164,6 +178,13 @@ export const NO_CHOICES: Choices = {
   factorCount: "",
   extraction: "axis",
   rotation: "promax",
+  countRule: "parallel",
+  hideBelow: 0,
+  manySamples: false,
+  levels: "",
+  aroundMean: false,
+  contrasts: false,
+  shape: false,
   rating: "names",
   accepted: [],
   task: "",
@@ -388,6 +409,27 @@ export function readMatters(choices: Choices): number | null | "wrong" {
   return value > 0 && value < (choices.kind === "correlation" ? 1 : Infinity) ? value : "wrong";
 }
 
+/** What many theses did in SPSS: the settings its menu offers first, with the rotation that most of them added. */
+export const SPSS_WAY = { factorCount: "", countRule: "eigenvalue", extraction: "components", rotation: "varimax" } as const satisfies Partial<Choices>;
+
+/** Analyses with small choices that most people leave alone. */
+export const hasDetails = ({ kind }: Pick<Choices, "kind">) => ["descriptives", "item_table", "mediation", "moderation", "pls", "sem", "find_factors"].includes(kind);
+
+/** The small choices that this analysis uses and that differ from what the app does by itself; null when there are none. */
+export function readDetails({ kind, manySamples, levels, aroundMean, contrasts, shape, mediators }: Choices): Details | null {
+  const found: Details = {
+    ...(["mediation", "pls", "sem"].includes(kind) && manySamples && { samples: 10000 }),
+    ...(kind === "item_table" && levels !== "" && { levels: levels === "none" ? 0 : Number(levels) }),
+    ...(kind === "moderation" && aroundMean && { aroundMean }),
+    ...(kind === "mediation" && contrasts && mediators.length > 1 && { contrasts }),
+    ...(kind === "descriptives" && shape && { shape }),
+  };
+  return Object.keys(found).length > 0 ? found : null;
+}
+
+/** Whether someone changed a small choice of this analysis, so that the form shows it. */
+export const detailsAsked = (choices: Choices) => readDetails(choices) !== null || (choices.kind === "find_factors" && choices.hideBelow > 0);
+
 /** null: nothing was typed. "wrong": it cannot be a number of axes. */
 export function readFactorCount({ factorCount }: Pick<Choices, "factorCount">, items: number): number | null | "wrong" {
   if (factorCount.trim() === "") return null;
@@ -506,6 +548,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
               : factorCount !== "wrong" && variables.length >= (signs ? MIN_SIGN_ITEMS : finding ? MIN_FACTOR_ITEMS : kind === "correlation" || kind === "reliability" || kind === "repeated" || kind === "importance" ? 2 : 1) &&
                 (kind !== "importance" || variables.length <= MAX_SHARES) && (!asRegression || Boolean(outcome));
 
+  const details = readDetails(choices);
   const request: DataAnalysisRequest | null =
     enough && askRole.every((c) => roles[c.key])
       ? {
@@ -533,7 +576,16 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           ...(more && { more: more.record }),
           ...(factorial && { second: second || null }),
           ...(judging && { rating: { task: choices.rating, accepted } }),
-          ...(finding && { factoring: { count: factorCount === "wrong" ? null : factorCount, extraction: choices.extraction, rotation: choices.rotation } }),
+          ...(finding && {
+            factoring: {
+              count: factorCount === "wrong" ? null : factorCount,
+              ...(factorCount === null && choices.countRule === "eigenvalue" && { rule: choices.countRule }),
+              extraction: choices.extraction,
+              rotation: choices.rotation,
+              ...(choices.hideBelow > 0 && { hideBelow: choices.hideBelow }),
+            },
+          }),
+          ...(details && { details }),
         }
       : null;
 
@@ -648,7 +700,10 @@ export function readSession(raw: unknown): SavedSession | null {
     [choices.event, choices.second, choices.factorCount, choices.task, choices.known, choices.against, choices.cut, choices.least].every((x) => x === undefined || typeof x === "string") &&
     [undefined, ...RATING_TASKS].some((x) => x === choices.rating) && [choices.accepted, choices.order].every((list) => list === undefined || isStrings(list)) && [undefined, true, false].includes(choices.orderSure as boolean | undefined) &&
     (choices.expected === undefined || (isObject(choices.expected) && Object.values(choices.expected).every((x) => typeof x === "boolean"))) &&
-    [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "varimax", "none"].some((x) => x === choices.rotation) &&
+    [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "oblimin", "varimax", "none"].some((x) => x === choices.rotation) &&
+    [undefined, "parallel", "eigenvalue"].some((x) => x === choices.countRule) && [undefined, "", "3", "5", "none"].some((x) => x === choices.levels) &&
+    (choices.hideBelow === undefined || (Number.isInteger(choices.hideBelow) && Number(choices.hideBelow) >= 0 && Number(choices.hideBelow) < 100)) &&
+    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape].every((x) => x === undefined || typeof x === "boolean") &&
     [choices.times, choices.partners, choices.steps, choices.shares, choices.right, choices.marks, choices.members].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
     (choices.count === undefined || choices.count === null || (Number.isInteger(choices.count) && Number(choices.count) >= 2 && Number(choices.count) <= MAX_HIDDEN_GROUPS));
   const drawing = choices.map;

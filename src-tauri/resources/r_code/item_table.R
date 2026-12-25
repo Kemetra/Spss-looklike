@@ -1,9 +1,9 @@
 #use on_paper
-# <<مستوى الموافقة: فترات متساوية، لمقاييس 3 و5 إجابات|Level of agreement: bands of equal width, for scales of 3 and 5 answers>>
+# <<مستوى الموافقة: فترات متساوية، بعدد المستويات المطلوب أو بعدد الإجابات إذا كانت 3 أو 5|Level of agreement: bands of equal width, as many as asked for, or else as the answers when there are 3 or 5>>
 level_of <- function(m, low, high) {
-  k <- high - low + 1
+  k <- if (is.na(levels_wanted)) high - low + 1 else levels_wanted
   if (!k %in% c(3, 5)) return(rep(NA_real_, length(m)))
-  edges <- on_paper(low + seq_len(k - 1) * (k - 1) / k)
+  edges <- on_paper(low + seq_len(k - 1) * (high - low) / k)
   sapply(on_paper(m), function(v) 1 + sum(v > edges))
 }
 # <<الوزن النسبي: المتوسط من أعلى درجة ممكنة|Relative weight: the mean as a share of the highest possible one>>

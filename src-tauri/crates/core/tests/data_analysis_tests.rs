@@ -239,6 +239,7 @@ fn request(
         rating: None,
         more: Default::default(),
         leave_out: vec![],
+        details: Default::default(),
     }
 }
 

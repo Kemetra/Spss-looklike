@@ -14,7 +14,7 @@ for (i in 1:(k - 1)) {
     both <- complete.cases(variables[c(i, j)])
     x <- variables[both, i]
     y <- variables[both, j]
-    if (method == "spearman") {
+    if (method != "pearson") {
       # <<نقرّب حتى يتساوى المتوسطان المتساويان فعلًا في الترتيب|Rounded, so that averages that are equal on paper share a rank>>
       x <- rank(signif(x, 12))
       y <- rank(signif(y, 12))
@@ -22,9 +22,10 @@ for (i in 1:(k - 1)) {
     test <- suppressWarnings(cor.test(x, y, method = method, exact = FALSE))
     r <- max(-1, min(1, test$estimate[[1]]))
     perfect <- 1 - abs(r) < 1e-12
-    # <<حدود الثقة بتحويل فيشر|The interval uses Fisher's transformation>>
-    se <- if (method == "pearson") 1 / sqrt(length(x) - 3) else sqrt((1 + r^2 / 2) / (length(x) - 3))
-    ci <- if (perfect || length(x) < 4) c(NA, NA) else tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se)
+    # <<حدود الثقة بتحويل فيشر، وخطأ كندال من Fieller وHartley وPearson|The interval uses Fisher's transformation; the error for Kendall is that of Fieller, Hartley and Pearson>>
+    enough <- length(x) > if (method == "kendall") 4 else 3
+    se <- if (!enough) NA else switch(method, pearson = 1 / sqrt(length(x) - 3), spearman = sqrt((1 + r^2 / 2) / (length(x) - 3)), kendall = sqrt(0.437 / (length(x) - 4)))
+    ci <- if (perfect || !enough) c(NA, NA) else tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se)
     matrix_r[i, j] <- matrix_r[j, i] <- r
     rows[[paste(names(variables)[[i]], names(variables)[[j]], sep = " / ")]] <-
       data.frame(r = r, ci_low = ci[[1]], ci_high = ci[[2]], p = if (perfect) 0 else test$p.value, n = length(x))

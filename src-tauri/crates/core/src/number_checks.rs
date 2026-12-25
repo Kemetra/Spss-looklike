@@ -6,7 +6,8 @@
 
 use crate::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest,
-    DataAnalysisResult, Factoring, Further, MapNode, Model, Rating, Shake, Structure, Theory,
+    DataAnalysisResult, Details, Factoring, Further, MapNode, Model, Rating, Shake, Structure,
+    Theory,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -53,6 +54,8 @@ pub struct NumberCheck {
     event: Option<f64>,
     second: Option<String>,
     factoring: Option<Factoring>,
+    #[serde(default)]
+    details: Details,
     rating: Option<Rating>,
     #[serde(default)]
     more: More,
@@ -327,5 +330,6 @@ pub(crate) fn request_of(check: &NumberCheck, data: &Dataset) -> CoreResult<Data
             ..check.more.clone()
         },
         leave_out: vec![],
+        details: check.details,
     })
 }

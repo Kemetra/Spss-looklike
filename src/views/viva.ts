@@ -1,7 +1,7 @@
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
-import { buildReport, formatNumber, formatP } from "./analysisReport";
+import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
 import { cell, find, findingsOf, testName, type Finding } from "./findings";
 import { titleOf } from "./outputExport";
@@ -286,6 +286,49 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       ],
     );
   }
+  method(
+    "kendall",
+    (r) => r.analysis === "correlation" && r.method === "kendall",
+    L("Why Kendall's tau-b and not Pearson's or Spearman's correlation?", "لماذا معامل كندال (تاو-ب) وليس بيرسون أو سبيرمان؟"),
+    stats,
+    [
+      L("Kendall's tau-b uses the order of the answers, and allows for people with the same answer. That suits scales with few answers and small samples.", "كندال (تاو-ب) يعتمد على ترتيب الإجابات، ويراعي تساوي إجابات بعض الأشخاص. وهذا يناسب المقاييس قليلة الإجابات والعينات الصغيرة."),
+      L("Its number is usually smaller than the other two for the same answers, so its size is not judged by their limits.", "قيمته في العادة أصغر من الاثنين الآخرين لنفس الإجابات، فلا يُحكم على حجمها بحدودهما."),
+    ],
+  );
+  method(
+    "normality",
+    has("normality"),
+    L("Are your answers normally distributed, and what did you do about it?", "هل إجاباتك موزعة توزيعًا طبيعيًا؟ وماذا فعلت بناءً على ذلك؟"),
+    ({ result }) => {
+      const [shape, tests] = [find(result, "shape")!, find(result, "normality")!];
+      return shape.rows.map((_, i) =>
+        `${rowName(shape, i)}: ${join(
+          named(L("skewness", "الالتواء"), num("skewness", cell(shape, i, "skewness"))),
+          named(L("kurtosis", "التفرطح"), num("kurtosis", cell(shape, i, "kurtosis"))),
+          cell(tests, i, "shapiro_p") === null ? null : named(L("Shapiro-Wilk", "شابيرو-ويلك"), pIs(cell(tests, i, "shapiro_p"))),
+        )}`,
+      );
+    },
+    [
+      L("The skewness, the kurtosis and a picture of the answers, and not only the p value: with many people the test finds differences that do not matter, and with few people it misses large ones.", "الالتواء والتفرطح ورسم الإجابات، وليس قيمة الدلالة وحدها: مع عدد كبير من الأشخاص يكشف الاختبار فروقًا لا تهم، ومع عدد قليل تفوته فروق كبيرة."),
+      L("A result that is not significant does not prove a normal shape.", "النتيجة غير الدالة لا تثبت أن التوزيع طبيعي."),
+      L("What the tests of means need, and why the test you chose suits this shape and this number of people.", "ما تحتاجه اختبارات المتوسطات، ولماذا يناسب الاختبار الذي اخترته هذا الشكل وهذا العدد."),
+    ],
+  );
+  method(
+    "levels",
+    (r) => r.analysis === "item_table",
+    L("How did you decide that an average is low, medium or high?", "كيف حددت أن المتوسط منخفض أو متوسط أو مرتفع؟"),
+    ({ result }) => {
+      const limits = levelLimits(result, locale);
+      return limits.length > 0 ? limits : [L("The table gives averages without such words.", "الجدول يعرض المتوسطات دون هذه الكلمات.")];
+    },
+    [
+      L("The range of the answers divided into equal parts, and where this way comes from.", "مدى الإجابات مقسوم إلى أجزاء متساوية، ومن أين جاءت هذه الطريقة."),
+      L("The words describe the average of these people. They are not a test, and a value close to a limit could fall on its other side.", "الكلمات تصف متوسط هؤلاء الأشخاص، وليست اختبارًا، والقيمة القريبة من الحد قد تقع على الجهة الأخرى منه."),
+    ],
+  );
   method(
     "holm",
     (r) => r.analysis === "correlation" && (find(r, "correlation_pairs")?.columns.some((c) => c.key === "p_holm") ?? false),

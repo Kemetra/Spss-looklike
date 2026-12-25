@@ -20,6 +20,7 @@ import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
 import { CheckupPanel } from "./CheckupPanel";
 import { EventChoice, FactorialPicker, FactoringPicker } from "./ClassicPicker";
+import { DetailsPicker } from "./DetailsPicker";
 import { ShakePanel, canShake } from "./ShakePanel";
 import { PublishedPanel } from "./PublishedPanel";
 import { SignsPanel } from "./SignsPanel";
@@ -519,6 +520,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 <select id="da-method" className="select" value={method} onChange={(e) => change({ method: e.target.value as CorrelationMethod })}>
                   <option value="pearson">{t.pearson}</option>
                   <option value="spearman">{t.spearman}</option>
+                  <option value="kendall">{t.kendall}</option>
                 </select>
                 <label className="da-check">
                   <input type="checkbox" checked={completeRows} onChange={(e) => change({ completeRows: e.target.checked })} />
@@ -591,6 +593,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 {form.matters === "wrong" && <span role="status">{kind === "correlation" ? six.mattersWrongR : six.mattersWrong}</span>}
               </details>
             )}
+
+            <DetailsPicker key={kind} choices={choices} change={change} />
 
             <NumberQuestions name="da" form={form} choices={choices} change={change} />
 

@@ -24,6 +24,18 @@ epsilon <- c("Greenhouse-Geisser" = gg, "Huynh-Feldt" = hf, "<<بدون تصحي
 result("repeated_anova", "<<هل تختلف القياسات؟|Do the measurements differ?>>", data.frame(
   f = f, df1 = epsilon * df1, df2 = epsilon * df2, epsilon = epsilon, p = pf(f, epsilon * df1, epsilon * df2, lower.tail = FALSE)
 ))
+# <<اختبار ماوكلي: هل تشتت الفروق متساوٍ؟|Mauchly's test: are the differences spread equally?>>
+spreads <- eigen(s, symmetric = TRUE, only.values = TRUE)$values[seq_len(df1)]
+w <- prod(spreads) / mean(spreads)^df1
+if (is.finite(w) && w > 0 && n > k) {
+  shrink <- 1 - (2 * df1^2 + df1 + 2) / (6 * df1 * (n - 1))
+  chi2 <- -(n - 1) * shrink * log(w)
+  df <- k * df1 / 2 - 1
+  extra <- (df1 + 2) * (df1 - 1) * (df1 - 2) * (2 * df1^3 + 6 * df1^2 + 3 * df1 + 2) / (288 * ((n - 1) * df1 * shrink)^2)
+  above <- function(df) pchisq(chi2, df, lower.tail = FALSE)
+  result("repeated_mauchly", "<<اختبار ماوكلي للكروية|Mauchly's test of sphericity>>",
+    data.frame(mauchly_w = w, chi2 = chi2, df = df, p = min(1, above(df) + extra * (above(df + 4) - above(df))), row.names = "Mauchly"))
+}
 result("effect_size", "<<حجم التأثير|Size of the effect>>",
   data.frame(value = ss_time / (ss_time + ss_error), row.names = "<<مربع إيتا الجزئي|Partial eta squared>>"))
 

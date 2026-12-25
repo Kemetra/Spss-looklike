@@ -380,6 +380,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             let method = match req.method {
                 CorrelationMethod::Pearson => "pearson",
                 CorrelationMethod::Spearman => "spearman",
+                CorrelationMethod::Kendall => {
+                    return Err(CoreError::InvalidArgument(
+                        "Held constant only for amounts and ranks".into(),
+                    ))
+                }
             };
             asked.push("method", &[method]);
         }

@@ -324,7 +324,7 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
           </fieldset>
           <div className="da-field">
             <label className="field-label" htmlFor="da-method">{t.method}</label>
-            <select id="da-method" className="select" value={choices.method} onChange={(e) => change({ method: e.target.value as CorrelationMethod })}>
+            <select id="da-method" className="select" value={choices.method === "kendall" ? "pearson" : choices.method} onChange={(e) => change({ method: e.target.value as CorrelationMethod })}>
               <option value="pearson">{words.pearson}</option>
               <option value="spearman">{words.spearman}</option>
             </select>

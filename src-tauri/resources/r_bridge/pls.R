@@ -207,7 +207,7 @@ pls <- function(data) {
   }
   # The time grows with the people and with the square of the items: 20,000 people and 40 items
   # with 5,000 samples took longer than the two minutes that the app waits.
-  samples <- if (n * length(keys)^2 > 1.2e7) 1000L else boot_samples(n)
+  samples <- boot_samples(n, heavy = n > 20000L || n * length(keys)^2 > 1.2e7)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
   drawn <- vector("list", FIT_SAMPLES)

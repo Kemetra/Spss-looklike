@@ -2,13 +2,16 @@
 # defines put(), note(), fail() and the other helpers. Works on the correlations of the items.
 #
 # Written from the published formulas. Principal axis factoring stops as SPSS does, when no
-# communality moves by .001 or more, so that a thesis can be compared with an SPSS table.
+# communality moves by .001 or more, and so does the rotation, so that a thesis can be compared with an
+# SPSS table.
 
 PARALLEL_SEED <- 20251225L
 PARALLEL_SAMPLES <- 500L
 PAF_CHANGE <- 0.001
 PAF_STEPS <- 250L
 PROMAX_POWER <- 4
+VARIMAX_CHANGE <- 1e-4
+VARIMAX_ROUNDS <- 500L
 MAX_FACTORS <- 15L
 # Kaiser called values below this unacceptable.
 LOWEST_KMO <- 0.5
@@ -51,14 +54,83 @@ principal_axis <- function(R, smc, m) {
   NULL
 }
 
+# Varimax on rows of length one (Kaiser 1958): turn every two axes to their best angle, round after
+# round. SPSS stops when a round raises what is maximised by less than .0001, a little before the very
+# top, which moves loadings in the third decimal. Found from 17 rotations that SPSS 23 and 27 printed.
+varimax_like_spss <- function(L) {
+  h <- sqrt(rowSums(L^2))
+  L <- L / h
+  k <- nrow(L)
+  m <- ncol(L)
+  simplicity <- function(L) sum(k * colSums(L^4) - colSums(L^2)^2)
+  reached <- simplicity(L)
+  for (round in seq_len(VARIMAX_ROUNDS)) {
+    for (i in seq_len(m - 1L)) for (j in (i + 1L):m) {
+      x <- L[, i]
+      y <- L[, j]
+      u <- x^2 - y^2
+      v <- 2 * x * y
+      angle <- atan2(2 * (sum(u * v) - sum(u) * sum(v) / k), sum(u^2 - v^2) - (sum(u)^2 - sum(v)^2) / k) / 4
+      L[, i] <- x * cos(angle) + y * sin(angle)
+      L[, j] <- y * cos(angle) - x * sin(angle)
+    }
+    now <- simplicity(L)
+    if (now - reached < VARIMAX_CHANGE) break
+    reached <- now
+  }
+  L * h
+}
+
+# Direct oblimin with delta 0 on rows of length one (Jennrich and Sampson 1966): move every axis towards
+# every other one to the best place, round after round, so that items lie on as few axes as possible.
+# SPSS stops when a round gains less than .0001 of what there was at the start.
+OBLIMIN_CHANGE <- 1e-4
+OBLIMIN_ROUNDS <- 500L
+oblimin_like_spss <- function(L) {
+  h <- sqrt(rowSums(L^2))
+  L <- L / h
+  m <- ncol(L)
+  phi <- diag(m)
+  overlap <- function(L) sum(rowSums(L^2)^2 - rowSums(L^4))
+  start <- before <- overlap(L)
+  for (round in seq_len(OBLIMIN_ROUNDS)) {
+    for (p in seq_len(m)) for (q in seq_len(m)[-p]) {
+      x <- L[, p]
+      y <- L[, q]
+      others <- rowSums(L^2) - x^2 - y^2
+      # Axis p becomes p + a * q at length one. The overlap is then a polynomial of a, lowest power first.
+      size <- c(1, 2 * phi[p, q], 1)
+      pair <- c(sum(x^2 * y^2), -2 * sum(x^3 * y), sum(x^4))
+      own <- sum(others * x^2)
+      value <- c(size[[1L]] * pair[[1L]], size[[2L]] * pair[[1L]] + size[[1L]] * pair[[2L]],
+        size[[3L]] * pair[[1L]] + size[[2L]] * pair[[2L]] + size[[1L]] * pair[[3L]], size[[3L]] * pair[[2L]] + size[[2L]] * pair[[3L]], size[[3L]] * pair[[3L]])
+      value[1:3] <- value[1:3] + own * size + c(sum(others * y^2), -2 * sum(others * x * y), own)
+      flat <- polyroot(value[-1L] * 1:4)
+      steps <- Re(flat[abs(Im(flat)) < 1e-7 * (1 + Mod(flat))])
+      a <- steps[[which.min(vapply(steps, function(a) sum(value * a^(0:4)), 0))]]
+      long <- sqrt(sum(size * a^(0:2)))
+      L[, p] <- long * x
+      L[, q] <- y - a * x
+      phi[p, ] <- phi[, p] <- (phi[p, ] + a * phi[q, ]) / long
+      phi[p, p] <- 1
+    }
+    now <- overlap(L)
+    if (abs(before - now) < OBLIMIN_CHANGE * start) break
+    before <- now
+  }
+  list(pattern = L * h, phi = phi)
+}
+
 rotate <- function(L, how) {
   m <- ncol(L)
   if (m == 1L || how == "none") return(list(pattern = L, phi = NULL))
-  h <- sqrt(rowSums(L^2))
-  V <- unclass(varimax(L, normalize = TRUE, eps = 1e-12)$loadings)
-  dimnames(V) <- NULL
-  if (how == "promax") {
-    share <- V / h
+  V <- if (how == "oblimin") L else varimax_like_spss(L)
+  if (how == "oblimin") {
+    turned <- oblimin_like_spss(L)
+    pattern <- turned$pattern
+    phi <- turned$phi
+  } else if (how == "promax") {
+    share <- V / sqrt(rowSums(V^2))
     target <- sign(share) * abs(share)^PROMAX_POWER
     Q <- qr.solve(V, target)
     Q <- sweep(Q, 2L, sqrt(colSums(Q^2)), "/")
@@ -121,7 +193,8 @@ find_factors <- function(data) {
   # A solution needs fewer numbers than there are correlations.
   most <- max(1L, sum(vapply(seq_len(k), function(m) (k - m)^2 >= k + m, NA)))
   asked <- opts$count
-  m <- if (is.null(asked)) max(1L, parallel) else as.integer(asked)
+  by_eigenvalue <- is.null(asked) && identical(opts$rule, "eigenvalue")
+  m <- if (is.null(asked)) max(1L, if (by_eigenvalue) kaiser else parallel) else as.integer(asked)
   components <- identical(opts$extraction, "components")
   limit <- min(if (components) k else most, MAX_FACTORS)
   if (m > limit) {
@@ -132,7 +205,7 @@ find_factors <- function(data) {
   L <- if (components) loadings_of(e, m) else principal_axis(R, smc, m)
   if (is.null(L)) fail("factors_do_not_fit", as.character(m))
   if (any(colSums(L^2) < 1e-8)) fail("factors_do_not_fit", as.character(m))
-  if (is.null(asked)) note("count_from_parallel")
+  if (is.null(asked)) note(if (by_eigenvalue) "count_from_eigenvalue" else "count_from_parallel")
   turned <- rotate(L, if (is.null(opts$rotation)) "none" else opts$rotation)
   P <- turned$pattern
   phi <- turned$phi

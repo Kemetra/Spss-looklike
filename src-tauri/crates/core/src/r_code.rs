@@ -768,7 +768,8 @@ impl<'a> Writer<'a> {
             "descriptives" if has("theme_counts") => return Ok(None),
             "descriptives" => (
                 self.table("amounts", self.option("numeric"), Some(false))?
-                    + &self.table("categories", self.option("categorical"), Some(true))?,
+                    + &self.table("categories", self.option("categorical"), Some(true))?
+                    + &flag("with_shape", !self.option("shape").is_empty()),
                 "descriptives.R",
             ),
             "compare_groups" => {
@@ -837,7 +838,14 @@ impl<'a> Writer<'a> {
                 self.table("variables", self.option("variables"), Some(false))?,
                 "reliability.R",
             ),
-            "item_table" => (self.axes()?, "item_table.R"),
+            "item_table" => (
+                self.axes()?
+                    + &format!(
+                        "levels_wanted <- {}\n",
+                        self.option("levels").first().map_or("NA", String::as_str)
+                    ),
+                "item_table.R",
+            ),
             "mediation" | "moderation" => {
                 let mediation = self.mode == "mediation";
                 let focal = &self.option("focal")[0];
@@ -859,6 +867,13 @@ impl<'a> Writer<'a> {
                 if mediation {
                     let several = self.option("mediators").len() > 1;
                     columns += &flag("serial", !self.option("order").is_empty() && several);
+                    columns += &flag("with_contrasts", !self.option("contrasts").is_empty());
+                    columns += &format!(
+                        "samples_wanted <- {}\n",
+                        (self.option("samples").first()).map_or("5000", String::as_str)
+                    );
+                } else {
+                    columns += &flag("around_mean", !self.option("around_mean").is_empty());
                 }
                 columns += &flag("robust", !self.option("errors").is_empty());
                 (columns, two(!mediation, "mediation.R", "moderation.R"))
