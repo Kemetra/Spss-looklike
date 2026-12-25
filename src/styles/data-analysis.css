@@ -462,3 +462,29 @@
   font-weight: 600;
   stroke: none;
 }
+
+/* Numbers of a published study */
+.published-grid td {
+  padding-block: var(--sp-1);
+}
+
+.published-grid td:first-child .input {
+  min-width: 11rem;
+}
+
+.published-name {
+  flex-wrap: nowrap;
+}
+
+.published-lines {
+  width: 100%;
+  height: auto;
+  line-height: 1.8;
+  resize: vertical;
+}
+
+.published-sample {
+  margin: 0;
+  overflow-x: auto;
+  text-align: left;
+}

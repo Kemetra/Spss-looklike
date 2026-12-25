@@ -156,7 +156,7 @@ fn shares_of_the_factors_add_up_to_what_all_explain() {
     assert_eq!((order[0], order[3]), ("V1", "together"));
     let sum: f64 = t.rows[..3].iter().map(|r| r.cells[0].unwrap()).sum();
     assert!((sum - t.rows[3].cells[0].unwrap()).abs() < 1e-9);
-    assert_eq!(cell(&res, "importance", "V1", "first_percent"), Some(100.0));
+    assert_eq!(cell(&res, "importance", "V1", "leads_percent"), Some(100.0));
     assert_eq!(code(ask(&["V1"])).0, "choose_columns");
 }
 

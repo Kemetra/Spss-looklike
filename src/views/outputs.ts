@@ -60,6 +60,9 @@ function isTable(x: unknown): boolean {
   );
 }
 
+/** Every kind of result that this version can show. */
+const KNOWN: string[] = [...KINDS, "published", "ask", "prediction"];
+
 const isCount = (x: unknown) => typeof x === "number";
 
 const isExcluded = (x: unknown) =>
@@ -122,7 +125,7 @@ const isQuestionRecord = (x: unknown) =>
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
-    [...KINDS, "ask", "prediction"].some((k) => k === x.analysis) &&
+    KNOWN.some((k) => k === x.analysis) &&
     (x.method === "pearson" || x.method === "spearman") &&
     [x.outcome, x.group, x.sheet].every(isTextOrNull) &&
     [x.fileName, x.fileSha256, x.rVersion, x.appVersion, x.ranAt].every(isText) &&
@@ -135,7 +138,9 @@ function isResult(x: unknown): boolean {
     Array.isArray(x.missingCodes) &&
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
-    (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
+    (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : true) &&
+    (x.matters === undefined || x.matters === null || isCount(x.matters)) &&
+    (x.leftOut === undefined || (Array.isArray(x.leftOut) && x.leftOut.every(isCount))) &&
     (x.analysis === "pls" ? isStructureRecord(x.structure) : true) &&
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
@@ -187,7 +192,7 @@ export function isFromNewerVersion(raw: unknown): boolean {
   return raw.items.some((x) => {
     if (!isObject(x) || !isText(x.kind)) return false;
     if (x.kind !== "analysis") return x.kind !== "text" && x.kind !== "script";
-    return isObject(x.result) && isText(x.result.analysis) && !KINDS.some((k) => k === (x.result as { analysis: unknown }).analysis);
+    return isObject(x.result) && isText(x.result.analysis) && !KNOWN.includes(x.result.analysis);
   });
 }
 

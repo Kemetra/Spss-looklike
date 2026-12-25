@@ -3,6 +3,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, Res
 import { inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 
+import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
 
 type Locale = "ar" | "en";
@@ -22,6 +23,7 @@ const HIGH_HTMT = 0.9;
 
 const TITLES: Record<string, Pair> = {
   ...TEST_TITLES,
+  ...SIX_TITLES,
   cause_map: ["Cause map", "خريطة الأسباب"],
   descriptives: ["Means and percentages", "المتوسطات والنسب"],
   compare_groups: ["Comparison between groups", "المقارنة بين المجموعات"],
@@ -40,6 +42,7 @@ const TITLES: Record<string, Pair> = {
 /** SPSS's own table names, so that a result can be compared with a book or another thesis. */
 const TABLES: Record<string, Pair> = {
   ...TEST_TABLES,
+  ...SIX_TABLES,
   descriptives: ["Descriptive Statistics", "الإحصاء الوصفي"],
   statistics: ["Statistics", "ملخص الإجابات"],
   frequencies: ["Frequencies", "التكرارات"],
@@ -108,12 +111,13 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...OWN_TEST_TABLES, "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
 const WORDS: Record<string, Pair> = {
   ...TEST_WORDS,
+  ...SIX_WORDS,
   n: ["N", "العدد (N)"],
   frequency: ["Frequency", "التكرار"],
   valid: ["Valid", "الصالح"],
@@ -265,9 +269,9 @@ const DIRECTIONS: Record<string, Pair> = {
   "0": ["not clear", "غير واضحة"],
 };
 
-const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count", "times"]);
+const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers"]);
 const ONE_DECIMAL = new Set(["weight", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone"]);
-const PROBABILITIES = new Set(["p", "p_holm", "p_exact"]);
+const PROBABILITIES = new Set(["p", "p_holm", "p_exact", "p_low", "p_high", "reported_p"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
 const ltr = (s: string, locale: Locale) => (locale === "ar" ? `\u200e${s}\u200e` : s);
@@ -303,13 +307,40 @@ export function formatNumber(key: string, value: number | null): string {
   return Number(text) === 0 ? text.replace("-", "") : text;
 }
 
-export function buildReport(result: DataAnalysisResult, locale: Locale): AnalysisReport {
+/** People and measurements by their own names instead of "first" and "second". */
+function pairWords({ analysis, model }: DataAnalysisResult, locale: Locale): Record<string, string> {
+  if (analysis !== "agreement" || !model?.moderator) return {};
+  const [a, b] = [model.focal, model.moderator];
+  const all: Record<string, Pair> = {
+    first: [a, a],
+    second: [b, b],
+    first_alone: [`${a}, with ${b} held constant`, `${a}، مع تثبيت ${b}`],
+    second_alone: [`${b}, with ${a} held constant`, `${b}، مع تثبيت ${a}`],
+    first_minus_second: [`${a} minus ${b}`, `${a} ناقص ${b}`],
+    first_sq: [`${a}, squared`, `مربع ${a}`],
+    product: [`${a} × ${b}`, `${a} × ${b}`],
+    second_sq: [`${b}, squared`, `مربع ${b}`],
+    first_higher: [`${a} is higher`, `${a} أعلى`],
+    second_higher: [`${b} is higher`, `${b} أعلى`],
+  };
+  return Object.fromEntries(Object.entries(all).map(([key, pair]) => [key, pair[locale === "ar" ? 1 : 0]]));
+}
+
+/** The name of a row, as the report of this result shows it. */
+export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Locale) =>
+  pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
+
+export function buildReport(given: DataAnalysisResult, locale: Locale): AnalysisReport {
+  /** Numbers typed from a published study, not calculated from a file. */
+  const typed = given.analysis === "published";
+  // Groups of a published study read like groups of a file.
+  const result: DataAnalysisResult = typed && given.tables.some((t) => t.id === "group_stats") ? { ...given, analysis: "compare_groups" } : given;
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
   const theories = result.analysis === "theories" ? theoryNames(result, locale) : null;
   const versus = (a: string, b: string) => (locale === "ar" ? `${a} مقابل ${b}` : `${a} against ${b}`);
   const theoryWords: Record<string, string> = theories
     ? { theory1: theories[0], theory2: theories[1], first: versus(...theories), second: versus(theories[1], theories[0]) }
-    : {};
+    : pairWords(result, locale);
   const label = (l: ResultLabel) =>
     theoryWords[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : WORDS[l.key] ? L(WORDS[l.key]) : l.key);
   /** The answer range of a score, by the name of its column. */
@@ -709,6 +740,12 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   const tests = describeTests(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...tests.paragraphs);
+  const tools = { locale, label, num, pText, formatNumber };
+  const limits = describeLimits(result, tools);
+  paragraphs.push(...limits.paragraphs);
+  const six = describeSix(result, tools);
+  paragraphs.push(...six.paragraphs);
+  figures.push(...six.figures);
   const map = result.map;
   if (result.analysis === "cause_map" && map) {
     paragraphs.push(...mapParagraphs(result, map, locale, { num, pText }));
@@ -847,7 +884,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   /** Columns with nothing in them, such as a relative weight for answers that start at 0, are left out. */
   const filled = (t: ShownTable): ShownTable => {
-    const keep = t.columns.map((c, i) => !["weight", "rank", "level", "w_value", "low80", "high80"].includes(c.format) || t.rows.some((r) => r.cells[i] !== null));
+    const keep = t.columns.map((c, i) => (!["weight", "rank", "level", "w_value", "low80", "high80"].includes(c.format) && !typed && !(t.id in SIX_TABLES)) || t.rows.some((r) => r.cells[i] !== null));
     return { ...t, columns: t.columns.filter((_, i) => keep[i]), rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]) })) };
   };
   const tableName = (id: string) => {
@@ -855,7 +892,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     const [en, ar] = TABLES[id];
     return locale === "en" ? en : OUR_TABLES.has(id) ? ar : `${ar} (${en})`;
   };
-  const tables = inSpssOrder(result).map(filled).map((t) => {
+  const tables = inSpssOrder(result).map((t) => filled(shapeSix(t, locale, formatNumber))).map((t) => {
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => isLevel(i) || t.columns[i].format === "direction";
     const subject = t.subject ? `: ${label(t.subject)}` : "";
@@ -878,8 +915,14 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   });
 
   const excluded = result.rowsTotal - result.rowsUsed;
+  const leftOut = result.leftOut ?? [];
   const footnotes = [
-    locale === "ar"
+    typed
+      ? L([
+          "Calculated from the numbers of a published study, typed by the researcher. The answers of its people were not available.",
+          "محسوب من أرقام بحث منشور كتبها الباحث بنفسه. إجابات الأشخاص الأصلية غير متاحة.",
+        ])
+      : locale === "ar"
       ? `عدد الصفوف في الملف: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `Rows in the file: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
   ];
@@ -897,7 +940,15 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       ]),
     );
   }
-  footnotes.push(...tests.footnotes);
+  if (leftOut.length > 0) {
+    const some = leftOut.slice(0, 20).join(locale === "ar" ? "، " : ", ") + (leftOut.length > 20 ? "..." : "");
+    footnotes.push(
+      locale === "ar"
+        ? `هذه النتيجة وحدها محسوبة من دون ${leftOut.length} من صفوف الملف، للمقارنة: ${some}.`
+        : `This result alone was calculated without ${leftOut.length} rows of the file, for comparison: ${some}.`,
+    );
+  }
+  footnotes.push(...tests.footnotes, ...limits.footnotes, ...six.footnotes);
   if (find("effect_size")?.rows.some((r) => r.label.key === "cohen_d")) {
     footnotes.push(L(["Cohen's d: first group minus second, divided by the pooled standard deviation.", "كوهين د: المجموعة الأولى ناقص الثانية، مقسومًا على الانحراف المعياري المشترك."]));
   }
@@ -989,7 +1040,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  if (model) {
+  if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {
     const [samples] = noteNames("boot_samples");
     if (samples) {
       const [seed] = noteNames("boot_seed");
@@ -1156,8 +1207,14 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   const sheet = result.sheet ? ` (${result.sheet})` : "";
   const day = result.ranAt.slice(0, 10);
   const hash = result.fileSha256.slice(0, 12);
+  const source = result.fileName || L(["not named", "غير مسمى"]);
   footnotes.push(
-    locale === "ar"
+    typed
+      ? L([
+          `Source: ${source}. Calculated with R ${result.rVersion} and Thesis Studio ${result.appVersion} on ${day}.`,
+          `المصدر: ${source}. الحساب ببرنامج R إصدار ${ltr(result.rVersion, locale)} وThesis Studio إصدار ${ltr(result.appVersion, locale)} بتاريخ ${ltr(day, locale)}.`,
+        ])
+      : locale === "ar"
       ? `الملف: ${result.fileName}${sheet}، بصمته ${ltr(hash, locale)}. الحساب ببرنامج R إصدار ${ltr(result.rVersion, locale)} وThesis Studio إصدار ${ltr(result.appVersion, locale)} بتاريخ ${ltr(day, locale)}.`
       : `File: ${result.fileName}${sheet}, fingerprint ${hash}. Calculated with R ${result.rVersion} and Thesis Studio ${result.appVersion} on ${day}.`,
   );
@@ -1171,6 +1228,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
       : [result.outcome, question ? question.factor : result.group].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ");
-  const title = L(TITLES[find("share_change") ? "change" : result.analysis]);
-  return { locale, title: about ? `${title}: ${about}` : title, paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
+  const title = L(TITLES[typed ? "published" : find("share_change") ? "change" : result.analysis]);
+  const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : "";
+  return { locale, title: (about ? `${title}: ${about}` : title) + without, paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
 }

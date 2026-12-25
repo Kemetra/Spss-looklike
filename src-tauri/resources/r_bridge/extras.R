@@ -83,7 +83,7 @@ agreement <- function(data) {
     near <- any(abs(data[[a]] - x1) <= half & abs(data[[b]] - x2) <= half)
     at <- c(x1, x2) - middle
     w <- c(1, at, at[[1L]]^2, prod(at), at[[2L]]^2, others)
-    put("surface", sprintf("square%d_%d", i, j), first = x1, second = x2, expected = if (near) sum(w * full$b) else NA_real_)
+    put("surface", sprintf("square%d_%d", i, j), first_says = x1, second_says = x2, expected = if (near) sum(w * full$b) else NA_real_)
   }
   note("shared_middle", formatC(middle, digits = 4, format = "g"))
   warn_about_sample(full)
@@ -193,7 +193,7 @@ importance <- function(data) {
   for (j in order(-shares)) {
     ci <- quantile(boot[, j], c(0.025, 0.975), type = 6, names = FALSE)
     put("importance", xs[[j]], share_percent = 100 * shares[[j]], ci_low_percent = 100 * ci[[1L]], ci_high_percent = 100 * ci[[2L]],
-      of_explained_percent = 100 * shares[[j]] / sum(shares), first_percent = 100 * mean(top == j))
+      of_explained_percent = 100 * shares[[j]] / sum(shares), leads_percent = 100 * mean(top == j))
   }
   put("importance", "together", share_percent = 100 * fit$r2, of_explained_percent = 100)
   all <- wald(fit, colnames(X))

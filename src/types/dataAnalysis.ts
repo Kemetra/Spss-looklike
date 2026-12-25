@@ -13,6 +13,11 @@ export type AnalysisKind =
   | "repeated"
   | "association"
   | "cause_map"
+  | "agreement"
+  | "importance"
+  | "turning"
+  | "answer_signs"
+  | "published"
   | "ask"
   | "prediction";
 /** Asked about a regression on the page rather than chosen from the list. */
@@ -204,7 +209,41 @@ export interface DataAnalysisRequest {
   map: CauseMapRecord | null;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
+  /** The smallest difference, or correlation, that matters to the person. Changes no number. */
+  matters: number | null;
+  /** Rows of the file that this run alone does without. */
+  leaveOut?: number[];
 }
+
+/** Numbers typed from the tables of a published study. Mirrors `published.rs`. */
+export interface PublishedRequest {
+  source: string;
+  matters: number | null;
+  numbers:
+    | { type: "groups"; measure: string; groups: { name: string; mean: number; sd: number; people: number }[] }
+    | { type: "matrix"; names: string[]; correlations: number[][]; sds: number[]; people: number }
+    | { type: "checks"; checks: PublishedCheck[] };
+}
+
+/** `half` is half a unit of the last printed digit. */
+export interface Printed {
+  value: number;
+  half: number;
+}
+
+export type PublishedCheck =
+  | {
+      type: "test";
+      text: string;
+      statistic: "t" | "f" | "r" | "chi_square" | "z";
+      value: Printed;
+      df1: number | null;
+      df2: number | null;
+      p: Printed;
+      /** -1 for "p < .05", 1 for "p > .05", 0 for an exact one. */
+      relation: -1 | 0 | 1;
+    }
+  | { type: "mean"; text: string; value: Printed; people: number; items: number };
 
 /** Two values of one factor of a regression; `matters` is the smallest difference the person cares about. */
 export interface AnalysisQuestion {
@@ -249,6 +288,10 @@ export interface DataAnalysisResult {
   map?: CauseMapRecord | null;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
+  /** Missing in results of an older version. */
+  matters?: number | null;
+  /** The rows of the file that only this run does without. Missing in results of an older version. */
+  leftOut?: number[];
   /** Regression only; missing in results of an older version. */
   factors?: Factor[];
   tables: ResultTable[];
@@ -348,6 +391,16 @@ export type ReportFigure =
       perfect: string;
       /** Averages of groups of people; `low` to `high` holds the middle 80% of a group. */
       groups: { guess: number; real: number; low: number | null; high: number | null; text: string }[];
+    }
+  | {
+      type: "surface";
+      caption: string;
+      x: string;
+      y: string;
+      /** The values of both sides, from low to high. */
+      marks: string[];
+      /** `cells[row][column]`: the row is the value of `y`; null where nobody is near. */
+      cells: ({ value: number; text: string } | null)[][];
     }
   | { type: "map"; caption: string; nodes: DiagramNode[]; arrows: DiagramArrow[] };
 
