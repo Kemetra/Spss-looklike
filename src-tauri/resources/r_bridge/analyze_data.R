@@ -259,8 +259,11 @@ regression <- function(data) {
       if (length(levels) > 20L) fail("too_many_groups", v)
       for (l in levels[-1L]) X[[level_ref(v, l)]] <- as.numeric(x == l)
       note("reference_group", level_ref(v, levels[[1L]]))
+      for (l in levels) put("_seen", v, level = l)
     } else {
       X[[v]] <- x
+      q <- quantile(x, c(0, 0.25, 0.75, 1), type = 6, names = FALSE)
+      put("_seen", v, min = q[[1L]], q1 = q[[2L]], q3 = q[[3L]], max = q[[4L]])
     }
   }
   X <- do.call(cbind, X)
@@ -434,7 +437,7 @@ import_sav <- function() {
 if (mode == "import_sav") {
   import_sav()
 } else {
-  if (mode %in% c("mediation", "moderation")) source("models.R", encoding = "UTF-8")
+  if (mode %in% c("mediation", "moderation", "ask")) source("models.R", encoding = "UTF-8")
   data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
   switch(mode,
     descriptives = descriptives(data),
@@ -445,6 +448,7 @@ if (mode == "import_sav") {
     item_table = item_table(data),
     mediation = mediation(data),
     moderation = moderation(data),
+    ask = ask(data),
     stop("Unknown mode: ", mode)
   )
 }
