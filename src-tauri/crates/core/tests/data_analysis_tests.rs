@@ -216,6 +216,8 @@ fn request(
         theories: vec![],
         map: None,
         question: None,
+        matters: None,
+        leave_out: vec![],
     }
 }
 

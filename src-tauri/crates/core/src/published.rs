@@ -1,0 +1,416 @@
+//! Checks and analyses of numbers that the person typed from the tables of a published study.
+//! No data file is involved. R computes every number; the typed names never reach it.
+
+use crate::data_analysis::{
+    add_cell, fill_rows, run_script, AnalysisKind, CorrelationMethod, DataAnalysisResult,
+    ResultLabel, ResultNote, WorkDir, RUN_PREFIX,
+};
+use crate::error::{CoreError, CoreResult};
+use serde::Deserialize;
+use std::path::Path;
+
+const MAX_GROUPS: usize = 20;
+const MAX_MEASURES: usize = 15;
+const MAX_CHECKS: usize = 200;
+/// More people than any study has. Keeps typing errors away from the formulas.
+const MAX_PEOPLE: f64 = 1e8;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishedRequest {
+    /// Which study, in the person's words.
+    #[serde(default)]
+    pub source: String,
+    /// The smallest difference that matters to the person.
+    #[serde(default)]
+    pub matters: Option<f64>,
+    pub numbers: PublishedNumbers,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
+pub enum PublishedNumbers {
+    /// The mean, standard deviation and size of each group.
+    Groups {
+        measure: String,
+        groups: Vec<PublishedGroup>,
+    },
+    /// A correlation table, with the result as the last measure.
+    Matrix {
+        names: Vec<String>,
+        /// Below the diagonal: the second measure with the first, the third with both, and so on.
+        correlations: Vec<Vec<f64>>,
+        /// All of them or none.
+        #[serde(default)]
+        sds: Vec<f64>,
+        people: f64,
+    },
+    /// Printed results, one by one.
+    Checks { checks: Vec<PublishedCheck> },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PublishedGroup {
+    pub name: String,
+    pub mean: f64,
+    pub sd: f64,
+    pub people: f64,
+}
+
+/// `half` is half a unit of the last printed digit.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Printed {
+    pub value: f64,
+    pub half: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
+pub enum PublishedCheck {
+    /// A test statistic with the p-value beside it.
+    Test {
+        /// As people write it, such as "t(48) = 2.10, p = .04".
+        text: String,
+        statistic: Statistic,
+        value: Printed,
+        #[serde(default)]
+        df1: Option<f64>,
+        #[serde(default)]
+        df2: Option<f64>,
+        p: Printed,
+        /// -1 for "p < .05", 1 for "p > .05", 0 for an exact one.
+        relation: i8,
+    },
+    /// A mean of whole-number answers.
+    Mean {
+        text: String,
+        value: Printed,
+        people: f64,
+        /// How many items were averaged.
+        items: f64,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Statistic {
+    T,
+    F,
+    R,
+    ChiSquare,
+    Z,
+}
+
+impl Statistic {
+    fn code(self) -> f64 {
+        match self {
+            Self::T => 1.0,
+            Self::F => 2.0,
+            Self::R => 3.0,
+            Self::ChiSquare => 4.0,
+            Self::Z => 5.0,
+        }
+    }
+
+    fn degrees(self) -> usize {
+        match self {
+            Self::F => 2,
+            Self::Z => 0,
+            Self::T | Self::R | Self::ChiSquare => 1,
+        }
+    }
+}
+
+fn wrong(what: &str) -> CoreError {
+    CoreError::data("published_number", what.trim())
+}
+
+fn is_people(n: f64, least: f64) -> bool {
+    n.is_finite() && n.fract() == 0.0 && (least..=MAX_PEOPLE).contains(&n)
+}
+
+fn check_names<'a>(names: impl Iterator<Item = &'a String>) -> CoreResult<Vec<String>> {
+    let mut seen: Vec<String> = vec![];
+    for name in names {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(CoreError::data("published_name", ""));
+        }
+        if seen.contains(&name) {
+            return Err(CoreError::data("published_same_name", name));
+        }
+        seen.push(name);
+    }
+    Ok(seen)
+}
+
+/// What R gets: the mode with its options, and the rows of `data.csv`. `None` is an empty cell.
+struct Prepared {
+    args: Vec<String>,
+    rows: Vec<Vec<Option<f64>>>,
+    names: Vec<String>,
+}
+
+fn prepare_groups(groups: &[PublishedGroup]) -> CoreResult<Prepared> {
+    if groups.len() < 2 {
+        return Err(CoreError::data("published_two_groups", ""));
+    }
+    if groups.len() > MAX_GROUPS {
+        return Err(CoreError::data("too_many_columns", MAX_GROUPS.to_string()));
+    }
+    let names = check_names(groups.iter().map(|g| &g.name))?;
+    let mut rows = vec![];
+    for (i, g) in groups.iter().enumerate() {
+        if !g.mean.is_finite() || !g.sd.is_finite() || g.sd < 0.0 || !is_people(g.people, 2.0) {
+            return Err(wrong(&g.name));
+        }
+        rows.push([(i + 1) as f64, g.mean, g.sd, g.people].map(Some).to_vec());
+    }
+    Ok(Prepared {
+        args: vec!["published_groups".into()],
+        rows,
+        names,
+    })
+}
+
+fn prepare_matrix(
+    names: &[String],
+    correlations: &[Vec<f64>],
+    sds: &[f64],
+    people: f64,
+) -> CoreResult<Prepared> {
+    let names = check_names(names.iter())?;
+    let k = names.len();
+    if k < 2 {
+        return Err(CoreError::data("choose_columns", ""));
+    }
+    if k > MAX_MEASURES {
+        return Err(CoreError::data(
+            "too_many_columns",
+            MAX_MEASURES.to_string(),
+        ));
+    }
+    let shaped = correlations.len() == k - 1
+        && (correlations.iter().enumerate()).all(|(i, row)| row.len() == i + 1);
+    if !shaped || !(sds.is_empty() || sds.len() == k) {
+        return Err(CoreError::InvalidArgument("The table is incomplete".into()));
+    }
+    if !is_people(people, 3.0) {
+        return Err(CoreError::data("too_few_rows", ""));
+    }
+    let mut rows = vec![vec![None; k]; k + 1];
+    for i in 0..k {
+        rows[i][i] = Some(1.0);
+        for j in 0..i {
+            let r = correlations[i - 1][j];
+            // Exactly 1 would mean that one measure is another.
+            if !r.is_finite() || r.abs() >= 1.0 {
+                return Err(wrong(&format!("{} - {}", names[j], names[i])));
+            }
+            rows[i][j] = Some(r);
+            rows[j][i] = Some(r);
+        }
+        if let Some(&sd) = sds.get(i) {
+            if !sd.is_finite() || sd <= 0.0 {
+                return Err(wrong(&names[i]));
+            }
+            rows[k][i] = Some(sd);
+        }
+    }
+    Ok(Prepared {
+        args: vec!["published_matrix".into(), format!("n={people}")],
+        rows,
+        names,
+    })
+}
+
+fn prepare_checks(checks: &[PublishedCheck]) -> CoreResult<Prepared> {
+    if checks.is_empty() {
+        return Err(CoreError::data("published_nothing", ""));
+    }
+    if checks.len() > MAX_CHECKS {
+        return Err(CoreError::data("too_many_columns", MAX_CHECKS.to_string()));
+    }
+    let printed = |p: &Printed| p.value.is_finite() && p.half.is_finite() && p.half >= 0.0;
+    let mut rows = vec![];
+    let mut names = vec![];
+    for check in checks {
+        let (text, row) = match check {
+            PublishedCheck::Test {
+                text,
+                statistic,
+                value,
+                df1,
+                df2,
+                p,
+                relation,
+            } => {
+                let needed = statistic.degrees();
+                let given = [*df1, *df2];
+                let degrees = given[..needed]
+                    .iter()
+                    .all(|d| d.is_some_and(|d| d.is_finite() && d > 0.0 && d <= MAX_PEOPLE));
+                let possible = match statistic {
+                    Statistic::F | Statistic::ChiSquare => value.value >= 0.0,
+                    Statistic::R => value.value.abs() <= 1.0,
+                    Statistic::T | Statistic::Z => true,
+                };
+                if !printed(value)
+                    || !printed(p)
+                    || !(0.0..=1.0).contains(&p.value)
+                    || !degrees
+                    || !possible
+                    || !(-1..=1).contains(relation)
+                {
+                    return Err(wrong(text));
+                }
+                let row = vec![
+                    Some(statistic.code()),
+                    Some(value.value),
+                    Some(value.half),
+                    given[0].filter(|_| needed > 0),
+                    given[1].filter(|_| needed > 1),
+                    Some(p.value),
+                    Some(p.half),
+                    Some(f64::from(*relation)),
+                    None,
+                    None,
+                ];
+                (text, row)
+            }
+            PublishedCheck::Mean {
+                text,
+                value,
+                people,
+                items,
+            } => {
+                if !printed(value) || !is_people(*people, 1.0) || !is_people(*items, 1.0) {
+                    return Err(wrong(text));
+                }
+                let mut row = vec![None; 10];
+                row[0] = Some(6.0);
+                row[1] = Some(value.value);
+                row[2] = Some(value.half);
+                row[8] = Some(*people);
+                row[9] = Some(*items);
+                (text, row)
+            }
+        };
+        names.push(text.trim().to_string());
+        rows.push(row);
+    }
+    Ok(Prepared {
+        args: vec!["published_check".into()],
+        rows,
+        names,
+    })
+}
+
+/// `V1=2` is the second group, `V2` the second measure and `check2` the second printed result.
+fn resolve(kind: &PublishedNumbers, names: &[String], reference: &str) -> ResultLabel {
+    let prefix = match kind {
+        PublishedNumbers::Groups { .. } => "V1=",
+        PublishedNumbers::Matrix { .. } => "V",
+        PublishedNumbers::Checks { .. } => "check",
+    };
+    let found: Option<Vec<String>> = reference
+        .split('|')
+        .map(|part| {
+            let place: usize = part.strip_prefix(prefix)?.parse().ok()?;
+            names.get(place.checked_sub(1)?).cloned()
+        })
+        .collect();
+    ResultLabel {
+        key: reference.to_string(),
+        names: found.unwrap_or_default(),
+    }
+}
+
+pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<DataAnalysisResult> {
+    if req.matters.is_some_and(|m| !m.is_finite() || m <= 0.0) {
+        return Err(CoreError::InvalidArgument(
+            "The smallest difference that matters must be above zero".into(),
+        ));
+    }
+    let Prepared { args, rows, names } = match &req.numbers {
+        PublishedNumbers::Groups { groups, .. } => prepare_groups(groups)?,
+        PublishedNumbers::Matrix {
+            names,
+            correlations,
+            sds,
+            people,
+        } => prepare_matrix(names, correlations, sds, *people)?,
+        PublishedNumbers::Checks { checks } => prepare_checks(checks)?,
+    };
+    let work = WorkDir::new(RUN_PREFIX)?;
+    let mut writer = csv::Writer::from_path(work.0.join("data.csv"))?;
+    writer.write_record((1..=rows[0].len()).map(|i| format!("V{i}")))?;
+    for row in &rows {
+        writer.write_record(
+            row.iter()
+                .map(|v| v.map_or("NA".to_string(), |v| v.to_string())),
+        )?;
+    }
+    writer.flush()?;
+    drop(writer);
+
+    let outcome = match &req.numbers {
+        PublishedNumbers::Groups { measure, .. } => {
+            Some(measure.trim().to_string()).filter(|m| !m.is_empty())
+        }
+        PublishedNumbers::Matrix { .. } => names.last().cloned(),
+        PublishedNumbers::Checks { .. } => None,
+    };
+    let mut result = DataAnalysisResult {
+        analysis: AnalysisKind::Published,
+        method: CorrelationMethod::Pearson,
+        outcome,
+        group: None,
+        model: None,
+        structure: None,
+        theories: vec![],
+        map: None,
+        question: None,
+        matters: req.matters,
+        left_out: vec![],
+        factors: vec![],
+        tables: vec![],
+        notes: vec![],
+        complete_rows: false,
+        robust: false,
+        missing_codes: vec![],
+        preparation: Default::default(),
+        rows_used: 0,
+        rows_total: 0,
+        file_name: req.source.trim().to_string(),
+        sheet: None,
+        file_sha256: String::new(),
+        r_version: String::new(),
+        app_version: env!("CARGO_PKG_VERSION").into(),
+        ran_at: chrono::Utc::now().to_rfc3339(),
+    };
+    let label = |reference: &str| resolve(&req.numbers, &names, reference);
+    for [table, row, col, value] in run_script(rscript, &work, &args)? {
+        match table.as_str() {
+            "_error" => return Err(CoreError::data(&row, label(&value).names.join(" - "))),
+            "_note" => result.notes.push(ResultNote {
+                code: row,
+                detail: label(&value),
+            }),
+            "_n" => result.rows_used = value.parse().unwrap_or(0),
+            "_r" => result.r_version = value,
+            _ => add_cell(label, &mut result.tables, [&table, &row, &col, &value]),
+        }
+    }
+    result.rows_total = result.rows_used;
+    fill_rows(&mut result.tables);
+    Ok(result)
+}

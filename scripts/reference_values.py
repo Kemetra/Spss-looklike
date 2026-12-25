@@ -7,7 +7,7 @@ Needs SciPy 1.15 or newer (Welch's ANOVA). Exits with 1 if a stored value is wro
 import csv
 import json
 import sys
-from itertools import combinations
+from itertools import combinations, permutations
 from pathlib import Path
 
 import numpy as np
@@ -429,6 +429,59 @@ def cause_map(rows, check):
     return out
 
 
+def agreement(rows, check):
+    """Second-degree regression on two people, read by rotating the axes instead of adding coefficients."""
+    y, a, b = (column(rows, n) for n in (check["outcome"], check["model"]["focal"], check["model"]["moderator"]))
+    middle = np.concatenate([a, b]).mean()
+    # Along u both people move together, along v they move apart.
+    u, v = (a + b) / 2 - middle, (a - b) / 2
+    beta, cov, df, r2 = ols(y, u, v, u**2, u * v, v**2)
+    out = {}
+    for row, place in ((3, 1), (4, 3), (5, 2), (6, 5)):
+        out |= {("agreement_lines", row, c): cell for c, cell in slope(beta[place], cov[place, place], df).items()}
+    straight = ols(y, a, b)
+    gain = (r2 - straight[3]) / 3 / ((1 - r2) / df)
+    out["agreement_tests", 1, "r2"], out["agreement_tests", 1, "p"] = r2 - straight[3], stats.f.sf(gain, 3, df)
+    return out
+
+
+def importance(rows, check):
+    """What each factor adds, averaged over every order of entering."""
+    y, xs = column(rows, check["outcome"]), [column(rows, v) for v in check["variables"]]
+    orders = list(permutations(range(len(xs))))
+    share = np.zeros(len(xs))
+    for order in orders:
+        before = 0.0
+        for i, j in enumerate(order):
+            now = ols(y, *[xs[k] for k in order[: i + 1]])[3]
+            share[j] += (now - before) / len(orders)
+            before = now
+    out = {}
+    for row, value in enumerate([*sorted(share, reverse=True), share.sum()]):
+        out["importance", row, "share_percent"] = 100 * value
+        out["importance", row, "of_explained_percent"] = 100 * value / share.sum()
+    return out
+
+
+def turning(rows, check):
+    """The place that leaves the smallest squared error, by fitting two lines at each one."""
+    y, x = column(rows, check["outcome"]), column(rows, check["model"]["focal"])
+    enough = max(10, int(np.ceil(0.1 * len(y))))
+    values, ordered = np.unique(x), np.sort(x)
+    low, high = max(ordered[enough - 1], values[1]), min(ordered[len(y) - enough], values[-2])
+    places = np.union1d(values[(values >= low) & (values <= high)], np.linspace(low, high, 101))
+    fits = [ols(y, x, np.maximum(x - at, 0))[3] for at in places]
+    at = places[int(np.argmax(fits))]
+    b = ols(y, x, np.maximum(x - at, 0))[0]
+    return {
+        ("turning_point", 0, "value"): at,
+        ("turning_slopes", 1, "b"): b[1],
+        ("turning_slopes", 2, "b"): b[1] + b[2],
+        ("turning_fit", 0, "r2"): ols(y, x)[3],
+        ("turning_fit", 1, "r2"): max(fits),
+    }
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -443,6 +496,9 @@ METHODS = {
     "pls": pls,
     "theories": theories,
     "cause_map": cause_map,
+    "agreement": agreement,
+    "importance": importance,
+    "turning": turning,
 }
 
 

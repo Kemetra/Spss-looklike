@@ -1782,5 +1782,226 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_agreement",
+    "source": "python",
+    "title": {
+      "en": "Two people and one result",
+      "ar": "شخصان ونتيجة واحدة"
+    },
+    "file": "sample",
+    "analysis": "agreement",
+    "outcome": "Mean satisfaction",
+    "model": {
+      "focal": "Mean ease",
+      "moderator": "Mean interaction"
+    },
+    "values": [
+      {
+        "table": "agreement_tests",
+        "row": 1,
+        "col": "r2",
+        "expected": "0.020295",
+        "label": {
+          "en": "Added by curves",
+          "ar": "ما تضيفه المنحنيات"
+        }
+      },
+      {
+        "table": "agreement_tests",
+        "row": 1,
+        "col": "p",
+        "expected": "0.357695",
+        "label": {
+          "en": "Curves: p-value",
+          "ar": "المنحنيات: القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "agreement_lines",
+        "row": 3,
+        "col": "b",
+        "expected": "0.605315",
+        "label": {
+          "en": "When both agree: slope",
+          "ar": "عند الاتفاق: الميل"
+        }
+      },
+      {
+        "table": "agreement_lines",
+        "row": 4,
+        "col": "b",
+        "expected": "-0.072840",
+        "label": {
+          "en": "When both agree: curve",
+          "ar": "عند الاتفاق: الانحناء"
+        }
+      },
+      {
+        "table": "agreement_lines",
+        "row": 5,
+        "col": "b",
+        "expected": "0.295462",
+        "label": {
+          "en": "As they differ: slope",
+          "ar": "عند الاختلاف: الميل"
+        }
+      },
+      {
+        "table": "agreement_lines",
+        "row": 6,
+        "col": "b",
+        "expected": "-0.023714",
+        "label": {
+          "en": "As they differ: curve",
+          "ar": "عند الاختلاف: الانحناء"
+        }
+      },
+      {
+        "table": "agreement_lines",
+        "row": 6,
+        "col": "p",
+        "expected": "0.886299",
+        "label": {
+          "en": "As they differ: p-value of the curve",
+          "ar": "عند الاختلاف: القيمة الاحتمالية للانحناء"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_importance",
+    "source": "python",
+    "title": {
+      "en": "The share of each factor",
+      "ar": "نصيب كل عامل"
+    },
+    "file": "sample",
+    "analysis": "importance",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction",
+      "Ease 3: The instructions are clear"
+    ],
+    "values": [
+      {
+        "table": "importance",
+        "row": 0,
+        "col": "share_percent",
+        "expected": "16.214998",
+        "label": {
+          "en": "Largest share (%)",
+          "ar": "أكبر نصيب (%)"
+        }
+      },
+      {
+        "table": "importance",
+        "row": 1,
+        "col": "share_percent",
+        "expected": "8.023391",
+        "label": {
+          "en": "Second share (%)",
+          "ar": "النصيب الثاني (%)"
+        }
+      },
+      {
+        "table": "importance",
+        "row": 2,
+        "col": "share_percent",
+        "expected": "2.795304",
+        "label": {
+          "en": "Third share (%)",
+          "ar": "النصيب الثالث (%)"
+        }
+      },
+      {
+        "table": "importance",
+        "row": 3,
+        "col": "share_percent",
+        "expected": "27.033694",
+        "label": {
+          "en": "All together (%)",
+          "ar": "الكل معًا (%)"
+        }
+      },
+      {
+        "table": "importance",
+        "row": 0,
+        "col": "of_explained_percent",
+        "expected": "59.980697",
+        "label": {
+          "en": "Largest, out of what is explained (%)",
+          "ar": "الأكبر من جملة المفسَّر (%)"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_turning",
+    "source": "python",
+    "title": {
+      "en": "A turning point",
+      "ar": "نقطة التحول"
+    },
+    "file": "sample",
+    "analysis": "turning",
+    "outcome": "Mean satisfaction",
+    "model": {
+      "focal": "Mean ease"
+    },
+    "values": [
+      {
+        "table": "turning_point",
+        "row": 0,
+        "col": "value",
+        "expected": "2.824000",
+        "label": {
+          "en": "The place",
+          "ar": "مكانها"
+        }
+      },
+      {
+        "table": "turning_slopes",
+        "row": 1,
+        "col": "b",
+        "expected": "0.916031",
+        "label": {
+          "en": "Slope before it",
+          "ar": "الميل قبلها"
+        }
+      },
+      {
+        "table": "turning_slopes",
+        "row": 2,
+        "col": "b",
+        "expected": "0.346267",
+        "label": {
+          "en": "Slope after it",
+          "ar": "الميل بعدها"
+        }
+      },
+      {
+        "table": "turning_fit",
+        "row": 0,
+        "col": "r2",
+        "expected": "0.255081",
+        "label": {
+          "en": "R squared of one line",
+          "ar": "معامل التحديد بخط واحد"
+        }
+      },
+      {
+        "table": "turning_fit",
+        "row": 1,
+        "col": "r2",
+        "expected": "0.276708",
+        "label": {
+          "en": "R squared of two lines",
+          "ar": "معامل التحديد بخطين"
+        }
+      }
+    ]
   }
 ]

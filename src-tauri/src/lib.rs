@@ -524,6 +524,17 @@ fn run_data_analysis(
 }
 
 #[tauri::command(async)]
+fn analyse_published(
+    state: State<'_, AppState>,
+    request: thesis_studio_core::published::PublishedRequest,
+) -> Result<DataAnalysisResult, String> {
+    state
+        .service
+        .analyse_published(&request)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn export_analysis_docx(
     state: State<'_, AppState>,
     dest_path: String,
@@ -760,6 +771,7 @@ pub fn run() {
             read_thesis,
             run_number_check,
             run_data_analysis,
+            analyse_published,
             export_analysis_docx,
             start_script,
             start_library_job,

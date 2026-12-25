@@ -18,6 +18,7 @@ use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
 use crate::prepare::{prepare, Preparation};
+use crate::published::PublishedRequest;
 use crate::r_commands::{self, Command as RCommand, CommandForm};
 use crate::r_jobs::{
     library_folder_name, own_libraries, read_script, write_script, JobView, Library, LibraryAction,
@@ -355,6 +356,11 @@ impl AppService {
 
     pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
         run_analysis(&*self.open_data()?, req, &self.rscript()?)
+    }
+
+    /// Analyses numbers typed from a published study. No file needs to be open.
+    pub fn analyse_published(&self, req: &PublishedRequest) -> CoreResult<DataAnalysisResult> {
+        crate::published::analyse_published(req, &self.rscript()?)
     }
 
     /// R and the app's library folder for its version.
