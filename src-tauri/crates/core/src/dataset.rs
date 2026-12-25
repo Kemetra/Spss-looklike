@@ -205,7 +205,7 @@ pub fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Opens an Excel, OpenDocument or CSV file. SPSS files go through `data_analysis::import_sav`.
+/// Opens an Excel, OpenDocument or CSV file. SPSS files go through `spss_file::open_sav`.
 /// `encoding` replaces the automatic choice for a CSV file whose letters look wrong.
 pub fn load_table_file(
     path: &Path,

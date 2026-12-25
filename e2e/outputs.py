@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
-"""The output list: results collect, survive a crash, go to a file and come back with the same numbers.
+"""The output list: results collect, survive a crash, go to a file and come back with the same numbers, and go to Word and Excel.
 
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
+SCRIPT = """# مقارنة الدرجات
+scores <- data.frame(`الدرجة` = c(61.5, 70.25, 82), hours = c(2, 4, 7), id = c("007", "008", "009"), check.names = FALSE)
+scores
+summary(lm(`الدرجة` ~ hours, scores))
+plot(scores$hours, scores$`الدرجة`)
+"""
 BRIDGE, UI = 14493, 14494
 
 
@@ -43,7 +51,8 @@ def main():
             numbers = lambda: page.locator(".main-content table").all_inner_texts()
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
-            desktop = lambda: page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|save' || command === 'plugin:dialog|open'"), [f"http://127.0.0.1:{BRIDGE}", str(saved)])
+            desktop = lambda: page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|save' || command === 'plugin:dialog|open'")
+                .replace("return dest;", "return /[.](docx|xlsx|sav)$/.test(args.options.defaultPath) ? dest.replace('.tsout', args.options.defaultPath.match(/[.][a-z]+$/)[0]) : dest;"), [f"http://127.0.0.1:{BRIDGE}", str(saved)])
 
             # 1. Empty, then one entry for every Run. An automatic update changes its own entry.
             page.goto(url)
@@ -69,7 +78,7 @@ def main():
             settled()
             button("اعرضها في المخرجات").click()
             expect(entries).to_have_count(2)
-            expect(page.locator(".main-content table")).to_have_count(2)
+            expect(page.locator(".main-content table")).to_have_count(3)  # means, the count of answers, frequencies
             entries.first.click()
             shot("2-list")
             title = page.get_by_label("العنوان", exact=True)
@@ -105,11 +114,26 @@ def main():
             # 4. Saved to a file, emptied, opened again: the same numbers, and the data opens with it.
             desktop()
             nav("تحليل بياناتي")
+            button("احفظ البيانات بصيغة SPSS").click()
+            page.get_by_text("ملفك الأصلي لم يتغير").wait_for()
+            sav = saved.with_suffix(".sav").read_bytes()
+            assert sav.startswith(b"$FL2") and "ROWMARKER39".encode() in sav and "الدرجة".encode() in sav
+            shot("8-spss-data")
             nav("المخرجات")
             button("احفظ المخرجات").click()
             page.get_by_text("محفوظة في مخرجات.tsout").wait_for()
             text = saved.read_text(encoding="utf-8")
             assert "ROWMARKER" not in text and len(json.loads(text)["items"]) == 3
+            for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
+                page.get_by_role("group", name="ضع القائمة كلها في:").get_by_role("button", name=name).click()
+                page.get_by_text(f"تم الحفظ: مخرجات.{ending}").wait_for()
+                with zipfile.ZipFile(saved.with_suffix(f".{ending}")) as z:
+                    inside = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))
+                assert all(x in inside for x in ("الفرق بين الذكور والإناث", "سؤال للمشرف", "Independent Samples Test"))
+                assert "ROWMARKER" not in inside
+                if os.environ.get("KEEP"):
+                    shutil.copy(saved.with_suffix(f".{ending}"), os.environ["KEEP"])
+            shot("6-export")
             button("ابدأ قائمة فارغة").click()
             expect(entries).to_have_count(0)
             page.wait_for_timeout(900)
@@ -166,7 +190,35 @@ def main():
             page.get_by_role("alert").filter(has_text="ليس ملف مخرجات").wait_for()
             expect(entries).to_have_count(3)
 
-            # 7. Both languages, every supported size.
+            # 7. A script's output joins the list: text, a table and a plot, in Word and Excel too.
+            desktop()
+            nav("سكريبتات R")
+            page.locator(".cm-content").fill(SCRIPT)
+            button("شغّل السكريبت").click()
+            page.get_by_text("أُضيفت إلى المخرجات").wait_for(timeout=60000)
+            button("اعرضها في المخرجات").click()
+            expect(entries).to_have_count(4)
+            expect(entries.last).to_have_text("سكريبت R: مقارنة الدرجات")
+            script = page.locator("section[aria-label='سكريبت R: مقارنة الدرجات']")
+            expect(script.locator("img")).to_have_count(1)
+            expect(script.locator("table")).to_have_count(1)
+            script.locator("summary").click()
+            script.get_by_text("plot(scores").wait_for()
+            shot("7-script")
+            for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
+                page.get_by_role("group", name="ضع هذه وحدها في:").get_by_role("button", name=name).click()
+                page.locator("[role=status]", has_text=f".{ending}").wait_for()
+                with zipfile.ZipFile(saved.with_suffix(f".{ending}")) as z:
+                    assert [n for n in z.namelist() if n.endswith("media/image1.png")]
+                if os.environ.get("KEEP"):
+                    shutil.copy(saved.with_suffix(f".{ending}"), Path(os.environ["KEEP"]) / f"script.{ending}")
+            page.wait_for_timeout(900)
+            page.goto(url)
+            nav("المخرجات")
+            entries.last.click()
+            expect(script.locator("img")).to_have_count(1)
+
+            # 8. Both languages, every supported size.
             for lang in ("ar", "en"):
                 for size in ((1024, 680), (1092, 614), (1280, 860)):
                     page.set_viewport_size({"width": size[0], "height": size[1]})

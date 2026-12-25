@@ -1,7 +1,7 @@
 use crate::adapters::{AdapterRegistry, StudyAdapter};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
-use crate::data_analysis::{import_sav, run_analysis, DataAnalysisRequest, DataAnalysisResult};
+use crate::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
 use crate::data_check::DataCheck;
 use crate::dataset::{extension, load_built_in_csv, load_table_file, Dataset, DatasetSummary};
 use crate::db::SqliteStore;
@@ -199,8 +199,8 @@ impl AppService {
         encoding: Option<&str>,
     ) -> CoreResult<Dataset> {
         let path = Path::new(path);
-        if extension(path) == "sav" {
-            import_sav(path, &self.rscript()?)
+        if matches!(extension(path).as_str(), "sav" | "zsav") {
+            crate::spss_file::open_sav(path)
         } else {
             load_table_file(path, sheet, encoding)
         }
@@ -289,6 +289,15 @@ impl AppService {
             return Err(CoreError::data("file_changed", ""));
         }
         Ok(crate::data_check::check(&data))
+    }
+
+    /// Writes the open data, with its prepared columns, as an SPSS file.
+    pub fn save_dataset(&self, token: &str, dest: &str) -> CoreResult<()> {
+        let data = self.open_data()?;
+        if data.summary.token != token {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        crate::spss_file::save(&data, Path::new(dest))
     }
 
     pub fn save_analysis_session(&self, session: Option<&serde_json::Value>) -> CoreResult<()> {
@@ -413,13 +422,22 @@ impl AppService {
     }
 
     pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc) -> CoreResult<()> {
+        self.export_reports(dest, std::slice::from_ref(doc))
+    }
+
+    /// Writes results to one Word or Excel file, as the ending of the name says.
+    pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc]) -> CoreResult<()> {
         let dest = Path::new(dest);
-        if extension(dest) != "docx" {
-            return Err(CoreError::InvalidArgument(
-                "The Word file name must end in .docx".into(),
-            ));
-        }
-        let bytes = simple_docx(doc).map_err(CoreError::UnsupportedFormat)?;
+        let bytes = match extension(dest).as_str() {
+            "docx" => simple_docx(docs).map_err(CoreError::UnsupportedFormat)?,
+            "xlsx" => crate::export_xlsx::workbook(docs)
+                .map_err(|e| CoreError::UnsupportedFormat(e.to_string()))?,
+            _ => {
+                return Err(CoreError::InvalidArgument(
+                    "The file name must end in .docx or .xlsx".into(),
+                ))
+            }
+        };
         fs::write(dest, bytes).map_err(|e| CoreError::data("save_failed", e.to_string()))
     }
 

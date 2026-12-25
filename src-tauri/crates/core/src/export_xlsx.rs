@@ -1,0 +1,200 @@
+//! Results as an Excel workbook: one sheet for each result. Numbers stay numbers, with all their
+//! digits, and are formatted to look like the screen.
+
+use crate::export_docs::{Plot, SimpleBlock, SimpleDoc, SimpleTable};
+use rust_xlsxwriter::{
+    Color, Format, FormatAlign, FormatBorder, Image, Workbook, Worksheet, XlsxError,
+};
+
+/// The Excel format under which a number looks like `text`, the way the screen shows it.
+fn number_format(text: &str) -> String {
+    // "< .001" is shown as it is; the cell still holds the exact value.
+    if text.starts_with(['<', '>']) {
+        return format!("\"{text}\"");
+    }
+    if text.contains(['e', 'E']) {
+        return "0.0E+00".into();
+    }
+    let digits = text.trim_start_matches('-');
+    let whole = if digits.starts_with('.') { "" } else { "0" };
+    match digits.split_once('.') {
+        Some((_, decimals)) => format!("{whole}.{}", "0".repeat(decimals.len())),
+        None => "0".into(),
+    }
+}
+
+/// Text that a cell can hold: Excel refuses more than 32,767 UTF-16 units, and signs that nobody sees.
+fn cell_text(text: &str) -> String {
+    let mut room = 32_767;
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .take_while(|c| {
+            room -= c.len_utf16() as i32;
+            room >= 0
+        })
+        .collect()
+}
+
+/// The number in front keeps names different. Excel refuses some signs and more than 31 letters.
+fn sheet_name(index: usize, title: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| {
+            if "[]:*?/\\".contains(c) || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let words: Vec<_> = clean.split_whitespace().collect();
+    let mut name = format!("{}. ", index + 1);
+    let mut room = 31 - name.len();
+    for c in words.join(" ").chars() {
+        // Excel counts UTF-16 units.
+        if c.len_utf16() > room {
+            break;
+        }
+        room -= c.len_utf16();
+        name.push(c);
+    }
+    name.trim_end_matches([' ', '\'']).to_string()
+}
+
+struct Formats {
+    plain: Format,
+    table_title: Format,
+    header: Format,
+}
+
+/// Writes a table from row `at`, and returns its last row.
+fn put_table(
+    sheet: &mut Worksheet,
+    mut at: u32,
+    table: &SimpleTable,
+    formats: &Formats,
+) -> Result<u32, XlsxError> {
+    if !table.title.is_empty() {
+        sheet.write_string_with_format(at, 0, cell_text(&table.title), &formats.table_title)?;
+        at += 1;
+    }
+    for (c, text) in (0u16..).zip(&table.headers) {
+        sheet.write_string_with_format(at, c, cell_text(text), &formats.header)?;
+    }
+    for (r, row) in table.rows.iter().enumerate() {
+        at += 1;
+        for (c, text) in (0u16..).zip(row).filter(|(_, text)| !text.is_empty()) {
+            // The first column holds the row's name, so the numbers start at the second.
+            let number = usize::from(c)
+                .checked_sub(1)
+                .and_then(|i| table.numbers.get(r)?.get(i).copied().flatten());
+            match number {
+                Some(n) => {
+                    let format = Format::new().set_num_format(number_format(text));
+                    sheet.write_number_with_format(at, c, n, &format)?
+                }
+                None => sheet.write_string_with_format(at, c, cell_text(text), &formats.plain)?,
+            };
+        }
+    }
+    Ok(at)
+}
+
+/// Writes what a script showed, in its order, below row `at`, and returns the last row.
+fn put_blocks(
+    sheet: &mut Worksheet,
+    mut at: u32,
+    blocks: &[SimpleBlock],
+    formats: &Formats,
+) -> Result<u32, XlsxError> {
+    /// The height of an ordinary row in pixels.
+    const ROW: f64 = 20.0;
+    let code = Format::new()
+        .set_font_name("Courier New")
+        .set_font_size(9)
+        .set_align(FormatAlign::Left)
+        .set_reading_direction(1);
+    // R's own tables read from left to right in both languages.
+    let left = Formats {
+        plain: formats.plain.clone().set_reading_direction(1),
+        table_title: formats.table_title.clone(),
+        header: formats.header.clone().set_reading_direction(1),
+    };
+    for block in blocks {
+        at += 2;
+        match block {
+            SimpleBlock::Text { text } => {
+                sheet.write_string_with_format(at, 0, cell_text(text), &formats.plain)?;
+            }
+            SimpleBlock::Code { text } => {
+                for (n, line) in (0u32..).zip(text.split('\n')) {
+                    at += u32::from(n > 0);
+                    sheet.write_string_with_format(at, 0, cell_text(line), &code)?;
+                }
+            }
+            SimpleBlock::Table(table) => at = put_table(sheet, at, table, &left)?,
+            SimpleBlock::Image { data, alt } => {
+                if let Some(plot) = Plot::read(data) {
+                    let (width, height) = plot.fit(640.0, 640.0);
+                    let image = Image::new_from_buffer(&plot.png)?
+                        .set_scale_to_size(width, height, false)
+                        .set_alt_text(alt);
+                    sheet.insert_image(at, 0, &image)?;
+                    at += (height / ROW).ceil() as u32;
+                }
+            }
+        }
+    }
+    Ok(at)
+}
+
+pub fn workbook(docs: &[SimpleDoc]) -> Result<Vec<u8>, XlsxError> {
+    let mut book = Workbook::new();
+    for (index, doc) in docs.iter().enumerate() {
+        let rtl = doc.locale.eq_ignore_ascii_case("ar");
+        // Without it, Excel puts an English name before the Arabic text it stands beside.
+        let mut plain = Format::new().set_reading_direction(if rtl { 2 } else { 0 });
+        // R writes from the left, and a sheet that starts at the right would cut its long lines off.
+        let from_right = rtl && doc.blocks.is_empty();
+        if rtl && !from_right {
+            plain = plain.set_align(FormatAlign::Left);
+        }
+        let title = plain.clone().set_bold().set_font_size(14);
+        let table_title = plain.clone().set_bold();
+        let note = plain.clone().set_font_color(Color::RGB(0x52606D));
+        let header = table_title
+            .clone()
+            .set_text_wrap()
+            .set_align(FormatAlign::Bottom)
+            .set_border_bottom(FormatBorder::Medium);
+        let formats = Formats {
+            plain,
+            table_title,
+            header,
+        };
+
+        let sheet = book.add_worksheet();
+        sheet.set_name(sheet_name(index, &doc.title))?;
+        sheet.set_right_to_left(from_right);
+        sheet.set_column_width(0, 34)?;
+        sheet.set_column_range_width(1, 12, 18)?;
+
+        let mut at = 0;
+        sheet.write_string_with_format(at, 0, cell_text(&doc.title), &title)?;
+        for text in &doc.paragraphs {
+            at += 1;
+            sheet.write_string_with_format(at, 0, cell_text(text), &formats.plain)?;
+        }
+        for table in &doc.tables {
+            at += 2;
+            at = put_table(sheet, at, table, &formats)?;
+        }
+        at = put_blocks(sheet, at, &doc.blocks, &formats)?;
+        at += 1;
+        for text in &doc.footnotes {
+            at += 1;
+            sheet.write_string_with_format(at, 0, cell_text(text), &note)?;
+        }
+    }
+    book.save_to_buffer()
+}

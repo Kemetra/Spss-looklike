@@ -1491,3 +1491,14 @@ input[type="checkbox"] {
 ul.prose {
   padding-inline-start: 22px;
 }
+
+/* SPSS's widest table has ten columns, so long headings break instead of pushing numbers out of sight. */
+.main-content .result-table th {
+  min-width: 56px;
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.result-table td:first-child {
+  min-width: 150px;
+}
