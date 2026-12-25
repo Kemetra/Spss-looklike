@@ -83,7 +83,7 @@ describe("the result under other choices", () => {
   it("is saved and read again with its reason, and a damaged one is refused", () => {
     const saved = (result: unknown) => readOutputs({ v: 1, items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result }] });
     expect(JSON.stringify(saved(mixed))).toContain(mixed.shake!.reason);
-    expect(JSON.stringify(saved({ ...mixed, shake: null })) ?? "").not.toContain("shake_choices");
+    expect(saved({ ...mixed, shake: null })?.items).toEqual([]);
     const work = sessionOf({ token: "t", sha256: "s", fileName: "f", sheet: null, sheets: [], encoding: null, rows: 9, preview: [], columns: [] }, { type: "sample", locale: "en" }, NO_CHOICES, NO_PREPARATION, true, true);
     const made = { work, request: { analysis: "shake", variables: [] }, followUp: { kind: "shake", question: null, shake: mixed.shake } };
     expect(readMade(made)?.followUp?.shake).toEqual(mixed.shake);

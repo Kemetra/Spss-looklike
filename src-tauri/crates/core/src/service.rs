@@ -461,7 +461,7 @@ impl AppService {
 
     /// The invented people and the commands for the person's own SPSS, in one file.
     pub fn save_trial_commands(&self, dest: &str) -> CoreResult<()> {
-        fs::write(dest, crate::spss_trial::commands()?)
+        crate::output_file::replace(Path::new(dest), crate::spss_trial::commands()?.as_ref())
             .map_err(|e| CoreError::data("trial_save_failed", e.to_string()))
     }
 
@@ -645,7 +645,8 @@ impl AppService {
                 ))
             }
         };
-        fs::write(dest, bytes).map_err(|e| CoreError::data("save_failed", e.to_string()))
+        crate::output_file::replace(dest, &bytes)
+            .map_err(|e| CoreError::data("save_failed", e.to_string()))
     }
 
     /// Writes the slides of a defence.
@@ -657,7 +658,8 @@ impl AppService {
             ));
         }
         let bytes = crate::export_pptx::presentation(deck).map_err(CoreError::UnsupportedFormat)?;
-        fs::write(dest, bytes).map_err(|e| CoreError::data("save_failed", e.to_string()))
+        crate::output_file::replace(dest, &bytes)
+            .map_err(|e| CoreError::data("save_failed", e.to_string()))
     }
 
     /// Reads two versions of a data file and says what changed. The open file stays as it is.

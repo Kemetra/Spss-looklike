@@ -66,6 +66,7 @@ import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
 import { useReport, useTerms, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
+import { stillToDo } from "./stillToDo";
 
 const LOOK_ROWS = 8;
 type ResultTab = "result" | "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -399,6 +400,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     else if (form && !form.variables.includes(key)) toggle(key);
   };
 
+  const outcomeLabel = form?.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare;
+  const groupLabel = kind === "association" ? t.pick.second : kind === "outcomes" ? judge.by : kind === "nested" ? more.place : t.pick.group;
+  const still = form && stillToDo(form, choices, { outcome: outcomeLabel, group: groupLabel }, t);
+
   const workPanel = form && (
     <div className={`an-work${wide ? " an-wide" : ""}`}>
           <section className="stack an-form" aria-label={t.step2}>
@@ -429,14 +434,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {Object.keys(places).length > 0 && <ColumnTray columns={holds(columns)} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
-            {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
+            {form.single && columnSelect("da-outcome", outcomeLabel, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
-              columnSelect("da-group", kind === "association" ? t.pick.second : t.pick.group, form.group, groupList, "group")}
+              columnSelect("da-group", groupLabel, form.group, groupList, "group")}
 
             {kind === "raters" && <RatingTaskChoice form={form} choices={choices} change={change} />}
             {kind === "outcomes" && (
               <>
-                {columnSelect("da-group", judge.by, form.group, form.groups, "group")}
+                {columnSelect("da-group", groupLabel, form.group, form.groups, "group")}
                 <p className="sheet-meta">{judge.byHint}</p>
               </>
             )}
@@ -445,7 +450,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {kind === "factorial" && <FactorialPicker form={form} choices={choices} change={change} />}
             {kind === "nested" && (
               <>
-                {columnSelect("da-group", more.place, form.group, form.groups, "group")}
+                {columnSelect("da-group", groupLabel, form.group, form.groups, "group")}
                 <p className="sheet-meta">{form.groups.length > 0 ? more.placeHint : more.noPlaces}</p>
               </>
             )}
@@ -614,7 +619,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.theories && <TheoryPicker form={form.theories} choices={choices} change={change} />}
 
             <div className="row-wrap da-run">
-              <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request}>
+              <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request} aria-describedby={still ? "da-still" : undefined}>
                 <Play size={15} aria-hidden="true" />
                 {busy === "run" ? t.running : t.run}
               </button>
@@ -622,6 +627,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
                 <span>{t.auto.label}</span>
               </label>
+              {still && <p id="da-still" className="sheet-meta">{still}</p>}
             </div>
           </section>
       <div className="stack an-answer">
@@ -750,6 +756,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   return (
     <div className="stack stack-page" ref={page}>
       {header}
+      {!offering && errorMessage}
 
       {offering && (
         <section className="sheet da-open" aria-label={t.work.title}>
@@ -909,8 +916,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           {tab === "history" && <HistoryPanel session={session} history={history} />}
         </PageTabs>
       )}
-
-      {(!data || look) && <div>{!offering && errorMessage}</div>}
     </div>
   );
 };

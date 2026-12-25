@@ -12,6 +12,7 @@ use crate::data_analysis::{
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::output_file::replace;
 use crate::prepare::{prepare, Exclusion, Origin, Preparation};
 use crate::themes::words_of;
 use serde::{Deserialize, Serialize};
@@ -196,8 +197,8 @@ impl RCode {
             let code = self
                 .code
                 .replacen(&read_from(DATA_NAME), &read_from(&name), 1);
-            fs::write(&path, &self.data).map_err(failed)?;
-            fs::write(dest, code).map_err(failed)?;
+            replace(&path, self.data.as_bytes()).map_err(failed)?;
+            replace(dest, code.as_bytes()).map_err(failed)?;
             return Ok(path);
         }
         Err(CoreError::data("code_save_failed", ""))

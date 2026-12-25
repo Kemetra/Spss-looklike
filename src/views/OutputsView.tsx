@@ -1,9 +1,8 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, Ellipsis, FileDown, FileInput, FilePlus2, FolderOpen, GitCompare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, Ellipsis, FileDown, FileInput, FolderOpen, GitCompare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { Menu } from "../components/Menu";
-import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
+import { api, pickOpenFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
-import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
 import { EffectForest } from "../components/EffectForest";
@@ -40,7 +39,6 @@ import "../styles/outputs.css";
 import "../styles/scripts.css";
 
 type Outputs = ReturnType<typeof useOutputs>;
-const EXTENSION = "tsout";
 
 const tableId = (item: OutputItem, index: number) => `output-${item.id}-${index}`;
 
@@ -119,9 +117,7 @@ export const OutputsView: React.FC<{
 }> = ({ outputs, analysis, repeat, onAnalyse, onVersions, onPage, theses }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
-  const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
-  /** What waits until the person agrees to lose unsaved changes. */
-  const [asked, setAsked] = useState<(() => void) | null>(null);
+  const { items, selected, removed, path, error, busy, work, unread } = outputs;
   const [repeating, setRepeating] = useState(repeat.state !== "idle");
   const [effects, setEffects] = useState(false);
   /** Repeated results still go to this list, so another list must not take its place. */
@@ -131,14 +127,9 @@ export const OutputsView: React.FC<{
   const index = items.findIndex((i) => i.id === selected?.id);
   const look = useLook();
 
-  const save = async (again: boolean) => {
-    const dest = again && path ? path : await pickSaveFileDialog(t.save, path ?? `${t.defaultName}.${EXTENSION}`, EXTENSION, t.fileKind);
-    if (dest) await outputs.saveTo(dest, analysis.snapshot());
-  };
   const openData = async (saved: NonNullable<typeof work>) => setDataMissing(!(await analysis.continueWith(saved)));
   /** Work that stays when the list has no result. */
   const hasOtherWork = outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0;
-  const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || hasOtherWork) ? setAsked(() => action) : action());
 
   /** The entry whose R code is open. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -206,7 +197,7 @@ export const OutputsView: React.FC<{
     </button>
   );
   const saveButton = api.isTauri() && (
-    <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy} title={t.saveNote}>
+    <button type="button" className="btn btn-primary" onClick={theses.save} disabled={busy} title={t.saveNote}>
       <Save size={15} aria-hidden="true" />
       {busy ? t.saving : t.save}
     </button>
@@ -223,12 +214,13 @@ export const OutputsView: React.FC<{
         </div>
       </div>
 
-      {error !== null && (
+      {error !== null && !theses.notice?.failed && (
         <p className="callout callout-err" role="alert">
           {explainOutputError(error, locale)}
         </p>
       )}
       {dataMissing && <p className="callout callout-warn">{t.dataMissing}</p>}
+      {unread > 0 && <p className="callout callout-warn">{t.unread(unread)}</p>}
 
       {removed && (
         <div className="callout row-wrap" role="status">
@@ -258,7 +250,7 @@ export const OutputsView: React.FC<{
           <div className="row-wrap">
             {saveButton}
             {api.isTauri() && path && (
-              <button type="button" className="btn" onClick={() => save(false)} disabled={busy}>
+              <button type="button" className="btn" onClick={theses.saveElsewhere} disabled={busy}>
                 {t.saveAs}
               </button>
             )}
@@ -281,10 +273,6 @@ export const OutputsView: React.FC<{
             <Menu icon={<Ellipsis size={16} aria-hidden="true" />} label={tx("More", "المزيد")}>
               {openButton}
               {spssButton}
-              <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={listBusy}>
-                <FilePlus2 size={15} aria-hidden="true" />
-                {t.startEmpty}
-              </button>
               {items.some((i) => i.kind === "analysis") && (
                 <>
                   <button type="button" className="btn" onClick={() => setEffects(true)} disabled={effects}>
@@ -304,7 +292,7 @@ export const OutputsView: React.FC<{
             </Menu>
             <LookPicker />
             {api.isTauri() && <FileLanguagePicker />}
-            <span className="sheet-meta out-saved" role="status">{!path ? t.notInFile : unsaved ? t.changed(fileName) : t.inFile(fileName)}</span>
+            <span className="sheet-meta out-saved" role="status">{!path ? t.notInFile : theses.unsaved ? t.changed(fileName) : t.inFile(fileName)}</span>
           </div>
           {exported && ("file" in exported ? (
             <p className="sheet-meta" role="status">{t.exported(exported.file)}</p>
@@ -413,19 +401,6 @@ export const OutputsView: React.FC<{
           )}
         </section>
       )}
-
-      <ConfirmDialog
-        open={asked !== null}
-        title={t.replaceTitle}
-        description={t.replaceText}
-        confirmLabel={t.replaceConfirm}
-        tone="danger"
-        onCancel={() => setAsked(null)}
-        onConfirm={() => {
-          asked?.();
-          setAsked(null);
-        }}
-      />
     </div>
   );
 };

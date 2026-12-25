@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { FilePlus2, FolderOpen, Save, X } from "lucide-react";
 import { useI18n } from "../i18n";
+import { useNotKept } from "../keep";
 import { explainOutputError } from "../i18n/outputs";
 import { thesesText } from "../i18n/theses";
 import { forgetThesis, thesisName, useRecentTheses } from "../recentTheses";
@@ -27,7 +28,7 @@ export const ThesisBar: React.FC<{ theses: Theses }> = ({ theses }) => {
       <div className="row-wrap">
         {(hasWork || path) && (
           <>
-            <button type="button" className="btn" onClick={theses.save} disabled={busy}>
+            <button type="button" className="btn" onClick={theses.save} disabled={theses.saving}>
               <Save size={15} aria-hidden="true" />
               {path ? t.saveChanges : t.save}
             </button>
@@ -69,6 +70,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
   const { locale } = useI18n();
   const t = thesesText[locale];
   const { notice, setNotice, answer } = theses;
+  const notKept = useNotKept();
   // A file can be dropped while the page is scrolled down.
   const box = useRef<HTMLDivElement | null>(null);
   // Braces: a new Chromium answers scrollIntoView with a promise, which is no clean-up for an effect.
@@ -77,6 +79,14 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
   }, [notice]);
   return (
     <>
+      {notKept && theses.can && (
+        <div className="callout callout-err thesis-notice" role="alert">
+          <p>{t.notKept}</p>
+          <button type="button" className="btn btn-sm" onClick={theses.save} disabled={theses.saving}>
+            {t.save}
+          </button>
+        </div>
+      )}
       {notice && !(notice.failed && error === null) && (
         <div ref={box} className={`callout ${notice.failed ? "callout-err" : notice.dataMissing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={notice.failed ? "alert" : "status"}>
           <div>
@@ -89,6 +99,11 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
               {t.findData}
             </button>
           )}
+          {notice.failed === "save" && (
+            <button type="button" className="btn btn-sm" onClick={theses.saveElsewhere} disabled={theses.saving}>
+              {t.saveElsewhere}
+            </button>
+          )}
           <button type="button" className="btn btn-sm" onClick={() => setNotice(null)}>
             {t.close}
           </button>
@@ -96,9 +111,9 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
       )}
       <ConfirmDialog
         open={theses.asking}
-        title={t.askTitle}
-        description={t.askText}
-        confirmLabel={t.askSave}
+        title={theses.elsewhere ? t.goneTitle : t.askTitle}
+        description={theses.elsewhere ? t.goneText : t.askText}
+        confirmLabel={theses.elsewhere ? t.goneSave : t.askSave}
         other={{ label: t.askLeave, onChoose: () => answer("leave") }}
         onCancel={() => answer("stay")}
         onConfirm={() => answer("save")}

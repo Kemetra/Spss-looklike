@@ -648,6 +648,8 @@ export const sessionOf = (data: DatasetSummary, source: DataSource, choices: Cho
 });
 
 export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+/** For `JSON.stringify`: the same content gives the same text, also when it comes back from a file with its parts in another order. */
+export const inOrder = (_: string, v: unknown) => (isObject(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
 const isStrings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === "string");
 
 export const NO_PREPARATION: Preparation = { missing: [], codings: [], axes: [], words: { coded: "number", reversed: "reversed" } };

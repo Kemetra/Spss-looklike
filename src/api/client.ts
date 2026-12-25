@@ -170,7 +170,9 @@ export const api = {
   checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
-  saveOutputsDraft: (draft: OutputsDraft) => callBackend<void>("save_outputs_draft", { draft }),
+  /** `kept`: everything is written, so the window may go. */
+  finishClosing: (kept: boolean) => callBackend<void>("finish_closing", { kept }),
+  saveOutputsDraft: (draft: Omit<OutputsDraft, "unread">) => callBackend<void>("save_outputs_draft", { draft }),
   loadOutputsDraft: () => callBackend<unknown>("load_outputs_draft"),
   saveAnalysisHistory: (steps: HistoryStep[]) => callBackend<void>("save_analysis_history", { steps }),
   loadAnalysisHistory: () => callBackend<unknown>("load_analysis_history"),

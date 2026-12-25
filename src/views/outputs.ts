@@ -8,7 +8,7 @@ import { readPapers, type Papers } from "./papers";
 import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
 import { readWords, type ThesisWords } from "./thesisWords";
-import { KINDS, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
+import { KINDS, inOrder, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
   id: string;
@@ -73,7 +73,19 @@ export interface OutputsDraft {
   comments: Desk;
   prior: PriorBoard;
   words: ThesisWords;
+  unread: Unread;
 }
+
+/** What a file holds that this version cannot show. It goes back into the file as it was. */
+export interface Unread {
+  items: unknown[];
+  parts: Record<string, unknown>;
+}
+export const NOTHING_UNREAD: Unread = { items: [], parts: {} };
+/** Everything a file or the automatic saving can hold, as far as this version knows. */
+const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "look", "liveId", "path", "unsaved"];
+/** The list as it is written, with what could not be shown. */
+export const withUnread = <T extends { items: OutputItem[] }>(list: T, { items, parts }: Unread): T => ({ ...parts, ...list, items: [...list.items, ...(items as OutputItem[])] });
 
 /** A script can draw 40 large plots, and the whole list is saved after every change. */
 const MAX_PLOT_CHARS = 10_000_000;
@@ -247,18 +259,21 @@ const readEarlier = (raw: unknown): EarlierResult[] =>
     .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
     .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
 
-type SavedList = Pick<OutputsDraft, "items" | "work" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words">;
-/** The list in a file or in the automatic saving; null when this version of the app cannot show all of it. */
+type SavedList = Pick<OutputsDraft, "items" | "work" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "unread">;
+/** The list in a file or in the automatic saving; null when it is neither. One entry that cannot be shown leaves the others as they are. */
 export function readOutputs(raw: unknown): SavedList | null {
-  if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
-  if (new Set(raw.items.map((i) => i.id)).size !== raw.items.length) return null;
-  const items = raw.items.map((i) =>
+  if (!isObject(raw) || !Array.isArray(raw.items)) return null;
+  const known = raw.items.filter(isItem);
+  const unread = { items: raw.items.filter((i) => !isItem(i)), parts: Object.fromEntries(Object.entries(raw).filter(([part]) => !PARTS.includes(part))) };
+  const ids = new Set<string>();
+  // Two entries with one name would move and disappear together.
+  const items = known.map((i) => (ids.has(i.id) ? { ...i, id: crypto.randomUUID() } : (ids.add(i.id), i))).map((i) =>
     i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
-  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words) };
+  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), unread };
 }
 
-/** Whether a list that `readOutputs` refused holds an entry or an analysis that only a later version knows. */
+/** Whether a list holds an entry or an analysis that only a later version knows. */
 export function isFromNewerVersion(raw: unknown): boolean {
   if (!isObject(raw) || !Array.isArray(raw.items)) return false;
   return raw.items.some((x) => {
@@ -284,3 +299,26 @@ export const questionOf = (r: DataAnalysisResult) =>
     r.map ? [r.map.nodes.map((n) => [n.name, n.hidden]), r.map.arrows, r.map.focal, r.map.outcome, r.map.held] : null,
     r.tables.map((t) => [t.id, t.subject?.names ?? null, t.columns.map((c) => c.key), t.rows.map((row) => row.label.names)]),
   ]);
+
+/** What a result is about: the analysis and its columns, without the options that only say how it was calculated. */
+const aboutOf = ({ result: r, made }: Ran, columns = true): string => {
+  if (!made) return JSON.stringify([r.analysis, r.outcome, r.group, r.tables.map((t) => t.subject?.names ?? null)]);
+  const { request, work } = made;
+  // An axis that was made again can have the key of one that is gone.
+  const axes = work.preparation?.axes ?? [];
+  const behind = (key: string, depth = 0): unknown => (depth < 3 && axes.find((a) => a.key === key)?.items.map((item) => behind(item, depth + 1))) || key;
+  const asked = [columns && request.variables, ...(["outcome", "group", "second", "event", "model", "structure", "theories", "map", "rating", "more"] as const).map((k) => request[k] ?? null), request.further.others];
+  const known = JSON.stringify(asked);
+  return JSON.stringify([r.analysis, asked, axes.filter((a) => known.includes(`"${a.key}"`)).map((a) => [a.key, behind(a.key)])], inOrder);
+};
+
+type Ran = Pick<AnalysisItem, "result" | "made">;
+/** Whether nothing is lost when the new result stands where the old one stood: only an option changed, or a table of separate columns got more of them. */
+export function takesPlaceOf(next: Ran, old: Ran): boolean {
+  if (aboutOf(next) === aboutOf(old)) return true;
+  if (!next.made || !old.made || aboutOf(next, false) !== aboutOf(old, false)) return false;
+  // With complete rows only, one more column can take people away from the numbers that were there.
+  const separate = next.result.analysis === "descriptives" || (next.result.analysis === "correlation" && !next.made.request.completeRows);
+  const { variables } = next.made.request;
+  return separate && old.made.request.variables.every((v) => variables.includes(v));
+}

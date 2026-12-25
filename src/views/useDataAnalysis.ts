@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
+import { useKeeper } from "../keep";
 import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ShakeRecord, ThemeSet } from "../types/dataAnalysis";
 import {
   NO_CHOICES,
@@ -24,7 +25,6 @@ import { placeSet } from "./openAnswers";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
-const SAVE_DELAY = 400;
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
@@ -79,10 +79,10 @@ interface MainRun {
   work: SavedSession | null;
 }
 
-/** Where finished results go. An update belongs to the result before it; a new one stands beside it. */
+/** Where finished results go. An update belongs to the result before it; a new one stands beside it. "again": Run was pressed for the result that is there. */
 export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. An answer is the id of its entry. */
-  onResult: (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => unknown;
+  onResult: (result: DataAnalysisResult, how: "new" | "again" | "update" | "beside", made: Made | null) => unknown;
   onDraft: (text: string | null) => void;
   /** The person did something that they may want to return to. */
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
@@ -98,7 +98,13 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [preparation, setPreparation] = useState<Preparation>(NO_PREPARATION);
   /** How many saved preparation steps no longer fit the file. */
   const [lostSteps, setLostSteps] = useState(0);
-  const [tab, setTab] = useState<DataTab>("analyse");
+  const [tab, showTab] = useState<DataTab>("analyse");
+  /** The person went to a side themselves while a file was opening, and stays there. */
+  const went = useRef(false);
+  const setTab = (to: DataTab) => {
+    went.current = true;
+    showTab(to);
+  };
   /** The list of analyses is on the page, and not the choices of one of them. */
   const [picking, setPicking] = useState(true);
   /** The latest result and the exact request that produced it. */
@@ -171,7 +177,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setSaved(false);
   };
 
-  const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "update", work: SavedSession | null) => {
+  const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "again" | "update", work: SavedSession | null) => {
     const asked = keyOf(request)!;
     const mine = round.current;
     setBusy("run");
@@ -198,7 +204,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const request = form?.request ?? null;
   /** The same choices give the same numbers, so pressing Run again does not make a second result. */
-  const run = () => (request ? execute(request, fresh ? "update" : "new", snapshot()) : undefined);
+  const run = () => (request ? execute(request, fresh ? "again" : "new", snapshot()) : undefined);
 
   /** Runs something about the result on the page and keeps the outcome with it. */
   const followUp = async (kind: FollowUpKind, question?: AnalysisQuestion, shake?: ShakeRecord): Promise<boolean> => {
@@ -292,7 +298,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setPreparation(prepared);
     setLostSteps(0);
     // A file that was just opened stays on the page where it was opened. Work that comes back goes on with its analysis.
-    if (next !== NO_CHOICES) setTab("analyse");
+    if (next !== NO_CHOICES && !went.current) showTab("analyse");
     // Work that never came to an analysis begins with the list again.
     setPicking(next.kind === NO_CHOICES.kind && !next.outcome && !next.group && next.chosen.length === 0);
     setLook(null);
@@ -304,6 +310,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   };
 
   const opening = async (work: () => Promise<void>) => {
+    went.current = false;
     setBusy("open");
     setError(null);
     try {
@@ -440,6 +447,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     // If the file cannot be found, the page asks where it is.
     setData(null);
     setOffer(work);
+    // After a restart this work waits, and not the one before it.
+    keep(work);
     return opening(() => resume(work));
   };
 
@@ -451,13 +460,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     return opening(() => resume({ ...work, showResult: what === "run" || work.showResult, autoUpdate }, undefined, step));
   };
 
-  // Writes follow one another, so an older state can never land after a newer one.
-  const writes = useRef<Promise<unknown>>(Promise.resolve());
-  const write = useCallback((session: SavedSession | null) => {
-    const done = writes.current.then(() => api.saveAnalysisSession(session));
-    writes.current = done.catch(() => {});
-    return done;
-  }, []);
+  const { keep, now: keepNow } = useKeeper((session: SavedSession | null) => api.saveAnalysisSession(session));
 
   /** Leaves the open data, for a thesis that has none yet. The file itself stays where it is. */
   const close = () => {
@@ -486,7 +489,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const forget = () => {
     setOffer(null);
     setError(null);
-    write(null).catch(setError);
+    keep(null);
+    void keepNow();
   };
 
   useEffect(() => {
@@ -500,14 +504,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const session = snapshot();
     if (!session || offer !== null) return;
     setAutosaved(false);
-    const timer = setTimeout(() => {
-      write(session).then(
-        () => setAutosaved(true),
-        () => setAutosaved(false),
-      );
-    }, SAVE_DELAY);
-    return () => clearTimeout(timer);
-  }, [snapshot, offer, write]);
+    keep(session, setAutosaved);
+  }, [snapshot, offer, keep]);
 
   const acceptDraft = (text: string | null) => {
     setAiDraft(text);

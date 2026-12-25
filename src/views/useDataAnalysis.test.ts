@@ -338,7 +338,7 @@ it("tells the output list which results are new and which are updates", async ()
   act(() => s.current.setAutoUpdate(false));
   act(() => s.current.change({ chosen: ["V3"] }));
   await act(async () => s.current.run());
-  expect(seen).toEqual(["new V1", "update V2", "update V2", "new V3"]);
+  expect(seen).toEqual(["new V1", "update V2", "again V2", "new V3"]);
   expect(kept).toEqual([["V1"], ["V2"], ["V2"], ["V3"]]);
 });
 
@@ -349,6 +349,23 @@ it("opens the data of an output file without running anything", async () => {
   await wait(2000);
   expect([s.current.data?.token, s.current.choices.chosen]).toEqual(["t1", ["V2"]]);
   expect(run).not.toHaveBeenCalled();
+});
+
+it("goes on with the analysis when a file opens, but never takes the person from a side they chose meanwhile", async () => {
+  const s = await opened();
+  act(() => s.current.setTab("check"));
+  await act(() => s.current.continueWith(session()));
+  expect(s.current.tab).toBe("analyse");
+  let arrive = (_: DatasetSummary) => {};
+  open.mockImplementationOnce(() => new Promise((r) => (arrive = r)));
+  let done: Promise<boolean> | undefined;
+  act(() => void (done = s.current.continueWith(session())));
+  act(() => s.current.setTab("check"));
+  await act(async () => {
+    arrive(file("t2"));
+    await done;
+  });
+  expect([s.current.data?.token, s.current.tab]).toEqual(["t2", "check"]);
 });
 
 it("replays the preparation of an output file, and puts it in the snapshot", async () => {
