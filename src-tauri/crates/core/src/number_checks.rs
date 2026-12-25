@@ -159,6 +159,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             }),
             None => None,
         },
+        question: None,
     };
     let result = run_analysis(&data, &request, rscript)?;
     let values = check
