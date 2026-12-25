@@ -30,6 +30,11 @@ import { MAX_PARTS } from "./theories";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { ratersText } from "../i18n/raters";
+import { ColumnTray, type DropPlace } from "../components/ColumnTray";
+import { NextSteps } from "../components/NextSteps";
+import { isLinked, type Chapter } from "./chapter";
+import type { StepGoal, StepPage } from "./nextSteps";
+import "../styles/ease.css";
 import { FoundAxesPanel } from "./FoundAxesPanel";
 import { MoreAbove, MoreBelow } from "./MorePicker";
 import { moreText } from "../i18n/more";
@@ -56,6 +61,8 @@ import "../styles/data-analysis.css";
 import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
+import { useReport, useTerms, useThesisFiles } from "./thesisFiles";
+import { sayIn, translated } from "./thesisWords";
 
 const LOOK_ROWS = 8;
 type ResultTab = "result" | "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -107,7 +114,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; onShowOutputs: () => void }> = ({ session, history, planning, items, startChooser, rSetup, onChooseAnalysis, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; onShowOutputs: () => void; /** The results chapter, to know what is in it already. */ chapter: Chapter | null; onPage: (page: StepPage) => void }> = ({ session, history, planning, items, startChooser, rSetup, onChooseAnalysis, onShowOutputs, chapter, onPage }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -148,7 +155,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const [advice, setAdvice] = useState<string | null>(null);
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
-  const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
+  const report = useReport(result);
+  const files = useThesisFiles();
+  const terms = useTerms(locale);
 
   const chooseFile = async () => {
     const file = await pickDataFileDialog(t.openFile);
@@ -233,16 +242,21 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const save = async () => {
-    if (!report || !fresh) return;
-    const name = `${report.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80)}.docx`;
-    const dest = await pickSaveFileDialog(t.saveWord, name, "docx");
-    if (!dest) return;
+    if (!result || !fresh) return;
+    const inLanguage = (l: "ar" | "en") => buildReport(translated(result, sayIn(files.words, l)), l);
     setBusy("save");
     setError(null);
     try {
-      const shown = numberTables(report, tableLook);
-      await saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, aiDraft] } : shown], tableLook);
-      setSaved(true);
+      const file = await files.save({
+        title: t.saveWord,
+        name: (l) => inLanguage(l).title,
+        ext: "docx",
+        write: (dest, l, say) => {
+          const shown = numberTables(inLanguage(l), tableLook);
+          return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
+        },
+      });
+      if (file) setSaved(true);
     } catch (e) {
       setError(e);
     } finally {
@@ -283,7 +297,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     change({ chosen: choices.chosen.includes(key) ? choices.chosen.filter((k) => k !== key) : [...choices.chosen, key] });
 
   const columnSelect = (id: string, label: string, value: string, list: DataColumn[], field: "outcome" | "group") => (
-    <div className="da-field">
+    <div className="da-field" data-drop={field}>
       <label className="field-label" htmlFor={id}>
         {label}
       </label>
@@ -320,6 +334,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ...(made?.kind === "analysis" ? [{ id: "code" as const, label: rCodeText[locale].open, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("result")} /> }] : []),
       ]
     : [];
+  const done = useMemo(() => new Set(items.flatMap((i) => (i.kind === "analysis" ? [i.result.analysis] : []))), [items]);
+  const follow = (goal: StepGoal) => {
+    if ("tab" in goal) setResultTab(goal.tab);
+    else if ("page" in goal) onPage(goal.page);
+    else {
+      setAdvice(null);
+      rememberKind(goal.kind);
+      // The columns stay chosen where they fit. The person reads the form and presses Run.
+      change({ kind: goal.kind, others: [] });
+    }
+  };
   const shownTab = aboutResult.some((x) => x.id === resultTab) ? resultTab : "result";
   /** Drawings and long lists of axes need the whole width, so their result comes below. */
   const wide = Boolean(form?.structure || form?.cause || form?.theories);
@@ -384,6 +409,22 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     </>
   );
 
+  /** The groups that can be chosen; two theories compare a few parts at most. */
+  const groupList = form?.groups.filter((c) => !form.theories || c.distinct <= MAX_PARTS) ?? [];
+  const holds = (list: DataColumn[]) => list.filter((c) => c.valid > 0);
+  /** The same columns that each list below takes. */
+  const places: Partial<Record<DropPlace, DataColumn[]>> = form
+    ? {
+        ...(form.single && { outcome: holds(form.outcomes) }),
+        ...((form.asGroups || kind === "association" || kind === "outcomes" || kind === "nested") && { group: holds(groupList) }),
+        ...(form.many && !(kind === "item_table" && axes.length === 0) && { chosen: form.options }),
+      }
+    : {};
+  const drop = (place: DropPlace, key: string) => {
+    if (place !== "chosen") change({ [place]: key });
+    else if (form && !form.variables.includes(key)) toggle(key);
+  };
+
   const workPanel = form && (
     <div className={`an-work${wide ? " an-wide" : ""}`}>
           <section className="stack an-form" aria-label={t.step2}>
@@ -412,10 +453,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
             {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {Object.keys(places).length > 0 && <ColumnTray columns={holds(columns)} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
-              columnSelect("da-group", kind === "association" ? t.pick.second : t.pick.group, form.group, form.groups.filter((c) => !form.theories || c.distinct <= MAX_PARTS), "group")}
+              columnSelect("da-group", kind === "association" ? t.pick.second : t.pick.group, form.group, groupList, "group")}
 
             {kind === "raters" && <RatingTaskChoice form={form} choices={choices} change={change} />}
             {kind === "outcomes" && (
@@ -439,7 +481,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.cause && <CauseMapPicker cause={form.cause} columns={columns} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (
-              <fieldset className="da-field">
+              <fieldset className="da-field" data-drop="chosen">
                 <legend className="field-label">
                   {form.more ? (form.more.task === "twice" ? moreText[locale].twice : form.more.task === "pairs" ? moreText[locale].pairs : moreText[locale].list[form.more.kind]) : kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : kind === "readers" ? more.judged : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : kind === "raters" ? (choices.rating === "experts" ? judge.items : judge.judges) : kind === "outcomes" ? judge.results : t.pick.variables}
                 </legend>
@@ -677,7 +719,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {!report && error === null && <p className="an-empty">{busy === "run" ? t.running : tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>}
       {report && (
         <div className="an-result-head">
-          <h2 className="an-result-title">{listInOrder(report.title, locale)}</h2>
+          <h2 className="an-result-title">{listInOrder(terms(report.title), locale)}</h2>
         </div>
       )}
       {report && (
@@ -704,6 +746,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <div className="stack" hidden={shownTab !== "result"}>
         <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>
           <ReportBody report={report} />
+          {result && (
+            <NextSteps
+              result={result}
+              around={{ inChapter: made !== undefined && made !== null && isLinked(chapter, made.id), done, tabs: new Set(aboutResult.map((x) => x.id)) }}
+              onGo={follow}
+              busy={busy !== null || !fresh}
+            />
+          )}
         </section>
       {report && result && fresh && ai.on && (
         <AiResult

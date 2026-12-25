@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, FileDown, Shuffle, Timer } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainOutputError } from "../i18n/outputs";
 import { vivaText } from "../i18n/viva";
 import { useLook } from "../look";
 import { isLinked } from "./chapter";
 import { saveReports } from "./saveReports";
+import { FileLanguagePicker, useThesisFiles } from "./thesisFiles";
+import { chapterIn, itemsIn, vivaIn } from "./thesisWords";
 import type { useOutputs } from "./useOutputs";
 import { TOPICS, vivaItems, vivaQuestions } from "./viva";
 import { buildVivaSheet } from "./vivaReport";
@@ -61,7 +63,10 @@ export const VivaView: React.FC<{
   const t = vivaText[locale];
   const look = useLook();
   const { items, chapter, viva, setViva } = outputs;
-  const questions = useMemo(() => vivaQuestions(items, chapter, locale), [items, chapter, locale]);
+  const files = useThesisFiles();
+  const { words } = files;
+  const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l), [items, chapter, words]);
+  const questions = useMemo(() => questionsIn(locale), [questionsIn, locale]);
   const isReady = (id: string) => viva[id]?.ready === true;
 
   const [shown, setShown] = useState(false);
@@ -86,12 +91,15 @@ export const VivaView: React.FC<{
   };
 
   const save = async (kind: "docx" | "pdf") => {
-    const dest = await pickSaveFileDialog(t.save, `${t.sheet}.${kind}`, kind);
-    if (!dest) return;
     setSaving(true);
     try {
-      await saveReports(dest, [buildVivaSheet(questions, viva, locale)], look);
-      setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
+      const file = await files.save({
+        title: t.save,
+        name: (l) => vivaText[l].sheet,
+        ext: kind,
+        write: (dest, l, terms) => saveReports(dest, [buildVivaSheet(questionsIn(l), vivaIn(viva, words, l), l)], look, 0, terms),
+      });
+      if (file) setSaved({ file });
     } catch (error) {
       setSaved({ error });
     } finally {
@@ -239,8 +247,9 @@ export const VivaView: React.FC<{
                 </ul>
               </div>
             ))}
+            <FileLanguagePicker />
             {api.isTauri() && (
-              <div>
+              <div className="row-wrap">
                 <button type="button" className="btn" onClick={() => save("docx")} disabled={saving}>
                   <FileDown size={15} aria-hidden="true" />
                   {saving ? t.saving : t.save}

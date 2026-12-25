@@ -6,7 +6,7 @@ import type { StudyKind } from "../types/dataAnalysis";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
 import { sixQuestionsText } from "../i18n/sixQuestions";
-import { buildReport } from "./analysisReport";
+import { useReport } from "./thesisFiles";
 import { MAX_GROUPS, MAX_MEASURES, MAX_MODEL_MEASURES, MAX_STUDIES, MAX_TABLES, NO_PUBLISHED, STUDY_KINDS, STUDY_NUMBERS, addMeasure, emptyGroup, emptyStudy, emptyTable, pairsOf, readChecks, readPublished, removeMeasure, type PublishedDraft } from "./publishedNumbers";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
@@ -67,7 +67,7 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
   const read = readPublished(d);
   const problem = "problem" in read ? read.problem : null;
   const lines = readChecks(d.lines);
-  const report = publishedResult && buildReport(publishedResult, locale);
+  const report = useReport(publishedResult);
 
   const number = (label: string, value: string, set: (v: string) => void) => (
     <input className="input ask-number" inputMode="decimal" dir="ltr" aria-label={label} value={value} onChange={(e) => set(e.target.value)} />

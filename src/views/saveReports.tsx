@@ -6,6 +6,8 @@ import { drawPicture } from "../drawPicture";
 import { isNumbered, type Look } from "../look";
 import type { AnalysisReport, ReportBlock, ReportFigure } from "../types/dataAnalysis";
 import { figureWords, howToRead } from "./figureWords";
+import { WithTerms } from "./thesisFiles";
+import { AS_IS, reportWith, withTerms, type Say } from "./thesisWords";
 
 /** The files that hold results, in the order of their buttons. */
 export const FILE_KINDS = { docx: "Word", xlsx: "Excel", pdf: "PDF" } as const;
@@ -29,20 +31,22 @@ export function figureTitle(name: string, n: number, look: Look, locale: "ar" | 
   return look.style === "apa" ? `${word} ${n}\n${name}` : `${word} (${n}): ${name}`;
 }
 
-/** Writes results to one Word, Excel or PDF file. Each drawing goes in as a picture. `before`: the drawings that stand before the first. */
-export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0): Promise<void> {
+/** Writes results to one Word, Excel or PDF file. Each drawing goes in as a picture. `before`: the drawings that stand before the first. `terms`: the supervisor's words. */
+export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0, terms: Say = AS_IS): Promise<void> {
   let n = before;
   // In a chapter, a drawing has a name of its own, and the words under it do not speak to the reader.
   const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
     const drawn = await drawPicture(
-      <LookFrame as={look.style}>
-        <div className="file-picture">
-          <ReportFigures figures={[figure]} />
-        </div>
-      </LookFrame>,
+      <WithTerms locale={locale} terms={terms}>
+        <LookFrame as={look.style}>
+          <div className="file-picture">
+            <ReportFigures figures={[figure]} />
+          </div>
+        </LookFrame>
+      </WithTerms>,
       locale,
     );
-    const { title, reading } = figureWords(figure, locale);
+    const { title, reading } = withTerms(figureWords(figure, locale), terms);
     return {
       ...drawn,
       title: name ? `${name}${look.style === "apa" ? "\n" : ": "}${title}` : figureTitle(title, ++n, look, locale),
@@ -50,7 +54,7 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     };
   };
   const files = [];
-  for (const { figures = [], blocks = [], tables, ...report } of reports) {
+  for (const { figures = [], blocks = [], tables, ...report } of reports.map((r) => reportWith(r, terms))) {
     const pictures: FilePicture[] = [];
     for (const figure of figures) pictures.push(await picture(figure, report.locale));
     const drawn: (Exclude<ReportBlock, { type: "figure" }> | ({ type: "picture" } & FilePicture))[] = [];

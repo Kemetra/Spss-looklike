@@ -1,7 +1,7 @@
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { I18nProvider, type Locale } from "./i18n";
+import { InLanguage, type Locale } from "./i18n";
 
 /** A drawing of the app as a PNG in base64, with its size on the screen. */
 export interface DrawnPicture {
@@ -67,7 +67,7 @@ export async function drawPicture(element: React.ReactElement, locale: Locale): 
     page.head.append(style);
     const root = createRoot(page.body);
     try {
-      flushSync(() => root.render(<I18nProvider initialLocale={locale}>{element}</I18nProvider>));
+      flushSync(() => root.render(<InLanguage locale={locale}>{element}</InLanguage>));
       await Promise.all([...page.fonts].map((f) => f.load().catch(() => null)));
       // No wider than the drawing itself: the words around it stand over its middle.
       const drawings = [...page.querySelectorAll("svg")].map((s) => s.getBoundingClientRect().width);

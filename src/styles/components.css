@@ -429,6 +429,9 @@
 .main-content > * {
   max-width: 1240px;
 }
+.main-content > :is(.dialog-backdrop, .drop-window) {
+  max-width: none;
+}
 
 /* ---------- Headings ---------- */
 .page-header {

@@ -23,12 +23,12 @@ The menu follows the order of the work. Its names are the `data-menu` values tha
 
 | Menu | Pages | Primary researcher job |
 |---|---|---|
-| **Start** (`home`) | One page | Continue the saved work or open a file; see the five steps with what is ready in each. |
+| **Start** (`home`) | One page | Continue the saved work or open a file; save this thesis, start a new one or go back to an earlier one; see the five steps with what is ready in each. |
 | **Plan** (`plan`) | Scales, sample size, rehearsal, choice questions, following responses | Prepare the study before it is sent out, and watch the answers arrive. |
 | **My data** (`data`) | Check, prepare, go back in time | Open an Excel, CSV or SPSS file or the fictional sample; see what looks wrong; turn answers into numbers and make the axes; save the prepared data as an SPSS file. |
 | **Analysis** (`analyse`) | The list of all analyses, then one work page per analysis | Find an analysis by group, by name in either language or by question; choose the columns at the side and read the result beside them. |
 | **Output** (`outputs`) | One page with the list beside it; comparing two versions of the data | Every analysis that was run: open, rename, reorder or delete a result, add a note, save the list, put it in Word, Excel or PDF, choose the look of the tables. |
-| **Thesis** (`writing`) | One list in three groups, each tool on its own page | **Write:** results chapter, papers of the thesis, earlier studies. **Check:** numbers in the thesis, the supervisor's comments. **Defend:** viva questions, slides. |
+| **Thesis** (`writing`) | One list in three groups, each tool on its own page | **Write:** results chapter, papers of the thesis, earlier studies, names and words. **Check:** numbers in the thesis, the supervisor's comments. **Defend:** viva questions, slides. |
 | **R scripts** (`scripts`) | One page | Write and run a script, install R libraries, make a screen for a command. |
 | **Study in a folder** (`study`) | Summary, analyses, results, report, each with its study outline | The gated studies: see each state and what it waits for, run with explicit confirmation, read results, save the report. |
 | **How we checked the numbers** (`checks`) | One page | See below. |
@@ -45,6 +45,14 @@ Rules for a result under **Analysis**: it never stands beside choices that did n
 Rules for **Check the data** and **Prepare the questionnaire**: the app only points out and suggests. Nothing is deleted, reversed, filled in or turned into numbers until the person approves it, every step can be undone, and each result lists the steps behind it.
 
 Rules for **Output**: Run adds an entry; an automatic update changes the entry it belongs to. Numbers are never edited. An entry whose data file has changed says so and keeps its numbers. The list is also kept in the app, so closing it loses nothing. Replacing a list that has unsaved changes asks first, and a deleted entry can be brought back. Opening an output file opens its data only when no other data or saved work is waiting, and never runs an analysis. Tables follow the order and names of SPSS, with the SPSS name beside the Arabic one; the row for equal variances comes first, and a footnote names the row that the sentence uses. The order never decides which test is reported. The whole list, or one entry, goes to Word, Excel or PDF as it is on the screen, with its drawings and how to read them; in Excel each entry has a sheet, and numbers keep all their digits. Every run of an R script that showed something is an entry of its own, with the code that ran and the note that the app did not check its numbers. Opening it never runs it.
+
+Rules for **moving between theses**: a thesis is one `.tsout` file with its results, chapter, names, words, look and the place of its data, never the rows. Going to another one saves the changes of the open one in its own file first; without a file yet, or when its place is gone, the person is asked. A file that cannot be read leaves the open thesis as it is. When the data file has moved, the results still open and the page asks where it is.
+
+Rules for **What do I do now?**: at most three steps under a result, from `src/views/nextSteps.ts`; a new kind of analysis does not compile without its rule. A step reads, checks or writes. None suggests another test because a difference was not found; there the first step is to keep the result as it is.
+
+Rules for **dragging**: it is always a second way. Files go onto the window from outside (`useFileDrop.ts`), and columns from the row of names onto a place marked `data-drop` (`ColumnTray.tsx`, with pointer events, because on Windows the window keeps the dragging of the browser for files). A place takes exactly what its list takes.
+
+Rules for **two languages**: the language of the files is a choice apart from the screen. `thesisWords.ts` replaces whole names before a report is built and the supervisor's words after it, so numbers and decisions are the same in both. A new page shows a result with `useReport` and saves with `useThesisFiles`. The app translates nothing by itself and counts what has no translation yet.
 
 Rules for **Check the numbers in my thesis**: the Word file is only read, and nothing from it is kept. A number is called different only when its row and heading are recognised; everything else is "no source found", which the page never calls wrong. Only tables are read, and the page says so.
 

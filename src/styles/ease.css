@@ -1,0 +1,62 @@
+/* The next steps under a result, the columns to drag, the last theses, and a file held over the window. */
+.next-steps { padding-top: var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.next-steps h3 { font-size: var(--text-md); font-weight: 650; }
+.next-steps ol { margin: var(--sp-3) 0 0; padding: 0; list-style: none; counter-reset: step; }
+.next-steps li { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) 0; counter-increment: step; }
+.next-steps li + li { border-top: 1px solid var(--border-subtle); }
+.next-steps li::before { content: counter(step); flex: none; width: 1.5rem; color: var(--accent); font-weight: 650; }
+.next-steps li > div { flex: 1; min-width: 0; }
+.next-steps li p { max-width: 70ch; color: var(--text-muted); font-size: var(--text-sm); }
+.next-steps li .btn { flex: none; }
+
+.tray > summary { cursor: pointer; }
+.tray > .input { margin-top: var(--sp-2); width: min(100%, 26rem); }
+.tray-columns { display: flex; flex-wrap: wrap; gap: var(--sp-2); max-height: 8.5rem; margin-top: var(--sp-2); overflow-y: auto; }
+.tray-column {
+  max-width: 16rem;
+  overflow: hidden;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: grab;
+  user-select: none;
+}
+.tray-column:hover { border-color: var(--accent); }
+.tray-flying {
+  position: fixed;
+  z-index: 60;
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+  transform: translate(-50%, -120%);
+}
+[data-takes] { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: var(--r-sm); }
+[data-takes="over"] { outline-style: solid; background: var(--accent-soft); }
+
+.drop-window {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: var(--sp-2);
+  border: 4px dashed var(--accent);
+  background: rgb(255 255 255 / 0.94);
+  text-align: center;
+  pointer-events: none;
+}
+.drop-window strong { font-size: var(--text-lg); }
+
+.thesis-bar { display: grid; gap: var(--sp-3); }
+.thesis-bar .sheet-title { overflow-wrap: anywhere; }
+.recent { margin: 0; padding: 0; list-style: none; }
+.recent li { display: flex; gap: var(--sp-3); align-items: center; border-top: 1px solid var(--border-subtle); }
+.recent li > .link { flex: 1; min-width: 0; padding: var(--sp-3) 0; overflow-wrap: anywhere; text-align: start; }
+.recent li > .link:disabled { color: inherit; text-decoration: none; }
+
+.thesis-notice { margin-bottom: var(--sp-4); }
+.thesis-notice > div { flex: 1; }

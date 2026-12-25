@@ -79,7 +79,7 @@ function load(): SavedLook {
 
 let current: SavedLook | null = null;
 const listeners = new Set<() => void>();
-const getSaved = () => (current ??= load());
+export const getSaved = () => (current ??= load());
 
 export function setLook(change: Partial<SavedLook>) {
   current = readLook({ ...getSaved(), ...change });
@@ -114,6 +114,28 @@ export const useSavedLook = (): SavedLook =>
   }, getSaved);
 
 export const useLook = (): Look => lookOf(useSavedLook());
+
+/** What a thesis file keeps of the look: the style, and the setup that was chosen for it. */
+export interface ThesisLook {
+  style: LookStyle;
+  firstTable: number;
+  setup: Setup;
+}
+export function lookToKeep(): ThesisLook {
+  const { style, firstTable, setups, chosen } = getSaved();
+  return { style, firstTable, setup: setups[chosen] };
+}
+/** The look of a thesis that was opened. Its setup is chosen where it exists, and added where it does not; the others stay. */
+export function takeLook(kept: unknown) {
+  const { style, firstTable, setup } = fields(kept);
+  // Files of older versions say nothing about it.
+  if (style === undefined) return;
+  const wanted = readLook({ style, firstTable, setups: [setup] });
+  const { setups } = getSaved();
+  const same = setups.findIndex((s) => JSON.stringify(s) === JSON.stringify(wanted.setups[0]));
+  const room = setups.length < MAX_SETUPS;
+  setLook({ style: wanted.style, firstTable: wanted.firstTable, ...(same >= 0 ? { chosen: same } : room ? { setups: [...setups, wanted.setups[0]], chosen: setups.length } : {}) });
+}
 
 export const isNumbered = (look: { style: LookStyle }) => look.style === "apa" || look.style === "thesis";
 

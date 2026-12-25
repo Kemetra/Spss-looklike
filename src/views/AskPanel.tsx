@@ -4,7 +4,7 @@ import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { AnalysisQuestion, DataAnalysisResult, Factor } from "../types/dataAnalysis";
-import { buildReport } from "./analysisReport";
+import { useReport } from "./thesisFiles";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
 /** Usual values to start from: the middle half of the people, or the first two groups. */
@@ -40,7 +40,7 @@ export const AskPanel: React.FC<{ factors: Factor[]; result: DataAnalysisResult;
   const problem =
     !known(from) || !known(to) ? (range ? t.outside : t.choose) : Number(from) === Number(to) ? t.same : limit !== null && !(limit > 0) ? t.positive : null;
   const { answer, askError, busy, fresh } = session;
-  const report = answer && buildReport(answer, locale);
+  const report = useReport(answer);
 
   const ask = (e: React.FormEvent) => {
     e.preventDefault();

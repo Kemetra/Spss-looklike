@@ -1,0 +1,59 @@
+.file-language {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  align-items: center;
+}
+
+.file-language label {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.file-language .select {
+  width: auto;
+}
+
+.words-table {
+  table-layout: fixed;
+}
+
+.words-table caption {
+  padding-block: var(--sp-3) var(--sp-2);
+  font-weight: 600;
+  text-align: start;
+}
+
+.words-table tbody th {
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.words-table .input,
+.words-table .textarea {
+  width: 100%;
+}
+
+.words-term {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: var(--sp-3);
+  align-items: end;
+}
+
+.words-unused {
+  display: grid;
+  gap: var(--sp-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.words-unused li {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+}

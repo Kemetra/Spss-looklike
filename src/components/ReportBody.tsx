@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { setText } from "../look";
 import type { AnalysisReport } from "../types/dataAnalysis";
 import { LookFrame } from "./LookFrame";
+import { useTerms } from "../views/thesisFiles";
+import { reportWith } from "../views/thesisWords";
 import { ReportFigures } from "./ReportFigures";
 
 /** Brackets that are not seen, because the words have a line of their own, but are read aloud and copied. */
@@ -128,27 +130,31 @@ export function isAnswer([first, second]: string[]): boolean {
 }
 
 /** The sentences, drawings, tables and footnotes of one result. `tableId` gives each table an address to go to. */
-export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report, tableId }) => (
-  <LookFrame>
-    <div className={`da-summary${isAnswer(report.paragraphs) ? " has-answer" : ""}`}>
-      {report.paragraphs.map((p) => (
-        <p key={p}>{setText(p)}</p>
-      ))}
-    </div>
-    <ReportFigures figures={report.figures} />
-    {/* Every way stays in sight, without scrolling inside the table. */}
-    <div className={report.figures?.some((f) => f.type === "ways") ? "da-tables all-rows" : "da-tables"}>
-      {report.tables.map((table, n) => (
-        <ReportTable key={table.title} table={table} id={tableId?.(n)} />
-      ))}
-    </div>
-    <div className="sheet-meta da-notes">
-      {report.footnotes.map((f, i) => (
-        // The last one says where the numbers come from.
-        <p key={f} className={i > 0 && i === report.footnotes.length - 1 && f.includes("Thesis Studio") ? "da-source" : undefined}>
-          {setText(f)}
-        </p>
-      ))}
-    </div>
-  </LookFrame>
-);
+export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report: plain, tableId }) => {
+  const terms = useTerms(plain.locale);
+  const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
+  return (
+    <LookFrame>
+      <div className={`da-summary${isAnswer(report.paragraphs) ? " has-answer" : ""}`}>
+        {report.paragraphs.map((p) => (
+          <p key={p}>{setText(p)}</p>
+        ))}
+      </div>
+      <ReportFigures figures={report.figures} />
+      {/* Every way stays in sight, without scrolling inside the table. */}
+      <div className={report.figures?.some((f) => f.type === "ways") ? "da-tables all-rows" : "da-tables"}>
+        {report.tables.map((table, n) => (
+          <ReportTable key={table.title} table={table} id={tableId?.(n)} />
+        ))}
+      </div>
+      <div className="sheet-meta da-notes">
+        {report.footnotes.map((f, i) => (
+          // The last one says where the numbers come from.
+          <p key={f} className={i > 0 && i === report.footnotes.length - 1 && f.includes("Thesis Studio") ? "da-source" : undefined}>
+            {setText(f)}
+          </p>
+        ))}
+      </div>
+    </LookFrame>
+  );
+};

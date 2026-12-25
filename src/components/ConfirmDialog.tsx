@@ -10,6 +10,8 @@ export const ConfirmDialog: React.FC<{
   tone?: "primary" | "danger";
   requireAckLabel?: string;
   children?: React.ReactNode;
+  /** A third way, between the two. */
+  other?: { label: string; onChoose: () => void };
   onConfirm: () => void;
   onCancel: () => void;
 }> = ({
@@ -21,6 +23,7 @@ export const ConfirmDialog: React.FC<{
   tone = "primary",
   requireAckLabel,
   children,
+  other,
   onConfirm,
   onCancel,
 }) => {
@@ -104,6 +107,11 @@ export const ConfirmDialog: React.FC<{
           <button ref={cancelBtnRef} type="button" className="btn" onClick={onCancel}>
             {cancelLabel ?? t.common.cancel}
           </button>
+          {other && (
+            <button type="button" className="btn" onClick={other.onChoose}>
+              {other.label}
+            </button>
+          )}
           <button
             type="button"
             className={`btn ${tone === "danger" ? "btn-danger" : "btn-primary"}`}

@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { buildReport } from "./analysisReport";
+import { useReport } from "./thesisFiles";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { withoutReport } from "./withoutReport";
 
@@ -22,6 +22,7 @@ export const SignsPanel: React.FC<{ result: DataAnalysisResult; session: ReturnT
   const t = sixQuestionsText[locale].without;
   const [least, setLeast] = useState(1);
   const { main, without, withoutError, compareWithout, busy, fresh } = session;
+  const report = useReport(main?.result);
   const [any, two] = [1, 2].map((n) => rowsWithSigns(result, n));
   if (any.length === 0) return null;
   const chosen = least === 2 && two.length > 0 ? two : any;
@@ -31,9 +32,9 @@ export const SignsPanel: React.FC<{ result: DataAnalysisResult; session: ReturnT
         <h2 className="sheet-title">{t.title}</h2>
         <p className="sheet-meta">{t.hint}</p>
       </div>
-      {main ? (
+      {main && report ? (
         <>
-          <p>{t.last(buildReport(main.result, locale).title)}</p>
+          <p>{t.last(report.title)}</p>
           <div className="stack" role="radiogroup" aria-label={t.title} style={{ gap: 4 }}>
             {[any, two].map(
               (rows, i) =>

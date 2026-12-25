@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, FileDown, Plus, Shuffle, X } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
@@ -10,6 +10,7 @@ import type { AnalysisReport } from "../types/dataAnalysis";
 import { MAX_PARTS, TIRING, choiceTitles, peopleNeeded, readChoiceForm, timesShown, type ChoicePart, type ChoicePlan } from "./choiceQuestions";
 import type { Planning } from "./usePlanning";
 import { saveReports } from "./saveReports";
+import { useThesisFiles } from "./thesisFiles";
 
 /** The questions as people will see them, and how often each level appears. */
 function questionsReport(plan: ChoicePlan, locale: "ar" | "en"): AnalysisReport {
@@ -41,6 +42,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
   const [done, setDone] = useState("");
   const [failed, setFailed] = useState<unknown>(null);
   const plan = choice?.plan ?? null;
+  const files = useThesisFiles();
   const report = useMemo(() => plan && questionsReport(plan, locale), [plan, locale]);
   const place = useRef<HTMLElement>(null);
   const shown = useRef(plan);
@@ -71,13 +73,11 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
     }
   };
   const save = async () => {
-    if (!report) return;
-    const dest = await pickSaveFileDialog(t.save, `${t.result}.docx`, "docx");
-    if (!dest) return;
+    if (!plan) return;
     try {
       setFailed(null);
-      await saveReports(dest, [numberTables(report, look)], look);
-      setDone(t.saved);
+      const file = await files.save({ title: t.save, name: () => t.result, ext: "docx", write: (dest, l, terms) => saveReports(dest, [numberTables(questionsReport(plan, l), look)], look, 0, terms) });
+      if (file) setDone(t.saved);
     } catch (e) {
       setFailed(e);
     }

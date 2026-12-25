@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { api } from "./api/client";
@@ -32,6 +32,13 @@ import { PapersView } from "./views/PapersView";
 import { VersionsView } from "./views/VersionsView";
 import { CommentsView } from "./views/CommentsView";
 import { PriorStudiesView } from "./views/PriorStudiesView";
+import { WordsView } from "./views/WordsView";
+import { ThesisNamesProvider } from "./views/thesisFiles";
+import { itemsIn } from "./views/thesisWords";
+import { ThesisNotices } from "./components/ThesisBar";
+import { droppedAs, useFileDrop } from "./views/useFileDrop";
+import { useTheses } from "./views/useTheses";
+import { thesesText } from "./i18n/theses";
 import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
 import { outputsText } from "./i18n/outputs";
@@ -56,6 +63,7 @@ import { scriptText } from "./i18n/scripts";
 import { thesisText } from "./i18n/thesis";
 import { versionsText } from "./i18n/versions";
 import { vivaText } from "./i18n/viva";
+import { wordsText } from "./i18n/words";
 
 const R_LOOK_EVERY = 5000;
 
@@ -266,9 +274,42 @@ const WorkspaceApp: React.FC = () => {
     handleNavigate({ section: "papers" });
   };
 
+  const openPage = (section: "chapter" | "prior" | "papers") => (section === "papers" ? openPapers("method") : handleNavigate({ section }));
+  const theses = useTheses({
+    outputs,
+    analysis: dataAnalysis,
+    blocked: repeat.state === "running" || repeat.state === "opening" || scripts.running,
+    onSwitched: () => {
+      thesis.close();
+      // A repeat that was stopped would go on in the wrong list.
+      repeat.close();
+      setQuestion(null);
+      // Every other page may be about something that only the last thesis had.
+      if (activeSection !== "outputs") handleNavigate({ section: "home" });
+    },
+  });
+  const held = useFileDrop((paths) => {
+    if (theses.asking) return;
+    if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
+    const path = paths.find((p) => droppedAs(p) !== null);
+    const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
+    if (!path) return theses.setNotice({ lines: [(w) => w.dropUnknown(nameOf(paths[0]))], warn: true });
+    theses.setNotice(paths.length > 1 ? { lines: [(w) => w.dropFirst(nameOf(path))] } : null);
+    const kind = droppedAs(path);
+    if (kind === "thesis") theses.open(path);
+    else if (kind === "spss") {
+      showOutputs();
+      outputs.addSpss(path);
+    } else {
+      openMenu("data");
+      dataAnalysis.lookAt(path);
+    }
+  });
+
   const needsStudy = STUDY_SECTIONS.includes(activeSection) || activeSection === "settings";
 
   const { data } = dataAnalysis;
+  const shownItems = useMemo(() => itemsIn(outputs.items, outputs.words, locale), [outputs.items, outputs.words, locale]);
   const menuPlace = (id: MenuId, label: string): Place => ({ id, label, open: () => openMenu(id) });
   const page = (section: NavSection, label: string): Place => ({ id: section, label, open: () => handleNavigate({ section }) });
   const hasResults = outputs.items.some((i) => i.kind === "analysis");
@@ -281,6 +322,7 @@ const WorkspaceApp: React.FC = () => {
     menuPlace("writing", tx("Thesis", "الرسالة")),
     page("chapter", chapterText[locale].open),
     ...(outputs.items.length > 0 ? [page("thesis", thesisText[locale].open)] : []),
+    page("words", wordsText[locale].open),
     page("comments", commentsText[locale].open),
     ...(hasResults ? [page("papers", papersText[locale].open), page("prior", priorText[locale].open), page("viva", vivaText[locale].open), page("versions", versionsText[locale].open)] : []),
     menuPlace("scripts", scriptText[locale].nav),
@@ -298,131 +340,146 @@ const WorkspaceApp: React.FC = () => {
   };
 
   return (
-    <AppShell
-      activeSection={activeSection}
-      analysing={analysing}
-      onOpenMenu={openMenu}
-      file={data && { name: data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
-      results={outputs.items.length}
-      find={<FindBox pages={places} results={outputs.items.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
-      onSelectSection={(section) => handleNavigate({ section })}
-      onNavigate={handleNavigate}
-      focusTarget={focusTarget}
-      workspaces={workspaces}
-      overview={overview}
-      onSelectWorkspace={handleSelectWorkspace}
-      activeRun={activeRun}
-      rAvailable={runtime?.rAvailable ?? null}
-      sidebar={
-        activeSection === "outputs" && outputs.items.length > 0
-          ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} /> }
-          : undefined
-      }
-      onOpenMonitor={() =>
-        handleNavigate({
-          section: "analysis",
-          analysisId: activeRun?.analysisId,
-          runId: activeRun?.id,
-        })
-      }
-    >
-      {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} rSetup={rSetup ?? rReady} />}
-      {activeSection === "writing" && (
-        <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
-      )}
-      {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
-      {activeSection === "scripts" && (
-        <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
-      )}
-      {activeSection === "outputs" && (
-        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onVersions={() => handleNavigate({ section: "versions" })} />
-      )}
-      {activeSection === "thesis" && (
-        <ThesisView
-          session={thesis}
-          items={outputs.items}
-          data={dataAnalysis.data}
-          onShowResult={showResult}
-          onBack={showWriting}
+    <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
+      <AppShell
+        activeSection={activeSection}
+        analysing={analysing}
+        onOpenMenu={openMenu}
+        file={data && { name: data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
+        results={outputs.items.length}
+        find={<FindBox pages={places} results={shownItems.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
+        onSelectSection={(section) => handleNavigate({ section })}
+        onNavigate={handleNavigate}
+        focusTarget={focusTarget}
+        workspaces={workspaces}
+        overview={overview}
+        onSelectWorkspace={handleSelectWorkspace}
+        activeRun={activeRun}
+        rAvailable={runtime?.rAvailable ?? null}
+        sidebar={
+          activeSection === "outputs" && outputs.items.length > 0
+            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} /> }
+            : undefined
+        }
+        onOpenMonitor={() =>
+          handleNavigate({
+            section: "analysis",
+            analysisId: activeRun?.analysisId,
+            runId: activeRun?.id,
+          })
+        }
+      >
+        <ThesisNotices
+          theses={theses}
+          // Output says it in its own place.
+        error={activeSection === "outputs" ? null : outputs.error}
+          onFindData={() => openMenu("analyse")}
         />
-      )}
-      {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
-      {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
-      {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
-      {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
-      {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
-      {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
-      {activeSection === "checks" && <NumberChecksView />}
-      {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
-      {needsStudy && !overview && loadState === "failed" && (
-        <div className="callout callout-err" role="alert" style={{ marginBottom: 24 }}>
-          <AlertTriangle size={16} aria-hidden="true" />
-          <div className="stack" style={{ gap: 8 }}>
-            <strong>{tx("Your study could not be loaded", "لم نتمكن من فتح دراستك")}</strong>
-            <span>
-              {tx(
-                "Your files are where you left them, and nothing was changed.",
-                "ملفاتك في مكانها ولم يتغير فيها شيء.",
-              )}{" "}
-              <bdi dir="auto">{tb(loadError)}</bdi>
-            </span>
-            <div>
-              <button type="button" className="btn" onClick={loadApp}>
-                {tx("Try again", "حاول مرة أخرى")}
-              </button>
+        {held && (
+          <div className="drop-window" role="status">
+            <strong>{thesesText[locale].drop}</strong>
+            <span>{thesesText[locale].dropHint}</span>
+          </div>
+        )}
+        {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} theses={theses} rSetup={rSetup ?? rReady} />}
+        {activeSection === "writing" && (
+          <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
+        )}
+        {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
+        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} chapter={outputs.chapter} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+        {activeSection === "scripts" && (
+          <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
+        )}
+        {activeSection === "outputs" && (
+          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} />
+        )}
+        {activeSection === "thesis" && (
+          <ThesisView
+            session={thesis}
+            items={outputs.items}
+            data={dataAnalysis.data}
+            onShowResult={showResult}
+            onBack={showWriting}
+          />
+        )}
+        {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
+        {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
+        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "words" && <WordsView items={outputs.items} onBack={showWriting} />}
+        {activeSection === "checks" && <NumberChecksView />}
+        {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
+        {needsStudy && !overview && loadState === "failed" && (
+          <div className="callout callout-err" role="alert" style={{ marginBottom: 24 }}>
+            <AlertTriangle size={16} aria-hidden="true" />
+            <div className="stack" style={{ gap: 8 }}>
+              <strong>{tx("Your study could not be loaded", "لم نتمكن من فتح دراستك")}</strong>
+              <span>
+                {tx(
+                  "Your files are where you left them, and nothing was changed.",
+                  "ملفاتك في مكانها ولم يتغير فيها شيء.",
+                )}{" "}
+                <bdi dir="auto">{tb(loadError)}</bdi>
+              </span>
+              <div>
+                <button type="button" className="btn" onClick={loadApp}>
+                  {tx("Try again", "حاول مرة أخرى")}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-      {activeSection === "research" && (overview || loadState === "ready" || (loadState === "failed" && adapters.length > 0)) && (
-        <ResearchView
-          key={activeWorkspaceId ?? "none"}
-          overview={overview}
-          demoFixtures={demoFixtures}
-          onRegisterPath={handleRegisterPath}
-          onRefresh={refreshAll}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {activeSection === "analysis" && (
-        <AnalysisMonitorView
-          key={activeWorkspaceId ?? "none"}
-          overview={overview}
-          focusTarget={focusTarget}
-          activeRun={activeRun}
-          onRefresh={refreshAll}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {activeSection === "results" && (
-        <ResultsCompareView
-          key={activeWorkspaceId ?? "none"}
-          overview={overview}
-          focusTarget={focusTarget}
-          onRefresh={refreshAll}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {activeSection === "evidence" && (
-        <EvidenceReportsView
-          key={activeWorkspaceId ?? "none"}
-          overview={overview}
-          focusTarget={focusTarget}
-          onRefresh={refreshAll}
-          onNavigate={handleNavigate}
-        />
-      )}
-      {activeSection === "settings" && (
-        <SettingsView
-          runtime={runtime}
-          adapters={adapters}
-          activeWorkspace={overview?.workspace ?? null}
-          rSetup={rSetup ?? rReady}
-          onRuntimeChange={changeRuntime}
-        />
-      )}
-    </AppShell>
+        )}
+        {activeSection === "research" && (overview || loadState === "ready" || (loadState === "failed" && adapters.length > 0)) && (
+          <ResearchView
+            key={activeWorkspaceId ?? "none"}
+            overview={overview}
+            demoFixtures={demoFixtures}
+            onRegisterPath={handleRegisterPath}
+            onRefresh={refreshAll}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {activeSection === "analysis" && (
+          <AnalysisMonitorView
+            key={activeWorkspaceId ?? "none"}
+            overview={overview}
+            focusTarget={focusTarget}
+            activeRun={activeRun}
+            onRefresh={refreshAll}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {activeSection === "results" && (
+          <ResultsCompareView
+            key={activeWorkspaceId ?? "none"}
+            overview={overview}
+            focusTarget={focusTarget}
+            onRefresh={refreshAll}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {activeSection === "evidence" && (
+          <EvidenceReportsView
+            key={activeWorkspaceId ?? "none"}
+            overview={overview}
+            focusTarget={focusTarget}
+            onRefresh={refreshAll}
+            onNavigate={handleNavigate}
+          />
+        )}
+        {activeSection === "settings" && (
+          <SettingsView
+            runtime={runtime}
+            adapters={adapters}
+            activeWorkspace={overview?.workspace ?? null}
+            rSetup={rSetup ?? rReady}
+            onRuntimeChange={changeRuntime}
+          />
+        )}
+      </AppShell>
+    </ThesisNamesProvider>
   );
 };
 

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { lookToKeep, takeLook } from "../look";
+import { rememberThesis } from "../recentTheses";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { isObject, type Made, type SavedSession } from "./analysisChoices";
@@ -9,10 +11,11 @@ import type { Viva } from "./viva";
 import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
+import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import { isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS };
 
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
@@ -116,6 +119,8 @@ export function useOutputs() {
 
   const setPrior = useCallback((change: (prior: PriorBoard) => PriorBoard) => put({ ...now.current, prior: change(now.current.prior), unsaved: true }), [put]);
 
+  const setWords = useCallback((words: ThesisWords) => put({ ...now.current, words, unsaved: true }), [put]);
+
   const rename = (id: string, title: string) => edit((all) => all.map((i) => (i.id === id ? { ...i, title: title.trim() || null } : i)));
 
   const move = (id: string, by: -1 | 1) => {
@@ -168,10 +173,11 @@ export function useOutputs() {
   const saveTo = (path: string, work: SavedSession | null) =>
     working(async () => {
       const saved = now.current;
-      const { items, chapter, viva, papers, comments, prior } = saved;
+      const { items, chapter, viva, papers, comments, prior, words } = saved;
       const kept = work ?? now.current.work;
-      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers, comments, prior });
-      put({ ...now.current, path, work: kept, unsaved: (["items", "chapter", "viva", "papers", "comments", "prior"] as const).some((part) => now.current[part] !== saved[part]) });
+      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers, comments, prior, words, look: lookToKeep() });
+      rememberThesis(path);
+      put({ ...now.current, path, work: kept, unsaved: (["items", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) });
       return true;
     });
 
@@ -182,6 +188,8 @@ export function useOutputs() {
       const file = readOutputs(raw);
       if (!file) throw isFromNewerVersion(raw) ? "data_error|output_newer|" : "data_error|output_unreadable|";
       put({ ...file, liveId: null, path, unsaved: false });
+      if (isObject(raw)) takeLook(raw.look);
+      rememberThesis(path);
       setSelectedId(file.items[0]?.id ?? null);
       setRemoved(null);
       return file.work;
@@ -214,6 +222,7 @@ export function useOutputs() {
             papers: early.papers === NO_PAPERS ? kept.papers : early.papers,
             comments: [...kept.comments, ...early.comments],
             prior: early.prior === NO_BOARD ? kept.prior : early.prior,
+            words: early.words === NO_WORDS ? kept.words : early.words,
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             unsaved: raw.unsaved === true || early.items.length > 0,
@@ -241,8 +250,8 @@ export function useOutputs() {
   }, [loaded, list]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, removed, error, busy,
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, setComments, setPrior, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }

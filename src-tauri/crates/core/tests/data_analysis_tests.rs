@@ -1090,6 +1090,18 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     assert_eq!(svc.load_analysis_session().unwrap(), None);
 }
 
+#[test]
+fn the_second_copy_of_a_file_takes_a_free_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let free = || svc.free_path(&at("نتائج v1.2.docx"), "English").unwrap();
+    assert_eq!(free(), at("نتائج v1.2 - English.docx"));
+    std::fs::write(free(), "mine").unwrap();
+    assert_eq!(free(), at("نتائج v1.2 - English (2).docx"));
+    assert!(svc.free_path("/", "English").is_err());
+}
+
 /// Two constructs with a common source behind each, and one item worded in reverse.
 fn two_constructs() -> Dataset {
     let mut csv = String::from("a1,a2,a3,b1,b2,b3\n");

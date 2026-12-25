@@ -6,6 +6,8 @@ import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
 import { figureWords, howToRead } from "../views/figureWords";
+import { useTerms } from "../views/thesisFiles";
+import { withTerms } from "../views/thesisWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 
@@ -856,16 +858,17 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
 
 export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string }> = ({ figures = [], name }) => {
   const { locale } = useI18n();
+  const terms = useTerms(locale);
   return (
     <>
       {figures.map((f) => {
-        const { title, reading } = figureWords(f, locale);
+        const { title, reading } = withTerms(figureWords(f, locale), terms);
         return (
           <figure key={f.caption} className="da-figure">
             <h3 className="da-figure-title">
               {listInOrder(name ? `${name}: ${title}` : title, locale)}
             </h3>
-            <Drawing figure={f} />
+            <Drawing figure={withTerms(f, terms)} />
             {reading.length > 0 && (
               <figcaption>
                 {!name && <strong>{howToRead(locale)} </strong>}

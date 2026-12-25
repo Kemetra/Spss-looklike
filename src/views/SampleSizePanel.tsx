@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, FileDown } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
@@ -9,6 +9,7 @@ import { MAX_REHEARSED, NO_STUDY, QUESTIONS, fieldsOf, mainNumber, readSample, s
 import { numberTables, useLook } from "../look";
 import type { Planning } from "./usePlanning";
 import { saveReports } from "./saveReports";
+import { useThesisFiles } from "./thesisFiles";
 
 export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
@@ -18,6 +19,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const { plan, problem } = readSample(sample);
+  const files = useThesisFiles();
   const report = useMemo(() => (sampled ? sampleReport(sampled.plan, sampled.result, locale) : null), [sampled, locale]);
   // The result opens below the form, so it comes into view; an old one does not when the tab opens again.
   const place = useRef<HTMLElement>(null);
@@ -38,13 +40,12 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
     field === "effect" ? t.effectHint(t.unit({ question: sample.question, single: sample.single, alpha: 0, power: 0 })) : field === "population" ? t.populationHint : field === "available" ? t.availableHint : null;
 
   const save = async () => {
-    if (!report) return;
-    const dest = await pickSaveFileDialog(t.save, `${report.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim()}.docx`, "docx");
-    if (!dest) return;
+    if (!sampled) return;
+    const reportIn = (l: "ar" | "en") => sampleReport(sampled.plan, sampled.result, l);
     try {
       setSaveError(null);
-      await saveReports(dest, [numberTables(report, look)], look);
-      setSaved(true);
+      const file = await files.save({ title: t.save, name: (l) => reportIn(l).title, ext: "docx", write: (dest, l, terms) => saveReports(dest, [numberTables(reportIn(l), look)], look, 0, terms) });
+      if (file) setSaved(true);
     } catch (e) {
       setSaveError(e);
     }

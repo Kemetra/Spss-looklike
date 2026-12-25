@@ -1,11 +1,13 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import type { SpssOutput } from "../types/spssFiles";
+import type { ThesisLook } from "../look";
 import { readChapter, type Chapter } from "./chapter";
 import { readViva, type Viva } from "./viva";
 import { readPapers, type Papers } from "./papers";
 import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
+import { readWords, type ThesisWords } from "./thesisWords";
 import { KINDS, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
@@ -52,6 +54,9 @@ export interface OutputFile {
   comments?: Desk;
   /** What earlier studies found, beside the results. */
   prior?: PriorBoard;
+  /** The language of the files, the names in both languages and the words of the supervisor. */
+  words?: ThesisWords;
+  look?: ThesisLook;
 }
 
 /** The list as it is kept on this computer between two starts of the app. */
@@ -67,6 +72,7 @@ export interface OutputsDraft {
   papers: Papers;
   comments: Desk;
   prior: PriorBoard;
+  words: ThesisWords;
 }
 
 /** A script can draw 40 large plots, and the whole list is saved after every change. */
@@ -240,7 +246,7 @@ const readEarlier = (raw: unknown): EarlierResult[] =>
     .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
     .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
 
-type SavedList = Pick<OutputsDraft, "items" | "work" | "chapter" | "viva" | "papers" | "comments" | "prior">;
+type SavedList = Pick<OutputsDraft, "items" | "work" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words">;
 /** The list in a file or in the automatic saving; null when this version of the app cannot show all of it. */
 export function readOutputs(raw: unknown): SavedList | null {
   if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
@@ -248,7 +254,7 @@ export function readOutputs(raw: unknown): SavedList | null {
   const items = raw.items.map((i) =>
     i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
-  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior) };
+  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words) };
 }
 
 /** Whether a list that `readOutputs` refused holds an entry or an analysis that only a later version knows. */
