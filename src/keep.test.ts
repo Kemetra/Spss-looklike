@@ -57,3 +57,26 @@ it("writes one after another, and says when a write fails and when it works agai
   await wait(1000);
   expect([result.current.failed, landed]).toEqual([false, [1, 2, 4]]);
 });
+
+it("tries a failed write again, by itself and once more when the window closes", async () => {
+  let locked = true;
+  const landed: string[] = [];
+  const write = vi.fn(async (word: string) => {
+    if (locked) throw new Error("locked");
+    landed.push(word);
+  });
+  const { result } = renderHook(() => ({ ...useKeeper(write), failed: useNotKept() }));
+  result.current.keep("a note");
+  await wait(500);
+  expect(result.current.failed).toBe(true);
+  locked = false;
+  await wait(5000);
+  expect([landed, result.current.failed]).toEqual([["a note"], false]);
+  locked = true;
+  result.current.keep("last words");
+  await wait(500);
+  expect(await act(() => keepNow())).toBe(false);
+  locked = false;
+  expect(await act(() => keepNow())).toBe(true);
+  expect(landed).toEqual(["a note", "last words"]);
+});

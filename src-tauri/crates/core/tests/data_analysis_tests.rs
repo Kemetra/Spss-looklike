@@ -1053,6 +1053,10 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     svc.save_output_file(path, &doc(0.1 + 0.2)).unwrap();
     assert_eq!(svc.open_output_file(path).unwrap(), doc(0.1 + 0.2));
     svc.save_output_file(path, &doc(2.0)).unwrap();
+    // A name as long as a disk allows leaves no room for a longer one beside it.
+    let long = dir.path().join(format!("{}.tsout", "ر".repeat(124)));
+    svc.save_output_file(long.to_str().unwrap(), &doc(2.0))
+        .unwrap();
     assert_eq!(svc.open_output_file(path).unwrap(), doc(2.0));
     // No half-written copy stays behind.
     let left = std::fs::read_dir(dir.path())

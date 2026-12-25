@@ -23,6 +23,12 @@ const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof
   return said(a) === said(b);
 };
 
+/** The way back to the data changed, although the numbers did not. */
+const movedData = (a: Made | null, b: Made | null) => {
+  const place = (m: Made | null) => m && JSON.stringify([m.work.source, m.work.fileName, m.work.sheet, m.work.encoding], inOrder);
+  return place(a) !== place(b);
+};
+
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
 /** Every finished result, in one list that the person can arrange, save to a file and open again. */
@@ -67,10 +73,20 @@ export function useOutputs() {
         // What they asked for stays when they go on to other columns. Another option of the same analysis still takes its place.
         return !asked.current || takesPlaceOf({ result, made }, live);
       };
+      const same = how === "beside" ? undefined : items.find((i) => i.kind === "analysis" && sameRun(i, { result, made }));
+      if (same?.kind === "analysis") {
+        // The same choices on the same data are there already. What the page tried on the way to them is not needed any more.
+        const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.title && !isUsed(live.id) ? live.id : null;
+        const moved = movedData(same.made, made);
+        if (passing || moved) edit((all) => all.flatMap((i) => (i.id === passing ? [] : [i.id === same.id && i.kind === "analysis" && moved ? { ...i, made } : i])), same.id);
+        else if (liveId !== same.id) put({ ...now.current, liveId: same.id });
+        if (same.id !== liveId || how !== "update") asked.current = true;
+        setSelectedId(same.id);
+        return same.id;
+      }
       if (live && inPlace()) {
         if (how === "again") asked.current = true;
-        // Work that goes on after a restart calculates the same again. Nothing changed, so the file is not out of date.
-        if (live.kind !== "analysis" || !sameRun(live, { result, made })) edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
+        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
         setSelectedId(live.id);
         return live.id;
       }
@@ -80,7 +96,7 @@ export function useOutputs() {
       setSelectedId(item.id);
       return item.id;
     },
-    [edit],
+    [edit, put],
   );
 
   /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. */
@@ -216,8 +232,9 @@ export function useOutputs() {
       const raw = await api.openOutputFile(path);
       if (isFromNewerVersion(raw)) throw "data_error|output_newer|";
       const file = readOutputs(raw);
-      // With nothing to show, it is damaged beyond use. One entry that cannot be shown does not keep the others away.
-      if (!file || (file.items.length === 0 && file.unread.items.length > 0)) throw "data_error|output_unreadable|";
+      // With nothing to show, it is damaged beyond use. One entry that cannot be shown does not keep the rest away.
+      const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0);
+      if (!file || (!rest && file.unread.items.length > 0)) throw "data_error|output_unreadable|";
       put({ ...file, liveId: null, path, unsaved: false });
       if (isObject(raw)) takeLook(raw.look);
       rememberThesis(path);

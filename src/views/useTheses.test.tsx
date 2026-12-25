@@ -64,3 +64,14 @@ it("offers another place when the one of the thesis is gone, and goes on only wh
   expect(saveTo.mock.lastCall?.[0]).toBe("/new.tsout");
   expect(openFrom).toHaveBeenCalledWith("/b.tsout");
 });
+
+it("never gives a thesis the data that was only looked at beside it", async () => {
+  const own = session();
+  const beside = session({ sha256: "two", source: { type: "file", path: "/g.csv" } });
+  saveTo.mockResolvedValueOnce(undefined);
+  const t = theses({ path: "/stick/a.tsout", work: own }, { snapshot: beside });
+  await act(() => t.current.open("/b.tsout"));
+  await act(() => t.current.answer("save"));
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", own);
+  expect(openFrom).toHaveBeenCalledWith("/b.tsout");
+});

@@ -46,12 +46,13 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     setNotice(done ? null : { lines: [], failed: "save" });
     return done;
   };
-  /** Also the way out when the place of the thesis is gone, such as a memory stick. */
-  const saveElsewhere = async (): Promise<boolean> => {
+  const saveNew = async (asked: boolean): Promise<boolean> => {
     // Work that still waits on the start page belongs to this thesis as well.
     const dest = await pickSaveFileDialog(t.save, path ?? `${words.defaultName}.${EXTENSION}`, EXTENSION, words.fileKind);
-    return dest !== null && (await saveIn(dest, true));
+    return dest !== null && (await saveIn(dest, asked));
   };
+  /** Also the way out when the place of the thesis is gone, such as a memory stick. */
+  const saveElsewhere = () => saveNew(true);
   const save = () => (path ? saveIn(path, true) : saveElsewhere());
 
   // The preparation and the choices are in the file too, and they change without passing through the list.
@@ -110,7 +111,8 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     const now = asked;
     setAsked(null);
     if (!now || first === "stay") return;
-    if (first === "save" && !(await (now.elsewhere ? saveElsewhere() : save()))) return;
+    // Data that was only looked at on the way out does not become the data of the thesis.
+    if (first === "save" && !(await (path && !now.elsewhere ? saveIn(path, false) : saveNew(false)))) return;
     await now.next();
   };
 

@@ -300,18 +300,24 @@ export const questionOf = (r: DataAnalysisResult) =>
   ]);
 
 /** What a result is about: the analysis and its columns, without the options that only say how it was calculated. */
-const aboutOf = (r: DataAnalysisResult, made: Made | null, columns = true) =>
-  JSON.stringify(
-    made
-      ? [r.analysis, columns && made.request.variables, ...(["outcome", "group", "second", "event", "model", "structure", "theories", "map", "more"] as const).map((k) => made.request[k] ?? null), made.request.further.others]
-      : [r.analysis, r.outcome, r.group, r.tables.map((t) => t.subject?.names ?? null)],
-    inOrder,
-  );
+const aboutOf = ({ result: r, made }: Ran, columns = true): string => {
+  if (!made) return JSON.stringify([r.analysis, r.outcome, r.group, r.tables.map((t) => t.subject?.names ?? null)]);
+  const { request, work } = made;
+  // An axis that was made again can have the key of one that is gone.
+  const axes = work.preparation?.axes ?? [];
+  const behind = (key: string, depth = 0): unknown => (depth < 3 && axes.find((a) => a.key === key)?.items.map((item) => behind(item, depth + 1))) || key;
+  const asked = [columns && request.variables, ...(["outcome", "group", "second", "event", "model", "structure", "theories", "map", "rating", "more"] as const).map((k) => request[k] ?? null), request.further.others];
+  const known = JSON.stringify(asked);
+  return JSON.stringify([r.analysis, asked, axes.filter((a) => known.includes(`"${a.key}"`)).map((a) => [a.key, behind(a.key)])], inOrder);
+};
 
 type Ran = Pick<AnalysisItem, "result" | "made">;
 /** Whether nothing is lost when the new result stands where the old one stood: only an option changed, or a table of separate columns got more of them. */
 export function takesPlaceOf(next: Ran, old: Ran): boolean {
-  if (aboutOf(next.result, next.made) === aboutOf(old.result, old.made)) return true;
-  const separate = next.result.analysis === "descriptives" || next.result.analysis === "correlation";
-  return separate && next.made !== null && old.made !== null && aboutOf(next.result, next.made, false) === aboutOf(old.result, old.made, false) && old.made.request.variables.every((v) => next.made!.request.variables.includes(v));
+  if (aboutOf(next) === aboutOf(old)) return true;
+  if (!next.made || !old.made || aboutOf(next, false) !== aboutOf(old, false)) return false;
+  // With complete rows only, one more column can take people away from the numbers that were there.
+  const separate = next.result.analysis === "descriptives" || (next.result.analysis === "correlation" && !next.made.request.completeRows);
+  const { variables } = next.made.request;
+  return separate && old.made.request.variables.every((v) => variables.includes(v));
 }

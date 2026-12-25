@@ -86,6 +86,48 @@ it("tells other columns from other options by what was asked", async () => {
   expect(o.current.items.map((i) => i.kind === "analysis" && i.result.rowsUsed)).toEqual([7, 6]);
 });
 
+it("keeps numbers that another option of the columns would change without a word", async () => {
+  const o = await started();
+  const asking = (patch: Partial<Made["request"]>, axes: { key: string; name: string; items: string[] }[] = []): Made => ({
+    ...made,
+    work: { ...work, preparation: { ...NO_PREPARATION, axes: axes.map((a) => ({ reversed: [], min: 1, max: 5, minAnswered: 1, ...a })) } },
+    request: { ...made.request, analysis: "correlation", variables: ["V1", "V2"], ...patch },
+  });
+  const table = (names: string[]) => ({ analysis: "correlation" as const, outcome: null, tables: [{ ...answer("").tables[0], rows: [{ label: { key: "V1", names }, cells: [1] }] }] });
+  // Complete rows only: a third column with gaps takes people away from the first two.
+  act(() => o.current.add(answer("", { ...table(["a", "b"]), rowsUsed: 200 }), "new", asking({ completeRows: true })));
+  act(() => o.current.add(answer("", { ...table(["a", "b", "c"]), rowsUsed: 120 }), "update", asking({ completeRows: true, variables: ["V1", "V2", "V3"] })));
+  expect(o.current.items).toHaveLength(2);
+  // An axis that was made again has the key of the one that is gone, and is about something else.
+  act(() => o.current.startEmpty());
+  act(() => o.current.add(answer("Satisfaction", { analysis: "compare_groups" }), "new", asking({ analysis: "compare_groups", outcome: "S1" }, [{ key: "S1", name: "Satisfaction", items: ["V1", "V2"] }])));
+  act(() => o.current.add(answer("Loyalty", { analysis: "compare_groups" }), "update", asking({ analysis: "compare_groups", outcome: "S1" }, [{ key: "S1", name: "Loyalty", items: ["V3", "V4"] }])));
+  expect(outcomes(o.current)).toEqual(["Satisfaction", "Loyalty"]);
+  // The judges agree, or the experts accept the items: two questions about the same columns.
+  const rating = (task: "ordered" | "experts") => ({ analysis: "raters" as const, outcome: null, group: null, rating: { task, accepted: [] } });
+  act(() => o.current.startEmpty());
+  act(() => o.current.add(answer("one", { analysis: "raters" }), "new", asking(rating("ordered"))));
+  act(() => o.current.add(answer("two", { analysis: "raters" }), "update", asking(rating("experts"))));
+  expect(outcomes(o.current)).toEqual(["one", "two"]);
+});
+
+it("goes back to a result that is there instead of making it twice", async () => {
+  const o = await started();
+  const by = (group: string): Made => ({ ...made, request: { ...made.request, analysis: "compare_groups", outcome: "V1", group } });
+  act(() => o.current.add(answer("gender"), "new", by("V2")));
+  const [first] = o.current.items;
+  act(() => o.current.add(answer("department"), "update", by("V3")));
+  act(() => o.current.add(answer("gender", { ranAt: "2026-02-02T00:00:00Z" }), "update", by("V2")));
+  expect([o.current.items.map((i) => i.id), o.current.selected?.id]).toEqual([[first.id], first.id]);
+  // What they asked for as well is never taken away, and Run on the first again adds nothing.
+  act(() => o.current.add(answer("department"), "update", by("V3")));
+  act(() => o.current.add(answer("department"), "again", by("V3")));
+  act(() => o.current.add(answer("gender"), "new", by("V2")));
+  expect([outcomes(o.current), o.current.selected?.id]).toEqual([["gender", "department"], first.id]);
+  act(() => o.current.add(answer("age"), "update", by("V4")));
+  expect(outcomes(o.current)).toEqual(["gender", "department", "age"]);
+});
+
 it("does not call the file out of date when the same analysis only ran again", async () => {
   const o = await started();
   act(() => o.current.add(answer("A"), "new", made));
@@ -94,8 +136,24 @@ it("does not call the file out of date when the same analysis only ran again", a
   act(() => o.current.add(answer("A", { ranAt: "2026-02-02T00:00:00Z" }), "update", { ...made, work: { ...work, savedAt: "later" } }));
   expect(o.current.unsaved).toBe(false);
   expect(o.current.items).toMatchObject([{ aiDraft: "words" }]);
+  // The data file was found in another place, and the next repeat looks for it there.
+  const moved = { ...work, source: { type: "file" as const, path: "/new/f.csv" } };
+  act(() => o.current.add(answer("A"), "update", { ...made, work: moved }));
+  expect(o.current.items).toMatchObject([{ aiDraft: "words", made: { work: moved } }]);
   act(() => o.current.add(answer("A", { rowsUsed: 8 }), "update", made));
   expect(o.current.unsaved).toBe(true);
+});
+
+it("opens a file whose only result cannot be shown when it holds a chapter as well", async () => {
+  const odd = { id: "9", kind: "text", title: null, addedAt: "x", text: 5 };
+  const file = { format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: [odd] };
+  const o = await started();
+  readFile.mockResolvedValueOnce(file);
+  await act(() => o.current.openFrom("/x.tsout"));
+  expect(o.current.error).toBe("data_error|output_unreadable|");
+  readFile.mockResolvedValueOnce({ ...file, chapter: NEW_CHAPTER });
+  await act(() => o.current.openFrom("/x.tsout"));
+  expect([o.current.error, o.current.chapter, o.current.unread]).toEqual([null, NEW_CHAPTER, 1]);
 });
 
 it("writes back what it cannot show, to the file and to the copy on this computer", async () => {

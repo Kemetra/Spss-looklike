@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 const SOON = 400;
 /** Someone who types without a pause is kept as well. */
 const LATEST = 2000;
+/** A write that failed is tried again by itself: another program may have held the place for a moment only. */
+const AGAIN = 5000;
 
 const waiting = new Set<() => Promise<unknown>>();
 const failing = new Set<object>();
@@ -21,7 +23,10 @@ const watch = (tell: () => void) => {
 
 /** Writes everything that still waits, for a window that is about to close. Returns whether all of it is kept now. */
 export const keepNow = async () => {
-  await Promise.all([...waiting].map((write) => write()));
+  const all = () => Promise.all([...waiting].map((write) => write()));
+  await all();
+  // What was being written just then, and failed, waits again.
+  if (failing.size > 0) await all();
   return failing.size === 0;
 };
 
@@ -35,6 +40,7 @@ export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
   const next = useRef<{ value: T; since: number; timer: number; done: ((kept: boolean) => void)[] } | null>(null);
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const who = useRef({});
+  const here = useRef(true);
 
   const now = useCallback((): Promise<unknown> => {
     const due = next.current;
@@ -43,7 +49,12 @@ export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
     next.current = null;
     writes.current = writes.current.then(() => latest.current(due.value)).then(
       () => (mark(who.current, false), true),
-      () => (mark(who.current, true), false),
+      () => {
+        if (here.current) mark(who.current, true);
+        // Nothing newer is on its way, so this value still has to be kept.
+        if (here.current && !next.current) next.current = { value: due.value, since: Date.now(), timer: window.setTimeout(now, AGAIN), done: [] };
+        return false;
+      },
     );
     writes.current.then((kept) => due.done.forEach((tell) => tell(kept as boolean)));
     return writes.current;
@@ -62,8 +73,10 @@ export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
 
   useEffect(() => {
     const me = who.current;
+    here.current = true;
     waiting.add(now);
     return () => {
+      here.current = false;
       waiting.delete(now);
       clearTimeout(next.current?.timer);
       mark(me, false);

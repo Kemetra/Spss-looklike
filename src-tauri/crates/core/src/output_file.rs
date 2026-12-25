@@ -27,7 +27,8 @@ pub fn save(path: &Path, doc: &Value) -> CoreResult<()> {
 
 /// Written beside the old file and then moved over it, so a power cut keeps one of the two.
 pub(crate) fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let draft = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    // Its own short name: a long title and this one together could be more than a disk allows.
+    let draft = path.with_file_name(format!("{}.tmp", uuid::Uuid::new_v4()));
     let written = fs::File::create(&draft).and_then(|mut f| {
         f.write_all(bytes)?;
         f.sync_all()

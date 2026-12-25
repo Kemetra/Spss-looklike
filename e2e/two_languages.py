@@ -28,7 +28,9 @@ WINDOW = """([url]) => { let next = 1; const heard = {}, calls = {};
     invoke: async (command, args) => {
       if (command === 'plugin:dialog|save') return window.pick.save;
       if (command === 'plugin:dialog|open') return window.pick.open;
-      if (command === 'plugin:event|listen') { (heard[args.event] ??= []).push(args.handler); return next++; }
+      if (command === 'plugin:event|listen') { (heard[args.event] ??= []).push(args.handler); return args.handler; }
+      // React starts the page twice while it is developed. Without this, each file would be dropped twice.
+      if (command === 'plugin:event|unlisten') { heard[args.event] = heard[args.event].filter((id) => id !== args.eventId); return null; }
       if (command.startsWith('plugin:')) return null;
       if (command === 'finish_closing') { window.letGo = args.kept; return null; }
       if (window.failing?.includes(command)) throw 'Database error: attempt to write a readonly database';
