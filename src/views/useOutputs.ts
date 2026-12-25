@@ -7,10 +7,12 @@ import { sameNumbers, type Renames } from "./repeat";
 import { isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
 import { NO_PAPERS, type Papers } from "./papers";
+import type { Desk } from "./comments";
+import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { isFromNewerVersion, keptScript, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD };
 
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
@@ -37,11 +39,12 @@ export function useOutputs() {
 
   const add = useCallback(
     (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => {
-      const { items, liveId, chapter } = now.current;
+      const { items, liveId, chapter, comments, prior } = now.current;
       setRemoved(null);
       const live = items.find((i) => i.id === liveId);
-      // A result that the person wrote about, or put in the chapter, never turns into another analysis.
-      const kept = live?.kind === "analysis" && (Boolean(live.why) || isLinked(chapter, live.id)) && questionOf(live.result) !== questionOf(result);
+      const isUsed = (id: string) => isLinked(chapter, id) || comments.some((c) => c.links.includes(id)) || prior.questions.some((q) => q.itemId === id);
+      // A result that the person wrote about, or used on another page, never turns into another analysis.
+      const kept = live?.kind === "analysis" && (Boolean(live.why) || isUsed(live.id)) && questionOf(live.result) !== questionOf(result);
       if (how === "update" && live && !kept) {
         edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
         setSelectedId(liveId);
@@ -108,6 +111,11 @@ export function useOutputs() {
 
   const setPapers = useCallback((papers: Papers) => put({ ...now.current, papers, unsaved: true }), [put]);
 
+  // A Word file that was being read, or a comparison of two sizes, can come back after other changes: each starts from the newest.
+  const setComments = useCallback((change: (desk: Desk) => Desk) => put({ ...now.current, comments: change(now.current.comments), unsaved: true }), [put]);
+
+  const setPrior = useCallback((change: (prior: PriorBoard) => PriorBoard) => put({ ...now.current, prior: change(now.current.prior), unsaved: true }), [put]);
+
   const rename = (id: string, title: string) => edit((all) => all.map((i) => (i.id === id ? { ...i, title: title.trim() || null } : i)));
 
   const move = (id: string, by: -1 | 1) => {
@@ -159,10 +167,11 @@ export function useOutputs() {
   /** `work` is the open data file; without one, the file keeps the one it came with. */
   const saveTo = (path: string, work: SavedSession | null) =>
     working(async () => {
-      const { items, chapter, viva, papers } = now.current;
+      const saved = now.current;
+      const { items, chapter, viva, papers, comments, prior } = saved;
       const kept = work ?? now.current.work;
-      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers });
-      put({ ...now.current, path, work: kept, unsaved: now.current.items !== items || now.current.chapter !== chapter || now.current.viva !== viva || now.current.papers !== papers });
+      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers, comments, prior });
+      put({ ...now.current, path, work: kept, unsaved: (["items", "chapter", "viva", "papers", "comments", "prior"] as const).some((part) => now.current[part] !== saved[part]) });
       return true;
     });
 
@@ -194,6 +203,8 @@ export function useOutputs() {
             chapter: early.chapter ?? kept.chapter,
             viva: { ...kept.viva, ...early.viva },
             papers: early.papers === NO_PAPERS ? kept.papers : early.papers,
+            comments: [...kept.comments, ...early.comments],
+            prior: early.prior === NO_BOARD ? kept.prior : early.prior,
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             unsaved: raw.unsaved === true || early.items.length > 0,
@@ -221,8 +232,8 @@ export function useOutputs() {
   }, [loaded, list]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, removed, error, busy,
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, setComments, setPrior, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }
