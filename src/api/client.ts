@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { Added, Addition, Progress } from "../types/responses";
@@ -193,9 +193,7 @@ export const api = {
   /** Saves the script and its data beside it; gives the name of the data file. */
   saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
   analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
-  exportAnalysisDocx: (destPath: string, doc: AnalysisReport, look: Look) =>
-    callBackend<void>("export_analysis_docx", { destPath, doc, look }),
-  /** One Word or Excel file, as the ending of the name says. */
+  /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   exportSlides: (destPath: string, deck: Deck) => callBackend<void>("export_slides", { destPath, deck }),
   /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */

@@ -129,6 +129,9 @@ impl Widths {
     }
 }
 
+/// Excel allows 409 points for a row.
+const HIGHEST: f64 = 400.0;
+
 /// How many lines of a cell a text needs.
 fn lines(text: &str, room: f64) -> f64 {
     text.split('\n')
@@ -155,7 +158,7 @@ fn put_text(
     // Always set: a program that chooses the height itself moves the pictures under it.
     let high = lines(text, widths.room(formats.across + 1));
     let size = f64::from(formats.look.sizes().0);
-    sheet.set_row_height(at, (high * size * 1.45 + 2.0).min(400.0))?;
+    sheet.set_row_height(at, (high * size * 1.45 + 2.0).min(HIGHEST))?;
     Ok(())
 }
 
@@ -239,7 +242,7 @@ fn put_table(
             rich(sheet)?;
             high = high.max(lines(&words, room));
         }
-        sheet.set_row_height(at, high * size * 1.35 + 6.0)?;
+        sheet.set_row_height(at, (high * size * 1.35 + 6.0).min(HIGHEST))?;
     }
     at = last;
     // How many letters stand after the point, so that the points stand under one another.
@@ -306,7 +309,7 @@ fn put_table(
                 .set_align(FormatAlign::Right);
             sheet.write_number_with_format(at, c, n, &styled(base))?;
         }
-        sheet.set_row_height(at, high * size * 1.35 + 5.0)?;
+        sheet.set_row_height(at, (high * size * 1.35 + 5.0).min(HIGHEST))?;
     }
     Ok(at)
 }

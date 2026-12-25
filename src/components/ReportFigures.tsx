@@ -863,8 +863,7 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string }
         return (
           <figure key={f.caption} className="da-figure">
             <h3 className="da-figure-title">
-              {name && `${name}: `}
-              {listInOrder(title, locale)}
+              {listInOrder(name ? `${name}: ${title}` : title, locale)}
             </h3>
             <Drawing figure={f} />
             {reading.length > 0 && (

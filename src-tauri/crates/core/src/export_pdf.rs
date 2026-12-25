@@ -158,14 +158,16 @@ impl Writer<'_> {
     }
 
     fn table(&mut self, table: &SimpleTable, rtl: bool) {
-        /// A table of up to this many rows is not cut, as in Word.
-        const WHOLE: usize = 15;
         let columns = table.headers.len();
         if columns == 0 {
             return;
         }
         let look = self.look;
         let shape = shape(table, f64::from(look.sizes().1), look.wide());
+        // A short table stays on one page, and so does a row. A taller one goes on to the next page:
+        // Typst would leave out what does not fit, without a word. A page has room for 698 points.
+        let heights = shape.heights(table);
+        let whole = table.rows.len() <= 15 && heights.iter().sum::<f64>() <= 480.0;
         let cell = |at: Place, span: usize, down: usize, align: &str, inside: &str| {
             let mut lines = look.lines(at);
             let last = Place {
@@ -185,9 +187,10 @@ impl Writer<'_> {
             };
             let [top, start, bottom, end] = lines.map(line);
             // To Typst, "left" is the side where the row starts, in a table from the right too.
+            let cut = heights[at.row.map_or(0, |r| r + 1)] > 300.0;
             let fill = (look.fill(at)).map_or("none".into(), |f| format!("rgb(\"#{f}\")"));
             format!(
-                "table.cell(colspan: {span}, rowspan: {down}, breakable: false, fill: {fill}, align: {align} + horizon, stroke: (top: {top}, bottom: {bottom}, left: {start}, right: {end}), {inside}),\n"
+                "table.cell(colspan: {span}, rowspan: {down}, breakable: {cut}, fill: {fill}, align: {align} + horizon, stroke: (top: {top}, bottom: {bottom}, left: {start}, right: {end}), {inside}),\n"
             )
         };
         let widths: Vec<_> = (shape.widths.iter())
@@ -260,7 +263,7 @@ impl Writer<'_> {
             }
         }
         code.push_str(")\n");
-        self.block(&code, table.rows.len() <= WHOLE);
+        self.block(&code, whole);
     }
 
     fn picture(&mut self, plot: Plot, title: &str, reading: &[String], rtl: bool) {
@@ -398,7 +401,17 @@ impl Writer<'_> {
     }
 }
 
+fn said(errors: typst::ecow::EcoVec<typst::diag::SourceDiagnostic>) -> String {
+    let all: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
+    format!("PDF: {}", all.join("; "))
+}
+
 pub fn pdf(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
+    typst_pdf::pdf(&set(docs, look)?, &Default::default()).map_err(said)
+}
+
+/// Sets the pages.
+fn set(docs: &[SimpleDoc], look: &Look) -> Result<PagedDocument, String> {
     let (size, _) = look.sizes();
     let (ink, _) = look.inks();
     let title = docs.first().map_or("", |d| d.title.as_str());
@@ -436,12 +449,66 @@ pub fn pdf(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
         source: Source::detached(writer.code),
         pictures: writer.pictures,
     };
-    let said = |errors: typst::ecow::EcoVec<typst::diag::SourceDiagnostic>| {
-        let all: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
-        format!("PDF: {}", all.join("; "))
-    };
-    let document = typst::compile::<PagedDocument>(&pages)
-        .output
-        .map_err(said)?;
-    typst_pdf::pdf(&document, &Default::default()).map_err(said)
+    typst::compile::<PagedDocument>(&pages).output.map_err(said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use typst::layout::{Frame, FrameItem};
+
+    /// The words that stand inside the page.
+    fn words_in(frame: &Frame, top: f64, height: f64, out: &mut String) {
+        for (at, item) in frame.items() {
+            let y = top + at.y.to_pt();
+            match item {
+                FrameItem::Group(g) => words_in(&g.frame, y + g.transform.ty.to_pt(), height, out),
+                FrameItem::Text(t) if y < height => {
+                    out.push_str(&t.text);
+                    out.push(' ');
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The words of each page.
+    fn read(rows: serde_json::Value, style: &str) -> Vec<String> {
+        let doc = serde_json::from_value(serde_json::json!({
+            "locale": "ar", "title": "t", "paragraphs": [], "footnotes": [],
+            "tables": [{"title": "ردود", "headers": ["", "التعليق", "الرد"], "rows": rows}],
+        }))
+        .unwrap();
+        let look =
+            serde_json::json!({"style": style, "font": "Arial", "textSize": 16, "tableSize": 16});
+        let document = set(&[doc], &serde_json::from_value(look).unwrap()).unwrap();
+        let page = |p: &typst_layout::Page| {
+            let mut out = String::new();
+            words_in(&p.frame, 0.0, p.frame.height().to_pt(), &mut out);
+            out
+        };
+        document.pages().iter().map(page).collect()
+    }
+
+    #[test]
+    fn a_tall_table_and_a_tall_cell_go_on_over_pages_to_their_last_word() {
+        let long = |n: usize| "كلمة طويلة ".repeat(n);
+        for style in ["app", "thesis"] {
+            let rows: Vec<_> = (0..12)
+                .map(|r| [format!("{r}"), long(60), format!("{} end{r}", long(60))])
+                .collect();
+            let text = read(serde_json::json!(rows), style).join(" ");
+            for r in 0..12 {
+                assert!(text.contains(&format!("end{r}")), "{style}: row {r}");
+            }
+            let one = serde_json::json!([["1", "a", format!("{} last1", long(750))]]);
+            let text = read(one, style).join(" ");
+            assert!(text.contains("last1"), "{style}");
+        }
+        // A short one stays on one page.
+        let rows: Vec<_> = (0..14)
+            .map(|r| [r.to_string(), "1".into(), "2".into()])
+            .collect();
+        assert_eq!(read(serde_json::json!(rows), "app").len(), 1);
+    }
 }

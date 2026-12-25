@@ -55,6 +55,7 @@ import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
 import "../styles/diagram.css";
 import "../styles/questionnaire.css";
+import { saveReports } from "./saveReports";
 
 const LOOK_ROWS = 8;
 type ResultTab = "result" | "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -240,7 +241,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setError(null);
     try {
       const shown = numberTables(report, tableLook);
-      await api.exportAnalysisDocx(dest, aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, aiDraft] } : shown, tableLook);
+      await saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, aiDraft] } : shown], tableLook);
       setSaved(true);
     } catch (e) {
       setError(e);

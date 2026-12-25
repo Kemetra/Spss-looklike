@@ -614,10 +614,6 @@ impl AppService {
         write_script(Path::new(path), code)
     }
 
-    pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc, look: &Look) -> CoreResult<()> {
-        self.export_reports(dest, std::slice::from_ref(doc), look)
-    }
-
     /// Writes results to one Word, Excel or PDF file, as the ending of the name says.
     pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc], look: &Look) -> CoreResult<()> {
         let dest = Path::new(dest);

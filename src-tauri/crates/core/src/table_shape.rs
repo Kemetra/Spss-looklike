@@ -143,8 +143,8 @@ fn bracket(all: &[char], done: usize, from: usize, to: usize) -> Option<(usize, 
         let (opened, closed) = (count(open), count(close));
         let before = from > done && all[from - 1] == open;
         let sign = |c: &char| c.is_alphanumeric() || *c == open || *c == close;
-        let next = to + all[to..].iter().position(sign)?;
-        let after = all[next] == close;
+        let next = all[to..].iter().position(sign).map_or(to, |i| to + i);
+        let after = all.get(next) == Some(&close);
         match opened.cmp(&closed) {
             Ordering::Greater if after => Some((from, next + 1)),
             Ordering::Equal if before && after => Some((from - 1, next + 1)),
@@ -244,6 +244,24 @@ pub(crate) struct Shape {
 }
 
 impl Shape {
+    /// About how high each row is in points, the headings first.
+    pub fn heights(&self, table: &SimpleTable) -> Vec<f64> {
+        let needed = |cells: &[String]| {
+            let cell = |(c, text): (usize, &String)| -> f64 {
+                let room = (self.widths[c] - 2.0 * SIDE).max(1.0) / (self.size * 20.0);
+                // Words do not fill a line, and another font may be wider.
+                let part = |l: &str| (width(l, self.wide) * 1.25 / room).ceil().max(1.0);
+                plain(text).split('\n').map(part).sum()
+            };
+            let cells = cells.iter().enumerate().take(self.widths.len());
+            cells.map(cell).fold(1.0, f64::max) * self.size * 1.5 + 10.0
+        };
+        let heads = needed(&lowest_heads(table)) + 30.0;
+        std::iter::once(heads)
+            .chain(table.rows.iter().map(|row| needed(row)))
+            .collect()
+    }
+
     /// The room to leave after a number that stands at the end of its cell, in twentieths of a
     /// point; none for text. `centred`: the numbers stand in the middle of the column together.
     pub fn after_number(&self, column: usize, text: &str, centred: bool) -> Option<f64> {
@@ -401,6 +419,8 @@ mod tests {
             ),
             ("جدول \u{200e}(4-1)\u{200e}: وصف", vec!["(4-1)"]),
             ("(أنثى) 66", vec!["66"]),
+            ("معامل الانحدار (B) = 0.48.", vec!["(B) = 0.48"]),
+            ("متوسط الفرق (M) 3.2", vec!["(M) 3.2"]),
             ("Sig.", vec!["Sig."]),
             ("أصغر < .001", vec!["< .001"]),
             (

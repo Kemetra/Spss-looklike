@@ -8,6 +8,7 @@ import { useLook } from "../look";
 import type { TrialFile, TrialResult } from "../types/spssFiles";
 import { TRIAL, TRIAL_NUMBERS, count, sideBySide, trialReport, trialSummary } from "../views/spssTrial";
 import { Disclosure } from "./Disclosure";
+import { saveReports } from "../views/saveReports";
 
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
@@ -76,7 +77,7 @@ export const SpssTrial: React.FC = () => {
     setError(null);
     const when = finishedAt.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
     try {
-      await api.exportAnalysisDocx(dest, trialReport(file, results, when, locale), look);
+      await saveReports(dest, [trialReport(file, results, when, locale)], look);
       setSaved(fileOf(dest));
     } catch (e) {
       setError(e);

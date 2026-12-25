@@ -117,3 +117,17 @@ fn the_dot_is_a_picture() {
     let engine = base64::engine::general_purpose::STANDARD;
     assert!(engine.decode(DOT).unwrap().starts_with(b"\x89PNG"));
 }
+
+/// Excel allows 409 points for a row, and refuses to open a file with more.
+#[test]
+fn a_very_long_text_does_not_make_a_row_that_excel_refuses() {
+    let mut doc = report("ar");
+    doc.tables[0].rows[1][3] = "كلمة طويلة ".repeat(900);
+    let bytes = workbook(&[doc], &Look::default()).unwrap();
+    let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    let heights = sheet.split(" ht=\"").skip(1);
+    let highest = heights
+        .map(|h| h.split('"').next().unwrap().parse::<f64>().unwrap())
+        .fold(0.0, f64::max);
+    assert!((300.0..=409.0).contains(&highest), "{highest}");
+}
