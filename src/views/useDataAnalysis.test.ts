@@ -316,6 +316,13 @@ it("keeps an answer with the regression it was asked about, beside the other res
   await act(() => s.current.ask(question));
   expect(run).toHaveBeenCalledTimes(2);
 
+  // The test on new people stands beside the answer, and is not run twice either.
+  await act(() => s.current.predict());
+  await act(() => s.current.predict());
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(run.mock.lastCall![0]).toMatchObject({ analysis: "prediction", outcome: "V1", variables: ["V2"] });
+  expect([s.current.predicted, s.current.answer].every(Boolean)).toBe(true);
+
   run.mockRejectedValueOnce("data_error|outside_seen|b");
   await act(() => s.current.ask({ ...question, to: 99 }));
   expect([s.current.answer, s.current.askError, s.current.error]).toEqual([null, "data_error|outside_seen|b", null]);
@@ -323,5 +330,5 @@ it("keeps an answer with the regression it was asked about, beside the other res
   // Another regression: neither the old answer nor the old problem belongs to it.
   act(() => s.current.change({ chosen: ["V2", "V3"] }));
   await wait(700);
-  expect([s.current.fresh, s.current.answer, s.current.askError]).toEqual([true, null, null]);
+  expect([s.current.fresh, s.current.answer, s.current.askError, s.current.predicted]).toEqual([true, null, null, null]);
 });

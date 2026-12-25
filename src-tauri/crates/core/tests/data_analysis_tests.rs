@@ -1572,3 +1572,81 @@ fn a_question_about_a_regression_matches_statsmodels() {
         ("trt1", "trt2", true)
     );
 }
+
+// The expected values come from Python, which hides each person in turn and fits the regression
+// again. The app uses a formula instead (scripts/reference_values.py has the same calculation).
+#[test]
+fn prediction_for_new_people_matches_refitting_without_each_person() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(ATTITUDE);
+    let mut req = request(
+        &data,
+        AnalysisKind::Prediction,
+        "rating",
+        "",
+        &["complaints", "learning"],
+    );
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "prediction", 1, "r2", 0.66380493);
+    close(&res, "prediction", 1, "mae", 6.25028486);
+    close(&res, "prediction", 1, "rmse", 7.17859240);
+    close(&res, "prediction", 3, "mae", 9.67126437);
+    close(&res, "prediction_range", 0, "half_width", 14.80308412);
+    close(&res, "prediction_range", 0, "inside", 100.00000000);
+    let rows = |res: &DataAnalysisResult, id: &str| -> Vec<Vec<Option<f64>>> {
+        let t = res.tables.iter().find(|t| t.id == id).unwrap();
+        t.rows.iter().map(|r| r.cells.clone()).collect()
+    };
+    let r2: Vec<f64> = rows(&res, "prediction")
+        .iter()
+        .map(|c| c[0].unwrap())
+        .collect();
+    assert!(r2[0] > r2[1], "a model flatters itself on its own people");
+    assert!((r2[1] - r2[2]).abs() < 0.05, "both ways of hiding agree");
+    assert_eq!(r2[3], 0.0);
+    let people: f64 = rows(&res, "prediction_groups")
+        .iter()
+        .map(|c| c[0].unwrap())
+        .sum();
+    assert_eq!(people, 30.0);
+
+    // Neither robust standard errors nor the order of the rows changes a prediction.
+    req.robust = true;
+    let robust = run_analysis(&data, &req, &r).unwrap();
+    assert!(!robust.robust);
+    assert_eq!(rows(&robust, "prediction"), rows(&res, "prediction"));
+    let (head, body) = ATTITUDE.split_once('\n').unwrap();
+    let mut lines: Vec<&str> = body.lines().collect();
+    lines.reverse();
+    let turned = open_csv(&format!("{head}\n{}\n", lines.join("\n")));
+    req.token = turned.summary.token.clone();
+    let turned = run_analysis(&turned, &req, &r).unwrap();
+    for id in ["prediction", "prediction_range", "prediction_groups"] {
+        for (a, b) in rows(&turned, id).iter().zip(rows(&res, id)) {
+            for (a, b) in a.iter().zip(b) {
+                assert!((a.unwrap_or(0.0) - b.unwrap_or(0.0)).abs() < 1e-9, "{id}");
+            }
+        }
+    }
+}
+
+#[test]
+fn prediction_explains_people_who_cannot_be_hidden() {
+    let Some(r) = rscript() else { return };
+    let run = |people: usize, alone: usize| {
+        let mut csv = String::from("y,x,g\n");
+        for i in 0..people {
+            let g = if i < alone { "rare" } else { "usual" };
+            csv.push_str(&format!("{},{},{g}\n", (i * 7) % 11, (i * 5) % 13));
+        }
+        let data = open_csv(&csv);
+        let req = request(&data, AnalysisKind::Prediction, "y", "", &["x", "g"]);
+        run_analysis(&data, &req, &r)
+    };
+    assert_eq!(error_code(run(19, 5)), "too_few_to_hide");
+    assert_eq!(error_code(run(40, 1)), "cannot_hide_person");
+    // Two people of a kind are sometimes hidden together. Such a division is drawn again.
+    let res = run(40, 2).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "prediction").unwrap();
+    assert_eq!(t.rows.len(), 4);
+}

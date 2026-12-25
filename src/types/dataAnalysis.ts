@@ -8,7 +8,10 @@ export type AnalysisKind =
   | "item_table"
   | "mediation"
   | "moderation"
-  | "ask";
+  | "ask"
+  | "prediction";
+/** Asked about a regression on the page rather than chosen from the list. */
+export type FollowUpKind = "ask" | "prediction";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -253,6 +256,16 @@ export type ReportFigure =
       x: string;
       y: string;
       points: { name: string; value: number; low: number; high: number }[];
+    }
+  | {
+      type: "guesses";
+      caption: string;
+      x: string;
+      y: string;
+      /** Words for the line where the guess equals the real value. */
+      perfect: string;
+      /** Averages of groups of people; `low` to `high` holds the middle 80% of a group. */
+      groups: { guess: number; real: number; low: number | null; high: number | null; text: string }[];
     };
 
 /** One example from `checks.json`, repeated on this computer. */

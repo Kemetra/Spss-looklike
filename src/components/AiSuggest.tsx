@@ -3,13 +3,13 @@ import type { AiSettingsValue } from "../ai";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import type { AiReply, AiTask } from "../types/ai";
-import type { AnalysisKind, DataColumn } from "../types/dataAnalysis";
+import type { AnalysisKind, DataColumn, FollowUpKind } from "../types/dataAnalysis";
 import { AiSend } from "./AiSend";
 
 export type Suggestion = Extract<AiReply, { type: "suggestion" }>;
 
 /** A model has parts that a suggestion cannot name yet. */
-type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "ask">;
+type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | FollowUpKind>;
 
 const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
   descriptives: { needsOutcome: false, needsGroup: false, minVariables: 1 },

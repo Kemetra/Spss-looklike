@@ -238,3 +238,47 @@ describe("a question about a regression", () => {
     expect(buildReport(asked(0.6, 0.4, 0.8, null), "ar").tables.map((t) => t.title).join()).not.toContain("(");
   });
 });
+
+describe("prediction for new people", () => {
+  const table = (id: string, cols: string[], rows: [string, (number | null)[]][]) => ({
+    id, subject: null, columns: cols.map(word), rows: rows.map(([k, cells]) => ({ label: word(k), cells })),
+  });
+  const tested = (unseen: number, miss: number): DataAnalysisResult => ({
+    ...tTest(0.01, -0.9),
+    analysis: "prediction",
+    outcome: "Satisfaction",
+    group: null,
+    notes: [
+      { code: "factor", detail: { key: "V1", names: ["Training"] } },
+      { code: "fold_repeats", detail: word("20") },
+      { code: "fold_seed", detail: word("7") },
+    ],
+    tables: [
+      table("prediction", ["r2", "mae", "rmse"], [["same_people", [0.45, 0.4, 0.5]], ["new_people", [unseen, miss, 0.6]], ["new_tenths", [unseen, miss, 0.6]], ["average_only", [0, 0.5, 0.7]]]),
+      table("prediction_range", ["half_width", "inside"], [["one_person", [1.1, 94.2]]]),
+      table("prediction_groups", ["n", "predicted", "actual", "low80", "high80"], [["group1", [12, 2, 2.1, 1.5, 2.9]], ["group2", [8, 3, 2.8, null, null]]]),
+    ],
+  });
+  const words = (r: DataAnalysisResult) => buildReport(r, "en").paragraphs.join(" ");
+
+  it("compares the misses with guessing the average", () => {
+    const text = words(tested(0.38, 0.42));
+    expect(text).toContain("misses by 0.420 on average. Guessing the average for everyone misses by 0.500");
+    expect(text).toContain("the model is 16% closer");
+    expect(text).toContain("45% of the differences among the people it learned from, and 38% among new people");
+    expect(text).toContain("inside its range for 94.2% of people");
+  });
+
+  it("never praises a model that does not help", () => {
+    expect(words(tested(-0.02, 0.49))).toMatch(/no better for new people than guessing the average.*none among new people/);
+    expect(words(tested(-0.02, 0.49))).not.toContain("closer");
+    expect(words(tested(0.01, 0.499))).toContain("hardly closer");
+  });
+
+  it("draws the groups and names the factors", () => {
+    const report = buildReport(tested(0.38, 0.42), "en");
+    expect(report.figures).toMatchObject([{ type: "guesses", groups: [{ guess: 2, real: 2.1, low: 1.5 }, { guess: 3, low: null }] }]);
+    expect(report.tables[2].rows.map((r) => r[0])).toEqual(["Group 1", "Group 2"]);
+    expect(report.footnotes.join(" ")).toMatch(/regression on: Training.*20 random divisions, seed 7/);
+  });
+});

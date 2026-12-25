@@ -888,5 +888,82 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_prediction",
+    "source": "python",
+    "title": {
+      "en": "Predicting people the regression has not seen",
+      "ar": "التوقع لأشخاص لم يرهم الانحدار"
+    },
+    "file": "sample",
+    "analysis": "prediction",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "values": [
+      {
+        "table": "prediction",
+        "row": 1,
+        "col": "r2",
+        "expected": "0.246691",
+        "label": {
+          "en": "R squared for new people",
+          "ar": "معامل التحديد للأشخاص الجدد"
+        }
+      },
+      {
+        "table": "prediction",
+        "row": 1,
+        "col": "mae",
+        "expected": "0.612479",
+        "label": {
+          "en": "Average miss for new people",
+          "ar": "متوسط الخطأ للأشخاص الجدد"
+        }
+      },
+      {
+        "table": "prediction",
+        "row": 1,
+        "col": "rmse",
+        "expected": "0.743800",
+        "label": {
+          "en": "RMSE for new people",
+          "ar": "جذر متوسط مربع الخطأ للأشخاص الجدد"
+        }
+      },
+      {
+        "table": "prediction",
+        "row": 3,
+        "col": "mae",
+        "expected": "0.720588",
+        "label": {
+          "en": "Average miss when guessing the average",
+          "ar": "متوسط الخطأ عند توقع المتوسط"
+        }
+      },
+      {
+        "table": "prediction_range",
+        "row": 0,
+        "col": "half_width",
+        "expected": "1.475071",
+        "label": {
+          "en": "95% range for one person: plus or minus",
+          "ar": "المدى 95% لشخص واحد: زائد أو ناقص"
+        }
+      },
+      {
+        "table": "prediction_range",
+        "row": 0,
+        "col": "inside",
+        "expected": "96.666667",
+        "label": {
+          "en": "Real value inside the range, %",
+          "ar": "الحقيقة داخل المدى %"
+        }
+      }
+    ]
   }
 ]

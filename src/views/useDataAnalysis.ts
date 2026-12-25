@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation } from "../types/dataAnalysis";
 import {
   NO_CHOICES,
   NO_PREPARATION,
@@ -54,6 +54,14 @@ async function replay(opened: DatasetSummary, wanted: Preparation) {
 
 const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify(request) : null);
 
+interface FollowUp {
+  /** The request of the result it is about. */
+  about: string;
+  key: string;
+  result: DataAnalysisResult | null;
+  error: unknown;
+}
+
 /** Where finished results go. An update belongs to the result before it; a new one stands beside it. */
 export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. */
@@ -74,16 +82,15 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [tab, setTab] = useState<DataTab>("analyse");
   /** The latest result and the exact request that produced it. */
   const [shown, setShown] = useState<{ key: string; result: DataAnalysisResult } | null>(null);
-  /** The latest answer to a question about the shown result, and the exact request that produced it. */
-  const [answered, setAnswered] = useState<{ about: string; key: string; result: DataAnalysisResult } | null>(null);
-  const [askFailed, setAskFailed] = useState<{ about: string; error: unknown } | null>(null);
+  /** What came of the latest question of each kind about the shown result, and the exact request it came from. */
+  const [followUps, setFollowUps] = useState<Partial<Record<FollowUpKind, FollowUp>>>({});
   /** The request that last failed. It is not tried again until something changes. */
   const [failed, setFailed] = useState<string | null>(null);
   /** On after the person has run an analysis themselves; a new kind of analysis starts with Run again. */
   const [live, setLive] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState<"open" | "prepare" | "run" | "ask" | "save" | null>(null);
+  const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "save" | null>(null);
   const [saved, setSaved] = useState(false);
   /** An AI draft that the person chose to put in the Word file. */
   const [aiDraft, setAiDraft] = useState<string | null>(null);
@@ -148,28 +155,34 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** The same choices give the same numbers, so pressing Run again does not make a second result. */
   const run = () => (request ? execute(request, fresh ? "update" : "new") : undefined);
 
-  /** Asks the regression on the page about two values of one of its factors. */
-  const ask = async (question: AnalysisQuestion) => {
+  /** Runs something about the regression on the page and keeps the outcome with it. */
+  const followUp = async (kind: FollowUpKind, question?: AnalysisQuestion) => {
     if (!request || !key || !fresh) return;
-    const wanted: DataAnalysisRequest = { ...request, analysis: "ask", question };
+    const wanted: DataAnalysisRequest = { ...request, analysis: kind, question };
     const asked = keyOf(wanted)!;
-    if (answered?.key === asked) return;
+    const last = followUps[kind];
+    if (last?.key === asked && last.result) return;
     const mine = round.current;
-    setBusy("ask");
-    setAskFailed(null);
+    const settle = (outcome: Partial<FollowUp>) => setFollowUps((all) => ({ ...all, [kind]: { about: key, key: asked, result: null, error: null, ...outcome } }));
+    setBusy(kind);
+    setFollowUps((all) => ({ ...all, [kind]: all[kind] && { ...all[kind], error: null } }));
     try {
       const result = await api.runDataAnalysis(wanted);
       if (mine !== round.current || latestKey.current !== key) return;
-      setAnswered({ about: key, key: asked, result });
+      settle({ result });
       sink.current?.onResult(result, "beside");
-    } catch (e) {
-      if (mine !== round.current) return;
-      setAnswered(null);
-      setAskFailed({ about: key, error: e });
+    } catch (error) {
+      if (mine === round.current) settle({ error });
     } finally {
       setBusy(null);
     }
   };
+  /** Asks about two values of one of the factors. */
+  const ask = (question: AnalysisQuestion) => followUp("ask", question);
+  /** Tests the regression on people it has not seen. */
+  const predict = () => followUp("prediction");
+  /** An outcome belongs to the result it was asked about. */
+  const about = (kind: FollowUpKind) => (fresh && followUps[kind]?.about === key ? followUps[kind] : undefined);
 
   useEffect(() => {
     if (!updating || !request || busy !== null) return;
@@ -357,8 +370,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     path: source?.type === "file" ? source.path : "",
     source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
     result: showResult ? (shown?.result ?? null) : null, fresh, updating, autoUpdate, setAutoUpdate, run,
-    // An answer belongs to the result it was asked about.
-    ask, answer: fresh && answered?.about === key ? answered.result : null, askError: fresh && askFailed?.about === key ? askFailed.error : null,
+    ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
+    predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
     runExample, startOver,
     lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, snapshot, forget, fileChanged, autosaved,
     preparation, prepare, lostSteps, tab, setTab,

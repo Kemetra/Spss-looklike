@@ -10,6 +10,8 @@ const SMALL_R = 0.1;
 const LOW_ALPHA = 0.7;
 const HIGH_ALPHA = 0.95;
 const MANY_EXCLUDED = 0.05;
+/** A share of the average miss too small to call the model closer. */
+const HARDLY_CLOSER = 0.01;
 
 const TITLES: Record<string, Pair> = {
   descriptives: ["Means and percentages", "المتوسطات والنسب"],
@@ -21,6 +23,7 @@ const TITLES: Record<string, Pair> = {
   mediation: ["Mediation", "الوساطة"],
   moderation: ["Moderation", "المتغير المعدِّل"],
   ask: ["Question about the result", "سؤال عن النتيجة"],
+  prediction: ["Prediction for new people", "التوقع لأشخاص جدد"],
 };
 
 /** SPSS's own table names, so that a result can be compared with a book or another thesis. */
@@ -59,6 +62,9 @@ const TABLES: Record<string, Pair> = {
   interaction: ["Does the relationship change? (interaction)", "هل تتغير العلاقة؟ (التفاعل)"],
   conditional: ["The relationship at different values (conditional effects)", "العلاقة عند قيم مختلفة (الأثر المشروط)"],
   lines: ["The points of the drawing", "نقاط الرسم"],
+  prediction: ["How close the guesses are (cross-validation)", "مدى قرب التوقع من الحقيقة (التحقق المتقاطع)"],
+  prediction_range: ["The range for one new person", "المدى المتوقع لشخص جديد واحد"],
+  prediction_groups: ["Guess and real value, from the lowest guesses to the highest", "التوقع والحقيقة، من أقل توقع إلى أعلاه"],
   answer: ["The difference", "الفرق"],
   expected: ["The expected average", "المتوسط المتوقع"],
   regions: ["Where the relationship is clear (Johnson-Neyman)", "أين تكون العلاقة واضحة (جونسون-نيمان)"],
@@ -70,7 +76,7 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set(["correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions"]);
+const OUR_TABLES = new Set(["correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups"]);
 
 const WORDS: Record<string, Pair> = {
   n: ["N", "العدد (N)"],
@@ -171,6 +177,19 @@ const WORDS: Record<string, Pair> = {
   region3: ["Range 3", "المدى 3"],
   from: ["From", "من"],
   to: ["To", "إلى"],
+  same_people: ["The people it learned from", "الأشخاص الذين تعلم منهم"],
+  new_people: ["New people, one hidden at a time", "أشخاص جدد، بإخفاء شخص في كل مرة"],
+  new_tenths: ["New people, a tenth hidden at a time", "أشخاص جدد، بإخفاء عُشر الأشخاص في كل مرة"],
+  average_only: ["Guessing the average for everyone", "توقع المتوسط لكل الناس"],
+  mae: ["Average miss (MAE)", "متوسط الخطأ (MAE)"],
+  rmse: ["RMSE", "جذر متوسط مربع الخطأ (RMSE)"],
+  one_person: ["One new person", "شخص جديد واحد"],
+  half_width: ["95% range: guess ±", "المدى 95%: التوقع ±"],
+  inside: ["Real value inside the range, %", "الحقيقة داخل المدى %"],
+  predicted: ["Average guess", "متوسط التوقع"],
+  actual: ["Average real value", "متوسط الحقيقة"],
+  low80: ["Middle 80% of people: from", "أوسط 80% من الأشخاص: من"],
+  high80: ["Middle 80% of people: to", "أوسط 80% من الأشخاص: إلى"],
   difference: ["Difference", "الفرق"],
   expected: ["Expected average", "المتوسط المتوقع"],
   direction: ["Relationship", "العلاقة"],
@@ -211,7 +230,7 @@ export function formatNumber(key: string, value: number | null): string {
   key = key.split("|")[0];
   if (PROBABILITIES.has(key)) return formatP(value);
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
-  if (key.endsWith("percent") || key === "weight") return fixed(value, 1);
+  if (key.endsWith("percent") || key === "weight" || key === "inside") return fixed(value, 1);
   const size = Math.abs(value);
   if (size > 0 && size < 0.001) return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
   const text = fixed(value, size >= 100 ? 2 : 3);
@@ -240,6 +259,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   const rowLabel = (t: { id: string }, l: ResultLabel) => {
     if (l.names.length > 1 && t.id === "indirect") return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
     if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
+    if (t.id === "prediction_groups") return `${L(["Group", "مجموعة"])} ${l.key.replace("group", "")}`;
     return label(l);
   };
   const find = (id: string) => result.tables.find((t) => t.id === id);
@@ -568,6 +588,65 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     });
   }
 
+  if (result.analysis === "prediction") {
+    const t = find("prediction");
+    const value = (row: string, col: string) => at(t, t?.rows.findIndex((r) => r.label.key === row) ?? -1, col) ?? 0;
+    const [miss, plain] = [value("new_people", "mae"), value("average_only", "mae")];
+    const [seen, unseen] = [value("same_people", "r2"), value("new_people", "r2")];
+    const percent = (v: number) => ltr(`${fixed(100 * v, 0)}%`, locale);
+    const closer = 1 - miss / plain;
+    say(
+      `When the model guesses “${outcome}” for a person it has not seen, it misses by ${num("mae", miss)} on average. Guessing the average for everyone misses by ${num("mae", plain)}.`,
+      `عندما يتوقع النموذج «${outcome}» لشخص لم يره، يخطئ في المتوسط بمقدار ${num("mae", miss)}. أما توقع المتوسط لكل الناس فيخطئ بمقدار ${num("mae", plain)}.`,
+    );
+    if (unseen <= 0) {
+      say(
+        "On the whole, the model is no better for new people than guessing the average for everyone.",
+        "إجمالًا، النموذج ليس أفضل مع الأشخاص الجدد من توقع المتوسط لكل الناس.",
+      );
+    } else if (closer < HARDLY_CLOSER) {
+      say("So the model is hardly closer than guessing the average.", "أي أن النموذج لا يكاد يكون أقرب من توقع المتوسط.");
+    } else {
+      say(`So the model is ${percent(closer)} closer.`, `أي أن النموذج أقرب إلى الحقيقة بنسبة ${percent(closer)}.`);
+    }
+    say(
+      `It accounts for ${percent(seen)} of the differences among the people it learned from, and ${unseen > 0 ? `${percent(unseen)} among new people` : "none among new people"}. The second figure is the one to expect from new people.`,
+      `يفسر النموذج ${percent(seen)} من التباين عند الأشخاص الذين تعلم منهم، ${unseen > 0 ? `و${percent(unseen)} عند الأشخاص الجدد` : "ولا يفسر شيئًا من التباين عند الأشخاص الجدد"}. الرقم الثاني هو المتوقع مع أشخاص جدد.`,
+    );
+    const [half, inside] = ["half_width", "inside"].map((c) => at(find("prediction_range"), 0, c));
+    if (half !== null && inside !== null) {
+      const share = ltr(`${formatNumber("inside", inside)}%`, locale);
+      say(
+        `For one new person, the 95% range is the guess plus or minus about ${num("mae", half)}. In this test, the real value was inside its range for ${share} of people.`,
+        `لشخص جديد واحد، المدى 95% هو التوقع زائد أو ناقص ${num("mae", half)} تقريبًا. وفي هذا الاختبار، كانت الحقيقة داخل المدى عند ${share} من الأشخاص.`,
+      );
+    }
+    say(
+      "This holds for people like those in your file. It says nothing about another place or another kind of people.",
+      "هذا ينطبق على أشخاص يشبهون من في ملفك، ولا يخبرنا شيئًا عن مكان آخر أو نوع آخر من الناس.",
+    );
+    const groups = find("prediction_groups");
+    if (groups) {
+      figures.push({
+        type: "guesses",
+        caption: L([
+          "Each dot is a group of people with similar guesses. The closer it is to the dashed line, the closer the guess. The bars hold the middle 80% of the group.",
+          "كل نقطة مجموعة أشخاص توقعاتهم متقاربة. كلما اقتربت من الخط المتقطع كان التوقع أقرب إلى الحقيقة. والخطوط الرأسية تضم أوسط 80% من المجموعة.",
+        ]),
+        x: L(WORDS.predicted),
+        y: `${L(WORDS.actual)}: ${outcome}`,
+        perfect: L(["Guess equals real value", "التوقع يساوي الحقيقة"]),
+        groups: groups.rows.map((row, i) => {
+          const [n, guess, real] = ["n", "predicted", "actual"].map((c) => at(groups, i, c) ?? 0);
+          return {
+            guess, real, low: at(groups, i, "low80"), high: at(groups, i, "high80"),
+            text: `${rowLabel(groups, row.label)} (${L(WORDS.n)} ${n}): ${formatNumber("mean", guess)} / ${formatNumber("mean", real)}`,
+          };
+        }),
+      });
+    }
+  }
+
   const noteNames = (code: string) =>
     result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
@@ -576,7 +655,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     group_without_spread: (x) => [`Everyone in “${x}” has the same value, so Welch's test is not available.`, `كل القيم في مجموعة «${x}» متساوية، لذلك لا يتوفر اختبار ولش.`],
     reversed_item: (x) => [`These items go against the rest: ${x}. They may be worded in reverse, so check their text.`, `هذه الفقرات تسير عكس باقي الفقرات: ${x}. قد تكون صياغتها عكسية، فراجع نصها.`],
     weak_item: (x) => [`These items are only weakly linked to the rest: ${x}. Review their meaning.`, `هذه الفقرات ارتباطها بالباقي ضعيف: ${x}. راجع معناها.`],
-    ...(question ? {} : { reference_group: (x: string): Pair => [`Text groups are compared with: ${x}.`, `تتم مقارنة الفئات بالفئة المرجعية: ${x}.`] }),
+    ...(question || result.analysis === "prediction" ? {} : { reference_group: (x: string): Pair => [`Text groups are compared with: ${x}.`, `تتم مقارنة الفئات بالفئة المرجعية: ${x}.`] }),
     raised_vif: (x) => [`“${x}” overlaps with the other factors.`, `عامل «${x}» يتداخل مع العوامل الأخرى.`],
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],
@@ -588,7 +667,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   /** Columns with nothing in them, such as a relative weight for answers that start at 0, are left out. */
   const filled = (t: ShownTable): ShownTable => {
-    const keep = t.columns.map((c, i) => !["weight", "rank", "level", "w_value"].includes(c.format) || t.rows.some((r) => r.cells[i] !== null));
+    const keep = t.columns.map((c, i) => !["weight", "rank", "level", "w_value", "low80", "high80"].includes(c.format) || t.rows.some((r) => r.cells[i] !== null));
     return { ...t, columns: t.columns.filter((_, i) => keep[i]), rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]) })) };
   };
   const tableName = (id: string) => {
@@ -668,6 +747,31 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       footnotes.push(L([`Other factors, kept at the averages of these people: ${names}.`, `العوامل الأخرى، وهي ثابتة عند متوسطات هؤلاء الأشخاص: ${names}.`]));
     }
     if (result.robust) footnotes.push(L(["Standard errors: HC3, which allow for unequal spread.", "الأخطاء المعيارية بطريقة HC3، وهي لا تفترض تساوي التشتت."]));
+  }
+  if (result.analysis === "prediction") {
+    footnotes.push(
+      L([`Linear regression on: ${noteNames("factor").join(", ")}.`, `انحدار خطي على: ${noteNames("factor").join("، ")}.`]),
+      L([
+        "One hidden at a time: leave-one-out cross-validation. R² here compares the misses with those of guessing the average of the people who were not hidden, so it can be below zero.",
+        "إخفاء شخص في كل مرة: طريقة Leave-one-out. ومعامل التحديد هنا يقارن الأخطاء بأخطاء توقع متوسط الأشخاص غير المخفيين، لذلك قد يكون أقل من الصفر.",
+      ]),
+    );
+    const [repeats] = noteNames("fold_repeats");
+    if (repeats) {
+      const [seed] = noteNames("fold_seed");
+      footnotes.push(
+        L([
+          `A tenth hidden at a time: 10-fold cross-validation, the average of ${repeats} random divisions, seed ${seed}. The same file gives the same numbers every time.`,
+          `إخفاء العُشر في كل مرة: طريقة ${ltr("10-fold", locale)}، بمتوسط ${ltr(repeats, locale)} تقسيمًا عشوائيًا وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+        ]),
+      );
+    }
+    footnotes.push(
+      L([
+        "The test is too optimistic if the factors were picked after looking at their results, or if several rows belong to one person or one class.",
+        "يكون الاختبار متفائلًا أكثر من اللازم إذا اختيرت العوامل بعد رؤية نتائجها، أو إذا كانت عدة صفوف لشخص واحد أو لفصل دراسي واحد.",
+      ]),
+    );
   }
   if (result.analysis === "descriptives" && find("descriptives")) {
     footnotes.push(L(["Quartiles use definition 6, the one SPSS documents.", "الربيعات محسوبة بالتعريف السادس، وهو المذكور في وثائق SPSS."]));
