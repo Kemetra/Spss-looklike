@@ -15,7 +15,9 @@ import type {
 import { AppShell } from "./components/AppShell";
 import { DataAnalysisView } from "./views/DataAnalysisView";
 import { NumberChecksView } from "./views/NumberChecksView";
+import { ScriptsView } from "./views/ScriptsView";
 import { useDataAnalysis } from "./views/useDataAnalysis";
+import { useScripts } from "./views/useScripts";
 import { ResearchView } from "./views/ResearchView";
 import { AnalysisMonitorView } from "./views/AnalysisMonitorView";
 import { ResultsCompareView } from "./views/ResultsCompareView";
@@ -24,6 +26,7 @@ import { SettingsView } from "./views/SettingsView";
 
 const WorkspaceApp: React.FC = () => {
   const dataAnalysis = useDataAnalysis();
+  const scripts = useScripts();
   const { t, tx, tb } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -130,7 +133,8 @@ const WorkspaceApp: React.FC = () => {
     setFocusTarget({ ...target });
   };
 
-  const needsStudy = activeSection !== "data" && activeSection !== "checks";
+  /** These sections work on the person's own files, or on none. */
+  const needsStudy = !["data", "scripts", "checks"].includes(activeSection);
 
   // Saved work is offered where it continues, unless the person already went somewhere.
   const hasSavedWork = dataAnalysis.offer !== null;
@@ -158,6 +162,9 @@ const WorkspaceApp: React.FC = () => {
       }
     >
       {activeSection === "data" && <DataAnalysisView session={dataAnalysis} />}
+      {activeSection === "scripts" && (
+        <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} />
+      )}
       {activeSection === "checks" && <NumberChecksView />}
       {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
       {needsStudy && !overview && loadState === "failed" && (
