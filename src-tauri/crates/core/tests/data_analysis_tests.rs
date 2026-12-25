@@ -278,6 +278,31 @@ fn regression_matches_the_published_cars_example() {
     close(&res, "model", 0, "adj_r2", 0.6438);
     close(&res, "anova", 0, "f", 89.57);
 
+    // Python's statsmodels 0.14: OLS(...).fit(cov_type="HC3", use_t=True).
+    let robust = DataAnalysisRequest {
+        robust: true,
+        ..req.clone()
+    };
+    let res = run_analysis(&data, &robust, &r).unwrap();
+    assert!(res.robust);
+    close(&res, "coefficients", 0, "se", 5.93180332);
+    close(&res, "coefficients", 1, "b", 3.93240876);
+    close(&res, "coefficients", 1, "se", 0.42753722);
+    close(&res, "coefficients", 1, "ci_low", 3.07278757);
+    close(&res, "coefficients", 1, "ci_high", 4.79202995);
+    close(&res, "robust_test", 0, "f", 84.5998228);
+    close(&res, "anova", 0, "f", 89.57);
+
+    // The only person of a group has no spread to measure.
+    let alone = open_csv("y,city\n1,a\n2,a\n4,a\n3,b\n5,b\n9,c\n");
+    let mut req = request(&alone, AnalysisKind::Regression, "y", "", &["city"]);
+    run_analysis(&alone, &req, &r).unwrap();
+    req.robust = true;
+    assert_eq!(
+        error_code(run_analysis(&alone, &req, &r)),
+        "robust_unavailable"
+    );
+
     let req = request(&data, AnalysisKind::Correlation, "", "", &["speed", "dist"]);
     let res = run_analysis(&data, &req, &r).unwrap();
     close(&res, "correlation_pairs", 0, "r", 0.8068949);

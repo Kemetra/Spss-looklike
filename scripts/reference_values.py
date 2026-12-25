@@ -88,10 +88,22 @@ def regression(rows, check):
     x = np.column_stack([np.ones(len(y))] + [column(rows, v) for v in check["variables"]])
     b, *_ = np.linalg.lstsq(x, y, rcond=None)
     rest, df = y - x @ b, len(y) - x.shape[1]
-    se = np.sqrt(rest @ rest / df * np.diag(np.linalg.inv(x.T @ x)))
+    inverse = np.linalg.inv(x.T @ x)
+    cov = rest @ rest / df * inverse
+    if check.get("robust"):  # HC3, MacKinnon and White (1985)
+        leverage = np.einsum("ij,jk,ik->i", x, inverse, x)
+        cov = inverse @ (x.T * (rest / (1 - leverage)) ** 2) @ x @ inverse
+    se = np.sqrt(np.diag(cov))
     out = {("model", 0, "r2"): 1 - rest @ rest / ((y - y.mean()) ** 2).sum()}
+    if check.get("robust"):
+        k = len(b) - 1
+        f = b[1:] @ np.linalg.solve(cov[1:, 1:], b[1:]) / k
+        out["robust_test", 0, "f"] = f
+        out["robust_test", 0, "p"] = stats.f.sf(f, k, df)
     for i in range(len(b)):
         out["coefficients", i, "b"] = b[i]
+        out["coefficients", i, "se"] = se[i]
+        out["coefficients", i, "ci_low"] = b[i] - stats.t.ppf(0.975, df) * se[i]
         out["coefficients", i, "p"] = 2 * stats.t.sf(abs(b[i] / se[i]), df)
         out["coefficients", i, "beta"] = b[i] * x[:, i].std(ddof=1) / y.std(ddof=1)
     return out

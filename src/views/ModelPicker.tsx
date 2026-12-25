@@ -96,7 +96,7 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
       )}
       <label className="da-check">
         <input type="checkbox" checked={choices.robust} onChange={(e) => change({ robust: e.target.checked })} />
-        <span>{m.robust}</span>
+        <span>{t.robust}</span>
       </label>
     </>
   );
