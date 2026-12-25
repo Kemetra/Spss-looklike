@@ -170,6 +170,23 @@ const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
   );
 };
 
+/** One bar for each explanation, on one scale from 0 to 100%. */
+const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }> = ({ figure }) => (
+  <div className="share-bars" role="img" aria-label={`${figure.caption}: ${figure.bars.map((b) => `${b.name} ${b.text}`).join(", ")}`}>
+    {figure.bars.map((b, i) => (
+      <React.Fragment key={i}>
+        <bdi>{b.name}</bdi>
+        <div className="share-track" title={`${b.name}: ${b.text}`}>
+          <div className={`share-fill${b.other ? " share-other" : ""}`} style={{ width: `${b.percent}%` }} />
+        </div>
+        <bdi className="share-value" dir="ltr">
+          {b.text}
+        </bdi>
+      </React.Fragment>
+    ))}
+  </div>
+);
+
 /** Two expected averages with their intervals. The first value is on the left in both languages. */
 const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption, x: factor, y: outcome } }) => {
   const [w, h] = [560, 260];
@@ -281,6 +298,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
     case "structure":
       return <StructureDiagram constructs={figure.constructs} paths={figure.paths} label={figure.caption} />;
+    case "shares":
+      return <ShareBars figure={figure} />;
     case "lines":
       return <LineFigure figure={figure} />;
     case "change":

@@ -384,6 +384,7 @@ fn analyse(
         missing_codes: vec![],
         model: None,
         structure: None,
+        theories: vec![],
         question: None,
     };
     Some(run_analysis(data, &request, &rscript).unwrap())

@@ -1123,5 +1123,174 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_theories_groups",
+    "source": "python",
+    "title": {
+      "en": "Two theories about the order of groups",
+      "ar": "نظريتان عن ترتيب المجموعات"
+    },
+    "file": "sample",
+    "analysis": "theories",
+    "outcome": "Mean satisfaction",
+    "group": "Study year",
+    "theories": [
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V3=3",
+            "sign": null,
+            "place": 1
+          },
+          {
+            "target": "V3=2",
+            "sign": null,
+            "place": 2
+          },
+          {
+            "target": "V3=1",
+            "sign": null,
+            "place": 3
+          }
+        ],
+        "tiedEqual": true
+      },
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V3=1",
+            "sign": null,
+            "place": 1
+          },
+          {
+            "target": "V3=2",
+            "sign": null,
+            "place": 1
+          },
+          {
+            "target": "V3=3",
+            "sign": null,
+            "place": 1
+          }
+        ],
+        "tiedEqual": true
+      }
+    ],
+    "values": [
+      {
+        "table": "theory_ratio",
+        "row": 0,
+        "col": "first",
+        "expected": "82.27",
+        "label": {
+          "en": "First theory against the second",
+          "ar": "النظرية الأولى مقابل الثانية"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 0,
+        "col": "chance",
+        "expected": "90.622",
+        "label": {
+          "en": "Chance of the first theory, %",
+          "ar": "فرصة النظرية الأولى، %"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 2,
+        "col": "chance",
+        "expected": "8.277",
+        "label": {
+          "en": "Chance of neither, %",
+          "ar": "فرصة ولا واحدة، %"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_theories_factors",
+    "source": "python",
+    "title": {
+      "en": "Two theories about which factor matters more",
+      "ar": "نظريتان عن أي العوامل أهم"
+    },
+    "file": "sample",
+    "analysis": "theories",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "theories": [
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V17",
+            "sign": 1,
+            "place": 1
+          },
+          {
+            "target": "V18",
+            "sign": 1,
+            "place": 2
+          }
+        ],
+        "tiedEqual": true
+      },
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V17",
+            "sign": 1,
+            "place": 2
+          },
+          {
+            "target": "V18",
+            "sign": 1,
+            "place": 1
+          }
+        ],
+        "tiedEqual": true
+      }
+    ],
+    "values": [
+      {
+        "table": "theory_factors",
+        "row": 0,
+        "col": "se",
+        "expected": "0.070913",
+        "label": {
+          "en": "Standard error of the first factor",
+          "ar": "الخطأ المعياري للعامل الأول"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 0,
+        "col": "bf_u",
+        "expected": "10.246",
+        "label": {
+          "en": "Support for the first theory",
+          "ar": "تأييد النظرية الأولى"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 2,
+        "col": "chance",
+        "expected": "0.706",
+        "label": {
+          "en": "Chance of neither, %",
+          "ar": "فرصة ولا واحدة، %"
+        }
+      }
+    ]
   }
 ]

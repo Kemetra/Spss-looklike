@@ -9,6 +9,7 @@ export type AnalysisKind =
   | "mediation"
   | "moderation"
   | "pls"
+  | "theories"
   | "ask"
   | "prediction";
 /** Asked about a regression on the page rather than chosen from the list. */
@@ -142,6 +143,13 @@ export interface Structure {
   paths: [from: number, to: number][];
 }
 
+/** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
+export interface Theory {
+  name: string;
+  claims: { target: string; sign: number | null; place: number | null }[];
+  tiedEqual: boolean;
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -156,6 +164,7 @@ export interface DataAnalysisRequest {
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
   structure: Structure | null;
+  theories: Theory[];
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
 }
@@ -198,6 +207,8 @@ export interface DataAnalysisResult {
   model?: AnalysisModel | null;
   /** Missing in results of an older version. */
   structure?: Structure | null;
+  /** Missing in results of an older version. */
+  theories?: Theory[];
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Regression only; missing in results of an older version. */
@@ -274,6 +285,12 @@ export type ReportFigure =
       /** Whether the lines stand for low, middle and high values or for separate groups. */
       ordered: boolean;
       lines: { name: string; from: [number, number]; to: [number, number] }[];
+    }
+  | {
+      type: "shares";
+      caption: string;
+      /** Percentages that add up to 100. The last one may stand for "neither". */
+      bars: { name: string; percent: number; text: string; other: boolean }[];
     }
   | {
       type: "change";

@@ -17,6 +17,8 @@ const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 const PREDICTION: &str = include_str!("../../../resources/r_bridge/prediction.R");
 /// Models of constructs measured by several items (PLS-SEM), read by the script above.
 const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
+/// Two theories against the same data, read after the models.
+const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -39,6 +41,9 @@ pub enum AnalysisKind {
     Moderation,
     /// Constructs measured by several items, and the arrows between them (PLS-SEM).
     Pls,
+    /// Which of two theories fits better: on the averages of `group`, or on the relationships of
+    /// `variables` with the result.
+    Theories,
     /// How different is the expected result at two values of one factor of a regression?
     Ask,
     /// How well does a regression predict people it has not seen?
@@ -57,6 +62,7 @@ impl AnalysisKind {
             Self::Mediation => "mediation",
             Self::Moderation => "moderation",
             Self::Pls => "pls",
+            Self::Theories => "theories",
             Self::Ask => "ask",
             Self::Prediction => "prediction",
         }
@@ -105,6 +111,9 @@ pub struct DataAnalysisRequest {
     /// PLS-SEM only.
     #[serde(default)]
     pub structure: Option<Structure>,
+    /// Theories only: the two to compare.
+    #[serde(default)]
+    pub theories: Vec<Theory>,
     /// `Ask` only, beside the columns of the regression it is about.
     #[serde(default)]
     pub question: Option<Question>,
@@ -176,6 +185,30 @@ pub struct Factor {
 pub struct FactorGroup {
     pub value: f64,
     pub text: String,
+}
+
+/// What one theory says. In a result, the targets are names instead of keys.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Theory {
+    /// The person's own name for it. It never reaches R.
+    pub name: String,
+    pub claims: Vec<Claim>,
+    /// Whether the same place means equal, or only that the theory does not order them.
+    pub tied_equal: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Claim {
+    /// A group (`V3=2`) or a factor (`V17`).
+    pub target: String,
+    /// Factors only: 1 and -1 for the direction, 0 for no relationship.
+    #[serde(default)]
+    pub sign: Option<i8>,
+    /// 1 is the highest average or the strongest relationship.
+    #[serde(default)]
+    pub place: Option<u8>,
 }
 
 /// The parts of a mediation or moderation model: column keys in a request, names in a result.
@@ -265,6 +298,7 @@ pub struct DataAnalysisResult {
     pub group: Option<String>,
     pub model: Option<Model>,
     pub structure: Option<Structure>,
+    pub theories: Vec<Theory>,
     pub question: Option<NamedQuestion>,
     /// Regression only.
     pub factors: Vec<Factor>,
@@ -354,6 +388,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     fs::write(dir.join("models.R"), MODELS)?;
     fs::write(dir.join("prediction.R"), PREDICTION)?;
     fs::write(dir.join("pls.R"), PLS)?;
+    fs::write(dir.join("theories.R"), THEORIES)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -613,9 +648,98 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 .collect();
             push("paths", &paths.iter().collect::<Vec<_>>());
         }
+        AnalysisKind::Theories => {
+            let outcome = chosen(&req.outcome)?;
+            quantity(&outcome)?;
+            let [first, second] = req.theories.as_slice() else {
+                return Err(CoreError::data("choose_columns", ""));
+            };
+            let theories = [first, second];
+            push("outcome", &[&outcome]);
+            let mut targets: Vec<&String> = Vec::new();
+            for c in theories.iter().flat_map(|t| &t.claims) {
+                if !targets.contains(&&c.target) {
+                    targets.push(&c.target);
+                }
+            }
+            if let Some(group) = &req.group {
+                known_column(data, group)?;
+                if *group == outcome {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                let mut values = Vec::new();
+                for target in &targets {
+                    let value = target
+                        .strip_prefix(group.as_str())
+                        .and_then(|t| t.strip_prefix('='))
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| CoreError::data("choose_columns", ""))?;
+                    values.push(value.to_string());
+                }
+                push("group", &[group]);
+                push("targets", &values.iter().collect::<Vec<_>>());
+            } else {
+                at_least(1)?;
+                if variables.len() > 30 {
+                    return Err(CoreError::data("too_many_columns", "30"));
+                }
+                if variables.contains(&&outcome) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                let mut categorical = Vec::new();
+                for v in &variables {
+                    if data.summary.columns[known_column(data, v)?].kind == ColumnKind::Text
+                        || req.categories.contains(v)
+                    {
+                        categorical.push(*v);
+                    }
+                }
+                for target in &targets {
+                    quantity(target)?;
+                    if !variables.contains(target) {
+                        return Err(CoreError::data("choose_columns", ""));
+                    }
+                }
+                push("predictors", &variables);
+                push("categorical", &categorical);
+                push("targets", &targets);
+            }
+            if targets.is_empty() || targets.len() > MAX_THEORY_PARTS {
+                return Err(CoreError::data("choose_columns", ""));
+            }
+            for (i, theory) in theories.iter().enumerate() {
+                let claims: Vec<Option<&Claim>> = targets
+                    .iter()
+                    .map(|t| theory.claims.iter().find(|c| c.target == **t))
+                    .collect();
+                // In the script, place 0 and sign 9 stand for "the theory does not say".
+                let places: Vec<String> = claims
+                    .iter()
+                    .map(|c| c.and_then(|c| c.place).unwrap_or(0).to_string())
+                    .collect();
+                let signs: Vec<String> = claims
+                    .iter()
+                    .map(|c| c.and_then(|c| c.sign).map_or(9, i8::signum).to_string())
+                    .collect();
+                push(
+                    &format!("places{}", i + 1),
+                    &places.iter().collect::<Vec<_>>(),
+                );
+                push(
+                    &format!("signs{}", i + 1),
+                    &signs.iter().collect::<Vec<_>>(),
+                );
+                let tied = if theory.tied_equal { "equal" } else { "open" };
+                push(&format!("tied{}", i + 1), &[&tied.to_string()]);
+            }
+        }
     }
     Ok(args)
 }
+
+/// The most groups or factors that the two theories may speak about.
+const MAX_THEORY_PARTS: usize = 10;
 
 /// The question of a request, if the regression can answer it.
 fn chosen_question(req: &DataAnalysisRequest) -> CoreResult<&Question> {
@@ -844,6 +968,20 @@ pub fn run_analysis(
                 .collect(),
             ..s.clone()
         }),
+        theories: req
+            .theories
+            .iter()
+            .map(|t| Theory {
+                name: t.name.trim().chars().take(80).collect(),
+                claims: (t.claims.iter())
+                    .map(|c| Claim {
+                        target: resolve(data, &[], &c.target).names.concat(),
+                        ..c.clone()
+                    })
+                    .collect(),
+                ..t.clone()
+            })
+            .collect(),
         question: (req.question.as_ref())
             .filter(|_| req.analysis == AnalysisKind::Ask)
             .map(|q| named_question(data, req, q)),

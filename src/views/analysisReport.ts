@@ -1,3 +1,4 @@
+import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { inSpssOrder, type ShownTable } from "./spssOrder";
 
@@ -26,6 +27,7 @@ const TITLES: Record<string, Pair> = {
   mediation: ["Mediation", "الوساطة"],
   moderation: ["Moderation", "المتغير المعدِّل"],
   pls: ["Model of axes (PLS-SEM)", "نموذج المحاور (PLS-SEM)"],
+  theories: ["Two theories", "مواجهة نظريتين"],
   ask: ["Question about the result", "سؤال عن النتيجة"],
   prediction: ["Prediction for new people", "التوقع لأشخاص جدد"],
 };
@@ -80,6 +82,10 @@ const TABLES: Record<string, Pair> = {
   pls_indirect: ["Indirect relationships by route (specific indirect effects)", "العلاقات غير المباشرة لكل مسار"],
   pls_total_indirect: ["All indirect routes together (total indirect effects)", "مجموع العلاقات غير المباشرة"],
   pls_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
+  theory_support: ["How well each explanation fits", "مدى ملاءمة كل تفسير للبيانات"],
+  theory_ratio: ["One theory against the other (Bayes factor)", "كل نظرية مقابل الأخرى (معامل بايز)"],
+  theory_factors: ["Strength of the factors", "قوة العوامل"],
+  theory_prior: ["Does the answer hold with other starting points?", "هل تثبت الإجابة مع نقاط بداية أخرى؟"],
   answer: ["The difference", "الفرق"],
   expected: ["The expected average", "المتوسط المتوقع"],
   regions: ["Where the relationship is clear (Johnson-Neyman)", "أين تكون العلاقة واضحة (جونسون-نيمان)"],
@@ -92,7 +98,7 @@ const LEVELS: Record<number, Pair[]> = {
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
 const OUR_TABLES = new Set(["correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
-  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total"]);
+  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior"]);
 
 const WORDS: Record<string, Pair> = {
   n: ["N", "العدد (N)"],
@@ -191,6 +197,15 @@ const WORDS: Record<string, Pair> = {
   region1: ["Range 1", "المدى 1"],
   region2: ["Range 2", "المدى 2"],
   region3: ["Range 3", "المدى 3"],
+  neither: ["Neither", "ولا واحدة"],
+  chance: ["Chance %", "الفرصة %"],
+  fit: ["Fit", "الملاءمة"],
+  complexity: ["Complexity", "الاتساع"],
+  bf_u: ["Support, against no theory", "التأييد مقارنة بعدم وجود نظرية"],
+  ratio: ["Ratio", "النسبة"],
+  fraction1: ["Usual", "المعتادة"],
+  fraction2: ["Twice", "الضعف"],
+  fraction3: ["Three times", "ثلاثة أضعاف"],
   from: ["From", "من"],
   to: ["To", "إلى"],
   same_people: ["The people it learned from", "الأشخاص الذين تعلم منهم"],
@@ -256,6 +271,8 @@ export function formatNumber(key: string, value: number | null): string {
   if (PROBABILITIES.has(key)) return formatP(value);
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
   if (key.endsWith("percent") || key === "weight" || key === "inside") return fixed(value, 1);
+  if (key === "chance" || key === "theory1" || key === "theory2" || key === "neither") return formatChance(value);
+  if (key === "first" || key === "second" || key === "bf_u") return formatRatio(value);
   const size = Math.abs(value);
   if (size > 0 && size < 0.001) return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
   const text = fixed(value, size >= 100 ? 2 : 3);
@@ -264,8 +281,13 @@ export function formatNumber(key: string, value: number | null): string {
 
 export function buildReport(result: DataAnalysisResult, locale: Locale): AnalysisReport {
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
+  const theories = result.analysis === "theories" ? theoryNames(result, locale) : null;
+  const versus = (a: string, b: string) => (locale === "ar" ? `${a} مقابل ${b}` : `${a} against ${b}`);
+  const theoryWords: Record<string, string> = theories
+    ? { theory1: theories[0], theory2: theories[1], first: versus(...theories), second: versus(theories[1], theories[0]) }
+    : {};
   const label = (l: ResultLabel) =>
-    l.names.length > 0 ? l.names.join(" - ") : WORDS[l.key] ? L(WORDS[l.key]) : l.key;
+    theoryWords[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : WORDS[l.key] ? L(WORDS[l.key]) : l.key);
   /** The answer range of a score, by the name of its column. */
   const scoreOf = (name: string) => result.preparation.scores.find((s) => s.name === name);
   const levelText = (name: string, level: number | null) => {
@@ -650,6 +672,12 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     });
   }
 
+  const theory = theories && theoryReport(result, locale);
+  if (theory) {
+    paragraphs.push(...theory.paragraphs);
+    figures.push(...theory.figures);
+  }
+
   const question = result.analysis === "ask" ? result.question : null;
   /** The two values in the words of the question. */
   const ends = question ? [question.from, question.to].map((v) => (question.groups ? v : ltr(v, locale))) : [];
@@ -974,6 +1002,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
         : L(["Standard errors assume equal spread of the errors.", "الأخطاء المعيارية تفترض تساوي تشتت الأخطاء."]),
     );
   }
+  if (theory) footnotes.push(...theory.footnotes);
   if (result.missingCodes.length > 0) {
     const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);

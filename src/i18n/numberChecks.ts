@@ -26,7 +26,7 @@ const en = {
     },
     python: {
       title: "A second calculation in Python",
-      text: "For analyses without a published example, we calculated the answers a second time with another program, Python, on the app's sample questionnaire. They must agree to six decimals.",
+      text: "For analyses without a published example, we calculated the answers a second time with another program, Python, on the app's sample questionnaire. They must agree in every decimal shown.",
     },
   },
   limitsTitle: "What this does not show",
@@ -64,7 +64,7 @@ const ar: typeof en = {
     },
     python: {
       title: "حساب ثانٍ ببرنامج Python",
-      text: "التحليلات التي لم نجد لها مثالًا منشورًا حسبنا إجاباتها مرة ثانية ببرنامج آخر هو Python، على الاستبيان التجريبي الموجود في البرنامج. يجب أن تتطابق حتى ستة أرقام عشرية.",
+      text: "التحليلات التي لم نجد لها مثالًا منشورًا حسبنا إجاباتها مرة ثانية ببرنامج آخر هو Python، على الاستبيان التجريبي الموجود في البرنامج. يجب أن تتطابق في كل الأرقام العشرية المعروضة.",
     },
   },
   limitsTitle: "ما لا تثبته هذه الصفحة",

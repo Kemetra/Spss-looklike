@@ -237,6 +237,79 @@ def pls(rows, check):
     return out
 
 
+def theories(rows, check):
+    """Bayes factors from the published formulas, with SciPy's own multivariate normal probabilities."""
+    group, targets = check.get("group"), sorted({c["target"] for t in check["theories"] for c in t["claims"]})
+    if group:
+        # The app numbers the words of a column in alphabetical order.
+        words = sorted({r[group] for r in rows})
+        groups = [np.array([float(r[check["outcome"]]) for r in rows if r[group] == w]) for w in words]
+        n = np.array([len(g) for g in groups])
+        mean, v = np.array([g.mean() for g in groups]), np.diag([g.var(ddof=1) / len(g) for g in groups])
+        assert len(targets) == len(words)
+        share = len(groups) * n
+    else:
+        y = column(rows, check["outcome"])
+        x = np.column_stack([column(rows, name) for name in check["variables"]])
+        n, k = x.shape
+        c = np.corrcoef(np.column_stack([x, y]).T)
+        inverse = np.linalg.inv(c[:k, :k])
+        mean = inverse @ c[:k, k]
+        s2 = (1 - c[k, :k] @ mean) * (n - 1) / (n - k - 1)
+        # Delta method, one variance of z at a time: cov(z_a z_b, z_c z_d) = r_ac r_bd + r_ad r_bc.
+        # b_i moves by (inverse x)_i e + b_i (x_i^2 - 1)/2 - b_i (y^2 - 1)/2.
+        r = c[k, :k]
+        v = np.array([[s2 * inverse[i, j] + mean[i] * mean[j] * ((c[i, j] ** 2 + 1 - r[i] ** 2 - r[j] ** 2) / 2 - 2 * s2)
+                       for j in range(k)] for i in range(k)]) / n
+        share = np.full(k, n)
+
+    def parts(theory):
+        equal, above = [], []
+        unit = np.eye(len(targets))
+        claims = {c["target"]: c for c in theory["claims"]}
+        signed = {t: unit[i] * (claims[t].get("sign") or 1) for i, t in enumerate(targets) if t in claims}
+        above += [signed[t] for t in signed if claims[t].get("sign")]
+        placed = sorted((t for t in signed if claims[t].get("place")), key=lambda t: claims[t]["place"])
+        for a, b in zip(placed, placed[1:]):
+            tied = claims[a]["place"] == claims[b]["place"]
+            (equal if tied else above).append(signed[a] - signed[b])
+        return np.array(equal).reshape(-1, len(targets)), np.array(above).reshape(-1, len(targets))
+
+    def weight(theory, m, s):
+        equal, above = parts(theory)
+        out = 1.0
+        if len(equal):
+            e, se = equal @ m, equal @ s @ equal.T
+            out *= stats.multivariate_normal(np.zeros(len(e)), se).pdf(e)
+            gain = s @ equal.T @ np.linalg.inv(se)
+            m, s = m - gain @ e, s - gain @ equal @ s
+        if len(above):
+            # A sign that follows from the others would make the matrix singular.
+            keep = [i for i, a in enumerate(above) if not any(np.allclose(a, p + q) for p in above for q in above if p is not a and q is not a)]
+            above = above[keep]
+            limits = above @ m
+            out *= stats.multivariate_normal(np.zeros(len(limits)), above @ s @ above.T, abseps=1e-10, releps=1e-10, maxpts=10**7).cdf(limits)
+        return out
+
+    both = check["theories"]
+    rank = np.linalg.matrix_rank(np.vstack([p for t in both for p in parts(t)]))
+    prior = v / np.sqrt(np.outer(rank / share, rank / share))
+    fit = [weight(t, mean, v) for t in both]
+    room = [weight(t, np.zeros(len(mean)), prior) for t in both]
+    # The examples order everything in each theory, so two orders never overlap; an equality has no volume.
+    full = [i for i, t in enumerate(both) if not len(parts(t)[0])]
+    support = [f / c for f, c in zip(fit, room)]
+    support.append((1 - sum(fit[i] for i in full)) / (1 - sum(room[i] for i in full)))
+    out = {("theory_ratio", 0, "first"): support[0] / support[1]}
+    for i, s in enumerate(support):
+        out["theory_support", i, "chance"] = 100 * s / sum(support)
+        out["theory_support", i, "bf_u"] = s
+    if not group:
+        for i in range(len(mean)):
+            out["theory_factors", i, "beta"], out["theory_factors", i, "se"] = mean[i], np.sqrt(v[i, i])
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -247,6 +320,7 @@ METHODS = {
     "moderation": moderation,
     "prediction": prediction,
     "pls": pls,
+    "theories": theories,
 }
 
 

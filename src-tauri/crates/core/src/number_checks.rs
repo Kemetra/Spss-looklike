@@ -5,7 +5,7 @@
 //! that is not tested.
 
 use crate::data_analysis::{
-    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, Model, Structure,
+    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, Model, Structure, Theory,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -35,6 +35,9 @@ pub struct NumberCheck {
     robust: bool,
     model: Option<Model>,
     structure: Option<Structure>,
+    /// Their targets are column keys, because a group has no name of its own to look up.
+    #[serde(default)]
+    theories: Vec<Theory>,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -169,6 +172,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             }
             None => None,
         },
+        theories: check.theories.clone(),
         question: None,
     };
     let result = run_analysis(&data, &request, rscript)?;
