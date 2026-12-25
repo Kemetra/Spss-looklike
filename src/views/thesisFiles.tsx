@@ -1,3 +1,4 @@
+import "../styles/words.css";
 import React, { createContext, useContext, useMemo } from "react";
 import { Languages } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";

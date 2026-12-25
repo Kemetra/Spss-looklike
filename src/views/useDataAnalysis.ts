@@ -430,6 +430,30 @@ export function useDataAnalysis(outputs?: ResultSink) {
     return done;
   }, []);
 
+  /** Leaves the open data, for a thesis that has none yet. The file itself stays where it is. */
+  const close = () => {
+    startOver();
+    typed.current += 1;
+    open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1 };
+    setMain(null);
+    setApart(null);
+    setData(null);
+    setSource(null);
+    setLook(null);
+    setChoices(NO_CHOICES);
+    setPreparation(NO_PREPARATION);
+    setLostSteps(0);
+    setPicking(true);
+    setFileChanged(false);
+    setFailed(null);
+    setAiDraft(null);
+    setSaved(false);
+    setPublished(NO_PUBLISHED);
+    setPublishedResult(null);
+    setPublishedError(null);
+    forget();
+  };
+
   const forget = () => {
     setOffer(null);
     setError(null);
@@ -481,7 +505,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, startOver,
-    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, goBackTo, snapshot, forget, fileChanged, autosaved,
+    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, goBackTo, snapshot, forget, close, fileChanged, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

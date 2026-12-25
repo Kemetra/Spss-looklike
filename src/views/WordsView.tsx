@@ -39,7 +39,38 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
       placeholder: f.written === l ? f.name : "",
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setWords(setName(words, f.name, l, e.target.value)),
     };
-    return f.group === "columns" || f.group === "titles" ? <input className="input" {...props} /> : <textarea className="textarea" rows={2} {...props} />;
+    return f.group === "columns" || f.group === "titles" || f.group === "data" ? <input className="input" {...props} /> : <textarea className="textarea" rows={2} {...props} />;
+  };
+
+  const table = (group: NameGroup) => {
+    // The rest of the file is never counted as missing, so it stays whole.
+    const rows = (group === "data" ? found : shown).filter((f) => f.group === group);
+    return (
+      rows.length > 0 && (
+        <table key={group} className="data-table words-table">
+          <caption>{t.groups[group]}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t.original}</th>
+              <th scope="col">{t.inArabic}</th>
+              <th scope="col">{t.inEnglish}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((f) => (
+              <tr key={f.name}>
+                <th scope="row">
+                  <bdi>{f.name}</bdi>
+                </th>
+                {LOCALES.map((l) => (
+                  <td key={l}>{field(f, l)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    );
   };
 
   return (
@@ -78,35 +109,10 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
           </div>
         )}
         {clashes.length > 0 && <p className="callout callout-warn">{t.clash(clashes.map((c) => (locale === "ar" ? `«${c}»` : `“${c}”`)).join(locale === "ar" ? "، " : ", "))}</p>}
-        {GROUPS.map((group) => {
-          const rows = shown.filter((f) => f.group === group);
-          return (
-            rows.length > 0 && (
-              <table key={group} className="data-table words-table">
-                <caption>{t.groups[group]}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{t.original}</th>
-                    <th scope="col">{t.inArabic}</th>
-                    <th scope="col">{t.inEnglish}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((f) => (
-                    <tr key={f.name}>
-                      <th scope="row">
-                        <bdi>{f.name}</bdi>
-                      </th>
-                      {LOCALES.map((l) => (
-                        <td key={l}>{field(f, l)}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )
-          );
-        })}
+        {GROUPS.map(table)}
+        {found.some((f) => f.group === "data") && (
+          <Disclosure title={t.groups.data}>{table("data")}</Disclosure>
+        )}
         {unused.length > 0 && (
           <Disclosure title={`${t.unused} (${unused.length})`}>
             <ul className="words-unused">

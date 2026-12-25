@@ -2,6 +2,7 @@ import React from "react";
 import { BookOpenText, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2 } from "lucide-react";
 import { api, pickDataFileDialog } from "../api/client";
 import type { MenuId } from "../components/AppShell";
+import { ThesisBar } from "../components/ThesisBar";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
@@ -11,6 +12,7 @@ import { useItemsShown } from "./thesisFiles";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import type { usePlanning } from "./usePlanning";
+import type { useTheses } from "./useTheses";
 import "../styles/home.css";
 
 /** Where the person stopped, and the steps of the work with what is ready in each. */
@@ -22,7 +24,8 @@ export const HomeView: React.FC<{
   onChooser: () => void;
   /** How to get R, while it is missing. */
   rSetup?: React.ReactNode;
-}> = ({ analysis, outputs, planning, onOpen, onChooser, rSetup }) => {
+  theses: ReturnType<typeof useTheses>;
+}> = ({ analysis, outputs, planning, onOpen, onChooser, rSetup, theses }) => {
   const { locale, tx, dir } = useI18n();
   const t = dataAnalysisText[locale];
   const { data, offer, busy } = analysis;
@@ -94,6 +97,8 @@ export const HomeView: React.FC<{
       </section>
 
       {rSetup}
+
+      <ThesisBar theses={theses} />
 
       <section>
         <h2 className="sheet-title">{tx("The steps of your work", "خطوات رسالتك")}</h2>

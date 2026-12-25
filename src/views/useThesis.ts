@@ -58,5 +58,13 @@ export function useThesis() {
     }
   };
 
-  return { thesis, path, busy, error, read, picked, pick, copy, writeCopy };
+  const close = () => {
+    setThesis(null);
+    setPath(null);
+    setPicked(new Set());
+    setCopy(null);
+    setError(null);
+  };
+
+  return { close, thesis, path, busy, error, read, picked, pick, copy, writeCopy };
 }

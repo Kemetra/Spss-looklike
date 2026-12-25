@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { lookToKeep, takeLook } from "../look";
+import { rememberThesis } from "../recentTheses";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { isObject, type Made, type SavedSession } from "./analysisChoices";
@@ -173,7 +175,8 @@ export function useOutputs() {
       const saved = now.current;
       const { items, chapter, viva, papers, comments, prior, words } = saved;
       const kept = work ?? now.current.work;
-      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers, comments, prior, words });
+      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers, comments, prior, words, look: lookToKeep() });
+      rememberThesis(path);
       put({ ...now.current, path, work: kept, unsaved: (["items", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) });
       return true;
     });
@@ -185,6 +188,8 @@ export function useOutputs() {
       const file = readOutputs(raw);
       if (!file) throw isFromNewerVersion(raw) ? "data_error|output_newer|" : "data_error|output_unreadable|";
       put({ ...file, liveId: null, path, unsaved: false });
+      if (isObject(raw)) takeLook(raw.look);
+      rememberThesis(path);
       setSelectedId(file.items[0]?.id ?? null);
       setRemoved(null);
       return file.work;

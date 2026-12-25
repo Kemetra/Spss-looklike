@@ -29,6 +29,11 @@ import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import { RCodePanel } from "./RCodePanel";
+import { NextSteps } from "../components/NextSteps";
+import { isLinked } from "./chapter";
+import type { StepPage } from "./nextSteps";
+import type { useTheses } from "./useTheses";
+import "../styles/ease.css";
 import { RepeatPanel } from "./RepeatPanel";
 import type { useRepeat } from "./useRepeat";
 import "../styles/outputs.css";
@@ -91,7 +96,10 @@ export const OutputsView: React.FC<{
   repeat: ReturnType<typeof useRepeat>;
   onAnalyse: () => void;
   onVersions: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onVersions }) => {
+  onPage: (page: StepPage) => void;
+  /** Opening another file changes the thesis, with its data. */
+  theses: ReturnType<typeof useTheses>;
+}> = ({ outputs, analysis, repeat, onAnalyse, onVersions, onPage, theses }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -111,16 +119,8 @@ export const OutputsView: React.FC<{
     if (dest) await outputs.saveTo(dest, analysis.snapshot());
   };
   const openData = async (saved: NonNullable<typeof work>) => setDataMissing(!(await analysis.continueWith(saved)));
-  const open = async () => {
-    const file = await pickOpenFileDialog(t.open, EXTENSION, t.fileKind);
-    if (!file) return;
-    setDataMissing(false);
-    const found = await outputs.openFrom(file);
-    // Data that is open already, or work that waits to be continued, is never replaced without asking.
-    if (found && !analysis.data && !analysis.offer) await openData(found);
-  };
   /** Work that stays when the list has no result. */
-  const hasOtherWork = outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0;
+  const hasOtherWork = outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0;
   const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || hasOtherWork) ? setAsked(() => action) : action());
 
   /** The entry whose R code is open. */
@@ -169,7 +169,10 @@ export const OutputsView: React.FC<{
     );
 
   const openButton = api.isTauri() && (
-    <button type="button" className="btn" onClick={orAsk(open)} disabled={listBusy}>
+    <button type="button" className="btn" onClick={() => {
+        setDataMissing(false);
+        theses.pick();
+      }} disabled={listBusy}>
       <FolderOpen size={15} aria-hidden="true" />
       {t.open}
     </button>
@@ -365,6 +368,7 @@ export const OutputsView: React.FC<{
             <>
               {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               {report && <ReportBody report={numberTables(report, look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />}
+              <NextSteps result={selected.result} around={{ inChapter: isLinked(outputs.chapter, selected.id), done: new Set(), tabs: null }} onGo={(goal) => "page" in goal && onPage(goal.page)} />
               {/* This one has its reason already, written before its numbers. */}
               {selected.result.analysis !== "shake" && <label className="da-field">
                 <span>{chapterText[locale].why}</span>
