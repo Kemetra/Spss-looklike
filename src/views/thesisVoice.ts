@@ -2,6 +2,26 @@ type Rule = readonly [RegExp | string, string];
 
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
+  ["The last tables show what the model leaves over.", "The tables of what is left over show what the model does not account for."],
+  ["Do not rely on this solution yet: ", "This solution is not dependable yet: "],
+  [" Read the relationships with care until the model fits.", " Until the model fits, its relationships are uncertain."],
+  ["so read it with the measures above", "so it is read together with the fit measures"],
+  ["Trust the 95% intervals more than the P column.", "The 95% intervals are more dependable here than the P column."],
+  [
+    "Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
+    "A change to the model needs a reason in the theory or in the wording of the items, and a change made after seeing the data has to be stated.",
+  ],
+  ["so do not rely on their shares", "so their shares are not dependable"],
+  [" Honest people can show one too, and the app removes nobody.", " Honest people can show one too."],
+  ["See whether the study says that it used one: ", "It is not known here whether the study used one: "],
+  [" If the question allows lower or higher ones, write them beside the axis.", ""],
+  [/No \S+, or not enough information\? (The real .*?) If all of these are small to you, .*? not enough to tell\./, "$1"],
+  [/To get an answer, write the smallest .*? that matters to you beside the columns\./, ""],
+  [/^The (\S+) matters: the whole interval is beyond (.*?), the smallest that matters to you\./, "The $1 is large enough to matter: the whole interval is beyond $2, the smallest value set as important."],
+  [/There is no (\S+) that matters to you/, "There is no $1 of the size set as important"],
+  ["it is too small to matter to you", "it is smaller than the size set as important"],
+  [/, the smallest that matters to you: /, ", the smallest value set as important: "],
+  ["Too small to matter to you: ", "Smaller than the size set as important: "],
   [" Judge whether it matters in practice.", ""],
   ["The order of the columns is your assumption.", "The order of the variables is an assumption of the study."],
   ["The direction of the arrows is your assumption.", "The direction of the arrows is an assumption of the study."],
@@ -30,6 +50,28 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  ["الجداول الأخيرة تعرض ما لم يشرحه النموذج.", "تعرض جداول مؤشرات التعديل ما لم يشرحه النموذج."],
+  ["لا تعتمد على هذه النتيجة بعد: ", "هذه النتيجة لا يُعتمد عليها بعد: "],
+  [" اقرأ العلاقات بحذر حتى تتحسن المطابقة.", " وتبقى العلاقات غير مؤكدة حتى تتحسن المطابقة."],
+  ["فاقرأه مع المؤشرات السابقة", "لذلك يُقرأ مع مؤشرات المطابقة"],
+  ["اعتمد على فترات الثقة 95% أكثر من عمود القيمة الاحتمالية.", "لذلك ففترات الثقة 95% أدق هنا من عمود القيمة الاحتمالية."],
+  [
+    "لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
+    "وتعديل النموذج يحتاج إلى سبب من النظرية أو من صياغة الفقرات، وأي تعديل بعد رؤية البيانات يجب ذكره.",
+  ],
+  ["فلا تعتمد على أنصبتها", "فلا يُعتمد على أنصبتها"],
+  ["العلامة سبب للمراجعة وليست دليلًا. قد تظهر عند شخص أجاب بصدق، والبرنامج لا يحذف أحدًا.", "العلامة سبب للفحص وليست دليلًا، فقد تظهر عند شخص أجاب بصدق."],
+  ["على الجملة وعكسها", "على العبارة وعكسها"],
+  ["، فانظر هل ذكر البحث أنه استخدمه: ", "، ولا يُعرف هنا هل استخدمه البحث: "],
+  [" إذا كان السؤال يسمح بإجابات أقل أو أعلى، فاكتبها عند المحور.", ""],
+  [/هل لا \S+ \S+، أم أن المعلومات لا تكفي؟ (.*?) إذا كانت كل هذه القيم صغيرة في نظرك، .*? لا يكفون للحكم\./, "$1"],
+  [/لتحصل على حكم واضح، اكتب أصغر .*? بجانب اختيار الأعمدة\./, ""],
+  [/^([^:]+): فترة الثقة كلها أبعد من (.*?)، وهو أصغر ما يهمك\./, "$1: فترة الثقة كلها أبعد من $2، وهو أصغر قدر اعتُبر مهمًا."],
+  [/(?<!أصغر )(علاقة|فرق) [تي]همك/, "$1 بالقدر الذي اعتُبر مهمًا"],
+  ["لكنها أصغر من أن تهمك", "لكنها أصغر من القدر الذي اعتُبر مهمًا"],
+  ["لكنه أصغر من أن يهمك", "لكنه أصغر من القدر الذي اعتُبر مهمًا"],
+  ["، وهو أصغر ما يهمك: ", "، وهو أصغر قدر اعتُبر مهمًا: "],
+  [/^أصغر من أن يهمك: /, "أصغر من القدر الذي اعتُبر مهمًا: "],
   ["لكن الفرق صغير، فاحكم على أهميته العملية.", "لكن الفرق صغير."],
   ["ترتيب الأعمدة افتراض منك.", "ترتيب المتغيرات افتراض من الدراسة."],
   ["اتجاه الأسهم افتراض منك.", "اتجاه الأسهم افتراض من الدراسة."],
@@ -78,4 +120,4 @@ export function inThesisVoice(text: string, locale: "ar" | "en"): string {
 
 /** Words that talk to the person. The test looks for them in every sentence that the app can write. */
 export const TO_THE_PERSON =
-  /بياناتك|خريطتك|ملفك|منك(?![\u0621-\u064a])|يهمك|راجع|احكم|تأكد|(?<![\u0621-\u064a])(ف?لا )?تعتمد عليها وحدها|لا تعتمد|فاعتبر|استخدم |فاعكس|أخذنا|نعتبر|رأيك|الجملة|الجمل |\b([Yy]ours?|[Yy]ou|[Jj]udge|[Cc]heck that|check their|[Rr]eview|[Uu]se this|[Ss]ee the|we|treat these|do not rely|[Tt]he sentences?|sentences above)\b/;
+  /بياناتك|خريطتك|ملفك|منك(?![\u0621-\u064a])|يهمك|راجع|احكم|تأكد|(?<![\u0621-\u064a])(ف?لا )?تعتمد عليها وحدها|لا تعتمد|فاعتبر|استخدم |فاعكس|أخذنا|نعتبر|رأيك|نظرك|الجملة|الجمل |(?<![\u0621-\u064a])(ف?(?:اعتمد|اقرأ|اكتب|انظر|تهمك)|لا تعدّل|لتحصل|واذكر)|\b([Yy]ours?|[Yy]ou|[Jj]udge|[Cc]heck that|check their|[Rr]eview|[Uu]se this|[Ss]ee the|we|treat these|[Dd]o not rely|[Rr]ead the relationships|so read it|[Tt]rust the|[Cc]hange the model|write (?:them|the)|[Ss]ee whether|[Tt]he sentences?|sentences above)\b/;

@@ -48,11 +48,17 @@ describe("reading hypotheses", () => {
 describe("findings", () => {
   it("use the p-value that the result page uses, for every analysis that has a test", () => {
     const without = Object.entries(results).filter(([, r]) => findingsOf(r, "en").length === 0).map(([k]) => k);
-    expect(without.sort()).toEqual(["descriptives", "prediction", "reliability", "theories"]);
+    expect(without.sort()).toEqual(["answer_signs", "descriptives", "prediction", "reliability", "theories"]);
     for (const [name, r] of Object.entries(results)) {
       const p = findingsOf(r, "en").find((f) => f.main && (f.clear || r.analysis !== "correlation"))?.stat.match(/p [<=>] [.\d]+/)?.[0];
       // The page answers a question by its interval, and the page names a path without its p-value when it is not clear.
-      if (!p || r.analysis === "pls" || r.analysis === "ask") continue;
+      // Correlations between the axes stand in a table and a drawing, without a sentence for each.
+      if (!p || r.analysis === "pls" || r.analysis === "ask" || name === "cfa") continue;
+      // Without a clear sign that agreement matters, its sentence says so in words.
+      if (r.analysis === "agreement") {
+        expect(buildReport(r, "en").paragraphs[0]).toMatch(/^There is no sufficient evidence that agreement/);
+        continue;
+      }
       expect(buildReport(r, "en").paragraphs.join(" ").replace(/\u00a0/g, " "), name).toContain(p);
     }
   });
@@ -69,6 +75,34 @@ describe("findings", () => {
     expect(rest.map((f) => [f.key, f.clear])).toEqual([["total_effect", true], ["direct_effect", true]]);
   });
 
+  it("read the paths of a covariance model, and the correlations when it has none", () => {
+    const [first, , , indirect] = findingsOf(results.sem, "en");
+    expect(first).toMatchObject({ key: "path:L1|L2", names: ["Ease", "Interaction"], stat: "β = 0.326, C.R. = 2.629, p = .009", clear: true, sign: 1, main: true });
+    // The interval is that of the standardised value.
+    expect(indirect).toMatchObject({ key: "indirect:L1|L2|L3", stat: "β = 0.034, 95% CI [-0.053, 0.115]", clear: false, main: false });
+    expect(findingsOf(results.cfa, "en")[0]).toMatchObject({ key: "joined:L1|L2", stat: "r = 0.326, C.R. = 2.495, p = .013", clear: true, main: true });
+    expect([testName(results.sem, "en"), testName(results.cfa, "en")]).toEqual([expect.stringContaining("CB-SEM"), expect.stringContaining("CFA")]);
+  });
+
+  it("read agreement only when the two columns say something together", () => {
+    const main = (r: DataAnalysisResult) => findingsOf(r, "en").filter((f) => f.main).map((f) => [f.key, f.clear]);
+    expect(main(results.agreement)).toEqual([["differ_curve", false]]);
+    const nothing = structuredClone(results.agreement);
+    nothing.tables.find((t) => t.id === "agreement_tests")!.rows[0].cells[4] = 0.4;
+    expect(main(nothing)).toEqual([["model", false]]);
+    expect(findingsOf(nothing, "en")).toHaveLength(1);
+  });
+
+  it("read the two sides of a turning point only when there is one", () => {
+    const keys = (r: DataAnalysisResult) => findingsOf(r, "en").map((f) => f.key);
+    expect(findingsOf(results.turning, "en")[0]).toMatchObject({ stat: "F = 3.469, p = .218", clear: false, directions: null });
+    expect(keys(results.turning)).toEqual(["turning_point", "whole_line"]);
+    const bent = structuredClone(results.turning);
+    bent.tables.find((t) => t.id === "turning_point")!.rows[0].cells[4] = 0.01;
+    expect(keys(bent)).toEqual(["turning_point", "before_turn", "after_turn"]);
+    expect(findingsOf(bent, "en")[0].stat).toBe("the point = 2.824, F = 3.469, p = .010");
+  });
+
   it("have a name for every test, in both languages", () => {
     for (const [name, r] of Object.entries(results)) for (const locale of ["ar", "en"] as const) expect(testName(r, locale), name).toBeTruthy();
     expect(testName(results.robust, "en")).toBe("Multiple linear regression, with robust standard errors (HC3)");
@@ -79,7 +113,12 @@ describe("findings", () => {
     expect(keys("correlations", "Interaction is related to satisfaction")).toEqual(["V18|V19"]);
     expect(keys("regression", "Ease predicts satisfaction")).toEqual(["factor:V17"]);
     expect(keys("regression", "These factors matter")).toEqual(["model"]);
-    expect(keys("pls", "Ease affects satisfaction through interaction")).toEqual(["indirect:L1|L2|L3"]);
+    for (const model of ["pls", "sem"]) {
+      expect(keys(model, "Ease affects satisfaction through interaction")).toEqual(["indirect:L1|L2|L3"]);
+      expect(keys(model, "Ease affects satisfaction")).toEqual(["path:L1|L3"]);
+    }
+    expect(keys("agreement", "Agreement between ease and interaction raises satisfaction")).toEqual(["differ_curve"]);
+    expect(keys("turning", "Ease stops raising satisfaction at some point")).toEqual(["turning_point"]);
   });
 
   it("find Arabic names behind the letters that join them", () => {
