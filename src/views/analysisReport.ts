@@ -312,6 +312,9 @@ const COUNTS = new Set(["n", "unknowns", "missing", "items", "df", "df1", "df2",
 const ONE_DECIMAL = new Set(["weight", "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
+/** Answers themselves, not averages of them. A column of whole ones is written without ".000". */
+const ANSWERS = new Set(["min", "q1", "median", "q3", "max"]);
+
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
 const ltr = (s: string, locale: Locale) => (locale === "ar" ? `\u200e${s}\u200e` : s);
 
@@ -1017,6 +1020,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
   const tables = inSpssOrder(result).map((t) => filled(shapeShake(result, shapeSix(t, locale), locale))).map((t) => {
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => t.id === "recipe_parts" || isLevel(i) || t.columns[i].format === "direction";
+    const whole = t.columns.map((c, i) => ANSWERS.has(c.format) && t.rows.every((r) => r.cells[i] === null || Number.isInteger(r.cells[i])));
     const subject = t.subject ? `: ${label(t.subject)}` : "";
     return {
       title: `${tableName(t.id)}${subject}`,
@@ -1029,6 +1033,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
           if (Array.isArray(v)) return v.map(label).join(locale === "ar" ? "، " : ", ");
           if (t.id === "recipe_parts") return partMark(v);
           if (t.columns[i].format === "direction") return L(DIRECTIONS[String(v ?? 0)]);
+          if (whole[i] && v !== null) return String(v);
           return isLevel(i) ? levelText(label(t.subject ?? row.label), v) : formatNumber(t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? furtherFormat(t.id, t.columns[i].format), v);
         }),
       ]),

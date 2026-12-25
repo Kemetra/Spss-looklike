@@ -92,6 +92,12 @@ The foot of the menu always says that files stay local and whether R was found. 
 | `ProvenanceLink` | Entity kind (`hypothesis`, `plan`, `analysis`, `run`, `artifact`, `report`) + ID | Direct cross-section navigation preserving stable IDs |
 | `EmptyState` | Loading / Empty / Error / Unknown / Restricted | Clear next safe action, never blank screen |
 
+### Result tables and drawings
+- The app's own look has thin lines between all rows and columns, shaded headings, and every second row shaded. The first column, which names the row, is set off by a stronger line and stays in sight when a wide table slides. SPSS, APA and thesis looks keep their own rules.
+- Two headings that say the same thing twice, such as the ends of an interval, share one heading above both (`sharedHeadings`).
+- A lowest, middle or highest answer is written without ".000" when its whole column is made of whole numbers.
+- Every drawing is one SVG made with `Chart.tsx`: the names of its lines, sides and values are inside it. `figureWords.ts` writes its title and the "How to read it" sentences, which never say more than the test does. A new kind of drawing needs both.
+
 ## 7. Bilingual EN/AR & RTL Rules
 - The first launch is Arabic. The switch is in the top bar on every page and the choice is remembered.
 - Interface copy lives in `src/i18n/en.ts` and `ar.ts`, or beside its element through `tx(english, arabic)`.

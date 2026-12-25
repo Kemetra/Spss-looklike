@@ -128,7 +128,7 @@ def main():
             for name in ["ساعات المذاكرة", "المتوقع", "النوع"]:
                 page.locator(".da-columns input").nth(names.index(name)).check()
             run("4-shares", "أكبر نصيب لـ«ساعات المذاكرة»", "وتقدمه على")
-            expect(result.locator(".share-fill")).to_have_count(3)
+            expect(result.locator(".share-bars .chart-value")).to_have_count(3)
 
             # 5. A turning point.
             kind("نقطة التحول")
