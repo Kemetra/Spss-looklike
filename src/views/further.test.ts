@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import { resultForAi } from "../ai";
+import type { AnalysisKind, DataAnalysisResult, DataColumn, DatasetSummary, ResultTable } from "../types/dataAnalysis";
+import { NO_CHOICES, keepKnown, moveChoices, readChoices, readSession, type Choices, type SavedSession } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
+
+const column = (key: string, name: string, more: Partial<DataColumn> = {}): DataColumn => ({
+  key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 30, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...more,
+});
+const file = (columns: DataColumn[]): DatasetSummary => ({ token: "t", sha256: "one", fileName: "f.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 60, preview: [], columns });
+const data = file([column("V1", "w1"), column("V2", "w2"), column("V3", "w3"), column("V4", "class", { kind: "text", distinct: 25 }), column("V5", "sex", { kind: "text", distinct: 2 }), column("V6", "own code", { distinct: 60 })]);
+const ask = (choices: Partial<Choices>) => readChoices(data, { ...NO_CHOICES, ...choices });
+
+describe("the choices", () => {
+  it("a place may have many words, but not a different one for each person", () => {
+    const form = ask({ kind: "nested", outcome: "V1", group: "V4" });
+    expect(form.groups.map((c) => c.key)).toEqual(["V2", "V3", "V4", "V5"]);
+    expect(form.request).toMatchObject({ analysis: "nested", outcome: "V1", group: "V4", variables: [], further: { split: false } });
+    expect(form.options.map((c) => c.key)).not.toContain("V4");
+    // Nothing to split without a factor.
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true }).request?.further.split).toBe(false);
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true, chosen: ["V2"] }).request?.further.split).toBe(true);
+  });
+
+  it("the times of a change must rise", () => {
+    const growth = { kind: "growth" as const, chosen: ["V1", "V2", "V3"], others: ["V5", "V1"] };
+    expect(ask({ ...growth, chosen: ["V1", "V2"] }).request).toBeNull();
+    // A column cannot be a time and a reason at once.
+    expect(ask(growth).request?.further).toEqual({ split: false, times: [0, 1, 2], others: ["V5"], count: null });
+    expect(ask({ ...growth, times: { V3: "12", V2: "3.5" } }).request?.further.times).toEqual([0, 3.5, 12]);
+    for (const V2 of ["0", "2", "", "soon"]) expect(ask({ ...growth, times: { V2 } }).request).toBeNull();
+  });
+
+  it("the second list follows its columns to a changed file, and drops the ones that are gone", () => {
+    const saved = {
+      v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: null, sha256: "one", columns: ["w1", "w2", "w3"],
+      choices: { ...NO_CHOICES, kind: "growth", chosen: ["V1", "V2", "V3"], others: ["V2"], times: { V3: "9" } }, showResult: true, autoUpdate: true, savedAt: "x",
+    } as SavedSession;
+    const moved = moveChoices(saved, file([column("V1", "w3"), column("V2", "w2")]));
+    expect([moved.chosen, moved.others, moved.times]).toEqual([["V2", "V1"], ["V2"], { V1: "9" }]);
+    expect(keepKnown({ ...NO_CHOICES, others: ["S1", "V1"] }, data).others).toEqual(["V1"]);
+    expect(readSession(saved)?.choices.times).toEqual({ V3: "9" });
+    const older = { ...saved, choices: Object.fromEntries(Object.entries(saved.choices).filter(([k]) => !["others", "times", "count", "split"].includes(k))) };
+    expect(readSession(older)?.choices).toMatchObject({ others: [], times: {}, count: null, split: false });
+    for (const bad of [{ times: { V1: 3 } }, { count: 1 }, { others: [1] }]) expect(readSession({ ...saved, choices: { ...saved.choices, ...bad } })).toBeNull();
+  });
+});
+
+const word = (key: string) => ({ key, names: [] as string[] });
+const table = (id: string, columns: string[], rows: [string, string[], (number | null)[]][]): ResultTable => ({
+  id, subject: null, columns: columns.map(word), rows: rows.map(([key, names, cells]) => ({ label: { key, names }, cells })),
+});
+const report = (analysis: AnalysisKind, tables: ResultTable[], more: Partial<DataAnalysisResult> = {}, locale: "ar" | "en" = "en") =>
+  buildReport({
+    analysis, method: "pearson", outcome: "score", group: "class", tables, notes: [], completeRows: false, missingCodes: [], preparation: { codings: [], reversed: [], scores: [] },
+    rowsUsed: 60, rowsTotal: 60, fileName: "f.csv", sheet: null, fileSha256: "x", rVersion: "4", appVersion: "1", ranAt: "2026-12-25T00:00:00Z", ...more,
+  } as DataAnalysisResult, locale);
+
+describe("the sentences", () => {
+  it("say how much depends on the place, and when ignoring it would change the conclusion", () => {
+    const shown = report("nested", [
+      table("place_share", ["icc", "ci_low", "ci_high", "chi2", "p", "design_effect"], [["icc", [], [0.3, 0.1, 0.5, 20, 0.001, 2]]]),
+      table("nested_coefficients", ["b", "se", "p"], [["constant", [], [1, 1, 0.5]], ["V2", ["hours"], [0.4, 0.3, 0.2]], ["V5=2", ["girl"], [-2, 0.5, 0.01]]]),
+      table("nested_ordinary", ["p_plain", "p_nested"], [["V2", ["hours"], [0.01, 0.2]], ["V5=2", ["girl"], [0.001, 0.01]]]),
+    ]);
+    const text = shown.paragraphs.join("\n");
+    expect(text).toContain("30.0% of the differences in “score” lie between the places");
+    expect(text).toContain("“score” is lower by 2.000 for “girl”");
+    expect(text).toContain("no sufficient evidence of a relationship for: “hours”");
+    expect(text).toContain("Ignoring the places would change the conclusion about: “hours”.");
+  });
+
+  it("keep the two sides of a factor apart", () => {
+    const shown = report("nested", [table("nested_coefficients", ["b", "p"], [["V2|within", ["hours"], [0.4, 0.01]], ["V2|between", ["hours"], [-1, 0.01]]])]);
+    expect(shown.paragraphs.join("\n")).toMatch(/Inside a place: .*“hours” has “score” higher by 0.400[\s\S]*Between places: .*lower by 1.000/);
+    expect(shown.tables[0].rows.map((r) => r[0].replace("\u200e", ""))).toEqual(["hours: inside the place", "hours: between places"]);
+  });
+
+  it("count the people who changed, and do not promise more than the data show", () => {
+    const tables = [
+      table("growth_means", ["time", "n", "mean", "sd"], [["V1", ["w1"], [0, 60, 5, 1]], ["V2", ["w2"], [3, 60, 6, 1]], ["V3", ["w3"], [12, 60, 7, 1]]]),
+      table("growth_coefficients", ["b", "p", "ci_low", "ci_high"], [["start", [], [5, 0, 4, 6]], ["step", [], [0.2, 0.01, 0.1, 0.3]], ["V5=2", ["girl"], [1, 0.4, -1, 3]], ["V5=2|time", ["girl"], [0.1, 0.3, -0.1, 0.3]]]),
+      table("growth_spread", ["sd", "chi2", "p"], [["start", [], [1, null, null]], ["step", [], [0.1, 1, 0.4]]]),
+      table("growth_line", ["chi2", "df", "p"], [["line", [], [9, 1, 0.003]]]),
+      table("growth_people", ["n", "up", "unclear", "down"], [["total", [], [60, 20, 37, 3]]]),
+    ];
+    const notes = [{ code: "reference_group", detail: { key: "V5=1", names: ["boy"] } }];
+    const shown = report("growth", tables, { notes });
+    const text = shown.paragraphs.join("\n");
+    expect(text).toContain("For “boy”, on average: the measure goes up by 0.200");
+    expect(text).toContain("Of 60 people, 20 clearly went up, 3 clearly went down, and for 37 the change is not clear.");
+    expect(text).toContain("no sufficient evidence that the change differs with: “girl”");
+    expect(text).toContain("A straight line does not describe the averages well");
+    // The people who changed are for the person's eyes only.
+    const each = report("growth", [...tables, table("growth_up", ["slope"], [["17", [], [0.9]]])], { notes });
+    expect(each.tables[5].rows).toEqual([["17", "0.900"]]);
+    expect(resultForAi(each, "f.csv").tables).toHaveLength(5);
+    expect(shown.title).toBe("Change over time: w1, w2, w3");
+    expect(shown.tables[0].rows[2].slice(0, 2)).toEqual(["w3", "12"]);
+    expect(report("growth", tables, { notes }, "ar").paragraphs.join("\n")).toContain("ارتفع");
+  });
+
+  it("tell what leaving people out would have said", () => {
+    const text = report("missing_answers", [
+      table("missing_people", ["n", "percent"], [["complete", [], [40, 66.7]], ["incomplete", [], [20, 33.3]]]),
+      table("little", ["chi2", "df", "p"], [["little", [], [3, 4, 0.5]]]),
+      table("missing_coefficients", ["b", "p"], [["constant", [], [1, 0]], ["V2", ["hours"], [0.5, 0.02]]]),
+      table("missing_left_out", ["b", "p"], [["constant", [], [1, 0]], ["V2", ["hours"], [0.4, 0.08]]]),
+    ], { notes: [{ code: "copies", detail: word("34") }] }).paragraphs.join("\n");
+    expect(text).toContain("20 people (33.3%) have at least one gap");
+    expect(text).toContain("filled 34 times");
+    expect(text).toContain("would change the conclusion about: “hours”");
+    expect(text).toContain("This does not prove that they are random");
+  });
+
+  it("describe hidden groups without claiming that they are real", () => {
+    const notes = [{ code: "lowest_bic", detail: word("3") }];
+    const tables = [
+      table("profile_sizes", ["n", "percent"], [["group1", [], [40, 66.7]], ["group2", [], [20, 33.3]]]),
+      table("profile_z", ["group1", "group2"], [["V1", ["w1"], [-0.6, 1.2]], ["V2", ["w2"], [0.1, -0.2]]]),
+      table("profile_shares", ["group1", "group2"], [["V5=1", ["boy"], [55.123, 40]]]),
+    ];
+    const shown = report("profiles", tables, { notes, further: { split: false, times: [], others: [], count: 2 } });
+    const text = shown.paragraphs.join("\n");
+    expect(text).toContain("You chose 2 groups. The best fit has 3");
+    expect(text).toContain("Group 1 (40 people, 66.7%): low in “w1”.");
+    expect(text).toContain("Group 2 (20 people, 33.3%): high in “w1”.");
+    expect(text).toContain("not proof that such kinds of people exist");
+    expect(shown.figures?.[0]).toMatchObject({ type: "profiles", columns: ["w1", "w2"] });
+    expect(shown.tables[2].headers).toEqual(["", "Group 1", "Group 2"]);
+    expect(shown.tables[2].rows[0]).toEqual(["boy", "55.1", "40.0"]);
+    const none = report("profiles", [table("profile_fit", ["bic"], [["groups1", [], [900]]])], { notes: [{ code: "lowest_bic", detail: word("1") }] });
+    expect(none.paragraphs[0]).toContain("no sufficient evidence of hidden groups");
+  });
+});

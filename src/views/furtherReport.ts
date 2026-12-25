@@ -48,6 +48,8 @@ export const FURTHER_TABLES: Record<string, Pair> = {
 export const FURTHER_WORDS: Record<string, Pair> = {
   places: ["Between places", "بين الأماكن"],
   people: ["Between people of one place", "بين أشخاص المكان الواحد"],
+  fewest: ["Fewest in a place", "أقل عدد في مكان"],
+  most: ["Most in a place", "أكبر عدد في مكان"],
   icc: ["Share of the place (ICC)", "نصيب المكان (ICC)"],
   design_effect: ["Design effect", "أثر التصميم"],
   b_plain: ["B, place ignored", "B دون مراعاة المكان"],
@@ -97,7 +99,7 @@ export const FURTHER_WORDS: Record<string, Pair> = {
   certainty: ["Average certainty %", "متوسط الثقة في التصنيف %"],
 };
 
-export const FURTHER_COUNTS = ["places", "up", "unclear", "down", "answered", "gone", "patterns", "parameters", "smallest", "samples"];
+export const FURTHER_COUNTS = ["places", "fewest", "most", "up", "unclear", "down", "answered", "gone", "patterns", "parameters", "smallest", "samples"];
 export const FURTHER_ONE_DECIMAL = ["lost", "certainty"];
 export const FURTHER_PROBABILITIES = ["p_plain", "p_nested"];
 
@@ -105,9 +107,7 @@ export const FURTHER_PROBABILITIES = ["p_plain", "p_nested"];
 const HEADINGS: Record<string, Pair> = {
   "places|n": ["People", "الأشخاص"],
   "places|places": ["Places", "الأماكن"],
-  "places|min": ["Fewest in a place", "أقل عدد في مكان"],
   "places|mean": ["Average in a place", "متوسط العدد في المكان"],
-  "places|max": ["Most in a place", "أكبر عدد في مكان"],
   "growth_lines|x_low": ["From: time", "من: الوقت"],
   "growth_lines|x_high": ["To: time", "إلى: الوقت"],
   "growth_lines|y_low": ["From: average", "من: المتوسط"],
@@ -123,6 +123,13 @@ const ROWS: Record<string, Pair> = {
   se: ["standard error", "الخطأ المعياري"],
 };
 
+/** The kind of number in a cell, where the name of its column does not say it. */
+export const furtherFormat = (table: string, column: string) =>
+  table === "profile_shares" ? "percent" : table === "growth_lines" && column.startsWith("x_") ? "time" : column;
+
+/** Tables with a row for each person. */
+export const PERSON_TABLES = ["growth_up", "growth_down"];
+
 const isOurs = (analysis: string) => analysis in FURTHER_TITLES;
 
 /** The name of a column or a row where these analyses need more than the shared words; undefined elsewhere. */
@@ -135,7 +142,8 @@ export function furtherLabel(result: DataAnalysisResult, table: string, l: Resul
   if (l.names.length === 0) return ROWS[`${table}|${l.key}`] && L(ROWS[`${table}|${l.key}`]);
   const [name, part] = [l.names[0], l.key.split("|")[1]];
   const more = part ? ROWS[part] : table === "growth_coefficients" ? ROWS["growth_coefficients|"] : undefined;
-  return more ? `${name}: ${L(more)}` : name;
+  // The mark keeps the parts in order when the name is in the other language.
+  return more ? `${L(["\u200e", "\u200f"])}${name}: ${L(more)}` : name;
 }
 
 export const FURTHER_NOTES: Record<string, (x: string) => Pair> = {
@@ -162,6 +170,14 @@ export const FURTHER_NOTES: Record<string, (x: string) => Pair> = {
   other_unusable: (x) => [`These columns could not be compared between the groups: ${x}.`, `أعمدة تعذرت مقارنتها بين الأنواع: ${x}.`],
 };
 
+/** What stands after the title, for results without an outcome: the first and the last of their columns. */
+export function furtherAbout(result: DataAnalysisResult, locale: "ar" | "en"): string | undefined {
+  const id = { growth: "growth_means", profiles: "profile_means" }[result.analysis as "growth"];
+  const names = result.tables.find((t) => t.id === id)?.rows.map((r) => r.label.names[0]) ?? [];
+  const comma = locale === "ar" ? "، " : ", ";
+  return names.length > 3 ? `${names[0]} ... ${names[names.length - 1]}` : names.join(comma) || undefined;
+}
+
 interface Tools {
   locale: "ar" | "en";
   num: (key: string, v: number | null) => string;
@@ -174,7 +190,12 @@ const NOTABLE = 0.5;
 
 const cell = (t: ResultTable | undefined, row: number, col: string): number | null => t?.rows[row]?.cells[t.columns.findIndex((c) => c.key === col)] ?? null;
 
-export function describeFurther(result: DataAnalysisResult, { locale, num, pText, ltr }: Tools) {
+export function describeFurther(result: DataAnalysisResult, { locale, ...tools }: Tools) {
+  // Without a mark after it, a number and the next one would swap places in an Arabic sentence.
+  const apart = (s: string) => (locale === "ar" ? `${s}\u200f` : s);
+  const num = (key: string, v: number | null) => apart(tools.num(key, v));
+  const pText = (p: number) => apart(tools.pText(p));
+  const ltr = (s: string) => apart(tools.ltr(s));
   const paragraphs: string[] = [];
   const figures: ReportFigure[] = [];
   const footnotes: string[] = [];
@@ -200,12 +221,12 @@ export function describeFurther(result: DataAnalysisResult, { locale, num, pText
     const [icc, low, high, p] = ["icc", "ci_low", "ci_high", "p"].map((c) => cell(about, 0, c));
     say(
       `${share(icc)} of the differences in ${outcome} lie between the places, and the rest between people of the same place (95% interval ${share(low)} to ${share(high)}).`,
-      `${share(icc)} من الاختلاف في ${outcome} يرجع إلى الفرق بين الأماكن، والباقي بين أشخاص المكان الواحد (فترة الثقة 95% من ${share(low)} إلى ${share(high)}).`,
+      `${share(icc)} من الاختلاف في ${outcome} يقع بين الأماكن، والباقي بين أشخاص المكان الواحد (فترة الثقة 95% من ${share(low)} إلى ${share(high)}).`,
     );
     if ((p ?? 1) < 0.05) {
       say(
-        `People of one place are more alike than people of different places (${pText(p!)}), so an ordinary analysis would look surer than it should.`,
-        `أشخاص المكان الواحد أكثر تشابهًا من أشخاص أماكن مختلفة (${pText(p!)})، لذلك يظهر التحليل العادي واثقًا أكثر مما يجب.`,
+        `People of one place are more alike than people of different places (${pText(p!)}), so an ordinary analysis, which treats them as unrelated, can mislead.`,
+        `أشخاص المكان الواحد أكثر تشابهًا من أشخاص أماكن مختلفة (${pText(p!)})، لذلك قد يضلل التحليل العادي، لأنه يعاملهم كأنهم لا علاقة بينهم.`,
       );
     } else {
       say(
@@ -222,13 +243,13 @@ export function describeFurther(result: DataAnalysisResult, { locale, num, pText
       const more = b > 0 ? "higher" : "lower";
       const moreAr = b > 0 ? "أعلى" : "أقل";
       if (category && !part) {
-        say(`${outcome} is ${more} by ${size(b)} for ${name} than for the group it is compared with, among people of the same place (${pText(sure)}).`, `${outcome} ${moreAr} بمقدار ${size(b)} عند ${name} مقارنة بالفئة المرجعية، مع تثبيت المكان (${pText(sure)}).`);
+        say(`${outcome} is ${more} by ${size(b)} for ${name} than for the group it is compared with, allowing for the place (${pText(sure)}).`, `${outcome} ${moreAr} بمقدار ${size(b)} عند ${name} مقارنة بالفئة المرجعية، مع مراعاة المكان (${pText(sure)}).`);
       } else if (part === "within") {
         say(`Inside a place: a person who is one unit above the average of their place in ${name} has ${outcome} ${more} by ${size(b)} on average (${pText(sure)}).`, `داخل المكان: من يزيد وحدة واحدة عن متوسط مكانه في ${name} يكون عنده ${outcome} ${moreAr} بمقدار ${size(b)} في المتوسط (${pText(sure)}).`);
       } else if (part === "between") {
         say(`Between places: a place whose average in ${name} is one unit higher has an average ${outcome} ${more} by ${size(b)} (${pText(sure)}).`, `بين الأماكن: المكان الذي يزيد متوسطه وحدة واحدة في ${name} يكون متوسط ${outcome} فيه ${moreAr} بمقدار ${size(b)} (${pText(sure)}).`);
       } else {
-        say(`Each extra unit of ${name} goes with ${outcome} ${more} by ${size(b)}, with the place and the other factors alike (${pText(sure)}).`, `كل زيادة بوحدة واحدة في ${name} يقابلها ${outcome} ${moreAr} بمقدار ${size(b)}، مع تساوي المكان وباقي العوامل (${pText(sure)}).`);
+        say(`Each extra unit of ${name} goes with ${outcome} ${more} by ${size(b)}, allowing for the place and with the other factors alike (${pText(sure)}).`, `كل زيادة بوحدة واحدة في ${name} يقابلها ${outcome} ${moreAr} بمقدار ${size(b)}، مع مراعاة المكان وتساوي باقي العوامل (${pText(sure)}).`);
       }
     }
     const unsure = rows.filter((r) => r.p >= 0.05).map((r) => rowName("nested_coefficients", r.label));

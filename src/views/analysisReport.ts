@@ -6,7 +6,7 @@ import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, desc
 import { mapFigure, mapParagraphs } from "./causeMapReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 
-import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, describeFurther, furtherLabel } from "./furtherReport";
+import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -891,9 +891,10 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
         ...row.cells.map((v, i) => {
           if (Array.isArray(v)) return v.map(label).join(locale === "ar" ? "، " : ", ");
           if (t.columns[i].format === "direction") return L(DIRECTIONS[String(v ?? 0)]);
-          return isLevel(i) ? levelText(label(t.subject ?? row.label), v) : formatNumber(row.format ?? t.columns[i].format, v);
+          return isLevel(i) ? levelText(label(t.subject ?? row.label), v) : formatNumber(row.format ?? furtherFormat(t.id, t.columns[i].format), v);
         }),
       ]),
+      ...(PERSON_TABLES.includes(t.id) ? { onePerRow: true } : {}),
       // The 1 of a column with itself is written as a word, but it is a number too.
       numbers: t.rows.map((row) => row.cells.map((v, i) => (Array.isArray(v) ? (v.map(label).join() === "1" ? 1 : null) : isWord(i) ? null : v))),
     };
@@ -1185,7 +1186,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       : `File: ${result.fileName}${sheet}, fingerprint ${hash}. Calculated with R ${result.rVersion} and Thesis Studio ${result.appVersion} on ${day}.`,
   );
 
-  const about = structure
+  const about = furtherAbout(result, locale) ?? (structure
     ? structure.constructs.map((c) => c.name).join(comma)
     : map
       ? [map.nodes[map.focal].name, outcome].join(comma)
@@ -1193,7 +1194,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
-      : [result.outcome, question ? question.factor : result.group].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ");
+      : [result.outcome, question ? question.factor : result.group].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by "));
   const title = L(TITLES[find("share_change") ? "change" : result.analysis]);
   return { locale, title: about ? `${title}: ${about}` : title, paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
 }

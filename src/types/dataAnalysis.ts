@@ -302,7 +302,14 @@ export interface AnalysisReport {
   title: string;
   paragraphs: string[];
   /** `numbers` has the full number behind each cell after the row's name, for Excel. */
-  tables: { title: string; headers: string[]; rows: string[][]; numbers?: (number | null)[][] }[];
+  tables: {
+    title: string;
+    headers: string[];
+    rows: string[][];
+    numbers?: (number | null)[][];
+    /** Each row is one person of the file, so the table is never sent to the optional AI. */
+    onePerRow?: boolean;
+  }[];
   footnotes: string[];
   /** What a script showed, in its own order. Stands after the tables. */
   blocks?: ReportBlock[];

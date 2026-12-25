@@ -7,7 +7,7 @@
 # joint tests by Fai and Cornelius (1996), and R squared by Nakagawa and Schielzeth (2013).
 
 # With fewer places than this, their spread cannot be told from chance at all.
-MIN_PLACES <- 3L
+MIN_PLACES <- 5L
 # Conventions: below the first even the relationships are rough, below the second the places' own values are.
 FEW_PLACES <- 10L
 SOME_PLACES <- 30L
@@ -244,7 +244,7 @@ nested <- function(data) {
   places <- length(size)
   if (places < MIN_PLACES) fail("too_few_places", gv)
   if (max(size) < 2L) fail("one_per_place", gv)
-  put("places", "people", n = length(y), places = places, min = min(size), mean = mean(size), max = max(size))
+  put("places", "people", n = length(y), places = places, fewest = min(size), mean = mean(size), most = max(size))
   if (places < FEW_PLACES) note("few_places", places) else if (places < SOME_PLACES) note("some_places", places)
 
   one <- matrix(1, length(y), 1L, dimnames = list(NULL, "constant"))
