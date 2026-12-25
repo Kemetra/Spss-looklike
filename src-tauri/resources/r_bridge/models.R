@@ -1,0 +1,337 @@
+# Thesis Studio: mediation and moderation. Read by analyze_data.R, which defines put(), note(),
+# fail() and the other helpers, and describes the contract with the app.
+#
+# The models are ordinary regressions, as described in Hayes, "Introduction to Mediation,
+# Moderation, and Conditional Process Analysis". Written from the published formulas.
+
+BOOT_SEED <- 20251225L
+# One percentile interval needs thousands of samples. With tens of thousands of people a thousand
+# are plenty, and more would take minutes.
+boot_samples <- function(n) if (n > 20000L) 1000L else 5000L
+
+has_option <- function(name) name %in% opts$options
+two_values <- function(x) length(unique(x)) == 2L
+
+# A quantity as it is; a category as one 0/1 column for each level after the first.
+code_column <- function(x, key) {
+  if (is_constant(x)) fail("constant_column", key)
+  if (!key %in% opts$categorical) return(matrix(x, dimnames = list(NULL, key)))
+  levels <- sort(unique(x))
+  if (length(levels) > 20L) fail("too_many_groups", key)
+  note("reference_group", level_ref(key, levels[[1L]]))
+  m <- vapply(levels[-1L], function(l) as.numeric(x == l), numeric(length(x)))
+  matrix(m, nrow = length(x), dimnames = list(NULL, level_ref(key, levels[-1L])))
+}
+
+# The focal factor must give one number per model, so a category may have only two levels.
+code_focal <- function(data) {
+  x <- data[[opts$focal]]
+  if (opts$focal %in% opts$categorical && length(unique(x)) > 2L) fail("two_categories_only", opts$focal)
+  code_column(x, opts$focal)
+}
+
+code_covariates <- function(data) {
+  do.call(cbind, c(list(matrix(0, nrow(data), 0L)), lapply(opts$covariates, function(v) code_column(data[[v]], v))))
+}
+
+# Ordinary regressions need a result that is a quantity.
+check_quantity <- function(x, key) {
+  if (is_constant(x)) fail("constant_column", key)
+  if (two_values(x)) fail("result_with_two_values", key)
+}
+
+# y on X with an intercept. With the option "robust" the standard errors are HC3.
+fit_ols <- function(y, X) {
+  n <- length(y)
+  p <- ncol(X)
+  if (n <= p + 1L) fail("too_few_rows")
+  fit <- lm(y ~ X)
+  b <- coef(fit)
+  names(b) <- c("constant", colnames(X))
+  if (anyNA(b)) fail("overlapping_predictors", names(b)[[which(is.na(b))[[1L]]]])
+  e <- residuals(fit)
+  df <- n - p - 1L
+  ss_total <- sum((y - mean(y))^2)
+  # What is left is rounding error, so tests on it would be noise.
+  if (sum(e^2) <= 1e-20 * ss_total) fail("perfect_fit")
+  XX <- chol2inv(qr.R(fit$qr))
+  if (has_option("robust")) {
+    h <- hatvalues(fit)
+    if (any(h > 1 - 1e-8)) fail("robust_not_possible")
+    D <- cbind(1, X) * (e / (1 - h))
+    V <- XX %*% crossprod(D) %*% XX
+  } else {
+    V <- XX * sum(e^2) / df
+  }
+  dimnames(V) <- list(names(b), names(b))
+  r2 <- 1 - sum(e^2) / ss_total
+  list(b = b, V = V, df = df, n = n, r2 = r2, y = y, X = X)
+}
+
+# Joint test that the named coefficients are all zero.
+wald <- function(fit, terms) {
+  b <- fit$b[terms]
+  f <- sum(b * solve(fit$V[terms, terms, drop = FALSE], b, tol = 1e-30)) / length(terms)
+  list(f = f, df1 = length(terms), df2 = fit$df, p = pf(f, length(terms), fit$df, lower.tail = FALSE))
+}
+
+# A weighted sum of coefficients with its test and 95% interval.
+estimate <- function(fit, weights) {
+  terms <- names(weights)
+  b <- sum(weights * fit$b[terms])
+  se <- sqrt(sum(weights * (fit$V[terms, terms, drop = FALSE] %*% weights)))
+  half <- qt(0.975, fit$df) * se
+  list(b = b, se = se, t = b / se, p = 2 * pt(-abs(b / se), fit$df), ci_low = b - half, ci_high = b + half)
+}
+
+put_model <- function(outcome, fit) {
+  all <- wald(fit, colnames(fit$X))
+  put("model_fit", outcome, r2 = fit$r2, f = all$f, df1 = all$df1, df2 = all$df2, p = all$p)
+}
+
+# Beta is left out where standardising would mislead: products, and models built around them.
+put_coefficients <- function(table, fit, beta = TRUE) {
+  for (term in names(fit$b)) {
+    e <- estimate(fit, setNames(1, term))
+    std <- if (!beta) NULL else if (term == "constant") list(beta = NA_real_)
+           else list(beta = e$b * sd(fit$X[, term]) / sd(fit$y))
+    do.call(put, c(list(table, term, b = e$b, se = e$se), std, list(t = e$t, p = e$p, ci_low = e$ci_low, ci_high = e$ci_high)))
+  }
+}
+
+warn_about_sample <- function(fit) {
+  p <- ncol(fit$X)
+  if (fit$n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
+}
+
+warn_about_overlap <- function(X) {
+  if (ncol(X) < 2L) return(invisible())
+  vif <- diag(solve(cor(X), tol = 1e-30))
+  if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", colnames(X)[[which.max(vif)]])
+}
+
+# Every route from the factor to the result: X -> M1 -> Y, and with mediators in sequence also
+# X -> M1 -> M2 -> Y. A route is the positions of its mediators.
+routes <- function(k, serial) {
+  if (!serial) return(as.list(seq_len(k)))
+  unlist(lapply(seq_len(k), function(size) combn(k, size, simplify = FALSE)), recursive = FALSE)
+}
+
+# The slopes that the indirect relationships are made of, from the cross-products of the columns
+# (constant, covariates, X, mediators, Y). In a triangular factor each column is regressed on the
+# ones before it, so one factor gives every equation.
+path_slopes <- function(S, k, serial) {
+  q <- ncol(S)
+  R <- suppressWarnings(tryCatch(chol(S), error = function(e) NULL))
+  # A column that the others explain completely in this sample has no slope of its own.
+  if (is.null(R) || any(diag(R)^2 < 1e-10 * diag(S))) return(NULL)
+  x <- q - k - 1L
+  m <- x + seq_len(k)
+  before <- function(j) seq_len(if (serial) j - 1L else x)
+  slopes <- matrix(0, q, k + 1L)
+  for (i in seq_len(k)) {
+    use <- before(m[[i]])
+    slopes[use, i] <- backsolve(R[use, use, drop = FALSE], R[use, m[[i]]])
+  }
+  use <- seq_len(q - 1L)
+  slopes[use, k + 1L] <- backsolve(R[use, use, drop = FALSE], R[use, q])
+  slopes[c(x, m), , drop = FALSE]
+}
+
+# One value per route: the product of the slopes along it.
+route_values <- function(slopes, all_routes) {
+  k <- ncol(slopes) - 1L
+  vapply(all_routes, function(route) {
+    from <- c(1L, route + 1L)
+    to <- c(route, k + 1L)
+    prod(slopes[cbind(from, to)])
+  }, 0)
+}
+
+# Percentile bootstrap: people are drawn with replacement and every equation is estimated again.
+# Only sums of products are needed, so all samples come from one matrix of products.
+boot_routes <- function(Z, k, serial, all_routes) {
+  n <- nrow(Z)
+  q <- ncol(Z)
+  samples <- boot_samples(n)
+  set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
+  # Centred columns of equal size keep the sums accurate. The products are turned back at the end.
+  spread <- c(1, apply(Z[, -1L, drop = FALSE], 2L, sd))
+  Z[, -1L] <- scale(Z[, -1L, drop = FALSE])
+  pairs <- which(upper.tri(diag(q), diag = TRUE), arr.ind = TRUE)
+  products <- Z[, pairs[, 1L], drop = FALSE] * Z[, pairs[, 2L], drop = FALSE]
+  at_once <- max(1L, min(samples, 2000000L %/% n))
+  found <- vector("list", samples)
+  done <- 0L
+  while (done < samples) {
+    m <- min(at_once, samples - done)
+    drawn <- sample.int(n, n * m, replace = TRUE) + rep(n * (seq_len(m) - 1), each = n)
+    counts <- matrix(tabulate(drawn, n * m), n, m)
+    sums <- crossprod(products, counts)
+    for (i in seq_len(m)) {
+      S <- matrix(0, q, q)
+      S[pairs] <- sums[, i]
+      S[pairs[, 2:1]] <- sums[, i]
+      slopes <- path_slopes(S, k, serial)
+      if (!is.null(slopes)) found[[done + i]] <- route_values(slopes, all_routes)
+    }
+    done <- done + m
+  }
+  # The spreads of the mediators cancel along a route.
+  values <- do.call(rbind, found) * spread[[q]] / spread[[q - k - 1L]]
+  list(values = values, samples = samples, dropped = samples - NROW(values))
+}
+
+mediation <- function(data) {
+  y <- opts$outcome
+  x <- opts$focal
+  ms <- opts$mediators
+  k <- length(ms)
+  serial <- has_option("serial") && k > 1L
+  data <- complete_rows(data[c(y, x, ms, opts$covariates)])
+  if (nrow(data) < 3L) fail("too_few_rows")
+  for (v in c(ms, y)) check_quantity(data[[v]], v)
+  X <- code_focal(data)
+  C <- code_covariates(data)
+  M <- as.matrix(data[ms])
+  xk <- colnames(X)
+
+  for (i in seq_len(k)) {
+    earlier <- if (serial) M[, seq_len(i - 1L), drop = FALSE] else M[, 0L, drop = FALSE]
+    fit <- fit_ols(M[, i], cbind(X, earlier, C))
+    put_model(ms[[i]], fit)
+    put_coefficients(paste0("coefficients:", ms[[i]]), fit)
+  }
+  full <- fit_ols(data[[y]], cbind(X, M, C))
+  put_model(y, full)
+  put_coefficients(paste0("coefficients:", y), full)
+  total <- fit_ols(data[[y]], cbind(X, C))
+
+  # Per standard deviation of the result, and of the factor too unless it has only two values.
+  binary <- two_values(X)
+  size <- (if (binary) 1 else sd(X)) / sd(data[[y]])
+  if (binary) note("partly_standardised", x)
+  one <- setNames(1, xk)
+  for (row in c("total_effect", "direct_effect")) {
+    e <- estimate(if (row == "total_effect") total else full, one)
+    put("effects", row, b = e$b, se = e$se, t = e$t, p = e$p, ci_low = e$ci_low, ci_high = e$ci_high, std_effect = e$b * size)
+  }
+
+  all_routes <- routes(k, serial)
+  Z <- cbind(1, C, X, M, data[[y]])
+  slopes <- path_slopes(crossprod(cbind(1, scale(Z[, -1L]))), k, serial)
+  if (is.null(slopes)) fail("overlapping_predictors", ms[[1L]])
+  value <- route_values(slopes, all_routes) * sd(data[[y]]) / sd(X)
+  boot <- boot_routes(Z, k, serial, all_routes)
+  if (NROW(boot$values) < boot$samples / 2) fail("too_few_rows")
+  put_route <- function(row, b, sampled) {
+    ci <- quantile(sampled, c(0.025, 0.975), type = 6, names = FALSE)
+    put("indirect", row, b = b, boot_se = sd(sampled), boot_low = ci[[1L]], boot_high = ci[[2L]], std_effect = b * size)
+  }
+  for (i in seq_along(all_routes)) {
+    put_route(paste(c(x, ms[all_routes[[i]]], y), collapse = "|"), value[[i]], boot$values[, i])
+  }
+  if (length(all_routes) > 1L) put_route("total_indirect", sum(value), rowSums(boot$values))
+
+  note("boot_samples", boot$samples)
+  note("boot_seed", BOOT_SEED)
+  if (boot$dropped > 0L) note("boot_dropped", boot$dropped)
+  warn_about_overlap(full$X)
+  warn_about_sample(full)
+}
+
+moderation <- function(data) {
+  y <- opts$outcome
+  x <- opts$focal
+  w <- opts$moderator
+  data <- complete_rows(data[c(y, x, w, opts$covariates)])
+  if (nrow(data) < 3L) fail("too_few_rows")
+  check_quantity(data[[y]], y)
+  X <- code_focal(data)
+  W <- code_column(data[[w]], w)
+  C <- code_covariates(data)
+  xk <- colnames(X)
+  levels_of_w <- sort(unique(data[[w]]))
+  grouped <- w %in% opts$categorical || length(levels_of_w) == 2L
+
+  # Measuring a quantity from its mean makes its own coefficient refer to the average person.
+  # Two values stay as they are: their coefficient is already the difference between them.
+  centre <- function(m, key) {
+    if (key %in% opts$categorical || two_values(m)) return(0)
+    note("centred", key)
+    mean(m)
+  }
+  x_mid <- centre(X, x)
+  w_mid <- centre(W, w)
+  X <- X - x_mid
+  W <- W - w_mid
+  XW <- W * as.vector(X)
+  colnames(XW) <- paste(xk, colnames(W), sep = "|")
+  design <- cbind(X, W, XW, C)
+  fit <- fit_ols(data[[y]], design)
+  put_model(y, fit)
+  put_coefficients(paste0("coefficients:", y), fit, beta = FALSE)
+
+  test <- wald(fit, colnames(XW))
+  without <- lm(data[[y]] ~ cbind(X, W, C))
+  r2_without <- 1 - sum(residuals(without)^2) / sum((data[[y]] - mean(data[[y]]))^2)
+  put("interaction", paste(x, w, sep = "|"), r2_change = fit$r2 - r2_without, f = test$f, df1 = test$df1, df2 = test$df2, p = test$p)
+
+  # Coordinates of the moderator at one of its values, in the columns of W.
+  at_value <- function(v) {
+    if (w %in% opts$categorical) as.numeric(levels_of_w[-1L] == v) else v - w_mid
+  }
+  slope_at <- function(v) estimate(fit, setNames(c(1, at_value(v)), c(xk, colnames(XW))))
+
+  if (grouped) {
+    values <- levels_of_w
+    rows <- level_ref(w, values)
+  } else {
+    values <- quantile(data[[w]], c(0.16, 0.5, 0.84), type = 6, names = FALSE)
+    rows <- c("p16", "p50", "p84")
+    # A moderator with few answers may have the same value at two of them.
+    keep <- !duplicated(signif(values, 12L))
+    values <- values[keep]
+    rows <- rows[keep]
+  }
+  # Where the lines of the picture start and end.
+  x_ends <- if (two_values(X)) range(X) else quantile(X, c(0.16, 0.84), type = 6, names = FALSE)
+  for (i in seq_along(values)) {
+    e <- slope_at(values[[i]])
+    put("conditional", rows[[i]], w_value = if (grouped) NA_real_ else values[[i]], b = e$b, se = e$se, t = e$t, p = e$p,
+      ci_low = e$ci_low, ci_high = e$ci_high)
+  }
+  for (i in seq_along(values)) {
+    base <- c(1, 0, at_value(values[[i]]), rep(0, ncol(XW)), colMeans(C))
+    start <- sum(base * fit$b)
+    slope <- slope_at(values[[i]])$b
+    put("lines", rows[[i]], x_low = x_ends[[1L]] + x_mid, y_low = start + slope * x_ends[[1L]],
+      x_high = x_ends[[2L]] + x_mid, y_high = start + slope * x_ends[[2L]])
+  }
+
+  if (!grouped) {
+    # Johnson-Neyman: where the relationship between X and Y starts and stops being significant.
+    b <- fit$b[c(xk, colnames(XW))]
+    V <- fit$V[names(b), names(b)]
+    limit <- qt(0.975, fit$df)^2
+    c2 <- b[[2L]]^2 - limit * V[2L, 2L]
+    c1 <- 2 * (b[[1L]] * b[[2L]] - limit * V[1L, 2L])
+    c0 <- b[[1L]]^2 - limit * V[1L, 1L]
+    under <- c1^2 - 4 * c2 * c0
+    roots <- numeric()
+    if (under > 0 && c2 != 0) {
+      # The form that does not subtract two nearly equal numbers.
+      h <- -(c1 + (if (c1 < 0) -1 else 1) * sqrt(under)) / 2
+      roots <- sort(c(h / c2, if (h != 0) c0 / h)) + w_mid
+    }
+    seen <- range(data[[w]])
+    edges <- c(seen[[1L]], roots[roots > seen[[1L]] & roots < seen[[2L]]], seen[[2L]])
+    for (i in seq_len(length(edges) - 1L)) {
+      middle <- slope_at((edges[[i]] + edges[[i + 1L]]) / 2)
+      inside <- data[[w]] >= edges[[i]] & (data[[w]] < edges[[i + 1L]] | i == length(edges) - 1L)
+      put("regions", paste0("region", i), from = edges[[i]], to = edges[[i + 1L]], percent = 100 * sum(inside) / nrow(data),
+        direction = if (middle$p < 0.05) sign(middle$b) else 0)
+    }
+  }
+  warn_about_sample(fit)
+}

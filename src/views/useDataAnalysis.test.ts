@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, moveChoices, movePreparation, readSession, type SavedSession } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, keepKnown, moveChoices, movePreparation, readChoices, readSession, type SavedSession } from "./analysisChoices";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -220,4 +220,21 @@ it("saves the preparation, restores it before the choices, and keeps what still 
   // A decision the data refuses changes nothing and is explained.
   await act(async () => expect(await third.current.prepare(prepared)).toBeInstanceOf(Error));
   expect(third.current.preparation.axes).toEqual([]);
+});
+
+it("builds a model from columns that can take their place, and moves it with a changed file", () => {
+  const data = file("t", ["a", "b", "c", "d"]);
+  const model = { ...NO_CHOICES, kind: "mediation" as const, chosen: ["V4"], outcome: "V3", focal: "V1", mediators: ["V2"] };
+  expect(readChoices(data, model).request).toMatchObject({
+    outcome: "V3", group: null, variables: [], model: { focal: "V1", mediators: ["V2"], moderator: null, serial: false, robust: false },
+  });
+  // A column cannot be two things at once, and a mediator that became the result is no longer a mediator.
+  expect(readChoices(data, { ...model, outcome: "V2" }).request).toBeNull();
+  expect(readChoices(data, { ...model, covariates: ["V1", "V4"] }).request!.variables).toEqual(["V4"]);
+  expect(readChoices(data, { ...model, kind: "moderation" }).request).toBeNull();
+  expect(readChoices(data, { ...model, kind: "moderation", moderator: "V2" }).request!.model).toMatchObject({ mediators: [], moderator: "V2" });
+
+  const saved = session({ choices: { ...model, moderator: "V2", covariates: ["V3"] } });
+  expect(moveChoices(saved, file("t2", ["x", "b", "a"], "two"))).toMatchObject({ focal: "V3", mediators: ["V2"], moderator: "V2", covariates: [], outcome: "" });
+  expect(keepKnown({ ...model, focal: "S1", mediators: ["S2", "V2"] }, data)).toMatchObject({ focal: "", mediators: ["V2"] });
 });

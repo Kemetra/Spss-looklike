@@ -219,6 +219,7 @@ fn analyse(
         complete_rows: false,
         categories: vec![],
         missing_codes: vec![],
+        model: None,
     };
     Some(run_analysis(data, &request, &rscript).unwrap())
 }

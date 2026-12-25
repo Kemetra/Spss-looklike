@@ -684,5 +684,151 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_mediation",
+    "source": "python",
+    "title": {
+      "en": "Mediation through one column",
+      "ar": "الوساطة من خلال عمود واحد"
+    },
+    "file": "sample",
+    "analysis": "mediation",
+    "outcome": "Mean satisfaction",
+    "model": {
+      "focal": "Mean ease",
+      "mediators": [
+        "Mean interaction"
+      ]
+    },
+    "values": [
+      {
+        "table": "effects",
+        "row": 0,
+        "col": "b",
+        "expected": "0.500158",
+        "label": {
+          "en": "Total relationship",
+          "ar": "العلاقة الكلية"
+        }
+      },
+      {
+        "table": "effects",
+        "row": 1,
+        "col": "b",
+        "expected": "0.475197",
+        "label": {
+          "en": "Direct relationship",
+          "ar": "العلاقة المباشرة"
+        }
+      },
+      {
+        "table": "effects",
+        "row": 1,
+        "col": "p",
+        "expected": "0.000000",
+        "label": {
+          "en": "Direct relationship: p-value",
+          "ar": "العلاقة المباشرة: القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 0,
+        "col": "b",
+        "expected": "0.024962",
+        "label": {
+          "en": "Indirect relationship",
+          "ar": "العلاقة غير المباشرة"
+        }
+      },
+      {
+        "table": "indirect",
+        "row": 0,
+        "col": "std_effect",
+        "expected": "0.025206",
+        "label": {
+          "en": "Indirect relationship, standardised",
+          "ar": "العلاقة غير المباشرة المعيارية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_moderation",
+    "source": "python",
+    "title": {
+      "en": "Does the relationship change with a third column?",
+      "ar": "هل تتغير العلاقة مع عمود ثالث؟"
+    },
+    "file": "sample",
+    "analysis": "moderation",
+    "outcome": "Mean satisfaction",
+    "model": {
+      "focal": "Mean ease",
+      "moderator": "Mean interaction"
+    },
+    "values": [
+      {
+        "table": "interaction",
+        "row": 0,
+        "col": "r2_change",
+        "expected": "0.000073",
+        "label": {
+          "en": "Added R squared",
+          "ar": "الزيادة في معامل التحديد"
+        }
+      },
+      {
+        "table": "interaction",
+        "row": 0,
+        "col": "f",
+        "expected": "0.011525",
+        "label": {
+          "en": "Interaction: F",
+          "ar": "التفاعل: قيمة ف"
+        }
+      },
+      {
+        "table": "interaction",
+        "row": 0,
+        "col": "p",
+        "expected": "0.914693",
+        "label": {
+          "en": "Interaction: p-value",
+          "ar": "التفاعل: القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "conditional",
+        "row": 0,
+        "col": "b",
+        "expected": "0.481875",
+        "label": {
+          "en": "Relationship at a low value",
+          "ar": "العلاقة عند قيمة منخفضة"
+        }
+      },
+      {
+        "table": "conditional",
+        "row": 2,
+        "col": "se",
+        "expected": "0.118630",
+        "label": {
+          "en": "Standard error at a high value",
+          "ar": "الخطأ المعياري عند قيمة مرتفعة"
+        }
+      },
+      {
+        "table": "conditional",
+        "row": 2,
+        "col": "ci_high",
+        "expected": "0.700775",
+        "label": {
+          "en": "Upper confidence limit at a high value",
+          "ar": "الحد الأعلى للثقة عند قيمة مرتفعة"
+        }
+      }
+    ]
   }
 ]
