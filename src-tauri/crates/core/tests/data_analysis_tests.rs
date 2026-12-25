@@ -6,8 +6,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
-    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
-    MissingCode, Model,
+    run_analysis, AnalysisKind, Claim, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
+    MissingCode, Model, Theory,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
 use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
@@ -207,6 +207,7 @@ fn request(
         categories: vec![],
         missing_codes: vec![],
         model: None,
+        theories: vec![],
     }
 }
 
@@ -899,4 +900,130 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
     assert_eq!(svc.load_analysis_session().unwrap(), None);
+}
+
+/// Each claim is a target, a sign and a place.
+fn theory(claims: &[(&str, Option<i8>, Option<u8>)], tied_equal: bool) -> Theory {
+    Theory {
+        name: String::new(),
+        claims: claims
+            .iter()
+            .map(|(target, sign, place)| Claim {
+                target: target.to_string(),
+                sign: *sign,
+                place: *place,
+            })
+            .collect(),
+        tied_equal,
+    }
+}
+
+const GROUPS: &str = "g,y\na,5\na,6\na,7\na,6\nb,4\nb,5\nb,4\nb,3\nc,1\nc,2\nc,1\nc,3\n";
+
+#[test]
+fn theories_about_groups_are_weighed_against_each_other() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(GROUPS);
+    let place = |a, b, c| {
+        [
+            ("V1=1", None, Some(a)),
+            ("V1=2", None, Some(b)),
+            ("V1=3", None, Some(c)),
+        ]
+    };
+    let run = |first: Theory, second: Theory| {
+        let mut req = request(&data, AnalysisKind::Theories, "y", "g", &[]);
+        req.theories = vec![first, second];
+        run_analysis(&data, &req, &r)
+    };
+    let cell = |res: &DataAnalysisResult, table: &str, row: usize, col: &str| {
+        let t = res.tables.iter().find(|t| t.id == table).unwrap();
+        t.rows[row].cells[t.columns.iter().position(|c| c.key == col).unwrap()].unwrap()
+    };
+
+    let right = theory(&place(1, 2, 3), true);
+    let wrong = theory(&place(3, 2, 1), true);
+    let equal = theory(&place(1, 1, 1), true);
+    let res = run(right.clone(), wrong.clone()).unwrap();
+    assert!(cell(&res, "theory_ratio", 0, "first") > 1000.0);
+    assert!(cell(&res, "theory_support", 0, "chance") > 80.0);
+    assert_eq!(res.theories[0].claims[0].target, "a");
+    // Every order of three groups with equal spread takes a sixth of the room.
+    let t = res.tables.iter().find(|t| t.id == "theory_prior");
+    assert!(t.is_none(), "orders do not depend on the starting point");
+
+    // Changing sides turns the answer round and nothing else.
+    let turned = run(wrong, right.clone()).unwrap();
+    assert_eq!(
+        cell(&res, "theory_ratio", 0, "first"),
+        cell(&turned, "theory_ratio", 0, "second")
+    );
+
+    // An equality is compared with three starting points.
+    let res = run(right, equal.clone()).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "theory_prior").unwrap();
+    assert_eq!(t.rows.len(), 3);
+
+    // Two opposite orders leave nothing over.
+    let a_first = [("V1=1", None, Some(1)), ("V1=2", None, Some(2))];
+    let b_first = [("V1=1", None, Some(2)), ("V1=2", None, Some(1))];
+    let res = run(theory(&a_first, true), theory(&b_first, true)).unwrap();
+    assert_eq!(
+        res.tables
+            .iter()
+            .find(|t| t.id == "theory_support")
+            .unwrap()
+            .rows
+            .len(),
+        2
+    );
+    assert!(res.notes.iter().any(|n| n.code == "theories_cover_all"));
+
+    let same = run(equal.clone(), theory(&place(2, 2, 2), true));
+    assert_eq!(error_code(same), "theories_same");
+    let silent = run(equal.clone(), theory(&place(1, 1, 1), false));
+    assert_eq!(error_code(silent), "theory_empty");
+    let mut nobody = equal.clone();
+    nobody.claims[0].target = "V1=9".into();
+    assert_eq!(error_code(run(equal, nobody)), "group_missing");
+}
+
+#[test]
+fn theories_about_factors_keep_to_the_chosen_columns() {
+    let data = open_csv(ATTITUDE);
+    let mut req = request(
+        &data,
+        AnalysisKind::Theories,
+        "rating",
+        "",
+        &["complaints", "learning"],
+    );
+    let key = |name: &str| {
+        let i = names(&data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    let (complaints, learning, raises) = (key("complaints"), key("learning"), key("raises"));
+    let none = |req: &DataAnalysisRequest| error_code(run_analysis(&data, req, Path::new("none")));
+    assert_eq!(none(&req), "choose_columns");
+    let matters = theory(
+        &[
+            (&complaints, Some(1), Some(1)),
+            (&learning, Some(1), Some(2)),
+        ],
+        true,
+    );
+    let outside = theory(&[(&raises, Some(1), None)], true);
+    req.theories = vec![matters.clone(), outside];
+    assert_eq!(none(&req), "choose_columns");
+
+    let Some(r) = rscript() else { return };
+    let nothing = theory(
+        &[(&complaints, Some(0), None), (&learning, Some(0), None)],
+        true,
+    );
+    req.theories = vec![matters, nothing];
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "theory_ratio").unwrap();
+    assert!(t.rows[0].cells[0].unwrap() > 1000.0);
+    assert_eq!(res.theories[1].claims[1].target, "learning");
 }

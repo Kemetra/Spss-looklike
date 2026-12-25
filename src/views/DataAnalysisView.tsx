@@ -7,12 +7,15 @@ import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
 import { ModelPicker } from "./ModelPicker";
+import { TheoryPicker, TheoryQuestion } from "./TheoryPicker";
+import { MAX_PARTS } from "./theories";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, fileColumns, groupOptions, isModel, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, fileColumns, groupOptions, needsForm, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
@@ -222,7 +225,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           key={data.token}
           settings={ai}
           columns={columns.filter((c) => c.valid > 0)}
-          analyses={KINDS.filter((k) => !isModel(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
+          analyses={KINDS.filter((k) => !needsForm(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
           onSuggestion={applySuggestion}
         />
       )}
@@ -255,17 +258,19 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
             {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && <p className="callout callout-warn">{t.noNumeric}</p>}
-            {form.single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, form.numeric, "outcome")}
-            {kind === "compare_groups" &&
-              columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
+            {form.theories && <TheoryQuestion choices={choices} change={change} />}
+            {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, form.numeric, "outcome")}
+            {form.asGroups &&
+              columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome).filter((c) => !form.theories || c.distinct <= MAX_PARTS), "group")}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : t.pick.variables}
+                  {form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : t.pick.variables}
                 </legend>
+                {form.theories && <p className="sheet-meta">{theoriesText[locale].factorListHint}</p>}
                 {kind === "reliability" && axes.length > 0 && (
                   <div className="row-wrap sheet-meta">
                     <span>{q.pickAxis}</span>
@@ -278,7 +283,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 )}
                 <div className="row-wrap sheet-meta">
                   <span>{t.selected(form.variables.length)}</span>
-                  {kind !== "regression" && (
+                  {!form.asRegression && (
                     <button type="button" className="btn btn-sm" onClick={() => change({ chosen: form.options.map((c) => c.key) })}>
                       {t.selectAll}
                     </button>
@@ -318,7 +323,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
 
-            {kind === "compare_groups" && outcome && group && (
+            {form.asGroups && outcome && group && (
               <fieldset className="da-question">
                 <legend>{t.pairedQuestion}</legend>
                 {[false, true].map((v) => (
@@ -378,6 +383,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 ))}
               </fieldset>
             )}
+
+            {form.theories && <TheoryPicker form={form.theories} choices={choices} change={change} />}
 
             <div className="row-wrap da-run">
               <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request}>

@@ -7,7 +7,8 @@ export type AnalysisKind =
   | "reliability"
   | "item_table"
   | "mediation"
-  | "moderation";
+  | "moderation"
+  | "theories";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -97,6 +98,13 @@ export interface AnalysisModel {
   serial: boolean;
 }
 
+/** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
+export interface Theory {
+  name: string;
+  claims: { target: string; sign: number | null; place: number | null }[];
+  tiedEqual: boolean;
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -110,6 +118,7 @@ export interface DataAnalysisRequest {
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
+  theories: Theory[];
 }
 
 export interface ResultLabel {
@@ -131,6 +140,8 @@ export interface DataAnalysisResult {
   group: string | null;
   /** Missing in results of an older version. */
   model?: AnalysisModel | null;
+  /** Missing in results of an older version. */
+  theories?: Theory[];
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
@@ -186,6 +197,12 @@ export type ReportFigure =
       /** Whether the lines stand for low, middle and high values or for separate groups. */
       ordered: boolean;
       lines: { name: string; from: [number, number]; to: [number, number] }[];
+    }
+  | {
+      type: "shares";
+      caption: string;
+      /** Percentages that add up to 100. The last one may stand for "neither". */
+      bars: { name: string; percent: number; text: string; other: boolean }[];
     };
 
 /** One example from `checks.json`, repeated on this computer. */

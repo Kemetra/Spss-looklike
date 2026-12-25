@@ -167,11 +167,28 @@ const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
   );
 };
 
+/** One bar for each explanation, on one scale from 0 to 100%. */
+const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }> = ({ figure }) => (
+  <div className="share-bars" role="img" aria-label={`${figure.caption}: ${figure.bars.map((b) => `${b.name} ${b.text}`).join(", ")}`}>
+    {figure.bars.map((b, i) => (
+      <React.Fragment key={i}>
+        <bdi>{b.name}</bdi>
+        <div className="share-track" title={`${b.name}: ${b.text}`}>
+          <div className={`share-fill${b.other ? " share-other" : ""}`} style={{ width: `${b.percent}%` }} />
+        </div>
+        <bdi className="share-value" dir="ltr">
+          {b.text}
+        </bdi>
+      </React.Fragment>
+    ))}
+  </div>
+);
+
 export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => (
   <>
     {figures.map((f) => (
       <figure key={f.caption} className="da-figure">
-        {f.type === "paths" ? <PathDiagram model={f.model} paths={f.paths} label={f.caption} /> : <LineFigure figure={f} />}
+        {f.type === "paths" ? <PathDiagram model={f.model} paths={f.paths} label={f.caption} /> : f.type === "shares" ? <ShareBars figure={f} /> : <LineFigure figure={f} />}
         <figcaption className="sheet-meta">{f.caption}</figcaption>
       </figure>
     ))}

@@ -60,6 +60,10 @@ function isPreparationRecord(x: unknown): boolean {
 const isModelRecord = (x: unknown) =>
   isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
 
+const isTheory = (x: unknown) =>
+  isObject(x) && isText(x.name) && typeof x.tiedEqual === "boolean" && Array.isArray(x.claims) &&
+  x.claims.every((c) => isObject(c) && isText(c.target) && [c.sign, c.place].every((v) => v === null || isCount(v)));
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
@@ -77,6 +81,7 @@ function isResult(x: unknown): boolean {
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
     (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
+    (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }
