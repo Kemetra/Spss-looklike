@@ -505,13 +505,13 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       `When “${question.factor}” is ${to} instead of ${from}${alike ? ", with the other factors alike" : ""}, the expected average of “${outcome}” is ${b < 0 ? "lower" : "higher"} by ${size} (95% interval of the difference: ${interval[0]}).`,
       `عندما يكون «${question.factor}» ${arTo} بدلًا من ${arFrom}${alike ? "، مع تساوي باقي العوامل" : ""}، يكون المتوسط المتوقع لـ«${outcome}» ${b < 0 ? "أقل" : "أعلى"} بمقدار ${size} (فترة الثقة 95% للفرق: ${interval[1]}).`,
     );
-    say(`The expected average goes from ${before} to ${after}.`, `أي أن المتوسط المتوقع ${before} في الحالة الأولى، و${after} في الثانية.`);
+    say(`The expected average is ${before} at ${from}, and ${after} at ${to}.`, `المتوسط المتوقع عند ${arFrom} هو ${before}، وعند ${arTo} هو ${after}.`);
     if (low <= 0 && high >= 0) {
       say("The interval includes zero, so there may be no difference, or one in the other direction.", "فترة الثقة تشمل الصفر، فقد لا يوجد فرق، أو يكون في الاتجاه الآخر.");
     }
     const limit = question.matters;
     if (limit !== null) {
-      const l = num("b", limit);
+      const l = ltr(String(limit), locale);
       if (low >= limit || high <= -limit) {
         say(`The difference matters: the whole interval is beyond ${l}, the smallest difference you care about.`, `الفرق مهم: فترة الثقة كلها أكبر من ${l}، وهو أصغر فرق يهمك.`);
       } else if (low > -limit && high < limit) {
