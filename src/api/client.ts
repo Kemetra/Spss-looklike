@@ -32,6 +32,7 @@ import type {
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation } from "../types/dataAnalysis";
+import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
 
 declare global {
@@ -104,6 +105,13 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
     title,
     filters: [{ name: "Excel, CSV, SPSS", extensions: ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav"] }],
   });
+  return typeof chosen === "string" ? chosen : null;
+}
+
+export async function pickScriptDialog(title: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const chosen = await open({ multiple: false, title, filters: [{ name: "R", extensions: ["R", "r", "txt"] }] });
   return typeof chosen === "string" ? chosen : null;
 }
 
@@ -244,6 +252,15 @@ export const api = {
     }),
   generateAdvisoryExplanation: (request: ExplainerRequest) =>
     callBackend<AdvisoryExplanation>("generate_advisory_explanation", { request }),
+  // The person's own R scripts and libraries. A job is started, then asked about until it has an outcome.
+  startScript: (code: string, token: string | null) => callBackend<null>("start_script", { code, token }),
+  startLibraryJob: (action: LibraryAction, names: string[]) => callBackend<null>("start_library_job", { action, names }),
+  getRJob: () => callBackend<RJob | null>("get_r_job"),
+  stopRJob: () => callBackend<null>("stop_r_job"),
+  saveScriptFile: (name: string, destPath: string) => callBackend<null>("save_script_file", { name, destPath }),
+  listLibraries: () => callBackend<RLibrary[]>("list_libraries"),
+  readScriptFile: (path: string) => callBackend<string>("read_script_file", { path }),
+  writeScriptFile: (path: string, code: string) => callBackend<null>("write_script_file", { path, code }),
   // The optional AI assistant. Only `aiModels` and `aiAsk` contact a service.
   aiHasKey: (provider: AiProvider) => callBackend<boolean>("ai_has_key", { provider }),
   aiSaveKey: (provider: AiProvider, key: string) => callBackend<null>("ai_save_key", { provider, key }),

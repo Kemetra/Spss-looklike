@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
+import { api } from "../api/client";
+import { RText } from "../components/RText";
+import { SUGGESTED_LIBRARIES } from "../i18n/scripts";
+import type { JobOutcome, ScriptBlock, ScriptResult } from "../types/scripts";
+import { ScriptsView, columnInR } from "./ScriptsView";
+import { useScripts } from "./useScripts";
+
+const result = (blocks: ScriptBlock[], status: ScriptResult["status"] = "finished"): JobOutcome => ({
+  type: "script",
+  value: {
+    status, blocks, shortened: false, files: [], scriptSha256: "", fileName: null, sheet: null, fileSha256: null,
+    rVersion: "4.6.2", libraries: [], ranAt: "2026-12-25T10:00:00Z",
+  },
+});
+
+const finishWith = (outcome: JobOutcome) =>
+  vi.spyOn(api, "getRJob").mockResolvedValue({ id: "1", kind: "script", seconds: 1, output: "", outcome });
+
+const Page = () => <ScriptsView session={useScripts()} data={null} onOpenData={() => {}} />;
+const editor = () => EditorView.findFromDOM(screen.getByRole("textbox", { name: /R script/ }))!;
+const write = (code: string) =>
+  act(() => editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: code } }));
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+describe("R scripts", () => {
+  it("runs nothing until Run, then shows the output and marks it old after an edit", async () => {
+    const start = vi.spyOn(api, "startScript").mockResolvedValue(null);
+    finishWith(result([{ type: "text", text: "[1] 2", leftOut: 0 }]));
+    render(<Page />);
+    write("1 + 1");
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Run the script"));
+    expect(await screen.findByText("[1] 2")).toBeVisible();
+    expect(start).toHaveBeenCalledWith("1 + 1", null);
+    expect(screen.queryByText(/changed after this result/)).toBeNull();
+    write("1 + 2");
+    expect(screen.getByText(/changed after this result/)).toBeVisible();
+  });
+
+  it("keeps the text between sessions", () => {
+    const first = render(<Page />);
+    write("mean(1:3)");
+    first.unmount();
+    render(<Page />);
+    expect(editor().state.doc.toString()).toBe("mean(1:3)");
+  });
+
+  it("offers the library a script is missing", async () => {
+    vi.spyOn(api, "startScript").mockResolvedValue(null);
+    vi.spyOn(api, "listLibraries").mockResolvedValue([]);
+    const install = vi.spyOn(api, "startLibraryJob").mockResolvedValue(null);
+    finishWith(result([{ type: "error", line: 2, missingLibrary: "psych", text: "there is no package" }], "error"));
+    render(<Page />);
+    write("x <- 1\nlibrary(psych)");
+    fireEvent.click(screen.getByText("Run the script"));
+    expect(await screen.findByText("Error in line 2")).toBeVisible();
+    expect(screen.getByText("library(psych)", { selector: "pre" })).toBeVisible();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Install .*psych/ }));
+    });
+    expect(install).toHaveBeenCalledWith("install", ["psych"]);
+  });
+
+  it("installs one library, all missing ones, and updates", async () => {
+    const own = { name: "psych", version: "2.6", own: true };
+    vi.spyOn(api, "listLibraries").mockResolvedValue([own]);
+    const start = vi.spyOn(api, "startLibraryJob").mockResolvedValue(null);
+    finishWith({ type: "libraries", value: { installed: [], failed: [], unknown: [], stopped: false, log: "" } });
+    render(<Page />);
+    fireEvent.click(screen.getByRole("tab", { name: "R libraries" }));
+    await screen.findByText("2.6");
+    const press = async (name: string) => {
+      const before = start.mock.calls.length;
+      await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+      fireEvent.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(start.mock.calls.length).toBe(before + 1));
+      await screen.findByText("Everything is already up to date.");
+    };
+    await press("Install lavaan");
+    expect(start).toHaveBeenLastCalledWith("install", ["lavaan"]);
+    const missing = SUGGESTED_LIBRARIES.map((s) => s.name).filter((n) => n !== "psych");
+    await press(`Install all (${missing.length})`);
+    expect(start).toHaveBeenLastCalledWith("install", missing);
+    await press("Update the libraries");
+    expect(start.mock.lastCall?.[0]).toBe("update");
+  });
+
+  it("keeps the numbers after an Arabic name in their order", () => {
+    const { container } = render(<RText text={"`الرضا الوظيفي`  0.61  0.06\nالعمر  النوع"} />);
+    expect([...container.querySelectorAll("bdi")].map((b) => b.textContent)).toEqual(["الرضا الوظيفي", "العمر", "النوع"]);
+    expect(container.textContent).toBe("`الرضا الوظيفي`  0.61  0.06\nالعمر  النوع");
+  });
+
+  it("writes column names the way R reads them", () => {
+    expect(columnInR("age")).toBe("data$age");
+    expect(columnInR("الدرجة النهائية")).toBe("data$`الدرجة النهائية`");
+    expect(columnInR("a`b")).toBe("data$`a\\`b`");
+  });
+});

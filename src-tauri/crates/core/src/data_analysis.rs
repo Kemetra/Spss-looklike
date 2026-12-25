@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
+/// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
+pub(crate) const SCRIPT_PREFIX: &str = "thesis-studio-script-";
+const SCRIPT_LEFTOVER_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -149,11 +152,11 @@ pub struct NamedCode {
 }
 
 /// A folder for the files R needs, deleted when it goes out of scope.
-struct WorkDir(PathBuf);
+pub(crate) struct WorkDir(pub(crate) PathBuf);
 
 impl WorkDir {
-    fn new() -> CoreResult<Self> {
-        let dir = std::env::temp_dir().join(format!("{RUN_PREFIX}{}", uuid::Uuid::new_v4()));
+    pub(crate) fn new(prefix: &str) -> CoreResult<Self> {
+        let dir = std::env::temp_dir().join(format!("{prefix}{}", uuid::Uuid::new_v4()));
         fs::create_dir(&dir)?;
         let work = Self(dir);
         #[cfg(unix)]
@@ -177,13 +180,22 @@ pub fn remove_stale_run_folders() {
         return;
     };
     for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let limit = if name.starts_with(RUN_PREFIX) {
+            5 * TIME_LIMIT
+        } else if name.starts_with(SCRIPT_PREFIX) {
+            SCRIPT_LEFTOVER_AGE
+        } else {
+            continue;
+        };
         let old = entry
             .metadata()
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
-            .is_some_and(|age| age > 5 * TIME_LIMIT);
-        if old && entry.file_name().to_string_lossy().starts_with(RUN_PREFIX) {
+            .is_some_and(|age| age > limit);
+        if old {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -245,7 +257,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
 /// Opens an SPSS file through R's own `foreign` package.
 pub fn import_sav(path: &Path, rscript: &Path) -> CoreResult<Dataset> {
     let bytes = read_limited(path)?;
-    let work = WorkDir::new()?;
+    let work = WorkDir::new(RUN_PREFIX)?;
     fs::write(work.0.join("input.sav"), &bytes)?;
     let raw = run_script(rscript, &work, &["import_sav".to_string()])?;
     if let Some([_, code, _, detail]) = raw.iter().find(|r| r[0] == "_error") {
@@ -533,7 +545,7 @@ pub fn run_analysis(
         return Err(CoreError::data("file_changed", ""));
     }
     let args = script_args(data, req)?;
-    let work = WorkDir::new()?;
+    let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
     let raw = run_script(rscript, &work, &args)?;
 

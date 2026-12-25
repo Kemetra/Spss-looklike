@@ -60,6 +60,43 @@ fn dispatch_ai(ai: &Assistant, cmd: &str, args: &Value) -> Option<Result<Value, 
     .then(run)
 }
 
+/// Scripts and R libraries, or `None` when `cmd` is not one of their commands.
+fn dispatch_scripts(svc: &AppService, cmd: &str, args: &Value) -> Option<Result<Value, String>> {
+    let text = |k: &str| args[k].as_str().unwrap_or_default();
+    let run = || -> Result<Value, String> {
+        Ok(match cmd {
+            "start_script" => {
+                json!(svc.start_script(text("code").into(), args["token"].as_str())?)
+            }
+            "start_library_job" => {
+                let action =
+                    serde_json::from_value(args["action"].clone()).map_err(|e| e.to_string())?;
+                let names =
+                    serde_json::from_value(args["names"].clone()).map_err(|e| e.to_string())?;
+                json!(svc.start_library_job(action, names)?)
+            }
+            "get_r_job" => json!(svc.r_job()),
+            "stop_r_job" => json!(svc.stop_r_job()),
+            "save_script_file" => json!(svc.save_script_file(text("name"), text("destPath"))?),
+            "list_libraries" => json!(svc.list_libraries()?),
+            "read_script_file" => json!(svc.read_script_file(text("path"))?),
+            _ => json!(svc.write_script_file(text("path"), text("code"))?),
+        })
+    };
+    matches!(
+        cmd,
+        "start_script"
+            | "start_library_job"
+            | "get_r_job"
+            | "stop_r_job"
+            | "save_script_file"
+            | "list_libraries"
+            | "read_script_file"
+            | "write_script_file"
+    )
+    .then(run)
+}
+
 fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> {
     let s = |k: &str| args.get(k).and_then(|v| v.as_str()).map(|x| x.to_string());
     let req_s = |k: &str| s(k).ok_or_else(|| format!("Missing arg '{k}'"));
@@ -459,7 +496,9 @@ fn handle_client(mut stream: TcpStream, svc: Arc<AppService>, ai: Arc<Assistant>
         };
         let cmd = req.get("cmd").and_then(|v| v.as_str()).unwrap_or("");
         let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
-        let result = dispatch_ai(&ai, cmd, &args).unwrap_or_else(|| dispatch(&svc, cmd, &args));
+        let result = dispatch_ai(&ai, cmd, &args)
+            .or_else(|| dispatch_scripts(&svc, cmd, &args))
+            .unwrap_or_else(|| dispatch(&svc, cmd, &args));
         let reply = match result {
             Ok(data) => json!({ "ok": true, "data": data }),
             Err(err) => json!({ "ok": false, "error": err }),
@@ -484,6 +523,9 @@ fn main() {
     let mut service = AppService::open(&db_path, bridge_script)
         .expect("Failed to initialize AppService for preview_bridge");
     service.set_smoke_step_delay(Duration::from_millis(320));
+    if let Ok(source) = std::env::var("THESIS_STUDIO_CRAN") {
+        service.set_library_source(source);
+    }
     let svc = Arc::new(service);
     let ai = Arc::new(Assistant::default());
 
