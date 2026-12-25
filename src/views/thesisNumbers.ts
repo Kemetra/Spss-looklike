@@ -26,6 +26,11 @@ export const usesDecimalComma = (texts: string[]) =>
 
 /** The numbers of a cell that holds nothing but numbers; null for words, ranges and empty cells. */
 export function readNumbers(cell: string, decimalComma = false): ThesisNumber[] | null {
+  const small = /^([<>]?)\s*([-+]?\d(?:\.\d+)?)\s*(?:e|[×x]\s*10\s*\^?)\s*([-+]?\d{1,3})$/i.exec(plain(cell).trim());
+  if (small) {
+    const power = Number(small[3]);
+    return [{ value: Number(`${small[2]}e${power}`), decimals: (small[2].split(".")[1]?.length ?? 0) - power, bound: (small[1] as "<" | ">") || null, percent: false, text: cell.trim() }];
+  }
   let text = plain(cell).replace(/\^\S*/g, "").replace(/[*†‡]/g, "").trim();
   if (!/\d/.test(text) || /\p{L}/u.test(text)) return null;
   text = decimalComma ? text.replace(/(\d)[,،](?=\d)/g, "$1.") : text.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
@@ -91,6 +96,7 @@ const RULES: Rule[] = [
   [["df"], ["درجات الحريه", "درجه الحريه", "degrees of freedom"], ["df", "د.ح", "د ح"]],
   [["df1"], [], ["df1"]],
   [["df2"], [], ["df2"]],
+  [["p_holm"], ["holm", "هولم"]],
   [["p", "p_holm"], ["sig", "p value", "الدلاله", "دلاله", "الاحتماليه", "significance"], ["p", "الدلاله"]],
   [["f"], ["قيمه ف", "النسبه الفائيه", "f value", "ف المحسوبه"], ["f", "ف"]],
   [["t"], ["قيمه ت", "t value", "ت المحسوبه", "t test"], ["t"]],
@@ -110,6 +116,27 @@ const RULES: Rule[] = [
 ];
 const SPLIT = RULES.map(([keys, names, exact]) => ({ keys, names: names.map((n) => words(n)), exact: (exact ?? []).map((n) => words(n).join(" ")) }));
 const cache = new Map<string, string[] | null>();
+/** Words that do not change what a heading means. */
+const FILLERS = new Set(
+  ["قيمه القيمه مستوي حسابي حسابيه احصائيه احصائي محسوبه نسبه مئويه كلي معامل درجه لعينه عينه خماسي عند في من ل بيرسون كرونباخ جنسون the of a value values score 95 percent 2 tailed asymp s cronbach pearson coefficient bound two sided type iii ols"].flatMap((w) => words(w)),
+);
+/** Words of methods with their own errors and p-values; the app keeps the ordinary ones apart from these. */
+const OTHER_ERRORS = new Set(["robust", "wald", "bootstrap", "bootstrapped", "bca", "hc0", "hc1", "hc2", "hc3", "hc4", "حصين", "حصينه", "بوتستراب"]);
+export const namesOtherErrors = (heading: string) => words(heading).some((w) => OTHER_ERRORS.has(w));
+
+/**
+ * Whether a heading says nothing more than the name of the statistic. "Mean absolute" and "Robust SE" say more, so
+ * their numbers may agree with a saved mean or SE but can never be called different from it.
+ */
+export function isPlainHeading(heading: string): boolean {
+  const all = words(heading);
+  const joined = all.join(" ");
+  const rule = SPLIT.find((r) => r.exact.includes(joined) || r.names.some((n) => hasWords(all, n)));
+  if (!rule) return false;
+  if (rule.exact.includes(joined)) return true;
+  const known = new Set([...rule.names.flat(), ...rule.exact.flatMap((e) => e.split(" "))]);
+  return all.every((w) => known.has(w) || FILLERS.has(w));
+}
 
 export const hasWords = (text: string[], name: string[]) =>
   name.length > 0 && text.some((_, i) => name.every((w, j) => text[i + j] === w));
@@ -138,6 +165,7 @@ export function agrees(n: ThesisNumber, saved: number): boolean {
   // The app shows three decimals, so 3.4449 may have been read as 3.445 and written as 3.45.
   const shown = Math.sign(saved) * Number(`${Math.round(Number(`${Math.abs(saved).toPrecision(12)}`) * 1000 + 1e-9)}e-3`);
   const near = (x: number) => Math.abs(n.value - x) <= 0.5 * 10 ** -n.decimals + 1e-9;
+  if (n.decimals > 12) return Math.abs(n.value - saved) <= 0.5 * 10 ** -n.decimals * (1 + 1e-6);
   return near(saved) || (n.decimals < 3 && near(shown));
 }
 
@@ -146,6 +174,7 @@ const COUNTS = new Set(["n", "count", "missing", "items", "rank", "df", "df1", "
 export function weight(n: ThesisNumber, key: string): number {
   if (n.bound || n.value === 0 || n.value === 1) return 0;
   if (COUNTS.has(key)) return Math.abs(n.value) >= 10 ? 1 : 0.5;
+  if (n.decimals > 12) return 4;
   const figures = String(Math.abs(n.value).toFixed(n.decimals)).replace(".", "").replace(/^0+/, "").length;
   return Math.min(figures, key.endsWith("percent") || key === "weight" ? 3 : 4);
 }

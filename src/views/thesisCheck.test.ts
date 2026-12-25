@@ -116,6 +116,10 @@ describe("a table of means", () => {
     expect(t.allDiffer).toBe(true);
     expect(t.counts.differs).toBe(6);
   });
+  it("does not accept the number of the next row", () => {
+    const t = check(word([head, ["1", "الرضا عن المنصة", "3.88", "0.66"], ["2", "سهولة الاستخدام", "3.88", "0.66"], ["3", "التفاعل", "2.95", "0.90"]]), [describeAll()]);
+    expect(picture(t)[1]).toBe(". . x x");
+  });
   it("does not call the numbers of another study wrong", () => {
     const t = check(word([["الدراسة", "العينة", "المتوسط"], ["دراسة خيالية أولى", "120", "3.41"], ["دراسة خيالية ثانية", "300", "0.72"]]), [describeAll()]);
     expect(t.counts).toEqual({ match: 0, differs: 0, old: 0, unknown: 4 });
@@ -217,6 +221,28 @@ it("stays quick with a long thesis and many results", () => {
 
 it("works on an empty list", () => {
   expect(check(word([["المحور", "المتوسط"], ["الرضا", "3.41"]]), []).counts.unknown).toBe(1);
+});
+
+describe("numbers that only look like saved ones are not called different", () => {
+  const model = saved({
+    analysis: "regression", outcome: "الرضا",
+    tables: [table("coefficients", ["b", "se", "beta", "t", "p"], [["V2", ["السهولة"], [0.3916, 0.0817, 0.3781, 4.7931, 4.8e-6]], ["V3", ["التفاعل"], [0.2203, 0.0633, 0.2743, 3.4803, 0.0007]]])],
+  });
+  const none = (t: ThesisTable, items: AnalysisItem[]) => expect(check(t, items).counts.differs).toBe(0);
+  it("another kind of mean", () =>
+    none(word([["المقياس", "Mean absolute", "Median absolute"], ["الرضا عن المنصة", "0.83", "0.67"], ["التفاعل", "0.84", "0.66"]]), [describeAll()]));
+  it("errors of another method", () =>
+    none(word([["المتغير", "B", "HC3 SE", "p"], ["السهولة", ".392", ".091", ".0021"], ["التفاعل", ".220", ".071", ".0090"]], "انحدار الرضا"), [model]));
+  it("a model of another outcome", () =>
+    none(word([["المتغير التابع", "المتغير", "B", "بيتا"], ["سهولة الاستخدام", "السهولة", ".392", ".101"], ["سهولة الاستخدام", "التفاعل", ".111", ".102"]], "انحدار الرضا وغيره"), [model, describeAll()]));
+  it("differences between two variables that also have a correlation", () =>
+    none(word([["المقارنة", "الفرق", "p"], ["الرضا - السهولة", "-0.048", "0.629"], ["الرضا - التفاعل", "-0.024", "0.797"]]), [relate()]));
+  it("very small p-values are read and compared", () => {
+    const t = (p: string) => check(word([["المتغير", "B", "بيتا", "p"], ["السهولة", ".392", ".378", p]], "انحدار الرضا"), [model]);
+    expect(t("4.80e-06").counts.match).toBe(3);
+    expect(t("4.8 × 10^-6").counts.match).toBe(3);
+    expect(t("9.10e-06").counts.differs).toBe(1);
+  });
 });
 
 describe("one wrong number in a correct thesis", () => {
