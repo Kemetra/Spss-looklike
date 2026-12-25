@@ -15,6 +15,8 @@ const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 /// Models of constructs measured by several items (PLS-SEM), read by the script above.
 const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
+/// What matters most in such a model, and whether two groups share it.
+const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -122,6 +124,9 @@ pub struct Construct {
     /// The items make up the construct instead of reflecting it.
     #[serde(default)]
     pub formative: bool,
+    /// The lowest and highest answer that the items allow. Without it, those that were given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<[f64; 2]>,
 }
 
 /// How R refers to a construct. Column keys start with other letters.
@@ -348,6 +353,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     fs::write(dir.join(script), SCRIPT)?;
     fs::write(dir.join("models.R"), MODELS)?;
     fs::write(dir.join("pls.R"), PLS)?;
+    fs::write(dir.join("pls_more.R"), PLS_MORE)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -598,6 +604,18 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 .map(|[from, to]| format!("{}:{}", keys[*from], keys[*to]))
                 .collect();
             push("paths", &paths.iter().collect::<Vec<_>>());
+            for (key, c) in keys.iter().zip(&structure.constructs) {
+                if let Some([low, high]) = c.range {
+                    push(
+                        &format!("range_{key}"),
+                        &[&low.to_string(), &high.to_string()],
+                    );
+                }
+            }
+            if let Some(group) = &req.group {
+                known_column(data, group)?;
+                push("group", &[group]);
+            }
         }
     }
     Ok(args)
@@ -670,8 +688,16 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
             return Err(CoreError::data("too_many_columns", limit.to_string()));
         }
     }
-    if (1..items.len()).any(|i| items[..i].contains(&items[i])) {
+    let grouped = req.group.as_ref().is_some_and(|g| items.contains(&g));
+    if grouped || (1..items.len()).any(|i| items[..i].contains(&items[i])) {
         return Err(CoreError::data("same_column_twice", ""));
+    }
+    for c in &s.constructs {
+        if c.range
+            .is_some_and(|[low, high]| !(low.is_finite() && high.is_finite() && low < high))
+        {
+            return Err(CoreError::data("wrong_range", &c.name));
+        }
     }
     for (i, [from, to]) in s.paths.iter().enumerate() {
         if from == to || *from >= count || *to >= count || s.paths[..i].contains(&[*from, *to]) {

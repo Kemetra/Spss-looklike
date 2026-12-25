@@ -123,7 +123,9 @@ route_product <- function(B, route) prod(B[cbind(route[-length(route)], route[-1
 pls <- function(data) {
   m <- read_pls_model()
   keys <- rownames(m$member)
-  data <- complete_rows(data[keys])
+  data <- complete_rows(data[c(keys, opts[["group"]])])
+  group <- if (!is.null(opts[["group"]])) data[[opts[["group"]]]]
+  data <- data[keys]
   n <- nrow(data)
   if (n < 3L) fail("too_few_rows")
   for (v in keys) if (is_constant(data[[v]])) fail("constant_column", v)
@@ -280,6 +282,9 @@ pls <- function(data) {
   for (i in seq_len(nrow(reached))) {
     do.call(put, c(list("pls_total", ref(reached[i, ]), b = whole$total[[i]]), interval("total", i)))
   }
+
+  pls_importance(as.matrix(data), s, m)
+  if (!is.null(group)) pls_groups(as.matrix(data), group, opts[["group"]], s, m)
 
   note("boot_samples", samples)
   note("boot_seed", BOOT_SEED)

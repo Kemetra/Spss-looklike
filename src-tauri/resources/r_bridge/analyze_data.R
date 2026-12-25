@@ -428,7 +428,7 @@ item_table <- function(data) {
 }
 
 if (mode %in% c("mediation", "moderation", "ask", "pls")) source("models.R", encoding = "UTF-8")
-if (mode == "pls") source("pls.R", encoding = "UTF-8")
+if (mode == "pls") for (part in c("pls.R", "pls_more.R")) source(part, encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),

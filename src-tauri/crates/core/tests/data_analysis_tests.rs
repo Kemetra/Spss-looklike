@@ -968,6 +968,7 @@ fn structure_request(
                 name: format!("Axis {}", i + 1),
                 items: items.iter().map(key).collect(),
                 formative: false,
+                range: None,
             })
             .collect(),
         paths: paths.to_vec(),
