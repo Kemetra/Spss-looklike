@@ -719,6 +719,29 @@ export interface ThesisCell {
   merged: boolean;
 }
 
+/** The comments of a Word file. Mirrors `comments_file.rs`. */
+export interface CommentsFile {
+  fileName: string;
+  sha256: string;
+  comments: WordComment[];
+  /** Text was added or deleted with "Track changes" on; such changes are not comments. */
+  trackedChanges: boolean;
+}
+export interface WordComment {
+  author: string;
+  date: string | null;
+  text: string;
+  resolved: boolean;
+  /** The words that the comment stands on. */
+  quote: string;
+  /** The paragraph where it starts. */
+  passage: string;
+  heading: string;
+  /** The `index` of the table it stands in. */
+  table: number | null;
+  replies: { author: string; date: string | null; text: string }[];
+}
+
 /** A saved result: its file, the preparation, and what R was asked. */
 export interface RCodeRequest {
   /** Null for the sample questionnaire. */
