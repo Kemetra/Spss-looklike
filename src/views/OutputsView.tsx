@@ -75,6 +75,8 @@ export const OutputsView: React.FC<{
   /** What waits until the person agrees to lose unsaved changes. */
   const [asked, setAsked] = useState<(() => void) | null>(null);
   const [repeating, setRepeating] = useState(repeat.state !== "idle");
+  /** Repeated results still go to this list, so another list must not take its place. */
+  const listBusy = busy || repeat.state === "running";
   const [dataMissing, setDataMissing] = useState(false);
   const fileName = path?.split(/[\\/]/).pop() ?? "";
   const index = items.findIndex((i) => i.id === selected?.id);
@@ -124,7 +126,7 @@ export const OutputsView: React.FC<{
     );
 
   const openButton = api.isTauri() && (
-    <button type="button" className="btn" onClick={orAsk(open)} disabled={busy}>
+    <button type="button" className="btn" onClick={orAsk(open)} disabled={listBusy}>
       <FolderOpen size={15} aria-hidden="true" />
       {t.open}
     </button>
@@ -186,7 +188,7 @@ export const OutputsView: React.FC<{
               <StickyNote size={15} aria-hidden="true" />
               {t.addNote}
             </button>
-            <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={busy}>
+            <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={listBusy}>
               <FilePlus2 size={15} aria-hidden="true" />
               {t.startEmpty}
             </button>
