@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
-/// Mediation and moderation, read by the script above.
+/// Mediation, moderation and questions about a regression, read by the script above.
 const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
@@ -40,6 +40,8 @@ pub enum AnalysisKind {
     /// Which of two theories fits better: on the averages of `group`, or on the relationships of
     /// `variables` with the result.
     Theories,
+    /// How different is the expected result at two values of one factor of a regression?
+    Ask,
 }
 
 impl AnalysisKind {
@@ -54,6 +56,7 @@ impl AnalysisKind {
             Self::Mediation => "mediation",
             Self::Moderation => "moderation",
             Self::Theories => "theories",
+            Self::Ask => "ask",
         }
     }
 }
@@ -85,7 +88,7 @@ pub struct DataAnalysisRequest {
     /// Correlation only: use the same people for every pair.
     #[serde(default)]
     pub complete_rows: bool,
-    /// Mediation and moderation: standard errors that allow uneven spread (HC3).
+    /// Regression, mediation and moderation: standard errors that allow uneven spread (HC3).
     #[serde(default)]
     pub robust: bool,
     /// Number columns whose values are codes of categories, not quantities.
@@ -100,6 +103,53 @@ pub struct DataAnalysisRequest {
     /// Theories only: the two to compare.
     #[serde(default)]
     pub theories: Vec<Theory>,
+    /// `Ask` only, beside the columns of the regression it is about.
+    #[serde(default)]
+    pub question: Option<Question>,
+}
+
+/// Two values of one factor. A category is given by the numbers of its groups.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Question {
+    pub factor: String,
+    pub from: f64,
+    pub to: f64,
+    /// The smallest difference in the result that matters to the person.
+    #[serde(default)]
+    pub matters: Option<f64>,
+}
+
+/// The question as people read it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedQuestion {
+    pub factor: String,
+    pub from: String,
+    pub to: String,
+    pub matters: Option<f64>,
+    /// Groups rather than amounts.
+    pub groups: bool,
+    /// The other factors of the regression.
+    pub others: Vec<String>,
+}
+
+/// What a question about a regression can use: the values that the people in it have.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Factor {
+    pub key: String,
+    pub name: String,
+    /// Lowest value, first quartile, third quartile and highest value of an amount.
+    pub range: Option<[f64; 4]>,
+    pub groups: Vec<FactorGroup>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FactorGroup {
+    pub value: f64,
+    pub text: String,
 }
 
 /// What one theory says. In a result, the targets are names instead of keys.
@@ -208,6 +258,9 @@ pub struct DataAnalysisResult {
     pub group: Option<String>,
     pub model: Option<Model>,
     pub theories: Vec<Theory>,
+    pub question: Option<NamedQuestion>,
+    /// Regression only.
+    pub factors: Vec<Factor>,
     pub tables: Vec<ResultTable>,
     pub notes: Vec<ResultNote>,
     pub complete_rows: bool,
@@ -505,7 +558,7 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 }
             }
         }
-        AnalysisKind::Regression => {
+        AnalysisKind::Regression | AnalysisKind::Ask => {
             at_least(1)?;
             let outcome = chosen(&req.outcome)?;
             quantity(&outcome)?;
@@ -523,6 +576,15 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             push("outcome", &[&outcome]);
             push("predictors", &variables);
             push("categorical", &text);
+            if req.robust {
+                push("errors", &[&"hc3".to_string()]);
+            }
+            if req.analysis == AnalysisKind::Ask {
+                let q = chosen_question(req)?;
+                push("factor", &[&q.factor]);
+                push("from", &[&q.from.to_string()]);
+                push("to", &[&q.to.to_string()]);
+            }
         }
         AnalysisKind::ItemTable => {
             at_least(1)?;
@@ -664,6 +726,20 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
 
 /// The most groups or factors that the two theories may speak about.
 const MAX_THEORY_PARTS: usize = 10;
+
+/// The question of a request, if the regression can answer it.
+fn chosen_question(req: &DataAnalysisRequest) -> CoreResult<&Question> {
+    req.question
+        .as_ref()
+        .filter(|q| {
+            req.variables.contains(&q.factor)
+                && q.from.is_finite()
+                && q.to.is_finite()
+                && q.from != q.to
+                && q.matters.is_none_or(|m| m.is_finite() && m > 0.0)
+        })
+        .ok_or_else(|| CoreError::data("incomplete_question", ""))
+}
 
 /// Every indirect route is one more bootstrap interval, and mediators in sequence double the
 /// routes each time.
@@ -826,10 +902,16 @@ pub fn run_analysis(
                 ..t.clone()
             })
             .collect(),
+        question: (req.question.as_ref())
+            .filter(|_| req.analysis == AnalysisKind::Ask)
+            .map(|q| named_question(data, req, q)),
+        factors: vec![],
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
-        robust: req.robust && req.model.is_some(),
+        robust: req.robust
+            && (req.model.is_some()
+                || matches!(req.analysis, AnalysisKind::Regression | AnalysisKind::Ask)),
         missing_codes,
         preparation,
         rows_used: 0,
@@ -851,6 +933,7 @@ pub fn run_analysis(
                 code: row,
                 detail: resolve(data, &value),
             }),
+            "_seen" => add_seen(data, &mut result.factors, &row, &col, &value),
             "_n" => result.rows_used = value.parse().unwrap_or(0),
             "_r" => result.r_version = value,
             _ => add_cell(data, &mut result.tables, &table, &row, &col, &value),
@@ -868,6 +951,50 @@ fn column_name(data: &Dataset, key: &str) -> String {
     data.index_of(key)
         .map(|i| data.result_name(i).to_string())
         .unwrap_or_default()
+}
+
+fn named_question(data: &Dataset, req: &DataAnalysisRequest, q: &Question) -> NamedQuestion {
+    let text = |value| {
+        data.index_of(&q.factor)
+            .map(|i| data.value_text(i, value))
+            .unwrap_or_default()
+    };
+    NamedQuestion {
+        factor: column_name(data, &q.factor),
+        from: text(q.from),
+        to: text(q.to),
+        matters: q.matters,
+        groups: req.categories.contains(&q.factor)
+            || data
+                .index_of(&q.factor)
+                .is_some_and(|i| data.summary.columns[i].kind == ColumnKind::Text),
+        others: (req.variables.iter())
+            .filter(|v| **v != q.factor)
+            .map(|v| column_name(data, v))
+            .collect(),
+    }
+}
+
+fn add_seen(data: &Dataset, factors: &mut Vec<Factor>, key: &str, col: &str, value: &str) {
+    let (Some(i), Ok(value)) = (data.index_of(key), value.parse::<f64>()) else {
+        return;
+    };
+    if factors.last().is_none_or(|f| f.key != key) {
+        factors.push(Factor {
+            key: key.to_string(),
+            name: data.result_name(i).to_string(),
+            range: None,
+            groups: vec![],
+        });
+    }
+    let factor = factors.last_mut().expect("just pushed");
+    match ["min", "q1", "q3", "max"].iter().position(|c| *c == col) {
+        Some(at) => factor.range.get_or_insert([value; 4])[at] = value,
+        None => factor.groups.push(FactorGroup {
+            value,
+            text: data.value_text(i, value),
+        }),
+    }
 }
 
 fn add_cell(

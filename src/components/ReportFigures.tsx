@@ -4,6 +4,7 @@ import type { PathModel, ReportFigure } from "../types/dataAnalysis";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
+type Change = Extract<ReportFigure, { type: "change" }>;
 type Point = readonly [x: number, y: number];
 
 const WIDTH = 720;
@@ -184,11 +185,54 @@ const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }>
   </div>
 );
 
+/** Two expected averages with their intervals. The first value is on the left in both languages. */
+const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption, x: factor, y: outcome } }) => {
+  const [w, h] = [560, 260];
+  const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
+  const ys = ticks(Math.min(...points.map((p) => p.low)), Math.max(...points.map((p) => p.high)));
+  const y = (v: number) => area.bottom + ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.top - area.bottom);
+  const x = (i: number) => area.left + (area.right - area.left) * (i === 0 ? 0.27 : 0.73);
+  return (
+    <>
+      <p className="sheet-meta">
+        <bdi>{outcome}</bdi>
+      </p>
+      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
+        {ys.map((v) => (
+          <g key={v}>
+            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+        <line x1={x(0)} x2={x(1)} y1={y(points[0].value)} y2={y(points[1].value)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 5" />
+        {points.map((p, i) => (
+          <g key={i} stroke="var(--accent)" strokeWidth={2.5}>
+            <path d={`M${x(i)} ${y(p.low)}V${y(p.high)}M${x(i) - 9} ${y(p.low)}h18M${x(i) - 9} ${y(p.high)}h18`} fill="none" />
+            <circle cx={x(i)} cy={y(p.value)} r={6} fill="var(--accent)" />
+            <text className="change-number" x={x(i) + (i === 0 ? -18 : 18)} y={y(p.value) + 5} textAnchor={i === 0 ? "end" : "start"} direction="ltr">
+              {p.value.toFixed(2)}
+            </text>
+            <text x={x(i)} y={area.bottom + 22} stroke="none" textAnchor="middle">
+              {p.name}
+            </text>
+          </g>
+        ))}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{factor}</bdi>
+      </p>
+    </>
+  );
+};
+
 export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => (
   <>
     {figures.map((f) => (
       <figure key={f.caption} className="da-figure">
-        {f.type === "paths" ? <PathDiagram model={f.model} paths={f.paths} label={f.caption} /> : f.type === "shares" ? <ShareBars figure={f} /> : <LineFigure figure={f} />}
+        {f.type === "paths" ? <PathDiagram model={f.model} paths={f.paths} label={f.caption} /> : f.type === "shares" ? <ShareBars figure={f} /> : f.type === "lines" ? <LineFigure figure={f} /> : <ChangeFigure figure={f} />}
         <figcaption className="sheet-meta">{f.caption}</figcaption>
       </figure>
     ))}

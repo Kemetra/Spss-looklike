@@ -64,10 +64,14 @@ const isTheory = (x: unknown) =>
   isObject(x) && isText(x.name) && typeof x.tiedEqual === "boolean" && Array.isArray(x.claims) &&
   x.claims.every((c) => isObject(c) && isText(c.target) && [c.sign, c.place].every((v) => v === null || isCount(v)));
 
+/** A question about a regression, as people read it. */
+const isQuestionRecord = (x: unknown) =>
+  isObject(x) && [x.factor, x.from, x.to].every(isText) && (x.matters === null || isCount(x.matters)) && typeof x.groups === "boolean" && Array.isArray(x.others) && x.others.every(isText);
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
-    KINDS.some((k) => k === x.analysis) &&
+    [...KINDS, "ask"].some((k) => k === x.analysis) &&
     (x.method === "pearson" || x.method === "spearman") &&
     [x.outcome, x.group, x.sheet].every(isTextOrNull) &&
     [x.fileName, x.fileSha256, x.rVersion, x.appVersion, x.ranAt].every(isText) &&
@@ -82,6 +86,7 @@ function isResult(x: unknown): boolean {
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
     (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
+    (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }

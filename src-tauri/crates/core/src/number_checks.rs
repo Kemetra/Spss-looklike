@@ -31,6 +31,8 @@ pub struct NumberCheck {
     group: Option<String>,
     #[serde(default)]
     variables: Vec<String>,
+    #[serde(default)]
+    robust: bool,
     model: Option<Model>,
     /// Their targets are column keys, because a group has no name of its own to look up.
     #[serde(default)]
@@ -147,7 +149,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             .collect::<CoreResult<_>>()?,
         method: check.method,
         complete_rows: false,
-        robust: false,
+        robust: check.robust,
         categories: vec![],
         missing_codes: vec![],
         model: match &check.model {
@@ -161,6 +163,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             None => None,
         },
         theories: check.theories.clone(),
+        question: None,
     };
     let result = run_analysis(&data, &request, rscript)?;
     let values = check

@@ -8,7 +8,8 @@ export type AnalysisKind =
   | "item_table"
   | "mediation"
   | "moderation"
-  | "theories";
+  | "theories"
+  | "ask";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -119,6 +120,25 @@ export interface DataAnalysisRequest {
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
   theories: Theory[];
+  /** Only when `analysis` is "ask". */
+  question?: AnalysisQuestion;
+}
+
+/** Two values of one factor of a regression; `matters` is the smallest difference the person cares about. */
+export interface AnalysisQuestion {
+  factor: string;
+  from: number;
+  to: number;
+  matters: number | null;
+}
+
+/** The values of one factor among the people in a regression. */
+export interface Factor {
+  key: string;
+  name: string;
+  /** Lowest, first quartile, third quartile and highest; null for groups. */
+  range: [number, number, number, number] | null;
+  groups: { value: number; text: string }[];
 }
 
 export interface ResultLabel {
@@ -142,6 +162,10 @@ export interface DataAnalysisResult {
   model?: AnalysisModel | null;
   /** Missing in results of an older version. */
   theories?: Theory[];
+  /** The question as people read it. */
+  question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
+  /** Regression only; missing in results of an older version. */
+  factors?: Factor[];
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
@@ -203,6 +227,13 @@ export type ReportFigure =
       caption: string;
       /** Percentages that add up to 100. The last one may stand for "neither". */
       bars: { name: string; percent: number; text: string; other: boolean }[];
+    }
+  | {
+      type: "change";
+      caption: string;
+      x: string;
+      y: string;
+      points: { name: string; value: number; low: number; high: number }[];
     };
 
 /** One example from `checks.json`, repeated on this computer. */
