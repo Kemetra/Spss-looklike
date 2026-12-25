@@ -9,7 +9,6 @@ BOOT_SEED <- 20251225L
 # are plenty, and more would take minutes.
 boot_samples <- function(n) if (n > 20000L) 1000L else 5000L
 
-has_option <- function(name) name %in% opts$options
 two_values <- function(x) length(unique(x)) == 2L
 
 # A quantity as it is; a category as one 0/1 column for each level after the first.
@@ -40,7 +39,7 @@ check_quantity <- function(x, key) {
   if (two_values(x)) fail("result_with_two_values", key)
 }
 
-# y on X with an intercept. With the option "robust" the standard errors are HC3.
+# y on X with an intercept. With errors=hc3 the standard errors are HC3.
 fit_ols <- function(y, X) {
   n <- length(y)
   p <- ncol(X)
@@ -55,9 +54,9 @@ fit_ols <- function(y, X) {
   # What is left is rounding error, so tests on it would be noise.
   if (sum(e^2) <= 1e-20 * ss_total) fail("perfect_fit")
   XX <- chol2inv(qr.R(fit$qr))
-  if (has_option("robust")) {
+  if (identical(opts$errors, "hc3")) {
     h <- hatvalues(fit)
-    if (any(h > 1 - 1e-8)) fail("robust_not_possible")
+    if (any(h > 1 - 1e-8)) fail("robust_unavailable")
     D <- cbind(1, X) * (e / (1 - h))
     V <- XX %*% crossprod(D) %*% XX
   } else {
@@ -187,7 +186,7 @@ mediation <- function(data) {
   x <- opts$focal
   ms <- opts$mediators
   k <- length(ms)
-  serial <- has_option("serial") && k > 1L
+  serial <- identical(opts$order, "serial") && k > 1L
   data <- complete_rows(data[c(y, x, ms, opts$covariates)])
   if (nrow(data) < 3L) fail("too_few_rows")
   for (v in c(ms, y)) check_quantity(data[[v]], v)

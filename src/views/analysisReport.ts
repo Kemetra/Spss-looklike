@@ -588,7 +588,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       footnotes.push(L(["The ranges cover only the values that people in the file have.", "المدى يغطي فقط القيم الموجودة عند الناس في الملف."]));
     }
     footnotes.push(
-      model.robust
+      result.robust
         ? L(["Standard errors: HC3, which allow for unequal spread.", "الأخطاء المعيارية بطريقة HC3، وهي لا تفترض تساوي التشتت."])
         : L(["Standard errors assume equal spread of the errors.", "الأخطاء المعيارية تفترض تساوي تشتت الأخطاء."]),
     );

@@ -76,6 +76,9 @@ pub struct DataAnalysisRequest {
     /// Correlation only: use the same people for every pair.
     #[serde(default)]
     pub complete_rows: bool,
+    /// Mediation and moderation: standard errors that allow uneven spread (HC3).
+    #[serde(default)]
+    pub robust: bool,
     /// Number columns whose values are codes of categories, not quantities.
     #[serde(default)]
     pub categories: Vec<String>,
@@ -97,8 +100,6 @@ pub struct Model {
     pub moderator: Option<String>,
     /// Each mediator may lead to the next one.
     pub serial: bool,
-    /// HC3 standard errors, which do not assume equal spread.
-    pub robust: bool,
 }
 
 impl Model {
@@ -173,6 +174,7 @@ pub struct DataAnalysisResult {
     pub tables: Vec<ResultTable>,
     pub notes: Vec<ResultNote>,
     pub complete_rows: bool,
+    pub robust: bool,
     /// Values left out because the person said they mean "no answer".
     pub missing_codes: Vec<NamedCode>,
     /// How the prepared columns in this result were made.
@@ -516,14 +518,12 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             push("moderator", &model.moderator.iter().collect::<Vec<_>>());
             push("covariates", &variables);
             push("categorical", &text);
-            let mut options = Vec::new();
             if model.serial {
-                options.push("serial".to_string());
+                push("order", &[&"serial".to_string()]);
             }
-            if model.robust {
-                options.push("robust".to_string());
+            if req.robust {
+                push("errors", &[&"hc3".to_string()]);
             }
-            push("options", &options.iter().collect::<Vec<_>>());
         }
     }
     Ok(args)
@@ -679,6 +679,7 @@ pub fn run_analysis(
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
+        robust: req.robust && req.model.is_some(),
         missing_codes,
         preparation,
         rows_used: 0,

@@ -95,8 +95,6 @@ export interface AnalysisModel {
   moderator: string | null;
   /** Each mediator may lead to the next one. */
   serial: boolean;
-  /** HC3 standard errors. */
-  robust: boolean;
 }
 
 export interface DataAnalysisRequest {
@@ -107,6 +105,8 @@ export interface DataAnalysisRequest {
   variables: string[];
   method: CorrelationMethod;
   completeRows: boolean;
+  /** Standard errors that allow uneven spread (HC3). */
+  robust: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
@@ -134,6 +134,8 @@ export interface DataAnalysisResult {
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
+  /** Missing in results of an older version. */
+  robust?: boolean;
   missingCodes: { column: string; value: number }[];
   preparation: {
     codings: CodedAnswer[][];

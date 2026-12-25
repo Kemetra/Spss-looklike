@@ -120,9 +120,10 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
+          robust: Boolean(model) && choices.robust,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
-          model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial, robust: choices.robust },
+          model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },
         }
       : null;
 

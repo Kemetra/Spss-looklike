@@ -125,7 +125,8 @@ const mediation = (low: number, high: number): DataAnalysisResult => ({
   analysis: "mediation",
   outcome: "Y",
   group: null,
-  model: { focal: "X", mediators: ["M"], moderator: null, serial: false, robust: true },
+  robust: true,
+  model: { focal: "X", mediators: ["M"], moderator: null, serial: false },
   tables: [
     table("coefficients", "M", ["b", "p"], [cells("constant", [], [1, 0.01]), cells("V1", ["X"], [0.48, 0.04])]),
     table("coefficients", "Y", ["b", "p"], [cells("constant", [], [1, 0.01]), cells("V1", ["X"], [0.25, 0.32]), cells("V2", ["M"], [0.51, 0.001])]),

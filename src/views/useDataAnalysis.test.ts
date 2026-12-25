@@ -226,7 +226,7 @@ it("builds a model from columns that can take their place, and moves it with a c
   const data = file("t", ["a", "b", "c", "d"]);
   const model = { ...NO_CHOICES, kind: "mediation" as const, chosen: ["V4"], outcome: "V3", focal: "V1", mediators: ["V2"] };
   expect(readChoices(data, model).request).toMatchObject({
-    outcome: "V3", group: null, variables: [], model: { focal: "V1", mediators: ["V2"], moderator: null, serial: false, robust: false },
+    outcome: "V3", group: null, variables: [], model: { focal: "V1", mediators: ["V2"], moderator: null, serial: false },
   });
   // A column cannot be two things at once, and a mediator that became the result is no longer a mediator.
   expect(readChoices(data, { ...model, outcome: "V2" }).request).toBeNull();

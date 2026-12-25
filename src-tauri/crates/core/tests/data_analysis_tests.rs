@@ -203,6 +203,7 @@ fn request(
         variables: variables.iter().map(|v| key(v)).collect(),
         method: Default::default(),
         complete_rows: false,
+        robust: false,
         categories: vec![],
         missing_codes: vec![],
         model: None,
@@ -781,7 +782,7 @@ fn mediation_matches_statsmodels_on_the_attitude_example() {
 
     let model = req.model.as_mut().unwrap();
     model.serial = true;
-    model.robust = true;
+    req.robust = true;
     let res = run_analysis(&data, &req, &r).unwrap();
     close(&res, "indirect", 0, "b", 0.11608623);
     close(&res, "indirect", 1, "b", -0.00997058);
