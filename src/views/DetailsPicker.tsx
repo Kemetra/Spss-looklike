@@ -1,7 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n";
 import { detailsText } from "../i18n/details";
-import { classicText } from "../i18n/classicAnalyses";
 import { SPSS_WAY, detailsAsked, hasDetails, type Choices } from "./analysisChoices";
 
 type Part = { choices: Choices; change: (patch: Partial<Choices>) => void };
@@ -95,7 +94,7 @@ export const DetailsPicker: React.FC<Part> = ({ choices, change }) => {
 /** One press for the settings that many theses used, and how the number of axes is found. */
 export const FactorRule: React.FC<Part> = ({ choices, change }) => {
   const { locale } = useI18n();
-  const [t, c] = [detailsText[locale], classicText[locale].factors];
+  const t = detailsText[locale];
   const set = Object.entries(SPSS_WAY).every(([k, v]) => choices[k as keyof Choices] === v);
   return (
     <>
@@ -107,7 +106,7 @@ export const FactorRule: React.FC<Part> = ({ choices, change }) => {
         <span id="da-spss-way" className="sheet-meta">{t.spssWayHint}</span>
       </div>
       {choices.factorCount.trim() === "" && (
-        <fieldset className="da-question" aria-label={c.count}>
+        <fieldset className="da-question">
           <legend>{t.rule}</legend>
           {(["parallel", "eigenvalue"] as const).map((v) => (
             <label key={v} className="da-check">
