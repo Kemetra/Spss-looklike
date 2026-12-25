@@ -1,4 +1,4 @@
-# Thesis Studio: mediation and moderation. Read by analyze_data.R, which defines put(), note(),
+# Thesis Studio: mediation, moderation and questions about a regression. Read by analyze_data.R, which defines put(), note(),
 # fail() and the other helpers, and describes the contract with the app.
 #
 # The models are ordinary regressions, as described in Hayes, "Introduction to Mediation,
@@ -333,5 +333,43 @@ moderation <- function(data) {
         direction = if (middle$p < 0.05) sign(middle$b) else 0)
     }
   }
+  warn_about_sample(fit)
+}
+
+# How different is the expected result at two values of one factor? The regression is the one the
+# person has just read: same people, same factors, same kind of standard errors. The other factors
+# stay at their averages, a category at the shares of its groups.
+ask <- function(data) {
+  y <- opts$outcome
+  asked <- opts$factor
+  data <- complete_rows(data[c(y, opts$predictors)])
+  if (nrow(data) < 3L) fail("too_few_rows")
+  if (is_constant(data[[y]])) fail("constant_column", y)
+  coded <- lapply(opts$predictors, function(v) code_column(data[[v]], v))
+  names(coded) <- opts$predictors
+  X <- do.call(cbind, unname(coded))
+  fit <- fit_ols(data[[y]], X)
+
+  values <- as.numeric(c(opts$from, opts$to))
+  seen <- data[[asked]]
+  categorical <- asked %in% opts$categorical
+  # The model says nothing about values that nobody in the file has.
+  known <- if (categorical) values %in% seen else values >= min(seen) & values <= max(seen)
+  if (!all(known)) fail("outside_seen", asked)
+  own <- colnames(coded[[asked]])
+  at_value <- function(v) {
+    x <- colMeans(X)
+    x[own] <- if (categorical) as.numeric(own == level_ref(asked, v)) else v
+    c(constant = 1, x)
+  }
+  points <- lapply(values, at_value)
+  change <- estimate(fit, (points[[2L]] - points[[1L]])[own])
+  put("answer", "difference", diff = change$b, se = change$se, t = change$t, p = change$p,
+    ci_low = change$ci_low, ci_high = change$ci_high)
+  for (i in 1:2) {
+    e <- estimate(fit, points[[i]])
+    put("expected", c("from", "to")[[i]], expected = e$b, se = e$se, ci_low = e$ci_low, ci_high = e$ci_high)
+  }
+  warn_about_overlap(fit$X)
   warn_about_sample(fit)
 }

@@ -357,3 +357,43 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
+
+/* A question about the result, written as one sentence */
+.ask-last {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.ask-sentence,
+.ask-part {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.ask-sentence {
+  display: flex;
+  gap: var(--sp-3) var(--sp-2);
+}
+
+.ask-part > .select {
+  max-width: 100%;
+}
+
+.ask-number {
+  width: 6.5rem;
+}
+
+.ask-answer {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.line-figure .change-number {
+  fill: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  stroke: none;
+}

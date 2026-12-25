@@ -1,6 +1,7 @@
 import type { AnalysisKind, Construct, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation, Structure } from "../types/dataAnalysis";
 
-export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "pls", "reliability"];
+/** The analyses to choose from. A question ("ask") is put to a result instead. */
+export const KINDS: Exclude<AnalysisKind, "ask">[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "pls", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };

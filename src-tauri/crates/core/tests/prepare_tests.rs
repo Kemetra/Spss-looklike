@@ -222,6 +222,7 @@ fn analyse(
         missing_codes: vec![],
         model: None,
         structure: None,
+        question: None,
     };
     Some(run_analysis(data, &request, &rscript).unwrap())
 }
