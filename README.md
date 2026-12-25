@@ -15,6 +15,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 
 ## Structure
 - `src-tauri/crates/core/` — Pure Rust domain core (`security`, `db`, `runtime` + `renv.lock` Environment Doctor, `gates`, `runner`, `evidence`, `lineage` + 5-column `LineageGraph`, `passport`, `comparison`, `archive`, `report`, `export_docs` [pure-Rust APA 7 `.docx` + printable HTML5], `onboarding` [read-only scanner + manifest generator], `search` [global evidence search], `explainer` [V3 advisory offline EN/AR + opt-in loopback-only local LLM], `adapters/{v38,eduwell,generic}`, `service`).
+- `src-tauri/installer/`, `src-tauri/src/start.rs`, `src-tauri/crates/core/src/runtime.rs`, `src/components/RSetup.tsx`, `e2e/windows/` — **The first day**: the words of the Windows installer (WebView2 is inside it), what a person sees when the window cannot open, finding R, the steps to get it, and a check of the whole journey on a Windows machine without R and WebView2 ([guide and what was tested](docs/USER-GUIDE-WINDOWS.md)).
 - `src-tauri/crates/core/src/{dataset,data_analysis}.rs`, `src-tauri/resources/r_bridge/analyze_data.R`, `src/views/DataAnalysisView.tsx` — **My data** and **Analysis**: Excel, CSV and SPSS files are read into memory (`spss_file.rs` also saves the prepared data as `.sav`), R receives coded numbers only, and no rows are stored; the app keeps the place of the file, its column names and your choices, so work can continue after a restart ([plan and limits](docs/plans/2026-12-24-analyse-my-data.md)).
 - `src-tauri/crates/core/src/planning.rs`, `src-tauri/resources/r_bridge/planning.R`, `src/views/{PlanView,ScaleLibraryPanel,SampleSizePanel,RehearsalPanel,UseScale}.tsx` — **Before you collect**: a library of scales to reuse in any study, the number of people an analysis needs, and a rehearsal of the study on invented answers, which are never saved or exported ([plan, checks and limits](docs/plans/2026-12-25-before-you-collect.md)).
 - `src-tauri/crates/core/src/responses.rs`, `src/views/{ResponsesPanel.tsx,responses.ts}` — **Follow the responses**: each new export of an open questionnaire goes into one file of the person, every response once, beside the number of people needed. The app keeps counts and the place of the file, never answers ([rules and limits](docs/plans/2026-12-25-responses.md)).
@@ -61,6 +62,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -
 cargo test --manifest-path src-tauri/Cargo.toml --workspace
 python3 scripts/generate_manifest.py --help
 python3 e2e/verify_ui.py
+python3 e2e/first_journey.py  # needs R and openpyxl; a computer without R: the steps, R arriving, an Excel file, the result
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model
 python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks
 python3 e2e/models.py  # needs R; mediation, moderation, PLS-SEM and CB-SEM, their drawings, saved choices

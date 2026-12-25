@@ -135,6 +135,11 @@ const WorkspaceApp: React.FC = () => {
 
   /** R was missing and is here now, so the person is told. */
   const [rArrived, setRArrived] = useState(false);
+  // A result says better than words that R works.
+  const { result: analysisResult } = dataAnalysis;
+  useEffect(() => {
+    if (analysisResult) setRArrived(false);
+  }, [analysisResult]);
   const rMissing = runtime !== null && !runtime.rAvailable;
   const { error: analysisError, setError: setAnalysisError } = dataAnalysis;
   const adapterId = overview?.workspace.adapterId;

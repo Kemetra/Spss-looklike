@@ -1,4 +1,4 @@
-﻿; The words of the installer, for a person who has never installed a statistics program.
+; The words of the installer, for a person who has never installed a statistics program.
 LangString addOrReinstall ${LANG_ARABIC} "ثبّت النسخة الجديدة فوقها، وشغلك يبقى كما هو (الأفضل)"
 LangString alreadyInstalled ${LANG_ARABIC} "البرنامج موجود على جهازك بالفعل"
 LangString alreadyInstalledLong ${LANG_ARABIC} "${PRODUCTNAME} ${VERSION} مثبّت على جهازك. اختر ما تريد ثم اضغط التالي."

@@ -1,4 +1,4 @@
-﻿; The words of the installer, for a person who has never installed a statistics program.
+; The words of the installer, for a person who has never installed a statistics program.
 LangString addOrReinstall ${LANG_ENGLISH} "Install over it. Your work stays as it is (recommended)"
 LangString alreadyInstalled ${LANG_ENGLISH} "${PRODUCTNAME} is on this computer already"
 LangString alreadyInstalledLong ${LANG_ENGLISH} "${PRODUCTNAME} ${VERSION} is installed. Choose what to do, then press Next."
