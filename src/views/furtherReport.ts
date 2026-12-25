@@ -135,8 +135,8 @@ const ROWS: Record<string, Pair> = {
 export const furtherFormat = (table: string, column: string) =>
   table === "profile_shares" ? "percent" : table === "growth_lines" && column.startsWith("x_") ? "time" : column;
 
-/** Tables with a row for each person. */
-export const PERSON_TABLES = ["growth_up", "growth_down", "pulling_people", "signed_people", "disputed_rows"];
+/** Tables with a row for each person or period. */
+export const PERSON_TABLES = ["growth_up", "growth_down", "pulling_people", "signed_people", "disputed_rows", "trend_points"];
 
 const isOurs = (analysis: string) => analysis in FURTHER_TITLES;
 

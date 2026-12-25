@@ -509,6 +509,11 @@
   resize: vertical;
 }
 
+.published-grid th {
+  min-width: 6.5rem;
+  white-space: normal;
+}
+
 .published-sample {
   margin: 0;
   overflow-x: auto;

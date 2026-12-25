@@ -890,6 +890,95 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("What was done with people who chose nothing.", "ماذا حدث مع من لم يختاروا شيئًا."),
     ],
   );
+  method(
+    "test_items",
+    kind("test_items"),
+    L("How good are the items of your test?", "ما مدى جودة أسئلة الاختبار؟"),
+    ({ result }) => {
+      const [scale, t] = [find(result, "test_scale"), find(result, "test_items")];
+      return [
+        join(named("KR-20", num("kr20", cell(scale, 0, "kr20"))), range(scale, 0, "kr20")),
+        ...rows(t, (i) => join(named(L("right", "الصحيحة"), `${num("percent", cell(t, i, "right_percent"))}%`), named(L("discrimination", "التمييز"), num("discrimination", cell(t, i, "discrimination"))))),
+      ];
+    },
+    [
+      L("What was done with items that were too hard, too easy, or could not tell high scorers from low ones.", "ماذا حدث مع الأسئلة الصعبة جدًا أو السهلة جدًا أو التي لا تميز."),
+      L("Items that do well in numbers must still cover the content that was taught.", "السؤال الجيد في الأرقام يجب أن يغطي أيضًا المحتوى الذي تم تدريسه."),
+      L("On whom the test was tried first.", "على من تمت تجربة الاختبار أولًا."),
+    ],
+  );
+  method(
+    "preferences",
+    kind("preferences"),
+    L("How sure is the order of the options?", "ما مدى التأكد من ترتيب الخيارات؟"),
+    (i) => {
+      const t = find(i.result, "worths");
+      return [...stats(i), ...rows(t, (row) => `${num("percent", cell(t, row, "worth_percent"))}%`)];
+    },
+    [
+      L("Two options that follow each other in the order may not be clearly apart.", "خياران متتاليان في الترتيب قد لا يكون الفرق بينهما واضحًا."),
+      L("The order holds for the options that were offered. Another option could change it.", "الترتيب خاص بالخيارات التي عُرضت، وقد يتغير بإضافة خيار آخر."),
+      L("People placed options, and this does not show how much they like any of them.", "الأشخاص رتبوا الخيارات فقط، وهذا لا يبين مدى حبهم لأي منها."),
+    ],
+  );
+  method(
+    "answer_map",
+    kind("answer_map"),
+    L("What does the map of answers show, and what does it leave out?", "ماذا تظهر خريطة الإجابات؟ وماذا تترك؟"),
+    (i) => {
+      const cells = find(i.result, "crossmap_cells");
+      return [...stats(i), named(L("Shown by the map", "ما تظهره الخريطة"), `${num("percent", cell(find(i.result, "crossmap_axes"), 1, "cum_percent"))}%`), ...rows(cells, (row) => join(is("z", "residual", cell(cells, row, "residual")), pIs(cell(cells, row, "p_holm"))))];
+    },
+    [
+      L("The distance between an answer of one column and one of the other has no exact meaning.", "المسافة بين إجابة من عمود وإجابة من العمود الآخر ليس لها معنى دقيق."),
+      L("What goes together is read from the table of cells, where each cell has its own test.", "ما يجتمع معًا يُقرأ من جدول الخلايا، ولكل خلية اختبارها."),
+    ],
+  );
+  method(
+    "trend_change",
+    kind("trend_change"),
+    L("How do you know that the change made the difference, and not something else at that time?", "كيف تعرف أن التغيير هو السبب، وليس شيئًا آخر حدث في نفس الوقت؟"),
+    ({ result }) => {
+      const model = find(result, "trend_model");
+      return [
+        ...findingsOf(result, locale).map(said),
+        join(named(L("Periods before", "الفترات قبل"), num("n", cell(model, 0, "before_n"))), named(L("after", "بعد"), num("n", cell(model, 0, "after_n")))),
+      ];
+    },
+    [
+      L("What else began in the same period, and why it is or is not a likely reason.", "ما الذي بدأ أيضًا في نفس الفترة، ولماذا هو سبب محتمل أو غير محتمل."),
+      L("Whether the way of counting changed at the same time.", "هل تغيرت طريقة العد أو التسجيل في نفس الوقت."),
+      L("The time of the change was known, and was not picked by looking at the numbers.", "وقت التغيير كان معروفًا، ولم يتم اختياره بعد رؤية الأرقام."),
+    ],
+  );
+  method(
+    "clusters",
+    kind("clusters"),
+    L("Are these groups real, or would any method have found some?", "هل هذه المجموعات حقيقية، أم أن أي طريقة ستجد مجموعات؟"),
+    (i) => {
+      const t = find(i.result, "cluster_sizes");
+      return [...stats(i), ...(t?.rows.map((r, row) => `${L("Group", "المجموعة")} ${r.label.key.replace("cluster", "")}: ${num("n", cell(t, row, "n"))} (${num("percent", cell(t, row, "percent"))}%)`) ?? [])];
+    },
+    [
+      L("Any such method always gives groups, so they were compared with samples that have none.", "أي طريقة كهذه تعطي مجموعات دائمًا، لذلك تمت مقارنتها بعينات ليس فيها مجموعات."),
+      L("Why these columns were chosen. Others would give other groups.", "لماذا تم اختيار هذه الأعمدة، فأعمدة أخرى تعطي مجموعات أخرى."),
+      L("The groups should differ in something that was not used to make them.", "يجب أن تختلف المجموعات في شيء لم يُستخدم في تكوينها."),
+    ],
+  );
+  method(
+    "studies",
+    has("meta_model"),
+    L("How did you choose these studies, and can they be put together?", "كيف اخترت هذه الدراسات؟ وهل يصح تجميعها؟"),
+    (i) => {
+      const [t, spread] = [find(i.result, "meta_studies"), find(i.result, "meta_spread")];
+      return [...stats(i), join(is("I²", "i2", cell(spread, 0, "i2")), pIs(cell(spread, 0, "p"))), ...rows(t, (row) => facts(num("effect", cell(t, row, "effect")), range(t, row, "effect")))];
+    },
+    [
+      L("Where the studies were looked for, and which ones were left out and why.", "أين تم البحث عن الدراسات، وما الذي استُبعد منها ولماذا."),
+      L("Whether they measured the same thing in people who are alike enough.", "هل قاست الدراسات نفس الشيء عند أشخاص متشابهين بما يكفي."),
+      L("Studies without a clear result are published less often, so the average can be too high.", "الدراسات التي بلا نتيجة واضحة تُنشر أقل، لذلك قد يكون المتوسط أكبر من الحقيقة."),
+    ],
+  );
   const signs = used.filter((i) => i.result.analysis === "answer_signs");
   if (signs.length > 0) {
     signs.forEach((i) => asked.add(i.id));

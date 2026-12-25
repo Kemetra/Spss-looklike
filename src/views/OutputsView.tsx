@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, Code2, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
+import { EffectForest } from "../components/EffectForest";
 import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
@@ -83,6 +84,7 @@ export const OutputsView: React.FC<{
   /** What waits until the person agrees to lose unsaved changes. */
   const [asked, setAsked] = useState<(() => void) | null>(null);
   const [repeating, setRepeating] = useState(repeat.state !== "idle");
+  const [effects, setEffects] = useState(false);
   /** Repeated results still go to this list, so another list must not take its place. */
   const listBusy = busy || repeat.state === "running";
   const [dataMissing, setDataMissing] = useState(false);
@@ -217,6 +219,12 @@ export const OutputsView: React.FC<{
                 {vivaText[locale].open}
               </button>
             )}
+            {!effects && items.some((i) => i.kind === "analysis") && (
+              <button type="button" className="btn" onClick={() => setEffects(true)}>
+                <ChartNoAxesGantt size={15} aria-hidden="true" />
+                {t.effects.open}
+              </button>
+            )}
             {!repeating && items.some((i) => i.kind === "analysis") && (
               <button type="button" className="btn" onClick={() => setRepeating(true)}>
                 <Repeat size={15} aria-hidden="true" />
@@ -250,6 +258,7 @@ export const OutputsView: React.FC<{
           <LookPicker />
         </section>
       )}
+      {effects && items.length > 0 && <EffectForest items={items} onClose={() => setEffects(false)} />}
       {repeating && items.length > 0 && <RepeatPanel items={items} repeat={repeat} onClose={() => setRepeating(false)} />}
 
       {selected && (

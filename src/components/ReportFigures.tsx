@@ -103,15 +103,27 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
   );
 };
 
+/** Round numbers for ratios, each side of 1. */
+function ratioTicks(low: number, high: number): number[] {
+  const all = [-3, -2, -1, 0, 1, 2, 3].flatMap((e) => [1, 2, 5].map((k) => Number((k * 10 ** e).toPrecision(3))));
+  const from = all.filter((v) => v <= low).pop() ?? low;
+  const to = all.find((v) => v >= high) ?? high;
+  const between = all.filter((v) => v > from && v < to);
+  // Seven numbers fit under the drawing.
+  return [from, ...(between.length > 5 ? between.filter((v) => /^1|^0\.0*1/.test(String(v))) : between), to];
+}
+
 /** One line for each result: its size and interval, with a mark where there is no effect. */
-const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: about, none, rows } }) => {
+const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: about, none, ratio, rows } }) => {
   const { locale } = useI18n();
   const ROW = 44;
   const [w, h] = [560, rows.length * ROW + 40];
   const area = { left: 20, right: w - 20, bottom: h - 32 };
-  const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value]);
-  const xs = ticks(Math.min(none, ...ends), Math.max(none, ...ends));
-  const x = (v: number) => area.left + ((v - xs[0]) / (xs[xs.length - 1] - xs[0])) * (area.right - area.left);
+  const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value, r.total?.low ?? r.value, r.total?.high ?? r.value]);
+  const xs = (ratio ? ratioTicks : ticks)(Math.min(none, ...ends), Math.max(none, ...ends));
+  const place = (v: number) => (ratio ? Math.log(v) : v);
+  const x = (v: number) => area.left + ((place(v) - place(xs[0])) / (place(xs[xs.length - 1]) - place(xs[0]))) * (area.right - area.left);
+  const heaviest = Math.max(...rows.map((r) => r.weight ?? 0));
   const ar = locale === "ar";
   return (
     <>
@@ -127,13 +139,24 @@ const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: abou
         <line x1={x(none)} x2={x(none)} y1={0} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />
         {rows.map((r, i) => {
           const y = i * ROW + 32;
+          const [low, high] = [r.low ?? r.value, r.high ?? r.value];
+          const size = r.weight === undefined ? 6 : 3 + 6 * Math.sqrt(r.weight / (heaviest || 1));
           return (
-            <g key={r.name}>
-              <text x={ar ? area.right : area.left} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
-                {r.name}
+            <g key={i}>
+              <text className="priority-name" x={ar ? area.right : area.left} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
+                {r.name.length > 70 ? `${r.name.slice(0, 69)}…` : r.name}
               </text>
-              {r.low !== null && r.high !== null && <line x1={x(r.low)} x2={x(r.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={3} opacity={0.55} />}
-              <circle cx={x(r.value)} cy={y} r={6} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
+              {r.total ? (
+                <>
+                  {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={1.5} />}
+                  <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 9}L${x(high)} ${y}L${x(r.value)} ${y + 9}Z`} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
+                </>
+              ) : (
+                <>
+                  {r.low !== null && r.high !== null && <line x1={x(low)} x2={x(high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={3} opacity={0.55} />}
+                  <circle cx={x(r.value)} cy={y} r={size} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
+                </>
+              )}
               <circle cx={x(r.value)} cy={y} r={14} fill="transparent">
                 <title>{r.text}</title>
               </circle>
@@ -141,8 +164,140 @@ const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: abou
           );
         })}
       </svg>
+      {about !== caption && (
+        <p className="sheet-meta figure-x">
+          <bdi>{about}</bdi>
+        </p>
+      )}
+    </>
+  );
+};
+
+type Places = Extract<ReportFigure, { type: "places" }>;
+/** Answers of two columns on one map. Both directions use the same scale, so distances can be compared. */
+const PlacesFigure: React.FC<{ figure: Places }> = ({ figure: { caption, x: across, y: up, keys, points } }) => {
+  const W = 560;
+  const side = 24;
+  const ends = (list: number[]) => [Math.min(0, ...list), Math.max(0, ...list)];
+  const [[x0, x1], [y0, y1]] = [ends(points.map((p) => p.x)), ends(points.map((p) => p.y))];
+  // Names beside the outer marks need room, and a flat map still needs some height.
+  const unit = (W - 2 * side - 120) / (x1 - x0 || 1);
+  const tall = Math.min(460, Math.max(180, (y1 - y0) * unit));
+  const scale = Math.min(unit, tall / (y1 - y0 || 1));
+  const h = tall + 2 * side;
+  const x = (v: number) => W / 2 + (v - (x0 + x1) / 2) * scale;
+  const y = (v: number) => h / 2 - (v - (y0 + y1) / 2) * scale;
+  const names: { x: number; y: number; end: boolean }[] = [];
+  const placed = [...points]
+    .sort((a, b) => b.y - a.y)
+    .map((p) => {
+      const end = x(p.x) > W / 2;
+      const at = { x: x(p.x) + (end ? -12 : 12), y: y(p.y) + 4, end };
+      for (const other of names) if (Math.abs(other.x - at.x) < 170 && at.y - other.y < 16) at.y = other.y + 16;
+      names.push(at);
+      return { ...p, at };
+    });
+  const mark = (second: boolean, clear: boolean, cx: number, cy: number) => {
+    const colour = SEPARATE[second ? 1 : 0];
+    const look = { fill: clear ? colour : "var(--surface-paper)", stroke: colour, strokeWidth: 2 };
+    return second ? <path d={`M${cx} ${cy - 7}L${cx + 7} ${cy + 6}H${cx - 7}Z`} {...look} /> : <circle cx={cx} cy={cy} r={6} {...look} />;
+  };
+  return (
+    <>
+      <div className="figure-keys">
+        {keys.map((k, i) => (
+          <span key={i}>
+            <svg width="18" height="16" aria-hidden="true">
+              {mark(i === 1, true, 9, 8)}
+            </svg>
+            <bdi>{k}</bdi>
+          </span>
+        ))}
+      </div>
+      <p className="sheet-meta">
+        <bdi>{up}</bdi>
+      </p>
+      <svg className="line-figure" viewBox={`0 0 ${W} ${h}`} role="img" aria-label={caption}>
+        <path d={`M${x(0)} 0V${h}M0 ${y(0)}H${W}`} stroke="var(--border-strong)" strokeDasharray="6 5" />
+        {placed.map((p, i) => (
+          <g key={i}>
+            {mark(p.second, p.clear, x(p.x), y(p.y))}
+            <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
+              {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
+              <title>{`${p.name}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`}</title>
+            </text>
+          </g>
+        ))}
+      </svg>
       <p className="sheet-meta figure-x">
-        <bdi>{about}</bdi>
+        <bdi>{across}</bdi>
+      </p>
+    </>
+  );
+};
+
+type Trend = Extract<ReportFigure, { type: "trend" }>;
+/** Real values over time, the trend on each side of a change, and where the old trend would have led. */
+const TrendFigure: React.FC<{ figure: Trend }> = ({ figure: { caption, x: time, y: outcome, keys, change, points } }) => {
+  const [w, h] = [560, 300];
+  const area = { left: 64, right: w - 28, top: 12, bottom: h - 34 };
+  const values = points.flatMap((p) => [p.value, p.fitted, ...(p.expected === null ? [] : [p.expected])]);
+  const ys = ticks(Math.min(...values), Math.max(...values));
+  const x = (i: number) => area.left + (i / Math.max(1, points.length - 1)) * (area.right - area.left);
+  const y = (v: number) => area.bottom - ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.bottom - area.top);
+  const path = (list: { i: number; v: number | null }[]) => list.flatMap(({ i, v }) => (v === null ? [] : [`${x(i)} ${y(v)}`])).join("L");
+  const all = points.map((p, i) => ({ ...p, i }));
+  const every = Math.ceil(points.length / 8);
+  const [real, line, old] = keys;
+  return (
+    <>
+      <div className="figure-keys">
+        <span>
+          <svg width="14" height="12" aria-hidden="true">
+            <circle cx={7} cy={6} r={4} fill="var(--text-secondary)" />
+          </svg>
+          <bdi>{real}</bdi>
+        </span>
+        {[line, old].map((k, i) => (
+          <span key={k}>
+            <svg width="34" height="12" aria-hidden="true">
+              <path d="M0 6h34" stroke={i ? SEPARATE[1] : SEPARATE[0]} strokeWidth={3} strokeDasharray={i ? "9 5" : undefined} />
+            </svg>
+            <bdi>{k}</bdi>
+          </span>
+        ))}
+      </div>
+      <p className="sheet-meta">
+        <bdi>{outcome}</bdi>
+      </p>
+      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
+        {ys.map((v) => (
+          <g key={v}>
+            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        {all.filter((p) => p.i % every === 0).map((p) => (
+          <text key={p.i} x={x(p.i)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+            {p.time}
+          </text>
+        ))}
+        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+        <line x1={x(change - 0.5)} x2={x(change - 0.5)} y1={area.top} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={1.5} />
+        <path d={`M${path(all.slice(change).map((p) => ({ i: p.i, v: p.expected })))}`} fill="none" stroke={SEPARATE[1]} strokeWidth={2.5} strokeDasharray="9 5" />
+        {[all.slice(0, change), all.slice(change)].map((part, i) => (
+          <path key={i} d={`M${path(part.map((p) => ({ i: p.i, v: p.fitted })))}`} fill="none" stroke={SEPARATE[0]} strokeWidth={2.5} />
+        ))}
+        {all.map((p) => (
+          <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={points.length > 60 ? 2.5 : 4} fill="var(--text-secondary)">
+            <title>{`${p.time}: ${p.value}`}</title>
+          </circle>
+        ))}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{time}</bdi>
       </p>
     </>
   );
@@ -777,6 +932,10 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <ScreeFigure figure={figure} />;
     case "forest":
       return <ForestFigure figure={figure} />;
+    case "places":
+      return <PlacesFigure figure={figure} />;
+    case "trend":
+      return <TrendFigure figure={figure} />;
     case "guesses":
       return <GuessFigure figure={figure} />;
   }

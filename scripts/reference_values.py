@@ -11,7 +11,7 @@ from itertools import combinations, permutations
 from pathlib import Path
 
 import numpy as np
-from scipy import optimize, special, stats
+from scipy import cluster, optimize, spatial, special, stats
 
 RESOURCES = Path(__file__).resolve().parent.parent / "src-tauri" / "resources"
 
@@ -1643,11 +1643,176 @@ def weighted(rows, check):
     return out
 
 
+def test_items(rows, check):
+    right = check["more"]["right"]
+    x = []
+    for v, code in zip(check["variables"], right):
+        answers = sorted({r[v] for r in rows} - {""})
+        x.append([r[v] == answers[int(code) - 1] for r in rows])
+    x = np.array(x, float).T
+    n, k = x.shape
+    total = x.sum(axis=1)
+    share = x.mean(axis=0)
+    # KR-20 from the shares of right answers, and its interval by Feldt.
+    kr20 = k / (k - 1) * (1 - (share * (1 - share)).sum() / total.var())
+    m = total.mean()
+    out = {("test_scale", 0, "kr20"): kr20, ("test_scale", 0, "kr21"): k / (k - 1) * (1 - m * (k - m) / (k * total.var()))}
+    out["test_scale", 0, "ci_low"] = 1 - (1 - kr20) * stats.f.ppf(0.975, n - 1, (n - 1) * (k - 1))
+    out["test_scale", 0, "sem"] = total.std(ddof=1) * np.sqrt(1 - kr20)
+    side = round(0.27 * n)
+    low, high = total <= sorted(total)[side - 1], total >= sorted(total)[-side]
+    for i in range(k):
+        out["test_items", i, "right_percent"] = 100 * share[i]
+        out["test_items", i, "discrimination"] = x[high, i].mean() - x[low, i].mean()
+        out["test_items", i, "item_rest_r"] = np.corrcoef(x[:, i], total - x[:, i])[0, 1]
+    return out
+
+
+def preferences(rows, check):
+    """The likelihood is written out for each person and searched with SciPy; its slopes are taken by differences."""
+    names, out = check["variables"], {}
+    if check["more"]["task"] == "pairs":
+        # The program lists the options as they come: by the questions, and in each by the alphabet.
+        options = list(dict.fromkeys(o for v in names for o in sorted({r[v] for r in rows})))
+        asked = [sorted({options.index(r[v]) for r in rows}) for v in names]
+        choices = [[(options.index(r[v]), two) for v, two in zip(names, asked)] for r in rows]
+    else:
+        x = np.array([[int(r[v]) for v in names] for r in rows])
+        options = names
+        choices = [[(np.argsort(p)[i], np.argsort(p)[i:]) for i in range(len(p) - 1)] for p in x]
+        test = stats.friedmanchisquare(*x.T)
+        out["prefer_test", 0, "chi2"], out["prefer_test", 0, "p"] = test
+        ps = []
+        for row, (i, j) in enumerate(combinations(range(len(names)), 2)):
+            first = (x[:, i] < x[:, j]).sum()
+            out["prefer_pairs", row, "first_percent"] = 100 * first / len(x)
+            ps.append(stats.binomtest(first, len(x)).pvalue)
+        for row, p in enumerate(holm(ps)):
+            out["prefer_pairs", row, "p_holm"] = p
+    k, n = len(options), len(rows)
+
+    def each(free):
+        b = np.append(free, -free.sum())
+        return np.array([sum(b[won] - np.log(np.exp(b[list(among)]).sum()) for won, among in person) for person in choices])
+
+    def slopes(f, at, h=1e-5):
+        return np.array([(f(at + h * e) - f(at - h * e)) / (2 * h) for e in np.eye(len(at))])
+
+    free = optimize.minimize(lambda b: -each(b).sum(), np.zeros(k - 1), method="BFGS", options=dict(gtol=1e-9)).x
+    pull = slopes(each, free)
+    bread = np.linalg.inv(slopes(lambda b: slopes(lambda c: each(c).sum(), b, 1e-4), free, 1e-4))
+    v = bread @ (pull @ pull.T * n / (n - 1)) @ bread
+    b = np.append(free, -free.sum())
+    turn = np.vstack([np.eye(k - 1), -np.ones(k - 1)])
+    se = np.sqrt(np.diag(turn @ v @ turn.T))
+    for row, i in enumerate(np.argsort(-b)):
+        out["worths", row, "worth_percent"], out["worths", row, "se"] = 100 * np.exp(b[i]) / np.exp(b).sum(), se[i]
+    if check["more"]["task"] == "pairs":
+        d = k - 1
+        out["prefer_test", 0, "f"] = f = free @ np.linalg.inv(v) @ free * (n - d) / (d * (n - 1))
+        out["prefer_test", 0, "p"] = stats.f.sf(f, d, n - d)
+    return out
+
+
+def answer_map(rows, check):
+    """From the eigenvalues of the row profiles instead of a singular value decomposition."""
+    a, b = ([r[check[k]] for r in rows] for k in ("outcome", "group"))
+    x, y = sorted(set(a)), sorted(set(b))
+    t = np.array([[sum(p == i and q == j for p, q in zip(a, b)) for j in y] for i in x], float)
+    test = stats.chi2_contingency(t, correction=False)
+    out = {("crossmap_test", 0, "chi2"): test.statistic, ("crossmap_test", 0, "p"): test.pvalue}
+    n, r, c = t.sum(), t.sum(axis=1), t.sum(axis=0)
+    profiles = t / r[:, None] - c / n
+    values, vectors = np.linalg.eigh((profiles / np.sqrt(c / n)).T * (r / n) @ (profiles / np.sqrt(c / n)))
+    values, vectors = values[::-1], vectors[:, ::-1]
+    for i in range(min(t.shape) - 1):
+        out["crossmap_axes", i, "percent"] = 100 * values[i] / values.sum()
+    places = profiles / np.sqrt(c / n) @ vectors[:, :2]
+    for j in range(2):
+        w = places[:, j] * np.sqrt(r)
+        places[:, j] *= np.sign(w[np.argmax(abs(w))])
+    for i in range(len(x)):
+        out["crossmap_rows", i, "axis1"], out["crossmap_rows", i, "axis2"] = places[i]
+    z = (t - test.expected_freq) / np.sqrt(test.expected_freq * np.outer(1 - r / n, 1 - c / n))
+    p = np.array(holm(2 * stats.norm.sf(abs(z.T.ravel()))))
+    z = z.T.ravel()
+    clear = [i for i in np.argsort(-abs(z)) if p[i] < 0.05]
+    for row, i in enumerate(clear):
+        out["crossmap_cells", row, "residual"], out["crossmap_cells", row, "p_holm"] = z[i], p[i]
+    return out
+
+
+def trend_change(rows, check):
+    """The whole covariance matrix of the periods is written out and its restricted likelihood searched."""
+    y, when = column(rows, check["outcome"]), column(rows, check["group"])
+    t = np.arange(len(y)) - np.argmax(when >= check["more"]["number"])
+    after = (t >= 0).astype(float)
+    x = np.column_stack([np.ones(len(y)), t, after, after * t])
+    df = len(y) - x.shape[1]
+
+    def solve(phi):
+        v = phi ** abs(np.subtract.outer(np.arange(len(y)), np.arange(len(y))))
+        w = np.linalg.inv(v)
+        xx = np.linalg.inv(x.T @ w @ x)
+        b = xx @ x.T @ w @ y
+        s2 = (y - x @ b) @ w @ (y - x @ b) / df
+        cost = df * np.log(s2) + np.linalg.slogdet(v)[1] - np.linalg.slogdet(xx)[1]
+        return cost, b, np.sqrt(s2 * np.diag(xx)), s2
+
+    phi = optimize.minimize_scalar(lambda p: solve(p)[0], bounds=(0.01, 0.95), method="bounded", options=dict(xatol=1e-10)).x
+    _, b, se, s2 = solve(phi)
+    out = {("trend_model", 0, "phi"): phi, ("trend_model", 0, "see"): np.sqrt(s2)}
+    for row in range(3):
+        out["trend_coefficients", row, "b"], out["trend_coefficients", row, "se"] = b[row + 1], se[row + 1]
+    out["trend_gap", 0, "b"] = b[2] + b[3] * t[-1]
+    return out
+
+
+def clusters(rows, check):
+    """Ward's tree from SciPy; then people move one at a time, as long as a move brings the groups closer together."""
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    z = (x - x.mean(axis=0)) / x.std(axis=0, ddof=1)
+    k = check["further"]["count"]
+    g = cluster.hierarchy.fcluster(cluster.hierarchy.linkage(z, "ward"), k, "maxclust") - 1
+    moved = True
+    while moved:
+        centres = np.array([z[g == j].mean(axis=0) for j in range(k)])
+        near = spatial.distance.cdist(z, centres).argmin(axis=1)
+        moved, g = (near != g).any(), near
+    moved = True
+    while moved:
+        moved = False
+        for i in range(len(z)):
+            size = np.bincount(g, minlength=k)
+            far = np.array([((z[i] - z[g == j].mean(axis=0)) ** 2).sum() for j in range(k)])
+            gain = np.where(np.arange(k) == g[i], size / np.maximum(size - 1, 1), size / (size + 1)) * far
+            if gain.argmin() != g[i]:
+                g[i], moved = gain.argmin(), True
+    order = np.argsort(-np.bincount(g))
+    far = spatial.distance.cdist(z, z)
+    s = np.zeros(len(z))
+    for i in range(len(z)):
+        mean = [far[i, g == j].sum() / ((g == j).sum() - (j == g[i])) for j in range(k)]
+        other = min(m for j, m in enumerate(mean) if j != g[i])
+        s[i] = (other - mean[g[i]]) / max(other, mean[g[i]])
+    out = {("cluster_check", 0, "silhouette"): s.mean()}
+    for row, j in enumerate(order):
+        out["cluster_sizes", row, "n"], out["cluster_sizes", row, "silhouette"] = (g == j).sum(), s[g == j].mean()
+        for v in range(x.shape[1]):
+            out["cluster_means", v, f"cluster{row + 1}"] = x[g == j, v].mean()
+    return out
+
+
 METHODS = {
     "many_answers": many_answers,
     "counts": counts,
     "waiting": waiting,
     "weighted": weighted,
+    "test_items": test_items,
+    "preferences": preferences,
+    "answer_map": answer_map,
+    "trend_change": trend_change,
+    "clusters": clusters,
     "steadiness": steadiness,
     "mixed_design": mixed_design,
     "blocks": blocks,

@@ -4,7 +4,7 @@ import { isMore, readMore, type MoreKind } from "./moreChoices";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
-export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published">[] = ["descriptives", "item_table", "compare_groups", "repeated", "mixed_design", "known_number", "association", "many_choices", "weighted", "correlation", "partial", "outcomes", "regression", "blocks", "mediation", "moderation", "pls", "sem", "fairness", "theories", "cause_map", "nested", "growth", "missing_answers", "profiles", "readers", "agreement", "importance", "turning", "logistic", "many_answers", "counts", "waiting", "factorial", "reliability", "steadiness", "find_factors", "raters", "answer_signs"];
+export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published">[] = ["descriptives", "item_table", "compare_groups", "repeated", "mixed_design", "known_number", "association", "many_choices", "weighted", "answer_map", "preferences", "correlation", "partial", "outcomes", "regression", "blocks", "mediation", "moderation", "pls", "sem", "fairness", "theories", "cause_map", "nested", "growth", "trend_change", "missing_answers", "clusters", "profiles", "readers", "agreement", "importance", "turning", "logistic", "many_answers", "counts", "waiting", "factorial", "reliability", "steadiness", "test_items", "find_factors", "raters", "answer_signs"];
 export type FurtherKind = "nested" | "growth" | "missing_answers" | "profiles" | "readers";
 const FURTHER: readonly AnalysisKind[] = ["nested", "growth", "missing_answers", "profiles", "readers"] satisfies FurtherKind[];
 export const isFurther = (kind: AnalysisKind): kind is FurtherKind => FURTHER.includes(kind);
@@ -115,6 +115,8 @@ export interface Choices extends TheoryChoices {
   against: string;
   /** The percentage of each group in the population, as typed, by `shareId`. */
   shares: Record<string, string>;
+  /** A test: the value of the right answer of each item. */
+  right: Record<string, string>;
 }
 export const RATING_TASKS: RatingTask[] = ["names", "ordered", "amounts", "experts"];
 
@@ -165,6 +167,7 @@ export const NO_CHOICES: Choices = {
   orderSure: false,
   against: "",
   shares: {},
+  right: {},
 };
 
 export const groupOptions = (columns: DataColumn[], outcome: string) =>
@@ -512,7 +515,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           structure: structure && { constructs: structure.constructs, paths: structure.paths, ...(structure.sem && { errors: structure.errors }), ...(structure.released.length > 0 && { released: structure.released }) },
           theories: both,
           map: cause && mapRecord(cause),
-          further: { split: further?.split ?? false, times: further?.times ?? [], others: further?.others ?? more?.others ?? [], count: further?.count ?? null },
+          further: { split: further?.split ?? false, times: further?.times ?? [], others: further?.others ?? more?.others ?? [], count: further?.count ?? more?.count ?? null },
           matters: matters === "wrong" ? null : matters,
           ...(logistic && { event: event?.value ?? null }),
           ...(more?.event && { event: more.event.value }),
@@ -632,7 +635,7 @@ export function readSession(raw: unknown): SavedSession | null {
     [choices.event, choices.second, choices.factorCount, choices.task, choices.known, choices.against].every((x) => x === undefined || typeof x === "string") &&
     [undefined, ...RATING_TASKS].some((x) => x === choices.rating) && [choices.accepted, choices.order].every((list) => list === undefined || isStrings(list)) && [undefined, true, false].includes(choices.orderSure as boolean | undefined) &&
     [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "varimax", "none"].some((x) => x === choices.rotation) &&
-    [choices.times, choices.partners, choices.steps, choices.shares].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
+    [choices.times, choices.partners, choices.steps, choices.shares, choices.right].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
     (choices.count === undefined || choices.count === null || (Number.isInteger(choices.count) && Number(choices.count) >= 2 && Number(choices.count) <= MAX_HIDDEN_GROUPS));
   const drawing = choices.map;
   const drawn =
@@ -744,6 +747,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
       const key = newKey(id.split(":")[0]);
       return key && key + id.slice(id.indexOf(":"));
     }),
+    right: moved(choices.right, newKey),
     partners: moved(Object.fromEntries(Object.entries(choices.partners).map(([k, v]) => [k, newKey(v)])), newKey),
     constructs: choices.constructs.map((c) => ({ ...c, items: c.items.map(newKey).filter(Boolean) })),
     errors: movePairs(choices.errors, newKey),
@@ -786,7 +790,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
 const amounts = (...keys: string[]): Record<string, Role> => Object.fromEntries(keys.map((k) => [k, "amount" as const]));
 
 /** Questions to try on the sample questionnaire. Its columns never change, so keys are safe here. */
-export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "sem" | "fairness" | "theories" | "repeated" | "association" | "cause_map" | "importance" | "turning" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "outcomes" | "profiles" | "blocks" | "partial" | "one_item"; choices: Choices }[] = [
+export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "sem" | "fairness" | "theories" | "repeated" | "association" | "cause_map" | "importance" | "turning" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "outcomes" | "profiles" | "blocks" | "partial" | "one_item" | "clusters"; choices: Choices }[] = [
   { id: "describe", choices: { ...NO_CHOICES, chosen: ["V1", "V2", "V3", "V19"], roles: amounts("V2", "V19"), noAnswer: { "V2:99": true } } },
   { id: "gender", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V1", paired: false, roles: amounts("V19") } },
   { id: "year", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V3", paired: false, roles: amounts("V19") } },
@@ -877,6 +881,7 @@ export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" 
   { id: "blocks", choices: { ...NO_CHOICES, kind: "blocks", outcome: "V19", chosen: ["V1", "V3", "V17", "V18"], steps: { V17: "2", V18: "2" }, roles: amounts("V3", "V17", "V18", "V19") } },
   { id: "partial", choices: { ...NO_CHOICES, kind: "partial", chosen: ["V17", "V19"], others: ["V18"], roles: amounts("V17", "V18", "V19") } },
   { id: "one_item", choices: { ...NO_CHOICES, kind: "many_answers", outcome: "V13", chosen: ["V17", "V18"], roles: amounts("V17", "V18") } },
+  { id: "clusters", choices: { ...NO_CHOICES, kind: "clusters", chosen: ["V17", "V18", "V19"] } },
   { id: "find_factors", choices: { ...NO_CHOICES, kind: "find_factors", chosen: Array.from({ length: 13 }, (_, i) => `V${i + 4}`) } },
   { id: "answer_signs", choices: { ...NO_CHOICES, kind: "answer_signs", chosen: Array.from({ length: 13 }, (_, i) => `V${i + 4}`) } },
   { id: "reliability", choices: { ...NO_CHOICES, kind: "reliability", chosen: ["V9", "V10", "V11", "V12"] } },

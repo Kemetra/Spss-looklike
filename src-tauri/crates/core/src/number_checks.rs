@@ -137,6 +137,10 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "four_judges" => include_bytes!("../../../resources/checks/four_judges.csv"),
         "freireich" => include_bytes!("../../../resources/checks/freireich.csv"),
         "absences" => include_bytes!("../../../resources/checks/absences.csv"),
+        "test_answers" => include_bytes!("../../../resources/checks/test_answers.csv"),
+        "drink_places" => include_bytes!("../../../resources/checks/drink_places.csv"),
+        "drink_pairs" => include_bytes!("../../../resources/checks/drink_pairs.csv"),
+        "monthly_visits" => include_bytes!("../../../resources/checks/monthly_visits.csv"),
         "sample" => sample_questionnaire("en").1,
         _ => return None,
     })

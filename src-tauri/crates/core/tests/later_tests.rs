@@ -139,7 +139,7 @@ fn a_result_needs_three_answers_and_an_answer_that_nothing_foretells() {
     let two = run_analysis(&data, &request(&data, two), &r);
     assert_eq!(
         code(two),
-        ("three_answers_needed".to_string(), "way".to_string())
+        ("few_answers_left".to_string(), "way".to_string())
     );
     let mut text = "level,x\n".to_string();
     for i in 0..60 {

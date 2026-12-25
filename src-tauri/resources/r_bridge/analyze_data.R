@@ -480,6 +480,8 @@ if (mode %in% c("known_number", "many_choices")) source("counting.R", encoding =
 later <- c("many_answers", "counts", "waiting")
 if (mode %in% later) for (part in c("models.R", "estimates.R", paste0(sub("many_", "", mode), ".R"))) source(part, encoding = "UTF-8")
 if (mode == "weighted") source("weighted.R", encoding = "UTF-8")
+if (mode %in% c("test_items", "preferences", "answer_map", "trend_change", "clusters")) source(paste0(mode, ".R"), encoding = "UTF-8")
+if (mode == "published_studies") source("studies.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -531,6 +533,12 @@ switch(mode,
   counts = counts(data),
   waiting = waiting(data),
   weighted = weighted(data),
+  test_items = test_items(data),
+  preferences = preferences(data),
+  answer_map = answer_map(data),
+  trend_change = trend_change(data),
+  clusters = clusters(data),
+  published_studies = published_studies(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

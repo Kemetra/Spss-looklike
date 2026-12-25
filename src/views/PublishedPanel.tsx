@@ -2,11 +2,12 @@ import React from "react";
 import { Calculator, Plus, X } from "lucide-react";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
+import type { StudyKind } from "../types/dataAnalysis";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import { buildReport } from "./analysisReport";
-import { MAX_GROUPS, MAX_MEASURES, NO_PUBLISHED, addMeasure, emptyGroup, readChecks, readPublished, removeMeasure, type PublishedDraft } from "./publishedNumbers";
+import { MAX_GROUPS, MAX_MEASURES, MAX_STUDIES, NO_PUBLISHED, STUDY_KINDS, STUDY_NUMBERS, addMeasure, emptyGroup, emptyStudy, readChecks, readPublished, removeMeasure, type PublishedDraft } from "./publishedNumbers";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
 /** Made-up numbers, to show what goes where. */
@@ -16,8 +17,18 @@ const EXAMPLES = {
 };
 const LINES = "t(48) = 2.10, p = .041\nF(2, 87) = 4.50, p = .014\nr(98) = .31, p < .01\nχ²(3, N = 120) = 9.20, p = .027\nM = 3.45, n = 20";
 
-const example = (mode: PublishedDraft["mode"], locale: "ar" | "en"): Partial<PublishedDraft> => {
+/** Made-up studies too, one list for each kind of number. */
+const STUDIES: Record<StudyKind, string[][]> = {
+  means: [["3.9", "0.7", "42", "3.5", "0.8", "39"], ["4.1", "0.6", "60", "3.9", "0.7", "58"], ["3.6", "0.9", "25", "3.1", "0.9", "27"], ["3.8", "0.8", "80", "3.7", "0.8", "82"]],
+  correlations: [[".42", "120"], [".31", "85"], [".55", "60"], [".28", "210"]],
+  events: [["12", "60", "21", "58"], ["8", "45", "13", "47"], ["30", "150", "44", "148"], ["5", "30", "6", "31"]],
+  differences: [["2.4", "0.6", "4.2"], ["1.1", "-0.9", "3.1"], ["3.0", "1.2", "4.8"], ["0.8", "-0.4", "2.0"]],
+  ratios: [["1.8", "1.1", "2.95"], ["1.3", "0.8", "2.11"], ["2.1", "1.2", "3.68"], ["1.1", "0.7", "1.73"]],
+};
+
+const example = (mode: PublishedDraft["mode"], locale: "ar" | "en", kind: StudyKind): Partial<PublishedDraft> => {
   const e = EXAMPLES[locale];
+  if (mode === "studies") return { measure: e.measure, studies: STUDIES[kind].map((numbers, i) => ({ name: `${sixQuestionsText[locale].published.study} ${i + 1}`, numbers })) };
   if (mode === "checks") return { lines: LINES };
   if (mode === "groups") {
     return {
@@ -143,6 +154,59 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     </>
   );
 
+  const setStudy = (i: number, patch: Partial<PublishedDraft["studies"][number]>) => change({ studies: d.studies.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  const needed = STUDY_NUMBERS[d.kind];
+  const studies = (
+    <>
+      <label className="da-field">
+        <span className="field-label">{t.measure}</span>
+        <input className="input" value={d.measure} onChange={(e) => change({ measure: e.target.value })} />
+      </label>
+      <label className="da-field">
+        <span className="field-label">{t.given}</span>
+        {/* The numbers of another kind mean something else. */}
+        <select className="input" value={d.kind} onChange={(e) => change({ kind: e.target.value as StudyKind, studies: d.studies.map((s) => ({ ...s, numbers: [] })) })}>
+          {STUDY_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t.kinds[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {d.kind !== "correlations" && <p className="sheet-meta">{d.kind === "ratios" ? t.ratioWay : t.sameWay}</p>}
+      <div className="table-scroll">
+        <table className="data-table published-grid">
+          <thead>
+            <tr>
+              <th>{t.study}</th>
+              {needed.map((k) => (
+                <th key={k}>{t.numbers[k]}</th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {d.studies.map((s, i) => (
+              <tr key={i}>
+                <td>
+                  <input className="input" placeholder={t.sourceHint} aria-label={t.studyName(i + 1)} value={s.name} onChange={(e) => setStudy(i, { name: e.target.value })} />
+                </td>
+                {needed.map((k, j) => (
+                  <td key={k}>{number(t.ofStudy(t.numbers[k], i + 1), s.numbers[j] ?? "", (v) => setStudy(i, { numbers: needed.map((_, n) => (n === j ? v : (s.numbers[n] ?? ""))) }))}</td>
+                ))}
+                <td>{d.studies.length > 2 && removeButton(i + 1, () => change({ studies: d.studies.filter((_, j) => j !== i) }))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" className="btn btn-sm" onClick={() => change({ studies: [...d.studies, emptyStudy()] })} disabled={d.studies.length >= MAX_STUDIES}>
+        <Plus size={14} aria-hidden="true" />
+        {t.addStudy}
+      </button>
+    </>
+  );
+
   const checks = (
     <>
       <label className="da-field">
@@ -177,7 +241,7 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           <p className="sheet-meta">{t.hint}</p>
         </div>
         <div className="da-kinds published-modes" role="radiogroup" aria-label={t.what}>
-          {(["groups", "matrix", "checks"] as const).map((mode) => (
+          {(["groups", "matrix", "studies", "checks"] as const).map((mode) => (
             <label key={mode} className="da-kind">
               <input type="radio" name="published-mode" checked={d.mode === mode} onChange={() => change({ mode })} />
               <span>
@@ -187,20 +251,22 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
             </label>
           ))}
         </div>
-        <label className="da-field">
-          <span className="field-label">{t.source}</span>
-          <input className="input" placeholder={t.sourceHint} value={d.source} onChange={(e) => change({ source: e.target.value })} />
-        </label>
-        {d.mode === "groups" ? groups : d.mode === "matrix" ? matrix : checks}
+        {d.mode !== "studies" && (
+          <label className="da-field">
+            <span className="field-label">{t.source}</span>
+            <input className="input" placeholder={t.sourceHint} value={d.source} onChange={(e) => change({ source: e.target.value })} />
+          </label>
+        )}
+        {{ groups, matrix, studies, checks }[d.mode]}
         <div className="row-wrap">
           <button type="button" className="btn btn-primary" onClick={() => "request" in read && analysePublished(read.request)} disabled={busy !== null || problem !== null}>
             <Calculator size={15} aria-hidden="true" />
             {busy === "published" ? dataAnalysisText[locale].running : t.run}
           </button>
-          <button type="button" className="btn" onClick={() => change(example(d.mode, locale))}>
+          <button type="button" className="btn" onClick={() => change(example(d.mode, locale, d.kind))}>
             {t.example}
           </button>
-          <button type="button" className="btn" onClick={() => setPublished({ ...NO_PUBLISHED, mode: d.mode })}>
+          <button type="button" className="btn" onClick={() => setPublished({ ...NO_PUBLISHED, mode: d.mode, kind: d.kind })}>
             {t.clear}
           </button>
           {problem && <span className="sheet-meta">{problem === "matters" ? all.mattersWrong : t.problems[problem]}</span>}

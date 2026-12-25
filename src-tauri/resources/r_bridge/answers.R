@@ -152,7 +152,7 @@ many_answers <- function(data) {
   levels <- as.numeric(opts$order)
   levels <- levels[levels %in% data[[yv]]]
   k <- length(levels)
-  if (k < 3L) fail("three_answers_needed", yv)
+  if (k < 3L) fail("few_answers_left", yv)
   if (k > MOST_ANSWERS) fail("too_many_answers", yv)
   if (!as.numeric(opts$order[[1L]]) %in% levels) fail("nobody_to_compare", yv)
   refs <- vapply(levels, function(l) level_ref(yv, l), "")

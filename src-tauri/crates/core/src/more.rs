@@ -3,7 +3,7 @@
 
 use crate::data_analysis::{
     answers_of, is_left_out, known_column, numeric_column, AnalysisKind, CorrelationMethod,
-    DataAnalysisRequest, ResultLabel, ResultTable,
+    DataAnalysisRequest, ResultLabel, ResultTable, MOST_HIDDEN_GROUPS,
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -28,6 +28,9 @@ pub struct More {
     /// What the population looks like. In a result, the columns and groups are names.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<Share>,
+    /// A test: the code of the right answer of each item, in the order of `variables`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub right: Vec<f64>,
 }
 
 /// The part of the population that one group makes up.
@@ -45,6 +48,12 @@ const MOST_PARTS: usize = 40;
 const MOST_ANSWERS: usize = 10;
 const MOST_FACTORS: usize = 30;
 const MOST_RAKED: usize = 6;
+/// The most answers of a column that a map can show.
+const MOST_PLACES: usize = 20;
+const MOST_TEST_ITEMS: usize = 150;
+const MOST_OPTIONS: usize = 12;
+/// Every two of the most options, asked once.
+const MOST_PAIRS: usize = 66;
 /// Windows takes about 32 000 characters on a command line.
 const LONGEST_ARGUMENTS: usize = 24_000;
 /// What can stand between the choices of one cell. The first one that appears is the one used.
@@ -58,6 +67,9 @@ fn tasks(kind: AnalysisKind) -> &'static [&'static str] {
         AnalysisKind::ManyChoices => &["ticks", "list"],
         AnalysisKind::ManyAnswers => &["ordered", "unordered"],
         AnalysisKind::Weighted => &["shares", "column"],
+        AnalysisKind::TestItems => &["wrong", "left_out"],
+        AnalysisKind::Preferences => &["rank", "rank_last", "pairs"],
+        AnalysisKind::TrendChange => &["none", "quarters", "months"],
         _ => &[],
     }
 }
@@ -75,6 +87,11 @@ pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
             | AnalysisKind::Counts
             | AnalysisKind::Waiting
             | AnalysisKind::Weighted
+            | AnalysisKind::TestItems
+            | AnalysisKind::Preferences
+            | AnalysisKind::AnswerMap
+            | AnalysisKind::TrendChange
+            | AnalysisKind::Clusters
     )
 }
 
@@ -109,6 +126,10 @@ impl Asked<'_> {
     fn is_category(&self, key: &String) -> CoreResult<bool> {
         let column = &self.data.summary.columns[known_column(self.data, key)?];
         Ok(column.kind == ColumnKind::Text || self.req.categories.contains(key))
+    }
+
+    fn name_of(&self, key: &str) -> CoreResult<&str> {
+        Ok(&self.data.summary.columns[known_column(self.data, key)?].name)
     }
 
     fn quantity(&self, key: &String) -> CoreResult<()> {
@@ -397,9 +418,107 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("category", &categories);
             asked.push("group", &req.group.iter().collect::<Vec<_>>());
         }
+        AnalysisKind::TestItems => {
+            count(2, MOST_TEST_ITEMS)?;
+            if more.right.len() != vars.len() || !more.right.iter().all(|r| r.is_finite()) {
+                return Err(CoreError::data("choose_right", ""));
+            }
+            asked.push("variables", vars);
+            asked.push("empty", &[task]);
+            for (v, right) in vars.iter().zip(&more.right) {
+                asked.push(&format!("right_{v}"), &[right.to_string()]);
+            }
+        }
+        AnalysisKind::Preferences => {
+            if task == "pairs" {
+                count(1, MOST_PAIRS)?;
+                push_pairs(&mut asked)?;
+            } else {
+                count(2, MOST_OPTIONS)?;
+                for v in vars {
+                    asked.quantity(v)?;
+                }
+                asked.args.retain(|a| !a.starts_with("task="));
+                asked.push("task", &["rank"]);
+                asked.push("best", &[if task == "rank" { "first" } else { "last" }]);
+            }
+            asked.push("variables", vars);
+        }
+        AnalysisKind::AnswerMap => {
+            for (name, key) in [("outcome", &req.outcome), ("group", &req.group)] {
+                let key = chosen(key)?;
+                if answers_of(data, req, key)?.len() > MOST_PLACES {
+                    return Err(CoreError::data("too_many_groups", asked.name_of(key)?));
+                }
+                asked.push(name, &[key]);
+            }
+        }
+        AnalysisKind::TrendChange => {
+            let outcome = chosen(&req.outcome)?;
+            asked.quantity(outcome)?;
+            asked.push("outcome", &[outcome]);
+            if let Some(time) = &req.group {
+                numeric_column(data, time)?;
+                asked.push("group", &[time]);
+            } else if !(data.summary.excluded.is_none() && req.leave_out.is_empty()) {
+                // Without a time column the rows are the periods, and a missing row would move the rest.
+                return Err(CoreError::data("time_needed", ""));
+            }
+            let number = (more.number.filter(|n| n.is_finite()))
+                .ok_or_else(|| CoreError::data("wrong_period", ""))?;
+            asked.push("number", &[number.to_string()]);
+        }
+        AnalysisKind::Clusters => {
+            count(2, 30)?;
+            for v in vars {
+                asked.quantity(v)?;
+            }
+            asked.push("variables", vars);
+            if let Some(count) = req.further.count {
+                if !(2..=MOST_HIDDEN_GROUPS).contains(&count) {
+                    return Err(CoreError::InvalidArgument(
+                        "Unknown number of groups".into(),
+                    ));
+                }
+                asked.push("count", &[count.to_string()]);
+            }
+        }
         _ => {}
     }
     Ok(asked.args)
+}
+
+/// Questions that put two options against each other. The same option can have another code in each
+/// column, so R gets its place in the list of all options.
+fn push_pairs(asked: &mut Asked) -> CoreResult<()> {
+    let mut options: Vec<(String, String)> = vec![];
+    for v in &asked.req.variables {
+        let answers = answers_of(asked.data, asked.req, v)?;
+        if answers.len() != 2 {
+            return Err(CoreError::data("two_answers_needed", asked.name_of(v)?));
+        }
+        let (mut codes, mut places) = (vec![], vec![]);
+        for (code, text) in answers {
+            let known = options.iter().position(|(t, _)| *t == text);
+            let place = known.unwrap_or_else(|| {
+                options.push((text, format!("{v}:{code}")));
+                options.len() - 1
+            });
+            codes.push(code.to_string());
+            places.push((place + 1).to_string());
+        }
+        asked.push(&format!("codes_{v}"), &codes);
+        asked.push(&format!("place_{v}"), &places);
+    }
+    if options.len() > MOST_OPTIONS {
+        return Err(CoreError::data(
+            "too_many_options",
+            MOST_OPTIONS.to_string(),
+        ));
+    }
+    let levels: Vec<&String> = options.iter().map(|(_, r)| r).collect();
+    asked.push("levels", &levels);
+    Ok(())
 }
 
 /// The codes that mean "chosen" in each column. Some forms write the name of the choice and leave the

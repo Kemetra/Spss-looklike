@@ -105,6 +105,10 @@ describe("repeating one result", () => {
     const said = { factor: "group", from: "A", to: "B", matters: null, groups: true, others: [] };
     run.mockImplementation(async (r) => answerTo(r, { question: { ...said, to: "C" } }));
     await expect(again(step({}, NO_PREPARATION, old, { question: said }))).rejects.toMatchObject({ code: "answers_gone" });
+    // The key of a test: the same code can stand for another answer.
+    const right = (text: string) => ({ notes: [{ code: "right_answer", detail: { key: "V1=2", names: [text] } }] });
+    run.mockImplementation(async (r) => answerTo(r, right("c")));
+    await expect(again(step({}, NO_PREPARATION, old, right("b")))).rejects.toMatchObject({ code: "answers_gone" });
   });
 
   it("keeps preparation that matters and leaves out only what does not", async () => {
