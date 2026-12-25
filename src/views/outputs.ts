@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { readChapter, type Chapter } from "./chapter";
-import { KINDS, isObject, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
+import { KINDS, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
   id: string;
@@ -75,7 +75,7 @@ function isTable(x: unknown): boolean {
 }
 
 /** Every kind of result that this version can show. */
-const KNOWN: string[] = [...KINDS, "published", "ask", "prediction"];
+const KNOWN: string[] = [...KINDS, "published", "ask", "prediction", "shake"];
 
 const isCount = (x: unknown) => typeof x === "number";
 
@@ -160,6 +160,7 @@ function isResult(x: unknown): boolean {
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
+    (x.analysis === "shake" ? isShakeRecord(x.shake) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }

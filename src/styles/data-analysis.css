@@ -526,3 +526,78 @@
   stroke-width: 4px;
   stroke-linejoin: round;
 }
+
+/* The main analysis beside every other way */
+.ways-figure {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ways-figure text {
+  fill: var(--text-primary);
+  font-size: 13px;
+}
+
+.ways-figure .ways-main,
+.ways-figure .ways-group {
+  font-weight: 600;
+}
+
+.shake-factors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shake-factors legend {
+  margin-bottom: var(--sp-2);
+  padding: 0;
+}
+
+.shake-factors .sheet-meta {
+  width: 100%;
+}
+
+.shake-factor {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.shake-heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--text-md);
+}
+
+.shake-ways {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0 0 var(--sp-2);
+}
+
+.shake-ways dt {
+  color: var(--text-secondary);
+}
+
+.shake-ways dd {
+  margin: 0;
+}
+
+.shake-reason textarea {
+  width: 100%;
+  height: auto;
+  resize: vertical;
+}
+
+.da-tables {
+  display: contents;
+}
+
+.all-rows .table-scroll {
+  max-height: none;
+}

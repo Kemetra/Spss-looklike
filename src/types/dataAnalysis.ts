@@ -20,9 +20,10 @@ export type AnalysisKind =
   | "answer_signs"
   | "published"
   | "ask"
-  | "prediction";
-/** Asked about a regression on the page rather than chosen from the list. */
-export type FollowUpKind = "ask" | "prediction";
+  | "prediction"
+  | "shake";
+/** Asked about a result on the page rather than chosen from the list. */
+export type FollowUpKind = "ask" | "prediction" | "shake";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -214,6 +215,8 @@ export interface DataAnalysisRequest {
   map: CauseMapRecord | null;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
+  /** Only when `analysis` is "shake". */
+  shake?: ShakeRecord;
   /** The smallest difference, or correlation, that matters to the person. Changes no number. */
   matters: number | null;
   /** Rows of the file that this run alone does without. */
@@ -258,6 +261,17 @@ export interface AnalysisQuestion {
   matters: number | null;
 }
 
+/** The main analysis that is tried in other ways, and why it was chosen. Column keys in a request, names in a result. */
+export interface ShakeRecord {
+  base: "compare_groups" | "correlation" | "regression";
+  /** A correlation: its two columns. A regression: a factor; in a result, a group stands after its column. */
+  focal: string[];
+  /** Factors that could be in the model or not. */
+  debated: string[];
+  /** Written before the other ways were calculated. */
+  reason: string;
+}
+
 /** The values of one factor among the people in a regression. */
 export interface Factor {
   key: string;
@@ -293,6 +307,8 @@ export interface DataAnalysisResult {
   map?: CauseMapRecord | null;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
+  /** Missing in results of an older version. */
+  shake?: ShakeRecord | null;
   /** Missing in results of an older version. */
   matters?: number | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
@@ -397,6 +413,18 @@ export type ReportFigure =
       x: string;
       y: string;
       points: { name: string; value: number; low: number; high: number }[];
+    }
+  | {
+      /** One analysis done in several ways, in the order given. */
+      type: "ways";
+      caption: string;
+      x: string;
+      /** The word beside the first way, which is the main analysis. */
+      main: string;
+      /** The word for a way that could not be calculated. */
+      lost: string;
+      /** `group` is a heading above the way. */
+      ways: { name: string; group: string | null; estimate: number | null; low: number | null; high: number | null; clear: boolean }[];
     }
   | {
       type: "guesses";

@@ -379,6 +379,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         theories: vec![],
         map: None,
         question: None,
+        shake: None,
         matters: req.matters,
         left_out: vec![],
         factors: vec![],

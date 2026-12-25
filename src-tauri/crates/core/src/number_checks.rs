@@ -6,7 +6,7 @@
 
 use crate::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest, MapNode, Model,
-    Structure, Theory,
+    Shake, Structure, Theory,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -46,6 +46,7 @@ pub struct NumberCheck {
     #[serde(default)]
     paired: bool,
     map: Option<CauseMap>,
+    shake: Option<Shake>,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -213,6 +214,19 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             None => None,
         },
         question: None,
+        shake: match &check.shake {
+            Some(s) => {
+                let keys = |names: &[String]| -> CoreResult<Vec<String>> {
+                    names.iter().map(|n| key(&data, n)).collect()
+                };
+                Some(Shake {
+                    focal: keys(&s.focal)?,
+                    debated: keys(&s.debated)?,
+                    ..s.clone()
+                })
+            }
+            None => None,
+        },
         matters: None,
         leave_out: vec![],
     };

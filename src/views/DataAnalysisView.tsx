@@ -8,6 +8,7 @@ import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
+import { ShakePanel, canShake } from "./ShakePanel";
 import { PublishedPanel } from "./PublishedPanel";
 import { SignsPanel } from "./SignsPanel";
 import { CauseMapPicker } from "./CauseMapPicker";
@@ -545,6 +546,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
       {result?.analysis === "regression" && result.factors && result.factors.length > 0 && <AskPanel factors={result.factors} result={result} session={session} />}
       {result?.analysis === "regression" && <PredictPanel session={session} />}
+      {result && canShake(result) && <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} />}
       {result?.analysis === "answer_signs" && <SignsPanel key={result.ranAt} result={result} session={session} />}
 
       {report && result && fresh && ai.on && (

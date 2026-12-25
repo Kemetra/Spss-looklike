@@ -408,6 +408,70 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
   );
 };
 
+/** Every way of one analysis on one scale. The first is the main one; the order says nothing about the results. */
+const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> = ({ figure: { ways, caption, x: number, main, lost } }) => {
+  const { locale } = useI18n();
+  const arabic = locale === "ar";
+  const [w, names, row, top] = [760, 360, 26, 8];
+  // Names stand where reading starts, numbers always grow to the right.
+  const area = arabic ? { left: 16, right: w - names - 12 } : { left: names + 12, right: w - 16 };
+  const seen = ways.flatMap((v) => [v.estimate, v.low, v.high].filter((n): n is number => n !== null));
+  const xs = ticks(Math.min(0, ...seen), Math.max(0, ...seen));
+  const x = (v: number) => area.left + ((v - xs[0]) / (xs[xs.length - 1] - xs[0])) * (area.right - area.left);
+  let next = top;
+  const rows = ways.map((v) => {
+    const heading = v.group === null ? null : next + row / 2 + 6;
+    if (heading !== null) next += row + 4;
+    next += row;
+    return { ...v, heading, middle: next - row / 2 };
+  });
+  const bottom = next + 4;
+  const line = { x: arabic ? w - 8 : 8, textAnchor: "start" as const, direction: arabic ? ("rtl" as const) : ("ltr" as const) };
+  const short = (s: string) => (s.length > 52 ? `${s.slice(0, 51)}…` : s);
+  return (
+    <>
+      <svg className="ways-figure" viewBox={`0 0 ${w} ${bottom + 48}`} role="img" aria-label={caption}>
+        <rect x={0} y={rows[0].middle - row / 2} width={w} height={row} rx={4} fill="var(--accent-soft)" />
+        {xs.map((v) => (
+          <g key={v}>
+            <line x1={x(v)} x2={x(v)} y1={top} y2={bottom} stroke={v === 0 ? "var(--text-secondary)" : "var(--border-subtle)"} strokeWidth={v === 0 ? 1.5 : 1} />
+            <text x={x(v)} y={bottom + 20} textAnchor="middle" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        {ways[0].estimate !== null && <line x1={x(ways[0].estimate)} x2={x(ways[0].estimate)} y1={top} y2={bottom} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 5" />}
+        {rows.map((v, i) => (
+          <g key={i}>
+            {v.heading !== null && (
+              <text {...line} y={v.heading} className="ways-group">
+                {short(v.group ?? "")}
+                <title>{v.group}</title>
+              </text>
+            )}
+            <text {...line} y={v.middle + 4} className={i === 0 ? "ways-main" : undefined}>
+              {i === 0 ? `${main}: ${v.name}` : v.name}
+            </text>
+            {v.estimate === null ? (
+              <text x={(area.left + area.right) / 2} y={v.middle + 4} textAnchor="middle" direction={line.direction}>
+                {lost}
+              </text>
+            ) : (
+              <>
+                {v.low !== null && v.high !== null && <line x1={x(v.low)} x2={x(v.high)} y1={v.middle} y2={v.middle} stroke="var(--accent)" strokeWidth={2.5} />}
+                <circle cx={x(v.estimate)} cy={v.middle} r={5.5} fill={v.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+              </>
+            )}
+          </g>
+        ))}
+        <text x={(area.left + area.right) / 2} y={bottom + 42} textAnchor="middle" direction={line.direction}>
+          {number}
+        </text>
+      </svg>
+    </>
+  );
+};
+
 /** The drawing of one figure, by its type. */
 const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   switch (figure.type) {
@@ -429,6 +493,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <SurfaceFigure figure={figure} />;
     case "priorities":
       return <PriorityFigure figure={figure} />;
+    case "ways":
+      return <WaysFigure figure={figure} />;
     case "guesses":
       return <GuessFigure figure={figure} />;
   }

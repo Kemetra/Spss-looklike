@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation, PublishedRequest } from "../types/dataAnalysis";
+import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_CHOICES,
   NO_PREPARATION,
@@ -185,13 +185,13 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** The same choices give the same numbers, so pressing Run again does not make a second result. */
   const run = () => (request ? execute(request, fresh ? "update" : "new", snapshot()) : undefined);
 
-  /** Runs something about the regression on the page and keeps the outcome with it. */
-  const followUp = async (kind: FollowUpKind, question?: AnalysisQuestion) => {
-    if (!request || !key || !fresh) return;
-    const wanted: DataAnalysisRequest = { ...request, analysis: kind, question };
+  /** Runs something about the result on the page and keeps the outcome with it. */
+  const followUp = async (kind: FollowUpKind, question?: AnalysisQuestion, shake?: ShakeRecord): Promise<boolean> => {
+    if (!request || !key || !fresh) return false;
+    const wanted: DataAnalysisRequest = { ...request, analysis: kind, question, ...(shake && { shake }) };
     const asked = keyOf(wanted)!;
     const last = followUps[kind];
-    if (last?.key === asked && last.result) return;
+    if (last?.key === asked && last.result) return true;
     const mine = round.current;
     const work = snapshot();
     const settle = (outcome: Partial<FollowUp>) => setFollowUps((all) => ({ ...all, [kind]: { about: key, key: asked, result: null, error: null, ...outcome } }));
@@ -199,11 +199,13 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setFollowUps((all) => ({ ...all, [kind]: all[kind] && { ...all[kind], error: null } }));
     try {
       const result = await api.runDataAnalysis(wanted);
-      if (mine !== round.current || latestKey.current !== key) return;
+      if (mine !== round.current || latestKey.current !== key) return false;
       settle({ result });
-      sink.current?.onResult(result, "beside", work && { work, request: { ...wanted, token: "" }, followUp: { kind, question: question ?? null } });
+      sink.current?.onResult(result, "beside", work && { work, request: { ...wanted, token: "" }, followUp: { kind, question: question ?? null, ...(shake && { shake }) } });
+      return true;
     } catch (error) {
       if (mine === round.current) settle({ error });
+      return false;
     } finally {
       setBusy(null);
     }
@@ -212,6 +214,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const ask = (question: AnalysisQuestion) => followUp("ask", question);
   /** Tests the regression on people it has not seen. */
   const predict = () => followUp("prediction");
+  /** Tries the main analysis in every other defensible way, once its reason is written. */
+  const shake = (wanted: ShakeRecord) => followUp("shake", undefined, wanted);
   /** Repeats the main analysis without these rows of the file. The data themselves stay as they are. */
   const compareWithout = async (rows: number[]) => {
     if (!main || !key || !fresh) return;
@@ -420,6 +424,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     result: showResult ? (shown?.result ?? null) : null, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
+    shake, shaken: about("shake")?.result ?? null, shakeError: about("shake")?.error ?? null,
     main, compareWithout, without: beside?.result ?? null, withoutError: beside?.error ?? null,
     published, publishedResult, publishedError, analysePublished,
     /** The result of other numbers would be misleading beside the new ones. */

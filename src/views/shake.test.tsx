@@ -1,0 +1,129 @@
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { NO_CHOICES, NO_PREPARATION, readMade, sessionOf } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
+import { findingsOf } from "./findings";
+import { readOutputs } from "./outputs";
+import { ShakePanel, relationshipsOf } from "./ShakePanel";
+import sample from "./testData/sampleResults.json";
+import { useDataAnalysis } from "./useDataAnalysis";
+
+const results = sample as unknown as Record<string, DataAnalysisResult>;
+const word = (key: string) => ({ key, names: [] as string[] });
+
+type Way = [key: string, estimate: number | null, low: number | null, high: number | null, p: number | null, same: 0 | 1 | null];
+/** A comparison of two groups with the numbers that a test needs. */
+function shaken(ways: Way[], notes: [string, string][] = []): DataAnalysisResult {
+  const table = (id: string, columns: string[], rows: [string, (number | null)[]][]): ResultTable => ({ id, subject: null, columns: columns.map(word), rows: rows.map(([k, cells]) => ({ label: word(k), cells })) });
+  const count = (key: string, these: Way[]): [string, number[]] => [key, [these.length, these.filter((w) => w[5] === 1).length, these.filter((w) => w[5] === 0).length, these.filter((w) => w[5] === null).length]];
+  const having = (part: string) => ways.filter((w) => w[0].split("|").includes(part));
+  return {
+    ...results.shakeGroups,
+    outcome: "Score",
+    group: "Group",
+    tables: [
+      table("shake", ["estimate", "ci_low", "ci_high", "p", "n", "same"], ways.map(([k, e, l, h, p, s]) => [k, [e, l, h, p, 50, s]])),
+      table("shake_choices", ["ways", "same_result", "other_result", "not_calculated"], [count("all_ways", ways), ...["welch", "equal", "ranks", "all", "no_far"].map((k) => count(k, having(k)))]),
+    ],
+    notes: [{ code: "compared", detail: { key: "V1=1|V1=2", names: ["A", "B"] } }, { code: "far_no_extreme", detail: word("2") }, { code: "far_no_far", detail: word("4") }, ...notes.map(([code, key]) => ({ code, detail: word(key) }))],
+  };
+}
+const text = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => buildReport(r, locale).paragraphs.join("\n");
+
+describe("the result under other choices", () => {
+  const mixed = shaken([
+    ["welch|all", 2, 0.5, 3.5, 0.01, 1],
+    ["ranks|all", 1.8, 0.4, 3.2, 0.012, 1],
+    ["welch|no_far", 0.4, -1, 1.8, 0.6, 0],
+    ["ranks|no_far", null, null, null, null, null],
+  ]);
+
+  it("shows every way, contrary and uncalculated ones too, in the order of the calculation", () => {
+    for (const locale of ["ar", "en"] as const) {
+      const report = buildReport(mixed, locale);
+      const figure = report.figures!.find((f) => f.type === "ways")!;
+      expect(report.tables[0].rows).toHaveLength(4);
+      expect(figure.type === "ways" && figure.ways.map((w) => w.estimate)).toEqual([2, 1.8, 0.4, null]);
+      expect(report.tables.map((t) => t.title).join()).not.toContain("shake");
+    }
+    const rows = buildReport(mixed, "en").tables[0].rows;
+    expect(rows[0][0]).toBe("Welch's t-test, everyone (main analysis)");
+    expect(rows.map((r) => r[r.length - 1])).toEqual(["Main", "Same result", "Another result", "Not calculated"]);
+  });
+
+  it("says where the result changes and that the main analysis stays", () => {
+    const said = text(mixed);
+    expect(said).toContain("“Score” is higher in “A” than in “B”");
+    expect(said).toContain("The same result: 2. Another result: 1. Not calculated: 1.");
+    expect(said).toContain("Without far values (1 of 2)");
+    expect(said).toContain("the result depends on these choices");
+    expect(said).toContain("not a probability");
+    expect(said).toContain("The main analysis stays the one that was chosen first.");
+  });
+
+  it("does not let a small p from another way replace an unclear main result", () => {
+    const said = text(shaken([["welch|all", 1, -0.2, 2.2, 0.09, 1], ["ranks|all", 1.1, 0.1, 2.1, 0.03, 0]]));
+    expect(said).toContain("no sufficient evidence of a difference");
+    expect(said).toContain("can happen by chance when many ways are tried, so they do not replace the main result");
+    expect(said).not.toContain("the result depends on these choices");
+  });
+
+  it("points out a clear result in the opposite direction", () => {
+    const against = shaken([["welch|all", 1, 0.2, 1.8, 0.01, 1], ["welch|no_far", -1, -1.8, -0.2, 0.01, 0]], [["opposite_ways", "1"]]);
+    expect(text(against)).toContain("opposite direction: 1");
+    expect(text(against, "ar")).toContain("الاتجاه المعاكس: 1");
+  });
+
+  it("gives a chapter no finding of its own to pick", () => {
+    expect(findingsOf(mixed, "en")).toEqual([]);
+  });
+
+  it("is saved and read again with its reason, and a damaged one is refused", () => {
+    const saved = (result: unknown) => readOutputs({ v: 1, items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result }] });
+    expect(JSON.stringify(saved(mixed))).toContain(mixed.shake!.reason);
+    expect(JSON.stringify(saved({ ...mixed, shake: null })) ?? "").not.toContain("shake_choices");
+    const work = sessionOf({ token: "t", sha256: "s", fileName: "f", sheet: null, sheets: [], encoding: null, rows: 9, preview: [], columns: [] }, { type: "sample", locale: "en" }, NO_CHOICES, NO_PREPARATION, true, true);
+    const made = { work, request: { analysis: "shake", variables: [] }, followUp: { kind: "shake", question: null, shake: mixed.shake } };
+    expect(readMade(made)?.followUp?.shake).toEqual(mixed.shake);
+    expect(readMade({ ...made, followUp: { ...made.followUp, shake: { base: "ask" } } })).toBeNull();
+  });
+});
+
+describe("the panel", () => {
+  const session = (patch: object) => ({ shake: vi.fn(async () => true), shaken: null, shakeError: null, busy: null, fresh: true, ...patch }) as unknown as ReturnType<typeof useDataAnalysis>;
+  const regression = results.regression as DataAnalysisResult & { analysis: "regression" };
+
+  it("lists the relationships of a regression without its constant", () => {
+    expect(relationshipsOf(regression).map((r) => r.key)).not.toContain("constant");
+    expect(relationshipsOf(regression).length).toBeGreaterThan(1);
+  });
+
+  it("asks for the reason first and sends it with the choices", async () => {
+    const s = session({});
+    render(<ShakePanel result={regression} session={s} />);
+    const run = screen.getByRole("button") as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "   " } });
+    expect(run.disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: " From theory " } });
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    await act(async () => fireEvent.click(run));
+    const [first, second] = relationshipsOf(regression).map((r) => r.key);
+    expect(s.shake).toHaveBeenCalledWith({ base: "regression", focal: [first], debated: [second], reason: "From theory" });
+  });
+
+  it("offers nothing that could change the reason or the main analysis afterwards", () => {
+    render(<ShakePanel result={results.welch as DataAnalysisResult & { analysis: "compare_groups" }} session={session({ shaken: results.shakeGroups })} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("does nothing without a result on the page", async () => {
+    const run = vi.spyOn(api, "runDataAnalysis");
+    const { result } = renderHook(() => useDataAnalysis());
+    await act(async () => expect(await result.current.shake({ base: "correlation", focal: [], debated: [], reason: "x" })).toBe(false));
+    expect(run).not.toHaveBeenCalled();
+  });
+});

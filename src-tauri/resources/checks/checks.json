@@ -3118,5 +3118,220 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_shake_groups",
+    "source": "python",
+    "title": {
+      "en": "Shake the result: two groups",
+      "ar": "رج النتيجة: مجموعتان"
+    },
+    "file": "sample",
+    "analysis": "shake",
+    "outcome": "Mean satisfaction",
+    "group": "Gender",
+    "shake": {
+      "base": "compare_groups",
+      "reason": "Example"
+    },
+    "values": [
+      {
+        "table": "shake",
+        "row": 0,
+        "col": "estimate",
+        "expected": "-0.033670",
+        "label": {
+          "en": "Main: the number",
+          "ar": "الأساسي، الرقم"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 0,
+        "col": "p",
+        "expected": "0.831403",
+        "label": {
+          "en": "Main: p-value",
+          "ar": "الأساسي، القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 2,
+        "col": "estimate",
+        "expected": "0.000000",
+        "label": {
+          "en": "By ranks: the number",
+          "ar": "بالرتب، الرقم"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 2,
+        "col": "ci_low",
+        "expected": "-0.500000",
+        "label": {
+          "en": "By ranks: lower limit",
+          "ar": "بالرتب، الحد الأدنى"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 2,
+        "col": "ci_high",
+        "expected": "0.250000",
+        "label": {
+          "en": "By ranks: upper limit",
+          "ar": "بالرتب، الحد الأعلى"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 2,
+        "col": "p",
+        "expected": "0.825893",
+        "label": {
+          "en": "By ranks: p-value",
+          "ar": "بالرتب، القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "shake_choices",
+        "row": 0,
+        "col": "ways",
+        "expected": "3",
+        "label": {
+          "en": "Number of ways",
+          "ar": "عدد الطرق"
+        }
+      },
+      {
+        "table": "shake_choices",
+        "row": 0,
+        "col": "same_result",
+        "expected": "3",
+        "label": {
+          "en": "Ways with the same result",
+          "ar": "الطرق التي أعطت نفس النتيجة"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_shake_regression",
+    "source": "python",
+    "title": {
+      "en": "Shake the result: a regression",
+      "ar": "رج النتيجة: انحدار"
+    },
+    "file": "sample",
+    "analysis": "shake",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "shake": {
+      "base": "regression",
+      "focal": [
+        "Mean ease"
+      ],
+      "debated": [
+        "Mean interaction"
+      ],
+      "reason": "Example"
+    },
+    "values": [
+      {
+        "table": "shake",
+        "row": 0,
+        "col": "estimate",
+        "expected": "0.475197",
+        "label": {
+          "en": "Main: the number",
+          "ar": "الأساسي، الرقم"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 0,
+        "col": "p",
+        "expected": "0.000000",
+        "label": {
+          "en": "Main: p-value",
+          "ar": "الأساسي، القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 3,
+        "col": "estimate",
+        "expected": "0.480351",
+        "label": {
+          "en": "Without influential people, robust: the number",
+          "ar": "بدون الأكثر تأثيرًا، بأخطاء متينة، الرقم"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 3,
+        "col": "ci_low",
+        "expected": "0.332352",
+        "label": {
+          "en": "Without influential people, robust: lower limit",
+          "ar": "بدون الأكثر تأثيرًا، بأخطاء متينة، الحد الأدنى"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 3,
+        "col": "ci_high",
+        "expected": "0.628350",
+        "label": {
+          "en": "Without influential people, robust: upper limit",
+          "ar": "بدون الأكثر تأثيرًا، بأخطاء متينة، الحد الأعلى"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 3,
+        "col": "p",
+        "expected": "0.000000",
+        "label": {
+          "en": "Without influential people, robust: p-value",
+          "ar": "بدون الأكثر تأثيرًا، بأخطاء متينة، القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "shake",
+        "row": 3,
+        "col": "n",
+        "expected": "114",
+        "label": {
+          "en": "Without influential people, robust: people",
+          "ar": "بدون الأكثر تأثيرًا، بأخطاء متينة، عدد الأشخاص"
+        }
+      },
+      {
+        "table": "shake_choices",
+        "row": 0,
+        "col": "ways",
+        "expected": "8",
+        "label": {
+          "en": "Number of ways",
+          "ar": "عدد الطرق"
+        }
+      },
+      {
+        "table": "shake_choices",
+        "row": 0,
+        "col": "same_result",
+        "expected": "8",
+        "label": {
+          "en": "Ways with the same result",
+          "ar": "الطرق التي أعطت نفس النتيجة"
+        }
+      }
+    ]
   }
 ]
