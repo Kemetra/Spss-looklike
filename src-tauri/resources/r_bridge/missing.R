@@ -179,7 +179,7 @@ little_test <- function(M) {
 missing_answers <- function(data) {
   yv <- opts$outcome
   xs <- opts$predictors
-  helpers <- opts$helpers
+  helpers <- opts$others
   keys <- c(yv, xs, helpers)
   data <- data[keys]
   asked <- rowSums(!is.na(data)) > 0L

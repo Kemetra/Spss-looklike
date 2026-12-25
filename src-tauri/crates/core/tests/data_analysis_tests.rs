@@ -216,6 +216,7 @@ fn request(
         theories: vec![],
         map: None,
         question: None,
+        further: Default::default(),
     }
 }
 

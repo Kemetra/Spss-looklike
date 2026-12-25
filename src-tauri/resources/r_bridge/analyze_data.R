@@ -432,7 +432,10 @@ item_table <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "nested", "growth", "missing_answers", "profiles")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
+if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
+if (mode == "profiles") source("profiles.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("pls.R", "pls_more.R")) source(part, encoding = "UTF-8")
 if (mode == "theories") source("theories.R", encoding = "UTF-8")
@@ -458,6 +461,10 @@ switch(mode,
   cause_map = cause_map(data),
   ask = ask(data),
   prediction = prediction(data),
+  nested = nested(data),
+  growth = growth(data),
+  missing_answers = missing_answers(data),
+  profiles = profiles(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

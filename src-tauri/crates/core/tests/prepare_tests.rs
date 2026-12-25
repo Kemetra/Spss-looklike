@@ -480,6 +480,7 @@ fn analyse(
         theories: vec![],
         map: None,
         question: None,
+        further: Default::default(),
     };
     Some(run_analysis(data, &request, &rscript).unwrap())
 }

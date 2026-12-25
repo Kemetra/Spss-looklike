@@ -117,7 +117,7 @@ profile_averages <- function(Y, P) {
 
 profiles <- function(data) {
   vars <- opts$variables
-  others <- opts$helpers
+  others <- opts$others
   all <- data
   keep <- stats::complete.cases(data[vars])
   data <- complete_rows(data[vars])

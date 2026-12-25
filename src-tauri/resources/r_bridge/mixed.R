@@ -328,14 +328,14 @@ person_slopes <- function(fit, slope_of) {
   list(slope = slope, se = se)
 }
 
-change <- function(data) {
+growth <- function(data) {
   times <- as.numeric(opts$times)
   waves <- opts$variables
-  reasons <- opts$reasons
+  reasons <- opts$others
   k <- length(waves)
   M <- as.matrix(data[waves])
   # One answer says nothing about change, but it helps to place the start.
-  row <- which(rowSums(!is.na(M)) > 0L & stats::complete.cases(data[reasons]))
+  row <- which(rowSums(!is.na(M)) > 0L & rowSums(is.na(data[reasons])) == 0L)
   if (length(row) < nrow(data)) note("excluded_rows", nrow(data) - length(row))
   put("_n", "used", value = length(row))
   M <- M[row, , drop = FALSE]
@@ -343,7 +343,7 @@ change <- function(data) {
   for (i in seq_len(k)) {
     x <- M[!is.na(M[, i]), i]
     if (length(x) < 2L) fail("no_values", waves[[i]])
-    put("change_means", waves[[i]], time = times[[i]], n = length(x), mean = mean(x), sd = sd(x))
+    put("growth_means", waves[[i]], time = times[[i]], n = length(x), mean = mean(x), sd = sd(x))
   }
   if (any(rowSums(!is.na(M)) < k)) note("partly_followed", sum(rowSums(!is.na(M)) < k))
 
@@ -365,33 +365,33 @@ change <- function(data) {
   colnames(X) <- c("start", "step", colnames(R), by_time)
   Z <- cbind(1, t)
   fit <- fit_mixed(y, X, Z, person)
-  put_mixed_coefficients("change_coefficients", fit)
-  put_factor_tests("change_tests", fit, lapply(coded$parts, paste, "time", sep = "|"))
+  put_mixed_coefficients("growth_coefficients", fit)
+  put_factor_tests("growth_tests", fit, lapply(coded$parts, paste, "time", sep = "|"))
 
   # Do people differ in how much they change? Compared with everyone changing alike.
   alike <- fit_mixed(y, X, Z[, 1L, drop = FALSE], person)
   lr <- max(alike$relative - fit$relative, 0)
   sds <- sqrt(diag(fit$spread))
-  put("change_spread", "start", sd = sds[[1L]])
-  put("change_spread", "step", sd = sds[[2L]], chi2 = lr,
+  put("growth_spread", "start", sd = sds[[1L]])
+  put("growth_spread", "step", sd = sds[[2L]], chi2 = lr,
     p = (pchisq(lr, 1, lower.tail = FALSE) + pchisq(lr, 2, lower.tail = FALSE)) / 2)
-  put("change_spread", "leftover", sd = sqrt(fit$sigma2))
-  if (all(sds > 0)) put("change_link", "start_step", r = fit$spread[1L, 2L] / prod(sds))
-  if (any(fit$theta[c(1L, 3L)] < 1e-4)) note("change_edge")
+  put("growth_spread", "leftover", sd = sqrt(fit$sigma2))
+  if (all(sds > 0)) put("growth_link", "start_step", r = fit$spread[1L, 2L] / prod(sds))
+  if (any(fit$theta[c(1L, 3L)] < 1e-4)) note("growth_edge")
 
   # Is a straight line enough? The same model with a free average at each time, by full likelihood.
   steps <- vapply(seq_len(k)[-(1:2)], function(i) as.numeric(here[, 2L] == i), numeric(length(y)))
   line <- fit_mixed(y, X, Z, person, reml = FALSE)
   free <- fit_mixed(y, cbind(X, steps), Z, person, reml = FALSE)
   bend <- max(line$relative - free$relative, 0)
-  put("change_line", "line", chi2 = bend, df = k - 2L, p = pchisq(bend, k - 2L, lower.tail = FALSE))
+  put("growth_line", "line", chi2 = bend, df = k - 2L, p = pchisq(bend, k - 2L, lower.tail = FALSE))
 
   own <- person_slopes(fit, cbind(0, 1, matrix(0, length(row), ncol(R)), R))
   sure <- qnorm(0.975) * own$se
   way <- ifelse(own$slope - sure > 0, "up", ifelse(own$slope + sure < 0, "down", "unclear"))
   put_ways <- function(label, who) {
     count <- vapply(c("up", "unclear", "down"), function(w) sum(way[who] == w), 0)
-    do.call(put, c(list("change_people", label, n = sum(who)), as.list(count)))
+    do.call(put, c(list("growth_people", label, n = sum(who)), as.list(count)))
   }
   put_ways("total", rep(TRUE, length(way)))
   for (v in intersect(reasons, opts$categorical)) {
@@ -402,7 +402,7 @@ change <- function(data) {
   for (w in c("up", "down")) {
     of <- clear[way[clear] == w]
     for (i in of[order(-abs(own$slope[of]))]) {
-      put(paste0("change_", w), as.character(row[[i]]), slope = own$slope[[i]], ci_low = own$slope[[i]] - sure[[i]], ci_high = own$slope[[i]] + sure[[i]])
+      put(paste0("growth_", w), as.character(row[[i]]), slope = own$slope[[i]], ci_low = own$slope[[i]] - sure[[i]], ci_high = own$slope[[i]] + sure[[i]])
     }
   }
   # The drawing: one straight line for each group of the first category, or one for everyone.
@@ -410,7 +410,7 @@ change <- function(data) {
   ends <- range(times)
   draw <- function(label, r) {
     at <- vapply(ends, function(u) sum(c(1, u, r, r * u) * fit$b), 0)
-    put("change_lines", label, x_low = ends[[1L]], y_low = at[[1L]], x_high = ends[[2L]], y_high = at[[2L]])
+    put("growth_lines", label, x_low = ends[[1L]], y_low = at[[1L]], x_high = ends[[2L]], y_high = at[[2L]])
   }
   if (length(first) > 0L) {
     x <- data[[first[[1L]]]][row]
