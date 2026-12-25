@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ReportFigures } from "../components/ReportFigures";
 import { I18nProvider } from "../i18n";
 import type { DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { NO_CHOICES, readChoices, type Choices } from "./analysisChoices";
+import { EXAMPLES, NO_CHOICES, readChoices, type Choices } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
 import { markId } from "./moreChoices";
@@ -146,4 +146,12 @@ describe("a model on published studies", () => {
     const more = { ...draft, ...addMeasure(draft) };
     expect(pairsOf(more.measures.length).slice(0, 3)).toEqual(pairsOf(3));
   });
+});
+
+it("lets the ready-made question about recipes run with one press", () => {
+  const { choices } = EXAMPLES.find((e) => e.id === "recipes")!;
+  const words = choices.chosen.filter((key) => choices.roles[key] !== "amount");
+  const columns = [choices.outcome, ...choices.chosen].map((key) => (words.includes(key) ? column(key, null, ["f", "m"]) : column(key, [2, 3, 4])));
+  expect(words).toEqual(["V1"]);
+  expect(readChoices({ ...data, columns }, choices).request?.more?.sets).toContainEqual({ column: "V1", member: 1 });
 });
