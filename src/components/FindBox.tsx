@@ -85,7 +85,7 @@ export const FindBox: React.FC<{ pages: Place[]; results: Place[]; onAnalysis: (
           } else if (e.key === "Enter" && shown && all[at]) go(all[at]);
         }}
       />
-      <kbd dir="ltr" aria-hidden="true">Ctrl K</kbd>
+      {!typed && <kbd aria-hidden="true">Ctrl K</kbd>}
       {shown && (
         <div className="find-list" id={list} role="listbox" aria-label={tx("What was found", "نتائج البحث")}>
           {all.length === 0 && <p role="status">{tx("Nothing found", "لا توجد نتائج")}</p>}

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, Ellipsis, FileDown, FileInput, FilePlus2, FolderOpen, GitCompare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, Ellipsis, FileDown, FileInput, FilePlus2, FolderOpen, GitCompare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { Menu } from "../components/Menu";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
@@ -45,21 +45,22 @@ const tableTitles = (item: OutputItem, locale: "ar" | "en"): string[] =>
 
 /** The list at the side: every item, and the tables of the one that is open. */
 export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
-  const { locale } = useI18n();
+  const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { items, select, selected } = outputs;
   return (
     <>
       <div className="out-list-head">
         <h2 className="outline-group">{t.listTitle}</h2>
-        <button type="button" className="btn btn-sm" onClick={() => outputs.addText()}>
+        <button type="button" className="btn btn-sm" aria-label={t.addNote} onClick={() => outputs.addText()}>
           <StickyNote size={15} aria-hidden="true" />
-          {t.addNote}
+          {tx("Note", "ملاحظة")}
         </button>
       </div>
       {items.map((item) => (
         <React.Fragment key={item.id}>
           <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => select(item.id)}>
+            {item.kind === "text" ? <StickyNote size={15} aria-hidden="true" /> : item.kind === "script" ? <Code2 size={15} aria-hidden="true" /> : <ChartColumn size={15} aria-hidden="true" />}
             <bdi>{titleOf(item, locale)}</bdi>
           </button>
           {item.id === selected?.id &&
@@ -165,7 +166,7 @@ export const OutputsView: React.FC<{
     </button>
   );
   const saveButton = api.isTauri() && (
-    <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy}>
+    <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy} title={t.saveNote}>
       <Save size={15} aria-hidden="true" />
       {busy ? t.saving : t.save}
     </button>
@@ -174,7 +175,8 @@ export const OutputsView: React.FC<{
 
   return (
     <div className="stack stack-page">
-      <div className="page-header">
+      {/* The menu names the page already, so with results on it the title is only for a screen reader. */}
+      <div className={items.length > 0 ? "sr-only" : "page-header"}>
         <div>
           <h1 className="page-title">{t.title}</h1>
           <p className="page-subtitle">{t.subtitle}</p>
@@ -212,7 +214,7 @@ export const OutputsView: React.FC<{
           {hasOtherWork && saveButton && <div className="row-wrap">{saveButton}</div>}
         </section>
       ) : (
-        <section className="sheet stack">
+        <section className="stack out-tools">
           <div className="row-wrap">
             {saveButton}
             {api.isTauri() && path && (
@@ -254,17 +256,14 @@ export const OutputsView: React.FC<{
                 </>
               )}
             </Menu>
+            <LookPicker />
+            <span className="sheet-meta out-saved" role="status">{!path ? t.notInFile : unsaved ? t.changed(fileName) : t.inFile(fileName)}</span>
           </div>
-          <LookPicker />
           {exported && ("file" in exported ? (
             <p className="sheet-meta" role="status">{t.exported(exported.file)}</p>
           ) : (
             <p className="callout callout-err" role="alert">{explainOutputError(exported.error, locale)}</p>
           ))}
-          <div className="sheet-meta">
-            <p role="status">{!path ? t.notInFile : unsaved ? t.changed(fileName) : t.inFile(fileName)}</p>
-            <p>{t.saveNote}</p>
-          </div>
           {otherData && (
             <div className="row-wrap sheet-meta">
               <span>{t.dataFrom(work.fileName)}</span>

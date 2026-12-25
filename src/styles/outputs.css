@@ -84,3 +84,30 @@
   font-size: var(--text-base);
   font-weight: 650;
 }
+
+.outline-item > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* The tools stand in one line. The looks open under it, over the whole width. */
+.out-tools {
+  gap: var(--sp-3);
+}
+
+.out-tools .look-menu > summary {
+  padding: 7px 14px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--frame);
+  font-size: var(--text-sm);
+}
+
+.out-tools .look-menu[open] {
+  order: 1;
+  flex-basis: 100%;
+}
+
+.out-saved {
+  margin-inline-start: auto;
+}

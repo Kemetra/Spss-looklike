@@ -41,6 +41,7 @@ import { EvidenceReportsView } from "./views/EvidenceReportsView";
 import { SettingsView } from "./views/SettingsView";
 import { HomeView } from "./views/HomeView";
 import { WritingView } from "./views/WritingView";
+import { fileColumnNames } from "./views/analysisChoices";
 import { rememberKind } from "./views/catalogue";
 import { titleOf } from "./views/outputExport";
 import { chapterText } from "./i18n/chapter";
@@ -191,13 +192,20 @@ const WorkspaceApp: React.FC = () => {
   const analysing = tab === "analyse" && !dataAnalysis.look;
   const [dataSide, setDataSide] = useState<"check" | "prepare" | "history">("check");
   if (tab !== "analyse" && tab !== dataSide) setDataSide(tab);
+  const [startChooser, setStartChooser] = useState(false);
   const openMenu = (id: MenuId) => {
+    setStartChooser(false);
     if (id === "analyse") {
       // The same entry again goes back to the list of analyses.
       if (activeSection === "data" && analysing) dataAnalysis.setPicking(true);
       setTab("analyse");
     } else if (id === "data") setTab(dataSide);
     handleNavigate({ section: id === "analyse" ? "data" : id === "study" ? "research" : id });
+  };
+  const openChooser = () => {
+    openMenu("analyse");
+    dataAnalysis.setPicking(true);
+    setStartChooser(true);
   };
   const [firstPaper, setFirstPaper] = useState<"method" | "slides">("method");
   const openPapers = (first: typeof firstPaper) => {
@@ -241,7 +249,7 @@ const WorkspaceApp: React.FC = () => {
       activeSection={activeSection}
       analysing={analysing}
       onOpenMenu={openMenu}
-      file={data && { name: data.fileName, facts: tx(`${data.rows} rows`, `عدد الصفوف: ${data.rows}`) }}
+      file={data && { name: data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
       results={outputs.items.length}
       find={<FindBox pages={places} results={outputs.items.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
       onSelectSection={(section) => handleNavigate({ section })}
@@ -265,12 +273,12 @@ const WorkspaceApp: React.FC = () => {
         })
       }
     >
-      {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} />}
+      {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} />}
       {activeSection === "writing" && (
         <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
       )}
       {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} startChooser={startChooser} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
       {activeSection === "scripts" && (
         <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
       )}

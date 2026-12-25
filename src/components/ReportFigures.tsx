@@ -120,7 +120,7 @@ const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: abou
   const [w, h] = [560, rows.length * ROW + 40];
   const area = { left: 20, right: w - 20, bottom: h - 32 };
   const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value, r.total?.low ?? r.value, r.total?.high ?? r.value]);
-  const xs = (ratio ? ratioTicks : ticks)(Math.min(none, ...ends), Math.max(none, ...ends));
+  const xs = (ratio ? ratioTicks : ticks)(Math.min(none ?? Infinity, ...ends), Math.max(none ?? -Infinity, ...ends));
   const place = (v: number) => (ratio ? Math.log(v) : v);
   const x = (v: number) => area.left + ((place(v) - place(xs[0])) / (place(xs[xs.length - 1]) - place(xs[0]))) * (area.right - area.left);
   const heaviest = Math.max(...rows.map((r) => r.weight ?? 0));
@@ -136,7 +136,7 @@ const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: abou
             </text>
           </g>
         ))}
-        <line x1={x(none)} x2={x(none)} y1={0} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />
+        {none !== null && <line x1={x(none)} x2={x(none)} y1={0} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />}
         {rows.map((r, i) => {
           const y = i * ROW + 32;
           const [low, high] = [r.low ?? r.value, r.high ?? r.value];

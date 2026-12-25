@@ -195,6 +195,6 @@ export function inSpssOrder(result: DataAnalysisResult): ShownTable[] {
     while ([...left.values()].some((t) => t.id === "frequencies")) add("frequencies");
   }
   if (isStrongerResult(result)) return inStrongerOrder(result.tables).filter((t) => !DRAWN_ONLY.includes(t.id)).map(asItIs);
-  // A table this version does not know is still shown. The steps of a curve are only drawn.
-  return [...shown, ...[...left.values()].filter((t) => t.id !== "waiting_curve").map(asItIs)];
+  // A table this version does not know is still shown. The steps of a curve, and the ranges of two groups, are only drawn.
+  return [...shown, ...[...left.values()].filter((t) => t.id !== "waiting_curve" && t.id !== "group_ranges").map(asItIs)];
 }

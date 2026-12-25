@@ -18,7 +18,8 @@ export const HomeView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
   planning: ReturnType<typeof usePlanning>;
   onOpen: (id: MenuId) => void;
-}> = ({ analysis, outputs, planning, onOpen }) => {
+  onChooser: () => void;
+}> = ({ analysis, outputs, planning, onOpen, onChooser }) => {
   const { locale, tx, dir } = useI18n();
   const t = dataAnalysisText[locale];
   const { data, offer, busy } = analysis;
@@ -46,7 +47,7 @@ export const HomeView: React.FC<{
     { id: "data", icon: Table2, name: t.nav, what: tx("Open the file, check it and make the axes", "افتح الملف وراجعه وجهّز المحاور"), state: data ? (axes > 0 ? tx(`File open, axes: ${axes}`, `الملف مفتوح، والمحاور: ${axes}`) : tx("File open", "الملف مفتوح")) : "" },
     { id: "analyse", icon: ChartColumn, name: t.navAnalyse, what: tx("Choose an analysis and read the result", "اختر التحليل واقرأ النتيجة"), state: last ? titleOf(last, locale) : "" },
     { id: "outputs", icon: ListChecks, name: outputsText[locale].nav, what: tx("All your results in one list", "كل نتائجك في قائمة واحدة"), state: outputs.items.length > 0 ? tx(`Saved: ${outputs.items.length}`, `المحفوظ: ${outputs.items.length}`) : "" },
-    { id: "writing", icon: BookOpenText, name: tx("Thesis", "الرسالة"), what: tx("Write the chapter, check the numbers, prepare for the viva", "اكتب الفصل وراجع الأرقام واستعد للمناقشة"), state: outputs.chapter ? tx("Chapter started", "بدأت فصل النتائج") : "" },
+    { id: "writing", icon: BookOpenText, name: tx("Thesis", "الرسالة"), what: tx("Write the chapter, check the numbers, prepare for the viva", "اكتب الفصل وراجع الأرقام واستعد للمناقشة"), state: outputs.chapter ? tx("Chapter started", "بدأت فصل النتائج") : tx("Not started yet", "لم تبدأ بعد") },
   ];
 
   return (
@@ -105,6 +106,15 @@ export const HomeView: React.FC<{
           ))}
         </ul>
       </section>
+
+      {data && (
+        <p className="row-wrap">
+          <button type="button" className="link" onClick={onChooser}>
+            {tx("Which analysis do I need?", "أي تحليل أحتاج؟")}
+          </button>
+          <span className="sheet-meta">{tx("Four simple questions at the most take you to the right analysis.", "أربعة أسئلة بسيطة على الأكثر توصلك إلى التحليل المناسب.")}</span>
+        </p>
+      )}
     </div>
   );
 };

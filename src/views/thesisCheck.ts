@@ -105,7 +105,7 @@ const ROW_WORDS: Record<string, string[]> = {
 /** The group that is subtracted from the other is a matter of order, so the sign may be turned round. */
 const EITHER_SIGN = new Set(["t_test", "effect_size", "games_howell", "tukey", "scheffe", "paired_test", "repeated_pairs"]);
 /** Tables that repeat numbers of others, or hold points of a drawing. */
-const NOT_A_SOURCE = new Set(["correlation_matrix", "lines", "regions", "prediction", "prediction_range", "prediction_groups", "theory_support", "theory_ratio", "theory_factors", "theory_prior", "surface", "shake_choices", "waiting_curve", ...SURVEY_POINTS, ...DRAWN_ONLY]);
+const NOT_A_SOURCE = new Set(["correlation_matrix", "lines", "regions", "prediction", "prediction_range", "prediction_groups", "theory_support", "theory_ratio", "theory_factors", "theory_prior", "surface", "shake_choices", "waiting_curve", "group_ranges", ...SURVEY_POINTS, ...DRAWN_ONLY]);
 /** Results whose tables a thesis may lay out in ways these rules were not tried on: a number can match them, never differ from them. */
 const ONLY_MATCHES = new Set<string>([...Object.keys(MORE_TITLES), ...Object.keys(LATER_TITLES), ...Object.keys(SURVEY_TITLES), ...Object.keys(STRONGER_TITLES), "repeated", "association", "pls", "sem", "fairness", "cause_map", "logistic", "factorial", "find_factors", "raters", "outcomes", "checkup", "agreement", "importance", "turning", "answer_signs", "nested", "growth", "missing_answers", "profiles", "readers", "theme_counts", "published", "shake", "group_ranks", "mann_whitney", "kruskal", "dunn"]);
 /** Where the test of a whole table is looked for, once its result is known. */

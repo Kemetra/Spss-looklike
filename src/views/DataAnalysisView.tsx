@@ -105,7 +105,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; onShowOutputs: () => void }> = ({ session, history, planning, items, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; onShowOutputs: () => void }> = ({ session, history, planning, items, startChooser, onShowOutputs }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -127,7 +127,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   useEffect(() => setResultTab("result"), [kind]);
   /** The list or the work of one analysis: a new page begins at its top. */
   const page = useRef<HTMLDivElement | null>(null);
-  useEffect(() => page.current?.parentElement?.scrollTo?.({ top: 0 }), [picking, tab]);
+  // Braces: a new Chromium answers scrollTo with a promise, which is no clean-up for an effect.
+  useEffect(() => {
+    page.current?.parentElement?.scrollTo?.({ top: 0 });
+  }, [picking, tab]);
 
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
@@ -352,6 +355,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         }
         chooser={
           <Chooser
+            start={startChooser}
             onUse={({ kind: next, set }) => {
               rememberKind(next);
               change({ others: [], ...set, kind: next });
@@ -567,14 +571,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
 
             {asksWhatMatters(choices) && (form.outcome || form.variables.length > 1) && !(kind === "compare_groups" && paired) && (
-              <div className="stack" style={{ gap: 4 }}>
+              <details className="an-more" open={choices.matters !== "" || undefined}>
+                <summary>
+                  {tx("More choices", "اختيارات إضافية")} <span className="sheet-meta">{tx("the smallest size you care about", "أصغر مقدار يهمك")}</span>
+                </summary>
                 <label className="ask-part">
                   <span>{kind === "correlation" ? six.mattersR : six.matters}</span>
                   <input className="input ask-number" type="number" step="any" min="0" dir="ltr" value={choices.matters} aria-describedby="da-matters" onChange={(e) => change({ matters: e.target.value })} />
                 </label>
                 <span id="da-matters" className="sheet-meta">{six.mattersHelp}</span>
                 {form.matters === "wrong" && <span role="status">{kind === "correlation" ? six.mattersWrongR : six.mattersWrong}</span>}
-              </div>
+              </details>
             )}
 
             {form.askRole.length > 0 && (
@@ -643,6 +650,23 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
       {!report && error === null && <p className="an-empty">{busy === "run" ? t.running : tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>}
       {report && (
+        <div className="an-result-head">
+          <h2 className="an-result-title">{report.title}</h2>
+          <p className="row-wrap sheet-meta">
+            <span role="status">{updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}</span>
+            <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
+              {outputsText[locale].show}
+            </button>
+            {api.isTauri() && (
+              <button type="button" className="btn btn-sm" onClick={save} disabled={busy !== null || !fresh}>
+                <FileDown size={15} aria-hidden="true" />
+                {t.saveWord}
+              </button>
+            )}
+          </p>
+        </div>
+      )}
+      {report && (
         <PageTabs<ResultTab>
           label={tx("The result and what to ask about it", "النتيجة وما يمكن أن تسأله عنها")}
           tabs={[{ id: "result", label: t.result }, ...aboutResult]}
@@ -651,24 +675,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         >
           <div className="stack" hidden={shownTab !== "result"}>
         <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>
-          <div className="sheet-header da-result-header">
-            <h2 className="sheet-title an-result-title">{report.title}</h2>
-            <div className="row-wrap">
-              <span role="status">{updating ? t.auto.updating : saved ? t.saved : ""}</span>
-              {api.isTauri() && (
-                <button type="button" className="btn" onClick={save} disabled={busy !== null || !fresh}>
-                  <FileDown size={15} aria-hidden="true" />
-                  {t.saveWord}
-                </button>
-              )}
-            </div>
-          </div>
-          <p className="row-wrap sheet-meta">
-            {outputsText[locale].kept}
-            <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
-              {outputsText[locale].show}
-            </button>
-          </p>
           <ReportBody report={report} />
         </section>
       {report && result && fresh && ai.on && (

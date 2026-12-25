@@ -767,11 +767,21 @@
 html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-title { font-size: var(--text-lg); }
 .an-result-title { font-size: var(--text-lg); }
+.an-result-head { display: grid; gap: var(--sp-2); }
+/* The answer itself comes first, so it reads as the headline of the result. */
+.an-answer .da-summary > p:first-child { font-weight: 600; }
 .an-empty { padding: 12vh var(--sp-4); color: var(--text-muted); text-align: center; }
 .an-form .da-columns { grid-template-columns: 1fr; max-height: 330px; }
 .an-form .da-role { grid-template-columns: 1fr 1fr; gap: 0 var(--sp-3); }
 .an-form .da-role > bdi { grid-column: 1 / -1; }
-.an-form .da-question { padding: var(--sp-3); }
+.an-form .da-question { padding: 0; background: none; }
+.an-form .da-question legend { font-size: var(--text-sm); }
+.an-form .da-run { position: sticky; bottom: calc(-1 * var(--sp-4)); margin-top: auto; padding-block: var(--sp-3); background: #fff; }
+.an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
+.an-wide .an-form .da-run .btn { flex: none; }
+.an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.an-more summary .sheet-meta { font-weight: 400; }
+.an-more[open] summary { margin-bottom: var(--sp-2); }
 
 /* A drawing or a list of axes takes the whole width, and the result comes below. */
 .an-wide { grid-template-columns: minmax(0, 1fr); }
