@@ -9,6 +9,8 @@ import { NO_CHOICES, fileColumns, isTotal, readChoices } from "./analysisChoices
 import {
   axisScores, blankCoding, guessRange, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
 } from "./questionnaire";
+import { KeepAsScale, UseScale } from "./UseScale";
+import type { Planning } from "./usePlanning";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
 type Session = ReturnType<typeof useDataAnalysis>;
@@ -321,7 +323,7 @@ const JoinSection: React.FC<{ data: DatasetSummary; busy: boolean; apply: Apply 
   );
 };
 
-export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
+export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = ({ session, planning }) => {
   const { locale } = useI18n();
   const q = questionnaireText[locale];
   const { data, preparation, prepare, busy, change, setTab } = session;
@@ -393,6 +395,7 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
   return (
     <div className="stack qn">
       <ErrorText error={error} />
+      {planning.library && !editing && !byHand && <UseScale key={data.fileName} data={data} preparation={preparation} library={planning.library} busy={working} apply={apply} />}
       <section className="sheet stack" aria-label={q.coding.title}>
         <h2 className="sheet-title">{q.coding.title}</h2>
         {suggested.length === 0 && !byHand && <p className="sheet-meta">{preparation.codings.length > 0 ? q.coding.allDone : q.coding.none}</p>}
@@ -510,6 +513,7 @@ export const PreparePanel: React.FC<{ session: Session }> = ({ session }) => {
           </ul>
         )}
         {preparation.axes.length > 0 && !editing && <p className="sheet-meta">{q.axis.used}</p>}
+        {!editing && <KeepAsScale data={data} preparation={preparation} planning={planning} />}
         {editing ? (
           <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} onSave={saveAxis} onCancel={() => setEditing(null)} />
         ) : itemColumns(data).length < 2 ? (

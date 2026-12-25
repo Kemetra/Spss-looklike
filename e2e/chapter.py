@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""The results chapter: hypotheses, linked results, decisions, the Word file, saved work, both languages.
+
+Needs R, Playwright for Python, python-docx, and a debug build of preview_bridge.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+from docx import Document
+from playwright.sync_api import expect, sync_playwright
+
+from data_analysis import DESKTOP, ROOT, SHOTS, wait
+
+BRIDGE, UI = 14531, 14532
+MARKS = re.compile("[\u200e\u200f]")
+
+
+def main():
+    work = Path(tempfile.mkdtemp())
+    saved = SHOTS / "chapter.docx"
+    env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
+    started = [
+        subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
+        subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
+    ]
+    try:
+        wait(f"http://127.0.0.1:{BRIDGE}/health")
+        wait(f"http://127.0.0.1:{UI}/")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+            page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            button = lambda name: page.get_by_role("button", name=name, exact=True)
+            nav = lambda name: page.locator(".topbar .nav-item", has_text=name).click()
+            shot = lambda name: page.screenshot(path=SHOTS / f"chapter-{name}.png")
+
+            def whole(name):
+                """The page scrolls inside the window, so the window grows for the picture."""
+                size = page.viewport_size
+                tall = page.evaluate("document.querySelector('.main-content').scrollHeight") + 120
+                page.set_viewport_size({"width": size["width"], "height": tall})
+                shot(name)
+                page.set_viewport_size(size)
+
+            result = page.locator("section[aria-label='النتيجة']")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+
+            # 1. Real results from the sample questionnaire, and the reason for one of them.
+            nav("تحليل بياناتي")
+            button("جرّب استبيانًا جاهزًا").click()
+            page.get_by_text("هذه إجابات خيالية").wait_for()
+            for question in ("صف الطلاب", "هل فقرات محور التفاعل ثابتة؟", "هل يختلف الرضا بين الذكور والإناث؟", "هل يختلف الرضا بين السنوات الدراسية؟", "هل يرتبط الرضا بسهولة الاستخدام؟"):
+                button(question).click()
+                page.wait_for_timeout(200)
+                expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
+            nav("المخرجات")
+            page.get_by_label("لماذا اخترت هذا التحليل؟ (اختياري)").fill("العلاقة بين الدرجتين خطية")
+            shot("1-why")
+
+            # 2. Hypotheses are pasted, and each is linked to the result that is suggested for it.
+            page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(saved)])
+            nav("تحليل بياناتي")
+            nav("المخرجات")
+            button("اكتب فصل النتائج").click()
+            page.get_by_label("أضف فروضك").fill(
+                "الفرض الأول: توجد علاقة بين سهولة الاستخدام والرضا\n"
+                "٢) لا توجد فروق في الرضا بين الذكور والإناث\n"
+                "3- توجد فروق في الرضا بين السنوات الدراسية\n"
+                "هل يختلف الرضا حسب مكان السكن؟"
+            )
+            button("أضف").click()
+            cards = page.locator("article")
+            expect(cards).to_have_count(4)
+            expect(cards.nth(1).locator("select").first).to_have_value("null")
+            expect(cards.nth(3).locator("select").first).to_have_value("question")
+            for n in range(3):
+                cards.nth(n).get_by_role("button", name=re.compile("^اربط: ")).first.click()
+                expect(cards.nth(n).get_by_role("status")).to_contain_text("القرار: ")
+            expect(cards.nth(0).get_by_role("status")).to_have_text(re.compile("تدعم النتائج الفرض"))
+            expect(cards.nth(1).get_by_role("status")).to_contain_text("لا يمكن رفض الفرض الصفري")
+            whole("2-linked")
+            # The stated direction counts.
+            direction = cards.nth(0).get_by_label("الاتجاه المذكور في الفرض")
+            direction.select_option("-1")
+            expect(cards.nth(0).get_by_role("status")).to_contain_text("عكس الاتجاه المتوقع")
+            direction.select_option("1")
+            cards.nth(0).get_by_label("تفسيرك").fill("كلام الباحث هنا.")
+            # Deleting can be undone.
+            cards.nth(3).get_by_role("button", name="احذف").click()
+            expect(cards).to_have_count(3)
+            button("تراجع").click()
+            expect(cards).to_have_count(4)
+
+            # 3. The Word file has the same words and numbers as the results.
+            button("شاهد الفصل").click()
+            page.get_by_role("heading", name="ملخص القرارات").wait_for()
+            whole("3-preview")
+            button("احفظه في وورد").click()
+            page.get_by_text("تم الحفظ: chapter.docx").wait_for()
+            doc = Document(saved)
+            text = [MARKS.sub("", x.text) for x in doc.paragraphs]
+            heads = [MARKS.sub("", x.text) for x in doc.paragraphs if x.style.name.startswith("Heading")]
+            assert heads[0] == "نتائج الدراسة" and [h for h in heads if h.startswith(("الفرض ", "السؤال "))] == ["الفرض الأول", "الفرض الثاني", "الفرض الثالث", "السؤال الأول"], heads
+            captions = [MARKS.sub("", x.text) for x in doc.paragraphs if x.style.name.lower() == "caption"]
+            assert [c.split(":")[0] for c in captions] == [f"جدول (4-{i + 1})" for i in range(len(doc.tables))], captions
+            assert "سبب اختياره: العلاقة بين الدرجتين خطية" in text and "كلام الباحث هنا." in text
+            assert "[لم تُربط نتيجة بهذا الجزء بعد]" in text
+            request = urllib.request.Request(f"http://127.0.0.1:{BRIDGE}/rpc", json.dumps({"cmd": "load_outputs_draft", "args": {}}).encode(), {"Content-Type": "application/json"})
+            page.wait_for_timeout(900)
+            draft = json.load(urllib.request.urlopen(request))["data"]
+            by = lambda kind: [i["result"] for i in draft["items"] if i["result"]["analysis"] == kind]
+            cell = lambda r, table, column: next(t["rows"][0]["cells"][[c["key"] for c in t["columns"]].index(column)] for t in r["tables"] if t["id"] == table)
+            r = cell(by("correlation")[0], "correlation_pairs", "r")
+            t = cell(by("compare_groups")[0], "t_test", "t")
+            f = cell(by("compare_groups")[1], "welch_anova", "f")
+            rows = [[MARKS.sub("", c.text) for c in row.cells] for row in doc.tables[-1].rows]
+            assert f"r = {r:.3f}" in rows[1][2] and f"= {t:.3f}" in rows[2][2] and f"= {f:.3f}" in rows[3][2], rows
+            assert [row[3] for row in rows[1:]] == ["مدعوم", "لم يُرفض الفرض الصفري", "مدعوم"], rows
+
+            # 4. The chapter comes back after a restart.
+            page.reload()
+            nav("المخرجات")
+            button("اكتب فصل النتائج").click()
+            expect(cards).to_have_count(4)
+            expect(cards.nth(0).get_by_label("تفسيرك")).to_have_value("كلام الباحث هنا.")
+
+            # 5. A deleted result is named, and nothing breaks.
+            page.locator(".ch-link .link").first.click()
+            page.locator(".out-head").get_by_role("button", name="احذف").click()
+            button("اكتب فصل النتائج").click()
+            expect(cards.nth(0)).to_contain_text("نتيجة مرتبطة حُذفت من القائمة")
+
+            # 6. Both languages, every supported size.
+            button("شاهد الفصل").click()
+            for lang in ("ar", "en"):
+                for size in ((1024, 680), (1280, 860)):
+                    page.set_viewport_size({"width": size[0], "height": size[1]})
+                    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth"), f"{lang} {size}"
+                    shot(f"6-{lang}-{size[0]}")
+                if lang == "en":
+                    whole("6-en-whole")
+                page.locator("[data-language-switch]").click()
+            assert not errors, errors
+        print("Chapter: all checks passed. Screenshots:", SHOTS)
+    finally:
+        for s in started:
+            s.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

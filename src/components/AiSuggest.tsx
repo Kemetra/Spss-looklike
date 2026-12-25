@@ -10,7 +10,7 @@ import { AiSend } from "./AiSend";
 export type Suggestion = Extract<AiReply, { type: "suggestion" }>;
 
 /** A model has parts that a suggestion cannot name yet. */
-type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "theories" | "cause_map" | FurtherKind | FollowUpKind>;
+type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "sem" | "theories" | "cause_map" | FurtherKind | "agreement" | "turning" | "answer_signs" | "published" | FollowUpKind>;
 
 const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
   descriptives: { needsOutcome: false, needsGroup: false, minVariables: 1 },
@@ -19,6 +19,7 @@ const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean;
   association: { needsOutcome: true, needsGroup: true, minVariables: 0 },
   correlation: { needsOutcome: false, needsGroup: false, minVariables: 2 },
   regression: { needsOutcome: true, needsGroup: false, minVariables: 1 },
+  importance: { needsOutcome: true, needsGroup: false, minVariables: 2 },
   reliability: { needsOutcome: false, needsGroup: false, minVariables: 2 },
   // Its variables are axis scores.
   item_table: { needsOutcome: false, needsGroup: false, minVariables: 1 },

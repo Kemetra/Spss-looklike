@@ -251,6 +251,65 @@ describe("PLS-SEM report", () => {
   });
 });
 
+describe("models fitted to covariances", () => {
+  const named = (...names: string[]) => ({ key: names.join("|"), names });
+  const rows = (id: string, columns: string[], list: [{ key: string; names: string[] }, (number | null)[]][], subject: { key: string; names: string[] } | null = null) => ({
+    id, subject, columns: columns.map(word), rows: list.map(([label, values]) => ({ label, cells: values })),
+  });
+  const sem = (fit: number[], paths: [number, number][] = [], notes: DataAnalysisResult["notes"] = []): DataAnalysisResult => ({
+    ...tTest(0.5, 0),
+    analysis: "sem",
+    outcome: null,
+    group: null,
+    structure: { constructs: ["X", "Y"].map((name) => ({ name, items: [`${name}1`, `${name}2`], formative: false })), paths, errors: [] },
+    tables: [
+      rows("sem_test", ["chi2", "df", "p"], [[word("model"), [71.544, 6, 0.0001]]]),
+      rows("sem_fit", ["value", "ci_low", "ci_high"], ["cfi", "tli", "rmsea", "srmr"].map((k, i) => [word(k), [fit[i], null, null]])),
+      ...["X", "Y"].map((n) => rows("sem_loadings", ["b", "beta"], [1, 2].map((i) => [named(`${n}${i}`), [1, 0.7 + i / 100]]), named(n))),
+      ...(paths.length > 0
+        ? [rows("sem_r2", ["r2"], [[named("Y"), [0.25]]]), rows("sem_paths", ["b", "p", "beta"], [[named("X", "Y"), [3, 0.001, -0.5]]])]
+        : [rows("sem_joined", ["b", "p", "r"], [[named("X", "Y"), [2, 0.2, 0.1]]])]),
+      rows("sem_add_errors", ["mi", "mi_low", "change"], [[named("X1", "Y1"), [63.7, 40.911, 1.2]]]),
+    ],
+    notes,
+  });
+  const text = (r: DataAnalysisResult) => buildReport(r, "en").paragraphs.join("\n");
+
+  it("judges the fit by the usual guides and names what is outside them", () => {
+    expect(text(sem([0.97, 0.96, 0.04, 0.03]))).toContain("fits the data well");
+    expect(text(sem([0.93, 0.91, 0.07, 0.05]))).toContain("acceptable by the looser guides");
+    expect(text(sem([0.97, 0.88, 0.11, 0.02]))).toMatch(/Outside the usual guides: TLI\s=\s0\.880, RMSEA\s=\s0\.110\. /);
+  });
+
+  it("is a confirmatory analysis without arrows, and says nothing about direction then", () => {
+    const cfa = buildReport(sem([0.97, 0.96, 0.04, 0.03]), "en");
+    expect(cfa.title).toBe("Confirmatory factor analysis (CFA): X, Y");
+    expect(cfa.paragraphs.join()).not.toContain("direction of the arrows");
+    expect(cfa.figures).toEqual([
+      expect.objectContaining({
+        type: "measurement",
+        constructs: [
+          { name: "X", items: [{ name: "X1", text: "0.710" }, { name: "X2", text: "0.720" }] },
+          { name: "Y", items: [{ name: "Y1", text: "0.710" }, { name: "Y2", text: "0.720" }] },
+        ],
+        joined: [{ from: 0, to: 1, text: "0.100", clear: false }],
+      }),
+    ]);
+    expect(cfa.footnotes.join()).not.toContain("PLS");
+    const model = buildReport(sem([0.97, 0.96, 0.04, 0.03], [[0, 1]]), "en");
+    expect(model.title).toContain("CB-SEM");
+    expect(model.figures!.map((f) => f.type)).toEqual(["measurement", "structure"]);
+    // The standardised value is the one in the sentence and on the arrow.
+    expect(model.paragraphs.join("\n")).toContain("“X” has a negative relationship with “Y” (-0.500");
+  });
+
+  it("puts an impossible solution first, and suggests changes only with a reason", () => {
+    const report = text(sem([0.97, 0.96, 0.04, 0.03], [], [{ code: "negative_variance", detail: named("X1") }]));
+    expect(report.startsWith("Do not rely on this solution yet: the variance of “X1”")).toBe(true);
+    expect(report).toContain("only where your theory");
+  });
+});
+
 it("shows an English name beside the Arabic one only where SPSS has that table", () => {
   const titles = buildReport(mediation(0.01, 0.52), "ar").tables.map((t) => t.title);
   expect(titles[0]).toBe("معاملات الانحدار (Coefficients): M");

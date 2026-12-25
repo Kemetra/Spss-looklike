@@ -2,6 +2,7 @@
 //! digits, and are formatted to look like the screen.
 
 use crate::export_docs::{Plot, SimpleBlock, SimpleDoc, SimpleTable};
+use crate::look::{Look, LookStyle, Place};
 use rust_xlsxwriter::{
     Color, Format, FormatAlign, FormatBorder, Image, Workbook, Worksheet, XlsxError,
 };
@@ -61,8 +62,10 @@ fn sheet_name(index: usize, title: &str) -> String {
     name.trim_end_matches([' ', '\'']).to_string()
 }
 
-struct Formats {
+struct Formats<'a> {
+    look: &'a Look,
     plain: Format,
+    number: Format,
     table_title: Format,
     header: Format,
 }
@@ -75,25 +78,49 @@ fn put_table(
     formats: &Formats,
 ) -> Result<u32, XlsxError> {
     if !table.title.is_empty() {
-        sheet.write_string_with_format(at, 0, cell_text(&table.title), &formats.table_title)?;
-        at += 1;
+        for line in table.title.split('\n') {
+            sheet.write_string_with_format(at, 0, cell_text(line), &formats.table_title)?;
+            at += 1;
+        }
     }
+    let place = |c: u16, row: Option<usize>| Place {
+        head: row.is_none(),
+        name: c == 0,
+        first_row: row == Some(0),
+        last_row: row.map_or(0, |r| r + 1) == table.rows.len(),
+        last_column: usize::from(c) + 1 == table.headers.len(),
+    };
     for (c, text) in (0u16..).zip(&table.headers) {
-        sheet.write_string_with_format(at, c, cell_text(text), &formats.header)?;
+        let format = formats
+            .look
+            .excel_cell(formats.header.clone(), place(c, None));
+        sheet.write_string_with_format(at, c, cell_text(text), &format)?;
     }
     for (r, row) in table.rows.iter().enumerate() {
         at += 1;
-        for (c, text) in (0u16..).zip(row).filter(|(_, text)| !text.is_empty()) {
+        for (c, text) in (0u16..).zip(row) {
+            let styled = |base: &Format| formats.look.excel_cell(base.clone(), place(c, Some(r)));
+            if text.is_empty() {
+                if formats.look.style != LookStyle::App {
+                    sheet.write_blank(at, c, &styled(&formats.plain))?;
+                }
+                continue;
+            }
             // The first column holds the row's name, so the numbers start at the second.
             let number = usize::from(c)
                 .checked_sub(1)
                 .and_then(|i| table.numbers.get(r)?.get(i).copied().flatten());
             match number {
                 Some(n) => {
-                    let format = Format::new().set_num_format(number_format(text));
-                    sheet.write_number_with_format(at, c, n, &format)?
+                    let format = formats.number.clone().set_num_format(number_format(text));
+                    sheet.write_number_with_format(at, c, n, &styled(&format))?
                 }
-                None => sheet.write_string_with_format(at, c, cell_text(text), &formats.plain)?,
+                None => sheet.write_string_with_format(
+                    at,
+                    c,
+                    cell_text(text),
+                    &styled(&formats.plain),
+                )?,
             };
         }
     }
@@ -116,6 +143,8 @@ fn put_blocks(
         .set_reading_direction(1);
     // R's own tables read from left to right in both languages.
     let left = Formats {
+        look: formats.look,
+        number: formats.number.clone(),
         plain: formats.plain.clone().set_reading_direction(1),
         table_title: formats.table_title.clone(),
         header: formats.header.clone().set_reading_direction(1),
@@ -123,9 +152,13 @@ fn put_blocks(
     for block in blocks {
         at += 2;
         match block {
-            SimpleBlock::Text { text } => {
+            SimpleBlock::Text { text, .. } => {
                 sheet.write_string_with_format(at, 0, cell_text(text), &formats.plain)?;
             }
+            SimpleBlock::Heading { text, .. } => {
+                sheet.write_string_with_format(at, 0, cell_text(text), &formats.table_title)?;
+            }
+            SimpleBlock::Table(table) if table.own => at = put_table(sheet, at, table, formats)?,
             SimpleBlock::Code { text } => {
                 for (n, line) in (0u32..).zip(text.split('\n')) {
                     at += u32::from(n > 0);
@@ -148,12 +181,19 @@ fn put_blocks(
     Ok(at)
 }
 
-pub fn workbook(docs: &[SimpleDoc]) -> Result<Vec<u8>, XlsxError> {
+pub fn workbook(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, XlsxError> {
     let mut book = Workbook::new();
     for (index, doc) in docs.iter().enumerate() {
         let rtl = doc.locale.eq_ignore_ascii_case("ar");
         // Without it, Excel puts an English name before the Arabic text it stands beside.
         let mut plain = Format::new().set_reading_direction(if rtl { 2 } else { 0 });
+        let mut number = Format::new();
+        if look.style != LookStyle::App {
+            plain = plain
+                .set_font_name(look.font())
+                .set_font_size(look.sizes().0);
+            number = number.set_font_name(look.font());
+        }
         // R writes from the left, and a sheet that starts at the right would cut its long lines off.
         let from_right = rtl && doc.blocks.is_empty();
         if rtl && !from_right {
@@ -168,6 +208,8 @@ pub fn workbook(docs: &[SimpleDoc]) -> Result<Vec<u8>, XlsxError> {
             .set_align(FormatAlign::Bottom)
             .set_border_bottom(FormatBorder::Medium);
         let formats = Formats {
+            look,
+            number,
             plain,
             table_title,
             header,

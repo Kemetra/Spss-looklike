@@ -1,0 +1,111 @@
+/* Before you collect: scale library, sample size and rehearsal */
+.input.input.pl-number {
+  flex: none;
+  width: 12ch;
+}
+
+.pl-wide.input {
+  width: min(100%, 80ch);
+}
+
+.pl-hint {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
+.pl-words {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.pl-value {
+  min-width: 3ch;
+  text-align: center;
+}
+
+.pl-axis {
+  margin: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+}
+
+.pl-axis .da-field {
+  display: block;
+}
+
+.pl-summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+
+.qn-list > li > .qn-card {
+  flex: 1 1 100%;
+}
+
+.pl-match {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.pl-match caption {
+  padding: var(--sp-2) 0;
+  font-weight: 600;
+  text-align: start;
+}
+
+.pl-match .select {
+  width: 100%;
+}
+
+.pl-match td {
+  overflow-wrap: anywhere;
+}
+
+.pl-unsure {
+  color: var(--state-warn-fg);
+}
+
+.pl-axes .input:not(.pl-number) {
+  width: min(100%, 44ch);
+  min-width: 20ch;
+}
+
+.input.input.pl-part {
+  flex: none;
+  width: min(100%, 24ch);
+}
+
+.pl-remove {
+  min-width: 36px;
+  padding-inline: 10px;
+}
+
+.pl-factors {
+  flex: 1 1 100%;
+}
+
+/* A stamp across every part of the result, so that a picture of any piece of it still says so. */
+.pl-invented {
+  position: relative;
+}
+
+.pl-invented::after {
+  content: attr(data-stamp) "\A" attr(data-stamp) "\A" attr(data-stamp) "\A" attr(data-stamp) "\A" attr(data-stamp) "\A" attr(data-stamp);
+  position: absolute;
+  inset: 80px 0 0;
+  display: grid;
+  place-content: space-around center;
+  overflow: hidden;
+  color: var(--state-err-fg);
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 230px;
+  text-align: center;
+  white-space: pre;
+  opacity: 0.09;
+  transform: rotate(-14deg);
+  pointer-events: none;
+}

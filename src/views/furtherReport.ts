@@ -350,6 +350,12 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
     );
     const t = find("missing_coefficients");
     const plain = find("missing_left_out");
+    const model = find("missing_model");
+    const [r2, sure] = ["r2", "p"].map((c) => cell(model, 0, c));
+    if (r2 !== null && sure !== null) {
+      if (sure < 0.05) say(`Together the factors go with ${share(r2)} of the differences in ${outcome} (${pText(sure)}).`, `العوامل معًا ترتبط بنسبة ${share(r2)} من الاختلاف في ${outcome} (${pText(sure)}).`);
+      else say(`There is no sufficient evidence that the factors together go with ${outcome} (${pText(sure)}).`, `لا توجد أدلة كافية على ارتباط العوامل معًا بـ${outcome} (${pText(sure)}).`);
+    }
     const rows = t?.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ name: rowName("", r.label), key: r.label.key, b: cell(t, i, "b") ?? 0, p: cell(t, i, "p") ?? 1 }])) ?? [];
     for (const r of rows.filter((x) => x.p < 0.05).slice(0, 8)) {
       if (r.key.includes("=")) say(`${outcome} is ${r.b > 0 ? "higher" : "lower"} by ${size(r.b)} for ${quote(r.name)} than for the group it is compared with (${pText(r.p)}).`, `${outcome} ${r.b > 0 ? "أعلى" : "أقل"} بمقدار ${size(r.b)} عند ${quote(r.name)} مقارنة بالفئة المرجعية (${pText(r.p)}).`);
@@ -393,6 +399,7 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       else say(`You chose ${k} groups, which is also the best fit (lowest BIC).`, `اخترت ${k} أنواع، وهو أيضًا العدد الأنسب للبيانات (أقل BIC).`);
       const test = cell(find("profile_test"), 0, "p");
       if (test !== null && test >= 0.05) say(`There is no sufficient evidence that ${k} groups are better than ${k - 1} (${pText(test)}).`, `لا توجد أدلة كافية على أن ${k} أفضل من ${k - 1} (${pText(test)}).`);
+      if (test !== null && test < 0.05) say(`${k} groups describe the answers better than ${k - 1} (${pText(test)}).`, `${k} أنواع تصف الإجابات أفضل من ${k - 1} (${pText(test)}).`);
       const z = find("profile_z");
       sizes.rows.forEach((r, i) => {
         const far = z?.rows.map((x, j) => ({ name: x.label.names[0], z: cell(z, j, r.label.key) ?? 0 })) ?? [];

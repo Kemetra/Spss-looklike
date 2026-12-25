@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api/client";
+import type { PlanResult, SamplePlan, Scale } from "../types/planning";
+import { NO_SAMPLE, readRehearsal, readSample, readStudy, type SampleForm, type Study, type Tested, NO_STUDY } from "./planning";
+import { readLibrary } from "./scales";
+
+const SAVE_DELAY = 400;
+export type PlanTab = "scales" | "sample" | "rehearsal";
+
+/** The scale library and the plans for a study. Lives in the app, so it survives a visit to another section. */
+export function usePlanning() {
+  const [tab, setTab] = useState<PlanTab>("scales");
+  /** null until the saved library was read, so that an empty one never replaces it. */
+  const [library, setLibrary] = useState<Scale[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [sample, setSampleForm] = useState<SampleForm>(NO_SAMPLE);
+  const [sampled, setSampled] = useState<{ plan: SamplePlan; result: PlanResult } | null>(null);
+  const [study, setStudyState] = useState<Study | null>(null);
+  const [rehearsed, setRehearsed] = useState<{ study: Study; tested: Tested[]; result: PlanResult } | null>(null);
+  const [busy, setBusy] = useState<"sample" | "rehearsal" | null>(null);
+  const [failed, setFailed] = useState<{ on: "sample" | "rehearsal"; error: unknown } | null>(null);
+  const seed = useRef(1 + Math.floor(Math.random() * 1e6));
+
+  useEffect(() => {
+    api.loadPlan("scales").then((raw) => setLibrary((known) => known ?? readLibrary(raw)), setError);
+    api.loadPlan("rehearsal").then(
+      (raw) => setStudyState((known) => known ?? readStudy(raw)),
+      () => setStudyState((known) => known ?? NO_STUDY),
+    );
+  }, []);
+
+  /** Saves first and shows it afterwards. Returns the problem, or null. */
+  const keepLibrary = useCallback(async (scales: Scale[]): Promise<unknown> => {
+    try {
+      await api.savePlan("scales", { v: 1, scales });
+      setLibrary(scales);
+      return null;
+    } catch (e) {
+      return e;
+    }
+  }, []);
+  const keepScale = async (scale: Scale): Promise<unknown> => {
+    if (library === null) return error ?? "The library is not open";
+    return keepLibrary(library.some((s) => s.id === scale.id) ? library.map((s) => (s.id === scale.id ? scale : s)) : [...library, scale]);
+  };
+  const removeScale = async (id: string): Promise<unknown> => (library === null ? null : keepLibrary(library.filter((s) => s.id !== id)));
+
+  const setSample = (patch: Partial<SampleForm>) => {
+    setSampleForm((now) => ({ ...now, ...patch }));
+    setSampled(null);
+    setFailed(null);
+  };
+  const setStudy = (next: Study) => {
+    setStudyState(next);
+    setFailed(null);
+  };
+
+  const loaded = useRef<Study | null>(null);
+  useEffect(() => {
+    if (study === null) return;
+    // What was just read does not need to be written again.
+    if (loaded.current === null) {
+      loaded.current = study;
+      return;
+    }
+    const timer = setTimeout(() => api.savePlan("rehearsal", study).catch(() => {}), SAVE_DELAY);
+    return () => clearTimeout(timer);
+  }, [study]);
+
+  const calculate = async () => {
+    const { plan } = readSample(sample);
+    if (!plan) return;
+    setBusy("sample");
+    setFailed(null);
+    try {
+      setSampled({ plan, result: await api.planSampleSize(plan) });
+    } catch (e) {
+      setFailed({ on: "sample", error: e });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Every rehearsal invents new answers. */
+  const rehearse = async () => {
+    if (!study) return;
+    const { plan, ...rest } = readRehearsal(study, (seed.current += 1));
+    if (!plan || !("tested" in rest)) return;
+    setBusy("rehearsal");
+    setFailed(null);
+    try {
+      setRehearsed({ study, tested: rest.tested, result: await api.rehearseStudy(plan) });
+    } catch (e) {
+      setFailed({ on: "rehearsal", error: e });
+      setRehearsed(null);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return { tab, setTab, library, error, keepScale, removeScale, sample, setSample, sampled, calculate, study, setStudy, rehearsed, rehearse, busy, failed };
+}
+
+export type Planning = ReturnType<typeof usePlanning>;

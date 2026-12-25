@@ -3,17 +3,24 @@ import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, C
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
-export const KINDS: Exclude<AnalysisKind, FollowUpKind>[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "regression", "mediation", "moderation", "pls", "theories", "cause_map", "nested", "growth", "missing_answers", "profiles", "reliability"];
+export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published">[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "regression", "mediation", "moderation", "pls", "sem", "theories", "cause_map", "nested", "growth", "missing_answers", "profiles", "agreement", "importance", "turning", "reliability", "answer_signs"];
 export type FurtherKind = "nested" | "growth" | "missing_answers" | "profiles";
 const FURTHER: readonly AnalysisKind[] = ["nested", "growth", "missing_answers", "profiles"] satisfies FurtherKind[];
 export const isFurther = (kind: AnalysisKind): kind is FurtherKind => FURTHER.includes(kind);
-export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
+/** Kinds that have one main factor, and columns held constant beside it. */
+export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" =>
+  kind === "mediation" || kind === "moderation" || kind === "agreement" || kind === "turning";
+const isStructural = (kind: AnalysisKind) => kind === "pls" || kind === "sem";
 /** Kinds that the optional AI cannot suggest, because they have parts that a suggestion cannot name yet. */
-export const needsForm = (kind: AnalysisKind): kind is "mediation" | "moderation" | "pls" | "theories" | "cause_map" | FurtherKind =>
-  isModel(kind) || isFurther(kind) || kind === "pls" || kind === "theories" || kind === "cause_map";
+export const needsForm = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" | "pls" | "sem" | "theories" | "cause_map" | "answer_signs" | FurtherKind =>
+  isModel(kind) || isFurther(kind) || isStructural(kind) || kind === "theories" || kind === "cause_map" || kind === "answer_signs";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
 export const MAX_CONSTRUCTS = 15;
+export const MAX_SHARES = 10;
+export const MIN_SIGN_ITEMS = 8;
+/** Fewer different values than this cannot show a turning point. */
+const MIN_TURN_VALUES = 5;
 export const MAX_HIDDEN_GROUPS = 8;
 const MAX_FURTHER_COLUMNS = 30;
 export type Role = "amount" | "code";
@@ -49,9 +56,11 @@ export interface Choices extends TheoryChoices {
   serial: boolean;
   /** HC3 standard errors. One choice for regression, mediation and moderation. */
   robust: boolean;
-  /** The parts of a PLS-SEM model. */
+  /** The parts of a PLS-SEM or CB-SEM model. */
   constructs: Construct[];
   paths: Structure["paths"];
+  /** CB-SEM only: pairs of items whose errors may be correlated. */
+  errors: [string, string][];
   /** Two groups whose PLS-SEM models are compared; empty for one model of everybody. */
   modelGroup: string;
   /** Compare ranks instead of averages. */
@@ -68,6 +77,8 @@ export interface Choices extends TheoryChoices {
   /** How many hidden groups; null for as many as fit best. */
   count: number | null;
   map: MapChoice;
+  /** The smallest difference, or correlation, that matters to the person, as typed. */
+  matters: string;
 }
 
 export const NO_CHOICES: Choices = {
@@ -88,6 +99,7 @@ export const NO_CHOICES: Choices = {
   robust: false,
   constructs: [],
   paths: [],
+  errors: [],
   modelGroup: "",
   theoryAbout: "groups",
   theories: [NO_THEORY, NO_THEORY],
@@ -99,6 +111,7 @@ export const NO_CHOICES: Choices = {
   others: [],
   count: null,
   map: NO_MAP,
+  matters: "",
 };
 
 export const groupOptions = (columns: DataColumn[], outcome: string) =>
@@ -142,20 +155,23 @@ function readModel(columns: DataColumn[], choices: Choices) {
   const outcomes = numeric.filter((c) => c.distinct > 2);
   const outcome = pick(choices.outcome, outcomes);
   // A factor gives one number per path, so words fit only when there are two of them.
-  const focals = without(usable, outcome).filter((c) => c.kind === "numeric" || c.distinct === 2);
+  const { kind } = choices;
+  const focals = without(usable, outcome).filter((c) =>
+    kind === "agreement" ? c.kind === "numeric" && c.distinct > 2 : kind === "turning" ? c.kind === "numeric" && c.distinct >= MIN_TURN_VALUES : c.kind === "numeric" || c.distinct === 2,
+  );
   const focal = pick(choices.focal, focals);
-  const mediation = choices.kind === "mediation";
+  const mediation = kind === "mediation";
   const between = without(numeric, outcome, focal).filter((c) => c.distinct > 2);
   const mediators = mediation ? choices.mediators.filter((k) => between.some((c) => c.key === k)) : [];
-  const moderators = without(usable, outcome, focal).filter((c) => c.kind === "numeric" || c.distinct <= 20);
-  const moderator = mediation ? "" : pick(choices.moderator, moderators);
+  const moderators = without(usable, outcome, focal).filter((c) => (kind === "agreement" ? c.kind === "numeric" && c.distinct > 2 : c.kind === "numeric" || c.distinct <= 20));
+  const moderator = mediation || kind === "turning" ? "" : pick(choices.moderator, moderators);
   const others = without(usable, outcome, focal, moderator, ...mediators).filter((c) => c.kind === "numeric" || c.distinct <= 20);
   const covariates = choices.covariates.filter((k) => others.some((c) => c.key === k));
   const serial = choices.serial && mediators.length > 1;
   const tooMany = mediators.length > (serial ? MAX_MEDIATORS.serial : MAX_MEDIATORS.parallel);
   return {
     outcome, outcomes, focal, focals, mediators, between, moderator, moderators, covariates, others, serial, tooMany,
-    complete: Boolean(outcome && focal && (mediation ? mediators.length > 0 && !tooMany : moderator)),
+    complete: Boolean(outcome && focal && (mediation ? mediators.length > 0 && !tooMany : kind === "turning" || moderator)),
   };
 }
 
@@ -166,26 +182,35 @@ export function leadsTo(paths: Structure["paths"], from: number, to: number): bo
   return from !== to && seen.has(to);
 }
 
-/** The PLS-SEM model of the form: only columns that can be items, each in one construct. */
-function readStructure(columns: DataColumn[], { constructs, paths, modelGroup, noAnswer }: Choices) {
+/** Pairs whose two items are both still in the model, beside another item of their construct. */
+export const usablePairs = (errors: Choices["errors"], constructs: Construct[]) => {
+  const inside = new Set(constructs.flatMap((c) => (c.items.length > 1 ? c.items : [])));
+  return errors.filter((pair) => pair[0] !== pair[1] && pair.every((k) => inside.has(k)));
+};
+
+/** The PLS-SEM or CB-SEM model of the form: only columns that can be items, each in one construct. */
+function readStructure(columns: DataColumn[], { kind, constructs, paths, errors, modelGroup, noAnswer }: Choices) {
+  const sem = kind === "sem";
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
   const usable = constructs.map((c) => {
     const items = c.items.filter((k) => !taken.has(k) && options.some((o) => o.key === k));
     items.forEach((k) => taken.add(k));
-    return { ...c, name: c.name.trim(), items };
+    return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem ? undefined : c.range };
   });
   // Columns with two answers, not counting codes that may stand for no answer.
   const groups = categoryColumns(columns).filter((c) => {
     const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
     return real.length === 2 && !taken.has(c.key);
   });
-  const group = groups.some((c) => c.key === modelGroup) ? modelGroup : "";
+  const group = !sem && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
   const unfinished = usable.some((c) => c.items.length === 0 || c.name === "");
   const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
   const sameName = new Set(names).size < names.length;
-  return { constructs: usable, paths, options, groups, group, unfinished, alone, sameName, complete: usable.length > 1 && !unfinished && alone.length === 0 && !sameName };
+  // Without arrows CB-SEM is a confirmatory factor analysis, which also works for one construct.
+  const enough = sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
+  return { sem, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
@@ -240,20 +265,53 @@ function mapRecord({ map, graph, focal, outcome, chosen }: ReturnType<typeof rea
   };
 }
 
+/** The questions as people answered them. Where two people share a row, each question is listed once. */
+export function signItems(data: DatasetSummary): DataColumn[] {
+  const { joined, columns } = data;
+  return columns.flatMap((c) => {
+    if (c.kind !== "numeric") return [];
+    if (!joined) return /^[VC]\d+$/.test(c.key) ? [c] : [];
+    const key = /^([VC]\d+)a$/.exec(c.key)?.[1];
+    const role = ` (${joined.roles[0]})`;
+    return key ? [{ ...c, key, name: c.name.endsWith(role) ? c.name.slice(0, -role.length) : c.name }] : [];
+  });
+}
+
+/** The question behind an item of an axis: a sentence that was reversed is read as it was answered. */
+export function questionOf(item: string, items: DataColumn[]): string {
+  const key = item.replace(/[abdg]$/, "");
+  if (!key.startsWith("R")) return key;
+  const coded = `C${key.slice(1)}`;
+  return items.some((c) => c.key === coded) ? coded : `V${key.slice(1)}`;
+}
+
+/** Where a smallest difference that matters can be asked for: averages and correlations. */
+export const asksWhatMatters = ({ kind, ranks }: Pick<Choices, "kind" | "ranks">) =>
+  kind === "correlation" || ((kind === "compare_groups" || kind === "repeated") && !ranks);
+
+/** null: nothing was typed. "wrong": it cannot be a smallest difference. */
+export function readMatters(choices: Choices): number | null | "wrong" {
+  if (!asksWhatMatters(choices) || choices.matters.trim() === "") return null;
+  const value = Number(choices.matters);
+  return value > 0 && value < (choices.kind === "correlation" ? 1 : Infinity) ? value : "wrong";
+}
+
 /** What the form shows for these choices, and the request they make once nothing is left to answer. */
 export function readChoices(data: DatasetSummary, choices: Choices) {
   const { kind, chosen, method, completeRows, paired, roles, noAnswer } = choices;
   const { columns } = data;
   const model = isModel(kind) ? readModel(columns, choices) : null;
-  const structure = kind === "pls" ? readStructure(columns, choices) : null;
+  const structure = isStructural(kind) ? readStructure(columns, choices) : null;
   const cause = kind === "cause_map" ? readCauseMap(columns, choices) : null;
-  const byKey = new Map(columns.map((c) => [c.key, c]));
+  const signs = kind === "answer_signs" ? signItems(data) : null;
+  const byKey = new Map([...columns, ...(signs ?? [])].map((c) => [c.key, c]));
+  const matters = readMatters(choices);
   // Theories about groups choose columns like a group comparison, and theories about factors like a regression.
   const theoretical = kind === "theories";
   const association = kind === "association";
   const asGroups = kind === "compare_groups" || (theoretical && choices.theoryAbout === "groups");
   const nested = kind === "nested";
-  const asRegression = kind === "regression" || nested || kind === "missing_answers" || (theoretical && !asGroups);
+  const asRegression = kind === "regression" || kind === "importance" || nested || kind === "missing_answers" || (theoretical && !asGroups);
   const grouped = asGroups || association || nested;
   const single = grouped || asRegression;
   const many = (!grouped || nested) && !model && !structure && !cause;
@@ -263,8 +321,9 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const outcome = model ? model.outcome : cause ? cause.outcome : outcomes.some((c) => c.key === choices.outcome) ? choices.outcome : "";
   const groups = association ? outcomes.filter((c) => c.key !== outcome) : nested ? placeOptions(columns, outcome) : groupOptions(columns, outcome);
   const group = groups.some((c) => c.key === choices.group) ? choices.group : "";
-  const listed =
-    kind === "item_table"
+  const listed = signs
+    ? signs
+    : kind === "item_table"
       ? columns.filter((c) => c.origin?.type === "score")
       : kind === "reliability"
         ? numeric.filter((c) => !c.key.startsWith("S"))
@@ -272,7 +331,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           ? numeric
           : columns;
   const options = listed.filter((c) => c.valid > 0 && !(asRegression && c.key === outcome) && !(nested && c.key === group));
-  const variables = cause ? (cause.chosen?.hold ?? []) : model ? model.covariates : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
+  const variables = cause ? (cause.chosen?.hold ?? []) : model ? model.covariates : signs ? options.map((c) => c.key).filter((k) => chosen.includes(k)) : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
   const further = isFurther(kind) ? readFurther(columns, choices, outcome, variables) : null;
   const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...(structure ? [...structure.constructs.flatMap((c) => c.items), structure.group] : []), ...(cause ? cause.graph.nodes : variables), ...(further?.others ?? [])]
     .map((k) => byKey.get(k))
@@ -281,7 +340,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   // Reliability items are scores by definition, and a grouping column is a category by definition.
   // Columns made during preparation are amounts: the person gave their numbers.
   const measured = kind === "growth" || kind === "profiles" ? variables : [];
-  const askRole = kind === "reliability" || structure || association ? [] : used.filter((c) => c.kind === "numeric" && c.categorical && !c.origin && !((asGroups || nested) && c.key === group) && !measured.includes(c.key));
+  const askRole = kind === "reliability" || signs || structure || association ? [] : used.filter((c) => c.kind === "numeric" && c.categorical && !c.origin && !((asGroups || nested) && c.key === group) && !measured.includes(c.key));
   const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
   const answersOf = (key: string) => (byKey.get(key)?.answers ?? []).filter((a) => !noAnswer[`${key}:${a.value}`]).map((a) => a.text).sort();
   const [first, second] = [answersOf(outcome), answersOf(group)];
@@ -296,7 +355,9 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const same = theoretical && said && sameTheory(both[0], both[1]);
   const theories = theoretical ? { targets, both, same } : null;
   const theoriesReady = !theoretical || (said && !same && targets.length <= MAX_PARTS);
-  const enough = structure
+  const enough = matters === "wrong"
+    ? false
+    : structure
     ? structure.complete
     : cause
       ? cause.complete
@@ -310,7 +371,8 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
               ? Boolean(outcome && group) && (!maybeTwice || choices.askedTwice !== null)
               : further
                 ? !further.tooMany && !further.timesWrong && (!single || Boolean(outcome)) && (nested ? Boolean(group) : variables.length >= { growth: 3, missing_answers: 1, profiles: 2 }[kind as "growth"])
-              : variables.length >= (kind === "correlation" || kind === "reliability" || kind === "repeated" ? 2 : 1) && (!asRegression || Boolean(outcome));
+              : variables.length >= (signs ? MIN_SIGN_ITEMS : kind === "correlation" || kind === "reliability" || kind === "repeated" || kind === "importance" ? 2 : 1) &&
+                (kind !== "importance" || variables.length <= MAX_SHARES) && (!asRegression || Boolean(outcome));
 
   const request: DataAnalysisRequest | null =
     enough && askRole.every((c) => roles[c.key])
@@ -322,21 +384,22 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
-          robust: (Boolean(model) || kind === "regression") && choices.robust,
+          robust: ((Boolean(model) && kind !== "turning") || kind === "regression") && choices.robust,
           ranks: (kind === "compare_groups" || kind === "repeated") && choices.ranks,
           scheffe: kind === "compare_groups" && !choices.ranks && threeGroups && choices.scheffe,
           paired: maybeTwice && choices.askedTwice === true,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },
-          structure: structure && { constructs: structure.constructs, paths: structure.paths },
+          structure: structure && { constructs: structure.constructs, paths: structure.paths, ...(structure.sem && { errors: structure.errors }) },
           theories: both,
           map: cause && mapRecord(cause),
           further: { split: further?.split ?? false, times: further?.times ?? [], others: further?.others ?? [], count: further?.count ?? null },
+          matters: matters === "wrong" ? null : matters,
         }
       : null;
 
-  return { single, many, model, structure, theories, asGroups, asRegression, outcome, outcomes, group, groups, maybeTwice, threeGroups, cause, further, numeric, listed, options, variables, askRole, suspects, request };
+  return { single, many, model, structure, theories, asGroups, asRegression, outcome, outcomes, group, groups, maybeTwice, threeGroups, cause, further, numeric, listed, options, variables, askRole, suspects, matters, request };
 }
 
 export type DataSource = { type: "file"; path: string } | { type: "sample"; locale: "ar" | "en" };
@@ -363,13 +426,18 @@ export interface SavedSession {
 export interface Made {
   /** The data file, how it was prepared, and the choices, as they were when the analysis ran. */
   work: SavedSession;
+  /** What R was asked, without the token of the file. A repeat must ask the same. */
+  request: DataAnalysisRequest;
   /** Set for something that was asked about a result; `work` then describes that result. */
   followUp: { kind: FollowUpKind; question: AnalysisQuestion | null } | null;
+  /** Rows of the file that this one result was calculated without. */
+  leaveOut?: number[];
 }
 
 /** The request that repeats a result on `data`, which must be prepared as `made.work` says. */
-export function requestAgain(data: DatasetSummary, { work, followUp }: Made): DataAnalysisRequest | null {
+export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }: Omit<Made, "request">): DataAnalysisRequest | null {
   const { request } = readChoices(data, work.choices);
+  if (request && leaveOut) return { ...request, leaveOut };
   return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined } : request;
 }
 
@@ -411,12 +479,13 @@ function readPreparation(raw: unknown): Preparation {
 
 const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
 
-const isStructure = ({ constructs, paths }: Record<string, unknown>) =>
-  (constructs === undefined && paths === undefined) ||
+const isStructure = ({ constructs, paths, errors }: Record<string, unknown>) =>
+  (errors === undefined || (Array.isArray(errors) && errors.every((p) => isStrings(p) && p.length === 2))) &&
+  ((constructs === undefined && paths === undefined) ||
   (Array.isArray(constructs) &&
     Array.isArray(paths) &&
     constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range)) &&
-    paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length)));
+    paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length))));
 
 /** Saved work that this version of the app cannot read counts as no saved work. */
 export function readSession(raw: unknown): SavedSession | null {
@@ -436,7 +505,7 @@ export function readSession(raw: unknown): SavedSession | null {
       drawing.arrows.every((a) => isObject(a) && typeof a.from === "string" && typeof a.to === "string") &&
       (drawing.hold === null || isStrings(drawing.hold)));
   if (!known || !usable || !drawn || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
-  return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices) }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
+  return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices), matters: typeof choices.matters === "string" ? choices.matters : "" }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
 }
 
 /** What made a result; null when it is not there or this version cannot repeat it. The result itself can still be shown. */
@@ -444,12 +513,15 @@ export function readMade(raw: unknown): Made | null {
   if (!isObject(raw)) return null;
   const work = readSession(raw.work);
   const { followUp } = raw;
-  if (!work || followUp === undefined) return null;
-  if (followUp === null) return { work, followUp };
+  if (!work || followUp === undefined || !isObject(raw.request) || typeof raw.request.analysis !== "string" || !Array.isArray(raw.request.variables)) return null;
+  const request = raw.request as unknown as DataAnalysisRequest;
+  const rows = raw.leaveOut;
+  if (rows !== undefined && !(followUp === null && Array.isArray(rows) && rows.length > 0 && rows.every((r) => Number.isInteger(r)))) return null;
+  if (followUp === null) return { work, request, followUp, ...(rows !== undefined && { leaveOut: rows as number[] }) };
   if (!isObject(followUp)) return null;
   const q = followUp.question;
   const asked = isObject(q) && typeof q.factor === "string" && typeof q.from === "number" && typeof q.to === "number" && (q.matters === null || typeof q.matters === "number");
-  return (followUp.kind === "ask" && asked) || (followUp.kind === "prediction" && q === null) ? { work, followUp: followUp as unknown as Made["followUp"] } : null;
+  return (followUp.kind === "ask" && asked) || (followUp.kind === "prediction" && q === null) ? { work, request, followUp: followUp as unknown as Made["followUp"] } : null;
 }
 
 /** A total averages the scores of axes instead of items. */
@@ -470,7 +542,7 @@ export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
  * Finds the new key of a column by its name in the file; "" if the column is gone. "C4" and "R4" belong to the
  * file's column "V4" and move with it. Axis scores ("S1") are not tied to one column.
  */
-const keyMover = (saved: SavedSession, data: DatasetSummary) => (old: string): string => {
+export const keyMover = (saved: SavedSession, data: DatasetSummary) => (old: string): string => {
   // "V3a" and "V3b" are the two people of a unit.
   const side = /[abdg]$/.exec(old)?.[0] ?? "";
   if (old.startsWith("S")) return old;
@@ -506,6 +578,9 @@ function moveMap(map: MapChoice, newKey: (old: string) => string): MapChoice {
 }
 
 /** Moves choices to a changed file by column name. A column that is gone, or whose kind of answer changed, is asked again. */
+const movePairs = (pairs: Choices["errors"], rename: (k: string) => string) =>
+  pairs.map(([a, b]): [string, string] => [rename(a), rename(b)]).filter((p) => p.every(Boolean));
+
 export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices {
   const newKey = keyMover(saved, data);
   const { choices } = saved;
@@ -524,6 +599,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
     others: choices.others.map(newKey).filter(Boolean),
     times: moved(choices.times, newKey),
     constructs: choices.constructs.map((c) => ({ ...c, items: c.items.map(newKey).filter(Boolean) })),
+    errors: movePairs(choices.errors, newKey),
     theories: moveTheories(choices.theories, newKey),
     map: moveMap(choices.map, newKey),
     roles: moved(choices.roles, newKey),
@@ -536,7 +612,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
 
 /** Drops choices of columns that no longer exist, such as an axis the person deleted. */
 export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
-  const known = new Set(data.columns.map((c) => c.key));
+  const known = new Set([...data.columns, ...signItems(data)].map((c) => c.key));
   const keep = (key: string) => (known.has(key) ? key : "");
   const all = (keys: string[]) => keys.filter((k) => known.has(k));
   return {
@@ -551,6 +627,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     covariates: all(choices.covariates),
     others: all(choices.others),
     constructs: choices.constructs.map((c) => ({ ...c, items: all(c.items) })),
+    errors: movePairs(choices.errors, keep),
     theories: moveTheories(choices.theories, keep),
     map: cutMap(choices.map, (id) => isHidden(id) || known.has(id)),
   };
@@ -559,7 +636,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
 const amounts = (...keys: string[]): Record<string, Role> => Object.fromEntries(keys.map((k) => [k, "amount" as const]));
 
 /** Questions to try on the sample questionnaire. Its columns never change, so keys are safe here. */
-export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "theories" | "repeated" | "association" | "cause_map" | "profiles"; choices: Choices }[] = [
+export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "sem" | "theories" | "repeated" | "association" | "cause_map" | "importance" | "turning" | "answer_signs" | "profiles"; choices: Choices }[] = [
   { id: "describe", choices: { ...NO_CHOICES, chosen: ["V1", "V2", "V3", "V19"], roles: amounts("V2", "V19"), noAnswer: { "V2:99": true } } },
   { id: "gender", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V1", paired: false, roles: amounts("V19") } },
   { id: "year", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V3", paired: false, roles: amounts("V19") } },
@@ -581,6 +658,14 @@ export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" 
       kind: "pls",
       constructs: [["V4", "V5", "V6", "V8"], ["V9", "V10", "V11", "V12"], ["V13", "V14", "V15", "V16"]].map((items) => ({ name: "", items, formative: false })),
       paths: [[0, 1], [1, 2], [0, 2]],
+    },
+  },
+  {
+    id: "sem",
+    choices: {
+      ...NO_CHOICES,
+      kind: "sem",
+      constructs: [["V4", "V5", "V6", "V8"], ["V9", "V10", "V11", "V12"], ["V13", "V14", "V15", "V16"]].map((items) => ({ name: "", items, formative: false })),
     },
   },
   {
@@ -622,5 +707,11 @@ export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" 
     },
   },
   { id: "profiles", choices: { ...NO_CHOICES, kind: "profiles", chosen: ["V17", "V18", "V19"], others: ["V1"] } },
+  {
+    id: "importance",
+    choices: { ...NO_CHOICES, kind: "importance", outcome: "V19", chosen: ["V17", "V18", "V3"], roles: amounts("V17", "V18", "V19") },
+  },
+  { id: "turning", choices: { ...NO_CHOICES, kind: "turning", outcome: "V19", focal: "V17", roles: amounts("V17", "V19") } },
+  { id: "answer_signs", choices: { ...NO_CHOICES, kind: "answer_signs", chosen: Array.from({ length: 13 }, (_, i) => `V${i + 4}`) } },
   { id: "reliability", choices: { ...NO_CHOICES, kind: "reliability", chosen: ["V9", "V10", "V11", "V12"] } },
 ];
