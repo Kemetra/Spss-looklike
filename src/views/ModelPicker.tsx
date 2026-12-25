@@ -2,24 +2,33 @@ import React from "react";
 import { PathDiagram } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { DataColumn } from "../types/dataAnalysis";
 import { MAX_MEDIATORS, type Choices, type readChoices } from "./analysisChoices";
 
 type Model = NonNullable<ReturnType<typeof readChoices>["model"]>;
 
-/** The columns of a mediation or moderation model, with a drawing of what was chosen so far. */
+/** The columns of a model with one main factor or two people, with a drawing of what was chosen so far. */
 export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (patch: Partial<Choices>) => void }> = ({ model, choices, change }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const m = t.model;
-  const mediation = choices.kind === "mediation";
+  const { kind } = choices;
+  const mediation = kind === "mediation";
+  const pair = kind === "agreement" ? sixQuestionsText[locale].agreement : null;
+
+  /** Where two people share a row, "S1a" and "S1b" are one score from both of them. */
+  const patchOf = (field: "outcome" | "focal" | "moderator", key: string): Partial<Choices> => {
+    const partner = pair && field === "focal" && key.endsWith("a") ? `${key.slice(0, -1)}b` : "";
+    return { [field]: key, ...(!model.moderator && model.moderators.some((c) => c.key === partner) && { moderator: partner }) };
+  };
 
   const select = (id: string, label: string, value: string, list: DataColumn[], field: "outcome" | "focal" | "moderator") => (
     <div className="da-field">
       <label className="field-label" htmlFor={id}>
         {label}
       </label>
-      <select id={id} className="select" value={value} onChange={(e) => change({ [field]: e.target.value })}>
+      <select id={id} className="select" value={value} onChange={(e) => change(patchOf(field, e.target.value))}>
         <option value="">{t.choose}</option>
         {list.map((c) => (
           <option key={c.key} value={c.key}>
@@ -57,7 +66,8 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
 
   return (
     <>
-      {select("da-focal", m.focal, model.focal, model.focals, "focal")}
+      {pair && <p className="sheet-meta">{pair.hint}</p>}
+      {select("da-focal", pair?.first ?? m.focal, model.focal, model.focals, "focal")}
       {mediation ? (
         <fieldset className="da-field">
           <legend className="field-label">{m.mediators}</legend>
@@ -72,9 +82,9 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
           {model.tooMany && <p className="callout callout-warn">{m.tooMany(model.serial ? MAX_MEDIATORS.serial : MAX_MEDIATORS.parallel)}</p>}
         </fieldset>
       ) : (
-        select("da-moderator", m.moderator, model.moderator, model.moderators, "moderator")
+        kind !== "turning" && select("da-moderator", pair?.second ?? m.moderator, model.moderator, model.moderators, "moderator")
       )}
-      {select("da-outcome", m.outcome, model.outcome, model.outcomes, "outcome")}
+      {select("da-outcome", pair?.outcome ?? m.outcome, model.outcome, model.outcomes, "outcome")}
 
       {mediation && model.complete && (
         <figure className="da-figure" aria-label={m.preview}>
@@ -94,10 +104,12 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
           {checks(model.others, model.covariates, "covariates")}
         </details>
       )}
-      <label className="da-check">
-        <input type="checkbox" checked={choices.robust} onChange={(e) => change({ robust: e.target.checked })} />
-        <span>{t.robust}</span>
-      </label>
+      {kind !== "turning" && (
+        <label className="da-check">
+          <input type="checkbox" checked={choices.robust} onChange={(e) => change({ robust: e.target.checked })} />
+          <span>{t.robust}</span>
+        </label>
+      )}
     </>
   );
 };

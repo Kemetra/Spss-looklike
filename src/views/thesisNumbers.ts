@@ -14,7 +14,8 @@ const MARKS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u061c]/g;
 const digits = (s: string) =>
   s.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x6f0));
 
-const plain = (s: string) =>
+/** Western digits and signs, without the marks that only set the direction. */
+export const plain = (s: string) =>
   digits(s.normalize("NFKC").replace(MARKS, ""))
     .replace(/[\u2212\u2010\u2011]/g, "-")
     .replace(/\u066b/g, ".")

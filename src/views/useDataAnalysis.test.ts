@@ -1,8 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
+import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, PublishedRequest } from "../types/dataAnalysis";
+import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readMade, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -426,4 +426,43 @@ it("keeps an answer with the regression it was asked about, beside the other res
   act(() => s.current.change({ chosen: ["V2", "V3"] }));
   await wait(700);
   expect([s.current.fresh, s.current.answer, s.current.askError, s.current.predicted]).toEqual([true, null, null, null]);
+});
+
+it("repeats the last analysis without some people, and keeps what made it", async () => {
+  const onResult = vi.fn();
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: vi.fn() }));
+  await wait(0);
+  await act(() => s.current.lookAt("/f.csv"));
+  vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(file("t1", [..."abcdefgh"]));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await act(() => s.current.run()!);
+  act(() => s.current.change({ kind: "answer_signs", chosen: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `V${i}`) }));
+  await act(() => s.current.run()!);
+  expect(run.mock.lastCall![0].analysis).toBe("answer_signs");
+
+  await act(() => s.current.compareWithout([3, 8]));
+  expect(run.mock.lastCall![0]).toEqual({ ...run.mock.calls[0][0], leaveOut: [3, 8] });
+  expect(s.current.without).not.toBeNull();
+  const [, how, made] = onResult.mock.lastCall! as [unknown, string, Made];
+  expect(how).toBe("beside");
+  expect(requestAgain(s.current.data!, made)).toEqual(run.mock.lastCall![0]);
+  expect(readMade(JSON.parse(JSON.stringify(made)))?.leaveOut).toEqual([3, 8]);
+  expect(readMade({ ...made, leaveOut: ["3"] })).toBeNull();
+});
+
+it("drops the answer about typed numbers that changed meanwhile", async () => {
+  const onResult = vi.fn();
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: vi.fn() }));
+  let finish = (_: DataAnalysisResult) => {};
+  vi.spyOn(api, "analysePublished").mockImplementation(() => new Promise((done) => (finish = done)));
+  const typed: PublishedRequest = { source: "", matters: null, numbers: { type: "checks", checks: [] } };
+  let running: Promise<void>;
+  act(() => void (running = s.current.analysePublished(typed)));
+  act(() => s.current.setPublished({ ...s.current.published, lines: "z = 2" }));
+  await act(async () => {
+    finish({} as DataAnalysisResult);
+    await running;
+  });
+  expect([s.current.publishedResult, s.current.busy, onResult.mock.calls.length]).toEqual([null, null, 0]);
 });

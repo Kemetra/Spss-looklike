@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, ThesisFile } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, ThesisFile } from "../types/dataAnalysis";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
@@ -160,6 +160,7 @@ export const api = {
   rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport, look: Look) =>
     callBackend<void>("export_analysis_docx", { destPath, doc, look }),
   /** One Word or Excel file, as the ending of the name says. */

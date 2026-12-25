@@ -207,6 +207,8 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             None => None,
         },
         question: None,
+        matters: None,
+        leave_out: vec![],
     };
     let result = run_analysis(&data, &request, rscript)?;
     let values = check

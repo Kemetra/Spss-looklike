@@ -201,12 +201,13 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (gone.length > 0) throw new CannotRepeat("columns_gone", gone.join("، "));
 
   const move = same ? (key: string) => key : keyMover(work, summary);
-  const asked = withKeys(made.request, move);
+  // Row numbers say nothing about another file.
+  const leaveOut = same ? made.leaveOut : undefined;
+  const asked = withKeys({ ...made.request, leaveOut }, move);
   let wanted = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
-  if (!same && wanted.excluded?.some((e) => e.type === "rows")) {
-    // Row numbers say nothing about another file.
+  if (!same && (made.leaveOut || wanted.excluded?.some((e) => e.type === "rows"))) {
     notices.push({ code: "rows_kept", detail: "" });
-    wanted = { ...wanted, excluded: wanted.excluded.filter((e) => e.type !== "rows") };
+    wanted = { ...wanted, excluded: wanted.excluded?.filter((e) => e.type !== "rows") };
   }
   const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
 
@@ -216,7 +217,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
   const { followUp } = made;
   const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) } };
-  const request = requestAgain(data, { work: { ...work, choices }, followUp: moved });
+  const request = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
   if (!request || questionOf(request) !== questionOf(asked)) throw new CannotRepeat("other_question");
   if (!same) {
     for (const s of readChoices(data, choices).suspects) if (!choices.noAnswer[s.id]) notices.push({ code: "new_code", detail: `${s.column.name}: ${s.value}` });
@@ -228,6 +229,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
     work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),
     request: { ...request, token: "" },
     followUp: moved,
+    ...(leaveOut && { leaveOut }),
   };
   return { result, made: again, notices };
 }

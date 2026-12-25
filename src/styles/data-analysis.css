@@ -463,6 +463,40 @@
   stroke: none;
 }
 
+/* Numbers of a published study */
+.published > .btn-sm {
+  align-self: start;
+}
+
+.published > .da-field > .input {
+  width: min(100%, 26rem);
+}
+
+.published-grid td {
+  padding-block: var(--sp-1);
+}
+
+.published-grid td:first-child .input {
+  min-width: 11rem;
+}
+
+.published-name {
+  flex-wrap: nowrap;
+}
+
+.published > .da-field > .published-lines {
+  width: 100%;
+  height: auto;
+  line-height: 1.8;
+  resize: vertical;
+}
+
+.published-sample {
+  margin: 0;
+  overflow-x: auto;
+  text-align: left;
+}
+
 .da-number {
   width: 7rem;
 }

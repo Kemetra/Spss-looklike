@@ -101,6 +101,20 @@ describe("repeating one result", () => {
     prepare.mockReset().mockRejectedValue("data_error|not_numeric|age");
     await expect(again(s)).rejects.toBe("data_error|not_numeric|age");
   });
+
+  it("repeats a result without some rows as it was, and with everyone on another file", async () => {
+    const s = step({});
+    s.made = { ...s.made, request: { ...s.made.request, leaveOut: [2, 5] }, leaveOut: [2, 5] };
+    now = old;
+    const here = await again(s);
+    expect(run.mock.lastCall![0].leaveOut).toEqual([2, 5]);
+    expect(here).toMatchObject({ notices: [], made: { leaveOut: [2, 5] } });
+    now = file(["age", "score"], "new");
+    const there = await again(s);
+    expect(run.mock.lastCall![0].leaveOut).toBeUndefined();
+    expect(there.made.leaveOut).toBeUndefined();
+    expect(there.notices).toEqual([{ code: "rows_kept", detail: "" }]);
+  });
 });
 
 it("knows the columns behind a score", () => {
