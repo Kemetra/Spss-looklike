@@ -29,6 +29,8 @@ no_spread <- function(d, a) sd(d) <= 1e-10 * max(abs(c(a, d)))
 
 tie_sum <- function(ranks) sum(vapply(split(ranks, ranks), function(t) length(t)^3 - length(t), 0))
 two_sided <- function(z) 2 * pnorm(-abs(z))
+# SPSS adjusts pairs this way. Holm is shown beside it, because it is never less able to find a difference.
+bonferroni <- function(p) pmin(1, p * length(p))
 quartile <- function(x, p) quantile(x, p, type = 6)[[1L]]
 
 # P(the rank sum of m people is at least this far from its mean), over every way to pick m of them.
@@ -103,9 +105,14 @@ compare_ranks <- function(data) {
   pairs <- utils::combn(k, 2L)
   gap <- means[pairs[1L, ]] - means[pairs[2L, ]]
   z <- gap / sqrt(spread * (1 / n[pairs[1L, ]] + 1 / n[pairs[2L, ]]))
-  holm <- p.adjust(two_sided(z), "holm")
+  put_dunn("dunn", apply(pairs, 2L, function(i) paste(refs[i], collapse = "|")), gap, z)
+}
+
+put_dunn <- function(table_id, rows, gap, z) {
+  p <- two_sided(z)
+  holm <- p.adjust(p, "holm")
   for (i in seq_along(z)) {
-    put("dunn", paste(refs[pairs[, i]], collapse = "|"), rank_diff = gap[[i]], z = z[[i]], p = two_sided(z[[i]]), p_holm = holm[[i]])
+    put(table_id, rows[[i]], rank_diff = gap[[i]], z = z[[i]], p = p[[i]], p_holm = holm[[i]], p_bonferroni = bonferroni(p)[[i]])
   }
 }
 
@@ -194,7 +201,7 @@ repeated <- function(data) {
     t <- tests[[i]]
     half <- qt(0.975, n - 1) * t[[2L]]
     put("repeated_pairs", paste(vars[pairs[, i]], collapse = "|"), diff = t[[1L]], se = t[[2L]],
-      ci_low = t[[1L]] - half, ci_high = t[[1L]] + half, t = t[[3L]], p = p[[i]], p_holm = holm[[i]])
+      ci_low = t[[1L]] - half, ci_high = t[[1L]] + half, t = t[[3L]], p = p[[i]], p_holm = holm[[i]], p_bonferroni = bonferroni(p)[[i]])
   }
 }
 
@@ -237,6 +244,11 @@ repeated_ranks <- function(data) {
     put("wilcoxon", "wilcoxon", z = w$z, p = w$p, p_exact = w$p_exact)
     changed <- c(length(w$first), length(w$second))
     put("sign_test", "sign_test", n = sum(changed), p = min(1, 2 * pbinom(min(changed), sum(changed), 0.5)))
+    if (sum(changed) > 25L) {
+      # SPSS prints this approximation instead of the exact p-value when more than 25 people changed.
+      z <- min(0, (min(changed) + 0.5 - sum(changed) / 2) / sqrt(sum(changed) / 4))
+      put("sign_test", "sign_test", z = z, p_approx = two_sided(z))
+    }
     put("effect_size", "matched_rank_biserial", value = w$effect)
     return(invisible())
   }
@@ -254,6 +266,9 @@ repeated_ranks <- function(data) {
     put("signed_rank_pairs", paste(vars[pairs[, i]], collapse = "|"), z = tests[[i]]$z, p = p[[i]], p_holm = holm[[i]], rank_r = tests[[i]]$effect)
   }
   note("pair_method", if (n <= EXACT_LIMIT) "exact" else "approximate")
+  # The comparisons that SPSS prints after Friedman's test: Dunn's, on the ranks of all the measurements.
+  gap <- colMeans(ranks)[pairs[1L, ]] - colMeans(ranks)[pairs[2L, ]]
+  put_dunn("friedman_dunn", apply(pairs, 2L, function(i) paste(vars[i], collapse = "|")), gap, gap / sqrt(k * (k + 1) / (6 * n)))
 }
 
 # Counts with the share of each row.
@@ -359,6 +374,11 @@ mcnemar <- function(data) {
   chi2 <- (dropped - gained)^2 / (dropped + gained)
   put("mcnemar", "mcnemar", chi2 = chi2, df = 1, p = pchisq(chi2, 1, lower.tail = FALSE))
   put("mcnemar", "mcnemar_exact", chi2 = NA_real_, df = NA_real_, p = min(1, 2 * pbinom(min(dropped, gained), dropped + gained, 0.5)))
+  if (dropped + gained > 25) {
+    # SPSS's NPAR TESTS prints this one when more than 25 people changed.
+    corrected <- max(0, abs(dropped - gained) - 1)^2 / (dropped + gained)
+    put("mcnemar", "mcnemar_corrected", chi2 = corrected, df = 1, p = pchisq(corrected, 1, lower.tail = FALSE))
+  }
   if (dropped + gained < 25) note("exact_leads", dropped + gained)
   # Bonett and Price's interval: one imaginary person in each changing cell.
   hi <- (dropped + 1) / (n + 2)

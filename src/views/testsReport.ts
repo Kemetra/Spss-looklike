@@ -29,6 +29,7 @@ export const TEST_TABLES: Record<string, Pair> = {
   sign_test: ["Sign test", "اختبار الإشارة"],
   friedman: ["Friedman test", "اختبار فريدمان"],
   signed_rank_pairs: ["Comparisons of each two measurements: Wilcoxon", "مقارنة كل قياسين: ويلكوكسون"],
+  friedman_dunn: ["Comparisons of each two measurements: Dunn (as in SPSS)", "مقارنة كل قياسين: دن (كما في SPSS)"],
   crosstab: ["Crosstabulation", "الجدول المزدوج"],
   expected_counts: ["Expected counts if there were no relationship", "التكرارات المتوقعة لو لم توجد علاقة"],
   chi_square: ["Chi-Square Tests", "اختبارات مربع كاي (كا²)"],
@@ -40,7 +41,7 @@ export const TEST_TABLES: Record<string, Pair> = {
 };
 
 /** Tables that SPSS has under no such name. */
-export const OWN_TEST_TABLES = ["dunn", "repeated_medians", "signed_rank_pairs", "expected_counts", "residuals", "share_difference", "share_change", "test_effect_size"];
+export const OWN_TEST_TABLES = ["dunn", "repeated_medians", "signed_rank_pairs", "friedman_dunn", "expected_counts", "residuals", "share_difference", "share_change", "test_effect_size"];
 
 export const TEST_WORDS: Record<string, Pair> = {
   mean_rank: ["Mean rank", "متوسط الرتب"],
@@ -51,6 +52,8 @@ export const TEST_WORDS: Record<string, Pair> = {
   h: ["Kruskal-Wallis H", "قيمة H"],
   chi2: ["Chi-square", "مربع كاي (كا²)"],
   p_exact: ["p (exact)", "القيمة الاحتمالية الدقيقة"],
+  p_approx: ["p (approximate, as in SPSS)", "القيمة الاحتمالية التقريبية (كما في SPSS)"],
+  p_bonferroni: ["Sig. (Bonferroni, as in SPSS)", "القيمة الاحتمالية (بونفيروني، كما في SPSS)"],
   mann_whitney: ["Mann-Whitney", "مان ويتني"],
   kruskal: ["Kruskal-Wallis", "كروسكال واليس"],
   wilcoxon: ["Wilcoxon", "ويلكوكسون"],
@@ -78,6 +81,7 @@ export const TEST_WORDS: Record<string, Pair> = {
   fisher_simulated: ["Fisher's exact test (simulated)", "اختبار فيشر الدقيق (بالمحاكاة)"],
   mcnemar: ["McNemar", "ماكنيمار"],
   mcnemar_exact: ["McNemar, exact", "ماكنيمار الدقيق"],
+  mcnemar_corrected: ["McNemar, continuity correction (as in SPSS)", "ماكنيمار بتصحيح الاستمرارية (كما في SPSS)"],
   first_percent: ["First %", "الأولى %"],
   second_percent: ["Second %", "الثانية %"],
   diff_percent: ["Difference (points)", "الفرق (نقطة مئوية)"],
@@ -127,6 +131,12 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
     if (pairs.length > 0) say(`The pairs that differ: ${pairs.join("; ")}.`, `الأزواج التي بينها فرق: ${pairs.join("، ")}.`);
     else say("No single pair differs clearly on its own.", "لكن لا يوجد زوج بعينه بينه فرق واضح.");
     foot("The sentence about pairs uses the p-values adjusted for the number of comparisons (Holm).", "جملة الأزواج تعتمد على القيم الاحتمالية المعدلة حسب عدد المقارنات (هولم).");
+    if (t?.columns.some((c) => c.key === "p_bonferroni")) {
+      foot(
+        "SPSS adjusts the same comparisons with Bonferroni, so its number is in the last column. Holm controls the same error and is never less able to find a difference.",
+        "برنامج SPSS يعدّل المقارنات نفسها بطريقة بونفيروني، ورقمه في العمود الأخير. طريقة هولم تضبط الخطأ نفسه، ولا تقل عنها أبدًا في القدرة على إيجاد الفرق.",
+      );
+    }
   };
   const smallDifference = () => say("The difference is small. Judge whether it matters in practice.", "لكن الفرق صغير، فاحكم على أهميته العملية.");
   const outcome = result.outcome ?? "";
@@ -224,6 +234,12 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
       say(`For the same people, the measurements are not all at the same level (${pText(friedman)}).`, `عند نفس الأشخاص، القياسات ليست كلها في نفس المستوى (${pText(friedman)}).`);
       pairsThatDiffer("signed_rank_pairs");
     } else notEnough("a difference between the measurements", "فرق بين القياسات", friedman);
+    if (find("friedman_dunn")) {
+      foot(
+        "After Friedman's test SPSS compares the pairs with Dunn's method, shown in its own table. The sentence uses Wilcoxon's comparisons, which look only at the two measurements compared.",
+        "بعد اختبار فريدمان يقارن SPSS الأزواج بطريقة دن، وهي في جدول مستقل. الجملة تعتمد على مقارنات ويلكوكسون لأنها تنظر إلى القياسين المقارنين فقط.",
+      );
+    }
     if (noted("pair_method") === "exact") foot("The p-values of the pairs are exact.", "القيم الاحتمالية للأزواج دقيقة وليست تقريبية.");
   }
 
