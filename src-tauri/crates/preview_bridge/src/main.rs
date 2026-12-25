@@ -440,6 +440,11 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "read_comments" => serde_json::to_value(
+            svc.read_comments(&req_s("path")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
         "write_thesis_copy" => {
             let edits: Vec<thesis_studio_core::thesis_file::ThesisEdit> =
                 serde_json::from_value(args.get("edits").cloned().ok_or("Missing edits")?)
@@ -450,6 +455,25 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         }
         "run_number_check" => serde_json::to_value(
             svc.run_number_check(&req_s("id")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "save_trial_commands" => svc
+            .save_trial_commands(&req_s("dest")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "open_trial_output" => serde_json::to_value(
+            svc.open_trial_output(&req_s("path")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "compare_with_spss" => serde_json::to_value(
+            svc.compare_with_spss(&req_s("path")?, &req_s("id")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "read_spss_output" => serde_json::to_value(
+            svc.read_spss_output(&req_s("path")?)
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
@@ -534,6 +558,25 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             )
             .map(|v| json!(v))
             .map_err(|e| e.to_string())
+        }
+        "responses_progress" => svc
+            .responses_progress(&req_s("path")?, args.get("group").and_then(Value::as_str))
+            .map(|v| json!(v))
+            .map_err(|e| e.to_string()),
+        "preview_responses" => {
+            let addition =
+                serde_json::from_value(args["addition"].clone()).map_err(|e| e.to_string())?;
+            svc.preview_responses(&addition)
+                .map(|v| json!(v))
+                .map_err(|e| e.to_string())
+        }
+        "add_responses" => {
+            let addition =
+                serde_json::from_value(args["addition"].clone()).map_err(|e| e.to_string())?;
+            let seen = serde_json::from_value(args["seen"].clone()).map_err(|e| e.to_string())?;
+            svc.add_responses(&addition, &seen)
+                .map(|v| json!(v))
+                .map_err(|e| e.to_string())
         }
         other => Err(format!("Unknown bridge command: {other}")),
     };

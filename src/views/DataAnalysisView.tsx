@@ -321,7 +321,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&

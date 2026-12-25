@@ -18,14 +18,23 @@ fn number_format(text: &str) -> String {
     }
     let digits = text.trim_start_matches('-');
     let whole = if digits.starts_with('.') { "" } else { "0" };
+    // What stands after the digits, such as % or the letter of a note, is shown as it is.
+    let end = digits
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(digits.len());
+    let (digits, after) = digits.split_at(end);
+    let after = match after {
+        "" => String::new(),
+        _ => format!("\"{}\"", after.replace('"', "")),
+    };
     match digits.split_once('.') {
-        Some((_, decimals)) => format!("{whole}.{}", "0".repeat(decimals.len())),
-        None => "0".into(),
+        Some((_, decimals)) => format!("{whole}.{}{after}", "0".repeat(decimals.len())),
+        None => format!("0{after}"),
     }
 }
 
 /// Text that a cell can hold: Excel refuses more than 32,767 UTF-16 units, and signs that nobody sees.
-fn cell_text(text: &str) -> String {
+pub(crate) fn cell_text(text: &str) -> String {
     let mut room = 32_767;
     text.chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
@@ -251,4 +260,24 @@ pub fn workbook(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, XlsxError> {
         }
     }
     book.save_to_buffer()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::number_format;
+
+    #[test]
+    fn a_number_looks_in_excel_as_it_does_on_the_screen() {
+        for (text, format) in [
+            ("1.250", "0.000"),
+            ("-.05", ".00"),
+            ("12", "0"),
+            ("< .001", "\"< .001\""),
+            ("40.0%", "0.0\"%\""),
+            (".283ᵃ", ".000\"ᵃ\""),
+            ("1.234E-005", "0.0E+00"),
+        ] {
+            assert_eq!(number_format(text), format, "{text}");
+        }
+    }
 }

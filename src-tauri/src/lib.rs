@@ -16,6 +16,9 @@ use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
+use thesis_studio_core::responses::{Added, Addition, Followed, Look as ResponsesLook, Progress};
+use thesis_studio_core::spss_trial::{TrialFile, TrialResult};
+use thesis_studio_core::spv_file::SpssOutput;
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
 use thesis_studio_core::AppService;
@@ -561,6 +564,14 @@ fn read_thesis(
 }
 
 #[tauri::command(async)]
+fn read_comments(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<thesis_studio_core::comments_file::CommentsFile, String> {
+    state.service.read_comments(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn write_thesis_copy(
     state: State<'_, AppState>,
     path: String,
@@ -577,6 +588,33 @@ fn write_thesis_copy(
 #[tauri::command(async)]
 fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberCheckResult, String> {
     state.service.run_number_check(&id).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn save_trial_commands(state: State<'_, AppState>, dest: String) -> Result<(), String> {
+    state.service.save_trial_commands(&dest).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_trial_output(state: State<'_, AppState>, path: String) -> Result<TrialFile, String> {
+    state.service.open_trial_output(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn compare_with_spss(
+    state: State<'_, AppState>,
+    path: String,
+    id: String,
+) -> Result<TrialResult, String> {
+    state
+        .service
+        .compare_with_spss(&path, &id)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn read_spss_output(state: State<'_, AppState>, path: String) -> Result<SpssOutput, String> {
+    state.service.read_spss_output(&path).map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -771,6 +809,38 @@ fn export_slides(state: State<'_, AppState>, dest_path: String, deck: Deck) -> R
 }
 
 #[tauri::command(async)]
+fn responses_progress(
+    state: State<'_, AppState>,
+    path: String,
+    group: Option<String>,
+) -> Result<Progress, String> {
+    state
+        .service
+        .responses_progress(&path, group.as_deref())
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn preview_responses(state: State<'_, AppState>, addition: Addition) -> Result<Added, String> {
+    state
+        .service
+        .preview_responses(&addition)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn add_responses(
+    state: State<'_, AppState>,
+    addition: Addition,
+    seen: ResponsesLook,
+) -> Result<Followed, String> {
+    state
+        .service
+        .add_responses(&addition, &seen)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn compare_versions(
     state: State<'_, AppState>,
     old: FileVersion,
@@ -905,8 +975,13 @@ pub fn run() {
             save_output_file,
             open_output_file,
             read_thesis,
+            read_comments,
             write_thesis_copy,
             run_number_check,
+            save_trial_commands,
+            open_trial_output,
+            compare_with_spss,
+            read_spss_output,
             save_plan,
             load_plan,
             plan_sample_size,
@@ -929,6 +1004,9 @@ pub fn run() {
             export_reports,
             export_slides,
             compare_versions,
+            responses_progress,
+            preview_responses,
+            add_responses,
             save_dataset,
             ai_has_key,
             ai_save_key,

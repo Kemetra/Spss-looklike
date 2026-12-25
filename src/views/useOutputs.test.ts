@@ -49,7 +49,7 @@ async function started() {
   await wait(0);
   return result;
 }
-const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.kind === "script" ? i.code : i.text));
+const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.kind === "script" ? i.code : i.kind === "spss" ? i.output.fileName : i.text));
 
 it("adds a result for every Run, and lets an automatic update replace the one it belongs to", async () => {
   const o = await started();
@@ -363,4 +363,25 @@ it("puts a repeated result in its place with the old numbers, or beside it", asy
   item.earlier.push({ result: {}, replacedAt: "x" });
   const back = readOutputs({ items: [item] })!.items[0];
   expect(back).toEqual(o.current.items[0]);
+});
+
+it("saves comments and earlier studies, reads them back, and keeps the result they are about", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new", null));
+  const id = o.current.items[0].id;
+  const card = { id: "c", file: null, author: "", date: null, text: "Why?", quote: "", passage: "", heading: "", replies: [], answered: false, state: "todo" as const, reply: "", page: "", links: [id], byNumbers: null };
+  act(() => o.current.setComments((desk) => [...desk, card]));
+  const prior = { studies: [], questions: [{ id: "q", itemId: id, finding: "f", subject: "", entries: [] }] };
+  act(() => o.current.setPrior(() => prior));
+  act(() => o.current.add(answer("B"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "B"]);
+  await act(() => o.current.saveTo("/x.tsout", null));
+  expect(o.current.unsaved).toBe(false);
+  const file = writeFile.mock.calls[0][1] as OutputFile;
+  expect(file).toMatchObject({ comments: [card], prior });
+  act(() => o.current.startEmpty());
+  expect([o.current.comments, o.current.prior.questions]).toEqual([[], []]);
+  readFile.mockResolvedValue(JSON.parse(JSON.stringify(file)));
+  await act(() => o.current.openFrom("/x.tsout"));
+  expect([o.current.comments, o.current.prior]).toEqual([[card], prior]);
 });

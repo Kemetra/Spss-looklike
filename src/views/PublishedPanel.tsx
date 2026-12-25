@@ -7,13 +7,13 @@ import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import { buildReport } from "./analysisReport";
-import { MAX_GROUPS, MAX_MEASURES, MAX_STUDIES, NO_PUBLISHED, STUDY_KINDS, STUDY_NUMBERS, addMeasure, emptyGroup, emptyStudy, readChecks, readPublished, removeMeasure, type PublishedDraft } from "./publishedNumbers";
+import { MAX_GROUPS, MAX_MEASURES, MAX_MODEL_MEASURES, MAX_STUDIES, MAX_TABLES, NO_PUBLISHED, STUDY_KINDS, STUDY_NUMBERS, addMeasure, emptyGroup, emptyStudy, emptyTable, pairsOf, readChecks, readPublished, removeMeasure, type PublishedDraft } from "./publishedNumbers";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
 /** Made-up numbers, to show what goes where. */
 const EXAMPLES = {
-  en: { measure: "Satisfaction", groups: ["New method", "Usual method"], measures: ["Ease", "Support", "Satisfaction"] },
-  ar: { measure: "الرضا", groups: ["الطريقة الجديدة", "الطريقة المعتادة"], measures: ["السهولة", "الدعم", "الرضا"] },
+  en: { measure: "Satisfaction", groups: ["New method", "Usual method"], measures: ["Ease", "Support", "Satisfaction"], model: ["Ease", "Support", "Satisfaction", "Staying"] },
+  ar: { measure: "الرضا", groups: ["الطريقة الجديدة", "الطريقة المعتادة"], measures: ["السهولة", "الدعم", "الرضا"], model: ["السهولة", "الدعم", "الرضا", "الاستمرار"] },
 };
 const LINES = "t(48) = 2.10, p = .041\nF(2, 87) = 4.50, p = .014\nr(98) = .31, p < .01\nχ²(3, N = 120) = 9.20, p = .027\nM = 3.45, n = 20";
 
@@ -26,9 +26,23 @@ const STUDIES: Record<StudyKind, string[][]> = {
   ratios: [["1.8", "1.1", "2.95"], ["1.3", "0.8", "2.11"], ["2.1", "1.2", "3.68"], ["1.1", "0.7", "1.73"]],
 };
 
+/** Six made-up studies: people, then the correlations in the order of `pairsOf`. Two left something out. */
+const TABLES = [
+  ["210", ".31", ".42", ".38", ".22", ".25", ".51"],
+  ["145", ".25", ".36", ".41", ".30", ".19", ".46"],
+  ["320", ".35", ".48", ".33", "", "", ".55"],
+  ["98", ".28", ".39", ".45", ".26", ".28", ".42"],
+  ["180", "", ".33", "", ".17", "", ".49"],
+  ["260", ".33", ".45", ".36", ".24", ".21", ".58"],
+];
+
 const example = (mode: PublishedDraft["mode"], locale: "ar" | "en", kind: StudyKind): Partial<PublishedDraft> => {
   const e = EXAMPLES[locale];
   if (mode === "studies") return { measure: e.measure, studies: STUDIES[kind].map((numbers, i) => ({ name: `${sixQuestionsText[locale].published.study} ${i + 1}`, numbers })) };
+  if (mode === "model") {
+    const four = { measures: e.model, sds: ["", "", "", ""], r: [[], [""], ["", ""], ["", "", ""]] };
+    return { ...four, tables: TABLES.map(([people, ...r], i) => ({ name: `${sixQuestionsText[locale].published.study} ${i + 1}`, people, r })), arrows: ["0>2", "1>2", "2>3"] };
+  }
   if (mode === "checks") return { lines: LINES };
   if (mode === "groups") {
     return {
@@ -207,6 +221,85 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     </>
   );
 
+  const pairs = pairsOf(d.measures.length);
+  const nameOf = (i: number) => d.measures[i].trim() || t.measureNumber(i + 1);
+  const setTable = (i: number, patch: Partial<PublishedDraft["tables"][number]>) => change({ tables: d.tables.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  const model = (
+    <>
+      <h3 className="field-label">{t.modelMeasures}</h3>
+      <ol className="published-measures">
+        {d.measures.map((name, i) => (
+          <li key={i}>
+            <span className="row-wrap published-name">
+              <input className="input" aria-label={t.measureName(i + 1)} value={name} onChange={(e) => change({ measures: put(d.measures, i, e.target.value) })} />
+              {d.measures.length > 3 && removeButton(i + 1, () => change(removeMeasure(d, i)))}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="btn btn-sm" onClick={() => change(addMeasure(d))} disabled={d.measures.length >= MAX_MODEL_MEASURES}>
+        <Plus size={14} aria-hidden="true" />
+        {t.addMeasure}
+      </button>
+      <h3 className="field-label">{t.arrows}</h3>
+      <p className="sheet-meta">{t.arrowsHint}</p>
+      <div className="published-arrows">
+        {d.measures.map((_, to) => (
+          <fieldset key={to}>
+            <legend>{t.leadsTo(nameOf(to))}</legend>
+            {d.measures.map((_, from) => {
+              const arrow = `${from}>${to}`;
+              return (
+                from !== to && (
+                  <label key={from}>
+                    <input type="checkbox" checked={d.arrows.includes(arrow)} onChange={(e) => change({ arrows: e.target.checked ? [...d.arrows.filter((a) => a !== `${to}>${from}`), arrow] : d.arrows.filter((a) => a !== arrow) })} />
+                    <bdi>{nameOf(from)}</bdi>
+                  </label>
+                )
+              );
+            })}
+          </fieldset>
+        ))}
+      </div>
+      <h3 className="field-label">{t.modelStudies}</h3>
+      <p className="sheet-meta">{t.modelStudiesHint}</p>
+      <div className="table-scroll">
+        <table className="data-table published-grid">
+          <thead>
+            <tr>
+              <th>{t.study}</th>
+              <th>{t.people}</th>
+              {pairs.map(([a, b]) => (
+                <th key={`${a} ${b}`}>
+                  <bdi>{nameOf(b)}</bdi> × <bdi>{nameOf(a)}</bdi>
+                </th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {d.tables.map((s, i) => (
+              <tr key={i}>
+                <td>
+                  <input className="input" placeholder={t.sourceHint} aria-label={t.studyName(i + 1)} value={s.name} onChange={(e) => setTable(i, { name: e.target.value })} />
+                </td>
+                <td>{number(t.ofStudy(t.people, i + 1), s.people, (people) => setTable(i, { people }))}</td>
+                {pairs.map(([a, b], p) => (
+                  <td key={p}>{number(t.ofStudy(`${nameOf(b)} × ${nameOf(a)}`, i + 1), s.r[p] ?? "", (v) => setTable(i, { r: pairs.map((_, n) => (n === p ? v : (s.r[n] ?? ""))) }))}</td>
+                ))}
+                <td>{d.tables.length > 2 && removeButton(i + 1, () => change({ tables: d.tables.filter((_, j) => j !== i) }))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" className="btn btn-sm" onClick={() => change({ tables: [...d.tables, emptyTable()] })} disabled={d.tables.length >= MAX_TABLES}>
+        <Plus size={14} aria-hidden="true" />
+        {t.addStudy}
+      </button>
+    </>
+  );
+
   const checks = (
     <>
       <label className="da-field">
@@ -241,7 +334,7 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           <p className="sheet-meta">{t.hint}</p>
         </div>
         <div className="da-kinds published-modes" role="radiogroup" aria-label={t.what}>
-          {(["groups", "matrix", "studies", "checks"] as const).map((mode) => (
+          {(["groups", "matrix", "studies", "model", "checks"] as const).map((mode) => (
             <label key={mode} className="da-kind">
               <input type="radio" name="published-mode" checked={d.mode === mode} onChange={() => change({ mode })} />
               <span>
@@ -251,13 +344,13 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
             </label>
           ))}
         </div>
-        {d.mode !== "studies" && (
+        {d.mode !== "studies" && d.mode !== "model" && (
           <label className="da-field">
             <span className="field-label">{t.source}</span>
             <input className="input" placeholder={t.sourceHint} value={d.source} onChange={(e) => change({ source: e.target.value })} />
           </label>
         )}
-        {{ groups, matrix, studies, checks }[d.mode]}
+        {{ groups, matrix, studies, model, checks }[d.mode]}
         <div className="row-wrap">
           <button type="button" className="btn btn-primary" onClick={() => "request" in read && analysePublished(read.request)} disabled={busy !== null || problem !== null}>
             <Calculator size={15} aria-hidden="true" />

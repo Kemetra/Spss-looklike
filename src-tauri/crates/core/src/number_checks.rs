@@ -5,16 +5,18 @@
 //! that is not tested.
 
 use crate::data_analysis::{
-    run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest, Factoring,
-    Further, MapNode, Model, Rating, Shake, Structure, Theory,
+    run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest,
+    DataAnalysisResult, Factoring, Further, MapNode, Model, Rating, Shake, Structure, Theory,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::more::{More, Share};
+use crate::more::{Belonging, More, Share};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 const CHECKS: &str = include_str!("../../../resources/checks/checks.json");
+/// The invented people of `spss_trial.rs`, made by `scripts/make_spss_trial.py`.
+pub(crate) const TRIAL_PEOPLE: &str = include_str!("../../../resources/checks/trial.csv");
 /// The council's limit for NIST certified values.
 const NIST_TOLERANCE: f64 = 1e-8;
 
@@ -70,6 +72,8 @@ pub enum CheckSource {
     Amos,
     /// Calculated by `scripts/reference_values.py`, which does not use R.
     Python,
+    /// Not known beforehand: the person runs the same example in their own SPSS. See `spss_trial.rs`.
+    Trial,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -78,6 +82,8 @@ pub struct ExpectedValue {
     pub row: usize,
     pub col: String,
     /// Exactly as published, because the number of printed digits sets how closely it must match.
+    /// Empty when the answer comes from the person's own SPSS.
+    #[serde(default)]
     pub expected: String,
 }
 
@@ -139,8 +145,14 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "absences" => include_bytes!("../../../resources/checks/absences.csv"),
         "test_answers" => include_bytes!("../../../resources/checks/test_answers.csv"),
         "drink_places" => include_bytes!("../../../resources/checks/drink_places.csv"),
+        "training_results" => {
+            include_bytes!("../../../resources/checks/training_results.csv")
+        }
+        "project_success" => include_bytes!("../../../resources/checks/project_success.csv"),
+        "shop_choices" => include_bytes!("../../../resources/checks/shop_choices.csv"),
         "drink_pairs" => include_bytes!("../../../resources/checks/drink_pairs.csv"),
         "monthly_visits" => include_bytes!("../../../resources/checks/monthly_visits.csv"),
+        "trial" => TRIAL_PEOPLE.as_bytes(),
         "sample" => sample_questionnaire("en").1,
         _ => return None,
     })
@@ -177,11 +189,43 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         .into_iter()
         .find(|c| c.id == id)
         .ok_or_else(|| CoreError::NotFound(format!("check '{id}'")))?;
+    let result = result_of(&check, rscript)?;
+    let values = check
+        .values
+        .iter()
+        .map(|v| {
+            let got = number_at(&result, v);
+            CheckedValue {
+                got,
+                ok: got.is_some_and(|g| agrees(check.source, &v.expected, g)),
+            }
+        })
+        .collect();
+    Ok(NumberCheckResult {
+        values,
+        r_version: result.r_version,
+        app_version: result.app_version,
+    })
+}
+
+pub(crate) fn result_of(check: &NumberCheck, rscript: &Path) -> CoreResult<DataAnalysisResult> {
     let bytes = example_file(&check.file)
         .ok_or_else(|| CoreError::NotFound(format!("example file '{}'", check.file)))?;
     let data = load_built_in_csv(&check.file, bytes)?;
-    let one = |name: &Option<String>| name.as_deref().map(|n| key(&data, n)).transpose();
-    let request = DataAnalysisRequest {
+    run_analysis(&data, &request_of(check, &data)?, rscript)
+}
+
+/// One number of a result, by the place that a check gives.
+pub(crate) fn number_at(result: &DataAnalysisResult, v: &ExpectedValue) -> Option<f64> {
+    let table = result.tables.iter().find(|t| t.id == v.table)?;
+    let col = table.columns.iter().position(|c| c.key == v.col)?;
+    *table.rows.get(v.row)?.cells.get(col)?
+}
+
+/// The choices of a check, with the keys of the columns in place of their names.
+pub(crate) fn request_of(check: &NumberCheck, data: &Dataset) -> CoreResult<DataAnalysisRequest> {
+    let one = |name: &Option<String>| name.as_deref().map(|n| key(data, n)).transpose();
+    Ok(DataAnalysisRequest {
         token: data.summary.token.clone(),
         analysis: check.analysis,
         outcome: one(&check.outcome)?,
@@ -189,7 +233,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         variables: check
             .variables
             .iter()
-            .map(|v| key(&data, v))
+            .map(|v| key(data, v))
             .collect::<CoreResult<_>>()?,
         method: check.method,
         complete_rows: false,
@@ -201,21 +245,20 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         missing_codes: vec![],
         model: match &check.model {
             Some(m) => Some(Model {
-                focal: key(&data, &m.focal)?,
-                mediators: (m.mediators.iter().map(|n| key(&data, n)))
-                    .collect::<CoreResult<_>>()?,
+                focal: key(data, &m.focal)?,
+                mediators: (m.mediators.iter().map(|n| key(data, n))).collect::<CoreResult<_>>()?,
                 moderator: one(&m.moderator)?,
                 ..m.clone()
             }),
             None => None,
         },
-        structure: match check.structure {
+        structure: match check.structure.clone() {
             Some(mut s) => {
                 for item in s.constructs.iter_mut().flat_map(|c| &mut c.items) {
-                    *item = key(&data, item)?;
+                    *item = key(data, item)?;
                 }
                 for item in s.errors.iter_mut().flatten().chain(&mut s.released) {
-                    *item = key(&data, item)?;
+                    *item = key(data, item)?;
                 }
                 Some(s)
             }
@@ -227,7 +270,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
                 nodes: (m.nodes.iter())
                     .map(|n| {
                         Ok(MapNode {
-                            name: key(&data, &n.name)?,
+                            name: key(data, &n.name)?,
                             ..n.clone()
                         })
                     })
@@ -240,7 +283,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         shake: match &check.shake {
             Some(s) => {
                 let keys = |names: &[String]| -> CoreResult<Vec<String>> {
-                    names.iter().map(|n| key(&data, n)).collect()
+                    names.iter().map(|n| key(data, n)).collect()
                 };
                 Some(Shake {
                     focal: keys(&s.focal)?,
@@ -252,7 +295,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         },
         further: Further {
             others: (check.further.others.iter())
-                .map(|v| key(&data, v))
+                .map(|v| key(data, v))
                 .collect::<CoreResult<_>>()?,
             ..check.further.clone()
         },
@@ -265,37 +308,24 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             shares: (check.more.shares.iter())
                 .map(|s| {
                     Ok(Share {
-                        column: key(&data, &s.column)?,
+                        column: key(data, &s.column)?,
                         ..s.clone()
                     })
                 })
                 .collect::<CoreResult<_>>()?,
+            sets: (check.more.sets.iter())
+                .map(|s| {
+                    Ok(Belonging {
+                        column: key(data, &s.column)?,
+                        ..s.clone()
+                    })
+                })
+                .collect::<CoreResult<_>>()?,
+            expected: (check.more.expected.iter())
+                .map(|e| key(data, e))
+                .collect::<CoreResult<_>>()?,
             ..check.more.clone()
         },
         leave_out: vec![],
-    };
-    let result = run_analysis(&data, &request, rscript)?;
-    let values = check
-        .values
-        .iter()
-        .map(|v| {
-            let got = result
-                .tables
-                .iter()
-                .find(|t| t.id == v.table)
-                .and_then(|t| {
-                    let col = t.columns.iter().position(|c| c.key == v.col)?;
-                    *t.rows.get(v.row)?.cells.get(col)?
-                });
-            CheckedValue {
-                got,
-                ok: got.is_some_and(|g| agrees(check.source, &v.expected, g)),
-            }
-        })
-        .collect();
-    Ok(NumberCheckResult {
-        values,
-        r_version: result.r_version,
-        app_version: result.app_version,
     })
 }

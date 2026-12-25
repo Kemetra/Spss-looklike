@@ -29,6 +29,7 @@ use crate::r_jobs::{
     RJobs, CRAN,
 };
 use crate::report::compose_deterministic_report;
+use crate::responses::{Added, Addition, Followed, Look as ResponsesLook, Progress};
 use crate::runner::{
     associate_output_dir, recover_orphaned_run, run_smoke_fixture_thread, snapshot_output_dirs,
     spawn_rscript_direct, summarize_log, terminate_verified_process_group, ActiveCancelFlag,
@@ -424,6 +425,11 @@ impl AppService {
         crate::thesis_file::read(Path::new(path))
     }
 
+    /// The comments that someone wrote in a Word file. The file is only read.
+    pub fn read_comments(&self, path: &str) -> CoreResult<crate::comments_file::CommentsFile> {
+        crate::comments_file::read(Path::new(path))
+    }
+
     /// A new copy of the thesis with some numbers replaced. The thesis itself never changes.
     pub fn write_thesis_copy(
         &self,
@@ -438,6 +444,30 @@ impl AppService {
     /// Repeats one published example with this computer's R.
     pub fn run_number_check(&self, id: &str) -> CoreResult<NumberCheckResult> {
         crate::number_checks::run(id, &self.rscript()?)
+    }
+
+    /// The invented people and the commands for the person's own SPSS, in one file.
+    pub fn save_trial_commands(&self, dest: &str) -> CoreResult<()> {
+        fs::write(dest, crate::spss_trial::commands()?)
+            .map_err(|e| CoreError::data("trial_save_failed", e.to_string()))
+    }
+
+    pub fn open_trial_output(&self, path: &str) -> CoreResult<crate::spss_trial::TrialFile> {
+        crate::spss_trial::open(Path::new(path))
+    }
+
+    /// One question of the trial, in the app and in the output that SPSS saved.
+    pub fn compare_with_spss(
+        &self,
+        path: &str,
+        id: &str,
+    ) -> CoreResult<crate::spss_trial::TrialResult> {
+        crate::spss_trial::compare(Path::new(path), id, &self.rscript()?)
+    }
+
+    /// An output file of SPSS. It is only read.
+    pub fn read_spss_output(&self, path: &str) -> CoreResult<crate::spv_file::SpssOutput> {
+        crate::spv_file::read(Path::new(path))
     }
 
     /// Plans that belong to no data file: the scale library and the last rehearsal.
@@ -633,6 +663,21 @@ impl AppService {
             )
         };
         crate::versions::compare_versions(&read(old)?, &read(new)?, by)
+    }
+
+    /// How far the collecting of responses has come.
+    pub fn responses_progress(&self, path: &str, group: Option<&str>) -> CoreResult<Progress> {
+        crate::responses::progress(Path::new(path), group)
+    }
+
+    /// What adding an export would do. Writes nothing.
+    pub fn preview_responses(&self, addition: &Addition) -> CoreResult<Added> {
+        crate::responses::preview(addition)
+    }
+
+    /// Adds an export to the file of all responses, or starts that file.
+    pub fn add_responses(&self, addition: &Addition, seen: &ResponsesLook) -> CoreResult<Followed> {
+        crate::responses::add(addition, seen)
     }
 
     pub fn set_rscript_path(&self, path: Option<String>) -> CoreResult<RuntimeSnapshot> {

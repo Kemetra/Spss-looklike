@@ -3,7 +3,7 @@ import type { Choices } from "./analysisChoices";
 import { suggestOrder } from "./questionnaire";
 
 /** The choices of the analyses in `more.rs`, each described by what its form asks for. */
-export const MORE_KINDS = ["mixed_design", "blocks", "partial", "known_number", "many_choices", "steadiness", "many_answers", "counts", "waiting", "weighted", "test_items", "preferences", "answer_map", "trend_change", "clusters"] as const satisfies readonly AnalysisKind[];
+export const MORE_KINDS = ["mixed_design", "blocks", "partial", "known_number", "many_choices", "steadiness", "many_answers", "counts", "waiting", "weighted", "test_items", "preferences", "answer_map", "trend_change", "clusters", "must_have", "recipes", "choices"] as const satisfies readonly AnalysisKind[];
 export type MoreKind = (typeof MORE_KINDS)[number];
 export const isMore = (kind: AnalysisKind): kind is MoreKind => MORE_KINDS.some((k) => k === kind);
 
@@ -42,6 +42,8 @@ const MANY_ANSWERS_FORM: Form = { outcome: manyAnswers, list: { wanted: factor, 
 /** Places such as 1 to 5, one for each option. */
 const place: Wanted = (c) => c.kind === "numeric" && c.distinct <= 12;
 const pair: Wanted = (c) => c.answers.length >= 2 && c.distinct <= 4;
+/** The options of a choice question stand in its title. */
+const holdsOptions: Wanted = (c) => c.name.includes("|") && c.name.includes("=");
 const several: Wanted = (c) => c.answers.length > 0 && c.distinct >= 3 && c.distinct <= MAX_TICK_ANSWERS;
 const periods: Form = { outcome: (c) => amount(c) && c.distinct > 2, group: { wanted: (c) => amount(c) && c.distinct >= 6, optional: true }, number: true };
 
@@ -55,7 +57,13 @@ export const TASKS: Partial<Record<MoreKind, readonly string[]>> = {
   test_items: ["wrong", "left_out"],
   preferences: ["rank", "rank_last", "pairs"],
   trend_change: ["none", "quarters", "months"],
+  must_have: ["high", "low"],
+  recipes: ["high", "low"],
+  choices: ["titles", "rows"],
 };
+
+const MUST_FORM: Form = { outcome: (c) => amount(c) && c.distinct > 2, list: { wanted: (c) => amount(c) && c.distinct > 2, least: 1, most: 10 } };
+const RECIPE_FORM: Form = { outcome: factor, list: { wanted: factor, least: 2, most: 7 }, asked: "list" };
 
 const FORMS: Record<MoreKind, Form | Record<string, Form>> = {
   mixed_design: { group: { wanted: groups(10) }, list: { wanted: amount, least: 2, most: 10 } },
@@ -89,6 +97,12 @@ const FORMS: Record<MoreKind, Form | Record<string, Form>> = {
   answer_map: { outcome: several, group: { wanted: several } },
   trend_change: { none: periods, quarters: periods, months: periods },
   clusters: { list: { wanted: (c) => amount(c) && c.distinct > 1, least: 2, most: 30 } },
+  must_have: { high: MUST_FORM, low: MUST_FORM },
+  recipes: { high: RECIPE_FORM, low: RECIPE_FORM },
+  choices: {
+    titles: { list: { wanted: holdsOptions, least: 1, most: 30 } },
+    rows: { outcome: answered, group: { wanted: (c) => c.distinct >= 2 }, others: { wanted: (c) => c.distinct >= 1, most: 1, one: true }, list: { wanted: (c) => c.distinct >= 2 && c.distinct <= 12, least: 1, most: 8 } },
+  },
 };
 
 export const taskOf = (kind: MoreKind, task: string) => {
@@ -123,6 +137,31 @@ export function readKey(typed: string, items: { key: string; answers: Answers }[
   const found = items.map(({ key, answers }, i) => [key, answers.find((a) => plain(a.text) === words[i]) ?? answers.find((a) => String(a.value) === words[i])] as const);
   return found.every(([, a]) => a) ? Object.fromEntries(found.map(([key, a]) => [key, String(a!.value)])) : null;
 }
+
+/** Where the marks of a set are kept: fully out, in the middle, fully in. */
+export const markId = (column: string, place: number) => `${column}:${place}`;
+
+const short = (x: number) => Number(x.toPrecision(6));
+/** Marks to start from. The meaning of the numbers is a better guide than these people are. */
+export function suggestMarks(c: DataColumn, answers: Answers): string[] {
+  const values = [...answers].sort((a, b) => a.value - b.value);
+  const people = values.reduce((n, a) => n + a.count, 0);
+  let marks: number[] = [...(c.usual ?? [])];
+  if (values.length > 1) {
+    // Between two answers, so that nobody stands exactly in the middle: the cut that halves people best.
+    let below = 0;
+    const cuts = values.slice(0, -1).map((a, i) => ({ at: (a.value + values[i + 1].value) / 2, off: Math.abs((below += a.count) / people - 0.5) }));
+    const middle = cuts.reduce((best, x) => (x.off < best.off ? x : best)).at;
+    marks = [values[0].value, middle, values[values.length - 1].value];
+  } else if (marks.length === 3 && !(marks[0] < marks[1] && marks[1] < marks[2])) {
+    marks = [c.low ?? 0, ((c.low ?? 0) + (c.high ?? 0)) / 2, c.high ?? 0];
+  }
+  return marks.length === 3 && marks[0] < marks[1] && marks[1] < marks[2] ? marks.map((m) => String(short(m))) : ["", "", ""];
+}
+
+/** The fewest people of a combination: one in a small study, more in a large one. */
+export const usualLeast = (people: number) => (people < 50 ? 1 : people < 150 ? 2 : Math.ceil(people * 0.015));
+export const USUAL_CUT = 80;
 
 /** Where the share of a group is kept. By its text, because the number behind a text belongs to one file. */
 export const shareId = (column: string, answer: string) => `${column}:${answer}`;
@@ -164,7 +203,7 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   const numberWrong = needsNumber && choices.known.trim() !== "" && !(Number.isFinite(number) && (task !== "share" || (number > 0 && number < 100)));
 
   /** The column with the answer that a share, or a waiting time, is about. */
-  const about = task === "share" ? outcome : kind === "waiting" ? others[0] : "";
+  const about = task === "share" || task === "rows" ? outcome : kind === "waiting" ? others[0] : "";
   const answers = about ? real(byKey.get(about)!) : [];
   const event = answers.find((a) => String(a.value) === choices.event) ?? null;
 
@@ -201,6 +240,26 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   const items = kind === "test_items" ? variables.map((key) => ({ key, answers: real(byKey.get(key)!) })) : [];
   const right = items.map((i) => rightOf(choices.right, i.key, i.answers));
 
+  /** Who belongs to the set of the result and of each factor. */
+  const sets = kind === "recipes" ? [outcome, ...variables].filter(Boolean).map((key) => {
+    const c = byKey.get(key)!;
+    const own = real(c);
+    if (c.kind === "text" || choices.roles[key] === "code") {
+      const member = own.find((a) => String(a.value) === choices.members[key]);
+      return { key, answers: own, member: member?.value ?? null, typed: [], marks: [], right: member !== undefined };
+    }
+    const usual = suggestMarks(c, own);
+    const typed = usual.map((u, i) => choices.marks[markId(key, i)] ?? u);
+    const marks = typed.map((m) => (m.trim() === "" ? NaN : Number(m)));
+    const [out, middle, inside] = marks;
+    return { key, answers: null, member: null, typed, marks, right: marks.every(Number.isFinite) && ((out < middle && middle < inside) || (out > middle && middle > inside)) };
+  }) : [];
+  const people = Math.max(0, ...sets.map((s) => byKey.get(s.key)!.valid));
+  const cut = choices.cut.trim() === "" ? USUAL_CUT : Number(choices.cut);
+  const least = choices.least.trim() === "" ? usualLeast(people) : Number(choices.least);
+  const limitsWrong = kind === "recipes" && !(cut >= 50 && cut <= 100 && Number.isInteger(least) && least >= 1);
+  const expected = kind === "recipes" ? variables.filter((k) => choices.expected[k] !== false) : [];
+
   const tooMany = (list !== undefined && variables.length > list.most) || (second !== undefined && others.length > second.most);
   const complete =
     !tooMany && !stepsWrong && !numberWrong &&
@@ -209,7 +268,8 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
     (!list || variables.length >= list.least) &&
     (!second || second.optional === true || others.length > 0) &&
     (!needsNumber || Number.isFinite(number)) &&
-    ((task !== "share" && kind !== "waiting") || event !== null) &&
+    ((task !== "share" && task !== "rows" && kind !== "waiting") || event !== null) &&
+    !limitsWrong && sets.every((s) => s.right) &&
     !wrongNumber && (order === null || order.sure) && raked.every((r) => r.right) &&
     !right.includes("") &&
     (opinions.length === 0 || accepted.length > 0);
@@ -217,9 +277,10 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
     ...(ranked.length > 0 && { order: ranked.map((a) => a.value) }),
     ...(raked.length > 0 && { shares: raked.flatMap((r) => r.parts.map((p, i) => ({ column: r.key, value: p.value, percent: r.percents[i] }))) }),
     ...(right.length > 0 && { right: right.map(Number) }),
+    ...(sets.length > 0 && { sets: sets.map((s) => ({ column: s.key, ...(s.answers ? { member: s.member } : { marks: s.marks }) })), expected, cut: cut / 100, least }),
   };
   return {
-    kind, task, needsNumber, items, right, count: kind === "clusters" ? choices.count : null, hasOutcome: form.outcome !== undefined, outcomes, outcome, hasGroup: grouped !== undefined, groupOptional: grouped?.optional === true, groups: groupList, group,
+    kind, task, needsNumber, items, sets, expected, cut, leastPeople: least, limitsWrong, right, count: kind === "clusters" ? choices.count : null, hasOutcome: form.outcome !== undefined, outcomes, outcome, hasGroup: grouped !== undefined, groupOptional: grouped?.optional === true, groups: groupList, group,
     many: list !== undefined, exact: list && list.least === list.most ? list.least : null, least: list?.least ?? 0, most: list?.most ?? 0, listed, variables, otherOptions, others, one: second?.one === true, otherOptional: second?.optional === true, asked: form.asked === "list" ? variables : form.asked === "others" ? others : [],
     answers, event, opinions, accepted, numberWrong, stepsWrong, order, ranked, against, wrongNumber, raked, tooMany, complete, record,
   };

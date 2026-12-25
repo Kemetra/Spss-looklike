@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, Files, GitCompare, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, FileDown, FileInput, FilePlus2, FileSearch, FileText, FolderOpen, Files, GitCompare, Library, MessageSquareText, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -8,9 +8,12 @@ import { Disclosure } from "../components/Disclosure";
 import { EffectForest } from "../components/EffectForest";
 import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
+import { SpssOutputBody } from "../components/SpssOutputBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
+import { commentsText } from "../i18n/comments";
+import { priorText } from "../i18n/priorStudies";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { rCodeText } from "../i18n/rCode";
 import { repeatText } from "../i18n/repeat";
@@ -18,6 +21,7 @@ import { scriptText } from "../i18n/scripts";
 import { papersText } from "../i18n/papers";
 import { versionsText } from "../i18n/versions";
 import { vivaText } from "../i18n/viva";
+import { spssFilesText } from "../i18n/spssFiles";
 import { thesisText } from "../i18n/thesis";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
@@ -35,6 +39,13 @@ type Outputs = ReturnType<typeof useOutputs>;
 const EXTENSION = "tsout";
 
 const tableId = (item: OutputItem, index: number) => `output-${item.id}-${index}`;
+
+const tableTitles = (item: OutputItem, locale: "ar" | "en"): string[] =>
+  item.kind === "analysis"
+    ? buildReport(item.result, locale).tables.map((table) => table.title)
+    : item.kind === "spss"
+      ? item.output.parts.flatMap((p) => (p.type === "table" ? [p.title] : []))
+      : [];
 
 /** The list at the side: every item, and the tables of the one that is open. `onLeave`: the list stands beside another page. */
 export const OutputsList: React.FC<{ outputs: Outputs; onLeave?: () => void }> = ({ outputs, onLeave }) => {
@@ -54,15 +65,14 @@ export const OutputsList: React.FC<{ outputs: Outputs; onLeave?: () => void }> =
             <bdi>{titleOf(item, locale)}</bdi>
           </button>
           {item.id === selected?.id &&
-            item.kind === "analysis" &&
-            buildReport(item.result, locale).tables.map((table, i) => (
+            tableTitles(item, locale).map((title, i) => (
               <button
                 key={i}
                 type="button"
                 className="outline-item out-table"
                 onClick={() => document.getElementById(tableId(item, i))?.scrollIntoView({ block: "start" })}
               >
-                <bdi>{table.title}</bdi>
+                <bdi>{title}</bdi>
               </button>
             ))}
         </React.Fragment>
@@ -81,7 +91,9 @@ export const OutputsView: React.FC<{
   onPractise: () => void;
   onPapers: () => void;
   onVersions: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise, onPapers, onVersions }) => {
+  onComments: () => void;
+  onPrior: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise, onPapers, onVersions, onComments, onPrior }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -109,7 +121,9 @@ export const OutputsView: React.FC<{
     // Data that is open already, or work that waits to be continued, is never replaced without asking.
     if (found && !analysis.data && !analysis.offer) await openData(found);
   };
-  const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || outputs.chapter !== null) ? setAsked(() => action) : action());
+  /** Work that stays when the list has no result. */
+  const hasOtherWork = outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0;
+  const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || hasOtherWork) ? setAsked(() => action) : action());
 
   /** The entry whose R code is open. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -148,6 +162,34 @@ export const OutputsView: React.FC<{
       {t.open}
     </button>
   );
+  const openSpss = async () => {
+    const file = await pickOpenFileDialog(spssFilesText[locale].open, "spv", spssFilesText[locale].trial.outputKind);
+    if (file) await outputs.addSpss(file);
+  };
+  const spssButton = api.isTauri() && (
+    <button type="button" className="btn" onClick={openSpss} disabled={listBusy} title={spssFilesText[locale].openHint}>
+      <FileInput size={15} aria-hidden="true" />
+      {spssFilesText[locale].open}
+    </button>
+  );
+  const saveButton = api.isTauri() && (
+    <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy}>
+      <Save size={15} aria-hidden="true" />
+      {busy ? t.saving : t.save}
+    </button>
+  );
+  const commentsButton = (
+    <button type="button" className="btn" onClick={onComments}>
+      <MessageSquareText size={15} aria-hidden="true" />
+      {commentsText[locale].open}
+    </button>
+  );
+  const priorButton = (
+    <button type="button" className="btn" onClick={onPrior}>
+      <Library size={15} aria-hidden="true" />
+      {priorText[locale].open}
+    </button>
+  );
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
@@ -184,23 +226,24 @@ export const OutputsView: React.FC<{
               {t.toData}
             </button>
             {openButton}
+            {spssButton}
+            {commentsButton}
+            {outputs.prior.questions.length > 0 && priorButton}
           </div>
+          {api.isTauri() && <p className="sheet-meta">{spssFilesText[locale].openHint}</p>}
+          {hasOtherWork && saveButton && <div className="row-wrap">{saveButton}</div>}
         </section>
       ) : (
         <section className="sheet stack">
           <div className="row-wrap">
-            {api.isTauri() && (
-              <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy}>
-                <Save size={15} aria-hidden="true" />
-                {busy ? t.saving : t.save}
-              </button>
-            )}
+            {saveButton}
             {api.isTauri() && path && (
               <button type="button" className="btn" onClick={() => save(false)} disabled={busy}>
                 {t.saveAs}
               </button>
             )}
             {openButton}
+            {spssButton}
             <button type="button" className="btn" onClick={() => outputs.addText()}>
               <StickyNote size={15} aria-hidden="true" />
               {t.addNote}
@@ -217,6 +260,8 @@ export const OutputsView: React.FC<{
               <FileSearch size={15} aria-hidden="true" />
               {thesisText[locale].open}
             </button>
+            {commentsButton}
+            {items.some((i) => i.kind === "analysis") && priorButton}
             {items.some((i) => i.kind === "analysis") && (
               <button type="button" className="btn" onClick={onPractise}>
                 <MessagesSquare size={15} aria-hidden="true" />
@@ -336,6 +381,8 @@ export const OutputsView: React.FC<{
               <ScriptBody code={selected.code} result={selected.result} />
               <ScriptFacts result={selected.result} />
             </>
+          ) : selected.kind === "spss" ? (
+            <SpssOutputBody output={selected.output} tableId={(i) => tableId(selected, i)} />
           ) : (
             <>
               {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}

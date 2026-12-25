@@ -1,5 +1,6 @@
 pub mod adapters;
 pub mod archive;
+pub mod comments_file;
 pub mod comparison;
 pub mod data_analysis;
 pub mod data_check;
@@ -28,12 +29,15 @@ pub mod r_code;
 pub mod r_commands;
 pub mod r_jobs;
 pub mod report;
+pub mod responses;
 pub mod runner;
 pub mod runtime;
 pub mod search;
 pub mod security;
 pub mod service;
 pub mod spss_file;
+pub mod spss_trial;
+pub mod spv_file;
 pub mod themes;
 pub mod thesis_file;
 

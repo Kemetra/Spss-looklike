@@ -1,10 +1,11 @@
 import { ARABIC_RUN } from "../components/RText";
 import { outputsText } from "../i18n/outputs";
 import { scriptFacts, scriptText } from "../i18n/scripts";
+import { spssFilesText } from "../i18n/spssFiles";
 import { numberTables, type Look } from "../look";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import type { OutputItem, ScriptItem } from "./outputs";
+import type { OutputItem, ScriptItem, SpssItem } from "./outputs";
 
 type Locale = "ar" | "en";
 
@@ -23,6 +24,7 @@ export function titleOf(item: OutputItem, locale: Locale): string {
     const line = firstLine(item.code);
     return `${outputsText[locale].script}${line && `: ${line}`}`;
   }
+  if (item.kind === "spss") return item.output.fileName.replace(/\.spv$/i, "") || spssFilesText[locale].opened;
   return item.text.trim().split("\n")[0].slice(0, 60) || outputsText[locale].note;
 }
 
@@ -71,6 +73,29 @@ function scriptReport({ code, result }: ScriptItem, title: string, locale: Local
   return { locale, title, paragraphs, tables: [], blocks, footnotes: scriptFacts(result, locale) };
 }
 
+/** SPSS's own look of a number that Excel can also show, with the small letters of its notes. */
+const SPSS_NUMBER = /^-?(\d+|\d*\.\d+)(E[+-]\d+|%?[\p{Lm}*,⁰-⁹]*)$/u;
+
+function spssReport({ output }: SpssItem, title: string, locale: Locale): AnalysisReport {
+  const t = spssFilesText[locale];
+  const blocks: ReportBlock[] = [];
+  for (const part of output.parts) {
+    if (part.type === "heading") blocks.push({ type: "heading", level: 2, text: part.text });
+    else if (part.type === "missing") blocks.push({ type: "text", text: t.missing[part.what](part.title), tone: "note" });
+    else if (part.type === "table") {
+      const { headers, rows, numbers, labelColumns } = part;
+      // Word and Excel take one column of names; the other names are text without a number.
+      const all = rows.map((row, r) => {
+        const values = [...Array<null>(labelColumns).fill(null), ...numbers[r]];
+        return row.map((cell, i) => (SPSS_NUMBER.test(cell) ? (values[i] ?? null) : null)).slice(1);
+      });
+      blocks.push({ type: "table", title: part.title, headers, rows, numbers: all });
+      for (const note of part.footnotes) blocks.push({ type: "text", text: note, tone: "note" });
+    } else if (!part.log) blocks.push({ type: "text", text: part.text });
+  }
+  return { locale, title, paragraphs: [t.from(output.fileName, output.version)], tables: [], blocks, footnotes: [] };
+}
+
 /** How many numbered tables stand before an entry. The tables of a script have no titles, so no numbers. */
 export function tablesBefore(items: OutputItem[], id: string, locale: Locale): number {
   const before = items.slice(0, Math.max(0, items.findIndex((i) => i.id === id)));
@@ -85,6 +110,7 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
       return { locale, title, paragraphs: item.text.split("\n").filter((line) => line.trim()), tables: [], footnotes: [] };
     }
     if (item.kind === "script") return scriptReport(item, title, locale);
+    if (item.kind === "spss") return spssReport(item, title, locale);
     const report = numberTables(buildReport(item.result, locale), look, before);
     before += report.tables.length;
     const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
