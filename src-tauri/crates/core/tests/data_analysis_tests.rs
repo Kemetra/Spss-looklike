@@ -722,6 +722,41 @@ fn looking_at_a_file_leaves_the_open_one_alone() {
 }
 
 #[test]
+fn repeating_on_another_file_leaves_the_open_one_alone() {
+    let Some(_) = rscript() else { return };
+    let dir = tempdir().unwrap();
+    let path = |name: &str, text: &str| {
+        let p = dir.path().join(name);
+        fs::write(&p, text).unwrap();
+        p.display().to_string()
+    };
+    let (first, second) = (
+        path("a.csv", "x\n1\n2\n3\n"),
+        path("b.csv", "x\n7\n8\n99\n"),
+    );
+    let svc = AppService::open_in_memory(None).unwrap();
+    let mean = |token: &str| {
+        let req =
+            serde_json::json!({"token": token, "analysis": "descriptives", "variables": ["V1"]});
+        svc.run_data_analysis(&serde_json::from_value(req).unwrap())
+            .map(|r| r.tables[0].rows[0].cells[2])
+    };
+    let open = svc.open_dataset(&first, None, None).unwrap();
+    let other = svc
+        .open_repeat_dataset(Some(&second), None, None, "en")
+        .unwrap();
+    let without_code = serde_json::json!({"missing": [{"column": "V1", "value": 99}], "codings": [], "axes": [], "words": {"coded": "number", "reversed": "reversed"}});
+    let prepared = svc
+        .prepare_dataset(&other.token, &serde_json::from_value(without_code).unwrap())
+        .unwrap();
+    assert_eq!(mean(&prepared.token).unwrap(), Some(7.5));
+    assert_eq!(mean(&open.token).unwrap(), Some(2.0));
+    assert_eq!(error_code(mean(&other.token)), "file_changed");
+    let sample = svc.open_repeat_dataset(None, None, None, "ar").unwrap();
+    assert_eq!(sample.rows, 120);
+}
+
+#[test]
 fn the_sample_is_the_same_questionnaire_in_both_languages() {
     let svc = AppService::open_in_memory(None).unwrap();
     let ar = svc.open_sample_dataset("ar").unwrap();
