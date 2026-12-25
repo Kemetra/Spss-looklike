@@ -98,7 +98,13 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [preparation, setPreparation] = useState<Preparation>(NO_PREPARATION);
   /** How many saved preparation steps no longer fit the file. */
   const [lostSteps, setLostSteps] = useState(0);
-  const [tab, setTab] = useState<DataTab>("analyse");
+  const [tab, showTab] = useState<DataTab>("analyse");
+  /** The person went to a side themselves while a file was opening, and stays there. */
+  const went = useRef(false);
+  const setTab = (to: DataTab) => {
+    went.current = true;
+    showTab(to);
+  };
   /** The list of analyses is on the page, and not the choices of one of them. */
   const [picking, setPicking] = useState(true);
   /** The latest result and the exact request that produced it. */
@@ -292,7 +298,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setPreparation(prepared);
     setLostSteps(0);
     // A file that was just opened stays on the page where it was opened. Work that comes back goes on with its analysis.
-    if (next !== NO_CHOICES) setTab("analyse");
+    if (next !== NO_CHOICES && !went.current) showTab("analyse");
     // Work that never came to an analysis begins with the list again.
     setPicking(next.kind === NO_CHOICES.kind && !next.outcome && !next.group && next.chosen.length === 0);
     setLook(null);
@@ -304,6 +310,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   };
 
   const opening = async (work: () => Promise<void>) => {
+    went.current = false;
     setBusy("open");
     setError(null);
     try {

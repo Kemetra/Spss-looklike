@@ -246,9 +246,9 @@ const WorkspaceApp: React.FC = () => {
   const analyseResponses = (path: string) => {
     const before = [dataAnalysis.snapshot(), dataAnalysis.offer, ...history.steps.map((s) => s.work).reverse()];
     const work = before.find((w) => w?.source.type === "file" && w.source.path === path);
+    openMenu("data");
     if (work) dataAnalysis.continueWith(work);
     else dataAnalysis.lookAt(path);
-    openMenu("data");
   };
 
   const showOutputs = () => handleNavigate({ section: "outputs" });

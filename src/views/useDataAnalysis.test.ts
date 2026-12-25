@@ -351,6 +351,23 @@ it("opens the data of an output file without running anything", async () => {
   expect(run).not.toHaveBeenCalled();
 });
 
+it("goes on with the analysis when a file opens, but never takes the person from a side they chose meanwhile", async () => {
+  const s = await opened();
+  act(() => s.current.setTab("check"));
+  await act(() => s.current.continueWith(session()));
+  expect(s.current.tab).toBe("analyse");
+  let arrive = (_: DatasetSummary) => {};
+  open.mockImplementationOnce(() => new Promise((r) => (arrive = r)));
+  let done: Promise<boolean> | undefined;
+  act(() => void (done = s.current.continueWith(session())));
+  act(() => s.current.setTab("check"));
+  await act(async () => {
+    arrive(file("t2"));
+    await done;
+  });
+  expect([s.current.data?.token, s.current.tab]).toEqual(["t2", "check"]);
+});
+
 it("replays the preparation of an output file, and puts it in the snapshot", async () => {
   const prepare = vi.spyOn(api, "prepareDataset").mockReset().mockResolvedValue(file("t2"));
   const { result: s } = renderHook(() => useDataAnalysis());
