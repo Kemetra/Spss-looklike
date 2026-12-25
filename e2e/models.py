@@ -93,6 +93,15 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 4200})
             result.screenshot(path=SHOTS / "6-pls-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
+            # What only a careful reader asks for is folded, and opens in the same place.
+            more = result.locator(".disclosure", has_text="تفاصيل أكثر")
+            expect(more.locator("table")).to_have_count(0)
+            more.get_by_role("button", name="تفاصيل أكثر").click()
+            expect(more.locator(".whole-model")).to_have_count(1)
+            more.get_by_role("heading", name="هل كانت العينة كافية؟").wait_for()
+            assert not overflow(), "the details are wider than the page"
+            shot("6-pls-more")
+            more.get_by_role("button", name="تفاصيل أكثر").click()
             arrows = result.locator("h3", has_text="العلاقات المباشرة").locator("..").locator("tbody tr")
             expect(arrows).to_have_count(3)
             expect(page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox").first).to_be_disabled()

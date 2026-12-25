@@ -14,7 +14,7 @@ import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shap
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
-import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailHeading } from "./plsDetailReport";
+import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailFormat, plsDetailHeading } from "./plsDetailReport";
 import { marksOf, placeOf } from "./reportParts";
 
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
@@ -349,7 +349,7 @@ export function formatNumber(key: string, value: number | null): string {
   if (key === "chance" || key === "theory1" || key === "theory2" || key === "neither") return formatChance(value);
   if (key === "first" || key === "second" || key === "bf_u") return formatRatio(value);
   const size = Math.abs(value);
-  // The bias of the samples is read as "none at three decimals".
+  // The bias of the samples, and what stands beside it, is read as "none at three decimals".
   if (size > 0 && size < 0.001 && key !== "bias") return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
   const text = fixed(value, size >= 100 ? 2 : 3);
   return Number(text) === 0 ? text.replace("-", "") : text;
@@ -1045,7 +1045,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
           if (t.id === "recipe_parts") return partMark(v);
           if (t.columns[i].format === "direction") return L(DIRECTIONS[String(v ?? 0)]);
           if (whole[i] && v !== null) return String(v);
-          return isLevel(i) ? levelText(label(t.subject ?? row.label), v) : formatNumber(t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? furtherFormat(t.id, t.columns[i].format), v);
+          return isLevel(i) ? levelText(label(t.subject ?? row.label), v) : formatNumber(t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format)), v);
         }),
       ]),
       ...(PERSON_TABLES.includes(t.id) ? { onePerRow: true } : {}),

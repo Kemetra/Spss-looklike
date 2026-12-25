@@ -27,7 +27,7 @@ const model = {
     table("htmt", null, ["htmt"], [row("L2|L3", ["B", "Y"], [0.4]), row("L1|L2", ["A", "B"], [0.95])]),
     table("pls_r2", null, ["r2"], [row("L3", ["Y"], [0.3])]),
     table("pls_fit", null, ["saturated", "estimated"], [row("srmr", [], [0.05, 0.09]), row("d_uls", [], [0.1, 0.2])]),
-    table("pls_paths_boot", null, ["b", "boot_mean", "bias"], [row("L1|L3", ["A", "Y"], [0.5, 0.50000002, 0.00000002]), row("L2|L3", ["B", "Y"], [0.1, 0.1, 0])]),
+    table("pls_paths_boot", null, ["b", "boot_mean", "bias"], [row("L1|L3", ["A", "Y"], [0.5, 0.50000002, 0.00000002]), row("L2|L3", ["B", "Y"], [0.0004, 0.00026, -0.00014])]),
     table("pls_power", null, ["b", "power_05", "need_05_80"], [row("L1|L3", ["A", "Y"], [0.5, 99.987, 25]), row("L2|L3", ["B", "Y"], [0.1, 41.23, 619])]),
     table("pls_spread", null, ["start", "step", "bar1", "bar2"], [row("L1|L3", ["A", "Y"], [0.3, 0.2, 40, 60]), row("L2|L3", ["B", "Y"], [-0.1, 0.2, 50, 50])]),
   ],
@@ -55,6 +55,7 @@ describe("the detail behind a model", () => {
   it("writes small bias, power and numbers of people as a reader expects them", () => {
     const cells = (title: string) => report.more!.tables.find((t) => t.title.startsWith(title))!.rows;
     expect(cells("Direct relationships: bootstrap")[0].at(-1)).toBe("0.000");
+    expect(cells("Direct relationships: bootstrap")[1].slice(1)).toEqual(["0.000", "0.000", "0.000"]);
     expect(cells("Was the sample enough")[1].slice(2)).toEqual(["41.2", "619"]);
   });
 

@@ -19,7 +19,7 @@ Two additions. The report page works for every analysis and for the whole output
 - **The detail rule.** What a reader needs first stays as it was. What only a supervisor or a reviewer asks for is `more` in a report: folded on the screen under "More details", present in the page and in Excel, absent from Word, PDF, slides and the results chapter. It has no table numbers, so the numbers of the handed-in tables do not move.
 - **No raw answers in the page.** Other programs put every row of the data and the score of every person in their report. This page is made to be sent, so it holds results only.
 - **One file that asks for nothing.** Styles, script and letters are inside, pictures are data, and the page forbids every connection. All text is escaped, and only the one script whose fingerprint the page names may run.
-- **Limits are guides.** Usual limits (0.70, 0.50, 0.90, 0.08) are drawn as lines with their source beside them. No cell is called good or bad.
+- **Limits are guides.** Usual limits (0.70, 0.50, 0.90, 0.08) are drawn as lines, and a number outside one gets a small ▾ or ▴ that the line under the table explains. Nothing is called good or bad.
 - **Drawings stand on white paper in dark colours too**, so that a copied drawing looks the same everywhere.
 - **Written by us.** The idea of cards, tabs and a menu is common to reports of statistics programs. No code, text or style was taken from any.
 

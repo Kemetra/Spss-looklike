@@ -22,8 +22,9 @@ const PREDICTION: &str = include_str!("../../../resources/r_bridge/prediction.R"
 const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
 /// The same kind of models fitted to covariances (CB-SEM, as in AMOS), read after the two above.
 const SEM: &str = include_str!("../../../resources/r_bridge/sem.R");
-/// What matters most in such a model, and whether two groups share it.
+/// What stands behind such a model: fit, the bootstrap in full, power and the answers to each item.
 const PLS_DETAIL: &str = include_str!("../../../resources/r_bridge/pls_detail.R");
+/// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");

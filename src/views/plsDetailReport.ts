@@ -45,6 +45,9 @@ export const PLS_DETAIL_WORDS: Record<string, Pair> = {
 export const PLS_DETAIL_ONE_DECIMAL = ["power_05", "power_01"];
 export const PLS_DETAIL_COUNTS = ["need_05_80", "need_01_80", "need_05_90", "need_01_90"];
 
+/** Numbers of the bootstrap keep three decimals, so that an interval from 0.00012 to 0.114 does not look like two kinds of number. */
+export const plsDetailFormat = (table: string, column: string) => (/^pls_.+_boot$/.test(table) && /^(b|boot_.+|bc_.+)$/.test(column) ? "bias" : column);
+
 /** The same column key means something else in these tables. */
 export function plsDetailHeading(table: string, column: string): Pair | undefined {
   if (column === "kurtosis" && table === "pls_items_seen") return ["Kurtosis", "التفرطح"];
