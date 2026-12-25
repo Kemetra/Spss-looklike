@@ -1,6 +1,7 @@
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { inSpssOrder, type ShownTable } from "./spssOrder";
+import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -18,6 +19,7 @@ const LOW_AVE = 0.5;
 const HIGH_HTMT = 0.9;
 
 const TITLES: Record<string, Pair> = {
+  ...TEST_TITLES,
   descriptives: ["Means and percentages", "المتوسطات والنسب"],
   compare_groups: ["Comparison between groups", "المقارنة بين المجموعات"],
   correlation: ["Relationship between columns", "العلاقة بين الأعمدة"],
@@ -34,6 +36,7 @@ const TITLES: Record<string, Pair> = {
 
 /** SPSS's own table names, so that a result can be compared with a book or another thesis. */
 const TABLES: Record<string, Pair> = {
+  ...TEST_TABLES,
   descriptives: ["Descriptive Statistics", "الإحصاء الوصفي"],
   statistics: ["Statistics", "ملخص الإجابات"],
   frequencies: ["Frequencies", "التكرارات"],
@@ -97,10 +100,11 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set(["correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...OWN_TEST_TABLES, "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior"]);
 
 const WORDS: Record<string, Pair> = {
+  ...TEST_WORDS,
   n: ["N", "العدد (N)"],
   frequency: ["Frequency", "التكرار"],
   valid: ["Valid", "الصالح"],
@@ -243,7 +247,7 @@ const DIRECTIONS: Record<string, Pair> = {
 };
 
 const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count"]);
-const PROBABILITIES = new Set(["p", "p_holm"]);
+const PROBABILITIES = new Set(["p", "p_holm", "p_exact"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
 const ltr = (s: string, locale: Locale) => (locale === "ar" ? `\u200e${s}\u200e` : s);
@@ -678,6 +682,8 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     figures.push(...theory.figures);
   }
 
+  const tests = describeTests(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
+  paragraphs.push(...tests.paragraphs);
   const question = result.analysis === "ask" ? result.question : null;
   /** The two values in the words of the question. */
   const ends = question ? [question.from, question.to].map((v) => (question.groups ? v : ltr(v, locale))) : [];
@@ -785,6 +791,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   const noteNames = (code: string) =>
     result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
+    ...TEST_NOTES,
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
     small_groups: () => ["A group has fewer than 10 people. The confidence interval matters more than the p-value.", "توجد مجموعة فيها أقل من 10 أشخاص. فترة الثقة هنا أهم من القيمة الاحتمالية."],
     group_without_spread: (x) => [`Everyone in “${x}” has the same value, so Welch's test is not available.`, `كل القيم في مجموعة «${x}» متساوية، لذلك لا يتوفر اختبار ولش.`],
@@ -859,6 +866,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       ]),
     );
   }
+  footnotes.push(...tests.footnotes);
   if (find("effect_size")?.rows.some((r) => r.label.key === "cohen_d")) {
     footnotes.push(L(["Cohen's d: first group minus second, divided by the pooled standard deviation.", "كوهين د: المجموعة الأولى ناقص الثانية، مقسومًا على الانحراف المعياري المشترك."]));
   }
@@ -1088,6 +1096,9 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     ? structure.constructs.map((c) => c.name).join(comma)
     : model
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
-    : [result.outcome, question ? question.factor : result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");
-  return { locale, title: about ? `${L(TITLES[result.analysis])}: ${about}` : L(TITLES[result.analysis]), paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
+    : result.analysis === "repeated"
+      ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
+      : [result.outcome, question ? question.factor : result.group].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ");
+  const title = L(TITLES[find("share_change") ? "change" : result.analysis]);
+  return { locale, title: about ? `${title}: ${about}` : title, paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
 }

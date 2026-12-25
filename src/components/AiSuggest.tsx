@@ -14,6 +14,8 @@ type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | 
 const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
   descriptives: { needsOutcome: false, needsGroup: false, minVariables: 1 },
   compare_groups: { needsOutcome: true, needsGroup: true, minVariables: 0 },
+  repeated: { needsOutcome: false, needsGroup: false, minVariables: 2 },
+  association: { needsOutcome: true, needsGroup: true, minVariables: 0 },
   correlation: { needsOutcome: false, needsGroup: false, minVariables: 2 },
   regression: { needsOutcome: true, needsGroup: false, minVariables: 1 },
   reliability: { needsOutcome: false, needsGroup: false, minVariables: 2 },

@@ -43,6 +43,7 @@ python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates
 python3 e2e/models.py  # needs R; mediation, moderation and PLS-SEM, their drawings, saved choices
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
 python3 e2e/ask.py     # needs R; questions about a regression
+python3 e2e/group_tests.py  # needs R; rank, paired and category tests
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores, totals, two people in one row
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```

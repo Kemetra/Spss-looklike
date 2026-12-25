@@ -10,6 +10,8 @@ export type AnalysisKind =
   | "moderation"
   | "pls"
   | "theories"
+  | "repeated"
+  | "association"
   | "ask"
   | "prediction";
 /** Asked about a regression on the page rather than chosen from the list. */
@@ -160,6 +162,11 @@ export interface DataAnalysisRequest {
   completeRows: boolean;
   /** Standard errors that allow uneven spread (HC3). */
   robust: boolean;
+  /** Compare ranks instead of averages. */
+  ranks: boolean;
+  scheffe: boolean;
+  /** Association: the same question asked twice of the same people. */
+  paired: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;

@@ -27,6 +27,7 @@ const ORDER: Record<string, Pick[]> = {
   anova: ["ss", "df", "ms", "f", "p"],
   welch_anova: [["f", "welch_statistic"], "df1", "df2", "p"],
   tukey: ["diff", ["se_diff", "se"], "p", "ci_low", "ci_high"],
+  scheffe: ["diff", ["se_diff", "se"], "p", "ci_low", "ci_high"],
   games_howell: ["diff", ["se_diff", "se"], "p", "ci_low", "ci_high"],
   correlation_descriptives: ["mean", "sd", "n"],
   correlation_pairs: ["r", "ci_low", "ci_high", ["p", "p_two"], "p_holm", "n"],
@@ -142,6 +143,10 @@ export function inSpssOrder(result: DataAnalysisResult): ShownTable[] {
     if (t) shown.push(pick(t, ORDER[id], as));
   };
 
+  if (result.tables.some((t) => t.id === "effect_size") && !result.tables.some((t) => t.id === "group_stats")) {
+    // Ranks, the same people, or categories: the tables are already in order, and this effect size is not of a t-test or an ANOVA.
+    return result.tables.map((t) => ({ ...asItIs(t), id: t.id === "effect_size" ? "test_effect_size" : t.id }));
+  }
   if (result.analysis === "compare_groups") {
     const two = result.tables.some((t) => t.id === "t_test");
     if (two) {
@@ -155,7 +160,7 @@ export function inSpssOrder(result: DataAnalysisResult): ShownTable[] {
       add("levene");
       add("anova");
       add("effect_size", "anova_effect_size");
-      ["welch_anova", "tukey", "games_howell"].forEach((id) => add(id));
+      ["welch_anova", "tukey", "scheffe", "games_howell"].forEach((id) => add(id));
     }
   } else if (result.analysis === "correlation") {
     const about = take("correlation_descriptives");

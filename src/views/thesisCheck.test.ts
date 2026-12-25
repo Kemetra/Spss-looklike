@@ -296,3 +296,18 @@ describe("one wrong number in a correct thesis", () => {
     expect(missed).toEqual([]);
   });
 });
+
+describe("results added after these rules were written", () => {
+  const ranks = saved({
+    analysis: "compare_groups", outcome: "الرضا", group: "النوع",
+    tables: [
+      table("group_ranks", ["n", "mean_rank"], [["V2=1", ["ذكر"], [20, 14.25]], ["V2=2", ["أنثى"], [22, 28.1]]]),
+      table("mann_whitney", ["u", "z", "p", "p_exact"], [["mann_whitney", [], [75, -3.6512, 0.0261, 0.0214]]]),
+    ],
+  });
+  it("accepts the exact or the usual p-value of a rank test, and calls no other one wrong", () => {
+    const p = (text: string) => picture(check(word([["المتغير", "Sig."], ["الرضا", text]], "جدول: الرضا حسب النوع"), [ranks]))[1];
+    expect(p("0.0214")).not.toContain("x");
+    expect(p("0.0333")).toBe(". ?");
+  });
+});

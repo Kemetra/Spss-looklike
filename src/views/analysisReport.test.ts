@@ -249,6 +249,64 @@ it("shows an English name beside the Arabic one only where SPSS has that table",
   expect(buildReport(items, "ar").tables[0].title).toBe("إجابات كل فقرة: S");
 });
 
+describe("rank tests, repeated measures and categories", () => {
+  const table = (id: string, columns: string[], rows: [ReturnType<typeof word> | { key: string; names: string[] }, (number | null)[]][], subject: { key: string; names: string[] } | null = null) => ({
+    id, subject, columns: columns.map(word), rows: rows.map(([label, cells]) => ({ label, cells })),
+  });
+  const named = (...names: string[]) => ({ key: names.join("|"), names });
+  const base = { ...tTest(0.5, 0.1), notes: [] };
+
+  it("lets the exact p-value lead and names the higher group", () => {
+    const result: DataAnalysisResult = {
+      ...base,
+      tables: [
+        table("group_ranks", ["n", "mean_rank"], [[named("A"), [8, 5]], [named("B"), [8, 12]]]),
+        table("mann_whitney", ["u", "z", "p", "p_exact"], [[word("mann_whitney"), [10, -2.1, 0.036, 0.02]]]),
+        table("effect_size", ["value"], [[word("rank_biserial"), [-0.6]]]),
+      ],
+    };
+    const text = buildReport(result, "en").paragraphs.join(" ");
+    expect(text).toContain("higher in “B” than in “A”");
+    expect(text).toContain("p = .020");
+    expect(text).toContain("80.0% of cases");
+  });
+
+  it("uses Fisher's test when the expected counts are low, and never claims there is no relationship", () => {
+    const result: DataAnalysisResult = {
+      ...base,
+      analysis: "association",
+      tables: [
+        table("chi_square", ["chi2", "df", "p"], [[word("pearson_chi2"), [9, 4, 0.04]], [word("fisher_simulated"), [null, null, 0.07]]]),
+        table("effect_size", ["value"], [[word("cramer_v"), [0.3]]]),
+      ],
+      notes: [{ code: "fisher_leads", detail: word("44.0") }],
+    };
+    for (const locale of ["en", "ar"] as const) {
+      const report = buildReport(result, locale);
+      expect(report.paragraphs[0]).toContain("p = .070");
+      expect(report.paragraphs[0]).toContain(locale === "en" ? "does not prove" : "لا يثبت");
+      expect(report.title).toContain("الدرجة × النوع");
+    }
+  });
+
+  it("describes a change in the direction it went", () => {
+    const result: DataAnalysisResult = {
+      ...base,
+      analysis: "repeated",
+      outcome: null,
+      group: null,
+      tables: [
+        table("repeated_stats", ["mean"], [[named("قبل"), [2]], [named("بعد"), [3.5]]]),
+        table("paired_test", ["diff", "t", "p"], [[named("قبل", "بعد"), [-1.5, -4, 0.0004]]]),
+        table("effect_size", ["value"], [[word("cohen_dz"), [-0.8]]]),
+      ],
+    };
+    const report = buildReport(result, "ar");
+    expect(report.title).toContain("قبل، بعد");
+    expect(report.paragraphs[0]).toContain("متوسط «قبل» أقل من متوسط «بعد» بمقدار \u200e1.500\u200e");
+  });
+});
+
 describe("a question about a regression", () => {
   const cells = (cols: string[], rows: [string, number[]][]) => ({ columns: cols.map(word), rows: rows.map(([k, c]) => ({ label: word(k), cells: c })) });
   const asked = (diff: number, low: number, high: number, matters: number | null): DataAnalysisResult => ({

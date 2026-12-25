@@ -320,6 +320,31 @@ it("replays the preparation of an output file, and puts it in the snapshot", asy
   expect(s.current.snapshot()?.preparation).toEqual(prepared);
 });
 
+it("asks what a test for categories needs, and drops columns that do not fit it", () => {
+  const data = file("t", ["before", "after", "city", "score"]);
+  const words = (texts: string[]) => ({ kind: "text" as const, distinct: texts.length, answers: texts.map((text, i) => ({ value: i + 1, text, count: 3 })) });
+  Object.assign(data.columns[0], words(["No", "Yes"]));
+  Object.assign(data.columns[1], words(["Yes", "No"]));
+  Object.assign(data.columns[2], words(["Cairo", "Giza", "Minya"]));
+  data.columns[3].distinct = 40;
+  const choices = { ...NO_CHOICES, kind: "association" as const, outcome: "V1", group: "V2" };
+  // The same two answers may be one question asked twice, and only the person knows.
+  expect(readChoices(data, choices)).toMatchObject({ maybeTwice: true, request: null });
+  expect(readChoices(data, { ...choices, askedTwice: true }).request).toMatchObject({ outcome: "V1", group: "V2", paired: true });
+  expect(readChoices(data, { ...choices, group: "V3", askedTwice: true }).request).toMatchObject({ group: "V3", paired: false });
+  expect(readChoices(data, { ...choices, outcome: "V4" }).request).toBeNull();
+  expect(readChoices(data, { ...choices, kind: "compare_groups", group: "V3", paired: false }).request).toBeNull();
+});
+
+it("sends ranks and Scheffé only where they mean something", () => {
+  const data = file("t", ["a", "b", "c"]);
+  const wish = { ...NO_CHOICES, ranks: true, scheffe: true, chosen: ["V3", "V1"] };
+  expect(readChoices(data, { ...wish, kind: "correlation" }).request).toMatchObject({ ranks: false, scheffe: false });
+  // The order in which the measurements were chosen is kept.
+  expect(readChoices(data, { ...wish, kind: "repeated" }).request).toMatchObject({ ranks: true, variables: ["V3", "V1"] });
+  expect(readChoices(data, { ...wish, kind: "repeated", chosen: ["V1"] }).request).toBeNull();
+});
+
 it("keeps an answer with the regression it was asked about, beside the other results", async () => {
   const onResult = vi.fn();
   const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: () => {} }));
