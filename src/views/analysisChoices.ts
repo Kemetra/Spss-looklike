@@ -1,15 +1,26 @@
-import type { AnalysisKind, Axis, Construct, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, FollowUpKind, Preparation, Structure } from "../types/dataAnalysis";
+import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
+import type { AnalysisKind, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, FollowUpKind, Preparation, Structure } from "../types/dataAnalysis";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
-export const KINDS: Exclude<AnalysisKind, FollowUpKind>[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "regression", "mediation", "moderation", "pls", "theories", "reliability"];
+export const KINDS: Exclude<AnalysisKind, FollowUpKind>[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "regression", "mediation", "moderation", "pls", "theories", "cause_map", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
-/** An analysis with parts that an AI suggestion cannot name. */
-export const needsForm = (kind: AnalysisKind) => isModel(kind) || kind === "theories";
+/** Kinds that the optional AI cannot suggest, because they have parts that a suggestion cannot name yet. */
+export const needsForm = (kind: AnalysisKind): kind is "mediation" | "moderation" | "pls" | "theories" | "cause_map" =>
+  isModel(kind) || kind === "pls" || kind === "theories" || kind === "cause_map";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
 export const MAX_CONSTRUCTS = 15;
 export type Role = "amount" | "code";
+
+/** The person's drawing. The ids are column keys, or "H1", "H2"... for causes that are not in the file. */
+export interface MapChoice {
+  nodes: { id: string; x: number; y: number; name?: string }[];
+  arrows: MapArrow[];
+  /** The columns to hold constant, where the drawing leaves a choice. */
+  hold: string[] | null;
+}
+export const NO_MAP: MapChoice = { nodes: [], arrows: [], hold: null };
 
 /** Everything the person chooses for one analysis. Columns are named by key ("V1"). */
 export interface Choices extends TheoryChoices {
@@ -41,6 +52,7 @@ export interface Choices extends TheoryChoices {
   scheffe: boolean;
   /** Two columns of categories: whether they are one question asked twice of the same people. */
   askedTwice: boolean | null;
+  map: MapChoice;
 }
 
 export const NO_CHOICES: Choices = {
@@ -66,6 +78,7 @@ export const NO_CHOICES: Choices = {
   ranks: false,
   scheffe: false,
   askedTwice: null,
+  map: NO_MAP,
 };
 
 export const groupOptions = (columns: DataColumn[], outcome: string) =>
@@ -129,12 +142,59 @@ export const withoutConstruct = ({ constructs, paths }: Pick<Choices, "construct
   paths: paths.filter((p) => !p.includes(gone)).map((p) => p.map((i) => (i > gone ? i - 1 : i)) as [number, number]),
 });
 
+const isHidden = (id: string) => id.startsWith("H");
+
+/** The drawing without the columns in `gone`. */
+function cutMap(map: MapChoice, keep: (id: string) => boolean): MapChoice {
+  return {
+    nodes: map.nodes.filter((n) => keep(n.id)),
+    arrows: map.arrows.filter((a) => keep(a.from) && keep(a.to)),
+    hold: map.hold?.every(keep) ? map.hold : null,
+  };
+}
+
+/** The cause map of the form: what is drawn, what may be added, and what the drawing says. */
+function readCauseMap(columns: DataColumn[], choices: Choices) {
+  const usable = columns.filter((c) => c.valid > 0 && c.distinct > 1 && (c.kind === "numeric" || c.distinct <= 20));
+  const map = cutMap(choices.map, (id) => isHidden(id) || usable.some((c) => c.key === id));
+  const drawn = (key: string, from: DataColumn[]) => (from.some((c) => c.key === key) && map.nodes.some((n) => n.id === key) ? key : "");
+  const outcomes = usable.filter((c) => c.kind === "numeric" && c.distinct > 2);
+  const outcome = drawn(choices.outcome, outcomes);
+  const focals = usable.filter((c) => c.key !== outcome && (c.kind === "numeric" || c.distinct === 2));
+  const focal = drawn(choices.focal, focals);
+  const graph: CauseGraph = { nodes: map.nodes.map((n) => n.id), arrows: map.arrows, hidden: map.nodes.map((n) => n.id).filter(isHidden) };
+  const answer = focal && outcome ? readMap(graph, focal, outcome) : null;
+  const chosen = answer?.sets.find((s) => s.hold.join() === map.hold?.join()) ?? answer?.sets[0] ?? null;
+  return {
+    map, graph, outcomes, outcome, focals, focal, answer, chosen,
+    others: usable.filter((c) => !map.nodes.some((n) => n.id === c.key)),
+    full: map.nodes.length >= MAX_MAP_NODES,
+    roles: chosen ? rolesOf(graph, focal, outcome, chosen) : {},
+    complete: chosen !== null,
+  };
+}
+
+function mapRecord({ map, graph, focal, outcome, chosen }: ReturnType<typeof readCauseMap>): CauseMapRecord | null {
+  if (!chosen) return null;
+  const place = (id: string) => graph.nodes.indexOf(id);
+  return {
+    nodes: map.nodes.map((n) => ({ name: n.name ?? n.id, hidden: isHidden(n.id), x: n.x, y: n.y })),
+    arrows: map.arrows.map((a) => [place(a.from), place(a.to)]),
+    focal: place(focal),
+    outcome: place(outcome),
+    held: chosen.hold.map(place),
+    lacking: chosen.lacking.map(place),
+    claims: claimsOf(graph).map((c) => [c.a, c.b, ...c.given].map(place)),
+  };
+}
+
 /** What the form shows for these choices, and the request they make once nothing is left to answer. */
 export function readChoices(data: DatasetSummary, choices: Choices) {
   const { kind, chosen, method, completeRows, paired, roles, noAnswer } = choices;
   const { columns } = data;
   const model = isModel(kind) ? readModel(columns, choices) : null;
   const structure = kind === "pls" ? readStructure(columns, choices) : null;
+  const cause = kind === "cause_map" ? readCauseMap(columns, choices) : null;
   const byKey = new Map(columns.map((c) => [c.key, c]));
   // Theories about groups choose columns like a group comparison, and theories about factors like a regression.
   const theoretical = kind === "theories";
@@ -143,11 +203,11 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const asRegression = kind === "regression" || (theoretical && !asGroups);
   const grouped = asGroups || association;
   const single = grouped || asRegression;
-  const many = !grouped && !model && !structure;
+  const many = !grouped && !model && !structure && !cause;
   const numeric = columns.filter((c) => c.kind === "numeric");
   // A column chosen for another analysis may not fit this one.
   const outcomes = association ? categoryColumns(columns) : numeric;
-  const outcome = model ? model.outcome : outcomes.some((c) => c.key === choices.outcome) ? choices.outcome : "";
+  const outcome = model ? model.outcome : cause ? cause.outcome : outcomes.some((c) => c.key === choices.outcome) ? choices.outcome : "";
   const groups = association ? outcomes.filter((c) => c.key !== outcome) : groupOptions(columns, outcome);
   const group = groups.some((c) => c.key === choices.group) ? choices.group : "";
   const listed =
@@ -159,8 +219,8 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           ? numeric
           : columns;
   const options = listed.filter((c) => c.valid > 0 && !(asRegression && c.key === outcome));
-  const variables = model ? model.covariates : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
-  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...(structure ? structure.constructs.flatMap((c) => c.items) : []), ...variables]
+  const variables = cause ? (cause.chosen?.hold ?? []) : model ? model.covariates : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
+  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...(structure ? structure.constructs.flatMap((c) => c.items) : []), ...(cause ? cause.graph.nodes : variables)]
     .map((k) => byKey.get(k))
     .filter((c): c is DataColumn => c !== undefined);
 
@@ -183,22 +243,24 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const theoriesReady = !theoretical || (said && !same && targets.length <= MAX_PARTS);
   const enough = structure
     ? structure.complete
-    : !theoriesReady
-      ? false
-      : model
-        ? model.complete
-        : asGroups
-          ? Boolean(outcome && group) && paired === false
-          : association
-            ? Boolean(outcome && group) && (!maybeTwice || choices.askedTwice !== null)
-            : variables.length >= (kind === "correlation" || kind === "reliability" || kind === "repeated" ? 2 : 1) && (!asRegression || Boolean(outcome));
+    : cause
+      ? cause.complete
+      : !theoriesReady
+        ? false
+        : model
+          ? model.complete
+          : asGroups
+            ? Boolean(outcome && group) && paired === false
+            : association
+              ? Boolean(outcome && group) && (!maybeTwice || choices.askedTwice !== null)
+              : variables.length >= (kind === "correlation" || kind === "reliability" || kind === "repeated" ? 2 : 1) && (!asRegression || Boolean(outcome));
 
   const request: DataAnalysisRequest | null =
     enough && askRole.every((c) => roles[c.key])
       ? {
           token: data.token,
           analysis: kind,
-          outcome: single || model ? outcome : null,
+          outcome: single || model || cause ? outcome : null,
           group: grouped ? group : null,
           variables,
           method,
@@ -212,10 +274,11 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },
           structure: structure && { constructs: structure.constructs, paths: structure.paths },
           theories: both,
+          map: cause && mapRecord(cause),
         }
       : null;
 
-  return { single, many, model, structure, theories, asGroups, asRegression, outcome, outcomes, group, groups, maybeTwice, threeGroups, numeric, listed, options, variables, askRole, suspects, request };
+  return { single, many, model, structure, theories, asGroups, asRegression, outcome, outcomes, group, groups, maybeTwice, threeGroups, cause, numeric, listed, options, variables, askRole, suspects, request };
 }
 
 export type DataSource = { type: "file"; path: string } | { type: "sample"; locale: "ar" | "en" };
@@ -268,7 +331,14 @@ export function readSession(raw: unknown): SavedSession | null {
   const usable =
     KINDS.some((k) => k === choices.kind) && isStrings(choices.chosen) && isObject(choices.roles) && isObject(choices.noAnswer) &&
     [choices.mediators, choices.covariates].every((list) => list === undefined || isStrings(list)) && isStructure(choices);
-  if (!known || !usable || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
+  const drawing = choices.map;
+  const drawn =
+    drawing === undefined ||
+    (isObject(drawing) && Array.isArray(drawing.nodes) && Array.isArray(drawing.arrows) &&
+      drawing.nodes.every((n) => isObject(n) && typeof n.id === "string" && typeof n.x === "number" && typeof n.y === "number") &&
+      drawing.arrows.every((a) => isObject(a) && typeof a.from === "string" && typeof a.to === "string") &&
+      (drawing.hold === null || isStrings(drawing.hold)));
+  if (!known || !usable || !drawn || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
   return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices) }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
 }
 
@@ -313,6 +383,16 @@ export function movePreparation(saved: SavedSession, data: DatasetSummary): Prep
   };
 }
 
+function moveMap(map: MapChoice, newKey: (old: string) => string): MapChoice {
+  const move = (id: string) => (isHidden(id) ? id : newKey(id));
+  const moved = {
+    nodes: map.nodes.map((n) => ({ ...n, id: move(n.id) })),
+    arrows: map.arrows.map((a) => ({ from: move(a.from), to: move(a.to) })),
+    hold: map.hold && map.hold.map(move),
+  };
+  return cutMap(moved, Boolean);
+}
+
 /** Moves choices to a changed file by column name. A column that is gone, or whose kind of answer changed, is asked again. */
 export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices {
   const newKey = keyMover(saved, data);
@@ -330,6 +410,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
     covariates: choices.covariates.map(newKey).filter(Boolean),
     constructs: choices.constructs.map((c) => ({ ...c, items: c.items.map(newKey).filter(Boolean) })),
     theories: moveTheories(choices.theories, newKey),
+    map: moveMap(choices.map, newKey),
     roles: moved(choices.roles, newKey),
     noAnswer: moved(choices.noAnswer, (id) => {
       const [key, value] = id.split(":");
@@ -354,13 +435,14 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     covariates: all(choices.covariates),
     constructs: choices.constructs.map((c) => ({ ...c, items: all(c.items) })),
     theories: moveTheories(choices.theories, keep),
+    map: cutMap(choices.map, (id) => isHidden(id) || known.has(id)),
   };
 }
 
 const amounts = (...keys: string[]): Record<string, Role> => Object.fromEntries(keys.map((k) => [k, "amount" as const]));
 
 /** Questions to try on the sample questionnaire. Its columns never change, so keys are safe here. */
-export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "theories" | "repeated" | "association"; choices: Choices }[] = [
+export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "theories" | "repeated" | "association" | "cause_map"; choices: Choices }[] = [
   { id: "describe", choices: { ...NO_CHOICES, chosen: ["V1", "V2", "V3", "V19"], roles: amounts("V2", "V19"), noAnswer: { "V2:99": true } } },
   { id: "gender", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V1", paired: false, roles: amounts("V19") } },
   { id: "year", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V3", paired: false, roles: amounts("V19") } },
@@ -392,6 +474,34 @@ export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" 
         { ...NO_THEORY, signs: { V17: 1, V18: 1 }, places: { V17: 1, V18: 2 } },
         { ...NO_THEORY, signs: { V17: 1, V18: 1 }, places: { V17: 2, V18: 1 } },
       ],
+    },
+  },
+  {
+    id: "cause_map",
+    choices: {
+      ...NO_CHOICES,
+      kind: "cause_map",
+      outcome: "V19",
+      focal: "V17",
+      roles: amounts("V17", "V18", "V19"),
+      map: {
+        nodes: [
+          { id: "V17", x: 90, y: 220 },
+          { id: "V19", x: 670, y: 220 },
+          { id: "V3", x: 380, y: 60 },
+          { id: "V18", x: 380, y: 370 },
+          { id: "V1", x: 650, y: 60 },
+        ],
+        arrows: [
+          { from: "V17", to: "V19" },
+          { from: "V3", to: "V17" },
+          { from: "V3", to: "V19" },
+          { from: "V17", to: "V18" },
+          { from: "V18", to: "V19" },
+          { from: "V1", to: "V19" },
+        ],
+        hold: null,
+      },
     },
   },
   { id: "reliability", choices: { ...NO_CHOICES, kind: "reliability", chosen: ["V9", "V10", "V11", "V12"] } },

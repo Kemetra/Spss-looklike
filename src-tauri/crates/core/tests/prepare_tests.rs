@@ -388,6 +388,7 @@ fn analyse(
         model: None,
         structure: None,
         theories: vec![],
+        map: None,
         question: None,
     };
     Some(run_analysis(data, &request, &rscript).unwrap())

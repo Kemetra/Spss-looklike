@@ -12,6 +12,7 @@ export type AnalysisKind =
   | "theories"
   | "repeated"
   | "association"
+  | "cause_map"
   | "ask"
   | "prediction";
 /** Asked about a regression on the page rather than chosen from the list. */
@@ -152,6 +153,20 @@ export interface Theory {
   tiedEqual: boolean;
 }
 
+/** A drawing of what affects what. Numbers are places in `nodes`. Mirrors `CauseMap` in the Rust core. */
+export interface CauseMapRecord {
+  /** `name`: a column key in a request and its name in a result; the person's own words when `hidden`. */
+  nodes: { name: string; hidden: boolean; x: number; y: number }[];
+  arrows: [number, number][];
+  focal: number;
+  outcome: number;
+  held: number[];
+  /** Causes that are not in the file, although they should be held constant. */
+  lacking: number[];
+  /** Pairs that the drawing says are unrelated once the columns after them are held constant. */
+  claims: number[][];
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -172,6 +187,7 @@ export interface DataAnalysisRequest {
   model: AnalysisModel | null;
   structure: Structure | null;
   theories: Theory[];
+  map: CauseMapRecord | null;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
 }
@@ -216,6 +232,7 @@ export interface DataAnalysisResult {
   structure?: Structure | null;
   /** Missing in results of an older version. */
   theories?: Theory[];
+  map?: CauseMapRecord | null;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Regression only; missing in results of an older version. */
@@ -315,7 +332,26 @@ export type ReportFigure =
       perfect: string;
       /** Averages of groups of people; `low` to `high` holds the middle 80% of a group. */
       groups: { guess: number; real: number; low: number | null; high: number | null; text: string }[];
-    };
+    }
+  | { type: "map"; caption: string; nodes: DiagramNode[]; arrows: DiagramArrow[] };
+
+/** A box of a drawing. Places are read from the start side: Arabic shows them from the right. */
+export interface DiagramNode {
+  id: string;
+  label: string;
+  /** A second, smaller line. */
+  note?: string;
+  x: number;
+  y: number;
+  tone?: "plain" | "strong" | "accent" | "warn";
+  dashed?: boolean;
+}
+export interface DiagramArrow {
+  from: string;
+  to: string;
+  text?: string;
+  faint?: boolean;
+}
 
 /** One example from `checks.json`, repeated on this computer. */
 export interface NumberCheckResult {

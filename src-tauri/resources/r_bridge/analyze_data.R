@@ -432,10 +432,11 @@ item_table <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "theories", "ask", "prediction", "pls")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls")) source("models.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") source("pls.R", encoding = "UTF-8")
 if (mode == "theories") source("theories.R", encoding = "UTF-8")
+if (mode == "cause_map") source("cause_map.R", encoding = "UTF-8")
 source("tests.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
@@ -454,6 +455,7 @@ switch(mode,
   moderation = moderation(data),
   pls = pls(data),
   theories = theories(data),
+  cause_map = cause_map(data),
   ask = ask(data),
   prediction = prediction(data),
   stop("Unknown mode: ", mode)

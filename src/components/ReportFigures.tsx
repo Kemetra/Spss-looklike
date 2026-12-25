@@ -1,5 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
+import { DiagramCanvas } from "./DiagramCanvas";
+import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
 import { StructureDiagram } from "./StructureDiagram";
 
@@ -298,6 +300,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
     case "structure":
       return <StructureDiagram constructs={figure.constructs} paths={figure.paths} label={figure.caption} />;
+    case "map":
+      return <DiagramCanvas nodes={figure.nodes} arrows={figure.arrows} label={figure.caption} />;
     case "shares":
       return <ShareBars figure={figure} />;
     case "lines":

@@ -307,6 +307,48 @@ describe("rank tests, repeated measures and categories", () => {
   });
 });
 
+describe("cause map report", () => {
+  const node = (name: string, hidden = false) => ({ name, hidden, x: 0, y: 0 });
+  const effect = (b: number, low: number, high: number) => cells("held", [], [b, low, high, low > 0 ? 0.001 : 0.4]);
+  const causeMap = (low: number, lacking: number[], p: number): DataAnalysisResult => ({
+    ...tTest(0.5, 0),
+    analysis: "cause_map",
+    outcome: "Y",
+    group: null,
+    map: { nodes: [node("X"), node("Y"), node("Z"), node("W"), node("U", true)], arrows: [[0, 1], [2, 0], [2, 1], [4, 0], [4, 1]], focal: 0, outcome: 1, held: [2], lacking, claims: [[0, 3]] },
+    tables: [
+      table("map_effect", null, ["b", "ci_low", "ci_high", "p"], [cells("alone", [], [0.7, 0.5, 0.9, 0.001]), effect(0.5, low, 0.8)]),
+      table("overturn", null, ["partial_r2", "to_unclear", "to_gone"], [cells("V1", ["X"], [20, 12.34, 23.1])]),
+      table("hidden_limit", null, ["times_unclear", "times_gone"], [cells("V3", ["Z"], [1.52, 3.44])]),
+      table("map_checks", null, ["r", "n", "p", "p_holm"], [cells("V1|V4|V3", ["X", "W", "Z"], [0.3, 100, p, p])]),
+    ],
+    notes: [],
+  });
+
+  it("ties the answer to the map, and says what could overturn it", () => {
+    const report = buildReport(causeMap(0.2, [], 0.5), "en");
+    const text = report.paragraphs.join("\n");
+    expect(text).toContain("If your map is right, each point more of “X” raises “Y” by 0.500");
+    expect(text).toContain("0.700 instead of 0.500");
+    expect(text).toContain("explains 23.1% of what is left");
+    expect(text).toContain("must be 1.5 times as strong to make the result unclear, and 3.4 times to remove it");
+    expect(text).toContain("do not contradict the map");
+    expect(report.tables.at(-1)!.rows[0][0]).toBe("X - W (holding Z)");
+    const figure = report.figures![0];
+    expect(figure.type === "map" && [figure.arrows[0].text, figure.nodes[2].tone, figure.nodes[4].dashed]).toEqual(["0.500", "accent", true]);
+  });
+
+  it("names a missing cause and a disagreement, and has nothing to overturn without a clear answer", () => {
+    const text = buildReport(causeMap(0.2, [4], 0.01), "en").paragraphs.join("\n");
+    expect(text).not.toContain("If your map is right");
+    expect(text).toContain("not complete, because “U” affects both sides");
+    expect(text).toContain("“X” and “W” are unrelated once “Z” is held constant, but in the data they are related");
+    const unclear = buildReport(causeMap(-0.2, [], 0.5), "ar").paragraphs.join("\n");
+    expect(unclear).toContain("لا توجد أدلة كافية على أن «X» يؤثر في «Y» بعد تثبيت «Z»");
+    expect(unclear).not.toContain("سبب ناقص يفسر");
+  });
+});
+
 describe("a question about a regression", () => {
   const cells = (cols: string[], rows: [string, number[]][]) => ({ columns: cols.map(word), rows: rows.map(([k, c]) => ({ label: word(k), cells: c })) });
   const asked = (diff: number, low: number, high: number, matters: number | null): DataAnalysisResult => ({

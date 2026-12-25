@@ -21,6 +21,8 @@ const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 /// Rank tests, repeated measures and tests for categories, read by the script above.
 const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
+/// The cause map, which also uses the models.
+const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -50,6 +52,8 @@ pub enum AnalysisKind {
     Repeated,
     /// Two columns of categories: `outcome` in the rows of the table and `group` in its columns.
     Association,
+    /// The effect of a factor according to a drawing of causes. `variables` are held constant.
+    CauseMap,
     /// How different is the expected result at two values of one factor of a regression?
     Ask,
     /// How well does a regression predict people it has not seen?
@@ -71,6 +75,7 @@ impl AnalysisKind {
             Self::Theories => "theories",
             Self::Repeated => "repeated",
             Self::Association => "association",
+            Self::CauseMap => "cause_map",
             Self::Ask => "ask",
             Self::Prediction => "prediction",
         }
@@ -131,6 +136,9 @@ pub struct DataAnalysisRequest {
     /// Theories only: the two to compare.
     #[serde(default)]
     pub theories: Vec<Theory>,
+    /// Cause map only.
+    #[serde(default)]
+    pub map: Option<CauseMap>,
     /// `Ask` only, beside the columns of the regression it is about.
     #[serde(default)]
     pub question: Option<Question>,
@@ -158,6 +166,50 @@ pub struct Construct {
 /// How R refers to a construct. Column keys start with other letters.
 fn construct_key(place: usize) -> String {
     format!("L{}", place + 1)
+}
+
+/// A drawing of what affects what. The screen reads it and decides what to hold constant; here it
+/// is checked, calculated with and kept with the result. Numbers are places in `nodes`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CauseMap {
+    pub nodes: Vec<MapNode>,
+    pub arrows: Vec<[usize; 2]>,
+    pub focal: usize,
+    pub outcome: usize,
+    pub held: Vec<usize>,
+    /// Causes that are not in the file, although they should be held constant.
+    pub lacking: Vec<usize>,
+    /// Pairs that the drawing says are unrelated once the columns after them are held constant.
+    pub claims: Vec<Vec<usize>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapNode {
+    /// A column key in a request and its name in a result; the person's own words when `hidden`.
+    pub name: String,
+    pub hidden: bool,
+    pub x: f64,
+    pub y: f64,
+}
+
+const MAX_MAP_NODES: usize = 16;
+
+impl CauseMap {
+    fn columns(&self) -> impl Iterator<Item = &String> {
+        self.nodes.iter().filter(|n| !n.hidden).map(|n| &n.name)
+    }
+
+    /// The key of a column on the map; an error for a hidden cause or a place that does not exist.
+    fn column(&self, place: usize) -> CoreResult<&String> {
+        match self.nodes.get(place) {
+            Some(n) if !n.hidden => Ok(&n.name),
+            _ => Err(CoreError::InvalidArgument(format!(
+                "No column at place {place} of the map"
+            ))),
+        }
+    }
 }
 
 /// Two values of one factor. A category is given by the numbers of its groups.
@@ -262,6 +314,7 @@ impl DataAnalysisRequest {
                 .iter()
                 .flat_map(|s| s.constructs.iter().flat_map(|c| &c.items)),
         )
+        .chain(self.map.iter().flat_map(CauseMap::columns))
     }
 }
 
@@ -316,6 +369,7 @@ pub struct DataAnalysisResult {
     pub model: Option<Model>,
     pub structure: Option<Structure>,
     pub theories: Vec<Theory>,
+    pub map: Option<CauseMap>,
     pub question: Option<NamedQuestion>,
     /// Regression only.
     pub factors: Vec<Factor>,
@@ -407,6 +461,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     fs::write(dir.join("pls.R"), PLS)?;
     fs::write(dir.join("theories.R"), THEORIES)?;
     fs::write(dir.join("tests.R"), TESTS)?;
+    fs::write(dir.join("cause_map.R"), CAUSE_MAP)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -786,6 +841,27 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 push(&format!("tied{}", i + 1), &[&tied.to_string()]);
             }
         }
+        AnalysisKind::CauseMap => {
+            let map = chosen_map(req)?;
+            let outcome = map.column(map.outcome)?;
+            quantity(outcome)?;
+            let mut text = Vec::new();
+            for v in map.columns() {
+                if data.summary.columns[known_column(data, v)?].kind == ColumnKind::Text
+                    || req.categories.contains(v)
+                {
+                    text.push(v);
+                }
+            }
+            push("outcome", &[outcome]);
+            push("focal", &[map.column(map.focal)?]);
+            push("covariates", &variables);
+            push("categorical", &text);
+            for (i, claim) in map.claims.iter().enumerate() {
+                let keys = claim.iter().map(|&place| map.column(place));
+                push(&format!("check{i}"), &keys.collect::<CoreResult<Vec<_>>>()?);
+            }
+        }
     }
     Ok(args)
 }
@@ -914,6 +990,45 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
         }
     }
     Ok(s)
+}
+
+/// The map of a request, if its places exist and agree with the rest of the request.
+fn chosen_map(req: &DataAnalysisRequest) -> CoreResult<&CauseMap> {
+    let map = req
+        .map
+        .as_ref()
+        .ok_or_else(|| CoreError::data("choose_columns", ""))?;
+    if map.nodes.len() > MAX_MAP_NODES {
+        return Err(CoreError::data(
+            "too_many_columns",
+            MAX_MAP_NODES.to_string(),
+        ));
+    }
+    let columns: Vec<_> = map.columns().collect();
+    let twice = (1..columns.len()).any(|i| columns[..i].contains(&columns[i]));
+    if twice || map.focal == map.outcome {
+        return Err(CoreError::data("same_column_twice", ""));
+    }
+    let held = map
+        .held
+        .iter()
+        .map(|&place| map.column(place))
+        .collect::<CoreResult<Vec<_>>>()?;
+    let count = map.nodes.len();
+    let fits = req.outcome.as_ref() == Some(map.column(map.outcome)?)
+        && held.iter().copied().eq(&req.variables)
+        && !map.held.contains(&map.focal)
+        && !map.held.contains(&map.outcome)
+        && map.arrows.iter().flatten().all(|&place| place < count)
+        && (map.lacking.iter()).all(|&place| map.nodes.get(place).is_some_and(|n| n.hidden))
+        && map.claims.len() <= count * count
+        && map.claims.iter().all(|c| (2..=count).contains(&c.len()));
+    if !fits {
+        return Err(CoreError::InvalidArgument(
+            "The map does not fit the request".into(),
+        ));
+    }
+    Ok(map)
 }
 
 /// The averaged columns and the answer range behind a score column.
@@ -1074,6 +1189,19 @@ pub fn run_analysis(
                 ..t.clone()
             })
             .collect(),
+        map: req.map.as_ref().map(|m| CauseMap {
+            nodes: (m.nodes.iter())
+                .map(|n| MapNode {
+                    name: if n.hidden {
+                        n.name.clone()
+                    } else {
+                        column_name(data, &n.name)
+                    },
+                    ..n.clone()
+                })
+                .collect(),
+            ..m.clone()
+        }),
         question: (req.question.as_ref())
             .filter(|_| req.analysis == AnalysisKind::Ask)
             .map(|q| named_question(data, req, q)),

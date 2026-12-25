@@ -3,6 +3,8 @@ import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, Res
 import { inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 
+import { mapFigure, mapParagraphs } from "./causeMapReport";
+
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
 
@@ -20,6 +22,7 @@ const HIGH_HTMT = 0.9;
 
 const TITLES: Record<string, Pair> = {
   ...TEST_TITLES,
+  cause_map: ["Cause map", "خريطة الأسباب"],
   descriptives: ["Means and percentages", "المتوسطات والنسب"],
   compare_groups: ["Comparison between groups", "المقارنة بين المجموعات"],
   correlation: ["Relationship between columns", "العلاقة بين الأعمدة"],
@@ -92,6 +95,11 @@ const TABLES: Record<string, Pair> = {
   answer: ["The difference", "الفرق"],
   expected: ["The expected average", "المتوسط المتوقع"],
   regions: ["Where the relationship is clear (Johnson-Neyman)", "أين تكون العلاقة واضحة (جونسون-نيمان)"],
+  map_effect: ["The answer, with and without holding columns constant", "الإجابة مع تثبيت الأعمدة ودونه"],
+  overturn: ["How strong a missing cause must be", "كم يجب أن يكون السبب الناقص قويًا"],
+  hidden_cause: ["What is left if a cause as strong as a column you held is missing", "ما يتبقى لو نقص سبب بقوة عمود ثبّتّه"],
+  hidden_limit: ["How many times as strong as each column it must be", "كم مرة يجب أن يكون أقوى من كل عمود"],
+  map_checks: ["Does the data agree with the map?", "هل تتفق البيانات مع الخريطة؟"],
 };
 
 /** Names of the bands of width (k-1)/k. A descriptive convention, used only for 3 and 5 options. */
@@ -101,7 +109,8 @@ const LEVELS: Record<number, Pair[]> = {
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
 const OUR_TABLES = new Set([...OWN_TEST_TABLES, "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
-  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior"]);
+  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
+  "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
 const WORDS: Record<string, Pair> = {
   ...TEST_WORDS,
@@ -228,6 +237,16 @@ const WORDS: Record<string, Pair> = {
   difference: ["Difference", "الفرق"],
   expected: ["Expected average", "المتوسط المتوقع"],
   direction: ["Relationship", "العلاقة"],
+  alone: ["Holding nothing constant", "دون تثبيت شيء"],
+  held: ["As the map says", "كما تقول الخريطة"],
+  partial_r2: ["Share of the result it accounts for %", "نصيبه من تباين النتيجة %"],
+  to_unclear: ["Enough to make it unclear %", "يكفي لجعله غير واضح %"],
+  to_gone: ["Enough to remove it %", "يكفي لإلغائه %"],
+  times: ["Times as strong", "القوة بالمرات"],
+  r2_factor: ["Explains of the cause %", "يفسر من السبب %"],
+  r2_result: ["Explains of the result %", "يفسر من النتيجة %"],
+  times_unclear: ["Times needed to make it unclear", "المرات اللازمة لجعله غير واضح"],
+  times_gone: ["Times needed to remove it", "المرات اللازمة لإلغائه"],
   rho_a: ["rho_A", "rho_A"],
   rho_c: ["Composite reliability (rho_C)", "الثبات المركب (rho_C)"],
   ave: ["AVE", "متوسط التباين المستخلص (AVE)"],
@@ -246,7 +265,8 @@ const DIRECTIONS: Record<string, Pair> = {
   "0": ["not clear", "غير واضحة"],
 };
 
-const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count"]);
+const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count", "times"]);
+const ONE_DECIMAL = new Set(["weight", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone"]);
 const PROBABILITIES = new Set(["p", "p_holm", "p_exact"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
@@ -274,7 +294,7 @@ export function formatNumber(key: string, value: number | null): string {
   key = key.split("|")[0];
   if (PROBABILITIES.has(key)) return formatP(value);
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
-  if (key.endsWith("percent") || key === "weight" || key === "inside") return fixed(value, 1);
+  if (key.endsWith("percent") || ONE_DECIMAL.has(key)) return fixed(value, 1);
   if (key === "chance" || key === "theory1" || key === "theory2" || key === "neither") return formatChance(value);
   if (key === "first" || key === "second" || key === "bf_u") return formatRatio(value);
   const size = Math.abs(value);
@@ -312,6 +332,11 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     if (l.names.length > 1 && (t.id === "indirect" || t.id.startsWith("pls_"))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
     if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
     if (t.id === "prediction_groups") return `${L(["Group", "مجموعة"])} ${l.key.replace("group", "")}`;
+    if (t.id === "map_checks") {
+      const [a, b, ...given] = l.names;
+      const held = given.join(locale === "ar" ? "، " : ", ");
+      return `${a} - ${b}${held && (locale === "ar" ? ` (بعد تثبيت ${held})` : ` (holding ${held})`)}`;
+    }
     return label(l);
   };
   const find = (id: string) => result.tables.find((t) => t.id === id);
@@ -684,6 +709,12 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   const tests = describeTests(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...tests.paragraphs);
+  const map = result.map;
+  if (result.analysis === "cause_map" && map) {
+    paragraphs.push(...mapParagraphs(result, map, locale, { num, pText }));
+    figures.push(mapFigure(result, map, locale, formatNumber));
+  }
+
   const question = result.analysis === "ask" ? result.question : null;
   /** The two values in the words of the question. */
   const ends = question ? [question.from, question.to].map((v) => (question.groups ? v : ltr(v, locale))) : [];
@@ -1011,6 +1042,26 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     );
   }
   if (theory) footnotes.push(...theory.footnotes);
+  if (map) {
+    footnotes.push(
+      L([
+        "Ordinary regression with straight-line relationships; the standard errors assume equal spread of the errors.",
+        "انحدار خطي عادي يفترض علاقات مستقيمة، والأخطاء المعيارية تفترض تساوي تشتت الأخطاء.",
+      ]),
+      L([
+        "Missing causes: the method of Cinelli and Hazlett (2020). An empty cell means that no strength up to 100 times is enough.",
+        "الأسباب الناقصة بطريقة سينيلي وهازلت (Cinelli & Hazlett, 2020). الخلية الفارغة تعني أن أي قوة حتى 100 مرة لا تكفي.",
+      ]),
+    );
+    if (find("map_checks")) {
+      footnotes.push(
+        L([
+          "Pairs without an arrow: partial correlation. Where a column holds categories, r shows strength only. Each pair uses everyone who answered its columns.",
+          "الأعمدة التي لا سهم بينها: ارتباط جزئي. عندما يكون العمود فئات، تبين r القوة فقط دون اتجاه. وكل زوج محسوب لكل من أجاب عن أعمدته.",
+        ]),
+      );
+    }
+  }
   if (result.missingCodes.length > 0) {
     const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
@@ -1094,7 +1145,9 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   const about = structure
     ? structure.constructs.map((c) => c.name).join(comma)
-    : model
+    : map
+      ? [map.nodes[map.focal].name, outcome].join(comma)
+      : model
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)

@@ -52,7 +52,8 @@ async function replay(opened: DatasetSummary, wanted: Preparation) {
   }
 }
 
-const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify(request) : null);
+/** Moving a box of a drawing changes no number, so it does not ask for a new calculation. */
+const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify(request, (k, v) => (k === "x" || k === "y" ? undefined : v)) : null);
 
 interface FollowUp {
   /** The request of the result it is about. */

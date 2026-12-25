@@ -11,7 +11,7 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-from scipy import stats
+from scipy import optimize, stats
 
 RESOURCES = Path(__file__).resolve().parent.parent / "src-tauri" / "resources"
 
@@ -395,6 +395,40 @@ def association(rows, check):
 
 
 RANK_METHODS = {"compare_groups": compare_ranks, "repeated": repeated_ranks}
+def cause_map(rows, check):
+    """A missing cause is put into the regression as if it had been measured (Cinelli and Hazlett, 2020)."""
+    y, x = column(rows, check["outcome"]), column(rows, check["map"]["nodes"][check["map"]["focal"]]["name"])
+    held = [column(rows, v) for v in check["variables"]]
+    b, v, df, _ = ols(y, x, *held)
+    out = {("map_effect", 1, "b"): b[1], ("map_effect", 1, "se"): np.sqrt(v[1, 1])}
+
+    def left(target, *columns):
+        design = np.column_stack([np.ones(len(target)), *columns])
+        return target - design @ np.linalg.lstsq(design, target, rcond=None)[0]
+
+    rest_y, rest_x = left(y, x, *held), left(x, *held)
+
+    def with_cause(share_x, share_y):
+        """The regression after adding a column that explains exactly these shares of what is left."""
+        noise = left(np.random.default_rng(1).normal(size=len(y)), x, y, *held)
+        unit = lambda a: a / np.sqrt(a @ a)
+        z = unit(rest_x) * np.sqrt(share_x) + np.sqrt(1 - share_x) * (unit(rest_y) * np.sqrt(share_y) + unit(noise) * np.sqrt(1 - share_y))
+        b, v, df, _ = ols(y, x, *held, z)
+        return b[1], b[1] - stats.t.ppf(0.975, df) * np.sqrt(v[1, 1])
+
+    for name, end in (("to_gone", 0), ("to_unclear", 1)):
+        out["overturn", 0, name] = 100 * optimize.brentq(lambda s: with_cause(s, s)[end], 1e-9, 0.99, xtol=1e-13)
+
+    # The strength of the held column, and of a missing cause twice as strong.
+    share = lambda target, added, *others: 1 - (left(target, added, *others) ** 2).sum() / (left(target, *others) ** 2).sum()
+    of_x, of_y = share(x, held[0]), share(y, held[0], x)
+    twice_x = 2 * of_x / (1 - of_x)
+    overlap = 2 * of_x**2 / ((1 - 2 * of_x) * (1 - of_x))
+    twice_y = ((np.sqrt(2) + np.sqrt(overlap)) / np.sqrt(1 - overlap)) ** 2 * of_y / (1 - of_y)
+    out["hidden_cause", 1, "b"], out["hidden_cause", 1, "ci_low"] = with_cause(twice_x, twice_y)
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -408,6 +442,7 @@ METHODS = {
     "prediction": prediction,
     "pls": pls,
     "theories": theories,
+    "cause_map": cause_map,
 }
 
 

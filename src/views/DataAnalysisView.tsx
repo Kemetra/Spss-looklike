@@ -8,6 +8,7 @@ import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
+import { CauseMapPicker } from "./CauseMapPicker";
 import { ModelPicker } from "./ModelPicker";
 import { StructurePicker } from "./StructurePicker";
 import { TheoryPicker, TheoryQuestion } from "./TheoryPicker";
@@ -25,6 +26,7 @@ import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
+import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 
 const LOOK_ROWS = 8;
@@ -253,7 +255,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           key={data.token}
           settings={ai}
           columns={columns.filter((c) => c.valid > 0)}
-          analyses={KINDS.filter((k) => !needsForm(k) && k !== "pls").filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
+          analyses={KINDS.filter((k) => !needsForm(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
           onSuggestion={applySuggestion}
         />
       )}
@@ -293,6 +295,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
             {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} />}
+            {form.cause && <CauseMapPicker cause={form.cause} columns={columns} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">

@@ -93,6 +93,18 @@ const isTheory = (x: unknown) =>
   isObject(x) && isText(x.name) && typeof x.tiedEqual === "boolean" && Array.isArray(x.claims) &&
   x.claims.every((c) => isObject(c) && isText(c.target) && [c.sign, c.place].every((v) => v === null || isCount(v)));
 
+/** A cause map whose numbers all point at a box that exists. */
+function isMapRecord(x: unknown): boolean {
+  if (!isObject(x) || !Array.isArray(x.nodes) || !x.nodes.every((n) => isObject(n) && isText(n.name) && typeof n.hidden === "boolean" && isCount(n.x) && isCount(n.y))) return false;
+  const size = x.nodes.length;
+  const isPlace = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < size;
+  const arePlaces = (list: unknown) => Array.isArray(list) && list.every(isPlace);
+  return (
+    [x.focal, x.outcome].every(isPlace) && [x.held, x.lacking].every(arePlaces) &&
+    [x.arrows, x.claims].every((lists) => Array.isArray(lists) && lists.every((l) => arePlaces(l) && l.length > 1))
+  );
+}
+
 /** A question about a regression, as people read it. */
 const isQuestionRecord = (x: unknown) =>
   isObject(x) && [x.factor, x.from, x.to].every(isText) && (x.matters === null || isCount(x.matters)) && typeof x.groups === "boolean" && Array.isArray(x.others) && x.others.every(isText);
@@ -116,6 +128,7 @@ function isResult(x: unknown): boolean {
     (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
     (x.analysis === "pls" ? isStructureRecord(x.structure) : true) &&
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
+    (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
