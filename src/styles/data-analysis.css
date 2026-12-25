@@ -122,16 +122,75 @@
   margin-bottom: 0;
 }
 
+/* What is read in a result has one set of sizes: 1.125, 1.0625, 1, 0.875 and 0.8125. */
 .da-summary {
-  max-width: 75ch;
-  font-size: var(--text-md);
+  max-width: 36rem;
+  font-size: 1.0625rem;
   line-height: 1.8;
+  text-wrap: pretty;
+}
+
+.da-summary p + p {
+  margin-top: var(--sp-2);
 }
 
 .da-table-title {
   margin-bottom: var(--sp-2);
-  font-size: var(--text-base);
+  font-size: 1rem;
   font-weight: 600;
+  line-height: 1.6;
+}
+
+/* A drawing or a table with its title is one group: more space before it than inside it. The parent leaves 12px already. */
+.da-summary ~ .da-figure,
+.da-summary ~ .da-tables .report-table {
+  margin-top: 20px;
+}
+
+.title-term {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+[dir="rtl"] .title-term {
+  text-align: right;
+}
+
+.da-notes {
+  max-width: 44rem;
+  margin-top: var(--sp-3);
+  line-height: 1.7;
+}
+
+.da-notes p + p {
+  margin-top: var(--sp-1);
+}
+
+.da-notes .da-source {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tabs-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tabs-line .page-tabs {
+  margin-bottom: -1px;
+  border-bottom: 0;
+}
+
+.an-answer .tabs-line .page-tabs {
+  margin-top: 0;
 }
 
 @media (max-width: 1100px) {
@@ -307,8 +366,10 @@
 }
 
 .line-figure .chart-side,
+.line-figure .chart-name,
 .line-figure .chart-value {
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .line-figure .chart-value {
@@ -324,8 +385,9 @@
 
 .da-figure-title {
   margin-bottom: var(--sp-3);
-  font-size: var(--text-base);
+  font-size: 1rem;
   font-weight: 600;
+  line-height: 1.6;
 }
 
 .da-figure figcaption {
@@ -756,7 +818,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-result-title { font-size: var(--text-lg); }
 .an-result-head { display: grid; gap: var(--sp-2); }
 /* The answer itself comes first, so it reads as the headline of the result. */
-.an-answer .da-summary > p:first-child { font-weight: 600; }
+.da-summary.has-answer > p:first-child { font-size: 1.125em; font-weight: 600; line-height: 1.7; }
 .an-empty { padding: 12vh var(--sp-4); color: var(--text-muted); text-align: center; }
 .an-form .da-columns { grid-template-columns: 1fr; max-height: 330px; }
 .an-form .da-role { grid-template-columns: 1fr 1fr; gap: 0 var(--sp-3); }

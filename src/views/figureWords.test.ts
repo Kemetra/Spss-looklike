@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sharedHeadings } from "../components/ReportBody";
+import { isAnswer, sharedHeadings } from "../components/ReportBody";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { figureWords } from "./figureWords";
 
@@ -24,7 +24,21 @@ describe("the words of a drawing", () => {
   });
 });
 
+describe("the answer of a result", () => {
+  it("stands out, but not when it is the first line of a list", () => {
+    expect(isAnswer(["There is no sufficient evidence (p = .831).", "The real difference could be anywhere."])).toBe(true);
+    expect(isAnswer(["متوسط «العمر» هو 21.256 بانحراف معياري 1.753.", "متوسط «الرضا» هو 3.458 بانحراف معياري 0.853."])).toBe(false);
+    expect(isAnswer(["One sentence."])).toBe(false);
+  });
+});
+
 describe("headings of a table", () => {
+  it("puts the two columns of Levene's test under its name", () => {
+    expect(sharedHeadings(["", "قيمة ف (ليفين)", "القيمة الاحتمالية (ليفين)", "قيمة ت (t)"])).toEqual([
+      { text: "", parts: [] }, { text: "اختبار ليفين", parts: ["قيمة ف", "القيمة الاحتمالية"] }, { text: "قيمة ت (t)", parts: [] },
+    ]);
+  });
+
   it("puts one heading over the two ends of an interval", () => {
     expect(sharedHeadings(["", "Mean", "95% CI, Lower", "95% CI, Upper", "Sig."])).toEqual([
       { text: "", parts: [] }, { text: "Mean", parts: [] }, { text: "95% CI", parts: ["Lower", "Upper"] }, { text: "Sig.", parts: [] },

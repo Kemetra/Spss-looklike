@@ -1669,9 +1669,19 @@ ul.prose {
   text-align: center;
 }
 
-/* "(Sig. 2-tailed)" goes to the next line as one piece. */
+/* "Sig. 2-tailed" is one piece on a line of its own. */
 .result-table th .term {
-  display: inline-block;
+  display: block;
+  font-weight: 400;
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+/* Numbers of both languages end at the same side, so their points stand under one another. */
+.look-app .result-table .tabular,
+.main-content .look-app .result-table tr:first-child th:not(:first-child, .over),
+.main-content .look-app .result-table tr + tr th {
+  text-align: right;
 }
 
 .result-table th,
@@ -1702,8 +1712,7 @@ ul.prose {
 /* Ten columns or more, such as a t-test, stand closer so that more of them are seen at once. */
 .main-content .look-app .result-table.many th,
 .look-app .result-table.many td {
-  padding-inline: 6px;
-  font-size: 0.8125rem;
+  padding-inline: 7px;
 }
 
 .look-app .result-table.many td:first-child,
