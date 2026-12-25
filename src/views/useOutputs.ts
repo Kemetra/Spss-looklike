@@ -4,10 +4,11 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { isObject, type Made, type SavedSession } from "./analysisChoices";
 import { sameNumbers, type Renames } from "./repeat";
-import { isFromNewerVersion, keptScript, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
+import { isLinked, type Chapter } from "./chapter";
+import { isFromNewerVersion, keptScript, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null };
 
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
@@ -34,9 +35,12 @@ export function useOutputs() {
 
   const add = useCallback(
     (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => {
-      const { items, liveId } = now.current;
+      const { items, liveId, chapter } = now.current;
       setRemoved(null);
-      if (how === "update" && items.some((i) => i.id === liveId)) {
+      const live = items.find((i) => i.id === liveId);
+      // A result that the person wrote about, or put in the chapter, never turns into another analysis.
+      const kept = live?.kind === "analysis" && (Boolean(live.why) || isLinked(chapter, live.id)) && questionOf(live.result) !== questionOf(result);
+      if (how === "update" && live && !kept) {
         edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
         setSelectedId(liveId);
         return;
@@ -94,6 +98,10 @@ export function useOutputs() {
 
   const setText = (id: string, text: string) => edit((all) => all.map((i) => (i.id === id && i.kind === "text" ? { ...i, text } : i)));
 
+  const setWhy = (id: string, why: string) => edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, why: why || undefined } : i)));
+
+  const setChapter = useCallback((chapter: Chapter) => put({ ...now.current, chapter, unsaved: true }), [put]);
+
   const rename = (id: string, title: string) => edit((all) => all.map((i) => (i.id === id ? { ...i, title: title.trim() || null } : i)));
 
   const move = (id: string, by: -1 | 1) => {
@@ -145,10 +153,10 @@ export function useOutputs() {
   /** `work` is the open data file; without one, the file keeps the one it came with. */
   const saveTo = (path: string, work: SavedSession | null) =>
     working(async () => {
-      const { items } = now.current;
+      const { items, chapter } = now.current;
       const kept = work ?? now.current.work;
-      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items });
-      put({ ...now.current, path, work: kept, unsaved: now.current.items !== items });
+      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter });
+      put({ ...now.current, path, work: kept, unsaved: now.current.items !== items || now.current.chapter !== chapter });
       return true;
     });
 
@@ -177,6 +185,7 @@ export function useOutputs() {
           put({
             ...kept,
             items: [...kept.items, ...early.items],
+            chapter: early.chapter ?? kept.chapter,
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             unsaved: raw.unsaved === true || early.items.length > 0,
@@ -204,8 +213,8 @@ export function useOutputs() {
   }, [loaded, list]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, removed, error, busy,
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, setDraft, addText, setText, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, setDraft, addText, setText, setWhy, setChapter, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }

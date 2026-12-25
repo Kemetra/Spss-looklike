@@ -1,6 +1,7 @@
 import { ARABIC_RUN } from "../components/RText";
 import { outputsText } from "../i18n/outputs";
 import { scriptFacts, scriptText } from "../i18n/scripts";
+import { numberTables, type Look } from "../look";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import type { OutputItem, ScriptItem } from "./outputs";
@@ -70,15 +71,22 @@ function scriptReport({ code, result }: ScriptItem, title: string, locale: Local
   return { locale, title, paragraphs, tables: [], blocks, footnotes: scriptFacts(result, locale) };
 }
 
-/** The entries as Word and Excel receive them: what the page shows, in the same order. */
-export function reportsOf(items: OutputItem[], locale: Locale): AnalysisReport[] {
+/** How many numbered tables stand before an entry. The tables of a script have no titles, so no numbers. */
+export function tablesBefore(items: OutputItem[], id: string, locale: Locale): number {
+  const before = items.slice(0, Math.max(0, items.findIndex((i) => i.id === id)));
+  return before.reduce((n, item) => n + (item.kind === "analysis" ? buildReport(item.result, locale).tables.length : 0), 0);
+}
+
+/** The entries as Word and Excel receive them: what the page shows, in the same order. `before`: the tables that stand before the first. */
+export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0): AnalysisReport[] {
   return items.map((item) => {
     const title = titleOf(item, locale);
     if (item.kind === "text") {
       return { locale, title, paragraphs: item.text.split("\n").filter((line) => line.trim()), tables: [], footnotes: [] };
     }
     if (item.kind === "script") return scriptReport(item, title, locale);
-    const report = buildReport(item.result, locale);
+    const report = numberTables(buildReport(item.result, locale), look, before);
+    before += report.tables.length;
     const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
     return { ...report, title, paragraphs: [...report.paragraphs, ...draft] };
   });

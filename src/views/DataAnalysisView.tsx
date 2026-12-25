@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
+import { BookOpen, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -8,6 +8,8 @@ import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
+import { PublishedPanel } from "./PublishedPanel";
+import { SignsPanel } from "./SignsPanel";
 import { CauseMapPicker } from "./CauseMapPicker";
 import { ModelPicker } from "./ModelPicker";
 import { StructurePicker } from "./StructurePicker";
@@ -15,15 +17,18 @@ import { TheoryPicker, TheoryQuestion } from "./TheoryPicker";
 import { MAX_PARTS } from "./theories";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { sixQuestionsText } from "../i18n/sixQuestions";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
+import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, fileColumnNames, groupOptions, needsForm, type Choices, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, groupOptions, needsForm, questionOf, type Choices, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
+import type { Planning } from "./usePlanning";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
 import "../styles/diagram.css";
@@ -78,10 +83,11 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; onShowOutputs: () => void }> = ({ session, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; planning: Planning; onShowOutputs: () => void }> = ({ session, planning, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
+  const six = sixQuestionsText[locale];
   const {
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
@@ -90,8 +96,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   } = session;
   const { kind, method, completeRows, robust, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
+  const [showPublished, setShowPublished] = useState(false);
 
   const [ai] = useState(loadAiSettings);
+  const tableLook = useLook();
   const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
 
   const chooseFile = async () => {
@@ -182,7 +190,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setBusy("save");
     setError(null);
     try {
-      await api.exportAnalysisDocx(dest, aiDraft ? { ...report, paragraphs: [...report.paragraphs, aiDraft] } : report);
+      const shown = numberTables(report, tableLook);
+      await api.exportAnalysisDocx(dest, aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, aiDraft] } : shown, tableLook);
       setSaved(true);
     } catch (e) {
       setError(e);
@@ -290,7 +299,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
             {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
-            {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" ? t.pick.outcomeRegression : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
+            {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" ? t.pick.outcomeRegression : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
               columnSelect("da-group", kind === "association" ? t.pick.second : t.pick.group, form.group, form.groups.filter((c) => !form.theories || c.distinct <= MAX_PARTS), "group")}
 
@@ -301,9 +310,22 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : t.pick.variables}
+                  {form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : t.pick.variables}
                 </legend>
                 {form.theories && <p className="sheet-meta">{theoriesText[locale].factorListHint}</p>}
+                {kind === "importance" && <p className="sheet-meta">{six.sharesLimit(MAX_SHARES)}</p>}
+                {kind === "answer_signs" && (
+                  <>
+                    <p className="sheet-meta">{six.signs.hint(MIN_SIGN_ITEMS)}</p>
+                    {axes.length > 0 ? (
+                      <button type="button" className="btn btn-sm" onClick={() => change({ chosen: axes.flatMap((a) => a.items.map((i) => questionOf(i, form.options))) })}>
+                        {six.signs.allAxes}
+                      </button>
+                    ) : (
+                      <p className="sheet-meta">{six.signs.axesHint}</p>
+                    )}
+                  </>
+                )}
                 {kind === "reliability" && axes.length > 0 && (
                   <div className="row-wrap sheet-meta">
                     <span>{q.pickAxis}</span>
@@ -420,6 +442,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </fieldset>
             )}
 
+            {asksWhatMatters(choices) && (form.outcome || form.variables.length > 1) && !(kind === "compare_groups" && paired) && (
+              <div className="stack" style={{ gap: 4 }}>
+                <label className="ask-part">
+                  <span>{kind === "correlation" ? six.mattersR : six.matters}</span>
+                  <input className="input ask-number" type="number" step="any" min="0" dir="ltr" value={choices.matters} aria-describedby="da-matters" onChange={(e) => change({ matters: e.target.value })} />
+                </label>
+                <span id="da-matters" className="sheet-meta">{six.mattersHelp}</span>
+                {form.matters === "wrong" && <span role="status">{kind === "correlation" ? six.mattersWrongR : six.mattersWrong}</span>}
+              </div>
+            )}
+
             {form.askRole.length > 0 && (
               <fieldset className="da-question">
                 <legend>{t.codeQuestion}</legend>
@@ -512,6 +545,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
       {result?.analysis === "regression" && result.factors && result.factors.length > 0 && <AskPanel factors={result.factors} result={result} session={session} />}
       {result?.analysis === "regression" && <PredictPanel session={session} />}
+      {result?.analysis === "answer_signs" && <SignsPanel key={result.ranAt} result={result} session={session} />}
 
       {report && result && fresh && ai.on && (
         <AiResult
@@ -528,24 +562,41 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     </>
   );
 
+  const header = (
+    <div className="page-header">
+      <div>
+        <h1 className="page-title">{t.title}</h1>
+        <p className="page-subtitle">{t.subtitle}</p>
+      </div>
+      {!look && (
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={() => setShowPublished(!showPublished)}>
+            <BookOpen size={15} aria-hidden="true" />
+            {showPublished ? six.published.back : six.published.open}
+          </button>
+          {data && !showPublished && api.isTauri() && (
+            <button type="button" className="btn" onClick={chooseFile} disabled={busy !== null}>
+              <FolderOpen size={15} aria-hidden="true" />
+              {t.openAnother}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  if (showPublished && !look) {
+    return (
+      <div className="stack stack-page">
+        {header}
+        <PublishedPanel session={session} onShowOutputs={onShowOutputs} />
+      </div>
+    );
+  }
+
   return (
     <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-        {data && !look && (
-          <div className="page-actions">
-            {api.isTauri() && (
-              <button type="button" className="btn" onClick={chooseFile} disabled={busy !== null}>
-                <FolderOpen size={15} aria-hidden="true" />
-                {t.openAnother}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {header}
 
       {offering && (
         <section className="sheet da-open" aria-label={t.work.title}>
@@ -706,7 +757,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           onSelect={setTab}
         >
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
-          {tab === "prepare" && <PreparePanel session={session} />}
+          {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab === "analyse" && <div className="stack stack-page">{analysePanel}</div>}
         </PageTabs>
       )}

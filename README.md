@@ -2,7 +2,7 @@
 
 Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanilla CSS + ECharts + Rust core + metadata-only SQLite) that orchestrates an existing R installation and previously approved statistical scripts.
 
-> **Scientific Contract:** Thesis Studio is **not** a statistics engine, **not** an SPSS clone, and **not** a replacement for R. Your installed R runtime remains the sole source of truth for every calculation: registered studies run their own validated scripts, and **Analyse my data** runs R scripts that ship with the app (descriptives, items of each axis, group comparison by averages or ranks, repeated measurements, two categories, correlation, linear regression with questions about it and a test on new people, mediation, moderation, PLS-SEM with an importance map and a comparison of two groups, two theories against each other, a cause map, Cronbach's alpha). Before the analysis, the app itself turns answers into numbers, reverses items, averages each axis and joins two people of one unit, only as the person asked. All development, tests, and screenshots use **fictional synthetic fixtures only**.
+> **Scientific Contract:** Thesis Studio is **not** a statistics engine, **not** an SPSS clone, and **not** a replacement for R. Your installed R runtime remains the sole source of truth for every calculation: registered studies run their own validated scripts, and **Analyse my data** runs R scripts that ship with the app (descriptives, items of each axis, group comparison by averages or ranks, repeated measurements, two categories, correlation, linear regression with questions about it and a test on new people, mediation, moderation, PLS-SEM with an importance map and a comparison of two groups, confirmatory factor analysis and covariance-based SEM, two theories against each other, a cause map, when two people disagree, no difference or not known, signs of careless answers, how the explained part is shared, a turning point, the printed numbers of a published study, Cronbach's alpha). Before the analysis, the app itself turns answers into numbers, reverses items, averages each axis and joins two people of one unit, only as the person asked. All development, tests, and screenshots use **fictional synthetic fixtures only**.
 
 ## Quick Links
 - [Architecture Decision Record (ADR-001)](docs/ADR-001-Architecture.md)
@@ -16,7 +16,9 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 ## Structure
 - `src-tauri/crates/core/` — Pure Rust domain core (`security`, `db`, `runtime` + `renv.lock` Environment Doctor, `gates`, `runner`, `evidence`, `lineage` + 5-column `LineageGraph`, `passport`, `comparison`, `archive`, `report`, `export_docs` [pure-Rust APA 7 `.docx` + printable HTML5], `onboarding` [read-only scanner + manifest generator], `search` [global evidence search], `explainer` [V3 advisory offline EN/AR + opt-in loopback-only local LLM], `adapters/{v38,eduwell,generic}`, `service`).
 - `src-tauri/crates/core/src/{dataset,data_analysis}.rs`, `src-tauri/resources/r_bridge/analyze_data.R`, `src/views/DataAnalysisView.tsx` — **Analyse my data**: Excel, CSV and SPSS files are read into memory (`spss_file.rs` also saves the prepared data as `.sav`), R receives coded numbers only, and no rows are stored; the app keeps the place of the file, its column names and your choices, so work can continue after a restart ([plan and limits](docs/plans/2026-12-24-analyse-my-data.md)).
+- `src-tauri/crates/core/src/planning.rs`, `src-tauri/resources/r_bridge/planning.R`, `src/views/{PlanView,ScaleLibraryPanel,SampleSizePanel,RehearsalPanel,UseScale}.tsx` — **Before you collect**: a library of scales to reuse in any study, the number of people an analysis needs, and a rehearsal of the study on invented answers, which are never saved or exported ([plan, checks and limits](docs/plans/2026-12-25-before-you-collect.md)).
 - `src-tauri/crates/core/src/{prepare,join,data_check}.rs`, `src/views/{PreparePanel,DataCheckPanel}.tsx` — **Prepare the questionnaire** and **Check the data**: answers in words become numbers, reverse-worded items are reversed, each axis gets a score, axes can be averaged into a total, two people who answered for one unit can share a row, and empty, repeated and odd answers are pointed out. The file is never changed; the steps are kept as choices and replayed when it opens ([plan and limits](docs/plans/2026-12-25-prepare-questionnaire.md)).
+- `src-tauri/resources/r_bridge/{extras,published}.R`, `src-tauri/crates/core/src/published.rs`, `src/views/{sixReport,publishedNumbers}.ts`, `src/views/{SignsPanel,PublishedPanel}.tsx` — **Six more questions**: two people or two measurements that disagree, a difference that is too small to matter, careless answers (pointed out, never deleted), the share of each factor, a turning point, and a study known only from its printed tables ([plan and limits](docs/plans/2026-12-25-six-questions.md)).
 - `src-tauri/crates/core/src/output_file.rs`, `src/views/{outputs,useOutputs}.ts`, `src/views/OutputsView.tsx` — **Output**: every finished result in one list, saved to and opened from a `.tsout` file (versioned JSON with full-precision numbers and no data rows). Each analysis also keeps what made it: the place of the file, the preparation and the choices.
 - `src/views/{repeat,useRepeat,compareResults}.ts`, `src/views/RepeatPanel.tsx` — **Repeat on another file**: runs the kept analyses again on the same or another data file, suggests matches for renamed columns, stops when the same question cannot be asked, and shows old and new numbers side by side.
 - `src-tauri/crates/core/src/r_code.rs`, `src-tauri/resources/r_code/`, `src/views/RCodePanel.tsx` — **R code**: any result of the menus as an R script that runs without the app, with its data beside it. The app runs the script and compares every number before handing it over ([plan and limits](docs/plans/2026-12-25-r-code.md)).
@@ -42,8 +44,9 @@ python3 scripts/generate_manifest.py --help
 python3 e2e/verify_ui.py
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model
 python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks
-python3 e2e/models.py  # needs R; mediation, moderation and PLS-SEM, their drawings, saved choices
+python3 e2e/models.py  # needs R; mediation, moderation, PLS-SEM and CB-SEM, their drawings, saved choices
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
+python3 e2e/six_questions.py  # needs R; two people, limits, careless answers, shares, turning points, published studies
 python3 e2e/ask.py     # needs R; questions about a regression
 python3 e2e/prediction.py  # needs R; how well a regression predicts new people
 python3 e2e/cause_map.py  # needs R; drawing a cause map and its answer
@@ -52,6 +55,7 @@ python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
 python3 e2e/r_code.py     # needs R; the R code of every kind of result (also: r_code.py every_kind)
 python3 e2e/thesis.py  # needs R; an invented thesis against saved results
 python3 e2e/group_tests.py  # needs R; rank, paired and category tests
+python3 e2e/planning.py  # needs R; saved scales, sample sizes, rehearsal on invented answers
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores, totals, two people in one row and their difference, people left out
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```

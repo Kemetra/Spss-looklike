@@ -4,6 +4,7 @@ import { api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { numberChecksText } from "../i18n/numberChecks";
+import { useLook } from "../look";
 import type { NumberCheckResult } from "../types/dataAnalysis";
 import { CHECKS, SOURCES, checksReport, showLike } from "./numberChecks";
 import "../styles/data-analysis.css";
@@ -13,6 +14,7 @@ const TOTAL = CHECKS.reduce((n, c) => n + c.values.length, 0);
 /** A page to show a supervisor: known answers beside the numbers that this computer calculates. */
 export const NumberChecksView: React.FC = () => {
   const { locale } = useI18n();
+  const look = useLook();
   const t = numberChecksText[locale];
   const [results, setResults] = useState<Record<string, NumberCheckResult>>({});
   const [running, setRunning] = useState<number | null>(null);
@@ -58,7 +60,7 @@ export const NumberChecksView: React.FC = () => {
     if (!dest) return;
     setError(null);
     try {
-      await api.exportAnalysisDocx(dest, checksReport(results, summary, locale));
+      await api.exportAnalysisDocx(dest, checksReport(results, summary, locale), look);
       setSaved(true);
     } catch (e) {
       setError(e);

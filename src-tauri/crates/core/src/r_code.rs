@@ -6,8 +6,9 @@
 //! and a readable script that misses a number, carry the app's own functions.
 
 use crate::data_analysis::{
-    axis, is_left_out, is_reversed, is_total, run_analysis, run_in_folder, script_args,
+    axis, is_left_out, is_reversed, is_total, run_analysis, run_for_file, script_args,
     AnalysisKind, DataAnalysisRequest, DataAnalysisResult, WorkDir, PARTS, RUN_PREFIX, SCRIPT,
+    SEM_TIME_LIMIT,
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -97,51 +98,57 @@ pub fn template(name: &str) -> Option<&'static str> {
 
 /// Writes the script, runs it, and counts the numbers that agree. The readable one comes first.
 pub fn r_code(base: &Arc<Dataset>, ask: &RCodeRequest, rscript: &Path) -> CoreResult<RCode> {
+    let (readable, own) = scripts(base, ask, rscript, true)?;
     // A readable script can fail on data that nobody thought of. The other one is still there.
-    let first = written(base, ask, rscript, true).unwrap_or(None);
-    if let Some(first) = &first {
-        if first.same == first.numbers {
-            return Ok(first.clone());
-        }
-    }
-    let second =
-        written(base, ask, rscript, false)?.ok_or_else(|| CoreError::data("r_failed", ""))?;
-    Ok(first.filter(|f| f.same >= second.same).unwrap_or(second))
+    readable
+        .filter(|r| r.same == r.numbers)
+        .or(own)
+        .ok_or_else(|| CoreError::data("r_failed", ""))
 }
 
-/// One of the two kinds of script; `None` when this analysis has no readable one.
-pub fn written(
+/// Both kinds of script: the one written to be read, if this analysis has one, and the one with the
+/// app's own functions. With `stop_early` the second is left out when the first gives every number.
+#[allow(clippy::type_complexity)]
+pub fn scripts(
     base: &Arc<Dataset>,
     ask: &RCodeRequest,
     rscript: &Path,
-    readable: bool,
-) -> CoreResult<Option<RCode>> {
+    stop_early: bool,
+) -> CoreResult<(Option<RCode>, Option<RCode>)> {
+    // People left out of this run only are left out while the data is prepared.
+    let mut ask = ask.clone();
+    if !ask.request.leave_out.is_empty() {
+        let rows = std::mem::take(&mut ask.request.leave_out);
+        ask.preparation.excluded.push(Exclusion::Rows { rows });
+    }
+    if ask.request.analysis == AnalysisKind::AnswerSigns {
+        ask.preparation.joined = None;
+    }
     let data = prepare(base, &ask.preparation)?;
-    let request = DataAnalysisRequest {
-        token: data.summary.token.clone(),
-        ..ask.request.clone()
+    ask.request.token = data.summary.token.clone();
+    let result = run_analysis(&data, &ask.request, rscript)?;
+    let writer = Writer::new(base, &data, &result, &ask)?;
+    let checked = |analysis: String, readable: bool| {
+        let code = writer.whole(&analysis);
+        let (numbers, same) = run_code(rscript, &code, &writer.csv)?;
+        Ok::<_, CoreError>(RCode {
+            code,
+            numbers,
+            same,
+            readable,
+            result: result.clone(),
+            data: writer.csv.clone(),
+        })
     };
-    let result = run_analysis(&data, &request, rscript)?;
-    let writer = Writer::new(base, &data, &request, &result, ask)?;
-    let analysis = if readable {
-        writer.readable()?
-    } else {
-        Some(writer.engine()?)
+    let readable = match writer.readable()? {
+        Some(analysis) => checked(analysis, true).ok(),
+        None => None,
     };
-    let Some(analysis) = analysis else {
-        return Ok(None);
-    };
-    let code = writer.whole(&analysis);
-    let data = writer.csv;
-    let (numbers, same) = run_code(rscript, &code, &data)?;
-    Ok(Some(RCode {
-        code,
-        numbers,
-        same,
-        readable,
-        result,
-        data,
-    }))
+    if stop_early && (readable.as_ref()).is_some_and(|r| r.same == r.numbers) {
+        return Ok((readable, None));
+    }
+    let own = checked(writer.engine()?, false)?;
+    Ok((readable, Some(own)))
 }
 
 fn run_code(rscript: &Path, code: &str, csv: &str) -> CoreResult<(usize, usize)> {
@@ -149,11 +156,12 @@ fn run_code(rscript: &Path, code: &str, csv: &str) -> CoreResult<(usize, usize)>
     fs::write(work.0.join("code.R"), code)?;
     fs::write(work.0.join("check_code.R"), CHECK)?;
     fs::write(work.0.join(DATA_NAME), csv)?;
-    let done = run_in_folder(
+    let done = run_for_file(
         rscript,
-        &work.0,
-        Path::new("check_code.R"),
+        &work,
+        "check_code.R",
         &[],
+        SEM_TIME_LIMIT,
         "checked.txt",
     )?;
     let counts = fs::read_to_string(done)?;
@@ -304,10 +312,10 @@ impl<'a> Writer<'a> {
     fn new(
         base: &'a Dataset,
         data: &'a Dataset,
-        request: &'a DataAnalysisRequest,
         result: &'a DataAnalysisResult,
         ask: &'a RCodeRequest,
     ) -> CoreResult<Self> {
+        let request = &ask.request;
         let args = script_args(data, request)?;
         let options = (args[1..].iter())
             .filter_map(|a| a.split_once('='))
@@ -901,7 +909,7 @@ impl<'a> Writer<'a> {
             "# {}\n",
             self.tr("اختياراتك في هذا التحليل", "Your choices for this analysis")
         );
-        out += "opts <- list()\n";
+        out += &format!("mode <- {}\nopts <- list()\n", text(&self.mode));
         for (name, values) in &self.options {
             out += &format!(
                 "opts[[{}]] <- {}\n",
@@ -929,7 +937,7 @@ impl<'a> Writer<'a> {
                 "These are the app's own functions, as they are"
             )
         );
-        let mut given = BTreeSet::from(["fail".to_string(), "opts".to_string()]);
+        let mut given = BTreeSet::from(["fail", "mode", "opts"].map(String::from));
         out += &engine.with_helpers(&main, &mut given)?;
         out += &format!(
             "\n{main}(data)\n\n# {}\n",
@@ -940,14 +948,22 @@ impl<'a> Writer<'a> {
     }
 
     /// Every code in the result that stands for a name in the data.
-    fn labels(&self) -> BTreeMap<&str, String> {
+    fn labels(&self) -> BTreeMap<String, String> {
         let mut out = BTreeMap::new();
+        if self.request.analysis == AnalysisKind::AnswerSigns {
+            // The script counts the people it was given; the app shows their rows in the file.
+            for (place, number) in self.data.row_numbers.iter().enumerate() {
+                out.insert(format!("row{}", place + 1), format!("row {number}"));
+            }
+        }
         for table in &self.result.tables {
             let rows = table.rows.iter().map(|r| &r.label);
             for label in rows.chain(&table.columns).chain(&table.subject) {
                 let parts: Vec<&str> = label.key.split('|').filter(|p| is_reference(p)).collect();
                 if parts.len() == label.names.len() {
-                    out.extend(parts.into_iter().zip(label.names.iter().cloned()));
+                    out.extend(
+                        (parts.into_iter().map(String::from)).zip(label.names.iter().cloned()),
+                    );
                 }
             }
         }

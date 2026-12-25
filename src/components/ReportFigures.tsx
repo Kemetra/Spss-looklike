@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
+import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
@@ -101,8 +102,8 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
 };
 
 /** Light to dark for low to high; for separate groups, colours that stay apart for colour-blind readers. */
-const ORDERED = ["#5fa9ae", "#00747d", "#003a40"];
-const SEPARATE = ["#257de0", "#f47230", "#00b894", "#f2a600"];
+const ORDERED = ["var(--step-1, #5fa9ae)", "var(--step-2, #00747d)", "var(--step-3, #003a40)"];
+const SEPARATE = ["var(--line-1, #257de0)", "var(--line-2, #f47230)", "var(--line-3, #00b894)", "var(--line-4, #f2a600)"];
 const DASHES = [undefined, "9 5", "2 5", "12 4 2 4"];
 
 function ticks(low: number, high: number): number[] {
@@ -294,6 +295,58 @@ const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption,
   );
 };
 
+/** Light to dark for low to high, as in the ordered lines. */
+const shade = (share: number) => `color-mix(in srgb, var(--step-3, #003f46) ${Math.round(8 + 88 * share)}%, #e4f1f2)`;
+
+/** The expected result for each pair of answers. Both sides use one scale, so equal answers lie on the diagonal. */
+const SurfaceFigure: React.FC<{ figure: Extract<ReportFigure, { type: "surface" }> }> = ({ figure: { marks, cells, x, y, caption } }) => {
+  const [size, left, top] = [62, 56, 8];
+  const values = cells.flat().flatMap((c) => (c ? [c.value] : []));
+  const [low, high] = [Math.min(...values), Math.max(...values)];
+  const share = (v: number) => (high > low ? (v - low) / (high - low) : 0.5);
+  const side = size * marks.length;
+  return (
+    <>
+      <p className="sheet-meta">
+        <bdi>{y}</bdi>
+      </p>
+      <svg className="line-figure" viewBox={`0 0 ${left + side + 8} ${top + side + 28}`} role="img" aria-label={caption}>
+        {cells.map((row, j) => {
+          const above = top + size * (marks.length - 1 - j);
+          return (
+            <g key={j}>
+              <text x={left - 8} y={above + size / 2 + 4} textAnchor="end" direction="ltr">
+                {marks[j]}
+              </text>
+              {row.map((cell, i) => (
+                <g key={i}>
+                  <rect x={left + size * i + 1} y={above + 1} width={size - 2} height={size - 2} fill={cell ? shade(share(cell.value)) : "none"} stroke="var(--border-subtle)" />
+                  {cell && (
+                    <text className="surface-number" x={left + size * (i + 0.5)} y={above + size / 2 + 4} textAnchor="middle" direction="ltr" style={{ fill: share(cell.value) > 0.4 ? "#ffffff" : "#0b2a2e" }}>
+                      {cell.text}
+                    </text>
+                  )}
+                </g>
+              ))}
+            </g>
+          );
+        })}
+        {marks.map((m, i) => (
+          <g key={m}>
+            <text x={left + size * (i + 0.5)} y={top + side + 20} textAnchor="middle" direction="ltr">
+              {m}
+            </text>
+            <rect x={left + size * i + 3} y={top + size * (marks.length - 1 - i) + 3} width={size - 6} height={size - 6} fill="none" stroke="var(--line-2, #f47230)" strokeWidth={2.5} />
+          </g>
+        ))}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{x}</bdi>
+      </p>
+    </>
+  );
+};
+
 /** Importance against level. The corner of high importance and low level is shaded. */
 const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, middle, caption, x: importance, y: level } }) => {
   const [w, h] = [560, 340];
@@ -360,6 +413,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   switch (figure.type) {
     case "paths":
       return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
+    case "measurement":
+      return <MeasurementDiagram constructs={figure.constructs} joined={figure.joined} label={figure.caption} />;
     case "structure":
       return <StructureDiagram constructs={figure.constructs} paths={figure.paths} label={figure.caption} />;
     case "map":
@@ -370,6 +425,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <LineFigure figure={figure} />;
     case "change":
       return <ChangeFigure figure={figure} />;
+    case "surface":
+      return <SurfaceFigure figure={figure} />;
     case "priorities":
       return <PriorityFigure figure={figure} />;
     case "guesses":

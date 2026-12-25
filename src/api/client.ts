@@ -1,3 +1,4 @@
+import type { Look } from "../look";
 import type {
   AcademicExportResult,
   AdapterSummary,
@@ -31,7 +32,8 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, RCode, RCodeRequest, ThesisFile } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisFile } from "../types/dataAnalysis";
+import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
@@ -151,16 +153,22 @@ export const api = {
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
+  /** What the app keeps for the person, apart from any data file. */
+  savePlan: (kind: "scales" | "rehearsal", plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
+  loadPlan: (kind: "scales" | "rehearsal") => callBackend<unknown>("load_plan", { kind }),
+  planSampleSize: (plan: SamplePlan) => callBackend<PlanResult>("plan_sample_size", { plan }),
+  rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
   /** A saved result as an R script. The app runs it and compares every number first. */
   rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
   /** Saves the script and its data beside it; gives the name of the data file. */
   saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
-  exportAnalysisDocx: (destPath: string, doc: AnalysisReport) =>
-    callBackend<void>("export_analysis_docx", { destPath, doc }),
+  analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
+  exportAnalysisDocx: (destPath: string, doc: AnalysisReport, look: Look) =>
+    callBackend<void>("export_analysis_docx", { destPath, doc, look }),
   /** One Word or Excel file, as the ending of the name says. */
-  exportReports: (destPath: string, docs: AnalysisReport[]) => callBackend<void>("export_reports", { destPath, docs }),
+  exportReports: (destPath: string, docs: AnalysisReport[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
   listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
   registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),

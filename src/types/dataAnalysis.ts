@@ -9,10 +9,16 @@ export type AnalysisKind =
   | "mediation"
   | "moderation"
   | "pls"
+  | "sem"
   | "theories"
   | "repeated"
   | "association"
   | "cause_map"
+  | "agreement"
+  | "importance"
+  | "turning"
+  | "answer_signs"
+  | "published"
   | "ask"
   | "prediction";
 /** Asked about a regression on the page rather than chosen from the list. */
@@ -146,7 +152,7 @@ export interface AnalysisModel {
   serial: boolean;
 }
 
-/** Constructs measured by several items, and the arrows between them (PLS-SEM): items by key in a request, by name in a result. */
+/** Constructs measured by several items, and the arrows between them (PLS-SEM or CB-SEM): items by key in a request, by name in a result. */
 export interface Construct {
   name: string;
   items: string[];
@@ -160,6 +166,8 @@ export interface Structure {
   constructs: Construct[];
   /** Places in `constructs`: from, to. */
   paths: [from: number, to: number][];
+  /** CB-SEM only: pairs of items that share something beside their constructs. */
+  errors?: [string, string][];
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */
@@ -206,7 +214,41 @@ export interface DataAnalysisRequest {
   map: CauseMapRecord | null;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
+  /** The smallest difference, or correlation, that matters to the person. Changes no number. */
+  matters: number | null;
+  /** Rows of the file that this run alone does without. */
+  leaveOut?: number[];
 }
+
+/** Numbers typed from the tables of a published study. Mirrors `published.rs`. */
+export interface PublishedRequest {
+  source: string;
+  matters: number | null;
+  numbers:
+    | { type: "groups"; measure: string; groups: { name: string; mean: number; sd: number; people: number }[] }
+    | { type: "matrix"; names: string[]; correlations: number[][]; sds: number[]; people: number }
+    | { type: "checks"; checks: PublishedCheck[] };
+}
+
+/** `half` is half a unit of the last printed digit. */
+export interface Printed {
+  value: number;
+  half: number;
+}
+
+export type PublishedCheck =
+  | {
+      type: "test";
+      text: string;
+      statistic: "t" | "f" | "r" | "chi_square" | "z";
+      value: Printed;
+      df1: number | null;
+      df2: number | null;
+      p: Printed;
+      /** -1 for "p < .05", 1 for "p > .05", 0 for an exact one. */
+      relation: -1 | 0 | 1;
+    }
+  | { type: "mean"; text: string; value: Printed; people: number; items: number };
 
 /** Two values of one factor of a regression; `matters` is the smallest difference the person cares about. */
 export interface AnalysisQuestion {
@@ -251,6 +293,10 @@ export interface DataAnalysisResult {
   map?: CauseMapRecord | null;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
+  /** Missing in results of an older version. */
+  matters?: number | null;
+  /** The rows of the file that only this run does without. Missing in results of an older version. */
+  leftOut?: number[];
   /** Regression only; missing in results of an older version. */
   factors?: Factor[];
   tables: ResultTable[];
@@ -285,7 +331,7 @@ export interface AnalysisReport {
   /** `numbers` has the full number behind each cell after the row's name, for Excel. */
   tables: { title: string; headers: string[]; rows: string[][]; numbers?: (number | null)[][] }[];
   footnotes: string[];
-  /** What a script showed, in its own order. Stands after the tables. */
+  /** What a script showed, or the parts of a chapter, in their own order. Stands after the tables. */
   blocks?: ReportBlock[];
   /** Drawn on the screen only; every number in them is also in a table. */
   figures?: ReportFigure[];
@@ -293,8 +339,12 @@ export interface AnalysisReport {
 
 type ReportTable = AnalysisReport["tables"][number];
 export type ReportBlock =
-  | { type: "text" | "code"; text: string }
-  | ({ type: "table" } & ReportTable)
+  | { type: "code"; text: string }
+  /** `tone`: a decision stands out, and a note is smaller. */
+  | { type: "text"; text: string; tone?: "strong" | "note" }
+  | { type: "heading"; level: 2 | 3; text: string }
+  /** `own`: a table of the app, which follows the direction of the document. The others are R's. */
+  | ({ type: "table"; own?: boolean } & ReportTable)
   | { type: "image"; data: string; alt: string };
 
 export interface PathModel {
@@ -318,6 +368,13 @@ export type ReportFigure =
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
+    }
+  | {
+      type: "measurement";
+      caption: string;
+      constructs: { name: string; items: { name: string; text: string }[] }[];
+      /** Correlations, by places in `constructs`. */
+      joined: { from: number; to: number; text: string; clear: boolean }[];
     }
   | {
       type: "lines";
@@ -350,6 +407,16 @@ export type ReportFigure =
       perfect: string;
       /** Averages of groups of people; `low` to `high` holds the middle 80% of a group. */
       groups: { guess: number; real: number; low: number | null; high: number | null; text: string }[];
+    }
+  | {
+      type: "surface";
+      caption: string;
+      x: string;
+      y: string;
+      /** The values of both sides, from low to high. */
+      marks: string[];
+      /** `cells[row][column]`: the row is the value of `y`; null where nobody is near. */
+      cells: ({ value: number; text: string } | null)[][];
     }
   | {
       type: "priorities";

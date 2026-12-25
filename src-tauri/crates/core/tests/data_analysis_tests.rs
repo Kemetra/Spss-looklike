@@ -10,8 +10,12 @@ use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, Claim, Construct, CorrelationMethod, DataAnalysisRequest,
     DataAnalysisResult, MapNode, MissingCode, Model, Question, Structure, Theory,
 };
-use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset, DatasetSummary};
+use thesis_studio_core::dataset::{
+    load_built_in_csv, load_table_file, ColumnKind, Dataset, DatasetSummary,
+};
 use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
+use thesis_studio_core::look::{Look, LookStyle};
+use thesis_studio_core::number_checks;
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::spss_file::open_sav;
 use thesis_studio_core::{AppService, CoreError, CoreResult};
@@ -216,6 +220,8 @@ fn request(
         theories: vec![],
         map: None,
         question: None,
+        matters: None,
+        leave_out: vec![],
     }
 }
 
@@ -573,6 +579,7 @@ fn the_word_file_reads_right_to_left_in_arabic() {
         title: "مقارنة <أ> & ب".into(),
         paragraphs: vec!["جملة".into()],
         tables: vec![SimpleTable {
+            own: false,
             title: "جدول".into(),
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
@@ -582,7 +589,7 @@ fn the_word_file_reads_right_to_left_in_arabic() {
         blocks: vec![],
     };
     let xml = |locale: &str| {
-        let bytes = simple_docx(&[doc(locale)]).unwrap();
+        let bytes = simple_docx(&[doc(locale)], &Look::default()).unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         let mut file = zip.by_name("word/document.xml").unwrap();
         let mut text = String::new();
@@ -1098,6 +1105,7 @@ fn structure_request(
             })
             .collect(),
         paths: paths.to_vec(),
+        errors: vec![],
     });
     req
 }
@@ -1171,6 +1179,83 @@ fn pls_explains_models_that_cannot_work() {
     assert_eq!(run(&[[0, 1], [1, 0]], &ab), "model_circle");
     let three: [&[&str]; 3] = [&["a1", "a2"], &["b1", "b2"], &["b3"]];
     assert_eq!(run(&[[0, 1]], &three), "construct_alone");
+}
+
+fn sem_request(
+    data: &Dataset,
+    paths: &[[usize; 2]],
+    items: &[&[&str]],
+    errors: &[[&str; 2]],
+) -> DataAnalysisRequest {
+    let mut req = structure_request(data, paths, items);
+    req.analysis = AnalysisKind::Sem;
+    let key = |name: &str| {
+        let i = names(data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    req.structure.as_mut().unwrap().errors = errors.iter().map(|p| p.map(key)).collect();
+    req
+}
+
+const THREE_EACH: [&[&str]; 2] = [&["a1", "a2", "a3"], &["b1", "b2", "b3"]];
+const EASE: &str = "Ease 1: The platform is easy to use";
+const JOY: &str = "Satisfaction 1: I am satisfied with the experience";
+
+#[test]
+fn sem_tests_the_axes_with_and_without_arrows() {
+    let Some(r) = rscript() else { return };
+    let (name, bytes) = number_checks::sample_questionnaire("en");
+    let data = load_built_in_csv(name, bytes).unwrap();
+    let all = names(&data);
+    let starting = |word: &str| -> Vec<&str> {
+        let found = all.iter().filter(|n| n.starts_with(word));
+        found.map(|n| &**n).take(3).collect()
+    };
+    let (ease, joy) = (starting("Ease"), starting("Satisfaction"));
+    let axes: [&[&str]; 2] = [&ease, &joy];
+    let cfa = run_analysis(&data, &sem_request(&data, &[], &axes, &[]), &r).unwrap();
+    let has = |res: &DataAnalysisResult, id: &str| res.tables.iter().any(|t| t.id == id);
+    assert!(has(&cfa, "sem_joined") && !has(&cfa, "sem_paths"));
+    let req = sem_request(&data, &[[0, 1]], &axes, &[[EASE, JOY]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let table = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    assert_eq!(table("sem_paths").rows[0].label.names, ["Axis 1", "Axis 2"]);
+    assert_eq!(table("sem_errors").rows[0].label.names, [EASE, JOY]);
+    let kept = res.structure.as_ref().unwrap();
+    assert_eq!(kept.errors, [[EASE.to_string(), JOY.to_string()]]);
+    let again = run_analysis(&data, &req, &r).unwrap();
+    let paths = |r: &DataAnalysisResult| {
+        let t = r.tables.iter().find(|t| t.id == "sem_paths").unwrap();
+        t.rows[0].cells.clone()
+    };
+    assert_eq!(paths(&res), paths(&again));
+
+    // With one arrow between two axes, the arrow says the same as their correlation.
+    let plain = run_analysis(&data, &sem_request(&data, &[[0, 1]], &axes, &[]), &r).unwrap();
+    let cell = |res: &DataAnalysisResult, id: &str, col: &str| {
+        let t = res.tables.iter().find(|t| t.id == id).unwrap();
+        let c = t.columns.iter().position(|c| c.key == col).unwrap();
+        t.rows[0].cells[c].unwrap()
+    };
+    assert!((cell(&plain, "sem_paths", "beta") - cell(&cfa, "sem_joined", "r")).abs() < 1e-6);
+    assert!((cell(&plain, "sem_test", "chi2") - cell(&cfa, "sem_test", "chi2")).abs() < 1e-6);
+}
+
+#[test]
+fn sem_explains_models_that_cannot_work() {
+    let data = two_constructs();
+    let code = |req: &DataAnalysisRequest, r: &Path| error_code(run_analysis(&data, req, r));
+    let none = Path::new("none");
+    // A pair must be two different items of the model.
+    for pair in [["a1", "a1"], ["a1", "b3"]] {
+        let req = sem_request(&data, &[], &[&["a1", "a2", "a3"]], &[pair]);
+        assert!(run_analysis(&data, &req, none).is_err());
+    }
+    let Some(r) = rscript() else { return };
+    let two = sem_request(&data, &[], &[&["a1", "a2"]], &[]);
+    assert_eq!(code(&two, &r), "too_many_unknowns");
+    let circle = sem_request(&data, &[[0, 1], [1, 0]], &THREE_EACH, &[]);
+    assert_eq!(code(&circle, &r), "model_circle");
 }
 
 /// Each claim is a target, a sign and a place.
@@ -1377,6 +1462,7 @@ fn two_reports(locale: &str) -> Vec<SimpleDoc> {
         title: title.into(),
         paragraphs: vec!["=1+1".into()],
         tables: vec![SimpleTable {
+            own: false,
             title: "T".into(),
             headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
             rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
@@ -1401,7 +1487,7 @@ fn the_whole_list_goes_to_excel_as_numbers_that_look_like_the_screen() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("out.xlsx");
     let svc = AppService::open_in_memory(None).unwrap();
-    svc.export_reports(path.to_str().unwrap(), &two_reports("ar"))
+    svc.export_reports(path.to_str().unwrap(), &two_reports("ar"), &Look::default())
         .unwrap();
 
     let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
@@ -1440,7 +1526,7 @@ fn the_whole_list_goes_to_one_word_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("out.docx");
     let svc = AppService::open_in_memory(None).unwrap();
-    svc.export_reports(path.to_str().unwrap(), &two_reports("en"))
+    svc.export_reports(path.to_str().unwrap(), &two_reports("en"), &Look::default())
         .unwrap();
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
     let xml = std::io::read_to_string(zip.by_name("word/document.xml").unwrap()).unwrap();
@@ -1448,8 +1534,100 @@ fn the_whole_list_goes_to_one_word_file() {
     assert!(xml.contains("&lt; .001") && xml.contains(".035"));
 
     let other = dir.path().join("out.exe");
-    let refused = svc.export_reports(other.to_str().unwrap(), &two_reports("en"));
+    let refused = svc.export_reports(
+        other.to_str().unwrap(),
+        &two_reports("en"),
+        &Look::default(),
+    );
     assert!(refused.is_err() && !other.exists());
+}
+
+/// Every look, the app's own first.
+fn looks() -> [Look; 4] {
+    [
+        LookStyle::App,
+        LookStyle::Spss,
+        LookStyle::Apa,
+        LookStyle::Thesis,
+    ]
+    .map(|style| Look {
+        style,
+        font: "Sakkal <Majalla>".into(),
+        text_size: 16,
+        table_size: 13,
+    })
+}
+
+#[test]
+fn a_look_changes_no_number_in_excel() {
+    let dir = tempfile::tempdir().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let docs = [two_reports("ar"), vec![script_report()]].concat();
+    let read = |look: &Look| {
+        let path = dir.path().join("look.xlsx");
+        svc.export_reports(path.to_str().unwrap(), &docs, look)
+            .unwrap();
+        let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
+        (0..docs.len())
+            .map(|n| {
+                calamine::Reader::worksheet_range_at(&mut book, n)
+                    .unwrap()
+                    .unwrap()
+            })
+            .map(|sheet| {
+                sheet
+                    .used_cells()
+                    .map(|(r, c, v)| (r, c, v.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let [own, others @ ..] = looks();
+    let expected = read(&own);
+    for look in &others {
+        assert_eq!(read(look), expected, "{look:?}");
+    }
+}
+
+#[test]
+fn a_look_changes_no_text_in_word() {
+    let docs = [two_reports("ar"), two_reports("en"), vec![script_report()]].concat();
+    let part = |look: &Look, name: &str| {
+        let bytes = simple_docx(&docs, look).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let xml = std::io::read_to_string(zip.by_name(name).unwrap()).unwrap();
+        xml
+    };
+    let texts = |look: &Look| {
+        let xml = part(look, "word/document.xml");
+        xml.split("<w:t xml:space=\"preserve\">")
+            .skip(1)
+            .map(|x| x.split("</w:t>").next().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let [own, others @ ..] = looks();
+    let expected = texts(&own);
+    assert!(expected.len() > 40);
+    for look in &others {
+        assert_eq!(texts(look), expected, "{look:?}");
+    }
+    let styles = part(&others[2], "word/styles.xml");
+    assert!(styles.contains(r#"w:cs="Sakkal &lt;Majalla&gt;""#));
+    assert!(
+        styles.contains(r#"<w:szCs w:val="32"/>"#) && styles.contains(r#"<w:szCs w:val="26"/>"#)
+    );
+}
+
+#[test]
+fn a_title_of_two_lines_has_its_number_above_its_name() {
+    let mut doc = two_reports("en").remove(0);
+    doc.tables[0].title = "Table 1\nMeans".into();
+    doc.paragraphs = vec!["(p < .001)".into()];
+    let bytes = simple_docx(&[doc], &looks()[2]).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let xml = std::io::read_to_string(zip.by_name("word/document.xml").unwrap()).unwrap();
+    assert!(xml.contains(">Table 1</w:t>") && xml.contains(">Means</w:t>"));
+    assert!(xml.contains("(p\u{a0}&lt;\u{a0}.001)"));
 }
 
 /// The smallest PNG header that says how large the picture is.
@@ -1474,6 +1652,7 @@ fn script_report() -> SimpleDoc {
                 text: format!("=2+2 <b>\nsecond\u{1b}[0m\n{}", "x".repeat(40_000)),
             },
             SimpleBlock::Table(SimpleTable {
+                own: false,
                 title: String::new(),
                 headers: vec!["".into(), "p".into()],
                 rows: vec![vec!["1".into(), "1.5e-05".into()]],
@@ -1487,14 +1666,17 @@ fn script_report() -> SimpleDoc {
                 data: "not a picture".into(),
                 alt: "".into(),
             },
-            SimpleBlock::Text { text: "end".into() },
+            SimpleBlock::Text {
+                text: "end".into(),
+                tone: Default::default(),
+            },
         ],
     }
 }
 
 #[test]
 fn the_output_of_a_script_goes_to_word_in_its_order_with_its_plots() {
-    let bytes = simple_docx(&[script_report()]).unwrap();
+    let bytes = simple_docx(&[script_report()], &Look::default()).unwrap();
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
     let mut part = |name: &str| {
         let mut data = Vec::new();
@@ -1527,11 +1709,47 @@ fn the_output_of_a_script_goes_to_word_in_its_order_with_its_plots() {
 }
 
 #[test]
+fn a_chapter_goes_to_word_with_headings_captions_and_its_own_direction() {
+    let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
+        "locale": "ar", "title": "النتائج", "paragraphs": [], "tables": [], "footnotes": [],
+        "blocks": [
+            {"type": "heading", "level": 2, "text": "الفروض"},
+            {"type": "heading", "level": 3, "text": "الفرض الأول"},
+            {"type": "table", "own": true, "title": "جدول (4-1): وصف", "headers": ["", "ت"], "rows": [["أ", "-0.5"]]},
+            {"type": "text", "text": "ملاحظة", "tone": "note"},
+            {"type": "text", "text": "القرار", "tone": "strong"},
+        ],
+    }))
+    .unwrap();
+    for look in [
+        Look::default(),
+        serde_json::from_value(serde_json::json!({"style": "thesis", "font": "Arial", "textSize": 14, "tableSize": 12})).unwrap(),
+    ] {
+        let bytes = simple_docx(std::slice::from_ref(&doc), &look).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut part = |name: &str| std::io::read_to_string(zip.by_name(name).unwrap()).unwrap();
+        let (xml, styles) = (part("word/document.xml"), part("word/styles.xml"));
+        for style in ["Heading1", "Heading2", "Heading3", "TableTitle", "Note"] {
+            assert_eq!(xml.matches(&format!(r#"w:val="{style}"/>"#)).count(), 1, "{style}");
+            assert!(styles.contains(&format!(r#"w:styleId="{style}""#)), "{style}");
+        }
+        // Word finds its headings and captions by these names.
+        for name in ["heading 2", "heading 3", "caption"] {
+            assert!(styles.contains(&format!(r#"<w:name w:val="{name}"/>"#)));
+        }
+        // The headings of a short table never stand alone at the end of a page.
+        assert_eq!(xml.matches("<w:keepNext/>").count(), 2);
+        assert!(xml.contains("<w:bidiVisual/>"));
+        assert!(xml.contains("\u{200e}-0.5\u{200e}"));
+    }
+}
+
+#[test]
 fn the_output_of_a_script_goes_to_excel() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("out.xlsx");
     let svc = AppService::open_in_memory(None).unwrap();
-    svc.export_reports(path.to_str().unwrap(), &[script_report()])
+    svc.export_reports(path.to_str().unwrap(), &[script_report()], &Look::default())
         .unwrap();
     let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
     let sheet = calamine::Reader::worksheet_range_at(&mut book, 0)

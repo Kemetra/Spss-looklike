@@ -17,7 +17,7 @@ from data_analysis import ROOT, SHOTS, wait
 
 def main():
     part = sys.argv[1] if len(sys.argv) > 1 else "files"
-    BRIDGE, UI = (14531, 14532) if part == "files" else (14533, 14534)
+    BRIDGE, UI = (14541, 14542) if part == "files" else (14543, 14544)
     work = Path(tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     answers = work / "درجات.csv"

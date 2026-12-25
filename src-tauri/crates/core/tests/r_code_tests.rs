@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
 use thesis_studio_core::number_checks::sample_questionnaire;
-use thesis_studio_core::r_code::{written, RCode, RCodeRequest};
+use thesis_studio_core::r_code::{scripts, RCode, RCodeRequest};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::AppService;
 
@@ -36,9 +36,10 @@ fn ask(preparation: Value, request: Value, locale: &str) -> RCodeRequest {
 fn repeats(data: &Arc<Dataset>, preparation: Value, request: Value, readable: bool) -> RCode {
     let rscript = rscript().unwrap();
     let ask = ask(preparation, request.clone(), "ar");
-    let own = written(data, &ask, &rscript, false).unwrap().unwrap();
+    let (first, own) =
+        scripts(data, &ask, &rscript, false).unwrap_or_else(|e| panic!("{request}: {e}"));
+    let own = own.unwrap();
     assert_eq!((own.same, own.readable), (own.numbers, false), "{request}");
-    let first = written(data, &ask, &rscript, true).unwrap_or_else(|e| panic!("{request}: {e}"));
     assert_eq!(first.is_some(), readable, "{request}");
     let code = first.unwrap_or(own);
     if code.same < code.numbers {
@@ -230,6 +231,36 @@ fn larger_models_carry_the_functions_of_the_app() {
         json!({"analysis": "cause_map", "outcome": "V19", "variables": ["V3"], "map": map}),
         false,
     );
+}
+
+/// People left out of one run only, and analyses added later.
+#[test]
+fn newer_questions() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    let construct = |name: &str, items: &[&str]| json!({"name": name, "items": items});
+    let structure = json!({
+        "constructs": [construct("السهولة", &["V4", "V5", "V6"]), construct("التفاعل", &["V9", "V10", "V11"])],
+        "paths": [[0, 1]],
+    });
+    let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
+    repeats(&data, nothing(), sem, false);
+    for request in [
+        json!({"analysis": "agreement", "outcome": "V19", "variables": [], "model": {"focal": "V17", "moderator": "V18"}}),
+        json!({"analysis": "importance", "outcome": "V19", "variables": ["V17", "V18"]}),
+        json!({"analysis": "turning", "outcome": "V19", "variables": [], "model": {"focal": "V17"}}),
+        json!({"analysis": "answer_signs", "variables": ["V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"]}),
+    ] {
+        repeats(&data, nothing(), request, false);
+    }
+    let all = json!({"analysis": "correlation", "variables": ["V17", "V18"]});
+    let mut fewer = all.clone();
+    fewer["leaveOut"] = json!([2, 5, 9]);
+    let all = repeats(&data, nothing(), all, true).result.rows_used;
+    let fewer = repeats(&data, nothing(), fewer, true).result.rows_used;
+    assert_eq!(fewer, all - 3);
 }
 
 /// Words with numbers, reversed items, axes, a total, people left out and codes for no answer.
