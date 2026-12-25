@@ -880,6 +880,9 @@ pub struct SimpleDoc {
     /// The first sentence answers the question, so it stands out.
     #[serde(default)]
     pub answer: bool,
+    /// The title in two lines, for the top of the page in a browser.
+    #[serde(default)]
+    pub heading: Option<Heading>,
     /// The file, the number of people and the day, for the top of the page in a browser.
     #[serde(default)]
     pub facts: Vec<(String, String)>,
@@ -889,6 +892,13 @@ pub struct SimpleDoc {
     /// What to cite, for the end of that page.
     #[serde(default)]
     pub sources: Vec<String>,
+}
+
+/// What was done, and what it is about.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Heading {
+    pub name: String,
+    pub about: String,
 }
 
 /// Where a table or a drawing stands in the page for a browser: the part, the card and its tab.

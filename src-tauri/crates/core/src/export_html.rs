@@ -607,6 +607,45 @@ fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
     out + "</div>"
 }
 
+/// The mark of the app beside its name, drawn in the page itself.
+fn logo(rtl: bool, place: &str) -> String {
+    let line = tr(
+        rtl,
+        "Statistics for your thesis",
+        "تحليل إحصائي للرسائل العلمية",
+    );
+    format!(
+        "<div class=\"logo {place}\"><svg viewBox=\"0 0 48 48\" aria-hidden=\"true\"><rect width=\"48\" height=\"48\" rx=\"13\"/><path d=\"M14 34v-8M24 34V14M34 34V21\"/></svg><p><span dir=\"ltr\">Thesis <b>Studio</b></span><small>{line}</small></p></div>"
+    )
+}
+
+/// The name of a result, what it is about, its facts, and the way to its sources.
+/// `cite`: the card that holds them.
+fn heading(doc: &SimpleDoc, level: &str, cite: Option<usize>) -> String {
+    let rtl = doc.locale == "ar";
+    let (name, about) = match &doc.heading {
+        Some(h) => (&h.name, h.about.as_str()),
+        None => (&doc.title, ""),
+    };
+    let mut out = format!("<{level}>{}</{level}>", text(name));
+    if !about.is_empty() {
+        let _ = write!(
+            out,
+            "<p class=\"about\">{} <bdi>{}</bdi></p>",
+            tr(rtl, "Report on", "تقرير عن"),
+            text(about)
+        );
+    }
+    if let Some(card) = cite {
+        let _ = write!(
+            out,
+            "<p class=\"cite\"><a href=\"#c{card}\">{}</a></p>",
+            tr(rtl, "How to cite this result", "مراجع تُكتب مع هذه النتيجة")
+        );
+    }
+    out + &facts(&doc.facts)
+}
+
 fn facts(list: &[(String, String)]) -> String {
     let all: String = (list.iter())
         .map(|(name, value)| {
@@ -631,10 +670,12 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
         [doc] => doc.title.as_str(),
         _ => name,
     };
-    let (mut menu, mut body) = (String::new(), String::new());
+    let (mut menu, mut body, mut top) = (String::new(), String::new(), String::new());
     let mut count = 0;
     for (d, doc) in docs.iter().enumerate() {
         let cards = cards(doc);
+        // The sources stand in the last card.
+        let cite = (!doc.sources.is_empty()).then(|| count + cards.len());
         let (lang, dir) = if doc.locale == "ar" {
             ("ar", "rtl")
         } else {
@@ -644,13 +685,10 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             body,
             "<section class=\"result\" lang=\"{lang}\" dir=\"{dir}\">"
         );
-        if !one {
-            let _ = write!(
-                body,
-                "<header><h2>{}</h2>{}</header>",
-                text(&doc.title),
-                facts(&doc.facts)
-            );
+        if one {
+            top = heading(doc, "h1", cite);
+        } else {
+            let _ = write!(body, "<header>{}</header>", heading(doc, "h2", cite));
             let open = if d == 0 { " open" } else { "" };
             // Results of one title are told apart by their first fact, which is the data file.
             let twin = docs.iter().filter(|other| other.title == doc.title).count() > 1;
@@ -668,7 +706,7 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             );
         }
         let mut part = "";
-        for card in &cards {
+        for (c, card) in cards.iter().enumerate() {
             count += 1;
             if card.part != part {
                 if !part.is_empty() {
@@ -677,9 +715,12 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
                 part = &card.part;
                 let _ = write!(menu, "<p class=\"part\">{}</p><ul>", text(part));
                 let level = if one { "h2" } else { "h3" };
+                // A first part of one card says the same as its card, right under the title.
+                let alone = c == 0 && cards.get(1).is_none_or(|next| next.part != card.part);
+                let unseen = if alone { " unseen" } else { "" };
                 let _ = write!(
                     body,
-                    "<{level} class=\"part-title\">{}</{level}>",
+                    "<{level} class=\"part-title{unseen}\">{}</{level}>",
                     text(part)
                 );
             }
@@ -725,13 +766,13 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             )
         })
         .collect();
-    let top_facts = match docs {
-        [doc] => facts(&doc.facts),
-        _ => facts(&[(
+    if !one {
+        let all = (
             tr(rtl, "Results", "عدد النتائج").into(),
             docs.len().to_string(),
-        )]),
-    };
+        );
+        top = format!("<h1>{}</h1>{}", text(title), facts(&[all]));
+    }
     let (lang, dir) = if rtl { ("ar", "rtl") } else { ("en", "ltr") };
     // A browser reads every end of line as one sign, and the sum in the rules has to be of what it reads.
     let script = JS.replace("\r\n", "\n");
@@ -749,9 +790,10 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
 </head>
 <body>
 <a class="skip" href="#report">{skip}</a>
-<aside class="menu" aria-label="{contents}"><p class="menu-name"><bdi>{title}</bdi></p><nav aria-label="{contents}">{menu}</nav></aside>
+<aside class="menu" aria-label="{contents}">{logo}<nav aria-label="{contents}">{menu}</nav></aside>
 <main id="report">
-<header class="top"><div><h1>{title}</h1>{top_facts}</div><div class="tools"></div></header>
+{small_logo}
+<header class="top"><div>{top}</div><div class="tools"></div></header>
 {body}
 </main>
 <script type="application/json" id="words">{words}</script>
@@ -764,5 +806,8 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
         skip = tr(rtl, "Go to the report", "انتقل إلى التقرير"),
         contents = tr(rtl, "Contents", "المحتويات"),
         words = words(rtl),
+        logo = logo(rtl, "at-menu"),
+        // On paper and on a phone there is no menu to hold it.
+        small_logo = logo(rtl, "at-top"),
     )
 }

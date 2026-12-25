@@ -145,6 +145,50 @@ fn marks_never_speak_by_colour_alone() {
 }
 
 #[test]
+fn the_top_says_what_the_report_is_about() {
+    let sources = serde_json::json!(["Author, A. (2020). *Title*."]);
+    let result = |more: serde_json::Value| {
+        let mut all = serde_json::json!({
+            "title": "Model: A, B", "heading": {"name": "Model", "about": "A, B"}, "sources": sources,
+            "tables": [{"title": "T", "headers": ["", "b"], "rows": [["x", "1"]], "place": place("Card", "", 1)}],
+        });
+        for (key, value) in more.as_object().unwrap() {
+            all[key] = value.clone();
+        }
+        doc(all)
+    };
+    let one = page(&[result(serde_json::json!({}))], "");
+    let top = between(&one, "<header class=\"top\">", "</header>");
+    assert!(top.contains("<h1>Model</h1><p class=\"about\">Report on <bdi>A, B</bdi></p>"));
+    // The way to the sources leads to the card that holds them.
+    let card = between(top, "<a href=\"#", "\"");
+    let cited = between(&one, &format!("id=\"{card}\"><h3>"), "</section>");
+    assert!(cited.starts_with("How to cite") && cited.contains("<i>Title</i>"));
+    assert!(one.contains("<title>Model: A, B</title>"));
+    // The name of the app stands over the menu, and over the title where there is no menu.
+    assert_eq!(body(&one).matches("Thesis <b>Studio</b>").count(), 2);
+
+    // A title of one line, without sources, has neither.
+    let bare = page(
+        &[result(serde_json::json!({"heading": null, "sources": []}))],
+        "",
+    );
+    let top = between(&bare, "<header class=\"top\">", "</header>");
+    assert!(top.contains("<h1>Model: A, B</h1>") && !top.contains("<p"));
+
+    // Of several results, each has its own title and leads to its own sources.
+    let two = page(
+        &[result(serde_json::json!({})), result(serde_json::json!({}))],
+        "All",
+    );
+    assert!(two.contains("<h1>All</h1>") && two.matches("<h2>Model</h2>").count() == 2);
+    let ways: Vec<&str> = (two.split("class=\"cite\"><a href=\"#").skip(1))
+        .map(|w| w.split_once('"').unwrap().0)
+        .collect();
+    assert_eq!(ways, ["c2", "c4"]);
+}
+
+#[test]
 fn several_results_are_told_apart() {
     let of = |title: &str, file: &str| {
         doc(

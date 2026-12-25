@@ -36,7 +36,7 @@ const model = {
   ],
   notes: [{ code: "boot_samples", detail: word("100") }, { code: "boot_seed", detail: word("1") }],
   completeRows: false, missingCodes: [], preparation: { codings: [], reversed: [], scores: [] }, rowsUsed: 98, rowsTotal: 100,
-  fileName: "f.csv", sheet: null, fileSha256: "x", rVersion: "4", appVersion: "1", ranAt: "2026-12-25T00:00:00Z",
+  fileName: "f.csv", sheet: null, fileSha256: "x", rVersion: "4", appVersion: "1", ranAt: "2026-12-25T12:00:00Z",
 } as unknown as DataAnalysisResult;
 
 const figure = <T extends ReportFigure["type"]>(type: T, locale: "ar" | "en" = "en") =>
@@ -126,7 +126,12 @@ describe("places and marks", () => {
   });
 
   it("tells where the numbers come from at the top of the page", () => {
-    expect(buildReport(model, "en").facts).toEqual([["Data file", "f.csv"], ["People used", "98 of 100"], ["Calculated on", "2026-12-25"], ["Programs", "Thesis Studio 1, R 4"]]);
+    expect(buildReport(model, "en").facts).toEqual([["Data file", "f.csv"], ["People used", "98 of 100"], ["Calculated on", expect.stringMatching(/^25 December 2026 at \d\d:\d\d$/)], ["Programs", "Thesis Studio 1, R 4"]]);
+    const { title, heading } = buildReport(model, "en");
+    expect(title).toBe(`${heading!.name}: ${heading!.about}`);
+    // A result that the person named says under its name what it is.
+    const item: OutputItem = { id: "1", kind: "analysis", title: "My second question", addedAt: "x", aiDraft: null, made: null, result: model };
+    expect(reportsOf([item], "en", lookOf(DEFAULT_SAVED))[0].heading).toEqual({ name: "My second question", about: title });
   });
 });
 

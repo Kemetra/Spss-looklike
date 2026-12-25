@@ -1397,7 +1397,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     }
   }
   const sheet = result.sheet ? ` (${result.sheet})` : "";
-  const day = result.ranAt.slice(0, 10);
+  // The day and the hour of the person, who may be hours away from the clock that the core writes. Swedish dates are 2026-12-25.
+  const ran = new Date(result.ranAt);
+  const day = Number.isNaN(ran.getTime()) ? result.ranAt.slice(0, 10) : ran.toLocaleDateString("sv-SE");
   const hash = result.fileSha256.slice(0, 12);
   const source = result.fileName || L(["not named", "غير مسمى"]);
   footnotes.push(
@@ -1432,12 +1434,13 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const facts: [string, string][] = [
     ...(result.fileName ? [[L(typed ? ["Source", "المصدر"] : ["Data file", "ملف البيانات"]), `${result.fileName}${sheet}`] as [string, string]] : []),
     ...(typed ? [] : [[L(["People used", "عدد المستخدم"]), L([`${result.rowsUsed} of ${result.rowsTotal}`, `${ltr(String(result.rowsUsed), locale)} من ${ltr(String(result.rowsTotal), locale)}`])] as [string, string]]),
-    [L(["Calculated on", "تاريخ الحساب"]), day],
+    [L(["Calculated on", "تاريخ الحساب"]), Number.isNaN(ran.getTime()) ? day : ran.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" })],
     [L(["Programs", "البرامج"]), `Thesis Studio ${result.appVersion}, R ${result.rVersion}`],
   ];
   return {
     locale,
     title: (about ? `${title}: ${about}` : title) + without,
+    ...(about ? { heading: { name: title, about: about + without } } : {}),
     paragraphs,
     tables,
     footnotes,

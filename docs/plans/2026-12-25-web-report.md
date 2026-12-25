@@ -5,7 +5,7 @@ Two additions. The report page works for every analysis and for the whole output
 ## What the person gets
 
 1. **A report page (HTML).** One file that opens in any browser without the app. Beside the content stands a menu of its parts with a search box. Each part is a card; a card with several tables has tabs and, for the many tables of one kind, a list to pick from. Tables can be copied into Word or Excel. It has light and dark colours, works on a phone, and prints all its parts, open or not.
-2. **What was calculated, from what.** The data file, the number of people used, the date and the programs stand at the top.
+2. **What was calculated, from what.** The top has the name of the analysis, what it is about, the way to the sources to cite, and then the data file, the number of people used, the day and hour, and the programs, each on a line. A result that the person has named keeps its own name there, and says under it what it is. The mark of the app stands over the menu, and over the title on paper and on a phone.
 3. **More detail for PLS-SEM**, in the order that a reader checks a model: relationships, measurement, the model as a whole, the bootstrap samples, the answers.
    - Fit of the saturated and the estimated model: SRMR, d_ULS, chi-square, NFI.
    - The bootstrap in full: mean of the samples, bias, plain and bias-corrected intervals for paths, indirect routes, R², f², reliability and AVE.

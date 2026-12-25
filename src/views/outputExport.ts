@@ -130,6 +130,8 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
       ...report,
       ...(printout && !people ? { printout: { ...printout, tables: printout.tables.filter((t) => !t.onePerRow) } } : {}),
       title,
+      // A result that the person has named keeps what it is about under its name.
+      ...(item.title ? { heading: { name: item.title, about: report.title } } : {}),
       paragraphs: [...report.paragraphs, ...draft],
       ...(sources ? { sources: inOrder([...[...sources, ...partsOf(item.result).flatMap((p) => p.sources)].map((id) => SOURCES[id]), citeR(item.result.rVersion, item.result.ranAt.slice(0, 4))]) } : {}),
     };

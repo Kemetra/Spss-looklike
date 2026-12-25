@@ -57,7 +57,15 @@ button, input { font: inherit; color: inherit; }
   border-inline-end: 1px solid var(--line);
   background: var(--card);
 }
-.menu-name { padding: 0 10px 12px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.logo { display: flex; gap: 13px; align-items: center; }
+.logo svg { flex: none; width: 52px; height: 52px; fill: #00747d; }
+.logo path { fill: none; stroke: #ffffff; stroke-width: 4.6; stroke-linecap: round; }
+.logo p { min-width: 0; line-height: 1.35; }
+.logo span { display: block; font-size: 20px; white-space: nowrap; }
+.logo b { color: var(--accent); font-weight: 600; }
+.logo small { display: block; color: var(--quiet); font-size: 12.5px; }
+.at-menu { margin: 0 4px 16px; padding: 4px 4px 18px; border-bottom: 1px solid var(--line); }
+.at-top { display: none; margin-bottom: 20px; }
 .menu input { width: 100%; margin-bottom: 10px; }
 .menu ul { list-style: none; }
 .part { padding: 14px 10px 4px; color: var(--quiet); font-size: 13px; font-weight: 600; }
@@ -80,13 +88,16 @@ button, input { font: inherit; color: inherit; }
 
 /* The page */
 main { max-width: 1180px; margin-inline-start: 272px; padding: 28px 32px 64px; }
-.top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; margin-bottom: 22px; }
+.top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
 .top > div:first-child { flex: 1 1 420px; min-width: 0; }
-h1 { font-size: 26px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-.facts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 10px; }
-.facts div { min-width: 0; }
-.facts dt { color: var(--quiet); font-size: 13px; line-height: 1.4; }
-.facts dd { font-weight: 600; overflow-wrap: anywhere; }
+h1 { font-size: 32px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.about { color: var(--quiet); font-size: 17px; line-height: 1.6; overflow-wrap: anywhere; }
+.cite { margin-top: 2px; font-size: 14px; }
+.cite a { color: var(--accent); }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 34px; width: fit-content; margin-top: 16px; font-size: 14.5px; }
+.facts div { display: contents; }
+.facts dt { color: var(--quiet); }
+.facts dd { overflow-wrap: anywhere; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .btn, .menu input, .rows input {
   min-height: 36px;
@@ -100,7 +111,9 @@ h1 { font-size: 26px; font-weight: 600; line-height: 1.4; overflow-wrap: anywher
 .btn.small { min-height: 30px; padding: 2px 11px; border-color: var(--line); font-size: 13.5px; }
 .result + .result { margin-top: 44px; }
 .result > header { margin-bottom: 16px; padding-top: 18px; border-top: 3px solid var(--accent); }
+.top + .result > header { padding-top: 0; border-top: 0; }
 h2 { font-size: 21px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0 !important; overflow: hidden; clip-path: inset(50%); }
 .part-title { margin: 30px 0 12px; color: var(--deep); font-size: 18px; font-weight: 600; }
 .card {
   margin-bottom: 18px;
@@ -190,6 +203,8 @@ pre { margin: 8px 0; padding: 12px 14px; overflow-x: auto; border-radius: 8px; b
   [dir="rtl"] .menu { transform: translateX(100%); }
   .menu-open .menu { visibility: visible; transform: none !important; box-shadow: 0 0 0 100vmax rgb(0 20 24 / 45%); }
   .open-menu { display: inline-block; }
+  .at-top { display: flex; }
+  h1 { font-size: 26px; }
   main { margin-inline-start: 0; padding: 18px 14px 48px; }
   .card { padding: 14px; }
 }
@@ -205,7 +220,8 @@ html:not(.js) main { margin-inline-start: 0; }
   }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body { font-size: 10.5pt; }
-  .menu, .tools, .tabs, .rows, .skip { display: none !important; }
+  .menu, .tools, .tabs, .rows, .skip, .cite { display: none !important; }
+  .at-top { display: flex; margin-bottom: 14px; }
   main { max-width: none; margin: 0; padding: 0; }
   /* Everything that a tab or a filter hides is printed. */
   .pane[hidden], tr[hidden], tbody[hidden] { display: revert !important; }

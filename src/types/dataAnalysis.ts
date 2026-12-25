@@ -499,6 +499,8 @@ export interface AnalysisReport {
     legend?: string;
   }[];
   footnotes: string[];
+  /** The title in two lines, for the top of a page: what was done, and what it is about. */
+  heading?: { name: string; about: string };
   /** What the file is and who is in it, for the top of a report. */
   facts?: [name: string, value: string][];
   /** Tables and drawings for the reader who asks for more. They have no numbers of their own, and stay out of Word, PDF and the chapter. */
