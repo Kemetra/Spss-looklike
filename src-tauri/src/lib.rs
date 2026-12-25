@@ -23,6 +23,7 @@ use thesis_studio_core::spv_file::SpssOutput;
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
 use thesis_studio_core::AppService;
+use thesis_studio_link::{Answer, Call, Link};
 
 pub struct AppState {
     pub service: Arc<AppService>,
@@ -878,6 +879,33 @@ fn ai_ask(ai: State<'_, Assistant>, connection: Connection, task: Task) -> Resul
     ai.ask(&connection, &task).map_err(Into::into)
 }
 
+// The way for the Claude desktop app. The page answers its questions.
+#[tauri::command(async)]
+fn link_start(link: State<'_, Link>) -> Result<(), String> {
+    link.start().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn link_stop(link: State<'_, Link>) {
+    link.stop();
+}
+
+#[tauri::command(async)]
+fn link_take(link: State<'_, Link>) -> Vec<Call> {
+    link.take()
+}
+
+#[tauri::command]
+fn link_answer(link: State<'_, Link>, id: u64, answer: Answer) {
+    link.answer(id, answer);
+}
+
+#[tauri::command(async)]
+fn link_extension(link: State<'_, Link>, dest: String) -> Result<(), String> {
+    link.save_extension(std::path::Path::new(&dest))
+        .map_err(Into::into)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if !start::window_can_open() {
@@ -914,6 +942,7 @@ pub fn run() {
             std::thread::spawn(move || early.get_runtime_snapshot(None));
             app.manage(AppState { service });
             app.manage(Assistant::default());
+            app.manage(Link::new(&app_data));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1018,6 +1047,11 @@ pub fn run() {
             ai_models,
             ai_preview,
             ai_ask,
+            link_start,
+            link_stop,
+            link_take,
+            link_answer,
+            link_extension,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = started {

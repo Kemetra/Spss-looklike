@@ -37,6 +37,9 @@ export const connectionOf = (s: AiSettingsValue): AiConnection => ({
   localPort: s.provider === "local" ? s.localPort : null,
 });
 
+/** Models that Ollama runs on its own servers, although they are asked through this computer. */
+export const isCloudModel = (s: AiSettingsValue) => s.provider === "local" && /[:-]cloud$/i.test((s.models.local ?? "").trim());
+
 /** The result as shown on screen, without the line that names the file. */
 export function resultForAi(report: AnalysisReport, fileName: string): AiResultText {
   // Direction marks only help the screen.

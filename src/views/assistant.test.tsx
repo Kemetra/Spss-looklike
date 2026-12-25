@@ -1,0 +1,305 @@
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadAiSettings, type AiSettingsValue } from "../ai";
+import { api } from "../api/client";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import type { AiReply, AiStep, AiTask } from "../types/ai";
+import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, ThemeSet, WrittenAnswer } from "../types/dataAnalysis";
+import { AskResultsView, NO_TALK, type ResultsTalk } from "./AskResultsView";
+import { analysesForAi, columnsForAi, stepChoices } from "./assistantPlan";
+import { answerCall } from "./claudeTools";
+import { ExaminerPanel } from "./ExaminerPanel";
+import type { AnalysisItem } from "./outputs";
+import { AiPlanForm, PlanCard } from "./PlanPanel";
+import { resultsForAi } from "./resultsForAi";
+import { ReviewPanel } from "./ReviewPanel";
+import { TopicsPanel, nextAnswers, withTopic } from "./TopicsPanel";
+import { useClaudeLink } from "./useClaudeLink";
+import { useDataAnalysis } from "./useDataAnalysis";
+import { useOutputs } from "./useOutputs";
+import { usePlan, type Proposal } from "./usePlan";
+import type { VivaQuestion } from "./viva";
+
+const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
+  key, name, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 30, strayText: ["ROW-MARKER"], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
+});
+const sex = column("V1", "Sex", { kind: "text", distinct: 2, categorical: true, answers: [{ value: 1, text: "ROW-MARKER", count: 20 }, { value: 2, text: "f", count: 20 }] });
+const data: DatasetSummary = {
+  token: "t1", sha256: "one", fileName: "secret-file.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 40, preview: [["ROW-MARKER"]],
+  columns: [sex, column("V2", "Score"), column("V3", "Age"), column("V4", "Stress")],
+};
+const step = (analysis: string, outcome: string | null, group: string | null, variables: string[], hypothesis = 0): AiStep => ({ hypothesis, analysis, outcome, group, variables, reason: "because" });
+const resultOf = (r: DataAnalysisRequest) =>
+  ({
+    analysis: r.analysis, method: "pearson", outcome: null, group: null, notes: [], completeRows: false, missingCodes: [], preparation: { codings: [], reversed: [], scores: [] }, rowsUsed: 40, rowsTotal: 40,
+    fileName: "secret-file.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z",
+    tables: [{ id: "descriptives", subject: null, columns: [{ key: "mean", names: [] }], rows: [{ label: { key: "V2", names: ["Score"] }, cells: [3.25] }] }],
+  }) as unknown as DataAnalysisResult;
+const item = (id: string, title: string): AnalysisItem => ({ id, kind: "analysis", title, result: resultOf({ analysis: "descriptives" } as DataAnalysisRequest), made: null, aiDraft: null, addedAt: "2026-01-01T00:00:00Z" }) as unknown as AnalysisItem;
+
+const on: AiSettingsValue = { ...loadAiSettings(), on: true };
+const local: AiSettingsValue = { ...on, provider: "local", models: { local: "qwen" } };
+const ask = vi.spyOn(api, "aiAsk");
+const send = async () => {
+  const button = await screen.findByRole("button", { name: "Send" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+};
+const sent = <T extends AiTask["task"]>(call = 0) => ask.mock.calls[call][1] as Extract<AiTask, { task: T }>;
+
+beforeEach(() => {
+  localStorage.clear();
+  ask.mockReset();
+  vi.spyOn(api, "aiPreview").mockResolvedValue({ instructions: "rules", content: "data" });
+  vi.spyOn(api, "runDataAnalysis").mockReset().mockImplementation(async (r) => resultOf(r));
+  vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
+  vi.spyOn(api, "saveAnalysisSession").mockResolvedValue(undefined);
+  vi.spyOn(api, "loadOutputsDraft").mockResolvedValue(null);
+  vi.spyOn(api, "saveOutputsDraft").mockResolvedValue(undefined);
+  vi.spyOn(api, "previewDataset").mockResolvedValue(data);
+  vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(data);
+  vi.spyOn(api, "openDataset").mockResolvedValue(data);
+});
+
+describe("a proposed step", () => {
+  it("becomes the choices of the form, and is refused when the form would not take it", () => {
+    expect(stepChoices(data, step("compare_groups", "V2", "V1", []))).toMatchObject({ kind: "compare_groups", outcome: "V2", group: "V1" });
+    expect(stepChoices(data, step("mediation", "V2", "V3", ["V4"]))).toMatchObject({ outcome: "V2", focal: "V3", mediators: ["V4"] });
+    // A word column has no mean, a column that is not there has nothing, and a study model is not a step.
+    expect(stepChoices(data, step("correlation", null, null, ["V1", "V2"]))).toBeNull();
+    expect(stepChoices(data, step("regression", "V2", null, ["V9"]))).toBeNull();
+    expect(stepChoices(data, step("structural", "V2", null, ["V3"]))).toBeNull();
+    expect(stepChoices(data, step("moderation", "V2", "V3", ["V4", "V1"]))).toBeNull();
+  });
+
+  it("is chosen from what may be known of the file: no answers, no rows, no file name", () => {
+    const known = JSON.stringify([columnsForAi(data), analysesForAi(data, dataAnalysisText.en.kinds)]);
+    expect(known).toContain("Stress");
+    expect(known).not.toMatch(/ROW-MARKER|secret-file/);
+  });
+});
+
+async function app() {
+  const made = renderHook(() => {
+    const outputs = useOutputs();
+    const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
+    return { outputs, session, plan: usePlan(session, outputs) };
+  });
+  await act(async () => {});
+  await act(() => made.result.current.session.lookAt("/f.csv"));
+  await act(() => made.result.current.session.openLooked());
+  return made.result;
+}
+const proposal = (steps: AiStep[], patch: Partial<Proposal> = {}): Proposal => ({ from: "request", request: "ask", hypotheses: [], dropped: 0, note: "", steps, ...patch });
+const FORM = { record: null, title: "Plan", inChapter: false };
+
+describe("a plan", () => {
+  it("runs nothing before the approval, and then only the ticked steps", async () => {
+    const a = await app();
+    act(() => void a.current.plan.propose(proposal([step("descriptives", null, null, ["V2"]), step("correlation", null, null, ["V2", "V3"]), step("correlation", null, null, ["V1", "V2"])])));
+    expect(a.current.plan.plan).toMatchObject({ dropped: 1, state: "open" });
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    act(() => a.current.plan.editStep(0, { wanted: false }));
+    await act(() => a.current.plan.approve(FORM));
+    expect(vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis)).toEqual(["correlation"]);
+    expect(a.current.plan.plan?.state).toBe("finished");
+    expect(a.current.plan.plan?.steps[1]).toMatchObject({ state: "done", itemId: a.current.outputs.items[0].id });
+  });
+
+  it("keeps the plan before the first result, and links each hypothesis to its own", async () => {
+    const a = await app();
+    const hypotheses = [{ text: "Stress goes with score", kind: "research" as const }, { text: "Age goes with score", kind: "research" as const }];
+    act(() => void a.current.plan.propose(proposal([step("correlation", null, null, ["V2", "V4"], 1), step("correlation", null, null, ["V2", "V3"], 2)], { from: "hypotheses", hypotheses })));
+    await act(() => a.current.plan.approve({ record: "THE PLAN", title: "Plan", inChapter: true }));
+    const [plan, first, second] = a.current.outputs.items;
+    expect(plan).toMatchObject({ kind: "text", text: "THE PLAN" });
+    expect(a.current.outputs.chapter?.hypotheses.map((h) => [h.text, h.results.map((r) => r.itemId)])).toEqual([
+      ["Stress goes with score", [first.id]],
+      ["Age goes with score", [second.id]],
+    ]);
+  });
+
+  it("goes on after a step that fails, and stops when asked", async () => {
+    const a = await app();
+    const three = [step("descriptives", null, null, ["V2"]), step("descriptives", null, null, ["V3"]), step("descriptives", null, null, ["V4"])];
+    act(() => void a.current.plan.propose(proposal(three)));
+    vi.mocked(api.runDataAnalysis).mockRejectedValueOnce("data_error|x|");
+    vi.mocked(api.runDataAnalysis).mockImplementationOnce(async (r) => {
+      a.current.plan.stop();
+      return resultOf(r);
+    });
+    await act(() => a.current.plan.approve(FORM));
+    expect(a.current.plan.plan?.steps.map((s) => s.state)).toEqual(["failed", "done", "waiting"]);
+    expect(a.current.outputs.items).toHaveLength(1);
+  });
+
+  it("is sent only after Send, and shows the steps for approval", async () => {
+    const reply: AiReply = { type: "plan", steps: [step("compare_groups", "V2", "V1", [])], dropped: 0, note: "" };
+    ask.mockResolvedValue(reply);
+    const onProposal = vi.fn(() => true);
+    render(<AiPlanForm settings={on} data={data} chapter={null} onProposal={onProposal} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "compare them" } });
+    fireEvent.click(screen.getByText("Continue"));
+    await screen.findByRole("button", { name: "Send" });
+    expect(ask).not.toHaveBeenCalled();
+    await send();
+    await waitFor(() => expect(onProposal).toHaveBeenCalledWith(expect.objectContaining({ from: "request", request: "compare them", steps: reply.steps })));
+    expect(JSON.stringify(sent())).not.toMatch(/ROW-MARKER|secret-file/);
+  });
+
+  it("asks the person what only they know before it may run", async () => {
+    const a = await app();
+    act(() => void a.current.plan.propose(proposal([step("compare_groups", "V2", "V1", [])])));
+    const card = () => <PlanCard session={a.current.plan} data={data} items={[]} busy={false} onOpen={() => {}} onShowResult={() => {}} />;
+    render(card());
+    expect(screen.getByText("Compare groups", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("because")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Approve and run/ })).toBeInTheDocument();
+  });
+});
+
+describe("answers from the saved results", () => {
+  it("sends only the chosen results, and leads from a sentence to its own result", async () => {
+    ask.mockResolvedValue({ type: "answer", sentences: [{ segments: [{ text: "The mean is ", unverified: false }, { text: "9.99", unverified: true }], results: [1] }, { segments: [{ text: "No source.", unverified: false }], results: [] }] });
+    localStorage.setItem("thesis-studio-ai", JSON.stringify({ on: true }));
+    const show = vi.fn();
+    let talk: ResultsTalk = { ...NO_TALK, question: "what?", left: ["a"] };
+    const view = () => <AskResultsView items={[item("a", "First"), item("b", "Second")]} talk={talk} onTalk={(t) => ((talk = t), page.rerender(view()))} onShowResult={show} onSettings={() => {}} onBack={() => {}} />;
+    const page = render(view());
+    fireEvent.click(screen.getByText("Continue"));
+    await send();
+    await screen.findByText(/The mean is/);
+    expect(sent<"answer">().results.map((r) => r.title)).toEqual(["Second"]);
+    expect(JSON.stringify(sent())).not.toContain("secret-file");
+    fireEvent.click(screen.getByRole("button", { name: "Second" }));
+    expect(show).toHaveBeenCalledWith("b");
+    expect(screen.getByRole("alert")).toHaveTextContent("9.99");
+    expect(screen.getByText(/nothing in it was checked/)).toBeInTheDocument();
+  });
+});
+
+describe("the check of a chapter", () => {
+  it("shows the sentence, why, and a wording to copy", async () => {
+    ask.mockResolvedValue({ type: "review", findings: [{ paragraph: 1, quote: "This proves it.", kind: "proof", why: "Too sure.", better: [{ text: "This suggests it.", unverified: false }] }], dropped: 1 });
+    render(<ReviewPanel settings={on} report={null} results={[]} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "One.\n\nThis proves it." } });
+    fireEvent.click(screen.getByText("Check the text"));
+    await send();
+    await screen.findByText("This suggests it.");
+    expect(sent<"review">().paragraphs).toEqual(["One.", "This proves it."]);
+    expect(screen.getByText("Too certain")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Other." } });
+    expect(screen.getByText("The text has changed since this check.")).toBeInTheDocument();
+  });
+});
+
+describe("the examiner", () => {
+  it("reads the person's answer and asks about it, with what was said before", async () => {
+    const question = { ask: "Why this test?", cover: ["groups"], evidence: [{ texts: ["t = 2.1"] }] } as unknown as VivaQuestion;
+    const said = (next: string): AiReply => ({ type: "examine", comment: [{ text: "Fine.", unverified: false }], missing: [], next: next ? [{ text: next, unverified: false }] : [] });
+    ask.mockResolvedValueOnce(said("And the size?")).mockResolvedValueOnce(said(""));
+    render(<ExaminerPanel settings={on} question={question} answer="Two groups." />);
+    fireEvent.click(screen.getByText("Show my answer to the examiner"));
+    await send();
+    await screen.findByText("And the size?");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Medium." } });
+    fireEvent.click(screen.getByText("Answer the examiner"));
+    await send();
+    await screen.findByText("The examiner has no more questions about this.");
+    expect(sent<"examine">(1).turns).toEqual([{ ask: "Why this test?", answer: "Two groups." }, { ask: "And the size?", answer: "Medium." }]);
+  });
+});
+
+describe("topics of written answers", () => {
+  const set: ThemeSet = { column: "V1", codes: [{ id: 1, name: "Pay" }], answers: { a: [1] }, second: {} };
+  const answers: WrittenAnswer[] = ["a", "b", "c"].map((id, i) => ({ id, text: `answer ${id}`, count: 1, row: i + 1 }));
+
+  it("can come from an online service, after the person sees the answers that go to it", async () => {
+    render(<TopicsPanel settings={on} question="q" set={set} answers={answers} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Propose topics" }));
+    expect(ask).not.toHaveBeenCalled();
+    expect(await screen.findByText(/sent to Gemini.*2 answers as people wrote them.*phone number/)).toBeInTheDocument();
+  });
+
+  it("change nothing until one is accepted, without the answers that were taken out", async () => {
+    ask.mockResolvedValue({ type: "themes", topics: [{ name: "Pay", answers: [1, 2] }] });
+    const change = vi.fn();
+    render(<TopicsPanel settings={local} question="q" set={set} answers={answers} onChange={change} />);
+    fireEvent.click(screen.getByRole("button", { name: "Propose topics" }));
+    await send();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "answer c" }));
+    expect(sent<"themes">().answers).toEqual(["answer b", "answer c"]);
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Accept/ }));
+    expect(change.mock.calls[0][0].answers).toEqual({ a: [1], b: [1] });
+  });
+
+  it("are asked in parts, and stand beside codes that the person gave", () => {
+    const many = Array.from({ length: 50 }, (_, i): WrittenAnswer => ({ id: `n${i}`, text: "x", count: 1, row: i }));
+    expect(nextAnswers(many, {})).toHaveLength(40);
+    expect(nextAnswers([{ ...many[0], text: "x".repeat(9000) }, many[1]], {})).toHaveLength(1);
+    expect(withTopic(set, "Time", ["a", "b"])).toMatchObject({ codes: [{ name: "Pay" }, { id: 2, name: "Time" }], answers: { a: [1, 2], b: [2] } });
+  });
+});
+
+describe("Claude", () => {
+  const items = [item("a", "First")];
+  const read = (a: { ok: boolean; text: string }) => (expect(a.ok).toBe(true), JSON.parse(a.text));
+
+  it("reads columns and results without rows or the name of the file", async () => {
+    const a = await app();
+    const call = (tool: string, args: unknown = {}) => answerCall(tool, args, { data, items, locale: "en", plan: a.current.plan });
+    const all = ["list_columns", "list_analyses", "list_results"].map((t) => call(t).text).join() + call("read_result", { result: "a" }).text;
+    expect(all).toContain("3.25");
+    expect(all).not.toMatch(/ROW-MARKER|secret-file/);
+    expect(call("read_result", { result: "zz" }).ok).toBe(false);
+    expect(call("delete_all").ok).toBe(false);
+    expect(answerCall("list_columns", {}, { data: null, items, locale: "en", plan: a.current.plan }).ok).toBe(false);
+  });
+
+  it("proposes, waits for the person, and then reads the numbers", async () => {
+    const a = await app();
+    const call = (tool: string, args: unknown = {}) => answerCall(tool, args, { data: a.current.session.data, items: a.current.outputs.items, locale: "en", plan: a.current.plan });
+    const steps = [{ analysis: "descriptives", variables: ["V2"], reason: "r" }];
+    // A list with a mistake is not shown at all, so that Claude sends a whole one.
+    act(() => expect(call("propose_analyses", { request: "x", steps: [...steps, { analysis: "correlation", variables: ["V1", "V2"], reason: "" }] }).text).toContain("columns: 2."));
+    act(() => expect(call("propose_analyses", { request: "x", steps: "no" }).ok).toBe(false));
+    expect(a.current.plan.plan).toBeNull();
+
+    let id = "";
+    act(() => void (id = read(call("propose_analyses", { request: "x", steps })).proposal));
+    expect(read(call("check_proposal", { proposal: id })).state).toBe("waiting for approval");
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    // What the person reads cannot be changed under their eyes.
+    act(() => expect(call("propose_analyses", { request: "y", steps }).ok).toBe(false));
+    expect(a.current.plan.plan?.request).toBe("x");
+
+    await act(() => a.current.plan.approve(FORM));
+    const done = read(call("check_proposal", { proposal: id }));
+    expect(done).toMatchObject({ state: "finished", steps: [{ analysis: "descriptives", state: "done" }] });
+    expect(JSON.stringify(done)).toContain("3.25");
+    expect(call("check_proposal", { proposal: "other" }).ok).toBe(false);
+  });
+
+  it("is answered only while the switch is on, which it is not at first", async () => {
+    const start = vi.spyOn(api, "linkStart").mockResolvedValue(null);
+    const stop = vi.spyOn(api, "linkStop").mockResolvedValue(null);
+    const answer = vi.spyOn(api, "linkAnswer").mockResolvedValue(null);
+    vi.spyOn(api, "linkTake")
+      .mockResolvedValueOnce([{ id: 7, tool: "list_results", arguments: {} }])
+      .mockReturnValue(new Promise(() => {}));
+    const { result, unmount } = renderHook(() => useClaudeLink((tool) => ({ ok: true, text: tool })));
+    expect([result.current.on, start.mock.calls.length]).toEqual([false, 0]);
+    act(() => result.current.turn(true));
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(7, { ok: true, text: "list_results" }));
+    await waitFor(() => expect(result.current.calls).toMatchObject([{ tool: "list_results", ok: true }]));
+    act(() => result.current.turn(false));
+    await waitFor(() => expect(stop).toHaveBeenCalled());
+    expect(result.current.open).toBe(false);
+    unmount();
+  });
+});
+
+it("results for the assistant carry the title that the person gave", () => {
+  expect(resultsForAi([item("a", "Mine")], "en")[0].text.title).toBe("Mine");
+});

@@ -96,11 +96,11 @@ impl Assistant {
         }
         let claude = to.provider == Provider::Claude;
         let (path, body) = if claude {
-            ("messages", claude_body(model, &preview, task.schema()))
+            ("messages", claude_body(model, &preview, task.schema(false)))
         } else {
             (
                 "chat/completions",
-                chat_body(model, &preview, task.schema()),
+                chat_body(model, &preview, task.schema(to.provider == Provider::Local)),
             )
         };
         // A model on an ordinary computer can take minutes to load and answer.
@@ -225,7 +225,7 @@ fn chat_body(model: &str, preview: &Preview, schema: Option<Value>) -> Value {
     if let Some(schema) = schema {
         body["response_format"] = json!({
             "type": "json_schema",
-            "json_schema": {"name": "suggestion", "strict": true, "schema": schema},
+            "json_schema": {"name": "reply", "strict": true, "schema": schema},
         });
     }
     body

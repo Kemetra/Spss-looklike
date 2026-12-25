@@ -6,7 +6,7 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { isObject, type Made, type SavedSession } from "./analysisChoices";
 import { sameNumbers, type Renames } from "./repeat";
-import { isLinked, type Chapter } from "./chapter";
+import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
 import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
@@ -41,7 +41,7 @@ export function useOutputs() {
   );
 
   const add = useCallback(
-    (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => {
+    (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null): string => {
       const { items, liveId, chapter, comments, prior } = now.current;
       setRemoved(null);
       const live = items.find((i) => i.id === liveId);
@@ -51,11 +51,12 @@ export function useOutputs() {
       if (how === "update" && live && !kept) {
         edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
         setSelectedId(liveId);
-        return;
+        return live.id;
       }
       const item: OutputItem = { ...stamp(), kind: "analysis", result, made, aiDraft: null };
       edit((all) => [...all, item], how === "beside" ? liveId : item.id);
       setSelectedId(item.id);
+      return item.id;
     },
     [edit],
   );
@@ -95,8 +96,8 @@ export function useOutputs() {
     [edit],
   );
 
-  const addText = (text = "") => {
-    const item: OutputItem = { ...stamp(), kind: "text", text };
+  const addText = (text = "", title: string | null = null) => {
+    const item: OutputItem = { ...stamp(), title, kind: "text", text };
     edit((all) => {
       const at = all.findIndex((i) => i.id === selectedId);
       return at < 0 ? [...all, item] : [...all.slice(0, at + 1), item, ...all.slice(at + 1)];
@@ -109,6 +110,12 @@ export function useOutputs() {
   const setWhy = (id: string, why: string) => edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, why: why || undefined } : i)));
 
   const setChapter = useCallback((chapter: Chapter) => put({ ...now.current, chapter, unsaved: true }), [put]);
+
+  /** Results that arrive later than the drawing of the page change the newest chapter, with the newest list. */
+  const changeChapter = useCallback(
+    (change: (chapter: Chapter, items: OutputItem[]) => Chapter) => put({ ...now.current, chapter: change(now.current.chapter ?? NEW_CHAPTER, now.current.items), unsaved: true }),
+    [put],
+  );
 
   const setViva = useCallback((viva: Viva) => put({ ...now.current, viva, unsaved: true }), [put]);
 
@@ -252,6 +259,6 @@ export function useOutputs() {
   return {
     items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }

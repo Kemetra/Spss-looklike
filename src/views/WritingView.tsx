@@ -1,6 +1,8 @@
-import React from "react";
-import { ChevronLeft, ChevronRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
+import React, { useState } from "react";
+import { MessageCircleQuestion, ChevronLeft, ChevronRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
 import { useI18n } from "../i18n";
+import { loadAiSettings } from "../ai";
+import { assistantText } from "../i18n/assistant";
 import { chapterText } from "../i18n/chapter";
 import { commentsText } from "../i18n/comments";
 import { papersText } from "../i18n/papers";
@@ -17,6 +19,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
   const { locale, tx, dir } = useI18n();
   const Forward = dir === "rtl" ? ChevronLeft : ChevronRight;
   const some = outputs.items.some((i) => i.kind === "analysis");
+  const [ai] = useState(loadAiSettings);
   const go = (section: NavSection) => () => onOpen(section);
   const groups: { title: string; tools: { icon: typeof Files; name: string; what: string; open: () => void; /** It has nothing to work on yet. */ off?: boolean }[] }[] = [
     {
@@ -32,6 +35,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
       title: tx("Check", "راجع"),
       tools: [
         { icon: FileSearch, name: thesisText[locale].open, what: thesisText[locale].subtitle, open: go("thesis"), off: outputs.items.length === 0 },
+        ...(ai.on ? [{ icon: MessageCircleQuestion, name: assistantText[locale].ask.open, what: assistantText[locale].ask.subtitle, open: go("ask"), off: !some }] : []),
         { icon: MessageSquareText, name: commentsText[locale].open, what: commentsText[locale].subtitle, open: go("comments") },
       ],
     },

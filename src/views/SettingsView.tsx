@@ -5,7 +5,9 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { rSetupText, shortVersion } from "../i18n/rSetup";
 import { Disclosure } from "../components/Disclosure";
+import type { ClaudeLinkSession } from "./useClaudeLink";
 import { AiSettings } from "../components/AiSettings";
+import { ClaudeLink } from "../components/ClaudeLink";
 import { MetricCard } from "../components/MetricCard";
 import { TEXT_SIZES, saveTextSize, savedTextSize } from "../textSize";
 import { StateIcon } from "../components/StateIcon";
@@ -17,8 +19,9 @@ export const SettingsView: React.FC<{
   activeWorkspace: Workspace | null;
   /** How to get R, while it is missing. */
   rSetup?: React.ReactNode;
+  claude: ClaudeLinkSession;
   onRuntimeChange: (rt: RuntimeSnapshot) => void;
-}> = ({ runtime, adapters, activeWorkspace, rSetup, onRuntimeChange }) => {
+}> = ({ runtime, adapters, activeWorkspace, rSetup, claude, onRuntimeChange }) => {
   const { locale, setLocale, t, tx, tb } = useI18n();
   const [size, setSize] = useState(savedTextSize);
   const [customPath, setCustomPath] = useState("");
@@ -251,6 +254,7 @@ export const SettingsView: React.FC<{
       </section>
 
       <AiSettings />
+      <ClaudeLink link={claude} />
 
       <Disclosure title={tx("About this computer and the app", "عن الجهاز والبرنامج")}>
         <div className="stack" style={{ gap: 20 }}>

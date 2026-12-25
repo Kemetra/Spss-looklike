@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
-import { connectionOf, type AiSettingsValue } from "../ai";
+import { connectionOf, isCloudModel, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { aiText, explainAiError } from "../i18n/ai";
 import type { AiPreview, AiReply, AiTask } from "../types/ai";
 import { Disclosure } from "./Disclosure";
+
+/** Programs such as Ollama cut a long text to the size that a model was started with, and do not say so. */
+const LONG_FOR_LOCAL = 10_000;
 
 /** Shows what is about to leave the computer. Nothing is sent until the person presses Send. */
 export const AiSend: React.FC<{
@@ -54,10 +57,21 @@ export const AiSend: React.FC<{
     setWaiting(false);
   };
 
-  const to = settings.provider === "local" ? t.onComputer : t.services[settings.provider];
+  const to = isCloudModel(settings) ? t.onCloud : settings.provider === "local" ? t.onComputer : t.services[settings.provider];
+  const what =
+    task.task === "plan"
+      ? t.willSend.plan(to, task.columns.length)
+      : task.task === "answer" || task.task === "review"
+        ? t.willSend[task.task](to, task.results.length)
+        : task.task === "examine"
+          ? t.willSend.examine(to)
+          : task.task === "themes"
+            ? t.willSend.themes(to, task.answers.length)
+            : t.willSendResult(to);
   return (
     <div className="stack">
-      <p className="ai-text">{task.task === "suggest" ? t.willSendQuestion(to, task.columns.length) : t.willSendResult(to)}</p>
+      <p className="ai-text">{what}</p>
+      {settings.provider === "local" && (preview?.content.length ?? 0) > LONG_FOR_LOCAL && <p className="callout callout-warn">{t.long}</p>}
       {preview && (
         <Disclosure title={t.showExactly}>
           <pre className="code-block" dir="auto">
@@ -70,7 +84,7 @@ export const AiSend: React.FC<{
       )}
       {error !== null && (
         <p className="callout callout-err" role="alert">
-          {explainAiError(error, locale)}
+          {explainAiError(error, locale, settings.provider)}
         </p>
       )}
       <div className="row-wrap">

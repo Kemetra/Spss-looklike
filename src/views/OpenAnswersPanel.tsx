@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
@@ -8,6 +9,7 @@ import type { ThemeSet, WrittenAnswer } from "../types/dataAnalysis";
 import {
   codeKeys, emptySet, frequentWords, matches, toggled, withCode, withName, withReading, withoutCode, writtenColumns, type Reader,
 } from "./openAnswers";
+import { TopicsPanel } from "./TopicsPanel";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
 type Session = ReturnType<typeof useDataAnalysis>;
@@ -76,6 +78,7 @@ const ReadAnswers: React.FC<{ session: Session; start: ThemeSet; reader: Reader;
   const t = openAnswersText[locale];
   const { data } = session;
   const words = questionnaireText[locale].words;
+  const [ai] = useState(loadAiSettings);
   const [set, setSet] = useState(start);
   const [answers, setAnswers] = useState<WrittenAnswer[] | null>(null);
   const [blank, setBlank] = useState(0);
@@ -170,6 +173,7 @@ const ReadAnswers: React.FC<{ session: Session; start: ThemeSet; reader: Reader;
       {!answers && error === null && <p>{t.loading}</p>}
       {answers && (
         <>
+          {ai.on && reader === "answers" && <TopicsPanel settings={ai} question={data?.columns.find((c) => c.key === start.column)?.name ?? ""} set={set} answers={answers} onChange={change} />}
           {frequent.length > 0 && (
             <details className="qn-columns" open={reader === "answers"}>
               <summary>{t.words}</summary>
