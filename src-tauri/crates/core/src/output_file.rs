@@ -10,7 +10,8 @@ use std::path::Path;
 
 pub const EXTENSION: &str = "tsout";
 const FORMAT: &str = "thesis-studio-output";
-const VERSION: u64 = 1;
+/// 2: more than one data file in the list. The screen writes 1 while there is one, so that an older version can open it.
+const VERSION: u64 = 2;
 
 pub fn save(path: &Path, doc: &Value) -> CoreResult<()> {
     if extension(path) != EXTENSION {
@@ -47,7 +48,7 @@ pub fn open(path: &Path) -> CoreResult<Value> {
         return Err(unreadable());
     }
     match doc["v"].as_u64() {
-        Some(VERSION) => Ok(doc),
+        Some(1..=VERSION) => Ok(doc),
         Some(v) if v > VERSION => Err(CoreError::data("output_newer", "")),
         _ => Err(unreadable()),
     }

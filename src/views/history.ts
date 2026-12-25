@@ -1,6 +1,7 @@
 import type { DataAnalysisRequest, DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { NO_PREPARATION, inOrder, isObject, readSession, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import type { EntryName } from "./dataShelf";
 import { columnsOf } from "./repeat";
 
 /** `choices`: chosen but not run yet, kept because the person went back to an earlier step. */
@@ -18,6 +19,8 @@ export interface HistoryStep {
   title: { ar: string; en: string } | null;
   /** The person's own words. */
   reason: string;
+  /** The data file of the thesis, or the copy of one, that was open. Missing in older steps. */
+  entry?: EntryName;
 }
 
 /** Old steps leave the list only beyond this many. */
@@ -36,16 +39,16 @@ export const sameState = (a: SavedSession, b: SavedSession) => stateOf(a) === st
 export type Run = { request: DataAnalysisRequest; result: DataAnalysisResult } | { title: HistoryStep["title"] };
 
 /** The list with a new step at the end, unless the last one already says the same. */
-export function withStep(steps: HistoryStep[], what: StepKind, work: SavedSession, run?: Run): HistoryStep[] {
+export function withStep(steps: HistoryStep[], what: StepKind, work: SavedSession, run?: Run, entry?: EntryName): HistoryStep[] {
   const last = steps.at(-1);
-  if (last && sameState(last.work, work) && !(what === "run" && last.what !== "run" && last.what !== "back")) return steps;
+  if (last && sameState(last.work, work) && last.entry?.id === entry?.id && !(what === "run" && last.what !== "run" && last.what !== "back")) return steps;
   // Reading written answers saves after every tick. All of it is one step, or it would push the rest out of the list.
   const before = steps.at(-2);
   const reading = what === "prepare" && last?.what === "prepare" && last.reason === "" && before && new Set([before.work, last.work, work].map(besidesReading)).size === 1;
   const kept = reading ? steps.slice(0, -1) : steps;
   const title = !run ? null : "title" in run ? run.title : { ar: buildReport(run.result, "ar").title, en: buildReport(run.result, "en").title };
   const request = run && "request" in run ? { ...run.request, token: "" } : null;
-  return [...kept, { id: crypto.randomUUID(), at: new Date().toISOString(), what, work, request, title, reason: "" }].slice(-MAX_STEPS);
+  return [...kept, { id: crypto.randomUUID(), at: new Date().toISOString(), what, work, request, title, reason: "", ...(entry && { entry }) }].slice(-MAX_STEPS);
 }
 
 function readStep(x: unknown): HistoryStep | null {
@@ -55,7 +58,9 @@ function readStep(x: unknown): HistoryStep | null {
   const { request, title } = x;
   const titled = isObject(title) && typeof title.ar === "string" && typeof title.en === "string";
   const asked = isObject(request) && Array.isArray(request.variables);
-  return { ...(x as unknown as HistoryStep), work, ...(!asked && { request: null }), ...(!titled && { title: null }) };
+  const { entry } = x;
+  const named = isObject(entry) && typeof entry.id === "string" && (entry.name === null || typeof entry.name === "string");
+  return { ...(x as unknown as HistoryStep), work, ...(!named && { entry: undefined }), ...(!asked && { request: null }), ...(!titled && { title: null }) };
 }
 
 /** A step that cannot be read is left out; the others stay. */

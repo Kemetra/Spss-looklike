@@ -1,0 +1,102 @@
+import { DATA_EXTENSIONS } from "../api/client";
+import { samePlace } from "../recentTheses";
+import { NO_PREPARATION, inOrder, isObject, readSession, type DataSource, type SavedSession } from "./analysisChoices";
+
+/** One data file of the thesis, or a copy of one, with a preparation and choices of its own. It holds no rows. */
+export interface DataEntry {
+  id: string;
+  /** What the person calls it; null for the name of the file. */
+  name: string | null;
+  /** The entry that it is a copy of. */
+  from: string | null;
+  madeAt: string;
+  /** As it was when the person left it. What is changed in the open one waits in the automatic saving until then. */
+  work: SavedSession;
+}
+
+/** The data files of one thesis. The fictional sample is for practice and never stands here. */
+export interface DataShelf {
+  open: string | null;
+  all: DataEntry[];
+}
+export const NO_SHELF: DataShelf = { open: null, all: [] };
+
+/** A place on another computer of a network. Windows signs in to a computer that a path names, and a thesis from someone else could name any. */
+export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2}/.test(source.path);
+
+/** Names the data that a result or a step came from. */
+export type EntryName = Pick<DataEntry, "id" | "name">;
+
+type FilePlace = Pick<SavedSession, "sheet" | "encoding"> & { source: DataSource };
+/** Two sheets of one file are two tables, and so is a file that is read with other letters. */
+const isSameFile = (a: FilePlace, b: FilePlace) =>
+  a.source.type === "file" && b.source.type === "file" && samePlace(a.source.path, b.source.path) && (a.sheet ?? null) === (b.sheet ?? null) && (a.encoding ?? null) === (b.encoding ?? null);
+
+export const openEntry = (shelf: DataShelf) => shelf.all.find((e) => e.id === shelf.open);
+export const nameOf = (entry: DataEntry) => entry.name ?? entry.work.fileName;
+
+/** The entry of a file: the open one, else the first one and not a copy of it. */
+export function entryFor(shelf: DataShelf, file: FilePlace): DataEntry | undefined {
+  const all = shelf.all.filter((e) => isSameFile(e.work, file));
+  return all.find((e) => e.id === shelf.open) ?? all.find((e) => e.from === null) ?? all[0];
+}
+
+/** The list with `work` as the open data: in the entry `into`, or in a new one, which takes the name that it had. */
+export function withOpen(shelf: DataShelf, work: SavedSession, into?: EntryName): DataShelf {
+  if (work.source.type !== "file") return shelf.open === null ? shelf : { ...shelf, open: null };
+  if (into && shelf.all.some((e) => e.id === into.id)) return { open: into.id, all: shelf.all.map((e) => (e.id === into.id ? { ...e, work } : e)) };
+  const entry: DataEntry = { id: into?.id ?? crypto.randomUUID(), name: into?.name ?? null, from: null, madeAt: new Date().toISOString(), work };
+  return { open: entry.id, all: [...shelf.all, entry] };
+}
+
+/** Puts what is open in its place in the list. An open entry of another file never takes it. */
+export const parked = (shelf: DataShelf, work: SavedSession | null): DataShelf => (work?.source.type === "file" ? withOpen(shelf, work, entryFor(shelf, work)) : shelf);
+
+/** A second working copy stands under the first one. `work`: with the same preparation, or with none. */
+export function withCopy(shelf: DataShelf, of: string, name: string, work: SavedSession): { shelf: DataShelf; id: string } {
+  const entry: DataEntry = { id: crypto.randomUUID(), name, from: of, madeAt: new Date().toISOString(), work };
+  const at = shelf.all.findIndex((e) => e.id === of) + 1;
+  return { shelf: { ...shelf, all: [...shelf.all.slice(0, at), entry, ...shelf.all.slice(at)] }, id: entry.id };
+}
+
+/** The file was found at another place, so everything that was read from the old one is there too. */
+export const withPlace = (shelf: DataShelf, from: string, to: string): DataShelf => ({
+  ...shelf,
+  all: shelf.all.map((e) => (e.work.source.type === "file" && samePlace(e.work.source.path, from) ? { ...e, work: { ...e.work, source: { type: "file", path: to } } } : e)),
+});
+
+const plainName = (name: string) => name.normalize("NFC").trim().toLowerCase();
+/** "X - copy", then "X - copy (2)". A copy of a copy is called after the first one. */
+export function copyName(shelf: DataShelf, entry: DataEntry, ending: string): string {
+  const base = nameOf(entry)
+    .replace(new RegExp(`\\.(${DATA_EXTENSIONS.join("|")})$`, "i"), "")
+    .replace(/ - (نسخة|copy)( \(\d+\))?$/i, "");
+  const taken = shelf.all.map((e) => plainName(nameOf(e)));
+  for (let n = 1; ; n += 1) {
+    const name = `${base} - ${ending}${n > 1 ? ` (${n})` : ""}`;
+    if (!taken.includes(plainName(name))) return name;
+  }
+}
+
+export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined && ([p.excluded, p.missing, p.codings, p.themes, p.axes].some((part) => (part?.length ?? 0) > 0) || Boolean(p.joined));
+const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.preparation ?? NO_PREPARATION, inOrder) === JSON.stringify(b.preparation ?? NO_PREPARATION, inOrder);
+/** Whether the person did more with it than look. */
+const isWorkedOn = ({ name, from, work }: DataEntry) => name !== null || from !== null || isPrepared(work);
+/** Whether `now` holds preparation that `before` does not. */
+export const hasNewWork = (now: DataShelf, before: DataShelf) =>
+  now !== before && now.all.some((e) => {
+    const old = before.all.find((b) => b.id === e.id);
+    return old ? old.work !== e.work && !samePreparation(old.work, e.work) : isWorkedOn(e);
+  });
+
+/** The list in a file or in the automatic saving. Work from before there was a list stands in a list of one. */
+export function readShelf(raw: unknown, work: SavedSession | null): DataShelf {
+  const all = (isObject(raw) && Array.isArray(raw.all) ? raw.all : []).flatMap((e): DataEntry[] => {
+    const kept = isObject(e) && readSession(e.work);
+    if (!kept || typeof e.id !== "string" || typeof e.madeAt !== "string") return [];
+    return [{ id: e.id, name: typeof e.name === "string" ? e.name : null, from: typeof e.from === "string" ? e.from : null, madeAt: e.madeAt, work: kept }];
+  });
+  if (all.length === 0) return work ? withOpen(NO_SHELF, work) : NO_SHELF;
+  const open = isObject(raw) && all.some((e) => e.id === raw.open) ? (raw.open as string) : null;
+  return { open, all };
+}

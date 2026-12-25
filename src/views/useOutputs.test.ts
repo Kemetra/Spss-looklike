@@ -6,6 +6,7 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
 import { NEW_CHAPTER } from "./chapter";
+import { parked, withCopy } from "./dataShelf";
 import { isItemOutOfDate, isOutOfDate, readOutputs, type OutputFile } from "./outputs";
 import { useOutputs } from "./useOutputs";
 
@@ -289,7 +290,7 @@ it("saves to a file with the work it belongs to, and opens it with the same full
   readFile.mockResolvedValue(written);
   const other = await started();
   const opened = await act(() => other.current.openFrom("/x.tsout"));
-  expect(opened).toEqual(work);
+  expect(opened).toEqual({ work, id: expect.any(String) });
   expect(other.current.items).toEqual(o.current.items);
   expect(other.current.unsaved).toBe(false);
   // Nothing on the analysis page belongs to an item of an opened file.
@@ -319,6 +320,100 @@ it("remembers the data of an opened file when it is saved with no data open", as
   await act(() => o.current.openFrom("/x.tsout"));
   await act(() => o.current.saveTo("/x.tsout", null));
   expect(writeFile.mock.lastCall![1]).toMatchObject({ work });
+});
+
+it("keeps every data file of the thesis with its own preparation, and never lets a copy change a result of its original", async () => {
+  const o = await started();
+  act(() => void o.current.changeShelf((s) => parked(s, work)));
+  const original = o.current.shelf.open!;
+  act(() => o.current.add(answer("A"), "new", made));
+  const copied = { ...work, preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } };
+  act(() => void o.current.changeShelf((s) => ({ ...withCopy(s, original, "f - copy", copied).shelf, open: null })));
+  const copy = o.current.shelf.all[1].id;
+  act(() => void o.current.changeShelf((s) => ({ ...s, open: copy })));
+  act(() => o.current.add(answer("B", { dataName: "f - copy" }), "update", { ...made, work: copied }));
+  const from = () => o.current.items.map((i) => (i.kind === "analysis" ? [i.result.outcome, i.result.dataName, i.made?.entry?.id] : []));
+  expect(from()).toEqual([["A", undefined, original], ["B", "f - copy", copy]]);
+  act(() => o.current.renameData(copy, "Second try"));
+  expect(from()[1][1]).toBe("Second try");
+
+  await act(() => o.current.saveTo("/x.tsout", work, original));
+  const written = JSON.parse(JSON.stringify(writeFile.mock.lastCall![1])) as OutputFile;
+  expect(written).toMatchObject({ v: 2, data: { open: original, all: [{ id: original }, { id: copy, name: "Second try", from: original, work: { preparation: copied.preparation } }] } });
+  readFile.mockResolvedValue(written);
+  const other = await started();
+  expect(await act(() => other.current.openFrom("/x.tsout"))).toMatchObject({ id: original });
+  expect(other.current.shelf.all).toHaveLength(2);
+  expect(other.current.unsaved).toBe(false);
+
+  // Taken out by mistake, and back with everything.
+  act(() => other.current.removeData(original));
+  expect([other.current.shelf.all.length, other.current.work, other.current.unsaved]).toEqual([1, null, true]);
+  act(() => other.current.undoRemoveData());
+  expect([other.current.shelf.all.map((e) => e.id), other.current.work]).toEqual([[original, copy], work]);
+});
+
+it("saves the newest preparation of the thesis's own data, also when nothing is open", async () => {
+  const o = await started();
+  act(() => void o.current.changeShelf((s) => parked(s, work)));
+  const own = o.current.shelf.open;
+  await act(() => o.current.saveTo("/x.tsout", work, own));
+  const nine = { ...work, preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } };
+  act(() => void o.current.changeShelf((s) => parked(parked(s, nine), { ...work, source: { type: "file", path: "/g.csv" } })));
+  expect(o.current.unsaved).toBe(true);
+  await act(() => o.current.saveTo("/x.tsout", null));
+  expect(writeFile.mock.lastCall![1]).toMatchObject({ work: { preparation: nine.preparation }, data: { open: own } });
+});
+
+it("keeps the name of a copy in a repeated result, in its place or beside it", async () => {
+  const o = await started();
+  act(() => void o.current.changeShelf((s) => ({ ...withCopy(parked(s, work), "none", "Women only", work).shelf })));
+  act(() => void o.current.changeShelf((s) => ({ ...s, open: s.all.find((e) => e.name)!.id })));
+  act(() => o.current.add(answer("A", { dataName: "Women only" }), "new", made));
+  const { id } = o.current.items[0];
+  act(() => o.current.addRepeated(id, answer("B"), made, {}, "Again"));
+  act(() => o.current.addRepeated(id, answer("C"), made, {}, null));
+  act(() => o.current.addRepeated(id, answer("D"), { ...made, work: { ...work, source: { type: "file", path: "/g.csv" } } }, {}, "Elsewhere"));
+  expect(o.current.items.map((i) => i.kind === "analysis" && i.result.dataName)).toEqual(["Women only", "Women only", undefined]);
+});
+
+it("brings a removed copy back once, also when going back in time was faster", async () => {
+  const o = await started();
+  act(() => void o.current.changeShelf((s) => withCopy(parked(s, work), "none", "copy", work).shelf));
+  const copy = o.current.shelf.all.find((e) => e.name)!;
+  act(() => o.current.removeData(copy.id));
+  expect(o.current.removedData?.entry.id).toBe(copy.id);
+  act(() => void o.current.changeShelf((s) => ({ ...s, all: [...s.all, copy] })));
+  expect(o.current.removedData).toBeNull();
+  act(() => o.current.undoRemoveData());
+  expect(o.current.shelf.all).toHaveLength(2);
+});
+
+it("refuses a file whose data wait for an analysis that only a later version knows", async () => {
+  readFile.mockResolvedValue({ format: "thesis-studio-output", v: 2, items: [], work, data: { open: null, all: [{ id: "1", name: null, from: null, madeAt: "x", work: { ...work, choices: { ...NO_CHOICES, kind: "later" } } }] } });
+  const o = await started();
+  await act(() => o.current.openFrom("/later.tsout"));
+  expect(o.current.error).toBe("data_error|output_newer|");
+});
+
+it("writes the older form while the thesis has one data file, and says nothing new when another one is only looked at", async () => {
+  const o = await started();
+  act(() => void o.current.changeShelf((s) => parked(s, work)));
+  const first = o.current.shelf.open;
+  await act(() => o.current.saveTo("/x.tsout", work, first));
+  const written = JSON.parse(JSON.stringify(writeFile.mock.lastCall![1])) as OutputFile;
+  expect(written).toMatchObject({ v: 1, data: { open: first } });
+  // The entry keeps its id, so its results still know it.
+  expect(readOutputs(written)).toMatchObject({ workId: first, shelf: { open: first, all: [{ id: first }] } });
+  // An older version changed the data of the thesis: both files are there, each under its own name.
+  const other = { ...work, source: { type: "file" as const, path: "/other.csv" } };
+  expect(readOutputs({ ...written, work: other })?.shelf.all.map((e) => e.work.source)).toEqual([work.source, other.source]);
+  const sample = { ...work, source: { type: "sample" as const, locale: "ar" as const } };
+  expect(readOutputs({ ...written, work: sample })).toMatchObject({ shelf: { open: null, all: [{ id: first, work }] } });
+  act(() => void o.current.changeShelf((s) => parked(s, { ...work, source: { type: "file", path: "/g.csv" } })));
+  expect(o.current.unsaved).toBe(false);
+  await act(() => o.current.saveTo("/x.tsout", work, first));
+  expect(writeFile.mock.lastCall![1]).toMatchObject({ v: 2, data: { open: first } });
 });
 
 it("keeps the list when a save or an open fails", async () => {

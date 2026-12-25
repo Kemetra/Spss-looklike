@@ -21,6 +21,8 @@ import { DataAnalysisView } from "./views/DataAnalysisView";
 import { NumberChecksView } from "./views/NumberChecksView";
 import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
+import { openEntry } from "./views/dataShelf";
+import { samePlace } from "./recentTheses";
 import { useDataAnalysis } from "./views/useDataAnalysis";
 import { useHistory } from "./views/useHistory";
 import { useOutputs } from "./views/useOutputs";
@@ -79,7 +81,16 @@ const R_LOOK_EVERY = 5000;
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
   const history = useHistory();
-  const dataAnalysis = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft, onStep: history.add });
+  const dataAnalysis = useDataAnalysis({
+    onResult: outputs.add,
+    onDraft: outputs.setDraft,
+    onStep: (what, work, run) => {
+      const open = work.source.type === "file" ? openEntry(outputs.changeShelf((s) => s)) : undefined;
+      history.add(what, work, run, open && { id: open.id, name: open.name });
+    },
+    onShelf: outputs.changeShelf,
+    knows: (path) => history.steps.some((s) => s.work.source.type === "file" && samePlace(s.work.source.path, path)),
+  });
   const plan = usePlan(dataAnalysis, outputs);
   const repeat = useRepeat(outputs.addRepeated);
   const scripts = useScripts({ onResult: outputs.addScript });
@@ -246,10 +257,10 @@ const WorkspaceApp: React.FC = () => {
 
   /** Opens the file of all responses. What was prepared in it before is used again. */
   const analyseResponses = (path: string) => {
-    const before = [dataAnalysis.snapshot(), dataAnalysis.offer, ...history.steps.map((s) => s.work).reverse()];
-    const work = before.find((w) => w?.source.type === "file" && w.source.path === path);
+    const before = [dataAnalysis.snapshot(), dataAnalysis.offer, ...outputs.shelf.all.map((e) => e.work), ...history.steps.map((s) => s.work).reverse()];
+    const work = before.find((w) => w?.source.type === "file" && samePlace(w.source.path, path));
     openMenu("data");
-    if (work) dataAnalysis.continueWith(work);
+    if (work) dataAnalysis.openWork(work);
     else dataAnalysis.lookAt(path);
   };
 
@@ -342,6 +353,7 @@ const WorkspaceApp: React.FC = () => {
   const needsStudy = STUDY_SECTIONS.includes(activeSection) || activeSection === "settings";
 
   const { data } = dataAnalysis;
+  const opened = openEntry(outputs.shelf);
   const shownItems = useMemo(() => itemsIn(outputs.items, outputs.words, locale), [outputs.items, outputs.words, locale]);
   const menuPlace = (id: MenuId, label: string): Place => ({ id, label, open: () => openMenu(id) });
   const page = (section: NavSection, label: string): Place => ({ id: section, label, open: () => handleNavigate({ section }) });
@@ -379,7 +391,7 @@ const WorkspaceApp: React.FC = () => {
         fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} />}
         analysing={analysing}
         onOpenMenu={openMenu}
-        file={data && { name: data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
+        file={data && { name: opened?.name ?? data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
         results={outputs.items.length}
         find={<FindBox pages={places} results={shownItems.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
         onSelectSection={(section) => handleNavigate({ section })}
@@ -427,7 +439,7 @@ const WorkspaceApp: React.FC = () => {
           <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} chapter={outputs.chapter} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} />}
+        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} outputs={outputs} startChooser={startChooser} rSetup={rSetup ?? rReady} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} />}
         {activeSection === "scripts" && (
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
