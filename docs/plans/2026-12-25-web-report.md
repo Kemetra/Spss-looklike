@@ -24,6 +24,8 @@ Two additions. The report page works for every analysis and for the whole output
 - **Answers of each person are a choice.** At first the page held no answers of people. A reader who knows such reports looks for the scores and the data, so they are in it now, and the export window has a box to leave them out ("Answers of each person in the HTML page"). It is remembered. A person is named by the row in the data file. Above 30,000 answers they are left out, and a note says so.
 - **One file that asks for nothing.** Styles, script and letters are inside, pictures are data, and the page forbids every connection. All text is escaped, and only the one script whose fingerprint the page names may run.
 - **Limits are guides.** Usual limits (0.70, 0.50, 0.90, 0.08) are drawn as lines, a number that meets one is green, and a number outside one is red with a small ▾ or ▴, so colour never speaks alone. The line under the table names the limit. In tables of relationships a p-value above .05 is red. In a check such as normality it is not, because there a small p is no success.
+- **Tables are tight and striped.** A line stands after the names of the rows, and numbers that meet a guide are green in plain weight, so that a full table stays calm and only what is outside a guide is bold. The page is white beside a quiet menu.
+- **No drawing for one number.** With one result, R² has its table and no bar.
 - **Drawings stand on white paper in dark colours too**, so that a copied drawing looks the same everywhere.
 - **Written by us.** The idea of cards, tabs and a menu is common to reports of statistics programs. No code, text or style was taken from any.
 
