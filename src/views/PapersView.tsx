@@ -12,6 +12,7 @@ import { useLook } from "../look";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { buildDefinitions } from "./definitionsReport";
 import { buildMethod } from "./methodReport";
+import { saveReports } from "./saveReports";
 import { titleOf } from "./outputExport";
 import { MOST_RESULT_SLIDES, analysesIn, chosenIn, mixesCopies, onSlides, type Papers } from "./papers";
 import { buildPlain } from "./plainReport";
@@ -100,15 +101,15 @@ export const PapersView: React.FC<{
   const deck = useMemo(() => (tab === "slides" && chosen.length > 0 ? buildDeck(chosen, papers, locale) : null), [tab, chosen, papers, locale]);
   const shown = onSlides(chosen, papers).map((i) => i.id);
 
-  const save = async () => {
-    const [ext, name] = deck ? ["pptx", "PowerPoint"] : ["docx", "DOCX"];
+  const save = async (kind: "docx" | "pdf") => {
+    const [ext, name] = deck ? ["pptx", "PowerPoint"] : [kind, kind.toUpperCase()];
     const label = deck ? t.savePowerPoint : t.save;
     const dest = await pickSaveFileDialog(label, `${t.tabs[tab]}.${ext}`, ext, name);
     if (!dest) return;
     setSaving(true);
     try {
       if (deck) await api.exportSlides(dest, deck);
-      else if (report) await api.exportReports(dest, [report], look);
+      else if (report) await saveReports(dest, [report], look);
       setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (error) {
       setSaved({ error });
@@ -202,11 +203,17 @@ export const PapersView: React.FC<{
           {(report || deck) && (
             <div className="row-wrap">
               {api.isTauri() && (
-                <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
+                <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
                   <FileDown size={15} aria-hidden="true" />
                   {saving ? t.saving : deck ? t.savePowerPoint : t.save}
                 </button>
               )}
+                {report && !deck && api.isTauri() && (
+                  <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
+                    <FileDown size={16} aria-hidden="true" />
+                    PDF
+                  </button>
+                )}
               {saved && "file" in saved && <span role="status">{t.saved(saved.file)}</span>}
             </div>
           )}

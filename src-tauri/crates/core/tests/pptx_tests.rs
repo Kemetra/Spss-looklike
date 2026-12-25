@@ -77,7 +77,7 @@ fn every_part_that_is_named_is_in_the_file_and_can_be_read() {
             })
             .collect()
         };
-        let (whole, filled) = (wide("E4EDF3"), wide("1F5F8B"));
+        let (whole, filled) = (wide("E3F1F1"), wide("00747D"));
         assert_eq!((filled[0], filled[1]), (whole[0] / 2, 12_700));
         assert_eq!(second.matches("<a:tr ").count(), 3);
         assert_eq!(second.matches("<a:tc>").count(), 9);

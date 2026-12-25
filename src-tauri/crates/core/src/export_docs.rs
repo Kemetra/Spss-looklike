@@ -1,10 +1,11 @@
 use crate::evidence::parse_csv_evidence;
-use crate::look::{Look, LookStyle};
+use crate::look::Look;
 use crate::models::{
     Artifact, ArtifactSensitivity, ComparabilityCategory, ComparisonResult, HumanAnnotation,
     ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
     RunRecord, ScientificStatus, Workspace, WorkspaceHealth,
 };
+use crate::table_shape::{closed, pieces, Head};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -235,31 +236,48 @@ fn study_line(input: &DocxInput<'_>, rtl: bool) -> String {
 }
 
 pub(crate) fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) -> String {
+    let mut letters = String::new();
+    if bold {
+        letters.push_str("<w:b/><w:bCs/>");
+    }
+    if italic {
+        letters.push_str("<w:i/><w:iCs/>");
+    }
+    w_line(text, style, rtl, "", &letters)
+}
+
+/// A paragraph with its own place and letters. In a line from the right, each English part is a run
+/// of its own: Word turns the brackets of "(Sig.)" round when they stand in an Arabic run.
+pub(crate) fn w_line(text: &str, style: &str, rtl: bool, place: &str, letters: &str) -> String {
     let bidi = if rtl { "<w:bidi/>" } else { "" };
     let p_style = if style.is_empty() {
         String::new()
     } else {
         format!(r#"<w:pStyle w:val="{style}"/>"#)
     };
-    let mut rpr = String::new();
-    if bold {
-        rpr.push_str("<w:b/><w:bCs/>");
-    }
-    if italic {
-        rpr.push_str("<w:i/><w:iCs/>");
-    }
-    if rtl {
-        rpr.push_str("<w:rtl/>");
-    }
-    let rpr_tag = if rpr.is_empty() {
-        String::new()
-    } else {
-        format!("<w:rPr>{rpr}</w:rPr>")
+    let run = |text: &str, right: bool| {
+        let mark = if right { "<w:rtl/>" } else { "" };
+        let rpr = match letters.len() + mark.len() {
+            0 => String::new(),
+            _ => format!("<w:rPr>{letters}{mark}</w:rPr>"),
+        };
+        let lines: Vec<_> = text
+            .split('\n')
+            .map(|line| format!(r#"<w:t xml:space="preserve">{}</w:t>"#, xml_escape(line)))
+            .collect();
+        format!("<w:r>{rpr}{}</w:r>", lines.join("<w:br/>"))
     };
-    format!(
-        r#"<w:p><w:pPr>{p_style}{bidi}</w:pPr><w:r>{rpr_tag}<w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
-        xml_escape(text)
-    )
+    let runs: String = if rtl {
+        (pieces(text).iter())
+            .map(|(part, left)| match left {
+                true => run(&closed(part), false),
+                false => run(part, true),
+            })
+            .collect()
+    } else {
+        run(text, false)
+    };
+    format!("<w:p><w:pPr>{p_style}{bidi}{place}</w:pPr>{runs}</w:p>")
 }
 
 /// APA 7 OpenXML table: top rule, header bottom rule, table bottom rule, ZERO vertical rules.
@@ -323,14 +341,23 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
 /// Keeps a table of up to this many rows on one page, with its title. A longer one may be cut.
 const ROWS_ON_ONE_PAGE: usize = 15;
 
-fn stay_together(table: String, rows: usize, rtl: bool) -> String {
+fn stay_together(table: String, rows: usize) -> String {
     let Some(last) = table.rfind("<w:tr>").filter(|_| rows <= ROWS_ON_ONE_PAGE) else {
         return table;
     };
-    // Text is escaped before it gets here, so these tags are never part of a cell's words.
-    let end = if rtl { "<w:bidi/></w:pPr>" } else { "</w:pPr>" };
+    // The place of `keepNext` is right after the style, which every cell of a table has. Text is
+    // escaped before it gets here, so these tags are never part of a cell's words.
     let (before, after) = table.split_at(last);
-    before.replace(end, &format!("<w:keepNext/>{end}")) + after
+    let mut kept = String::with_capacity(table.len() + rows * 200);
+    for (i, part) in before.split("<w:pStyle ").enumerate() {
+        if i == 0 {
+            kept.push_str(part);
+            continue;
+        }
+        let (style, rest) = part.split_once("/>").unwrap_or((part, ""));
+        let _ = write!(kept, "<w:pStyle {style}/><w:keepNext/>{rest}");
+    }
+    kept + after
 }
 
 /// Generates a deterministic, valid OpenXML Word (.docx) archive using pure Rust (`zip 2.6`).
@@ -704,7 +731,7 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
 const APP_STYLES: &str = r#"  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
     <w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>
@@ -751,6 +778,10 @@ const CODE_STYLE: &str = r#"  <w:style w:type="paragraph" w:styleId="Code">
   </w:style>
 "#;
 
+/// The number of the page, in the middle.
+const FOOTER: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>"#;
+
 /// Wraps document body XML in a complete .docx package.
 fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, String> {
     let document_xml = format!(
@@ -759,6 +790,7 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
   <w:body>
     {body}
     <w:sectPr>
+      <w:footerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="rId2"/>
       <w:pgSz w:w="11906" w:h="16838"/>
       <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>
     </w:sectPr>
@@ -773,6 +805,7 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
   <Default Extension="png" ContentType="image/png"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
 </Types>"#;
 
     let rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -786,13 +819,15 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
     let doc_rels = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>{plot_rels}
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>{plot_rels}
 </Relationships>"#
     );
 
     let styles_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-EG"/></w:rPr></w:rPrDefault></w:docDefaults>
 {styles}{CODE_STYLE}</w:styles>"#
     );
 
@@ -807,6 +842,7 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
             ("_rels/.rels", rels),
             ("word/_rels/document.xml.rels", doc_rels.as_str()),
             ("word/styles.xml", styles_xml.as_str()),
+            ("word/footer1.xml", FOOTER),
             ("word/document.xml", document_xml.as_str()),
         ] {
             zip.start_file(name, opts)
@@ -838,6 +874,22 @@ pub struct SimpleDoc {
     /// What a script showed, in its own order. Stands after the tables.
     #[serde(default)]
     pub blocks: Vec<SimpleBlock>,
+    /// The drawings of the result. They stand between its sentences and its tables, as on the screen.
+    #[serde(default)]
+    pub pictures: Vec<Picture>,
+}
+
+/// A drawing as a PNG in base64, with the size it has on the screen.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Picture {
+    pub data: String,
+    pub width: f64,
+    pub height: f64,
+    /// May have two lines, as the title of a table.
+    pub title: String,
+    /// How to read it.
+    #[serde(default)]
+    pub reading: Vec<String>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -868,6 +920,7 @@ pub enum SimpleBlock {
         text: String,
     },
     Bars(Bars),
+    Picture(Picture),
 }
 
 /// Lengths beside one another, drawn from zero to `max`.
@@ -916,6 +969,17 @@ impl Plot {
         (width > 0.0 && height > 0.0).then_some(Plot { png, width, height })
     }
 
+    /// A drawing keeps its size on the screen, though it has more dots than that.
+    pub fn of(picture: &Picture) -> Option<Plot> {
+        let sharp = Plot::read(&picture.data)?;
+        let usable = |side: f64| side.is_finite() && side >= 1.0;
+        (usable(picture.width) && usable(picture.height)).then_some(Plot {
+            width: picture.width,
+            height: picture.height,
+            ..sharp
+        })
+    }
+
     /// The size that keeps its shape inside a box, without making it larger.
     pub fn fit(&self, width: f64, height: f64) -> (f64, f64) {
         let scale = (width / self.width).min(height / self.height).min(1.0);
@@ -932,6 +996,9 @@ pub struct SimpleTable {
     /// May have two lines: the number of the table, and its name.
     pub title: String,
     pub headers: Vec<String>,
+    /// The same headings, where some of them share one above them.
+    #[serde(default)]
+    pub heads: Vec<Head>,
     pub rows: Vec<Vec<String>>,
     /// The full number behind each cell after the row's name; none where the cell is text.
     #[serde(default)]
@@ -944,10 +1011,7 @@ pub fn simple_docx(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
         .iter()
         .map(|d| simple_body(d, &mut plots, look))
         .collect();
-    match look.style {
-        LookStyle::App => package_docx(&body, &plots, APP_STYLES),
-        _ => package_docx(&body, &plots, &look.word_styles()),
-    }
+    package_docx(&body, &plots, &look.word_styles())
 }
 
 fn w_code(text: &str) -> String {
@@ -1009,8 +1073,8 @@ fn w_bars(bars: &Bars, rtl: bool) -> String {
             )
         };
         let cells = cell(widths[0], "", &bar.name)
-            + &cell(widths[1], "1F5F8B", "")
-            + &cell(widths[2], "E4EDF3", "")
+            + &cell(widths[1], "00747D", "")
+            + &cell(widths[2], "E3F1F1", "")
             + &cell(widths[3], "", &bar.text);
         let _ = write!(
             xml,
@@ -1038,20 +1102,12 @@ fn w_plot(plot: &Plot, n: usize, alt: &str) -> String {
     let main = "http://schemas.openxmlformats.org/drawingml/2006";
     let alt = xml_escape(alt);
     format!(
-        r#"<w:p><w:r><w:drawing><wp:inline xmlns:wp="{main}/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent {size}/><wp:docPr id="{n}" name="Plot {n}" descr="{alt}"/><a:graphic xmlns:a="{main}/main"><a:graphicData uri="{main}/picture"><pic:pic xmlns:pic="{main}/picture"><pic:nvPicPr><pic:cNvPr id="{n}" name="image{n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="plot{n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
+        r#"<w:p><w:pPr><w:pStyle w:val="Picture"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="{main}/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent {size}/><wp:docPr id="{n}" name="Plot {n}" descr="{alt}"/><a:graphic xmlns:a="{main}/main"><a:graphicData uri="{main}/picture"><pic:pic xmlns:pic="{main}/picture"><pic:nvPicPr><pic:cNvPr id="{n}" name="image{n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="plot{n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
     )
 }
 
 fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
     let rtl = doc.locale.eq_ignore_ascii_case("ar");
-    // Without direction marks, right-to-left text shows "-0.5" as "0.5-".
-    let cell = |text: &String| {
-        if rtl && !text.is_empty() && !text.chars().any(char::is_alphabetic) {
-            format!("\u{200e}{text}\u{200e}")
-        } else {
-            text.clone()
-        }
-    };
     let mut body = w_p(&doc.title, "Heading1", rtl, false, true);
     for text in &doc.paragraphs {
         // Cut in two in Arabic text, "p < .001" reads as if the sign were turned round.
@@ -1061,28 +1117,34 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
         body.push_str(&w_p(&text, "", rtl, false, false));
     }
     let put_table = |body: &mut String, table: &SimpleTable, rtl: bool| {
-        let own = look.style == LookStyle::App;
         if !table.title.is_empty() {
-            body.push_str(&match own {
-                // In a chapter, the headings are those of the hypotheses.
-                true if table.own => w_p(&table.title, "TableTitle", rtl, false, true),
-                true => w_p(&table.title, "Heading2", rtl, false, true),
-                false => look.word_title(&table.title, rtl),
-            });
+            body.push_str(&look.word_title(&table.title, rtl));
         }
-        let rows: Vec<Vec<String>> = table
-            .rows
-            .iter()
-            .map(|row| row.iter().map(cell).collect())
-            .collect();
-        let xml = match own {
-            true => w_apa_table(&table.headers, &rows, rtl),
-            false => look.word_table(&table.headers, &rows, rtl),
-        };
-        body.push_str(&stay_together(xml, rows.len(), rtl));
+        body.push_str(&stay_together(
+            look.word_table(table, rtl),
+            table.rows.len(),
+        ));
         // Word joins two tables that touch.
-        body.push_str(&w_p("", "", rtl, false, false));
+        body.push_str(&w_p("", "Note", rtl, false, false));
     };
+    let put_plot = |body: &mut String, plots: &mut Vec<Plot>, plot: Plot, alt: &str| {
+        body.push_str(&w_plot(&plot, plots.len() + 1, alt));
+        plots.push(plot);
+    };
+    let put_picture = |body: &mut String, plots: &mut Vec<Plot>, picture: &Picture| {
+        let Some(plot) = Plot::of(picture) else {
+            return;
+        };
+        body.push_str(&look.word_title(&picture.title, rtl));
+        put_plot(body, plots, plot, &picture.title);
+        for text in &picture.reading {
+            body.push_str(&w_p(text, "Note", rtl, false, false));
+        }
+        body.push_str(&w_p("", "Note", rtl, false, false));
+    };
+    for picture in &doc.pictures {
+        put_picture(&mut body, plots, picture);
+    }
     for table in &doc.tables {
         put_table(&mut body, table, rtl);
     }
@@ -1110,16 +1172,16 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
             SimpleBlock::Bars(_) => {}
             // R's own tables read from left to right in both languages, as on the screen.
             SimpleBlock::Table(table) => put_table(&mut body, table, false),
+            SimpleBlock::Picture(picture) => put_picture(&mut body, plots, picture),
             SimpleBlock::Image { data, alt } => {
                 if let Some(plot) = Plot::read(data) {
-                    plots.push(plot);
-                    body.push_str(&w_plot(&plots[plots.len() - 1], plots.len(), alt));
+                    put_plot(&mut body, plots, plot, alt);
                 }
             }
         }
     }
     for text in &doc.footnotes {
-        body.push_str(&w_p(text, "", rtl, true, false));
+        body.push_str(&w_p(text, "Note", rtl, !rtl, false));
     }
     body
 }

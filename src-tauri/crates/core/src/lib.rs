@@ -10,6 +10,7 @@ pub mod error;
 pub mod evidence;
 pub mod explainer;
 pub mod export_docs;
+pub mod export_pdf;
 pub mod export_pptx;
 pub mod export_xlsx;
 pub mod gates;
@@ -38,6 +39,7 @@ pub mod service;
 pub mod spss_file;
 pub mod spss_trial;
 pub mod spv_file;
+mod table_shape;
 pub mod themes;
 pub mod thesis_file;
 

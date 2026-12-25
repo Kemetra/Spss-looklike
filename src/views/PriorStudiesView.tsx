@@ -10,6 +10,7 @@ import { foundText, priorText } from "../i18n/priorStudies";
 import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { findingsOf, type Finding } from "./findings";
+import { saveReports } from "./saveReports";
 import { titleOf } from "./outputExport";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import { agreementSentence, buildPrior, clearText, sizeSentences, studyName } from "./priorReport";
@@ -153,12 +154,12 @@ export const PriorStudiesView: React.FC<{
     change((b) => ({ ...b, questions: [...b.questions, ...all.map(({ item, finding }) => newQuestion(item, finding))] }));
   };
 
-  const save = async () => {
-    const dest = await pickSaveFileDialog(t.save, `${t.open}.docx`, "docx");
+  const save = async (kind: "docx" | "pdf") => {
+    const dest = await pickSaveFileDialog(t.save, `${t.open}.${kind}`, kind);
     if (!dest) return;
     setSaving(true);
     try {
-      await api.exportReports(dest, [report], look);
+      await saveReports(dest, [report], look);
       setSaved({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (error) {
       setSaved({ error });
@@ -353,9 +354,13 @@ export const PriorStudiesView: React.FC<{
           {unnamed && <p>{t.needName}</p>}
           {api.isTauri() && (
             <div>
-              <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
+              <button type="button" className="btn btn-primary" onClick={() => save("docx")} disabled={saving}>
                 <FileDown size={15} aria-hidden="true" />
                 {saving ? t.saving : t.save}
+              </button>
+              <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
+                <FileDown size={16} aria-hidden="true" />
+                PDF
               </button>
             </div>
           )}

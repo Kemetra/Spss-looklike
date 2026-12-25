@@ -196,7 +196,7 @@ export const api = {
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport, look: Look) =>
     callBackend<void>("export_analysis_docx", { destPath, doc, look }),
   /** One Word or Excel file, as the ending of the name says. */
-  exportReports: (destPath: string, docs: AnalysisReport[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
+  exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   exportSlides: (destPath: string, deck: Deck) => callBackend<void>("export_slides", { destPath, deck }),
   /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
   responsesProgress: (path: string, group: string | null) => callBackend<Progress>("responses_progress", { path, group }),

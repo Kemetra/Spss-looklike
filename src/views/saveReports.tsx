@@ -1,0 +1,52 @@
+import { api } from "../api/client";
+import { ReportFigures } from "../components/ReportFigures";
+import { LookFrame } from "../components/LookFrame";
+import { drawPicture } from "../drawPicture";
+import { isNumbered, type Look } from "../look";
+import type { AnalysisReport, ReportBlock, ReportFigure } from "../types/dataAnalysis";
+
+/** The files that hold results, in the order of their buttons. */
+export const FILE_KINDS = { docx: "Word", xlsx: "Excel", pdf: "PDF" } as const;
+export type FileKind = keyof typeof FILE_KINDS;
+
+interface FilePicture {
+  data: string;
+  width: number;
+  height: number;
+  title: string;
+  reading: string[];
+}
+
+/** The title of a drawing, with its number where tables are numbered too. */
+export function figureTitle(name: string, n: number, look: Look, locale: "ar" | "en"): string {
+  if (!isNumbered(look)) return name;
+  const word = locale === "ar" ? "شكل" : "Figure";
+  return look.style === "apa" ? `${word} ${n}\n${name}` : `${word} (${n}): ${name}`;
+}
+
+/** Writes results to one Word, Excel or PDF file. Each drawing goes in as a picture. `before`: the drawings that stand before the first. */
+export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0): Promise<void> {
+  let n = before;
+  const picture = async (figure: ReportFigure, locale: "ar" | "en"): Promise<FilePicture> => {
+    const drawn = await drawPicture(
+      <LookFrame as={look.style}>
+        <div className="file-picture">
+          <ReportFigures figures={[figure]} />
+        </div>
+      </LookFrame>,
+      locale,
+    );
+    return { ...drawn, title: figureTitle(figure.caption, ++n, look, locale), reading: [] };
+  };
+  const files = [];
+  for (const { figures = [], blocks = [], ...report } of reports) {
+    const pictures: FilePicture[] = [];
+    for (const figure of figures) pictures.push(await picture(figure, report.locale));
+    const drawn: (Exclude<ReportBlock, { type: "figure" }> | ({ type: "picture" } & FilePicture))[] = [];
+    for (const block of blocks) {
+      drawn.push(block.type === "figure" ? { type: "picture", ...(await picture(block.figure, report.locale)) } : block);
+    }
+    files.push({ ...report, blocks: drawn, pictures });
+  }
+  await api.exportReports(dest, files, look);
+}

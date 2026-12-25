@@ -50,6 +50,7 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   const isOwn = (r: DataAnalysisResult, note: string) => uses.get(note) === 1 && note !== notesOf(r).at(-1);
 
   const told = new Set<string>();
+  const drawn = new Set<string>();
   let tables = 0;
   const word = locale === "ar" ? "جدول" : "Table";
   const numberOf = (n: number) => (chapter.number.trim() ? `${chapter.number.trim()}-${n}` : String(n));
@@ -73,6 +74,9 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
     return {
       numbers,
       put: () => {
+        // Each drawing of a result stands once, before its tables.
+        if (wanted.length > 0 && !drawn.has(item.id)) (report.figures ?? []).forEach((figure) => blocks.push({ type: "figure", figure }));
+        drawn.add(item.id);
         for (const { id, table } of wanted) if (!placed.has(id)) placed.set(id, put(table, about));
         for (const note of notesOf(item.result)) if (isOwn(item.result, note) && !told.has(note)) say(note, "note");
         notesOf(item.result).forEach((note) => told.add(note));
