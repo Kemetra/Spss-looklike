@@ -66,7 +66,7 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set(["correlation_pairs", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions"]);
+const OUR_TABLES = new Set(["correlation_pairs", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions"]);
 
 const WORDS: Record<string, Pair> = {
   n: ["N", "العدد (N)"],

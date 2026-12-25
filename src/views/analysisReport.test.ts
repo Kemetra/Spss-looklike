@@ -161,3 +161,11 @@ describe("mediation report", () => {
     expect(route("ar")).toBe("\u200fX \u200f←\u200f M \u200f←\u200f Y");
   });
 });
+
+it("shows an English name beside the Arabic one only where SPSS has that table", () => {
+  const titles = buildReport(mediation(0.01, 0.52), "ar").tables.map((t) => t.title);
+  expect(titles[0]).toBe("معاملات الانحدار (Coefficients): M");
+  expect(titles.at(-1)).toBe("العلاقات غير المباشرة (الأثر غير المباشر)");
+  const items = { ...mediation(0.01, 0.52), analysis: "item_table" as const, tables: [table("item_counts", "S", ["n"], [cells("V1", ["Q1"], [5])])] };
+  expect(buildReport(items, "ar").tables[0].title).toBe("إجابات كل فقرة: S");
+});
