@@ -14,6 +14,17 @@ export const plainText = (text: string) =>
     .trim()
     .toLowerCase();
 
+const western = (digits: string) => Number(digits.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+
+/** "3 - Neutral" and "Neutral (3)" carry their own number. "1 - 3 years" does not: its other part has digits too. */
+function written(text: string): { words: string; value: number } | null {
+  const first = /^\s*([0-9٠-٩]{1,2})\s*[-–—.:=)_/]+\s*(.+)$/su.exec(text);
+  const last = /^(.+?)\s*[-–—:=(_/]+\s*([0-9٠-٩]{1,2})\s*\)?\s*$/su.exec(text);
+  const [words, digits] = first ? [first[2], first[1]] : last ? [last[1], last[2]] : ["", ""];
+  return /\p{L}/u.test(words) && !/\p{N}/u.test(words) ? { words, value: western(digits) } : null;
+}
+const wordsOf = (text: string) => written(text)?.words ?? text;
+
 /** Answers from the lowest to the highest. The third is the middle. */
 const FAMILIES: string[][][] = [
   [
@@ -60,11 +71,11 @@ const NO_ANSWER = [
 
 const LEVELS = FAMILIES.map((family) => new Map(family.flatMap((texts, i) => texts.map((t) => [plainText(t), i + 1] as const))));
 
-const withoutDegree = (text: string) => plainText(text).replace(/^(بدرجه|الي درجه|درجه) /, "");
+const withoutDegree = (text: string) => plainText(wordsOf(text)).replace(/^(بدرجه|الي درجه|درجه) /, "");
 
 /** Position 1 to 5 of an answer in a family, "none" for "I don't know", or undefined. */
 function place(family: number, text: string): number | "none" | undefined {
-  if (NO_ANSWER.includes(plainText(text))) return "none";
+  if (NO_ANSWER.includes(plainText(wordsOf(text)))) return "none";
   return LEVELS[family].get(withoutDegree(text));
 }
 
@@ -76,6 +87,20 @@ function sharing(family: number, column: DataColumn): Set<string> {
     if (typeof p === "number") byPlace.set(p, (byPlace.get(p) ?? new Set()).add(withoutDegree(text)));
   }
   return new Set([...byPlace.values()].filter((texts) => texts.size > 1).flatMap((texts) => [...texts]));
+}
+
+/** Whether the form itself numbered every answer of the column, each with a number of its own. */
+function isNumbered(column: DataColumn): boolean {
+  const words = new Map<number, string>();
+  return column.answers
+    .filter((a) => !NO_ANSWER.includes(plainText(wordsOf(a.text))))
+    .every((a) => {
+      const own = written(a.text);
+      if (!own) return false;
+      const known = words.get(own.value) ?? plainText(own.words);
+      words.set(own.value, known);
+      return known === plainText(own.words);
+    });
 }
 
 export interface CodingDraft {
@@ -96,9 +121,22 @@ function numbersFor(seen: Set<number>): (position: number) => number {
 }
 
 const number = (text: string): number | undefined => {
-  const western = text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).trim();
-  return /^-?\d{1,2}$/.test(western) ? Number(western) : undefined;
+  const digits = /^\s*(-?)([0-9٠-٩]{1,2})\s*$/.exec(text);
+  return digits ? western(digits[2]) * (digits[1] ? -1 : 1) || 0 : undefined;
 };
+
+/** "3, 8-10" as row numbers; null when it cannot be read. Both kinds of digits and commas work. */
+export function readRows(text: string): number[] | null {
+  const rows = new Set<number>();
+  for (const part of text.replace(/\s*[-–]\s*/g, "-").split(/[\s,،؛;]+/).filter(Boolean)) {
+    const m = /^([0-9٠-٩]{1,7})(?:-([0-9٠-٩]{1,7}))?$/.exec(part);
+    if (!m) return null;
+    const [from, to] = [western(m[1]), western(m[2] ?? m[1])];
+    if (to < from || to - from > 100000) return null;
+    for (let r = from; r <= to; r++) rows.add(r);
+  }
+  return rows.size > 0 ? [...rows].sort((a, b) => a - b) : null;
+}
 
 /** All answers of these columns, the most frequent spelling order kept. */
 function answersOf(columns: DataColumn[]) {
@@ -113,6 +151,14 @@ const sortDraft = (draft: CodingDraft): CodingDraft => ({
   ...draft,
   answers: draft.answers.sort((a, b) => (b.value ?? -1000) - (a.value ?? -1000) || b.count - a.count),
 });
+
+/** The numbers the form itself wrote beside its answers. */
+const numberedDraft = (columns: DataColumn[]): CodingDraft =>
+  sortDraft({
+    columns: columns.map((c) => c.key),
+    answers: answersOf(columns).map((a) => ({ ...a, value: NO_ANSWER.includes(plainText(wordsOf(a.text))) ? null : written(a.text)?.value })),
+    narrow: [],
+  });
 
 function draftFor(family: number, columns: DataColumn[]): CodingDraft {
   const placesOf = (c: DataColumn) => c.answers.map((a) => place(family, a.text)).filter((p): p is number => typeof p === "number");
@@ -133,7 +179,7 @@ function draftFor(family: number, columns: DataColumn[]): CodingDraft {
 /** Text columns whose words the app recognises, grouped by kind of answer. */
 export function suggestCodings(data: DatasetSummary, preparation: Preparation): CodingDraft[] {
   const done = new Set(preparation.codings.flatMap((c) => c.columns));
-  const groups = new Map<number, DataColumn[]>();
+  const groups = new Map<string, { family: number; numbered: boolean; columns: DataColumn[] }>();
   const numbers: CodingDraft[] = [];
   for (const c of data.columns.filter((x) => isOpenText(x, done))) {
     if (c.strayText.length > 0) {
@@ -153,9 +199,12 @@ export function suggestCodings(data: DatasetSummary, preparation: Preparation): 
     });
     if (fitting.length === 0) continue;
     const family = fitting.reduce((best, f) => (clear(f) > clear(best) ? f : best));
-    groups.set(family, [...(groups.get(family) ?? []), c]);
+    const numbered = isNumbered(c);
+    const id = `${family}:${numbered}`;
+    if (!groups.has(id)) groups.set(id, { family, numbered, columns: [] });
+    groups.get(id)!.columns.push(c);
   }
-  return [...[...groups].map(([family, columns]) => draftFor(family, columns)), ...numbers];
+  return [...[...groups.values()].map((g) => (g.numbered ? numberedDraft(g.columns) : draftFor(g.family, g.columns))), ...numbers];
 }
 
 /** Other text columns with a few answers, which the person can give numbers by hand. */
@@ -170,6 +219,7 @@ export function blankCoding(data: DatasetSummary, preparation: Preparation, key:
   const first = data.columns.find((c) => c.key === key)!;
   const texts = new Set(first.answers.map((a) => a.text));
   const alike = data.columns.filter((c) => c === first || (isOpenText(c, done) && c.answers.every((a) => texts.has(a.text))));
+  if (alike.every(isNumbered)) return numberedDraft(alike);
   return { columns: alike.map((c) => c.key), answers: answersOf(alike).map((a) => ({ ...a, value: undefined })), narrow: [] };
 }
 
@@ -184,6 +234,9 @@ export const itemColumns = (data: DatasetSummary) =>
   data.columns.filter(
     (c) => c.kind === "numeric" && (!c.origin || c.origin.type === "coded") && c.answers.length > 0 && c.answers.every((a) => Number.isInteger(a.value)),
   );
+
+/** Scores of axes, which a total can average. */
+export const axisScores = (data: DatasetSummary) => data.columns.filter((c) => c.origin?.type === "score" && !c.origin.total);
 
 /** The question behind an item, without the note that its answers became numbers. */
 export const questionName = (data: DatasetSummary, column: DataColumn) => {
@@ -209,19 +262,42 @@ function axisName(name: string): string | null {
   return m ? m[1].trim() || null : null;
 }
 
+/** "Rate these [AB1: The site is clear]": the title of the grid, and the code of the item without its number. */
+function gridItem(name: string): { title: string; code: string } | null {
+  const grid = /^(.+?)\s*\[(.+)\]$/s.exec(name);
+  const code = grid && /^\s*(\p{L}[\p{L}_]{0,9}?)[\s_.-]*[0-9٠-٩]+(?=$|[\s:.)\-–])/u.exec(grid[2]);
+  return grid && code ? { title: plainText(grid[1]), code: code[1] } : null;
+}
+
+/** The codes that name an axis: those of a grid in which every item has a code, and not all the same one. */
+function axisCodes(names: string[]): Set<string> {
+  const grids = new Map<string, (string | null)[]>();
+  for (const name of names) {
+    const title = /^(.+?)\s*\[.+\]$/s.exec(name)?.[1];
+    if (title) grids.set(plainText(title), [...(grids.get(plainText(title)) ?? []), gridItem(name)?.code ?? null]);
+  }
+  const telling = [...grids.values()].filter((codes) => !codes.includes(null) && new Set(codes).size > 1);
+  return new Set(telling.flat().filter((c): c is string => c !== null));
+}
+
 /** Axes that the column names already show and that the person has not made yet. */
 export function suggestAxes(data: DatasetSummary, preparation: Preparation): Axis[] {
   const used = new Set(preparation.axes.flatMap((a) => a.items));
-  const groups = new Map<string, { name: string; columns: DataColumn[] }>();
-  for (const c of itemColumns(data)) {
-    const name = axisName(questionName(data, c));
+  const groups = new Map<string, { name: string; coded: boolean; columns: DataColumn[] }>();
+  const items = itemColumns(data);
+  const codes = axisCodes(items.map((c) => questionName(data, c)));
+  for (const c of items) {
+    const code = gridItem(questionName(data, c))?.code;
+    const coded = code !== undefined && codes.has(code);
+    const name = coded ? code : axisName(questionName(data, c));
     if (!name || used.has(c.key)) continue;
     const id = plainText(name);
-    if (!groups.has(id)) groups.set(id, { name, columns: [] });
+    if (!groups.has(id)) groups.set(id, { name, coded, columns: [] });
     groups.get(id)!.columns.push(c);
   }
+  // The code of a form is a clear sign; a shared beginning of two names may be chance.
   return [...groups.values()]
-    .filter((g) => g.columns.length >= 3)
+    .filter((g) => g.columns.length >= (g.coded ? 2 : 3))
     .map(({ name, columns }) => {
       const [min, max] = guessRange(columns);
       return { key: nextAxisKey(preparation.axes), name, items: columns.map((c) => c.key), reversed: [], min, max, minAnswered: 0.8 };

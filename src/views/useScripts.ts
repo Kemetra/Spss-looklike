@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { LibraryAction, LibraryResult, RJob, RLibrary, ScriptResult } from "../types/scripts";
+import { useCommands } from "./useCommands";
 
 const DRAFT_KEY = "thesis-studio-script";
 const POLL_MS = 500;
@@ -32,7 +33,7 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
   /** The text as it is in the file, to know whether anything would be lost. */
   const [savedCode, setSavedCode] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
-  const [tab, setTab] = useState<"script" | "libraries">("script");
+  const [tab, setTab] = useState<"script" | "commands" | "libraries">("script");
   const [job, setJob] = useState<RJob | null>(null);
   const [watching, setWatching] = useState(false);
   const [started, setStarted] = useState<{ code: string; token: string | null } | null>(null);
@@ -40,6 +41,8 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
   const [libraryResult, setLibraryResult] = useState<LibraryResult | null>(null);
   const [libraries, setLibraries] = useState<RLibrary[] | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const commands = useCommands(setError);
+  const { forget: forgetCommands } = commands;
 
   /** Puts text in the editor. It never runs it. */
   const setCode = useCallback((next: string) => {
@@ -72,6 +75,7 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
       } else if (outcome?.type === "libraries") {
         setLibraryResult(outcome.value);
         loadLibraries();
+        forgetCommands();
       } else if (outcome) {
         setError(outcome.value);
       }
@@ -82,7 +86,7 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
       live = false;
       clearInterval(timer);
     };
-  }, [watching, started, loadLibraries]);
+  }, [watching, started, loadLibraries, forgetCommands]);
 
   const start = async (begin: () => Promise<unknown>) => {
     setError(null);
@@ -112,7 +116,7 @@ export function useScripts({ onResult }: { onResult?: (code: string | null, resu
 
   return {
     code, setCode, savedCode, setSavedCode, fileName, setFileName, tab, setTab, job, running: watching,
-    shown, libraryResult, libraries, loadLibraries, error, setError, run, changeLibraries,
+    shown, libraryResult, libraries, loadLibraries, error, setError, run, changeLibraries, commands,
   };
 }
 

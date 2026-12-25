@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FileDown, FilePlus2, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { RText } from "../components/RText";
@@ -8,6 +8,7 @@ import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { scriptText } from "../i18n/scripts";
+import { thesisText } from "../i18n/thesis";
 import { buildReport } from "./analysisReport";
 import { reportsOf, titleOf } from "./outputExport";
 import { isOutOfDate, type OutputItem } from "./outputs";
@@ -21,17 +22,21 @@ const EXTENSION = "tsout";
 
 const tableId = (item: OutputItem, index: number) => `output-${item.id}-${index}`;
 
-/** The list at the side: every item, and the tables of the one that is open. */
-export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
+/** The list at the side: every item, and the tables of the one that is open. `onLeave`: the list stands beside another page. */
+export const OutputsList: React.FC<{ outputs: Outputs; onLeave?: () => void }> = ({ outputs, onLeave }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
-  const { items, selected, select } = outputs;
+  const { items, select } = outputs;
+  const selected = onLeave ? null : outputs.selected;
   return (
     <>
       <h2 className="outline-group">{t.listTitle}</h2>
       {items.map((item) => (
         <React.Fragment key={item.id}>
-          <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => select(item.id)}>
+          <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => {
+              select(item.id);
+              onLeave?.();
+            }}>
             <bdi>{titleOf(item, locale)}</bdi>
           </button>
           {item.id === selected?.id &&
@@ -56,7 +61,8 @@ export const OutputsView: React.FC<{
   outputs: Outputs;
   analysis: ReturnType<typeof useDataAnalysis>;
   onAnalyse: () => void;
-}> = ({ outputs, analysis, onAnalyse }) => {
+  onCheckThesis: () => void;
+}> = ({ outputs, analysis, onAnalyse, onCheckThesis }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -176,6 +182,10 @@ export const OutputsView: React.FC<{
             <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={busy}>
               <FilePlus2 size={15} aria-hidden="true" />
               {t.startEmpty}
+            </button>
+            <button type="button" className="btn" onClick={onCheckThesis}>
+              <FileSearch size={15} aria-hidden="true" />
+              {thesisText[locale].open}
             </button>
           </div>
           {exportButtons(t.exportAll, items, fileName.replace(/\.[^.]+$/, "") || t.defaultName)}

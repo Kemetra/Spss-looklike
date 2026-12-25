@@ -152,15 +152,32 @@ pub struct Library {
     pub own: bool,
 }
 
-struct Job {
+pub(crate) struct Job {
     id: String,
     kind: JobKind,
     token: String,
     started: Instant,
     stop: AtomicBool,
+    /// `None` for the person's own scripts, which may run for hours.
+    limit: Option<Duration>,
     /// Kept until the next job, so that plots and files can still be saved.
-    work: WorkDir,
+    pub(crate) work: WorkDir,
     outcome: Mutex<Option<Outcome>>,
+}
+
+impl Job {
+    pub(crate) fn new(kind: JobKind, limit: Option<Duration>) -> CoreResult<Self> {
+        Ok(Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            kind,
+            token: uuid::Uuid::new_v4().simple().to_string(),
+            started: Instant::now(),
+            stop: AtomicBool::new(false),
+            limit,
+            work: WorkDir::new(SCRIPT_PREFIX)?,
+            outcome: Mutex::new(None),
+        })
+    }
 }
 
 /// Holds at most one running job, and the result of the last one.
@@ -207,7 +224,7 @@ pub fn own_libraries(folder: &Path) -> Vec<Library> {
     found
 }
 
-fn is_library_name(name: &str) -> bool {
+pub(crate) fn is_library_name(name: &str) -> bool {
     name.len() >= 2
         && name.len() <= 100
         && name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -254,15 +271,7 @@ impl RJobs {
         if current.as_ref().is_some_and(|j| lock(&j.outcome).is_none()) {
             return Err(CoreError::data("r_busy", ""));
         }
-        let job = Arc::new(Job {
-            id: uuid::Uuid::new_v4().to_string(),
-            kind,
-            token: uuid::Uuid::new_v4().simple().to_string(),
-            started: Instant::now(),
-            stop: AtomicBool::new(false),
-            work: WorkDir::new(SCRIPT_PREFIX)?,
-            outcome: Mutex::new(None),
-        });
+        let job = Arc::new(Job::new(kind, None)?);
         *current = Some(job.clone());
         Ok(job)
     }
@@ -377,7 +386,7 @@ impl RJobs {
 }
 
 /// The end of a log that is still being written, without the marker lines.
-fn last_lines(log: &Path) -> String {
+pub(crate) fn last_lines(log: &Path) -> String {
     const TAIL: u64 = 8 * 1024;
     let mut bytes = Vec::new();
     let read = fs::File::open(log).and_then(|mut f| {
@@ -394,7 +403,7 @@ fn last_lines(log: &Path) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Ending {
+pub(crate) enum Ending {
     Exited { success: bool },
     Stopped,
     TooMuchOutput,
@@ -402,7 +411,7 @@ enum Ending {
 
 /// Runs one of the app's own helper scripts and waits for it, for the person's stop, or for an
 /// endless output.
-fn run_r(
+pub(crate) fn run_r(
     job: &Job,
     rscript: &Path,
     helper: (&str, &str),
@@ -443,7 +452,8 @@ fn run_r(
             }));
         }
         if ending.is_none() {
-            if job.stop.load(Ordering::Relaxed) {
+            let too_long = job.limit.is_some_and(|l| job.started.elapsed() > l);
+            if too_long || job.stop.load(Ordering::Relaxed) {
                 ending = Some(Ending::Stopped);
             } else if fs::metadata(&log).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
                 ending = Some(Ending::TooMuchOutput);

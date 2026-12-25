@@ -31,7 +31,8 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, ThesisFile } from "../types/dataAnalysis";
+import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
@@ -145,6 +146,7 @@ export const api = {
   loadOutputsDraft: () => callBackend<unknown>("load_outputs_draft"),
   saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
+  readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
@@ -267,6 +269,8 @@ export const api = {
   stopRJob: () => callBackend<null>("stop_r_job"),
   saveScriptFile: (name: string, destPath: string) => callBackend<null>("save_script_file", { name, destPath }),
   listLibraries: () => callBackend<RLibrary[]>("list_libraries"),
+  listCommands: () => callBackend<RCommand[]>("list_commands"),
+  commandForms: (library: string, name: string) => callBackend<CommandForm[]>("command_forms", { library, name }),
   readScriptFile: (path: string) => callBackend<string>("read_script_file", { path }),
   writeScriptFile: (path: string, code: string) => callBackend<null>("write_script_file", { path, code }),
   // The optional AI assistant. Only `aiModels` and `aiAsk` contact a service.

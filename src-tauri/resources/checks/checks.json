@@ -890,6 +890,83 @@
     ]
   },
   {
+    "id": "python_prediction",
+    "source": "python",
+    "title": {
+      "en": "Predicting people the regression has not seen",
+      "ar": "التوقع لأشخاص لم يرهم الانحدار"
+    },
+    "file": "sample",
+    "analysis": "prediction",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "values": [
+      {
+        "table": "prediction",
+        "row": 1,
+        "col": "r2",
+        "expected": "0.246691",
+        "label": {
+          "en": "R squared for new people",
+          "ar": "معامل التحديد للأشخاص الجدد"
+        }
+      },
+      {
+        "table": "prediction",
+        "row": 1,
+        "col": "mae",
+        "expected": "0.612479",
+        "label": {
+          "en": "Average miss for new people",
+          "ar": "متوسط الخطأ للأشخاص الجدد"
+        }
+      },
+      {
+        "table": "prediction",
+        "row": 1,
+        "col": "rmse",
+        "expected": "0.743800",
+        "label": {
+          "en": "RMSE for new people",
+          "ar": "جذر متوسط مربع الخطأ للأشخاص الجدد"
+        }
+      },
+      {
+        "table": "prediction",
+        "row": 3,
+        "col": "mae",
+        "expected": "0.720588",
+        "label": {
+          "en": "Average miss when guessing the average",
+          "ar": "متوسط الخطأ عند توقع المتوسط"
+        }
+      },
+      {
+        "table": "prediction_range",
+        "row": 0,
+        "col": "half_width",
+        "expected": "1.475071",
+        "label": {
+          "en": "95% range for one person: plus or minus",
+          "ar": "المدى 95% لشخص واحد: زائد أو ناقص"
+        }
+      },
+      {
+        "table": "prediction_range",
+        "row": 0,
+        "col": "inside",
+        "expected": "96.666667",
+        "label": {
+          "en": "Real value inside the range, %",
+          "ar": "الحقيقة داخل المدى %"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_pls",
     "source": "python",
     "title": {
@@ -1043,6 +1120,665 @@
         "label": {
           "en": "Interaction and satisfaction: HTMT",
           "ar": "التفاعل والرضا: مؤشر HTMT"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_theories_groups",
+    "source": "python",
+    "title": {
+      "en": "Two theories about the order of groups",
+      "ar": "نظريتان عن ترتيب المجموعات"
+    },
+    "file": "sample",
+    "analysis": "theories",
+    "outcome": "Mean satisfaction",
+    "group": "Study year",
+    "theories": [
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V3=3",
+            "sign": null,
+            "place": 1
+          },
+          {
+            "target": "V3=2",
+            "sign": null,
+            "place": 2
+          },
+          {
+            "target": "V3=1",
+            "sign": null,
+            "place": 3
+          }
+        ],
+        "tiedEqual": true
+      },
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V3=1",
+            "sign": null,
+            "place": 1
+          },
+          {
+            "target": "V3=2",
+            "sign": null,
+            "place": 1
+          },
+          {
+            "target": "V3=3",
+            "sign": null,
+            "place": 1
+          }
+        ],
+        "tiedEqual": true
+      }
+    ],
+    "values": [
+      {
+        "table": "theory_ratio",
+        "row": 0,
+        "col": "first",
+        "expected": "82.27",
+        "label": {
+          "en": "First theory against the second",
+          "ar": "النظرية الأولى مقابل الثانية"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 0,
+        "col": "chance",
+        "expected": "90.622",
+        "label": {
+          "en": "Chance of the first theory, %",
+          "ar": "فرصة النظرية الأولى، %"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 2,
+        "col": "chance",
+        "expected": "8.277",
+        "label": {
+          "en": "Chance of neither, %",
+          "ar": "فرصة ولا واحدة، %"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_theories_factors",
+    "source": "python",
+    "title": {
+      "en": "Two theories about which factor matters more",
+      "ar": "نظريتان عن أي العوامل أهم"
+    },
+    "file": "sample",
+    "analysis": "theories",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "theories": [
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V17",
+            "sign": 1,
+            "place": 1
+          },
+          {
+            "target": "V18",
+            "sign": 1,
+            "place": 2
+          }
+        ],
+        "tiedEqual": true
+      },
+      {
+        "name": "",
+        "claims": [
+          {
+            "target": "V17",
+            "sign": 1,
+            "place": 2
+          },
+          {
+            "target": "V18",
+            "sign": 1,
+            "place": 1
+          }
+        ],
+        "tiedEqual": true
+      }
+    ],
+    "values": [
+      {
+        "table": "theory_factors",
+        "row": 0,
+        "col": "se",
+        "expected": "0.070913",
+        "label": {
+          "en": "Standard error of the first factor",
+          "ar": "الخطأ المعياري للعامل الأول"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 0,
+        "col": "bf_u",
+        "expected": "10.246",
+        "label": {
+          "en": "Support for the first theory",
+          "ar": "تأييد النظرية الأولى"
+        }
+      },
+      {
+        "table": "theory_support",
+        "row": 2,
+        "col": "chance",
+        "expected": "0.706",
+        "label": {
+          "en": "Chance of neither, %",
+          "ar": "فرصة ولا واحدة، %"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_mann_whitney",
+    "source": "python",
+    "title": {
+      "en": "Two groups by ranks (Mann-Whitney)",
+      "ar": "مجموعتان بالرتب (مان ويتني)"
+    },
+    "file": "sample",
+    "analysis": "compare_groups",
+    "ranks": true,
+    "outcome": "Mean satisfaction",
+    "group": "Gender",
+    "values": [
+      {
+        "table": "mann_whitney",
+        "row": 0,
+        "col": "u",
+        "expected": "1740.500000",
+        "label": {
+          "en": "U",
+          "ar": "قيمة U"
+        }
+      },
+      {
+        "table": "mann_whitney",
+        "row": 0,
+        "col": "p",
+        "expected": "0.825893",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "-0.023288",
+        "label": {
+          "en": "Rank-biserial correlation",
+          "ar": "معامل الارتباط الثنائي للرتب"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_kruskal",
+    "source": "python",
+    "title": {
+      "en": "Three groups by ranks (Kruskal-Wallis and Dunn)",
+      "ar": "ثلاث مجموعات بالرتب (كروسكال واليس ودن)"
+    },
+    "file": "sample",
+    "analysis": "compare_groups",
+    "ranks": true,
+    "outcome": "Mean satisfaction",
+    "group": "Study year",
+    "values": [
+      {
+        "table": "kruskal",
+        "row": 0,
+        "col": "h",
+        "expected": "11.006641",
+        "label": {
+          "en": "H",
+          "ar": "قيمة H"
+        }
+      },
+      {
+        "table": "kruskal",
+        "row": 0,
+        "col": "p",
+        "expected": "0.004073",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "0.092493",
+        "label": {
+          "en": "Epsilon squared",
+          "ar": "مربع إبسيلون"
+        }
+      },
+      {
+        "table": "dunn",
+        "row": 0,
+        "col": "p",
+        "expected": "0.781206",
+        "label": {
+          "en": "p-value, pair 1",
+          "ar": "القيمة الاحتمالية، الزوج 1"
+        }
+      },
+      {
+        "table": "dunn",
+        "row": 1,
+        "col": "p",
+        "expected": "0.002683",
+        "label": {
+          "en": "p-value, pair 2",
+          "ar": "القيمة الاحتمالية، الزوج 2"
+        }
+      },
+      {
+        "table": "dunn",
+        "row": 2,
+        "col": "p",
+        "expected": "0.006446",
+        "label": {
+          "en": "p-value, pair 3",
+          "ar": "القيمة الاحتمالية، الزوج 3"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_paired",
+    "source": "python",
+    "title": {
+      "en": "Same people, two measurements",
+      "ar": "نفس الأشخاص، قياسان"
+    },
+    "file": "sample",
+    "analysis": "repeated",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "values": [
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "t",
+        "expected": "0.030786",
+        "label": {
+          "en": "t",
+          "ar": "قيمة ت"
+        }
+      },
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "p",
+        "expected": "0.975492",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "-0.184677",
+        "label": {
+          "en": "95% interval, low",
+          "ar": "فترة الثقة 95%: من"
+        }
+      },
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "ci_high",
+        "expected": "0.190511",
+        "label": {
+          "en": "95% interval, high",
+          "ar": "فترة الثقة 95%: إلى"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "0.002810",
+        "label": {
+          "en": "Cohen's d of the differences",
+          "ar": "كوهين د للفروق"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_wilcoxon",
+    "source": "python",
+    "title": {
+      "en": "Same people, two measurements by ranks (Wilcoxon)",
+      "ar": "نفس الأشخاص، قياسان بالرتب (ويلكوكسون)"
+    },
+    "file": "sample",
+    "analysis": "repeated",
+    "ranks": true,
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "values": [
+      {
+        "table": "wilcoxon",
+        "row": 0,
+        "col": "z",
+        "expected": "-0.020144",
+        "label": {
+          "en": "Z",
+          "ar": "قيمة Z"
+        }
+      },
+      {
+        "table": "wilcoxon",
+        "row": 0,
+        "col": "p",
+        "expected": "0.983928",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "-0.002136",
+        "label": {
+          "en": "Matched rank-biserial correlation",
+          "ar": "معامل الارتباط الثنائي للرتب المرتبطة"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_repeated_anova",
+    "source": "python",
+    "title": {
+      "en": "Same people, three measurements",
+      "ar": "نفس الأشخاص، ثلاثة قياسات"
+    },
+    "file": "sample",
+    "analysis": "repeated",
+    "variables": [
+      "Mean ease",
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "repeated_anova",
+        "row": 0,
+        "col": "f",
+        "expected": "0.075449",
+        "label": {
+          "en": "F",
+          "ar": "قيمة ف"
+        }
+      },
+      {
+        "table": "repeated_anova",
+        "row": 0,
+        "col": "epsilon",
+        "expected": "0.948475",
+        "label": {
+          "en": "Epsilon",
+          "ar": "إبسيلون"
+        }
+      },
+      {
+        "table": "repeated_anova",
+        "row": 0,
+        "col": "p",
+        "expected": "0.919179",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "0.000634",
+        "label": {
+          "en": "Partial eta squared",
+          "ar": "مربع إيتا الجزئي"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_friedman",
+    "source": "python",
+    "title": {
+      "en": "Same people, three measurements by ranks (Friedman)",
+      "ar": "نفس الأشخاص، ثلاثة قياسات بالرتب (فريدمان)"
+    },
+    "file": "sample",
+    "analysis": "repeated",
+    "ranks": true,
+    "variables": [
+      "Mean ease",
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "friedman",
+        "row": 0,
+        "col": "chi2",
+        "expected": "0.017316",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      },
+      {
+        "table": "friedman",
+        "row": 0,
+        "col": "p",
+        "expected": "0.991379",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "0.000072",
+        "label": {
+          "en": "Kendall's W",
+          "ar": "معامل كندال"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_chi_square",
+    "source": "python",
+    "title": {
+      "en": "Two categories (chi-square)",
+      "ar": "تصنيفان (مربع كاي)"
+    },
+    "file": "sample",
+    "analysis": "association",
+    "outcome": "Gender",
+    "group": "Study year",
+    "values": [
+      {
+        "table": "chi_square",
+        "row": 0,
+        "col": "chi2",
+        "expected": "0.202020",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      },
+      {
+        "table": "chi_square",
+        "row": 0,
+        "col": "p",
+        "expected": "0.903924",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "0.041030",
+        "label": {
+          "en": "Cramér's V",
+          "ar": "معامل كرامر"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_cause_map",
+    "source": "python",
+    "title": {
+      "en": "Cause map: the answer and what could overturn it",
+      "ar": "خريطة الأسباب: الإجابة وما قد يقلبها"
+    },
+    "file": "sample",
+    "analysis": "cause_map",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean interaction"
+    ],
+    "map": {
+      "nodes": [
+        {
+          "name": "Mean ease"
+        },
+        {
+          "name": "Mean satisfaction"
+        },
+        {
+          "name": "Mean interaction"
+        }
+      ],
+      "arrows": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "focal": 0,
+      "outcome": 1,
+      "held": [
+        2
+      ]
+    },
+    "values": [
+      {
+        "table": "map_effect",
+        "row": 1,
+        "col": "b",
+        "expected": "0.475197",
+        "label": {
+          "en": "The answer",
+          "ar": "الإجابة"
+        }
+      },
+      {
+        "table": "map_effect",
+        "row": 1,
+        "col": "se",
+        "expected": "0.079856",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "overturn",
+        "row": 0,
+        "col": "to_unclear",
+        "expected": "30.526730",
+        "label": {
+          "en": "Enough to make it unclear (%)",
+          "ar": "يكفي لجعلها غير واضحة (%)"
+        }
+      },
+      {
+        "table": "overturn",
+        "row": 0,
+        "col": "to_gone",
+        "expected": "41.924699",
+        "label": {
+          "en": "Enough to remove it (%)",
+          "ar": "يكفي لإلغائها (%)"
+        }
+      },
+      {
+        "table": "hidden_cause",
+        "row": 1,
+        "col": "b",
+        "expected": "0.419518",
+        "label": {
+          "en": "Left if a cause twice as strong as the interaction is missing",
+          "ar": "ما يتبقى لو نقص سبب بضعف قوة التفاعل"
+        }
+      },
+      {
+        "table": "hidden_cause",
+        "row": 1,
+        "col": "ci_low",
+        "expected": "0.257268",
+        "label": {
+          "en": "The same: low end of the 95% interval",
+          "ar": "نفسه: بداية فترة الثقة 95%"
         }
       }
     ]

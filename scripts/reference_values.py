@@ -11,7 +11,7 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-from scipy import stats
+from scipy import optimize, stats
 
 RESOURCES = Path(__file__).resolve().parent.parent / "src-tauri" / "resources"
 
@@ -157,6 +157,27 @@ def moderation(rows, check):
     return out
 
 
+def prediction(rows, check):
+    """Hides each person in turn and refits, where the app uses a formula instead."""
+    y = column(rows, check["outcome"])
+    x = np.column_stack([np.ones(len(y))] + [column(rows, v) for v in check["variables"]])
+    miss, plain, half = np.empty((3, len(y)))
+    for i in range(len(y)):
+        rest = np.arange(len(y)) != i
+        b, *_ = np.linalg.lstsq(x[rest], y[rest], rcond=None)
+        e, df = y[rest] - x[rest] @ b, rest.sum() - x.shape[1]
+        spread = np.sqrt(e @ e / df * (1 + x[i] @ np.linalg.inv(x[rest].T @ x[rest]) @ x[i]))
+        miss[i], plain[i], half[i] = y[i] - x[i] @ b, y[i] - y[rest].mean(), stats.t.ppf(0.975, df) * spread
+    return {
+        ("prediction", 1, "r2"): 1 - (miss**2).sum() / (plain**2).sum(),
+        ("prediction", 1, "mae"): abs(miss).mean(),
+        ("prediction", 1, "rmse"): np.sqrt((miss**2).mean()),
+        ("prediction", 3, "mae"): abs(plain).mean(),
+        ("prediction_range", 0, "half_width"): half.mean(),
+        ("prediction_range", 0, "inside"): 100 * (abs(miss) <= half).mean(),
+    }
+
+
 def pls(rows, check):
     """PLS-SEM on the scores of the people, one construct at a time (the app works from correlations)."""
     parts, arrows = check["structure"]["constructs"], check["structure"]["paths"]
@@ -216,15 +237,212 @@ def pls(rows, check):
     return out
 
 
+def theories(rows, check):
+    """Bayes factors from the published formulas, with SciPy's own multivariate normal probabilities."""
+    group, targets = check.get("group"), sorted({c["target"] for t in check["theories"] for c in t["claims"]})
+    if group:
+        # The app numbers the words of a column in alphabetical order.
+        words = sorted({r[group] for r in rows})
+        groups = [np.array([float(r[check["outcome"]]) for r in rows if r[group] == w]) for w in words]
+        n = np.array([len(g) for g in groups])
+        mean, v = np.array([g.mean() for g in groups]), np.diag([g.var(ddof=1) / len(g) for g in groups])
+        assert len(targets) == len(words)
+        share = len(groups) * n
+    else:
+        y = column(rows, check["outcome"])
+        x = np.column_stack([column(rows, name) for name in check["variables"]])
+        n, k = x.shape
+        c = np.corrcoef(np.column_stack([x, y]).T)
+        inverse = np.linalg.inv(c[:k, :k])
+        mean = inverse @ c[:k, k]
+        s2 = (1 - c[k, :k] @ mean) * (n - 1) / (n - k - 1)
+        # Delta method, one variance of z at a time: cov(z_a z_b, z_c z_d) = r_ac r_bd + r_ad r_bc.
+        # b_i moves by (inverse x)_i e + b_i (x_i^2 - 1)/2 - b_i (y^2 - 1)/2.
+        r = c[k, :k]
+        v = np.array([[s2 * inverse[i, j] + mean[i] * mean[j] * ((c[i, j] ** 2 + 1 - r[i] ** 2 - r[j] ** 2) / 2 - 2 * s2)
+                       for j in range(k)] for i in range(k)]) / n
+        share = np.full(k, n)
+
+    def parts(theory):
+        equal, above = [], []
+        unit = np.eye(len(targets))
+        claims = {c["target"]: c for c in theory["claims"]}
+        signed = {t: unit[i] * (claims[t].get("sign") or 1) for i, t in enumerate(targets) if t in claims}
+        above += [signed[t] for t in signed if claims[t].get("sign")]
+        placed = sorted((t for t in signed if claims[t].get("place")), key=lambda t: claims[t]["place"])
+        for a, b in zip(placed, placed[1:]):
+            tied = claims[a]["place"] == claims[b]["place"]
+            (equal if tied else above).append(signed[a] - signed[b])
+        return np.array(equal).reshape(-1, len(targets)), np.array(above).reshape(-1, len(targets))
+
+    def weight(theory, m, s):
+        equal, above = parts(theory)
+        out = 1.0
+        if len(equal):
+            e, se = equal @ m, equal @ s @ equal.T
+            out *= stats.multivariate_normal(np.zeros(len(e)), se).pdf(e)
+            gain = s @ equal.T @ np.linalg.inv(se)
+            m, s = m - gain @ e, s - gain @ equal @ s
+        if len(above):
+            # A sign that follows from the others would make the matrix singular.
+            keep = [i for i, a in enumerate(above) if not any(np.allclose(a, p + q) for p in above for q in above if p is not a and q is not a)]
+            above = above[keep]
+            limits = above @ m
+            out *= stats.multivariate_normal(np.zeros(len(limits)), above @ s @ above.T, abseps=1e-10, releps=1e-10, maxpts=10**7).cdf(limits)
+        return out
+
+    both = check["theories"]
+    rank = np.linalg.matrix_rank(np.vstack([p for t in both for p in parts(t)]))
+    prior = v / np.sqrt(np.outer(rank / share, rank / share))
+    fit = [weight(t, mean, v) for t in both]
+    room = [weight(t, np.zeros(len(mean)), prior) for t in both]
+    # The examples order everything in each theory, so two orders never overlap; an equality has no volume.
+    full = [i for i, t in enumerate(both) if not len(parts(t)[0])]
+    support = [f / c for f, c in zip(fit, room)]
+    support.append((1 - sum(fit[i] for i in full)) / (1 - sum(room[i] for i in full)))
+    out = {("theory_ratio", 0, "first"): support[0] / support[1]}
+    for i, s in enumerate(support):
+        out["theory_support", i, "chance"] = 100 * s / sum(support)
+        out["theory_support", i, "bf_u"] = s
+    if not group:
+        for i in range(len(mean)):
+            out["theory_factors", i, "beta"], out["theory_factors", i, "se"] = mean[i], np.sqrt(v[i, i])
+    return out
+
+
+def by_group(rows, check):
+    names = sorted({r[check["group"]] for r in rows})
+    return [np.array([float(r[check["outcome"]]) for r in rows if r[check["group"]] == g]) for g in names]
+
+
+def compare_ranks(rows, check):
+    groups = by_group(rows, check)
+    if len(groups) == 2:
+        test = stats.mannwhitneyu(*groups, use_continuity=False, method="asymptotic")
+        pairs = len(groups[0]) * len(groups[1])
+        return {
+            ("mann_whitney", 0, "u"): min(test.statistic, pairs - test.statistic),
+            ("mann_whitney", 0, "p"): test.pvalue,
+            ("effect_size", 0, "value"): 2 * test.statistic / pairs - 1,
+        }
+    h, p = stats.kruskal(*groups)
+    everyone = np.concatenate(groups)
+    n = len(everyone)
+    out = {("kruskal", 0, "h"): h, ("kruskal", 0, "p"): p, ("effect_size", 0, "value"): h / (n - 1)}
+    # Dunn's comparisons, from the formula.
+    ranks = np.split(stats.rankdata(everyone), np.cumsum([len(g) for g in groups])[:-1])
+    ties = np.unique(everyone, return_counts=True)[1]
+    spread = n * (n + 1) / 12 - (ties**3 - ties).sum() / (12 * (n - 1))
+    for row, (a, b) in enumerate(combinations(ranks, 2)):
+        z = (a.mean() - b.mean()) / np.sqrt(spread * (1 / len(a) + 1 / len(b)))
+        out["dunn", row, "p"] = 2 * stats.norm.sf(abs(z))
+    return out
+
+
+def repeated(rows, check):
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    n, k = x.shape
+    if k == 2:
+        t = stats.ttest_rel(x[:, 0], x[:, 1])
+        ci = t.confidence_interval()
+        d = x[:, 0] - x[:, 1]
+        cells = dict(t=t.statistic, p=t.pvalue, ci_low=ci.low, ci_high=ci.high)
+        out = {("paired_test", 0, c): v for c, v in cells.items()}
+        out["effect_size", 0, "value"] = d.mean() / d.std(ddof=1)
+        return out
+    rest = x - x.mean(axis=1, keepdims=True) - x.mean(axis=0) + x.mean()
+    f = n * ((x.mean(axis=0) - x.mean()) ** 2).sum() / (rest**2).sum() * (n - 1)
+    centre = np.eye(k) - 1 / k
+    spread = np.linalg.eigvalsh(centre @ np.cov(x.T) @ centre)
+    epsilon = spread.sum() ** 2 / ((k - 1) * (spread**2).sum())
+    return {
+        ("repeated_anova", 0, "f"): f,
+        ("repeated_anova", 0, "epsilon"): epsilon,
+        ("repeated_anova", 0, "p"): stats.f.sf(f, epsilon * (k - 1), epsilon * (k - 1) * (n - 1)),
+        ("effect_size", 0, "value"): f / (f + n - 1),
+    }
+
+
+def repeated_ranks(rows, check):
+    # Averages that are equal on paper must tie.
+    x = np.column_stack([column(rows, v) for v in check["variables"]]).round(9)
+    if x.shape[1] > 2:
+        test = stats.friedmanchisquare(*x.T)
+        w = test.statistic / (len(x) * (x.shape[1] - 1))
+        return {("friedman", 0, "chi2"): test.statistic, ("friedman", 0, "p"): test.pvalue, ("effect_size", 0, "value"): w}
+    d = (x[:, 0] - x[:, 1]).round(9)
+    d = d[d != 0]
+    ranks = stats.rankdata(abs(d))
+    test = stats.wilcoxon(d, correction=False, method="asymptotic")
+    return {
+        ("wilcoxon", 0, "z"): -stats.norm.isf(test.pvalue / 2),
+        ("wilcoxon", 0, "p"): test.pvalue,
+        ("effect_size", 0, "value"): (ranks[d > 0].sum() - ranks[d < 0].sum()) / ranks.sum(),
+    }
+
+
+def association(rows, check):
+    pairs = [(r[check["outcome"]], r[check["group"]]) for r in rows]
+    first, second = (sorted(set(x)) for x in zip(*pairs))
+    counts = np.array([[pairs.count((a, b)) for b in second] for a in first])
+    test = stats.chi2_contingency(counts, correction=False)
+    row = 1 if counts.shape == (2, 2) else 0
+    return {
+        ("chi_square", row, "chi2"): test.statistic,
+        ("chi_square", row, "p"): test.pvalue,
+        ("effect_size", 0, "value"): stats.contingency.association(counts),
+    }
+
+
+RANK_METHODS = {"compare_groups": compare_ranks, "repeated": repeated_ranks}
+def cause_map(rows, check):
+    """A missing cause is put into the regression as if it had been measured (Cinelli and Hazlett, 2020)."""
+    y, x = column(rows, check["outcome"]), column(rows, check["map"]["nodes"][check["map"]["focal"]]["name"])
+    held = [column(rows, v) for v in check["variables"]]
+    b, v, df, _ = ols(y, x, *held)
+    out = {("map_effect", 1, "b"): b[1], ("map_effect", 1, "se"): np.sqrt(v[1, 1])}
+
+    def left(target, *columns):
+        design = np.column_stack([np.ones(len(target)), *columns])
+        return target - design @ np.linalg.lstsq(design, target, rcond=None)[0]
+
+    rest_y, rest_x = left(y, x, *held), left(x, *held)
+
+    def with_cause(share_x, share_y):
+        """The regression after adding a column that explains exactly these shares of what is left."""
+        noise = left(np.random.default_rng(1).normal(size=len(y)), x, y, *held)
+        unit = lambda a: a / np.sqrt(a @ a)
+        z = unit(rest_x) * np.sqrt(share_x) + np.sqrt(1 - share_x) * (unit(rest_y) * np.sqrt(share_y) + unit(noise) * np.sqrt(1 - share_y))
+        b, v, df, _ = ols(y, x, *held, z)
+        return b[1], b[1] - stats.t.ppf(0.975, df) * np.sqrt(v[1, 1])
+
+    for name, end in (("to_gone", 0), ("to_unclear", 1)):
+        out["overturn", 0, name] = 100 * optimize.brentq(lambda s: with_cause(s, s)[end], 1e-9, 0.99, xtol=1e-13)
+
+    # The strength of the held column, and of a missing cause twice as strong.
+    share = lambda target, added, *others: 1 - (left(target, added, *others) ** 2).sum() / (left(target, *others) ** 2).sum()
+    of_x, of_y = share(x, held[0]), share(y, held[0], x)
+    twice_x = 2 * of_x / (1 - of_x)
+    overlap = 2 * of_x**2 / ((1 - 2 * of_x) * (1 - of_x))
+    twice_y = ((np.sqrt(2) + np.sqrt(overlap)) / np.sqrt(1 - overlap)) ** 2 * of_y / (1 - of_y)
+    out["hidden_cause", 1, "b"], out["hidden_cause", 1, "ci_low"] = with_cause(twice_x, twice_y)
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
+    "repeated": repeated,
+    "association": association,
     "correlation": correlation,
     "regression": regression,
     "reliability": reliability,
     "mediation": mediation,
     "moderation": moderation,
+    "prediction": prediction,
     "pls": pls,
+    "theories": theories,
+    "cause_map": cause_map,
 }
 
 
@@ -235,7 +453,8 @@ def main():
     for check in json.loads((RESOURCES / "checks" / "checks.json").read_text(encoding="utf-8")):
         if check["source"] != "python":
             continue
-        values = METHODS[check["analysis"]](rows, check)
+        methods = RANK_METHODS if check.get("ranks") else METHODS
+        values = methods[check["analysis"]](rows, check)
         for v in check["values"]:
             digits = len(v["expected"].partition(".")[2])
             got = f"{values[v['table'], v['row'], v['col']]:.{digits}f}"

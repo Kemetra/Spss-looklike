@@ -79,6 +79,8 @@ fn dispatch_scripts(svc: &AppService, cmd: &str, args: &Value) -> Option<Result<
             "stop_r_job" => json!(svc.stop_r_job()),
             "save_script_file" => json!(svc.save_script_file(text("name"), text("destPath"))?),
             "list_libraries" => json!(svc.list_libraries()?),
+            "list_commands" => json!(svc.list_commands()?),
+            "command_forms" => json!(svc.command_forms(text("library"), text("name"))?),
             "read_script_file" => json!(svc.read_script_file(text("path"))?),
             _ => json!(svc.write_script_file(text("path"), text("code"))?),
         })
@@ -91,6 +93,8 @@ fn dispatch_scripts(svc: &AppService, cmd: &str, args: &Value) -> Option<Result<
             | "stop_r_job"
             | "save_script_file"
             | "list_libraries"
+            | "list_commands"
+            | "command_forms"
             | "read_script_file"
             | "write_script_file"
     )
@@ -395,6 +399,11 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         "open_output_file" => svc
             .open_output_file(&req_s("path")?)
             .map_err(|e| e.to_string()),
+        "read_thesis" => serde_json::to_value(
+            svc.read_thesis(&req_s("path")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
         "run_number_check" => serde_json::to_value(
             svc.run_number_check(&req_s("id")?)
                 .map_err(|e| e.to_string())?,

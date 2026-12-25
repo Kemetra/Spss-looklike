@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, FolderOpen, Play } from "lucide-react";
 import { api, pickSaveFileDialog, pickScriptDialog } from "../api/client";
+import { CommandScreens } from "../components/CommandScreens";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PageTabs } from "../components/PageTabs";
 import { RCodeEditor, type RCodeEditorHandle } from "../components/RCodeEditor";
@@ -8,10 +9,8 @@ import { RJobProgress } from "../components/RJobProgress";
 import { RLibraries } from "../components/RLibraries";
 import { ScriptOutput } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
-import { outputsText } from "../i18n/outputs";
 import { explainScriptError, scriptText } from "../i18n/scripts";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { keptScript } from "./outputs";
 import type { ScriptSession } from "./useScripts";
 import "../styles/data-analysis.css";
 import "../styles/scripts.css";
@@ -98,6 +97,7 @@ export const ScriptsView: React.FC<{
         label={t.title}
         tabs={[
           { id: "script", label: t.tabs.script },
+          { id: "commands", label: t.tabs.commands },
           { id: "libraries", label: t.tabs.libraries },
         ]}
         current={tab}
@@ -112,6 +112,8 @@ export const ScriptsView: React.FC<{
 
           {tab === "libraries" ? (
             <RLibraries session={session} />
+          ) : tab === "commands" ? (
+            <CommandScreens session={session} data={data} onOpenData={onOpenData} onShowOutputs={onShowOutputs} scriptUnsaved={unsaved} />
           ) : (
             <>
               <section className="stack">
@@ -173,16 +175,9 @@ export const ScriptsView: React.FC<{
               <div ref={output}>
               {running && <RJobProgress job={job} />}
 
-              {shown && !running && keptScript(shown.result) && (
-                <p className="row-wrap sheet-meta rs-kept">
-                  <span>{outputsText[locale].kept}</span>
-                  <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
-                    {outputsText[locale].show}
-                  </button>
-                </p>
-              )}
-              {shown && !running && (
+              {shown && !running && (shown.code !== session.commands.ranCode || shown.code === code) && (
                 <ScriptOutput
+                  onShowOutputs={onShowOutputs}
                   key={shown.jobId}
                   shown={shown}
                   current={shown.code === code && shown.token === (data?.token ?? null)}
