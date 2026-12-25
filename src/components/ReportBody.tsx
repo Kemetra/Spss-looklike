@@ -15,19 +15,58 @@ const TableTitle: React.FC<{ title: string }> = ({ title }) => {
   );
 };
 
+/** Headings that say the same thing twice, such as the two ends of an interval, share one heading above both. */
+export function sharedHeadings(headers: string[]): { text: string; parts: string[] }[] {
+  const split = (h: string) => /^(.+\d+%): (من|إلى)$/.exec(h) ?? /^(.+ CI), (Lower|Upper|low|high)$/.exec(h) ?? /^(.+) \((العدد|count|N)\)$/.exec(h) ?? /^(.+) (%)$/.exec(h);
+  const groups: { text: string; parts: string[]; from: string[] }[] = [];
+  for (const h of headers) {
+    const [, base = h, part = ""] = split(h) ?? [];
+    const last = groups.at(-1);
+    // A heading comes once in a group, so two columns of the same name stay apart.
+    if (last && part && last.text === base && last.parts[0] && !last.parts.includes(part)) {
+      last.parts.push(part);
+      last.from.push(h);
+    } else groups.push({ text: base, parts: [part], from: [h] });
+  }
+  return groups.map((g) => (g.from.length > 1 ? { text: g.text, parts: g.parts } : { text: g.from[0], parts: [] }));
+}
+
+const Headings: React.FC<{ headers: string[] }> = ({ headers }) => {
+  const groups = sharedHeadings(headers);
+  const two = groups.some((g) => g.parts.length > 0);
+  return (
+    <>
+      <tr>
+        {groups.map(({ text, parts }, i) => (
+          <th key={i} scope={parts.length > 0 ? "colgroup" : "col"} colSpan={parts.length || undefined} rowSpan={two && parts.length === 0 ? 2 : undefined} className={parts.length > 0 ? "over" : undefined}>
+            <bdi>
+              {text.split(/(\([^()\u0600-\u06ff]+\))/).map((part, n) => (n % 2 ? <bdi key={n} className="term">{part}</bdi> : part))}
+            </bdi>
+          </th>
+        ))}
+      </tr>
+      {two && (
+        <tr>
+          {groups.flatMap(({ parts }, i) =>
+            parts.map((part, j) => (
+              <th key={`${i}-${j}`} scope="col">
+                {part}
+              </th>
+            )),
+          )}
+        </tr>
+      )}
+    </>
+  );
+};
+
 export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id?: string }> = ({ table, id }) => (
   <div id={id} className="report-table">
     <TableTitle title={table.title} />
     <div className="table-scroll">
-      <table className="data-table result-table">
+      <table className={`data-table result-table${table.headers.length > 9 ? " many" : ""}`}>
         <thead>
-          <tr>
-            {table.headers.map((h, i) => (
-              <th key={i} scope="col">
-                <bdi>{h}</bdi>
-              </th>
-            ))}
-          </tr>
+          <Headings headers={table.headers} />
         </thead>
         <tbody>
           {table.rows.map((row, i) => (
