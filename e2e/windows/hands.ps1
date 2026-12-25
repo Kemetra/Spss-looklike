@@ -93,9 +93,17 @@ switch ($Do) {
   'wizard' {
     $setup = Start-Process $Program -PassThru
     $seen = ''; $page = 0
-    $end = (Get-Date).AddMinutes(12)
+    # Adding WebView2 is the slow part; after the page that names it, nothing takes this long.
+    $end = (Get-Date).AddMinutes(8)
     while (-not $setup.HasExited) {
-      if ((Get-Date) -gt $end) { Shot "$Name-stuck"; throw 'The installer did not finish' }
+      if ((Get-Date) -gt $end) {
+        Shot "$Name-stuck"
+        $d = [Hands]::Dialog([int[]]@($setup.Id))
+        Write-Output "stuck at: $(if ($d -eq [IntPtr]::Zero) { 'no window' } else { [Hands]::Words($d) })"
+        Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $setup.Id -or $_.Name -match 'thesis|webview|explorer' } |
+          ForEach-Object { Write-Output "  $($_.ProcessId) from $($_.ParentProcessId): $($_.Name)" }
+        throw 'The installer did not finish'
+      }
       $d = [Hands]::Dialog([int[]]@($setup.Id))
       if ($d -ne [IntPtr]::Zero) {
         $next = [Hands]::GetDlgItem($d, 1)
