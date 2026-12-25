@@ -59,8 +59,13 @@ const STEADY: &str = include_str!("../../../resources/r_bridge/steady.R");
 const MIXED_DESIGN: &str = include_str!("../../../resources/r_bridge/mixed_design.R");
 const BLOCKS: &str = include_str!("../../../resources/r_bridge/blocks.R");
 const COUNTING: &str = include_str!("../../../resources/r_bridge/counting.R");
+const ESTIMATES: &str = include_str!("../../../resources/r_bridge/estimates.R");
+const ANSWERS: &str = include_str!("../../../resources/r_bridge/answers.R");
+const COUNTS: &str = include_str!("../../../resources/r_bridge/counts.R");
+const WAITING: &str = include_str!("../../../resources/r_bridge/waiting.R");
+const WEIGHTED: &str = include_str!("../../../resources/r_bridge/weighted.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 26] = [
+pub(crate) const PARTS: [(&str, &str); 31] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -82,6 +87,11 @@ pub(crate) const PARTS: [(&str, &str); 26] = [
     ("mixed_design.R", MIXED_DESIGN),
     ("blocks.R", BLOCKS),
     ("counting.R", COUNTING),
+    ("estimates.R", ESTIMATES),
+    ("answers.R", ANSWERS),
+    ("counts.R", COUNTS),
+    ("waiting.R", WAITING),
+    ("weighted.R", WEIGHTED),
     ("mixed.R", MIXED),
     ("readers.R", READERS),
     ("fairness.R", FAIRNESS),
@@ -180,6 +190,15 @@ pub enum AnalysisKind {
     KnownNumber,
     /// A question where people can choose several answers: `variables`, or a list inside `outcome`.
     ManyChoices,
+    /// What goes with a result of three answers or more, in the order of `more.order`.
+    ManyAnswers,
+    /// What goes with a number of times. `further.others` may hold the time or size counted in.
+    Counts,
+    /// How long until something happens: `outcome` is the time, `further.others` says whether it
+    /// happened (`event`) or the person was only followed until then.
+    Waiting,
+    /// Results for a population: `further.others` holds the columns behind the weights.
+    Weighted,
 }
 
 impl AnalysisKind {
@@ -225,6 +244,10 @@ impl AnalysisKind {
             Self::Partial => "partial",
             Self::KnownNumber => "known_number",
             Self::ManyChoices => "many_choices",
+            Self::ManyAnswers => "many_answers",
+            Self::Counts => "counts",
+            Self::Waiting => "waiting",
+            Self::Weighted => "weighted",
         }
     }
 }
@@ -1573,7 +1596,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Blocks
         | AnalysisKind::Partial
         | AnalysisKind::KnownNumber
-        | AnalysisKind::ManyChoices => return more::script_args(data, req),
+        | AnalysisKind::ManyChoices
+        | AnalysisKind::ManyAnswers
+        | AnalysisKind::Counts
+        | AnalysisKind::Waiting
+        | AnalysisKind::Weighted => return more::script_args(data, req),
     }
     Ok(args)
 }
@@ -2121,7 +2148,7 @@ pub fn run_analysis(
             .map(|k| column_name(data, k)),
         factoring: (req.factoring).filter(|_| req.analysis == AnalysisKind::FindFactors),
         rating: (req.rating.clone()).filter(|_| req.analysis == AnalysisKind::Raters),
-        more: more::recorded(req),
+        more: more::recorded(data, req),
         left_out: {
             let mut rows = req.leave_out.clone();
             rows.sort_unstable();

@@ -477,6 +477,9 @@ if (mode == "steadiness") for (part in c("raters.R", "steady.R")) source(part, e
 if (mode == "mixed_design") for (part in c("models.R", "factorial.R", "mixed_design.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("blocks", "partial")) for (part in c("models.R", "blocks.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("known_number", "many_choices")) source("counting.R", encoding = "UTF-8")
+later <- c("many_answers", "counts", "waiting")
+if (mode %in% later) for (part in c("models.R", "estimates.R", paste0(sub("many_", "", mode), ".R"))) source(part, encoding = "UTF-8")
+if (mode == "weighted") source("weighted.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -524,6 +527,10 @@ switch(mode,
   partial = partial(data),
   known_number = known_number(data),
   many_choices = many_choices(data),
+  many_answers = many_answers(data),
+  counts = counts(data),
+  waiting = waiting(data),
+  weighted = weighted(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

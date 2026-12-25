@@ -21,11 +21,30 @@ pub struct More {
     pub steps: Vec<usize>,
     /// The answers, as people read them, that mean "chosen".
     pub accepted: Vec<String>,
+    /// The codes of the answers from the lowest to the highest. Without an order, the answer that the
+    /// others are compared with comes first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<f64>,
+    /// What the population looks like. In a result, the columns and groups are names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shares: Vec<Share>,
+}
+
+/// The part of the population that one group makes up.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Share {
+    pub column: String,
+    pub value: f64,
+    pub percent: f64,
 }
 
 pub const MOST_STEPS: usize = 5;
 const MOST_TIMES: usize = 10;
 const MOST_PARTS: usize = 40;
+const MOST_ANSWERS: usize = 10;
+const MOST_FACTORS: usize = 30;
+const MOST_RAKED: usize = 6;
 /// Windows takes about 32 000 characters on a command line.
 const LONGEST_ARGUMENTS: usize = 24_000;
 /// What can stand between the choices of one cell. The first one that appears is the one used.
@@ -37,6 +56,8 @@ fn tasks(kind: AnalysisKind) -> &'static [&'static str] {
         AnalysisKind::Steadiness => &["once", "twice"],
         AnalysisKind::KnownNumber => &["mean", "share"],
         AnalysisKind::ManyChoices => &["ticks", "list"],
+        AnalysisKind::ManyAnswers => &["ordered", "unordered"],
+        AnalysisKind::Weighted => &["shares", "column"],
         _ => &[],
     }
 }
@@ -50,12 +71,24 @@ pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
             | AnalysisKind::Partial
             | AnalysisKind::KnownNumber
             | AnalysisKind::ManyChoices
+            | AnalysisKind::ManyAnswers
+            | AnalysisKind::Counts
+            | AnalysisKind::Waiting
+            | AnalysisKind::Weighted
     )
 }
 
 /// The choices as they are kept with the result.
-pub(crate) fn recorded(req: &DataAnalysisRequest) -> Option<More> {
-    is_ours(req.analysis).then(|| req.more.clone())
+pub(crate) fn recorded(data: &Dataset, req: &DataAnalysisRequest) -> Option<More> {
+    let named = |s: &Share| Share {
+        column: (data.index_of(&s.column))
+            .map_or_else(String::new, |i| data.result_name(i).to_string()),
+        ..s.clone()
+    };
+    is_ours(req.analysis).then(|| More {
+        shares: req.more.shares.iter().map(named).collect(),
+        ..req.more.clone()
+    })
 }
 
 /// The request with its data, and the arguments made from it.
@@ -97,6 +130,72 @@ impl Asked<'_> {
         self.push("categorical", &categories);
         Ok(())
     }
+
+    /// The answer of a column that the question is about.
+    fn push_event(&mut self, key: &String) -> CoreResult<()> {
+        let place = known_column(self.data, key)?;
+        let event = (self.req.event)
+            .filter(|e| self.data.columns[place].values.contains(&Some(*e)))
+            .filter(|e| !is_left_out(self.data, self.req, place, *e))
+            .ok_or_else(|| CoreError::data("choose_event", ""))?;
+        self.push("event", &[event.to_string()]);
+        Ok(())
+    }
+
+    /// The codes that people gave in a column, in order.
+    fn codes(&self, key: &String) -> CoreResult<Vec<f64>> {
+        let i = known_column(self.data, key)?;
+        let mut codes: Vec<f64> = (self.data.columns[i].values.iter().flatten().copied())
+            .filter(|v| !is_left_out(self.data, self.req, i, *v))
+            .collect();
+        codes.sort_by(f64::total_cmp);
+        codes.dedup();
+        Ok(codes)
+    }
+
+    fn push_order(&mut self, key: &String) -> CoreResult<()> {
+        let codes = self.codes(key)?;
+        if codes.len() > MOST_ANSWERS {
+            let name = &self.data.summary.columns[known_column(self.data, key)?].name;
+            return Err(CoreError::data("too_many_answers", name));
+        }
+        let order = &self.req.more.order;
+        let mut sorted = order.clone();
+        sorted.sort_by(f64::total_cmp);
+        // Every answer has one place.
+        if sorted != codes {
+            return Err(CoreError::data("wrong_order", ""));
+        }
+        let order: Vec<String> = order.iter().map(f64::to_string).collect();
+        self.push("order", &order);
+        Ok(())
+    }
+
+    fn push_shares(&mut self) -> CoreResult<()> {
+        let (more, columns) = (&self.req.more, &self.req.further.others);
+        if columns.len() > MOST_RAKED {
+            return Err(CoreError::data("too_many_columns", MOST_RAKED.to_string()));
+        }
+        self.push("rake", columns);
+        for key in columns {
+            let shares: Vec<&Share> = more.shares.iter().filter(|s| s.column == *key).collect();
+            let mut codes: Vec<f64> = shares.iter().map(|s| s.value).collect();
+            codes.sort_by(f64::total_cmp);
+            let whole: f64 = shares.iter().map(|s| s.percent).sum();
+            let positive = (shares.iter()).all(|s| s.percent.is_finite() && s.percent > 0.0);
+            // Rounded percentages may miss 100 by a little.
+            if !positive || (whole - 100.0).abs() > 1.0 || codes != self.codes(key)? {
+                let name = &self.data.summary.columns[known_column(self.data, key)?].name;
+                return Err(CoreError::data("wrong_shares", name));
+            }
+            let text = |f: fn(&Share) -> f64| -> Vec<String> {
+                shares.iter().map(|s| f(s).to_string()).collect()
+            };
+            self.push(&format!("codes_{key}"), &text(|s| s.value));
+            self.push(&format!("shares_{key}"), &text(|s| s.percent));
+        }
+        Ok(())
+    }
 }
 
 fn chosen(key: &Option<String>) -> CoreResult<&String> {
@@ -109,9 +208,11 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
     let vars = &req.variables;
     let others = &req.further.others;
     let mut seen: Vec<&String> = vec![];
+    // A column can shape the weights and be described as well.
+    let weighted = req.analysis == AnalysisKind::Weighted;
     for key in req.columns() {
         known_column(data, key)?;
-        if seen.contains(&key) {
+        if seen.contains(&key) && !(weighted && others.contains(key)) {
             return Err(CoreError::data("same_column_twice", ""));
         }
         seen.push(key);
@@ -201,14 +302,8 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             asked.push("number", &[number.to_string()]);
             if share {
                 let outcome = chosen(&req.outcome)?;
-                let place = known_column(data, outcome)?;
-                let event = req
-                    .event
-                    .filter(|e| data.columns[place].values.contains(&Some(*e)))
-                    .filter(|e| !is_left_out(data, req, place, *e))
-                    .ok_or_else(|| CoreError::data("choose_event", ""))?;
                 asked.push("outcome", &[outcome]);
-                asked.push("event", &[event.to_string()]);
+                asked.push_event(outcome)?;
             } else {
                 count(1, 60)?;
                 for v in vars {
@@ -236,6 +331,69 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     asked.push(&format!("accept_{key}"), &codes);
                 }
             }
+        }
+        AnalysisKind::ManyAnswers => {
+            count(1, MOST_FACTORS)?;
+            let outcome = chosen(&req.outcome)?;
+            asked.push("outcome", &[outcome]);
+            asked.push_order(outcome)?;
+            asked.push("predictors", vars);
+            asked.push_categories(vars.iter())?;
+        }
+        AnalysisKind::Counts => {
+            count(1, MOST_FACTORS)?;
+            let outcome = chosen(&req.outcome)?;
+            asked.quantity(outcome)?;
+            asked.push("outcome", &[outcome]);
+            asked.push("predictors", vars);
+            asked.push_categories(vars.iter())?;
+            if let Some(exposure) = others.first() {
+                asked.quantity(exposure)?;
+                asked.push("exposure", &[exposure]);
+            }
+        }
+        AnalysisKind::Waiting => {
+            count(0, MOST_FACTORS)?;
+            let outcome = chosen(&req.outcome)?;
+            asked.quantity(outcome)?;
+            let [status] = &others[..] else {
+                return Err(CoreError::data("choose_columns", ""));
+            };
+            asked.push("outcome", &[outcome]);
+            asked.push("status", &[status]);
+            asked.push_event(status)?;
+            asked.push("group", &req.group.iter().collect::<Vec<_>>());
+            asked.push("predictors", vars);
+            let mut categories: Vec<&String> = req.group.iter().collect();
+            for v in vars {
+                if asked.is_category(v)? {
+                    categories.push(v);
+                }
+            }
+            asked.push("categorical", &categories);
+        }
+        AnalysisKind::Weighted => {
+            count(1, 60)?;
+            if others.is_empty() {
+                return Err(CoreError::data("choose_columns", ""));
+            }
+            if task == "column" {
+                asked.quantity(&others[0])?;
+                asked.push("weight", &[&others[0]]);
+            } else {
+                asked.push_shares()?;
+            }
+            let (mut amounts, mut categories) = (vec![], vec![]);
+            for v in vars {
+                if asked.is_category(v)? {
+                    categories.push(v);
+                } else {
+                    amounts.push(v);
+                }
+            }
+            asked.push("numeric", &amounts);
+            asked.push("category", &categories);
+            asked.push("group", &req.group.iter().collect::<Vec<_>>());
         }
         _ => {}
     }
