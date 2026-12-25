@@ -88,9 +88,9 @@ fn with_two_times_the_question_is_about_the_two_changes() {
     assert_eq!((result.rows_used, result.rows_total), (60, 61));
     // The groups are equal in size, so the test is the t-test of the two changes, squared.
     let mut change = "way,change\n".to_string();
-    for i in 0..60 {
-        let [way, before, after] = [0, 1, 2].map(|c| data.columns[c].values[i].unwrap());
-        change += &format!("g{way},{}\n", after - before);
+    let [ways, befores, afters] = [0, 1, 2].map(|c| &data.columns[c].values);
+    for ((way, before), after) in ways.iter().zip(befores).zip(afters).take(60) {
+        change += &format!("g{},{}\n", way.unwrap(), after.unwrap() - before.unwrap());
     }
     let change = open(&change);
     let ask =
