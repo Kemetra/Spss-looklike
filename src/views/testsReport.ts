@@ -111,8 +111,8 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
   const foot = (en: string, ar: string) => footnotes.push(pick(en, ar));
   const notEnough = (enWhat: string, arWhat: string, p: number) =>
     say(
-      `There is no sufficient evidence of ${enWhat}. This does not prove that there is none. (${pText(p)})`,
-      `لا توجد أدلة كافية على وجود ${arWhat}. وغياب الدليل لا يثبت عدم الوجود. (${pText(p)})`,
+      `There is no sufficient evidence of ${enWhat} (${pText(p)}). This does not prove that there is none.`,
+      `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، وهذا لا يثبت عدم وجوده.`,
     );
   const find = (id: string) => result.tables.find((t) => t.id === id);
   const value = (id: string, col: string, row: string | number = 0): number | null => {

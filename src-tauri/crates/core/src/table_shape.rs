@@ -27,7 +27,11 @@ pub(crate) fn is_arabic(c: char) -> bool {
 /// The parts of a line that is read from the right: `true` marks one that is read from the left,
 /// such as "(p < .001)" or "SPSS". Without this, its brackets and signs change places.
 pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
-    let all: Vec<char> = text.chars().filter(|c| !MARKS.contains(c)).collect();
+    let all = latin_commas(text);
+    // A line without a word of Arabic, such as "Sig.", keeps its last point at its end.
+    if all.iter().any(|c| c.is_alphabetic()) && !all.iter().any(|&c| is_arabic(c)) {
+        return vec![(all.into_iter().collect(), true)];
+    }
     let strong = |c: char| c.is_alphanumeric() && !is_arabic(c);
     let mut found: Vec<(String, bool)> = Vec::new();
     let mut done = 0;
@@ -65,7 +69,7 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         }
         // "(p = .002)" is not cut at the end of a line.
         let part = all[from..to].iter().collect::<String>();
-        let part = match part.contains(['=', '<', '>']) && part.chars().count() < 16 {
+        let part = match part.contains(['=', '<', '>']) && part.chars().count() <= 60 {
             true => part.replace(' ', "\u{a0}"),
             false => part,
         };
@@ -76,6 +80,60 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         found.push((all[done..].iter().collect(), false));
     }
     found
+}
+
+/// The letters of a text without its marks. Inside a bracket of numbers, such as
+/// "(B = 0.480, p < .001)", the comma is the Latin one: an Arabic one would cut it in two.
+fn latin_commas(text: &str) -> Vec<char> {
+    let mut all: Vec<char> = text.chars().filter(|c| !MARKS.contains(c)).collect();
+    let mut from = 0;
+    while let Some(open) = all[from..].iter().position(|&c| c == '(') {
+        let open = from + open;
+        from = open + 1;
+        let Some(close) = all[from..].iter().position(|&c| "()".contains(c)) else {
+            break;
+        };
+        let inside = &mut all[from..from + close];
+        let numbers = inside.iter().any(|c| "<>=".contains(*c));
+        if numbers && !inside.iter().any(|&c| c != '،' && is_arabic(c)) {
+            inside
+                .iter_mut()
+                .filter(|c| **c == '،')
+                .for_each(|c| *c = ',');
+        }
+    }
+    all
+}
+
+/// An Arabic heading and the English name that stands in brackets after it. The name gets a line
+/// of its own without brackets, as on the screen.
+pub(crate) fn term_of(text: &str) -> (String, Option<String>) {
+    let text = plain(text);
+    let found = text.strip_suffix(')').and_then(|t| t.rsplit_once(" ("));
+    match found {
+        Some((name, term))
+            if name.contains(is_arabic) && !term.contains(|c| is_arabic(c) || c == ')') =>
+        {
+            (one_letter(name), Some(term.into()))
+        }
+        _ => (one_letter(&text), None),
+    }
+}
+
+/// A single letter or number stays with the word before it: "درجات الحرية 1".
+fn one_letter(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, word) in text.split(' ').enumerate() {
+        if i > 0 {
+            out.push(if word.chars().count() == 1 {
+                '\u{a0}'
+            } else {
+                ' '
+            });
+        }
+        out.push_str(word);
+    }
+    out
 }
 
 /// The part `from..to` with one more bracket at its sides, where the brackets ask for it.
@@ -186,12 +244,6 @@ pub(crate) struct Shape {
 }
 
 impl Shape {
-    pub fn heading(&self, column: usize, span: usize, text: &str) -> String {
-        let room: f64 = self.widths.iter().skip(column).take(span).sum();
-        let needed = width(text, self.wide) * 1.1 * self.size * 20.0;
-        in_two_lines(text, needed < (room - 2.0 * SIDE) * 0.9)
-    }
-
     /// The room to leave after a number that stands at the end of its cell, in twentieths of a
     /// point; none for text. `centred`: the numbers stand in the middle of the column together.
     pub fn after_number(&self, column: usize, text: &str, centred: bool) -> Option<f64> {
@@ -202,17 +254,6 @@ impl Shape {
         let free = self.widths[column] - 2.0 * SIDE - (all.before + all.after) * em;
         let middle = if centred { (free / 2.0).max(0.0) } else { 0.0 };
         Some(middle + ((all.after - width(after, self.wide)) * em).max(0.0))
-    }
-}
-
-/// A heading that needs two lines has its English name, "(Sig.)", in the second.
-pub(crate) fn in_two_lines(text: &str, fits: bool) -> String {
-    let text = plain(text);
-    match text.find(" (") {
-        Some(at) if !fits && text.ends_with(')') => {
-            format!("{}\n{}", &text[..at], &text[at + 1..])
-        }
-        _ => text,
     }
 }
 
@@ -243,8 +284,8 @@ fn wants(table: &SimpleTable, heads: &[String], column: usize, wide: bool) -> (f
     let head = heads.get(column).map_or("", String::as_str);
     // Headings are bold, and may take two lines. The computer may use another font, so words get
     // some room more than they need: a word that is cut is worse than a wide column.
-    let mut need = words(head) * 1.27;
-    let mut want = need.max(width(head, wide) * 1.1 / 1.8);
+    let mut need = words(head) * 1.4;
+    let mut want = need.max(width(&term_of(head).0, wide) * 1.1 / 1.8);
     for cell in table.rows.iter().filter_map(|row| row.get(column)) {
         let whole = width(&plain(cell), wide);
         let number = cut(&plain(cell)).is_some();
@@ -279,9 +320,23 @@ pub(crate) fn has_two_rows(table: &SimpleTable) -> bool {
 pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     let columns = table.headers.len().max(1);
     let heads = lowest_heads(table);
-    let each: Vec<(f64, f64)> = (0..columns)
+    let mut each: Vec<(f64, f64)> = (0..columns)
         .map(|c| wants(table, &heads, c, wide))
         .collect();
+    if has_two_rows(table) {
+        // A heading over several columns stands in one line.
+        let mut column = 0;
+        for head in &table.heads {
+            let count = head.parts.len().max(1);
+            if count > 1 {
+                let part = width(&plain(&head.text), wide) * 1.25 / count as f64;
+                for (need, want) in &mut each[column..column + count] {
+                    (*need, *want) = (need.max(part), want.max(part));
+                }
+            }
+            column += count;
+        }
+    }
     let sides = 2.0 * SIDE + 20.0;
     let least = |size: f64| -> f64 { each.iter().map(|(n, _)| n * size * 20.0 + sides).sum() };
     let mut size = size;
@@ -346,6 +401,7 @@ mod tests {
             ),
             ("جدول \u{200e}(4-1)\u{200e}: وصف", vec!["(4-1)"]),
             ("(أنثى) 66", vec!["66"]),
+            ("Sig.", vec!["Sig."]),
             ("أصغر < .001", vec!["< .001"]),
             (
                 "اختبار ليفين (Levene's Test (W))",
@@ -379,13 +435,25 @@ mod tests {
     }
 
     #[test]
-    fn a_long_heading_has_its_english_name_below() {
-        assert_eq!(in_two_lines("القيمة (Sig.)", false), "القيمة\n(Sig.)");
-        assert_eq!(in_two_lines("القيمة (Sig.)", true), "القيمة (Sig.)");
-        assert_eq!(
-            in_two_lines("القيمة (Sig.): من", false),
-            "القيمة (Sig.): من"
-        );
+    fn the_english_name_of_a_heading_stands_alone() {
+        for (text, name, term) in [
+            ("القيمة الاحتمالية (Sig.)", "القيمة الاحتمالية", Some("Sig.")),
+            ("درجات الحرية 1 (df1)", "درجات الحرية\u{a0}1", Some("df1")),
+            ("الأول (العدد)", "الأول (العدد)", None),
+            ("Levene (W)", "Levene (W)", None),
+        ] {
+            assert_eq!(term_of(text), (name.to_string(), term.map(String::from)));
+        }
+    }
+
+    #[test]
+    fn a_bracket_of_numbers_has_a_latin_comma_and_is_one_piece() {
+        let parts = pieces("موجبة (B = 0.480، p < .001)، ثم");
+        assert_eq!(parts[1].0.replace('\u{a0}', " "), "(B = 0.480, p < .001)");
+        assert!(parts[2].0.starts_with('،'));
+        let (names, other) = (pieces("(أ، ب = 1)"), pieces("(3، 4)"));
+        let has = |p: &[(String, bool)]| p.iter().any(|p| p.0.contains('،'));
+        assert!(has(&names) && has(&other));
     }
 
     fn table(headers: &[&str], rows: &[&[&str]]) -> SimpleTable {
@@ -395,6 +463,7 @@ mod tests {
             title: String::new(),
             headers: own(headers),
             heads: vec![],
+            term: None,
             rows: rows.iter().map(|r| own(r)).collect(),
             numbers: vec![],
         }

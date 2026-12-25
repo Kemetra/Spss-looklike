@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import { sharedHeadings } from "../components/ReportBody";
+import { isAnswer, sharedHeadings } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { LookFrame } from "../components/LookFrame";
 import { drawPicture } from "../drawPicture";
@@ -59,7 +59,9 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
       // R's own tables, and those of an SPSS file, keep the headings they came with.
       else drawn.push(block.type === "table" && block.own ? withHeads(block) : block);
     }
-    files.push({ ...report, tables: tables.map(withHeads), blocks: drawn, pictures });
+    // What a person or a script wrote has no tables of its own, and no answer that the app found.
+    const answer = tables.length > 0 && isAnswer(report.paragraphs);
+    files.push({ ...report, answer, tables: tables.map(withHeads), blocks: drawn, pictures });
   }
   await api.exportReports(dest, files, look);
 }

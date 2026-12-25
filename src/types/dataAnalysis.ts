@@ -480,6 +480,8 @@ export interface AnalysisReport {
   /** `numbers` has the full number behind each cell after the row's name, for Excel. */
   tables: {
     title: string;
+    /** The English name in brackets inside an Arabic title. A page or a file may write it on a line of its own. */
+    term?: string;
     headers: string[];
     rows: string[][];
     numbers?: (number | null)[][];

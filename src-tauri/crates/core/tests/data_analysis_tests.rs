@@ -604,11 +604,13 @@ fn the_word_file_reads_right_to_left_in_arabic() {
             own: false,
             title: "جدول".into(),
             heads: vec![],
+            term: None,
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
             numbers: vec![],
         }],
         pictures: vec![],
+        answer: false,
         footnotes: vec![],
         blocks: vec![],
     };
@@ -1571,11 +1573,13 @@ fn two_reports(locale: &str) -> Vec<SimpleDoc> {
             own: false,
             title: "T".into(),
             heads: vec![],
+            term: None,
             headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
             rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
             numbers: vec![vec![Some(-0.7501234567), Some(value), None]],
         }],
         pictures: vec![],
+        answer: false,
         footnotes: vec!["note".into()],
         blocks: vec![],
     };
@@ -1755,6 +1759,7 @@ fn script_report() -> SimpleDoc {
         paragraphs: vec![],
         tables: vec![],
         pictures: vec![],
+        answer: false,
         footnotes: vec![],
         blocks: vec![
             SimpleBlock::Code {
@@ -1764,6 +1769,7 @@ fn script_report() -> SimpleDoc {
                 own: false,
                 title: String::new(),
                 heads: vec![],
+                term: None,
                 headers: vec!["".into(), "p".into()],
                 rows: vec![vec!["1".into(), "1.5e-05".into()]],
                 numbers: vec![vec![Some(1.5e-5)]],

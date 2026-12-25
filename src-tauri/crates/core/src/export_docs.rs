@@ -877,6 +877,18 @@ pub struct SimpleDoc {
     /// The drawings of the result. They stand between its sentences and its tables, as on the screen.
     #[serde(default)]
     pub pictures: Vec<Picture>,
+    /// The first sentence answers the question, so it stands out.
+    #[serde(default)]
+    pub answer: bool,
+}
+
+impl SimpleDoc {
+    /// Whether this footnote is the last line, which says where the numbers come from.
+    pub(crate) fn is_source(&self, note: usize) -> bool {
+        note > 0
+            && note + 1 == self.footnotes.len()
+            && self.footnotes[note].contains("Thesis Studio")
+    }
 }
 
 /// A drawing as a PNG in base64, with the size it has on the screen.
@@ -995,6 +1007,9 @@ pub struct SimpleTable {
     pub own: bool,
     /// May have two lines: the number of the table, and its name.
     pub title: String,
+    /// The English name in brackets inside an Arabic title, which gets a line of its own.
+    #[serde(default)]
+    pub term: Option<String>,
     pub headers: Vec<String>,
     /// The same headings, where some of them share one above them.
     #[serde(default)]
@@ -1003,6 +1018,16 @@ pub struct SimpleTable {
     /// The full number behind each cell after the row's name; none where the cell is text.
     #[serde(default)]
     pub numbers: Vec<Vec<Option<f64>>>,
+}
+
+impl SimpleTable {
+    /// The title without its English name.
+    pub(crate) fn name(&self) -> String {
+        match &self.term {
+            Some(term) => self.title.replacen(&format!(" ({term})"), "", 1),
+            None => self.title.clone(),
+        }
+    }
 }
 
 pub fn simple_docx(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
@@ -1109,16 +1134,17 @@ fn w_plot(plot: &Plot, n: usize, alt: &str) -> String {
 fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
     let rtl = doc.locale.eq_ignore_ascii_case("ar");
     let mut body = w_p(&doc.title, "Heading1", rtl, false, true);
-    for text in &doc.paragraphs {
+    for (n, text) in doc.paragraphs.iter().enumerate() {
         // Cut in two in Arabic text, "p < .001" reads as if the sign were turned round.
         let text = ["<", ">", "="].iter().fold(text.clone(), |t, sign| {
             t.replace(&format!("p {sign} "), &format!("p\u{a0}{sign}\u{a0}"))
         });
-        body.push_str(&w_p(&text, "", rtl, false, false));
+        let style = if n == 0 && doc.answer { "Answer" } else { "" };
+        body.push_str(&w_p(&text, style, rtl, false, false));
     }
     let put_table = |body: &mut String, table: &SimpleTable, rtl: bool| {
         if !table.title.is_empty() {
-            body.push_str(&look.word_title(&table.title, rtl));
+            body.push_str(&look.word_title(&table.name(), table.term.as_deref(), rtl));
         }
         body.push_str(&stay_together(
             look.word_table(table, rtl),
@@ -1135,7 +1161,7 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
         let Some(plot) = Plot::of(picture) else {
             return;
         };
-        body.push_str(&look.word_title(&picture.title, rtl));
+        body.push_str(&look.word_title(&picture.title, None, rtl));
         put_plot(body, plots, plot, &picture.title);
         for text in &picture.reading {
             body.push_str(&w_p(text, "Note", rtl, false, false));
@@ -1180,8 +1206,9 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
             }
         }
     }
-    for text in &doc.footnotes {
-        body.push_str(&w_p(text, "Note", rtl, !rtl, false));
+    for (n, text) in doc.footnotes.iter().enumerate() {
+        let style = if doc.is_source(n) { "Source" } else { "Note" };
+        body.push_str(&w_p(text, style, rtl, false, false));
     }
     body
 }

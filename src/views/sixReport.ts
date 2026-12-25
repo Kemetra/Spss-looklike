@@ -569,8 +569,8 @@ export function describeLimits(result: DataAnalysisResult, { locale, label, num 
       );
     }
     say(
-      `To get an answer, write the smallest ${thing[0]} that matters to you beside the columns.`,
-      `لتحصل على حكم واضح، اكتب أصغر ${thing[2]} ${relation ? "تهمك" : "يهمك"} بجانب اختيار الأعمدة.`,
+      `To get an answer, write the smallest ${thing[0]} that matters to you in “More choices”.`,
+      `لتحصل على حكم واضح، اكتب أصغر ${thing[2]} ${relation ? "تهمك" : "يهمك"} في «اختيارات إضافية».`,
     );
     return report;
   }

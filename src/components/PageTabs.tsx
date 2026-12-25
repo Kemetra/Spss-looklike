@@ -7,12 +7,15 @@ export function PageTabs<T extends string>({
   tabs,
   current,
   onSelect,
+  end,
   children,
 }: {
   label: string;
   tabs: { id: T; label: string }[];
   current: T;
   onSelect: (id: T) => void;
+  /** Stands at the far end of the row of tabs. */
+  end?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { dir } = useI18n();
@@ -40,12 +43,12 @@ export function PageTabs<T extends string>({
 
   return (
     <div className="stack stack-page">
+      <div className={end ? "tabs-line" : undefined} style={{ marginTop: -10 }}>
       <div
         ref={listRef}
         className="page-tabs"
         role="tablist"
         aria-label={label}
-        style={{ marginTop: -10 }}
         onKeyDown={onKeyDown}
       >
         {tabs.map((x) => (
@@ -63,6 +66,8 @@ export function PageTabs<T extends string>({
             {x.label}
           </button>
         ))}
+      </div>
+      {end}
       </div>
       <div id="page-tabpanel" role="tabpanel" aria-labelledby={`tab-${current}`}>
         {children}

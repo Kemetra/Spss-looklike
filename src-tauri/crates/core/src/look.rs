@@ -1,8 +1,8 @@
 //! The look the person chose for tables, in Word, Excel and PDF. It sets fonts, lines and colours, and
 //! never touches a number.
 
-use crate::export_docs::{w_line, w_p, xml_escape, SimpleTable};
-use crate::table_shape::{has_two_rows, plain, shape, PAGE, SIDE};
+use crate::export_docs::{w_line, xml_escape, SimpleTable};
+use crate::table_shape::{has_two_rows, plain, shape, term_of, PAGE, SIDE};
 use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder};
 use std::fmt::Write as _;
 
@@ -105,7 +105,7 @@ impl Look {
         let (ink, note) = self.inks();
         let centred = self.titles_centred();
         let mut xml = format!(
-            r#"<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/><w:sz w:val="{0}"/><w:szCs w:val="{0}"/></w:rPr></w:style>"#,
+            r#"<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/><w:sz w:val="{0}"/><w:szCs w:val="{0}"/></w:rPr></w:style>"#,
             u16::from(text) * 2
         );
         let mut style = |id: &str, name: &str, paragraph: &str, size: u8, letters: &str| {
@@ -133,9 +133,20 @@ impl Look {
         }
         let small = r#"<w:spacing w:after="80" w:line="240" w:lineRule="auto"/>"#;
         style("Note", "Table Note", small, self.note_size(), &note);
+        let source = format!(
+            r#"<w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="{}"/></w:pBdr><w:spacing w:before="160" w:after="80" w:line="240" w:lineRule="auto"/>"#,
+            if self.style == LookStyle::App {
+                THIN
+            } else {
+                BLACK
+            }
+        );
+        style("Source", "Source Line", &source, self.note_size(), &note);
+        let answer = r#"<w:spacing w:after="120" w:line="300" w:lineRule="auto"/>"#;
+        style("Answer", "Answer", answer, text + 1, "<w:b/><w:bCs/>");
         // The caption stays with its table. Word can make a list of tables from this name.
         let caption = format!(
-            r#"<w:keepNext/><w:spacing w:before="200" w:after="80"/><w:jc w:val="{}"/>"#,
+            r#"<w:keepNext/><w:spacing w:before="240" w:after="100"/><w:jc w:val="{}"/>"#,
             if centred { "center" } else { "left" }
         );
         let title = format!(r#"<w:color w:val="{ink}"/>"#);
@@ -156,20 +167,41 @@ impl Look {
         xml
     }
 
-    /// The title of a table: one line, or its number and then its name.
-    pub(crate) fn word_title(&self, title: &str, rtl: bool) -> String {
-        match title.split_once('\n') {
-            // The two lines stand close together. Arabic letters have no italics.
-            Some((number, name)) => {
-                let near = |before, after| {
-                    format!(r#"<w:spacing w:before="{before}" w:after="{after}"/>"#)
-                };
-                let slant = if rtl { "" } else { "<w:i/><w:iCs/>" };
-                w_line(number, "TableTitle", rtl, &near(200, 0), "<w:b/><w:bCs/>")
-                    + &w_line(name, "TableTitle", rtl, &near(0, 80), slant)
-            }
-            None => w_p(title, "TableTitle", rtl, false, true),
+    /// The title of a table: its name, with its number above and its English name below where it
+    /// has them. The lines stand close together.
+    pub(crate) fn word_title(&self, title: &str, term: Option<&str>, rtl: bool) -> String {
+        // Arabic letters have no italics.
+        let slant = if rtl { "" } else { "<w:i/><w:iCs/>" };
+        let bold = "<w:b/><w:bCs/>";
+        let mut lines = match title.split_once('\n') {
+            Some((number, name)) => vec![(number, bold.to_string()), (name, slant.to_string())],
+            None => vec![(title, bold.to_string())],
+        };
+        if let Some(term) = term {
+            lines.push((term, self.word_term()));
         }
+        let last = lines.len() - 1;
+        let near = |n: usize| match last {
+            0 => String::new(),
+            _ => format!(
+                r#"<w:spacing w:before="{}" w:after="{}"/>"#,
+                if n == 0 { 240 } else { 0 },
+                if n == last { 100 } else { 0 }
+            ),
+        };
+        (lines.iter().enumerate())
+            .map(|(n, (text, letters))| w_line(text, "TableTitle", rtl, &near(n), letters))
+            .collect()
+    }
+
+    /// The letters of an English name under an Arabic title.
+    fn word_term(&self) -> String {
+        let (size, color) = (u16::from(self.term_size()) * 2, self.inks().1);
+        format!(r#"<w:color w:val="{color}"/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/>"#)
+    }
+
+    pub(crate) fn term_size(&self) -> u8 {
+        self.sizes().0.saturating_sub(1).max(8)
     }
 
     pub(crate) fn titles_centred(&self) -> bool {
@@ -318,9 +350,10 @@ impl Look {
         };
         // A row is never cut in two, and the headings stand again on the next page.
         const START: &str = "<w:tr><w:trPr><w:cantSplit/>";
-        let mut letters = own.clone();
+        let (mut letters, mut small) = (own.clone(), own.clone());
         if self.heads_bold() {
             letters = format!(r#"<w:b/><w:bCs/><w:color w:val="{}"/>{own}"#, self.inks().0);
+            small = format!(r#"<w:color w:val="{}"/>{own}"#, self.inks().0);
         }
         let heading = |text: &str| w_line(text, "Head", rtl, "", &letters);
         for (over, cells) in head_rows(table) {
@@ -339,8 +372,17 @@ impl Look {
                     Down::Starts => ("restart", head.text),
                     Down::Ends => ("continue", ""),
                 };
-                let text = shape.heading(head.column, head.span, text);
-                cell(&mut xml, at, head.span, merge, &heading(&text));
+                let words = match term_of(text) {
+                    (name, None) => heading(&name),
+                    (name, Some(term)) => {
+                        let near = |before, after| {
+                            format!(r#"<w:spacing w:before="{before}" w:after="{after}"/>"#)
+                        };
+                        w_line(&name, "Head", rtl, &near(40, 0), &letters)
+                            + &w_line(&term, "Head", rtl, &near(0, 40), &small)
+                    }
+                };
+                cell(&mut xml, at, head.span, merge, &words);
             }
             xml.push_str("</w:tr>");
         }
@@ -376,6 +418,19 @@ impl Look {
         }
         xml.push_str("</w:tbl>");
         xml
+    }
+
+    /// The letters of a part of a heading in Excel.
+    pub(crate) fn excel_letters(&self, bold: bool) -> Format {
+        let format = Format::new()
+            .set_font_name(self.font())
+            .set_font_size(self.sizes().1)
+            .set_font_color(excel_color(self.inks().0));
+        if bold {
+            format.set_bold()
+        } else {
+            format
+        }
     }
 
     /// The Excel format of a cell, from the one its text has. `span`: how many columns it covers.

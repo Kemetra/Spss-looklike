@@ -4,7 +4,7 @@
 
 use crate::export_docs::{Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone};
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
-use crate::table_shape::{has_two_rows, plain, shape, with_marks, SIDE};
+use crate::table_shape::{has_two_rows, plain, shape, term_of, with_marks, SIDE};
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 use typst::diag::{FileError, FileResult};
@@ -113,7 +113,7 @@ impl Writer<'_> {
     }
 
     /// The title over a table or a drawing: one line, or its number and then its name.
-    fn title(&self, title: &str, rtl: bool) -> String {
+    fn title(&self, title: &str, term: Option<&str>, rtl: bool) -> String {
         if title.is_empty() {
             return String::new();
         }
@@ -122,7 +122,7 @@ impl Writer<'_> {
             let text = words(text, rtl);
             format!("text(fill: rgb(\"#{ink}\"), {more}{text})")
         };
-        let lines = match title.split_once('\n') {
+        let mut lines = match title.split_once('\n') {
             // Arabic letters have no italics.
             Some((number, name)) => {
                 let italic = if rtl { "" } else { "style: \"italic\", " };
@@ -130,6 +130,14 @@ impl Writer<'_> {
             }
             None => line(title, "weight: \"bold\", "),
         };
+        if let Some(term) = term {
+            let (size, color) = (self.look.term_size(), self.look.inks().1);
+            let _ = write!(
+                lines,
+                " + linebreak() + text(size: {size}pt, fill: rgb(\"#{color}\"), {})",
+                words(term, rtl)
+            );
+        }
         let place = if self.look.titles_centred() {
             "center"
         } else {
@@ -185,10 +193,10 @@ impl Writer<'_> {
         let widths: Vec<_> = (shape.widths.iter())
             .map(|w| format!("{:.2}pt", w / 20.0))
             .collect();
-        let mut code = self.title(&table.title, rtl);
+        let mut code = self.title(&table.name(), table.term.as_deref(), rtl);
         let _ = write!(
             code,
-            "set text(size: {}pt)\ntable(columns: ({},), inset: (x: {}pt, y: 4pt),\ntable.header(\n",
+            "set text(size: {}pt)\ntable(columns: ({},), inset: (x: {}pt, y: 5pt),\ntable.header(\n",
             shape.size,
             widths.join(", "),
             SIDE / 20.0
@@ -209,8 +217,15 @@ impl Writer<'_> {
                     part: two && !over,
                 };
                 let down = if head.down == Down::Starts { 2 } else { 1 };
-                let text = shape.heading(head.column, head.span, head.text);
-                let inside = format!("text({letters}{})", words(&text, rtl));
+                let (name, term) = term_of(head.text);
+                let mut inside = format!("text({letters}{})", words(&name, rtl));
+                if let Some(term) = term {
+                    let ink = match look.heads_bold() {
+                        true => format!("fill: rgb(\"#{}\"), ", look.inks().0),
+                        false => String::new(),
+                    };
+                    let _ = write!(inside, " + linebreak() + text({ink}{})", words(&term, rtl));
+                }
                 code.push_str(&cell(at, head.span, down, "center", &inside));
             }
         }
@@ -251,7 +266,7 @@ impl Writer<'_> {
     fn picture(&mut self, plot: Plot, title: &str, reading: &[String], rtl: bool) {
         // Points: the page between its margins, with room for a title.
         let (width, height) = plot.fit(451.0 / 0.75, 640.0 / 0.75);
-        let mut code = self.title(title, rtl);
+        let mut code = self.title(title, None, rtl);
         let _ = writeln!(
             code,
             "align(center, image(\"{}.png\", width: {:.2}pt, height: {:.2}pt, alt: {}))",
@@ -308,8 +323,12 @@ impl Writer<'_> {
             if rtl { "rtl" } else { "ltr" }
         );
         self.heading(1, &doc.title, rtl);
-        for text in &doc.paragraphs {
-            self.paragraph(text, rtl, "");
+        for (n, text) in doc.paragraphs.iter().enumerate() {
+            let letters = match n == 0 && doc.answer {
+                true => format!("weight: \"bold\", size: {}pt, ", self.look.sizes().0 + 1),
+                false => String::new(),
+            };
+            self.paragraph(text, rtl, &letters);
         }
         for picture in &doc.pictures {
             self.own_picture(picture, rtl);
@@ -363,7 +382,17 @@ impl Writer<'_> {
                 }
             }
         }
-        for text in &doc.footnotes {
+        for (n, text) in doc.footnotes.iter().enumerate() {
+            if n == 0 {
+                self.code.push_str("#v(10pt, weak: true)\n");
+            }
+            if doc.is_source(n) {
+                // The line and its words stay on one page.
+                self.code.push_str("#block(breakable: false, width: 100%, above: 14pt)[#line(length: 100%, stroke: 0.5pt + rgb(\"#C9D8D9\"))\n");
+                self.note(text, rtl);
+                self.code.push_str("]\n");
+                continue;
+            }
             self.note(text, rtl);
         }
     }
@@ -391,8 +420,8 @@ pub fn pdf(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
             "#set document(title: {})
 #set page(paper: \"a4\", margin: 72pt, numbering: \"1\")
 #set text(font: ({font}, {others}), size: {size}pt, hyphenate: false)
-#set par(leading: 0.75em, spacing: 0.95em)
-#show heading: it => block(above: 20pt, below: 12pt, sticky: true, text(fill: rgb(\"#{ink}\"), size: if it.level == 1 {{ {top}pt }} else if it.level == 2 {{ {}pt }} else {{ {size}pt }}, weight: \"bold\", it.body))
+#set par(leading: 0.8em, spacing: 1.05em)
+#show heading: it => block(above: 24pt, below: 16pt, sticky: true, text(fill: rgb(\"#{ink}\"), size: if it.level == 1 {{ {top}pt }} else if it.level == 2 {{ {}pt }} else {{ {size}pt }}, weight: \"bold\", it.body))
 ",
             quoted(title),
             f64::from(size) + 1.0,

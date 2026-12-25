@@ -1,3 +1,4 @@
+import { listInOrder } from "../look";
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import { Chart, type ChartKey } from "./Chart";
@@ -151,11 +152,11 @@ const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: abou
         const size = r.weight === undefined ? 6 : 3 + 6 * Math.sqrt(r.weight / (heaviest || 1));
         return (
           <g key={i}>
-            <text className="priority-name" x={ar ? area.right : area.left} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
+            <text className="priority-name" x={ar ? area.right - 8 : area.left + 8} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
               {short(r.name, 60 - numbers.length)}
               <title>{r.name}</title>
             </text>
-            <text className="chart-value" x={ar ? area.left : area.right} y={y - 14} textAnchor={ar ? "start" : "end"} direction="ltr">
+            <text className="chart-value" x={ar ? area.left + 8 : area.right - 8} y={y - 14} textAnchor={ar ? "start" : "end"} direction="ltr">
               {numbers}
             </text>
             {r.total ? (
@@ -862,7 +863,8 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string }
         return (
           <figure key={f.caption} className="da-figure">
             <h3 className="da-figure-title">
-              <bdi>{name ? `${name}: ${title}` : title}</bdi>
+              {name && `${name}: `}
+              {listInOrder(title, locale)}
             </h3>
             <Drawing figure={f} />
             {reading.length > 0 && (

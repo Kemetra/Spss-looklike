@@ -13,7 +13,7 @@ const table = { title: "T", headers: ["", "95% CI, Lower", "95% CI, Upper"], row
 const report: AnalysisReport = {
   locale: "en",
   title: "R",
-  paragraphs: [],
+  paragraphs: ["They differ.", "This is not a cause."],
   tables: [table],
   figures: [figure],
   blocks: [{ type: "figure", figure, name: "Figure 4-1" }, { type: "table", own: true, ...table }, { type: "table", ...table }],
@@ -31,6 +31,7 @@ describe("saved files", () => {
     const [dest, [file]] = vi.mocked(api.exportReports).mock.calls[0] as unknown as [string, Record<string, unknown>[]];
     expect(dest).toBe("a.pdf");
     expect(file.figures).toBeUndefined();
+    expect(file.answer).toBe(true);
     expect(file.pictures).toEqual([
       { data: "x", width: 7, height: 5, title: "Figure 3\nScore in each group", reading: [expect.stringMatching(/^How to read it: The circle/)] },
     ]);

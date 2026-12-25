@@ -21,6 +21,14 @@ must never look as if it belongs to another row, and a drawing must explain itse
 - A table of up to fifteen rows is not cut between pages. A longer one repeats its headings.
 - An English part inside an Arabic line, such as "(Sig.)", is a run of its own, so its brackets stay in place.
 
+## Text
+
+- The rules of the screen ("Text of a result" in `docs/UX-SPECIFICATION.md`), as far as a file allows. The
+  letters are Arial, because every Windows has it with Arabic; a font of the app would be missing elsewhere.
+- The answer stands out, an English name stands under the Arabic one without brackets, a bracket of numbers
+  such as "(B = 0.480, p < .001)" is one piece from left to right, and the source of the numbers comes last
+  after a thin line.
+
 ## PDF
 
 - Written by [Typst](https://typst.app), a library in Rust: it sets Arabic from the right, needs no

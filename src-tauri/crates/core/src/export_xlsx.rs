@@ -3,7 +3,7 @@
 
 use crate::export_docs::{Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable};
 use crate::look::{excel_color, head_rows, Down, Look, Place};
-use crate::table_shape::{has_two_rows, in_two_lines, lowest_heads, plain, width, with_marks};
+use crate::table_shape::{has_two_rows, lowest_heads, plain, term_of, width, with_marks};
 use rust_xlsxwriter::{Format, FormatAlign, Image, Workbook, Worksheet, XlsxError};
 
 /// The Excel format under which a number looks like `text`, the way the screen shows it.
@@ -169,8 +169,12 @@ fn put_table(
 ) -> Result<u32, XlsxError> {
     let look = formats.look;
     if !table.title.is_empty() {
-        for line in table.title.split('\n') {
+        for line in table.name().split('\n') {
             put_text(sheet, at, line, &formats.title, formats, widths)?;
+            at += 1;
+        }
+        if let Some(term) = &table.term {
+            put_text(sheet, at, term, &formats.note, formats, widths)?;
             at += 1;
         }
     }
@@ -195,14 +199,34 @@ fn put_table(
             let format = look.excel_cell(base, place, head.span);
             let room: f64 = widths.0.iter().skip(head.column).take(head.span).sum();
             let room = room / 1.1;
-            let words = in_two_lines(head.text, lines(head.text, room) <= 1.0);
-            let (c, text) = (head.column as u16, formats.text(&words));
+            let (name, term) = term_of(head.text);
+            let c = head.column as u16;
+            let words = match &term {
+                Some(term) => format!("{name}\n{term}"),
+                None => name.clone(),
+            };
+            let text = formats.text(&words);
+            // The English name under the Arabic one is not bold.
+            let rich = |sheet: &mut Worksheet| -> Result<(), XlsxError> {
+                if let Some(term) = &term {
+                    let letters = |bold: bool| look.excel_letters(bold && look.heads_bold());
+                    let (first, second) = (format!("{name}\n"), formats.text(term));
+                    let parts = [
+                        (&letters(true), first.as_str()),
+                        (&letters(false), second.as_str()),
+                    ];
+                    sheet.write_rich_string_with_format(at, c, &parts, &format)?;
+                }
+                Ok(())
+            };
             let to = c + head.span as u16 - 1;
             match head.down {
                 Down::Ends => continue,
                 // The heading goes on into the row below.
                 Down::Starts => {
                     sheet.merge_range(at, c, at + 1, c, &text, &format)?;
+                    rich(sheet)?;
+                    // Two lines fit in the two rows of headings.
                     continue;
                 }
                 Down::No if head.span > 1 => {
@@ -212,6 +236,7 @@ fn put_table(
                     sheet.write_string_with_format(at, c, text, &format)?;
                 }
             }
+            rich(sheet)?;
             high = high.max(lines(&words, room));
         }
         sheet.set_row_height(at, high * size * 1.35 + 6.0)?;
@@ -443,9 +468,15 @@ pub fn workbook(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, XlsxError> {
 
         let mut at = 0;
         put_text(sheet, at, &doc.title, &heading, &formats, &widths)?;
-        for text in &doc.paragraphs {
+        for (n, text) in doc.paragraphs.iter().enumerate() {
             at += 1;
-            put_text(sheet, at, text, &formats.plain, &formats, &widths)?;
+            let strong = formats.plain.clone().set_bold();
+            let format = if n == 0 && doc.answer {
+                &strong
+            } else {
+                &formats.plain
+            };
+            put_text(sheet, at, text, format, &formats, &widths)?;
         }
         for picture in &doc.pictures {
             at += 2;

@@ -132,3 +132,12 @@ export function numberTables(report: AnalysisReport, look: Look, before = 0): An
 
 /** Keeps "p < .001" on one line: cut in two in Arabic text, it reads as if the sign were turned round. */
 export const keepTogether = (text: string) => text.replace(/\bp ([<>=]) /g, "p\u00a0$1\u00a0");
+
+/** For text on a page: a bracket of numbers is one piece from left to right, and "from" and "to" stay with their numbers. */
+export const setText = (text: string) =>
+  keepTogether(text)
+    .replace(/\([^()\p{Script=Arabic}]{0,60}[=<>][^()\p{Script=Arabic}]{0,60}\)/gu, (part) => `\u2066${part.replace(/[\u200e\u200f]/g, "").replace(/،/g, ",").replace(/ /g, "\u00a0")}\u2069`)
+    .replace(/(^|\s)(من|إلى) (?=\u200e?-?\d)/g, "$1$2\u00a0");
+
+/** An English line may begin with an Arabic name or list some: the names then still follow one another from left to right. */
+export const listInOrder = (text: string, locale: "ar" | "en") => (locale === "en" ? text.replace(/(\p{Script=Arabic}), /gu, "$1,\u200e ") : text);

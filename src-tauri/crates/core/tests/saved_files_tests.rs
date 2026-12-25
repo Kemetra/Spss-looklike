@@ -13,13 +13,14 @@ const DOT: &str =
 
 fn report(locale: &str) -> SimpleDoc {
     serde_json::from_value(serde_json::json!({
-        "locale": locale, "title": "المقارنة \"1\" #set", "paragraphs": ["الفرق واضح (p = .002)."],
-        "footnotes": ["الملف: a\\b.csv"],
+        "locale": locale, "title": "المقارنة \"1\" #set", "answer": true,
+        "paragraphs": ["الفرق واضح (B = 0.5، p = .002).", "سطر ثان."],
+        "footnotes": ["ملاحظة", "الملف: a\\b.csv، Thesis Studio"],
         "pictures": [{"data": DOT, "width": 600, "height": 200, "title": "شكل 1\nالمتوسطات", "reading": ["كل نقطة متوسط مجموعة."]}],
         "tables": [{
-            "title": "جدول 1\nالمتوسطات",
-            "headers": ["", "العدد", "فترة الثقة: من", "فترة الثقة: إلى"],
-            "heads": [{"text": ""}, {"text": "العدد"}, {"text": "فترة الثقة", "parts": ["من", "إلى"]}],
+            "title": "جدول 1\nالمتوسطات (Means): العمر", "term": "Means",
+            "headers": ["", "العدد (N)", "فترة الثقة: من", "فترة الثقة: إلى"],
+            "heads": [{"text": ""}, {"text": "العدد (N)"}, {"text": "فترة الثقة", "parts": ["من", "إلى"]}],
             "rows": [["ذكر", "40", "-0.5", "1.25"], ["أنثى", "41", "", "كلمة"]],
             "numbers": [[40.0, -0.5, 1.25], [41.0, null, null]],
         }],
@@ -58,6 +59,13 @@ fn a_drawing_and_shared_headings_go_to_word() {
         let place = |text: &str| xml.find(text).unwrap_or_else(|| panic!("{text}"));
         assert!(place(">شكل ") < place("<w:drawing>"));
         assert!(place("<w:drawing>") < place("كل نقطة"));
+        // The answer stands out, and an English name has a line of its own without brackets.
+        assert_eq!(xml.matches(r#"w:val="Answer"/>"#).count(), 1);
+        assert_eq!(xml.matches(r#"w:val="Source"/>"#).count(), 1);
+        assert!(xml.contains("(B\u{a0}=\u{a0}0.5,\u{a0}p\u{a0}=\u{a0}.002)"));
+        for text in ["المتوسطات: العمر", "Means", "N"] {
+            assert!(xml.contains(&format!(">{text}<")), "{text}");
+        }
         // One heading over two columns, and the others go down over both rows of headings.
         assert_eq!(xml.matches(r#"<w:gridSpan w:val="2"/>"#).count(), 1);
         assert_eq!(xml.matches(r#"<w:vMerge w:val="restart"/>"#).count(), 2);
@@ -82,6 +90,9 @@ fn a_drawing_and_shared_headings_go_to_excel() {
         };
         // The drawing is 200 dots high, which is ten rows.
         assert!(at("كل نقطة متوسط مجموعة.").0 >= at("المتوسطات").0 + 10);
+        // The English name is under the Arabic one.
+        assert_eq!(at("Means").0, at("المتوسطات: العمر").0 + 1);
+        assert_eq!(at("العدد\nN").0, at("Means").0 + 1);
         let (over, from, to) = (at("فترة الثقة"), at("من"), at("إلى"));
         assert_eq!((over.0 + 1, over.1), from);
         assert_eq!((from.0, from.1 + 1), to);
