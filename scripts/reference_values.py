@@ -97,12 +97,62 @@ def regression(rows, check):
     return out
 
 
+def ols(y, *columns):
+    """Coefficients, their covariance and the residual degrees of freedom."""
+    x = np.column_stack([np.ones(len(y)), *columns])
+    b = np.linalg.solve(x.T @ x, x.T @ y)
+    rest, df = y - x @ b, len(y) - x.shape[1]
+    return b, np.linalg.inv(x.T @ x) * (rest @ rest) / df, df, 1 - rest @ rest / ((y - y.mean()) ** 2).sum()
+
+
+def slope(b, v, df):
+    se, half = np.sqrt(v), stats.t.ppf(0.975, df) * np.sqrt(v)
+    return dict(b=b, se=se, p=2 * stats.t.sf(abs(b / se), df), ci_low=b - half, ci_high=b + half)
+
+
+def mediation(rows, check):
+    y, x = column(rows, check["outcome"]), column(rows, check["model"]["focal"])
+    ms = [column(rows, m) for m in check["model"]["mediators"]]
+    size = x.std(ddof=1) / y.std(ddof=1)
+    out = {}
+    total, direct = ols(y, x), ols(y, x, *ms)
+    for row, (b, v, df, _) in enumerate((total, direct)):
+        cells = slope(b[1], v[1, 1], df) | {"std_effect": b[1] * size}
+        out |= {("effects", row, c): value for c, value in cells.items()}
+    routes = [ols(m, x)[0][1] * direct[0][2 + i] for i, m in enumerate(ms)]
+    for row, value in enumerate([*routes, sum(routes)]):
+        out["indirect", row, "b"], out["indirect", row, "std_effect"] = value, value * size
+    out["model_fit", len(ms), "r2"] = direct[3]
+    return out
+
+
+def moderation(rows, check):
+    y, x = column(rows, check["outcome"]), column(rows, check["model"]["focal"])
+    w = column(rows, check["model"]["moderator"])
+
+    def around(value):
+        """The slope of x is its relationship with y where the moderator equals this value."""
+        return ols(y, x, w - value, x * (w - value))
+
+    out = {}
+    b, v, df, r2 = around(0)
+    out["interaction", 0, "r2_change"] = r2 - ols(y, x, w)[3]
+    out["interaction", 0, "f"] = b[3] ** 2 / v[3, 3]
+    out["interaction", 0, "p"] = stats.f.sf(b[3] ** 2 / v[3, 3], 1, df)
+    for row, value in enumerate(np.percentile(w, [16, 50, 84], method="weibull")):
+        b, v, df, _ = around(value)
+        out |= {("conditional", row, c): cell for c, cell in slope(b[1], v[1, 1], df).items()}
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
     "correlation": correlation,
     "regression": regression,
     "reliability": reliability,
+    "mediation": mediation,
+    "moderation": moderation,
 }
 
 

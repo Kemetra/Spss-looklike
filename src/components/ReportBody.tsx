@@ -1,7 +1,8 @@
 import React from "react";
 import type { AnalysisReport } from "../types/dataAnalysis";
+import { ReportFigures } from "./ReportFigures";
 
-/** The sentences, tables and footnotes of one result. `tableId` gives each table an address to go to. */
+/** The sentences, drawings, tables and footnotes of one result. `tableId` gives each table an address to go to. */
 export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report, tableId }) => (
   <>
     <div className="da-summary">
@@ -9,6 +10,7 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
         <p key={p}>{p}</p>
       ))}
     </div>
+    <ReportFigures figures={report.figures} />
     {report.tables.map((table, n) => (
       <div key={table.title} id={tableId?.(n)}>
         <h3 className="da-table-title">{table.title}</h3>

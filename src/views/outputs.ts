@@ -72,6 +72,10 @@ function isPreparationRecord(x: unknown): boolean {
   );
 }
 
+/** The parts of a mediation or moderation model; the page cannot show such a result without them. */
+const isModelRecord = (x: unknown) =>
+  isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
@@ -87,7 +91,9 @@ function isResult(x: unknown): boolean {
     x.notes.every((n) => isObject(n) && isText(n.code) && isLabel(n.detail)) &&
     Array.isArray(x.missingCodes) &&
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
-    (x.preparation === undefined || isPreparationRecord(x.preparation))
+    (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
+    (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
+    (x.robust === undefined || typeof x.robust === "boolean")
   );
 }
 

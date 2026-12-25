@@ -4,7 +4,9 @@
 //! check that a person runs on their own computer all read it, so the page cannot claim a number
 //! that is not tested.
 
-use crate::data_analysis::{run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest};
+use crate::data_analysis::{
+    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, Model,
+};
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
@@ -29,6 +31,7 @@ pub struct NumberCheck {
     group: Option<String>,
     #[serde(default)]
     variables: Vec<String>,
+    model: Option<Model>,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -141,8 +144,19 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             .collect::<CoreResult<_>>()?,
         method: check.method,
         complete_rows: false,
+        robust: false,
         categories: vec![],
         missing_codes: vec![],
+        model: match &check.model {
+            Some(m) => Some(Model {
+                focal: key(&data, &m.focal)?,
+                mediators: (m.mediators.iter().map(|n| key(&data, n)))
+                    .collect::<CoreResult<_>>()?,
+                moderator: one(&m.moderator)?,
+                ..m.clone()
+            }),
+            None => None,
+        },
     };
     let result = run_analysis(&data, &request, rscript)?;
     let values = check

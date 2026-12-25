@@ -8,7 +8,10 @@ import { AiSend } from "./AiSend";
 
 export type Suggestion = Extract<AiReply, { type: "suggestion" }>;
 
-const NEEDS: Record<AnalysisKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
+/** A model has parts that a suggestion cannot name yet. */
+type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation">;
+
+const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
   descriptives: { needsOutcome: false, needsGroup: false, minVariables: 1 },
   compare_groups: { needsOutcome: true, needsGroup: true, minVariables: 0 },
   correlation: { needsOutcome: false, needsGroup: false, minVariables: 2 },
@@ -21,7 +24,7 @@ const NEEDS: Record<AnalysisKind, { needsOutcome: boolean; needsGroup: boolean; 
 export const AiSuggest: React.FC<{
   settings: AiSettingsValue;
   columns: DataColumn[];
-  analyses: { id: AnalysisKind; purpose: string }[];
+  analyses: { id: SuggestedKind; purpose: string }[];
   /** Fills the form, and says whether the suggestion fitted it. */
   onSuggestion: (s: Suggestion) => boolean;
 }> = ({ settings, columns, analyses, onSuggestion }) => {

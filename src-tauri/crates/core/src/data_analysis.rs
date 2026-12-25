@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
+/// Mediation and moderation, read by the script above.
+const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -27,6 +29,10 @@ pub enum AnalysisKind {
     Reliability,
     /// The items of each chosen axis and the axes themselves. `variables` are score columns.
     ItemTable,
+    /// Does a factor relate to the result through other columns? `variables` are held constant.
+    Mediation,
+    /// Does the relationship change with a third column? `variables` are held constant.
+    Moderation,
 }
 
 impl AnalysisKind {
@@ -38,6 +44,8 @@ impl AnalysisKind {
             Self::Regression => "regression",
             Self::Reliability => "reliability",
             Self::ItemTable => "item_table",
+            Self::Mediation => "mediation",
+            Self::Moderation => "moderation",
         }
     }
 }
@@ -69,12 +77,50 @@ pub struct DataAnalysisRequest {
     /// Correlation only: use the same people for every pair.
     #[serde(default)]
     pub complete_rows: bool,
+    /// Mediation and moderation: standard errors that allow uneven spread (HC3).
+    #[serde(default)]
+    pub robust: bool,
     /// Number columns whose values are codes of categories, not quantities.
     #[serde(default)]
     pub categories: Vec<String>,
     /// Values the person confirmed to mean "no answer".
     #[serde(default)]
     pub missing_codes: Vec<MissingCode>,
+    /// Mediation and moderation only.
+    #[serde(default)]
+    pub model: Option<Model>,
+}
+
+/// The parts of a mediation or moderation model: column keys in a request, names in a result.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Model {
+    pub focal: String,
+    /// In their order when `serial`.
+    pub mediators: Vec<String>,
+    pub moderator: Option<String>,
+    /// Each mediator may lead to the next one.
+    pub serial: bool,
+}
+
+impl Model {
+    fn columns(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.focal)
+            .chain(&self.mediators)
+            .chain(&self.moderator)
+    }
+}
+
+impl DataAnalysisRequest {
+    /// Every column that takes part, except the items behind an axis score.
+    fn columns(&self) -> impl Iterator<Item = &String> {
+        (self
+            .outcome
+            .iter()
+            .chain(&self.group)
+            .chain(&self.variables))
+        .chain(self.model.iter().flat_map(Model::columns))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -125,9 +171,11 @@ pub struct DataAnalysisResult {
     pub method: CorrelationMethod,
     pub outcome: Option<String>,
     pub group: Option<String>,
+    pub model: Option<Model>,
     pub tables: Vec<ResultTable>,
     pub notes: Vec<ResultNote>,
     pub complete_rows: bool,
+    pub robust: bool,
     /// Values left out because the person said they mean "no answer".
     pub missing_codes: Vec<NamedCode>,
     /// How the prepared columns in this result were made.
@@ -207,6 +255,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     let script = Path::new("analyze_data.R");
     let log = dir.join("r.log");
     fs::write(dir.join(script), SCRIPT)?;
+    fs::write(dir.join("models.R"), MODELS)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -393,8 +442,71 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 push(&format!("range_{v}"), &[&min.to_string(), &max.to_string()]);
             }
         }
+        AnalysisKind::Mediation | AnalysisKind::Moderation => {
+            let outcome = chosen(&req.outcome)?;
+            let model = chosen_model(req)?;
+            quantity(&outcome)?;
+            for v in &model.mediators {
+                quantity(v)?;
+            }
+            let mut seen = vec![&outcome];
+            let mut text = Vec::new();
+            for v in model.columns().chain(variables.iter().copied()) {
+                if seen.contains(&v) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                seen.push(v);
+                if data.summary.columns[known_column(data, v)?].kind == ColumnKind::Text
+                    || req.categories.contains(v)
+                {
+                    text.push(v);
+                }
+            }
+            push("outcome", &[&outcome]);
+            push("focal", &[&model.focal]);
+            push("mediators", &model.mediators.iter().collect::<Vec<_>>());
+            push("moderator", &model.moderator.iter().collect::<Vec<_>>());
+            push("covariates", &variables);
+            push("categorical", &text);
+            if model.serial {
+                push("order", &[&"serial".to_string()]);
+            }
+            if req.robust {
+                push("errors", &[&"hc3".to_string()]);
+            }
+        }
     }
     Ok(args)
+}
+
+/// Every indirect route is one more bootstrap interval, and mediators in sequence double the
+/// routes each time.
+const MAX_MEDIATORS: usize = 10;
+const MAX_SERIAL_MEDIATORS: usize = 4;
+
+/// The model of a request, if it has the parts that its analysis needs and no others.
+fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
+    let incomplete = || CoreError::data("choose_columns", "");
+    let model = req.model.as_ref().ok_or_else(incomplete)?;
+    let mediation = req.analysis == AnalysisKind::Mediation;
+    if model.focal.is_empty()
+        || model.mediators.is_empty() == mediation
+        || model.moderator.is_some() == mediation
+    {
+        return Err(incomplete());
+    }
+    let limit = if model.serial {
+        MAX_SERIAL_MEDIATORS
+    } else {
+        MAX_MEDIATORS
+    };
+    if model.mediators.len() > limit {
+        return Err(CoreError::data("too_many_columns", limit.to_string()));
+    }
+    if req.variables.len() > 30 {
+        return Err(CoreError::data("too_many_columns", "30"));
+    }
+    Ok(model)
 }
 
 /// The averaged columns and the answer range behind a score column.
@@ -428,10 +540,7 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
     let used: Vec<usize> = (0..data.columns.len())
         .filter(|i| {
             let key = &data.summary.columns[*i].key;
-            req.outcome.as_ref() == Some(key)
-                || req.group.as_ref() == Some(key)
-                || req.variables.contains(key)
-                || items.contains(&key)
+            req.columns().any(|k| k == key) || items.contains(&key)
         })
         .collect();
     writer.write_record(used.iter().map(|i| &data.summary.columns[*i].key))?;
@@ -487,9 +596,7 @@ pub fn run_analysis(
     write_numbers(data, req, &work.0.join("data.csv"))?;
     let raw = run_script(rscript, &work, &args)?;
 
-    let used: Vec<String> = (req.outcome.iter().chain(&req.group).chain(&req.variables))
-        .cloned()
-        .collect();
+    let used: Vec<String> = req.columns().cloned().collect();
     let (preparation, sources) = record_of(data, &used);
     // Values left out for this analysis only, and those left out for every analysis.
     let everywhere = data.preparation.missing.iter();
@@ -513,9 +620,16 @@ pub fn run_analysis(
         method: req.method,
         outcome: req.outcome.as_deref().map(|k| column_name(data, k)),
         group: req.group.as_deref().map(|k| column_name(data, k)),
+        model: req.model.as_ref().map(|m| Model {
+            focal: column_name(data, &m.focal),
+            mediators: m.mediators.iter().map(|k| column_name(data, k)).collect(),
+            moderator: m.moderator.as_deref().map(|k| column_name(data, k)),
+            ..m.clone()
+        }),
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
+        robust: req.robust && req.model.is_some(),
         missing_codes,
         preparation,
         rows_used: 0,
