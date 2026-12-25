@@ -5,7 +5,7 @@
 //! that is not tested.
 
 use crate::data_analysis::{
-    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, Model,
+    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, Model, Structure,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -32,6 +32,7 @@ pub struct NumberCheck {
     #[serde(default)]
     variables: Vec<String>,
     model: Option<Model>,
+    structure: Option<Structure>,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -155,6 +156,15 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
                 moderator: one(&m.moderator)?,
                 ..m.clone()
             }),
+            None => None,
+        },
+        structure: match check.structure {
+            Some(mut s) => {
+                for item in s.constructs.iter_mut().flat_map(|c| &mut c.items) {
+                    *item = key(&data, item)?;
+                }
+                Some(s)
+            }
             None => None,
         },
     };

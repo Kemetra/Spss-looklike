@@ -145,6 +145,65 @@ def moderation(rows, check):
     return out
 
 
+def pls(rows, check):
+    """PLS-SEM on the scores of the people, one construct at a time (the app works from correlations)."""
+    parts, arrows = check["structure"]["constructs"], check["structure"]["paths"]
+    k = range(len(parts))
+    unit = lambda a: (a - a.mean(axis=0)) / a.std(axis=0, ddof=1)
+    blocks = [unit(np.column_stack([column(rows, i) for i in c["items"]])) for c in parts]
+    n = len(rows)
+    causes = [[f for f, t in arrows if t == j] for j in k]
+    results = [[t for f, t in arrows if f == j] for j in k]
+    fit = lambda y, x: np.linalg.lstsq(x, y, rcond=None)[0]
+    scores = np.column_stack([unit(b.sum(axis=1)) for b in blocks])
+    for _ in range(500):
+        new = scores.copy()
+        for j in k:
+            around = sum((scores[:, t] * (scores[:, j] @ scores[:, t] / (n - 1)) for t in results[j]), np.zeros(n))
+            if causes[j]:
+                around = around + scores[:, causes[j]] @ fit(scores[:, j], scores[:, causes[j]])
+            w = fit(around, blocks[j]) if parts[j].get("formative") else blocks[j].T @ around
+            new[:, j] = unit(blocks[j] @ w)
+        done = np.abs(new - scores).max() < 1e-13
+        scores = new
+        if done:
+            break
+    loads = [b.T @ scores[:, j] / (n - 1) for j, b in enumerate(blocks)]
+    scores = scores * [np.sign(x.sum()) for x in loads]
+    loads = [x * np.sign(x.sum()) for x in loads]
+    out = {}
+    arrows = sorted(arrows, key=lambda a: (a[1], a[0]))
+    slopes = {}
+    for row, j in enumerate(j for j in k if causes[j]):
+        b = fit(scores[:, j], scores[:, causes[j]])
+        r2 = 1 - ((scores[:, j] - scores[:, causes[j]] @ b) ** 2).sum() / (n - 1)
+        out["pls_r2", row, "r2"], out["pls_r2", row, "adj_r2"] = r2, 1 - (1 - r2) * (n - 1) / (n - len(b) - 1)
+        for i, f in enumerate(causes[j]):
+            rest = [c for c in causes[j] if c != f]
+            less = scores[:, rest] @ fit(scores[:, j], scores[:, rest]) if rest else 0
+            r2_less = 1 - ((scores[:, j] - less) ** 2).sum() / (n - 1)
+            slopes[f, j] = dict(b=b[i], f2=(r2 - r2_less) / (1 - r2))
+    for row, a in enumerate(arrows):
+        out |= {("pls_paths", row, c): v for c, v in slopes[tuple(a)].items()}
+    out["pls_indirect", 0, "b"] = slopes[0, 1]["b"] * slopes[1, 2]["b"]
+    row = 0
+    for j in k:
+        if parts[j].get("formative"):
+            continue
+        x, p, w = loads[j], len(loads[j]), fit(scores[:, j], blocks[j])
+        r = np.corrcoef(blocks[j].T)
+        off = 1 - np.eye(p)
+        out["pls_quality", row, "alpha_std"] = p / (p - 1) * (1 - p / r.sum())
+        out["pls_quality", row, "rho_a"] = (w @ w) ** 2 * (w @ (r * off) @ w) / (w @ (np.outer(w, w) * off) @ w)
+        out["pls_quality", row, "rho_c"] = x.sum() ** 2 / (x.sum() ** 2 + (1 - x**2).sum())
+        out["pls_quality", row, "ave"] = (x**2).mean()
+        row += 1
+    a, b = (blocks[j] for j in k if not parts[j].get("formative"))
+    inside = lambda m: np.abs(np.corrcoef(m.T))[np.triu_indices(m.shape[1], 1)].mean()
+    out["htmt", 0, "htmt"] = np.abs(a.T @ b / (n - 1)).mean() / np.sqrt(inside(a) * inside(b))
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -153,6 +212,7 @@ METHODS = {
     "reliability": reliability,
     "mediation": mediation,
     "moderation": moderation,
+    "pls": pls,
 }
 
 
