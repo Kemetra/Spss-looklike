@@ -13,6 +13,7 @@ use crate::export_docs::{
 };
 use crate::gates::evaluate_analysis_gates;
 use crate::lineage::{build_lineage_graph, trace_lineage};
+use crate::look::Look;
 use crate::models::*;
 use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
@@ -439,16 +440,16 @@ impl AppService {
         write_script(Path::new(path), code)
     }
 
-    pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc) -> CoreResult<()> {
-        self.export_reports(dest, std::slice::from_ref(doc))
+    pub fn export_analysis_docx(&self, dest: &str, doc: &SimpleDoc, look: &Look) -> CoreResult<()> {
+        self.export_reports(dest, std::slice::from_ref(doc), look)
     }
 
     /// Writes results to one Word or Excel file, as the ending of the name says.
-    pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc]) -> CoreResult<()> {
+    pub fn export_reports(&self, dest: &str, docs: &[SimpleDoc], look: &Look) -> CoreResult<()> {
         let dest = Path::new(dest);
         let bytes = match extension(dest).as_str() {
-            "docx" => simple_docx(docs).map_err(CoreError::UnsupportedFormat)?,
-            "xlsx" => crate::export_xlsx::workbook(docs)
+            "docx" => simple_docx(docs, look).map_err(CoreError::UnsupportedFormat)?,
+            "xlsx" => crate::export_xlsx::workbook(docs, look)
                 .map_err(|e| CoreError::UnsupportedFormat(e.to_string()))?,
             _ => {
                 return Err(CoreError::InvalidArgument(

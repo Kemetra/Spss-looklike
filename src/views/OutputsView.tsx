@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LookPicker } from "../components/LookPicker";
 import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
@@ -9,8 +10,9 @@ import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { scriptText } from "../i18n/scripts";
 import { thesisText } from "../i18n/thesis";
+import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
-import { reportsOf, titleOf } from "./outputExport";
+import { reportsOf, tablesBefore, titleOf } from "./outputExport";
 import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -71,6 +73,7 @@ export const OutputsView: React.FC<{
   const [dataMissing, setDataMissing] = useState(false);
   const fileName = path?.split(/[\\/]/).pop() ?? "";
   const index = items.findIndex((i) => i.id === selected?.id);
+  const look = useLook();
 
   const save = async (again: boolean) => {
     const dest = again && path ? path : await pickSaveFileDialog(t.save, path ?? `${t.defaultName}.${EXTENSION}`, EXTENSION, t.fileKind);
@@ -95,7 +98,7 @@ export const OutputsView: React.FC<{
     if (!dest) return;
     setExporting(true);
     try {
-      await api.exportReports(dest, reportsOf(which, locale));
+      await api.exportReports(dest, reportsOf(which, locale, look, tablesBefore(items, which[0].id, locale)), look);
       setExported({ file: dest.split(/[\\/]/).pop() ?? dest });
     } catch (e) {
       setExported({ error: e });
@@ -209,6 +212,12 @@ export const OutputsView: React.FC<{
         </section>
       )}
 
+      {items.length > 0 && (
+        <section className="sheet">
+          <LookPicker />
+        </section>
+      )}
+
       {selected && (
         <section className="sheet stack" aria-label={titleOf(selected, locale)} key={selected.id}>
           <div className="out-head">
@@ -263,7 +272,7 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
-              <ReportBody report={buildReport(selected.result, locale)} tableId={(i) => tableId(selected, i)} />
+              <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
               {selected.aiDraft && (
                 <div>
                   <p className="sheet-meta">{t.aiDraft}</p>

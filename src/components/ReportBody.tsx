@@ -1,19 +1,32 @@
 import React from "react";
+import { keepTogether } from "../look";
 import type { AnalysisReport } from "../types/dataAnalysis";
+import { LookFrame } from "./LookFrame";
 import { ReportFigures } from "./ReportFigures";
+
+/** A title of two lines has the number of the table in its first one. */
+const TableTitle: React.FC<{ title: string }> = ({ title }) => {
+  const [text, number] = title.split("\n", 2).reverse();
+  return (
+    <h3 className="da-table-title">
+      {number && <span className="title-number">{number}</span>}
+      <span className="title-text">{text}</span>
+    </h3>
+  );
+};
 
 /** The sentences, drawings, tables and footnotes of one result. `tableId` gives each table an address to go to. */
 export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report, tableId }) => (
-  <>
+  <LookFrame>
     <div className="da-summary">
       {report.paragraphs.map((p) => (
-        <p key={p}>{p}</p>
+        <p key={p}>{keepTogether(p)}</p>
       ))}
     </div>
     <ReportFigures figures={report.figures} />
     {report.tables.map((table, n) => (
-      <div key={table.title} id={tableId?.(n)}>
-        <h3 className="da-table-title">{table.title}</h3>
+      <div key={table.title} id={tableId?.(n)} className="report-table">
+        <TableTitle title={table.title} />
         <div className="table-scroll">
           <table className="data-table result-table">
             <thead>
@@ -51,5 +64,5 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
         <p key={f}>{f}</p>
       ))}
     </div>
-  </>
+  </LookFrame>
 );

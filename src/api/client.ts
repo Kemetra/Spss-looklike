@@ -1,3 +1,4 @@
+import type { Look } from "../look";
 import type {
   AcademicExportResult,
   AdapterSummary,
@@ -150,10 +151,10 @@ export const api = {
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
-  exportAnalysisDocx: (destPath: string, doc: AnalysisReport) =>
-    callBackend<void>("export_analysis_docx", { destPath, doc }),
+  exportAnalysisDocx: (destPath: string, doc: AnalysisReport, look: Look) =>
+    callBackend<void>("export_analysis_docx", { destPath, doc, look }),
   /** One Word or Excel file, as the ending of the name says. */
-  exportReports: (destPath: string, docs: AnalysisReport[]) => callBackend<void>("export_reports", { destPath, docs }),
+  exportReports: (destPath: string, docs: AnalysisReport[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
   listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
   registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),

@@ -7,6 +7,7 @@ import { scriptFacts, scriptText } from "../i18n/scripts";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { keptScript } from "../views/outputs";
 import type { ShownScript } from "../views/useScripts";
+import { LookFrame } from "./LookFrame";
 import { RText } from "./RText";
 
 /** What a script showed, in the order R produced it. The output list shows the same without the buttons. */
@@ -116,7 +117,7 @@ export const ScriptBody: React.FC<{
   return (
     <>
       <p role="status">{result.status === "finished" && result.blocks.length === 0 ? t.nothing : t.status[result.status]}</p>
-      {result.blocks.map(show)}
+      <LookFrame>{result.blocks.map(show)}</LookFrame>
       {result.shortened && <p className="callout callout-warn">{t.shortened}</p>}
     </>
   );
