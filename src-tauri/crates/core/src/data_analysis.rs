@@ -3,6 +3,7 @@
 
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::more::{self, More};
 use crate::prepare::{prepare, record_of, Exclusion, Origin, PreparationRecord};
 use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
 use serde::{Deserialize, Serialize};
@@ -53,8 +54,13 @@ const CHECKUP: &str = include_str!("../../../resources/r_bridge/checkup.R");
 const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
 const RATERS: &str = include_str!("../../../resources/r_bridge/raters.R");
 const OUTCOMES: &str = include_str!("../../../resources/r_bridge/outcomes.R");
+/// The analyses of `more.rs`.
+const STEADY: &str = include_str!("../../../resources/r_bridge/steady.R");
+const MIXED_DESIGN: &str = include_str!("../../../resources/r_bridge/mixed_design.R");
+const BLOCKS: &str = include_str!("../../../resources/r_bridge/blocks.R");
+const COUNTING: &str = include_str!("../../../resources/r_bridge/counting.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 22] = [
+pub(crate) const PARTS: [(&str, &str); 26] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -72,6 +78,10 @@ pub(crate) const PARTS: [(&str, &str); 22] = [
     ("factors.R", FACTORS),
     ("raters.R", RATERS),
     ("outcomes.R", OUTCOMES),
+    ("steady.R", STEADY),
+    ("mixed_design.R", MIXED_DESIGN),
+    ("blocks.R", BLOCKS),
+    ("counting.R", COUNTING),
     ("mixed.R", MIXED),
     ("readers.R", READERS),
     ("fairness.R", FAIRNESS),
@@ -158,10 +168,22 @@ pub enum AnalysisKind {
     MissingAnswers,
     /// Hidden groups of people with alike answers to `variables`.
     Profiles,
+    /// Reliability by halves, Guttman's lambdas and omega, or of a questionnaire given twice.
+    Steadiness,
+    /// Groups of `group` measured two or more times; `variables` are the times in order.
+    MixedDesign,
+    /// A regression whose factors enter in the steps of `more.steps`.
+    Blocks,
+    /// Relationships of `variables` with the columns of `further.others` held constant.
+    Partial,
+    /// Averages, or the share of one answer (`event`), against a number that is known already.
+    KnownNumber,
+    /// A question where people can choose several answers: `variables`, or a list inside `outcome`.
+    ManyChoices,
 }
 
 impl AnalysisKind {
-    fn mode(self) -> &'static str {
+    pub(crate) fn mode(self) -> &'static str {
         match self {
             Self::Descriptives => "descriptives",
             Self::CompareGroups => "compare_groups",
@@ -197,6 +219,12 @@ impl AnalysisKind {
             Self::Readers => "readers",
             Self::MissingAnswers => "missing_answers",
             Self::Profiles => "profiles",
+            Self::Steadiness => "steadiness",
+            Self::MixedDesign => "mixed_design",
+            Self::Blocks => "blocks",
+            Self::Partial => "partial",
+            Self::KnownNumber => "known_number",
+            Self::ManyChoices => "many_choices",
         }
     }
 }
@@ -282,6 +310,9 @@ pub struct DataAnalysisRequest {
     /// `Raters` only.
     #[serde(default)]
     pub rating: Option<Rating>,
+    /// The analyses of `more.rs` only.
+    #[serde(default)]
+    pub more: More,
     /// Rows of the file, as the spreadsheet counts them, that this run alone does without.
     #[serde(default)]
     pub leave_out: Vec<usize>,
@@ -619,6 +650,8 @@ pub struct DataAnalysisResult {
     pub second: Option<String>,
     pub factoring: Option<Factoring>,
     pub rating: Option<Rating>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more: Option<More>,
     /// The rows of the file that only this run does without.
     pub left_out: Vec<usize>,
     /// Regression only.
@@ -784,7 +817,7 @@ pub(crate) fn run_for_file(
     Ok(result)
 }
 
-fn numeric_column(data: &Dataset, key: &str) -> CoreResult<usize> {
+pub(crate) fn numeric_column(data: &Dataset, key: &str) -> CoreResult<usize> {
     let i = known_column(data, key)?;
     let col = &data.summary.columns[i];
     if col.kind != ColumnKind::Numeric {
@@ -793,7 +826,7 @@ fn numeric_column(data: &Dataset, key: &str) -> CoreResult<usize> {
     Ok(i)
 }
 
-fn known_column(data: &Dataset, key: &str) -> CoreResult<usize> {
+pub(crate) fn known_column(data: &Dataset, key: &str) -> CoreResult<usize> {
     data.index_of(key)
         .ok_or_else(|| CoreError::InvalidArgument(format!("Unknown column '{key}'")))
 }
@@ -1535,6 +1568,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 .collect();
             push("categorical", &text);
         }
+        AnalysisKind::Steadiness
+        | AnalysisKind::MixedDesign
+        | AnalysisKind::Blocks
+        | AnalysisKind::Partial
+        | AnalysisKind::KnownNumber
+        | AnalysisKind::ManyChoices => return more::script_args(data, req),
     }
     Ok(args)
 }
@@ -1563,7 +1602,7 @@ const MIN_SIGN_ITEMS: usize = 8;
 const MAX_THEORY_PARTS: usize = 10;
 
 /// The answers in a column that count in this analysis: the code that R sees and the text.
-fn answers_of(
+pub(crate) fn answers_of(
     data: &Dataset,
     req: &DataAnalysisRequest,
     key: &str,
@@ -2082,6 +2121,7 @@ pub fn run_analysis(
             .map(|k| column_name(data, k)),
         factoring: (req.factoring).filter(|_| req.analysis == AnalysisKind::FindFactors),
         rating: (req.rating.clone()).filter(|_| req.analysis == AnalysisKind::Raters),
+        more: more::recorded(req),
         left_out: {
             let mut rows = req.leave_out.clone();
             rows.sort_unstable();
@@ -2144,6 +2184,8 @@ pub fn run_analysis(
     ) {
         name_rows(data, &mut result.tables);
     }
+    let notes = result.notes.iter_mut().map(|n| &mut n.detail);
+    more::name_parts(data, req, &mut result.tables, notes)?;
     fill_rows(&mut result.tables);
     Ok(result)
 }

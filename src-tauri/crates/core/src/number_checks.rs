@@ -10,6 +10,7 @@ use crate::data_analysis::{
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::more::More;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -51,6 +52,8 @@ pub struct NumberCheck {
     second: Option<String>,
     factoring: Option<Factoring>,
     rating: Option<Rating>,
+    #[serde(default)]
+    more: More,
     #[serde(default)]
     further: Further,
     pub values: Vec<ExpectedValue>,
@@ -252,6 +255,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         second: one(&check.second)?,
         factoring: check.factoring,
         rating: check.rating.clone(),
+        more: check.more.clone(),
         leave_out: vec![],
     };
     let result = run_analysis(&data, &request, rscript)?;

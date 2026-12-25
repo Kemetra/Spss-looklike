@@ -473,6 +473,10 @@ if (startsWith(mode, "published_")) source("published.R", encoding = "UTF-8")
 if (mode %in% c("logistic", "factorial", "checkup")) for (part in c("models.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
 if (mode == "find_factors") source("factors.R", encoding = "UTF-8")
 if (mode %in% c("raters", "outcomes")) source(paste0(mode, ".R"), encoding = "UTF-8")
+if (mode == "steadiness") for (part in c("raters.R", "steady.R")) source(part, encoding = "UTF-8")
+if (mode == "mixed_design") for (part in c("models.R", "factorial.R", "mixed_design.R")) source(part, encoding = "UTF-8")
+if (mode %in% c("blocks", "partial")) for (part in c("models.R", "blocks.R")) source(part, encoding = "UTF-8")
+if (mode %in% c("known_number", "many_choices")) source("counting.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -514,6 +518,12 @@ switch(mode,
   find_factors = find_factors(data),
   raters = raters(data),
   outcomes = outcomes(data),
+  steadiness = steadiness(data),
+  mixed_design = mixed_design(data),
+  blocks = blocks(data),
+  partial = partial(data),
+  known_number = known_number(data),
+  many_choices = many_choices(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

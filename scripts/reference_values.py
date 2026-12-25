@@ -1311,7 +1311,175 @@ def profiles(rows, check):
     return out
 
 
+def steadiness(rows, check):
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    n, k = x.shape
+    out = {}
+    if check["more"]["task"] == "twice":
+        r = stats.pearsonr(x[:, 0], x[:, 1])
+        out["twice", 0, "r"], out["twice", 0, "ci_low"] = r.statistic, r.confidence_interval().low
+        # The error is the root of the variance that is not between people, from the expected mean squares.
+        d = x[:, 0] - x[:, 1]
+        left = d.var(ddof=1) / 2
+        time = max(0, d.mean() ** 2 / 2 - left / n)
+        out["twice", 0, "sem"] = np.sqrt(left + time)
+        return out
+    halves = {0: (x[:, : (k + 1) // 2], x[:, (k + 1) // 2 :]), 1: (x[:, ::2], x[:, 1::2])}
+    for row, (a, b) in halves.items():
+        r = np.corrcoef(a.sum(axis=1), b.sum(axis=1))[0, 1]
+        out["halves", row, "r"], out["halves", row, "spearman_brown"] = r, 2 * r / (1 + r)
+        # Horst: the reliability r* for which halves of these lengths would correlate by r.
+        share = a.shape[1] / k
+        half = lambda whole, part: part * whole / (1 - whole + part * whole)
+        out["halves", row, "spearman_brown_unequal"] = optimize.brentq(lambda w: half(w, share) * half(w, 1 - share) - r**2, 1e-9, 1 - 1e-9, xtol=1e-14)
+        out["halves", row, "guttman"] = 4 * np.cov(a.sum(axis=1), b.sum(axis=1))[0, 1] / x.sum(axis=1).var(ddof=1)
+    # The largest share of true variance below which each coefficient cannot fall.
+    s = np.cov(x.T)
+    off = s - np.diag(np.diag(s))
+    out["lambdas", 0, "value"] = off.sum() / s.sum()
+    out["lambdas", 1, "value"] = (off.sum() + np.sqrt(k / (k - 1) * (off**2).sum())) / s.sum()
+    out["lambdas", 2, "value"] = alpha(x)
+    out["lambdas", 4, "value"] = (off.sum() + 2 * np.sqrt((off**2).sum(axis=0).max())) / s.sum()
+    miss = sum(ols(x[:, i], *np.delete(x, i, axis=1).T)[3] * -s[i, i] + s[i, i] for i in range(k))
+    out["lambdas", 5, "value"] = 1 - miss / s.sum()
+    # One axis by maximum likelihood, on the covariances themselves.
+    def misfit(p):
+        model = np.outer(p[:k], p[:k]) + np.diag(np.exp(p[k:]))
+        return np.linalg.slogdet(model)[1] + np.trace(np.linalg.solve(model, s))
+
+    fit = optimize.minimize(misfit, np.r_[np.sqrt(np.diag(s) / 2), np.log(np.diag(s) / 2)], method="BFGS", options=dict(gtol=1e-9))
+    load, own = fit.x[:k], np.exp(fit.x[k:])
+    out["omega", 0, "omega"] = load.sum() ** 2 / (load.sum() ** 2 + own.sum())
+    out["omega_items", 0, "loading"] = load[0] / np.sqrt(s[0, 0])
+    return out
+
+
+def mixed_design(rows, check):
+    """From the averages of the groups and one contrast of the times after another."""
+    by = np.array([r[check["group"]] for r in rows])
+    y = np.column_stack([column(rows, v) for v in check["variables"]])
+    groups = sorted(set(by))
+    n, k, a = len(y), y.shape[1], len(groups)
+    # Any set of directions at right angles to the average will do.
+    turn = np.linalg.qr(np.column_stack([np.ones(k), np.eye(k)[:, 1:]]))[0][:, 1:]
+    z = y @ turn
+    inside = np.concatenate([z[by == g] - z[by == g].mean(axis=0) for g in groups])
+    s = inside.T @ inside / (n - a)
+    roots = np.linalg.eigvalsh(s)
+    d = k - 1
+    epsilon = roots.sum() ** 2 / (d * (roots**2).sum())
+    size = np.array([(by == g).sum() for g in groups])
+    means = np.array([z[by == g].mean(axis=0) for g in groups])
+    error = np.trace(s) * (n - a)
+    out = {}
+
+    def unweighted(c):
+        """The sum of squares of one comparison of the group averages, over all directions."""
+        return ((c @ means) ** 2).sum() / (c**2 / size).sum()
+
+    middle = (size[:, None] * means).sum(axis=0) / n
+    ss = {0: (size[:, None] * (means - middle) ** 2).sum(), 3: unweighted(np.full(a, 1 / a))}
+    # With two times there is one row for each test instead of three.
+    for row, value in (ss.items() if k > 2 else {0: ss[0], 1: ss[3]}.items()):
+        df = d * (a - 1) if row == 0 else d
+        shrink = epsilon if k > 2 else 1
+        f = value / df / (error / ((n - a) * d))
+        out["mixed_tests", row, "f"] = f
+        out["mixed_tests", row, "df1"] = df * shrink
+        out["mixed_tests", row, "p"] = stats.f.sf(f, df * shrink, (n - a) * d * shrink)
+        out["mixed_tests", row, "partial_eta2"] = value / (value + error)
+    out["mixed_tests", 6 if k > 2 else 2, "f"] = stats.f_oneway(*[y[by == g].mean(axis=1) for g in groups]).statistic
+    out["mixed_mauchly", 0, "mauchly_w"] = np.prod(roots) / roots.mean() ** d
+    changes = [stats.ttest_rel(y[by == g][:, j], y[by == g][:, i]) for g in groups for i, j in combinations(range(k), 2)]
+    for row, (t, p) in enumerate(zip(changes, holm([c.pvalue for c in changes]))):
+        out["mixed_changes", row, "t"], out["mixed_changes", row, "p_holm"] = t.statistic, p
+    return out
+
+
+def blocks(rows, check):
+    y, steps = column(rows, check["outcome"]), check["more"]["steps"]
+    out, before, params = {}, 0.0, 1
+    for step in range(1, max(steps) + 1):
+        x = [column(rows, v) for v, s in zip(check["variables"], steps) if s <= step]
+        r2 = ols(y, *x)[3]
+        df, more = len(y) - len(x) - 1, len(x) + 1 - params
+        f = (r2 - before) / more / ((1 - r2) / df)
+        out["block_steps", step - 1, "r2"], out["block_steps", step - 1, "r2_added"] = r2, r2 - before
+        out["block_steps", step - 1, "f_change"], out["block_steps", step - 1, "p_change"] = f, stats.f.sf(f, more, df)
+        before, params = r2, len(x) + 1
+    return out
+
+
+def partial(rows, check):
+    """From the inverse of the correlations of all the columns."""
+    x = np.column_stack([column(rows, v) for v in check["variables"] + check["further"]["others"]])
+    if check.get("method") == "spearman":
+        x = stats.rankdata(x, axis=0)
+    out, ps = {}, []
+    held = list(range(len(check["variables"]), x.shape[1]))
+    df = len(x) - 2 - len(held)
+    for row, (i, j) in enumerate(combinations(range(len(check["variables"])), 2)):
+        inverse = np.linalg.inv(np.corrcoef(x[:, [i, j, *held]].T))
+        r = -inverse[0, 1] / np.sqrt(inverse[0, 0] * inverse[1, 1])
+        out["partial_pairs", row, "r_partial"] = r
+        ps.append(2 * stats.t.sf(abs(r) * np.sqrt(df / (1 - r * r)), df))
+        out["partial_pairs", row, "p"] = ps[-1]
+        out["partial_pairs", row, "ci_low"] = np.tanh(np.arctanh(r) - stats.norm.ppf(0.975) / np.sqrt(df - 1))
+    for row, p in enumerate(holm(ps)):
+        out["partial_pairs", row, "p_holm"] = p
+    return out
+
+
+def known_number(rows, check):
+    known, out = check["more"]["number"], {}
+    if check["more"]["task"] == "share":
+        answers = [r[check["outcome"]] for r in rows]
+        yes = answers.count(sorted(set(answers))[int(check["event"]) - 1])
+        test = stats.binomtest(yes, len(rows), known / 100)
+        out["known_share", 0, "share_percent"], out["known_share", 0, "p"] = 100 * yes / len(rows), test.pvalue
+        out["known_share", 0, "low_percent"] = 100 * test.proportion_ci(method="wilson").low
+        return out
+    ps = []
+    for row, v in enumerate(check["variables"]):
+        x = column(rows, v)
+        t = stats.ttest_1samp(x, known)
+        ps.append(t.pvalue)
+        out["known_tests", row, "t"], out["known_tests", row, "ci_low"] = t.statistic, t.confidence_interval().low - known
+        out["known_tests", row, "cohen_d"] = (x.mean() - known) / x.std(ddof=1)
+        # The effect whose t would be this large only once in 40 studies.
+        out["known_tests", row, "effect_low"] = optimize.brentq(lambda e: stats.nct.sf(t.statistic, len(x) - 1, e) - 0.025, t.statistic - 8, t.statistic) / np.sqrt(len(x))
+    for row, p in enumerate(holm(ps)):
+        out["known_tests", row, "p_holm"] = p
+    return out
+
+
+def many_choices(rows, check):
+    picked = np.array([[r[v] in check["more"]["accepted"] for v in check["variables"]] for r in rows])
+    by = np.array([r[check["group"]] for r in rows])[picked.any(axis=1)]
+    picked = picked[picked.any(axis=1)]
+    out, ps = {}, []
+    order = np.argsort(-picked.sum(axis=0), kind="stable")
+    for row, i in enumerate(order):
+        yes = picked[:, i]
+        out["choice_counts", row, "n"] = yes.sum()
+        out["choice_counts", row, "people_percent"] = 100 * yes.mean()
+        out["choice_counts", row, "answers_percent"] = 100 * yes.sum() / picked.sum()
+        t = [[(yes[by == g] == v).sum() for g in sorted(set(by))] for v in (True, False)]
+        test = stats.chi2_contingency(t, correction=False)
+        out["choice_tests", row, "chi2"], out["choice_tests", row, "p_exact"] = test.statistic, stats.fisher_exact(t).pvalue
+        ps.append(test.pvalue)
+    for row, p in enumerate(holm(ps)):
+        out["choice_tests", row, "p_holm"] = p
+    return out
+
+
 METHODS = {
+    "steadiness": steadiness,
+    "mixed_design": mixed_design,
+    "blocks": blocks,
+    "partial": partial,
+    "known_number": known_number,
+    "many_choices": many_choices,
     "raters": raters,
     "outcomes": outcomes,
     "descriptives": describe,

@@ -5257,5 +5257,577 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_steadiness",
+    "source": "python",
+    "title": {
+      "en": "Reliability in more ways, five items",
+      "ar": "الثبات بطرق أكثر، خمس فقرات"
+    },
+    "file": "sample",
+    "analysis": "steadiness",
+    "variables": [
+      "Ease 1: The platform is easy to use",
+      "Ease 2: I reach the lessons quickly",
+      "Ease 3: The instructions are clear",
+      "Interaction 1: The teacher answers my questions",
+      "Interaction 2: I take part in discussions"
+    ],
+    "more": {
+      "task": "once"
+    },
+    "values": [
+      {
+        "table": "omega",
+        "row": 0,
+        "col": "omega",
+        "expected": "0.655485",
+        "label": {
+          "en": "McDonald's omega",
+          "ar": "أوميغا ماكدونالد"
+        }
+      },
+      {
+        "table": "omega_items",
+        "row": 0,
+        "col": "loading",
+        "expected": "0.6072",
+        "label": {
+          "en": "Loading of the first item",
+          "ar": "تشبع الفقرة الأولى"
+        }
+      },
+      {
+        "table": "halves",
+        "row": 1,
+        "col": "spearman_brown",
+        "expected": "0.729380",
+        "label": {
+          "en": "Odd and even items, Spearman-Brown",
+          "ar": "الفردية والزوجية، سبيرمان-براون"
+        }
+      },
+      {
+        "table": "halves",
+        "row": 1,
+        "col": "spearman_brown_unequal",
+        "expected": "0.735690",
+        "label": {
+          "en": "The same, unequal lengths",
+          "ar": "نفسها، أطوال غير متساوية"
+        }
+      },
+      {
+        "table": "halves",
+        "row": 1,
+        "col": "guttman",
+        "expected": "0.696909",
+        "label": {
+          "en": "Guttman split-half",
+          "ar": "جتمان للتجزئة النصفية"
+        }
+      },
+      {
+        "table": "lambdas",
+        "row": 1,
+        "col": "value",
+        "expected": "0.677505",
+        "label": {
+          "en": "Guttman's lambda 2",
+          "ar": "لامدا 2 لجتمان"
+        }
+      },
+      {
+        "table": "lambdas",
+        "row": 4,
+        "col": "value",
+        "expected": "0.666662",
+        "label": {
+          "en": "Guttman's lambda 5",
+          "ar": "لامدا 5 لجتمان"
+        }
+      },
+      {
+        "table": "lambdas",
+        "row": 5,
+        "col": "value",
+        "expected": "0.663737",
+        "label": {
+          "en": "Guttman's lambda 6",
+          "ar": "لامدا 6 لجتمان"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_twice",
+    "source": "python",
+    "title": {
+      "en": "The same people measured twice",
+      "ar": "نفس الأشخاص مرتين"
+    },
+    "file": "potthoff_wide",
+    "analysis": "steadiness",
+    "variables": [
+      "age8",
+      "age10"
+    ],
+    "more": {
+      "task": "twice"
+    },
+    "values": [
+      {
+        "table": "twice",
+        "row": 0,
+        "col": "r",
+        "expected": "0.625583",
+        "label": {
+          "en": "Correlation",
+          "ar": "معامل الارتباط"
+        }
+      },
+      {
+        "table": "twice",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "0.322155",
+        "label": {
+          "en": "Its interval, from",
+          "ar": "فترة الثقة: من"
+        }
+      },
+      {
+        "table": "twice",
+        "row": 0,
+        "col": "sem",
+        "expected": "1.553073",
+        "label": {
+          "en": "Standard error of measurement",
+          "ar": "الخطأ المعياري للقياس"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_mixed",
+    "source": "python",
+    "title": {
+      "en": "Two groups at four times (data of Potthoff and Roy, 1964)",
+      "ar": "مجموعتان في أربع مرات (بيانات Potthoff and Roy, 1964)"
+    },
+    "file": "potthoff_wide",
+    "analysis": "mixed_design",
+    "group": "sex",
+    "variables": [
+      "age8",
+      "age10",
+      "age12",
+      "age14"
+    ],
+    "values": [
+      {
+        "table": "mixed_tests",
+        "row": 0,
+        "col": "f",
+        "expected": "2.361563",
+        "label": {
+          "en": "F of time × group",
+          "ar": "قيمة ف للمرة × المجموعة"
+        }
+      },
+      {
+        "table": "mixed_tests",
+        "row": 0,
+        "col": "df1",
+        "expected": "2.601592",
+        "label": {
+          "en": "Its corrected degrees of freedom",
+          "ar": "درجات الحرية المصححة"
+        }
+      },
+      {
+        "table": "mixed_tests",
+        "row": 0,
+        "col": "p",
+        "expected": "0.087774",
+        "label": {
+          "en": "Its p-value (Greenhouse-Geisser)",
+          "ar": "القيمة الاحتمالية (جرينهاوس-جيسر)"
+        }
+      },
+      {
+        "table": "mixed_tests",
+        "row": 3,
+        "col": "f",
+        "expected": "35.347335",
+        "label": {
+          "en": "F of the times",
+          "ar": "قيمة ف للمرات"
+        }
+      },
+      {
+        "table": "mixed_tests",
+        "row": 6,
+        "col": "f",
+        "expected": "9.292099",
+        "label": {
+          "en": "F of the groups",
+          "ar": "قيمة ف للمجموعات"
+        }
+      },
+      {
+        "table": "mixed_mauchly",
+        "row": 0,
+        "col": "mauchly_w",
+        "expected": "0.735333",
+        "label": {
+          "en": "Mauchly's W",
+          "ar": "معامل ماوكلي W"
+        }
+      },
+      {
+        "table": "mixed_changes",
+        "row": 0,
+        "col": "t",
+        "expected": "1.531463",
+        "label": {
+          "en": "t of the first change",
+          "ar": "قيمة ت لأول تغير"
+        }
+      },
+      {
+        "table": "mixed_changes",
+        "row": 0,
+        "col": "p_holm",
+        "expected": "0.146471",
+        "label": {
+          "en": "Its adjusted p-value",
+          "ar": "القيمة المعدلة"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_blocks",
+    "source": "python",
+    "title": {
+      "en": "A regression in two steps",
+      "ar": "انحدار على خطوتين"
+    },
+    "file": "hsb2",
+    "analysis": "blocks",
+    "outcome": "write",
+    "variables": [
+      "read",
+      "math",
+      "science"
+    ],
+    "more": {
+      "steps": [
+        1,
+        2,
+        2
+      ]
+    },
+    "values": [
+      {
+        "table": "block_steps",
+        "row": 0,
+        "col": "r2",
+        "expected": "0.356142",
+        "label": {
+          "en": "R squared, step 1",
+          "ar": "R² في الخطوة 1"
+        }
+      },
+      {
+        "table": "block_steps",
+        "row": 1,
+        "col": "r2_added",
+        "expected": "0.111113",
+        "label": {
+          "en": "Added by step 2",
+          "ar": "ما أضافته الخطوة 2"
+        }
+      },
+      {
+        "table": "block_steps",
+        "row": 1,
+        "col": "f_change",
+        "expected": "20.439484",
+        "label": {
+          "en": "F of the change",
+          "ar": "قيمة ف للتغير"
+        }
+      },
+      {
+        "table": "block_steps",
+        "row": 1,
+        "col": "p_change",
+        "expected": "0.000000009",
+        "label": {
+          "en": "Its p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_partial",
+    "source": "python",
+    "title": {
+      "en": "Three relationships with two columns held constant",
+      "ar": "ثلاث علاقات مع تثبيت عمودين"
+    },
+    "file": "hsb2",
+    "analysis": "partial",
+    "variables": [
+      "read",
+      "write",
+      "socst"
+    ],
+    "further": {
+      "others": [
+        "math",
+        "science"
+      ]
+    },
+    "values": [
+      {
+        "table": "partial_pairs",
+        "row": 0,
+        "col": "r_partial",
+        "expected": "0.236663",
+        "label": {
+          "en": "read and write",
+          "ar": "القراءة والكتابة"
+        }
+      },
+      {
+        "table": "partial_pairs",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "0.100540",
+        "label": {
+          "en": "Its interval, from",
+          "ar": "فترة الثقة: من"
+        }
+      },
+      {
+        "table": "partial_pairs",
+        "row": 0,
+        "col": "p_holm",
+        "expected": "0.000788",
+        "label": {
+          "en": "Its adjusted p-value",
+          "ar": "القيمة المعدلة"
+        }
+      },
+      {
+        "table": "partial_pairs",
+        "row": 2,
+        "col": "r_partial",
+        "expected": "0.374842",
+        "label": {
+          "en": "write and socst",
+          "ar": "الكتابة والدراسات الاجتماعية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_known_mean",
+    "source": "python",
+    "title": {
+      "en": "Two averages against a known one",
+      "ar": "متوسطان مقابل متوسط معروف"
+    },
+    "file": "hsb2",
+    "analysis": "known_number",
+    "variables": [
+      "write",
+      "math"
+    ],
+    "more": {
+      "task": "mean",
+      "number": 50
+    },
+    "values": [
+      {
+        "table": "known_tests",
+        "row": 0,
+        "col": "t",
+        "expected": "4.140325",
+        "label": {
+          "en": "t of write",
+          "ar": "قيمة ت للكتابة"
+        }
+      },
+      {
+        "table": "known_tests",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "1.453321",
+        "label": {
+          "en": "Difference, from",
+          "ar": "الفرق: من"
+        }
+      },
+      {
+        "table": "known_tests",
+        "row": 0,
+        "col": "p_holm",
+        "expected": "0.000102",
+        "label": {
+          "en": "Its adjusted p-value",
+          "ar": "القيمة المعدلة"
+        }
+      },
+      {
+        "table": "known_tests",
+        "row": 0,
+        "col": "cohen_d",
+        "expected": "0.292765",
+        "label": {
+          "en": "Cohen's d",
+          "ar": "كوهين د"
+        }
+      },
+      {
+        "table": "known_tests",
+        "row": 0,
+        "col": "effect_low",
+        "expected": "0.15087",
+        "label": {
+          "en": "Its interval, from",
+          "ar": "فترة الثقة: من"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_known_share",
+    "source": "python",
+    "title": {
+      "en": "A percentage against a known one",
+      "ar": "نسبة مقابل نسبة معروفة"
+    },
+    "file": "hsb2",
+    "analysis": "known_number",
+    "outcome": "gender",
+    "event": 1,
+    "more": {
+      "task": "share",
+      "number": 50
+    },
+    "values": [
+      {
+        "table": "known_share",
+        "row": 0,
+        "col": "share_percent",
+        "expected": "54.500000",
+        "label": {
+          "en": "Women in the sample %",
+          "ar": "نسبة الإناث في العينة %"
+        }
+      },
+      {
+        "table": "known_share",
+        "row": 0,
+        "col": "low_percent",
+        "expected": "47.578611",
+        "label": {
+          "en": "Its interval, from",
+          "ar": "فترة الثقة: من"
+        }
+      },
+      {
+        "table": "known_share",
+        "row": 0,
+        "col": "p",
+        "expected": "0.229247",
+        "label": {
+          "en": "Exact p-value",
+          "ar": "القيمة الاحتمالية الدقيقة"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_choices",
+    "source": "python",
+    "title": {
+      "en": "A question with four choices, in two groups",
+      "ar": "سؤال بأربعة اختيارات في مجموعتين"
+    },
+    "file": "sample",
+    "analysis": "many_choices",
+    "group": "Gender",
+    "variables": [
+      "Interaction 1: The teacher answers my questions",
+      "Interaction 2: I take part in discussions",
+      "Interaction 3: The teacher encourages dialogue",
+      "Interaction 4: I get useful feedback"
+    ],
+    "more": {
+      "task": "ticks",
+      "accepted": [
+        "4",
+        "5"
+      ]
+    },
+    "values": [
+      {
+        "table": "choice_counts",
+        "row": 0,
+        "col": "people_percent",
+        "expected": "62.376238",
+        "label": {
+          "en": "The first choice, of the people %",
+          "ar": "أول اختيار، من الأشخاص %"
+        }
+      },
+      {
+        "table": "choice_counts",
+        "row": 0,
+        "col": "answers_percent",
+        "expected": "27.155172",
+        "label": {
+          "en": "The same, of the choices %",
+          "ar": "نفسه، من الاختيارات %"
+        }
+      },
+      {
+        "table": "choice_tests",
+        "row": 0,
+        "col": "chi2",
+        "expected": "0.905292",
+        "label": {
+          "en": "Chi-square between the groups",
+          "ar": "مربع كاي بين المجموعتين"
+        }
+      },
+      {
+        "table": "choice_tests",
+        "row": 0,
+        "col": "p_exact",
+        "expected": "0.411246",
+        "label": {
+          "en": "Exact p-value (Fisher)",
+          "ar": "القيمة الدقيقة (فيشر)"
+        }
+      },
+      {
+        "table": "choice_tests",
+        "row": 2,
+        "col": "p_holm",
+        "expected": "0.182510",
+        "label": {
+          "en": "Adjusted p-value, third choice",
+          "ar": "القيمة المعدلة للاختيار الثالث"
+        }
+      }
+    ]
   }
 ]

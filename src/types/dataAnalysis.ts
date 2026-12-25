@@ -29,6 +29,12 @@ export type AnalysisKind =
   | "find_factors"
   | "raters"
   | "outcomes"
+  | "steadiness"
+  | "mixed_design"
+  | "blocks"
+  | "partial"
+  | "known_number"
+  | "many_choices"
   | "published"
   | "ask"
   | "prediction"
@@ -41,6 +47,16 @@ export type RatingTask = "names" | "ordered" | "amounts" | "experts";
 export interface Rating {
   task: RatingTask;
   /** Experts only: the answers that accept an item, as people read them. */
+  accepted: string[];
+}
+/** Choices that only the analyses of `moreChoices.ts` have. Mirrors `more.rs`. */
+export interface More {
+  task: string;
+  /** The number that is known already. */
+  number: number | null;
+  /** A regression in steps: the step of each factor, counting from 1. */
+  steps: number[];
+  /** The answers that mean "chosen", as people read them. */
   accepted: string[];
 }
 export type CorrelationMethod = "pearson" | "spearman";
@@ -290,6 +306,7 @@ export interface DataAnalysisRequest {
   factoring?: Factoring | null;
   /** Several people who judged the same things. */
   rating?: Rating | null;
+  more?: More;
   /** Rows of the file that this run alone does without. */
   leaveOut?: number[];
 }
@@ -388,6 +405,7 @@ export interface DataAnalysisResult {
   second?: string | null;
   factoring?: Factoring | null;
   rating?: Rating | null;
+  more?: More | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
   leftOut?: number[];
   /** Regression only; missing in results of an older version. */
