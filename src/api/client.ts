@@ -137,6 +137,9 @@ export const api = {
   previewDataset: (path: string, sheet?: string | null, encoding?: string | null) =>
     callBackend<DatasetSummary>("preview_dataset", { path, sheet: sheet ?? null, encoding: encoding ?? null }),
   openPreviewedDataset: (token: string) => callBackend<DatasetSummary>("open_previewed_dataset", { token }),
+  /** Reads a file to repeat earlier analyses on; the open file stays open. */
+  openRepeatDataset: (path: string | null, sheet: string | null, encoding: string | null, locale: "ar" | "en") =>
+    callBackend<DatasetSummary>("open_repeat_dataset", { path, sheet, encoding, locale }),
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
   saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),

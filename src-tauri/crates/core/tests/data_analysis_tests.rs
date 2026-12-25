@@ -724,6 +724,41 @@ fn looking_at_a_file_leaves_the_open_one_alone() {
 }
 
 #[test]
+fn repeating_on_another_file_leaves_the_open_one_alone() {
+    let Some(_) = rscript() else { return };
+    let dir = tempdir().unwrap();
+    let path = |name: &str, text: &str| {
+        let p = dir.path().join(name);
+        fs::write(&p, text).unwrap();
+        p.display().to_string()
+    };
+    let (first, second) = (
+        path("a.csv", "x\n1\n2\n3\n"),
+        path("b.csv", "x\n7\n8\n99\n"),
+    );
+    let svc = AppService::open_in_memory(None).unwrap();
+    let mean = |token: &str| {
+        let req =
+            serde_json::json!({"token": token, "analysis": "descriptives", "variables": ["V1"]});
+        svc.run_data_analysis(&serde_json::from_value(req).unwrap())
+            .map(|r| r.tables[0].rows[0].cells[2])
+    };
+    let open = svc.open_dataset(&first, None, None).unwrap();
+    let other = svc
+        .open_repeat_dataset(Some(&second), None, None, "en")
+        .unwrap();
+    let without_code = serde_json::json!({"missing": [{"column": "V1", "value": 99}], "codings": [], "axes": [], "words": {"coded": "number", "reversed": "reversed"}});
+    let prepared = svc
+        .prepare_dataset(&other.token, &serde_json::from_value(without_code).unwrap())
+        .unwrap();
+    assert_eq!(mean(&prepared.token).unwrap(), Some(7.5));
+    assert_eq!(mean(&open.token).unwrap(), Some(2.0));
+    assert_eq!(error_code(mean(&other.token)), "file_changed");
+    let sample = svc.open_repeat_dataset(None, None, None, "ar").unwrap();
+    assert_eq!(sample.rows, 120);
+}
+
+#[test]
 fn the_sample_is_the_same_questionnaire_in_both_languages() {
     let svc = AppService::open_in_memory(None).unwrap();
     let ar = svc.open_sample_dataset("ar").unwrap();
@@ -2012,6 +2047,29 @@ fn paired_and_rank_tests_match_published_examples() {
     let res = run_with(&data, req, |r| r.ranks = true).unwrap();
     close(cell(&res, "friedman", 0, "chi2"), 11.143, 5e-4);
     close(cell(&res, "friedman", 0, "p"), 0.003805, 5e-7);
+    // The pairs as SPSS compares them: mean ranks 53/22, 47/22 and 32/22, standard error sqrt(12 / 132).
+    close(
+        cell(&res, "friedman_dunn", 1, "rank_diff"),
+        21.0 / 22.0,
+        1e-9,
+    );
+    let z = 21.0 / 22.0 / (12.0f64 / 132.0).sqrt();
+    close(cell(&res, "friedman_dunn", 1, "z"), z, 1e-9);
+    let p = cell(&res, "friedman_dunn", 1, "p");
+    close(
+        cell(&res, "friedman_dunn", 1, "p_bonferroni"),
+        3.0 * p,
+        1e-12,
+    );
+    close(cell(&res, "friedman_dunn", 0, "p_bonferroni"), 1.0, 1e-12);
+
+    // 20 of 30 people went up. SPSS uses (10 + 0.5 - 15) / sqrt(30 / 4) once more than 25 changed.
+    let data = open_csv(&("a,b\n".to_string() + &"1,2\n".repeat(20) + &"2,1\n".repeat(10)));
+    let req = request(&data, AnalysisKind::Repeated, "", "", &["a", "b"]);
+    let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+    close(cell(&res, "sign_test", 0, "p"), 0.098737, 5e-7);
+    close(cell(&res, "sign_test", 0, "z"), -1.643168, 5e-7);
+    close(cell(&res, "sign_test", 0, "p_approx"), 0.100348, 5e-7);
 
     // Hollander and Wolfe (1973), mucociliary efficiency.
     let data = open_csv(
@@ -2048,8 +2106,10 @@ fn category_tests_match_published_examples() {
     let data = open_csv(&pairs_csv(&approval));
     let req = || request(&data, AnalysisKind::Association, "first", "second", &[]);
     let res = run_with(&data, req(), |r| r.paired = true).unwrap();
-    // R prints 34.71 with the continuity correction; without it the value is (150 - 86)^2 / 236.
+    // Without the continuity correction the value is (150 - 86)^2 / 236. `mcnemar.test` prints 16.818 with it.
     close(cell(&res, "mcnemar", 0, "chi2"), 4096.0 / 236.0, 1e-9);
+    close(cell(&res, "mcnemar", 2, "chi2"), 16.818, 5e-4);
+    close(cell(&res, "mcnemar", 2, "p"), 4.115e-5, 5e-9);
     assert_eq!(res.rows_used, 1600);
     assert_eq!(res.tables[0].rows[0].label.names, ["Approve"]);
 

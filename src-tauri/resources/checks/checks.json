@@ -342,6 +342,401 @@
     ]
   },
   {
+    "id": "spss_paired",
+    "source": "spss",
+    "title": {
+      "en": "t-test for the same people measured twice",
+      "ar": "اختبار ت لنفس الأشخاص في قياسين"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/t-tests.html",
+    "file": "hays_couples",
+    "analysis": "repeated",
+    "variables": [
+      "husband",
+      "wife"
+    ],
+    "values": [
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "t",
+        "expected": "1.838",
+        "label": {
+          "en": "t",
+          "ar": "قيمة ت"
+        }
+      },
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "p",
+        "expected": "0.109",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "-1.110",
+        "label": {
+          "en": "95% interval, low",
+          "ar": "فترة الثقة 95%: من"
+        }
+      },
+      {
+        "table": "paired_test",
+        "row": 0,
+        "col": "ci_high",
+        "expected": "8.860",
+        "label": {
+          "en": "95% interval, high",
+          "ar": "فترة الثقة 95%: إلى"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_mann_whitney",
+    "source": "spss",
+    "title": {
+      "en": "Mann-Whitney",
+      "ar": "مان ويتني"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/t-tests.html",
+    "file": "hays_ranks",
+    "analysis": "compare_groups",
+    "ranks": true,
+    "outcome": "score",
+    "group": "group",
+    "values": [
+      {
+        "table": "mann_whitney",
+        "row": 0,
+        "col": "z",
+        "expected": "-1.225",
+        "label": {
+          "en": "Z",
+          "ar": "قيمة Z"
+        }
+      },
+      {
+        "table": "mann_whitney",
+        "row": 0,
+        "col": "p",
+        "expected": "0.221",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "mann_whitney",
+        "row": 0,
+        "col": "p_exact",
+        "expected": "0.286",
+        "label": {
+          "en": "p-value (exact)",
+          "ar": "القيمة الاحتمالية الدقيقة"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_wilcoxon",
+    "source": "spss",
+    "title": {
+      "en": "Wilcoxon",
+      "ar": "ويلكوكسون"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/t-tests.html",
+    "file": "hays_pairs",
+    "analysis": "repeated",
+    "ranks": true,
+    "variables": [
+      "treatment",
+      "control"
+    ],
+    "values": [
+      {
+        "table": "wilcoxon",
+        "row": 0,
+        "col": "z",
+        "expected": "-1.275",
+        "label": {
+          "en": "Z",
+          "ar": "قيمة Z"
+        }
+      },
+      {
+        "table": "wilcoxon",
+        "row": 0,
+        "col": "p",
+        "expected": "0.202",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_kruskal",
+    "source": "spss",
+    "title": {
+      "en": "Kruskal-Wallis",
+      "ar": "كروسكال واليس"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/anova.html",
+    "file": "hays_treatments",
+    "analysis": "compare_groups",
+    "ranks": true,
+    "outcome": "score",
+    "group": "treatment",
+    "values": [
+      {
+        "table": "kruskal",
+        "row": 0,
+        "col": "h",
+        "expected": "13.844",
+        "label": {
+          "en": "H",
+          "ar": "قيمة H"
+        }
+      },
+      {
+        "table": "kruskal",
+        "row": 0,
+        "col": "p",
+        "expected": "0.001",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_friedman",
+    "source": "spss",
+    "title": {
+      "en": "Friedman",
+      "ar": "فريدمان"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/anova.html",
+    "file": "hays_blocks",
+    "analysis": "repeated",
+    "ranks": true,
+    "variables": [
+      "first",
+      "second",
+      "third",
+      "fourth"
+    ],
+    "values": [
+      {
+        "table": "friedman",
+        "row": 0,
+        "col": "chi2",
+        "expected": "11.945",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      },
+      {
+        "table": "friedman",
+        "row": 0,
+        "col": "p",
+        "expected": "0.008",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_chi_square",
+    "source": "spss",
+    "title": {
+      "en": "Chi-square, two by two",
+      "ar": "مربع كاي لجدول 2 في 2"
+    },
+    "url": "https://jasp-stats.github.io/jasp-verification-project/frequencies.html",
+    "file": "hays_books",
+    "analysis": "association",
+    "outcome": "sex",
+    "group": "book",
+    "values": [
+      {
+        "table": "chi_square",
+        "row": 1,
+        "col": "chi2",
+        "expected": "4.814",
+        "label": {
+          "en": "Pearson chi-square",
+          "ar": "مربع كاي لبيرسون"
+        }
+      },
+      {
+        "table": "chi_square",
+        "row": 1,
+        "col": "p",
+        "expected": "0.028",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "chi_square",
+        "row": 2,
+        "col": "chi2",
+        "expected": "3.976",
+        "label": {
+          "en": "With Yates correction",
+          "ar": "مع تصحيح ييتس"
+        }
+      },
+      {
+        "table": "chi_square",
+        "row": 2,
+        "col": "p",
+        "expected": "0.046",
+        "label": {
+          "en": "p-value (Yates)",
+          "ar": "القيمة الاحتمالية (ييتس)"
+        }
+      },
+      {
+        "table": "chi_square",
+        "row": 3,
+        "col": "p",
+        "expected": "0.045",
+        "label": {
+          "en": "p-value (Fisher)",
+          "ar": "القيمة الاحتمالية (فيشر)"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_welch",
+    "source": "spss",
+    "title": {
+      "en": "Welch's analysis of variance",
+      "ar": "تحليل التباين لولش"
+    },
+    "url": "https://web.pdx.edu/~newsomj/uvclass/ho_ANOVA%20example.pdf",
+    "file": "pdx_recall",
+    "analysis": "compare_groups",
+    "outcome": "recall",
+    "group": "group",
+    "values": [
+      {
+        "table": "welch_anova",
+        "row": 0,
+        "col": "f",
+        "expected": "14.259",
+        "label": {
+          "en": "F (Welch)",
+          "ar": "قيمة ف (ولش)"
+        }
+      },
+      {
+        "table": "welch_anova",
+        "row": 0,
+        "col": "df2",
+        "expected": "7.211",
+        "label": {
+          "en": "Second degrees of freedom",
+          "ar": "درجات الحرية الثانية"
+        }
+      },
+      {
+        "table": "welch_anova",
+        "row": 0,
+        "col": "p",
+        "expected": "0.003",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "effect_size",
+        "row": 0,
+        "col": "value",
+        "expected": "0.577",
+        "label": {
+          "en": "Eta squared",
+          "ar": "مربع إيتا"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_repeated_anova",
+    "source": "spss",
+    "title": {
+      "en": "Three measurements of the same people",
+      "ar": "ثلاثة قياسات لنفس الأشخاص"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/code/repeated-measures-anova-in-spss/",
+    "file": "ucla_repeated",
+    "analysis": "repeated",
+    "variables": [
+      "first",
+      "second",
+      "third"
+    ],
+    "values": [
+      {
+        "table": "repeated_anova",
+        "row": 0,
+        "col": "f",
+        "expected": "4.725",
+        "label": {
+          "en": "F",
+          "ar": "قيمة ف"
+        }
+      },
+      {
+        "table": "repeated_anova",
+        "row": 0,
+        "col": "p",
+        "expected": "0.077",
+        "label": {
+          "en": "p-value (Greenhouse-Geisser)",
+          "ar": "القيمة الاحتمالية (جرينهاوس-جايزر)"
+        }
+      },
+      {
+        "table": "repeated_anova",
+        "row": 1,
+        "col": "p",
+        "expected": "0.060",
+        "label": {
+          "en": "p-value (Huynh-Feldt)",
+          "ar": "القيمة الاحتمالية (هوين-فلت)"
+        }
+      },
+      {
+        "table": "repeated_anova",
+        "row": 2,
+        "col": "p",
+        "expected": "0.044",
+        "label": {
+          "en": "p-value (sphericity assumed)",
+          "ar": "القيمة الاحتمالية (بافتراض الكروية)"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_reliability",
     "source": "python",
     "title": {

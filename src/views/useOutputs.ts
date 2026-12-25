@@ -4,6 +4,7 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { isObject, type Made, type SavedSession } from "./analysisChoices";
 import { isLinked, type Chapter } from "./chapter";
+import { sameNumbers, type Renames } from "./repeat";
 import { isFromNewerVersion, keptScript, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
@@ -47,6 +48,22 @@ export function useOutputs() {
       const item: OutputItem = { ...stamp(), kind: "analysis", result, made, aiDraft: null };
       edit((all) => [...all, item], how === "beside" ? liveId : item.id);
       setSelectedId(item.id);
+    },
+    [edit],
+  );
+
+  /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. */
+  const addRepeated = useCallback(
+    (id: string, result: DataAnalysisResult, made: Made, names: Renames, title: string | null) => {
+      const old = now.current.items.find((i) => i.id === id);
+      setRemoved(null);
+      if (title === null && old?.kind === "analysis") {
+        const kept = sameNumbers(old.result, result) ? {} : { aiDraft: null, earlier: [...(old.earlier ?? []), { result: old.result, made: old.made, aiDraft: old.aiDraft, replacedAt: new Date().toISOString(), names }] };
+        // The analysis page may still show other data, so its updates no longer belong to this entry.
+        edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, result, made, ...kept } : i)), now.current.liveId === id ? null : now.current.liveId);
+        return;
+      }
+      edit((all) => [...all, { ...stamp(), title, kind: "analysis", result, made, aiDraft: null }]);
     },
     [edit],
   );
@@ -198,6 +215,6 @@ export function useOutputs() {
   return {
     items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addScript, setDraft, addText, setText, setWhy, setChapter, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, setDraft, addText, setText, setWhy, setChapter, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }

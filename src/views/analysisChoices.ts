@@ -315,12 +315,14 @@ export interface SavedSession {
 export interface Made {
   /** The data file, how it was prepared, and the choices, as they were when the analysis ran. */
   work: SavedSession;
+  /** What R was asked, without the token of the file. A repeat must ask the same. */
+  request: DataAnalysisRequest;
   /** Set for something that was asked about a result; `work` then describes that result. */
   followUp: { kind: FollowUpKind; question: AnalysisQuestion | null } | null;
 }
 
 /** The request that repeats a result on `data`, which must be prepared as `made.work` says. */
-export function requestAgain(data: DatasetSummary, { work, followUp }: Made): DataAnalysisRequest | null {
+export function requestAgain(data: DatasetSummary, { work, followUp }: Omit<Made, "request">): DataAnalysisRequest | null {
   const { request } = readChoices(data, work.choices);
   return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined } : request;
 }
@@ -394,12 +396,13 @@ export function readMade(raw: unknown): Made | null {
   if (!isObject(raw)) return null;
   const work = readSession(raw.work);
   const { followUp } = raw;
-  if (!work || followUp === undefined) return null;
-  if (followUp === null) return { work, followUp };
+  if (!work || followUp === undefined || !isObject(raw.request) || typeof raw.request.analysis !== "string" || !Array.isArray(raw.request.variables)) return null;
+  const request = raw.request as unknown as DataAnalysisRequest;
+  if (followUp === null) return { work, request, followUp };
   if (!isObject(followUp)) return null;
   const q = followUp.question;
   const asked = isObject(q) && typeof q.factor === "string" && typeof q.from === "number" && typeof q.to === "number" && (q.matters === null || typeof q.matters === "number");
-  return (followUp.kind === "ask" && asked) || (followUp.kind === "prediction" && q === null) ? { work, followUp: followUp as unknown as Made["followUp"] } : null;
+  return (followUp.kind === "ask" && asked) || (followUp.kind === "prediction" && q === null) ? { work, request, followUp: followUp as unknown as Made["followUp"] } : null;
 }
 
 /** A total averages the scores of axes instead of items. */
@@ -420,7 +423,7 @@ export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
  * Finds the new key of a column by its name in the file; "" if the column is gone. "C4" and "R4" belong to the
  * file's column "V4" and move with it. Axis scores ("S1") are not tied to one column.
  */
-const keyMover = (saved: SavedSession, data: DatasetSummary) => (old: string): string => {
+export const keyMover = (saved: SavedSession, data: DatasetSummary) => (old: string): string => {
   // "V3a" and "V3b" are the two people of a unit.
   const side = /[abdg]$/.exec(old)?.[0] ?? "";
   if (old.startsWith("S")) return old;
