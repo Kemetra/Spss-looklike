@@ -25,7 +25,7 @@ const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
 /// The cause map, which also uses the models.
 const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
-const RUN_PREFIX: &str = "thesis-studio-run-";
+pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
 pub(crate) const SCRIPT_PREFIX: &str = "thesis-studio-script-";
@@ -453,14 +453,11 @@ pub fn remove_stale_run_folders() {
     }
 }
 
-type RawRow = [String; 4];
+pub(crate) type RawRow = [String; 4];
 
 fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec<RawRow>> {
     let dir = &work.0;
-    // Relative to the run folder: R on Windows can fail on a path with a non-English user name.
-    let script = Path::new("analyze_data.R");
-    let log = dir.join("r.log");
-    fs::write(dir.join(script), SCRIPT)?;
+    fs::write(dir.join("analyze_data.R"), SCRIPT)?;
     fs::write(dir.join("models.R"), MODELS)?;
     fs::write(dir.join("prediction.R"), PREDICTION)?;
     fs::write(dir.join("pls.R"), PLS)?;
@@ -468,6 +465,20 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     fs::write(dir.join("theories.R"), THEORIES)?;
     fs::write(dir.join("tests.R"), TESTS)?;
     fs::write(dir.join("cause_map.R"), CAUSE_MAP)?;
+    run_in_folder(rscript, work, "analyze_data.R", args)
+}
+
+/// Runs a script that is already in the folder and reads the `result.csv` it leaves there.
+pub(crate) fn run_in_folder(
+    rscript: &Path,
+    work: &WorkDir,
+    script: &str,
+    args: &[String],
+) -> CoreResult<Vec<RawRow>> {
+    let dir = &work.0;
+    // Relative to the run folder: R on Windows can fail on a path with a non-English user name.
+    let script = Path::new(script);
+    let log = dir.join("r.log");
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.

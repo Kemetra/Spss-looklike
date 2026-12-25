@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Before collecting: a saved scale used in a file, the number of people, and a rehearsal on invented answers.
+
+The sample sizes are published values; the reliability is calculated here, from the file.
+Needs R, Playwright for Python, and a debug build of preview_bridge.
+"""
+import os
+import re
+import sqlite3
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from data_analysis import ROOT, wait
+from prepare_questionnaire import SATISFACTION, USE, WORDS, alpha, questionnaire
+
+SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
+BRIDGE, UI = 14515, 14516
+
+
+def main():
+    work = Path(tempfile.mkdtemp())
+    db = work / "db.sqlite"
+    rows = questionnaire()
+    # The questions stand in another order than in the scale, under other names, and one is worded a little differently.
+    heading = ["الوقت", "النوع", "العمر", *(f"رأيك [{x}]" for x in SATISFACTION), *USE]
+    order = [0, 1, 2, *range(11, 2, -1)]
+    heading[8] = "الدخول إليه سهل جدا"
+    text = lambda cell, j: "" if cell is None else WORDS[cell] if j > 2 and isinstance(cell, int) else str(cell)
+    lines = [[heading[j] for j in order], *([text(r[j], j) for j in order] for r in rows)]
+    data = work / "استبيان.csv"
+    data.write_text("\ufeff" + "\n".join(",".join(line) for line in lines) + "\n", encoding="utf-8")
+    env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(db)}
+    started = [
+        subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
+        subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
+    ]
+    try:
+        wait(f"http://127.0.0.1:{BRIDGE}/health")
+        wait(f"http://127.0.0.1:{UI}/")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+            page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            page.set_default_timeout(15000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"
+            button = lambda name: page.get_by_role("button", name=name, exact=True)
+            tab = lambda name: page.get_by_role("tab", name=name, exact=True)
+            nav = lambda name: page.locator(".nav-item", has_text=name).click()
+
+            def shot(name):
+                """The whole page: the window grows for the picture, because only its middle scrolls."""
+                size = page.viewport_size
+                more = page.evaluate("Math.max(...[...document.querySelectorAll('.work-area, .work-area > *')].map(e => e.scrollHeight - e.clientHeight))")
+                page.set_viewport_size({"width": size["width"], "height": size["height"] + more})
+                page.screenshot(path=SHOTS / f"{name}.png")
+                page.set_viewport_size(size)
+
+            clean = lambda s: re.sub(r"[\u200e\u200f\u2066-\u2069]", "", s)
+            report = lambda title: page.locator(f"section[aria-label='{title}']")
+            overflow = lambda: page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
+
+            # 1. A scale is written once and is still there after a restart.
+            page.goto(url)
+            nav("قبل التوزيع")
+            button("مقياس جديد").click()
+            button("احفظ في المكتبة").click()
+            page.get_by_text("اكتب اسم المقياس.").wait_for()
+            page.get_by_label("اسم المقياس").fill("تقييم موقع")
+            page.get_by_label("المرجع (اختياري)").fill("مرجع للتجربة (2020)")
+            page.get_by_label("الناس تجيب بالكلام").check()
+            button("املأ كلمات الموافقة").click()
+            button("محور آخر").click()
+            for i, (name, items) in enumerate((("الرضا", SATISFACTION), ("سهولة الاستخدام", USE))):
+                page.get_by_label("اسم المحور").nth(i).fill(name)
+                page.get_by_label("فقراته، كل فقرة في سطر").nth(i).fill("\n".join(f"{n}. {x}" for n, x in enumerate(items, 1)))
+            page.get_by_text("ما الفقرات التي صياغتها عكسية؟").first.click()
+            page.get_by_role("checkbox", name="أجد الموقع مربكًا").check()
+            page.get_by_label("للمقياس درجة كلية").check()
+            page.get_by_label("اسم الدرجة الكلية").fill("التقييم")
+            shot("1-scale-form")
+            button("احفظ في المكتبة").click()
+            page.get_by_text("المحاور: 2، والفقرات: 9").wait_for()
+            page.goto(url)
+            nav("قبل التوزيع")
+            page.get_by_text("المحاور: 2، والفقرات: 9").wait_for()
+            shot("2-library")
+
+            # 2. The number of people, against published values (Cohen 1988; G*Power).
+            tab("كم شخصًا أحتاج؟").click()
+            button("احسب").click()
+            sample = report("حجم العينة: مقارنة مجموعتين")
+            sample.wait_for(timeout=30000)
+            cells = [[clean(c) for c in r.locator("td, th").all_inner_texts()] for r in sample.locator("tbody tr").all()]
+            assert [r[2] for r in cells[:3]] == ["788", "128", "52"], cells
+            shot("3-sample")
+            page.get_by_role("radio", name=re.compile("^وصف مجتمع كامل")).check()
+            expect(sample).to_have_count(0)
+            page.get_by_label("عدد المجتمع كله (اختياري)").fill("٥٠٠")
+            button("احسب").click()
+            described = report("حجم العينة: وصف مجتمع كامل")
+            described.wait_for(timeout=30000)
+            assert "218" in described.inner_text()
+            page.get_by_role("radio", name=re.compile("^علاقة بين شيئين")).check()
+            page.get_by_label(re.compile("^حجم الأثر الذي تتوقعه")).fill("0.3")
+            page.get_by_label(re.compile("^من كل 100 شخص")).fill("80")
+            page.get_by_label(re.compile("^أقصى عدد")).fill("60")
+            button("احسب").click()
+            related = report("حجم العينة: علاقة بين شيئين")
+            related.wait_for(timeout=30000)
+            seen = clean(related.inner_text())
+            assert "84" in seen and "105" in seen and "العدد 60" in seen, seen
+            shot("4-sample-own")
+            button("جرّب الدراسة بهذا العدد").click()
+
+            # 3. A rehearsal: stamped, without a way out, and only the design is stored.
+            assert page.get_by_label("٤. كم شخصًا سيجيب؟").input_value() == "84"
+            button("املأ مثالًا").click()
+            shot("5-study")
+            button("ابدأ البروفة").click()
+            invented = report("بروفة على إجابات وهمية")
+            expect(invented).to_be_visible(timeout=60000)
+            for heading_text in invented.locator("h2, h3, h4").all_inner_texts():
+                assert "وهمية" in heading_text, heading_text
+            assert invented.evaluate("e => getComputedStyle(e, '::after').content").count("إجابات وهمية") > 3
+            assert invented.get_by_role("button").count() == 0
+            shot("6-rehearsal")
+            page.get_by_label("٤. كم شخصًا سيجيب؟").fill("300")
+            page.get_by_text("غيّرت الدراسة بعد هذه البروفة").wait_for()
+            button("ابدأ من جديد").click()
+            page.get_by_label("أضف من مكتبة المقاييس").select_option(label="تقييم موقع")
+            assert [page.get_by_label(f"عدد الفقرات {n}").input_value() for n in (1, 2)] == ["5", "4"]
+            button("علاقة").click()
+            button("ابدأ البروفة").click()
+            expect(page.get_by_text("غيّرت الدراسة بعد هذه البروفة")).to_have_count(0, timeout=60000)
+            expect(invented).to_be_visible(timeout=60000)
+            nav("المخرجات")
+            expect(page.get_by_text("وهمية")).to_have_count(0)
+
+            # 4. A file with the same questions: found, numbered, turned and scored in one step.
+            nav("تحليل بياناتي")
+            page.get_by_label("مكان الملف").fill(str(data))
+            button("افتح").click()
+            button("استخدم هذا الملف").click()
+            page.get_by_text("إجابات مكتوبة بالكلام").wait_for()
+            tab("جهّز الاستبيان").click()
+            page.get_by_text("وجدنا «تقييم موقع» في هذا الملف: 9 من فقراته وعددها 9.").wait_for()
+            shot("7-found")
+            button("راجعه واستخدمه").click()
+            expect(page.get_by_text("الصياغة متشابهة، راجعها")).to_have_count(1)
+            expect(button("استخدم المقياس")).to_be_enabled()
+            shot("8-match")
+            button("استخدم المقياس").click()
+            page.get_by_text("«تقييم موقع» جاهز").wait_for()
+            page.get_by_text("داخل في «التقييم»").first.wait_for()
+            shot("9-used")
+            result = page.locator("section[aria-label='النتيجة']")
+            button("الثبات").first.click()
+            button("شغّل التحليل").click()
+            expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
+            assert f"{alpha(rows, 3, 5, {4}):.3f}" in clean(result.inner_text()), clean(result.inner_text())
+
+            # 5. The axes of the file go back to the library under another name.
+            tab("جهّز الاستبيان").click()
+            button("احفظ هذه المحاور في مكتبة المقاييس").click()
+            page.get_by_role("group", name="محاور المقياس").get_by_label("الرضا").uncheck()
+            button("أكمل").click()
+            shot("10-keep")
+            button("احفظ في المكتبة").click()
+            page.get_by_text("اكتب اسم المقياس.").wait_for()
+            page.get_by_label("اسم المقياس").fill("السهولة وحدها")
+            button("احفظ في المكتبة").click()
+            page.get_by_text("«السهولة وحدها» الآن في المكتبة").wait_for()
+            nav("قبل التوزيع")
+            tab("مكتبة المقاييس").click()
+            page.get_by_text("المحاور: 1، والفقرات: 4").wait_for()
+            button("احذف").last.click()
+            page.get_by_text("هل تحذف «السهولة وحدها»").wait_for()
+            shot("11-remove")
+            page.get_by_role("dialog").or_(page.get_by_role("alertdialog")).get_by_role("button", name="احذف", exact=True).click()
+            expect(page.get_by_text("المحاور: 1، والفقرات: 4")).to_have_count(0)
+
+            # 6. No invented or real answers of anyone were stored.
+            page.wait_for_timeout(700)
+            stored = "".join(str(r) for r in sqlite3.connect(db).iterdump())
+            assert "تقييم موقع" in stored and "2026-01-01 10:5" not in stored and "once_p" not in stored
+
+            # 7. English, in the smallest window.
+            page.set_viewport_size({"width": 1024, "height": 680})
+            page.locator("[data-language-switch]").click()
+            for name in ("Scale library", "How many people?", "Rehearse the study"):
+                tab(name).click()
+                page.wait_for_timeout(300)
+                assert not overflow(), name
+            button("Start again").click()
+            button("Fill in an example").click()
+            page.get_by_role("button", name=re.compile("rehearsal|rehearse", re.I)).last.click()
+            page.locator(".pl-invented:not(.da-stale)").wait_for(timeout=60000)
+            assert not overflow()
+            shot("12-english")
+            tab("How many people?").click()
+            page.get_by_role("radio", name=re.compile("^Several factors|regression", re.I)).first.check()
+            page.get_by_role("button", name="Calculate", exact=True).click()
+            page.locator("section[aria-label^='Sample size']").wait_for(timeout=30000)
+            shot("13-english-sample")
+            tab("Scale library").click()
+            page.get_by_role("button", name="Edit", exact=True).click()
+            assert not overflow()
+            shot("14-english-form")
+            assert not errors, errors
+            browser.close()
+    finally:
+        for process in started:
+            process.terminate()
+    print("planning: fine")
+
+
+if __name__ == "__main__":
+    main()

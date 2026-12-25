@@ -25,6 +25,7 @@ import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
+import type { Planning } from "./usePlanning";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
 import "../styles/diagram.css";
@@ -79,7 +80,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; onShowOutputs: () => void }> = ({ session, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; planning: Planning; onShowOutputs: () => void }> = ({ session, planning, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -709,7 +710,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           onSelect={setTab}
         >
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
-          {tab === "prepare" && <PreparePanel session={session} />}
+          {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab === "analyse" && <div className="stack stack-page">{analysePanel}</div>}
         </PageTabs>
       )}

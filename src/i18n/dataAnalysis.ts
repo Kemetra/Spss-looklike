@@ -1,5 +1,6 @@
 import type { AnalysisKind } from "../types/dataAnalysis";
 import { questionnaireText } from "./questionnaire";
+import { planningText } from "./planning";
 
 const en = {
   nav: "Analyse my data",
@@ -523,11 +524,11 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const raw = error instanceof Error ? error.message : String(error);
   const t = dataAnalysisText[locale];
   const [marker, code, ...detail] = raw.split("|");
-  const text = t.errors[code] ?? questionnaireText[locale].errors[code];
+  const text = t.errors[code] ?? questionnaireText[locale].errors[code] ?? planningText[locale].errors[code];
   if (marker !== "data_error" || !text) return `${t.unknownError} ${raw}`;
   const rest = detail.join("|").trim();
   // Technical details help only when there is no better explanation.
-  return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small")
+  return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small" || code === "truths_too_strong")
     ? `${text} ${rest}`
     : text;
 }

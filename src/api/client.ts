@@ -33,6 +33,7 @@ import type {
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, ThesisFile } from "../types/dataAnalysis";
+import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
@@ -152,6 +153,11 @@ export const api = {
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
+  /** What the app keeps for the person, apart from any data file. */
+  savePlan: (kind: "scales" | "rehearsal", plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
+  loadPlan: (kind: "scales" | "rehearsal") => callBackend<unknown>("load_plan", { kind }),
+  planSampleSize: (plan: SamplePlan) => callBackend<PlanResult>("plan_sample_size", { plan }),
+  rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport, look: Look) =>
