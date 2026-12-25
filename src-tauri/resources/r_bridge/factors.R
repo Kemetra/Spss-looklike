@@ -81,11 +81,55 @@ varimax_like_spss <- function(L) {
   L * h
 }
 
+# Direct oblimin with delta 0 on rows of length one (Jennrich and Sampson 1966): move every axis towards
+# every other one to the best place, round after round, so that items lie on as few axes as possible.
+# SPSS stops when a round gains less than .0001 of what there was at the start.
+OBLIMIN_CHANGE <- 1e-4
+OBLIMIN_ROUNDS <- 500L
+oblimin_like_spss <- function(L) {
+  h <- sqrt(rowSums(L^2))
+  L <- L / h
+  m <- ncol(L)
+  phi <- diag(m)
+  overlap <- function(L) sum(rowSums(L^2)^2 - rowSums(L^4))
+  start <- before <- overlap(L)
+  for (round in seq_len(OBLIMIN_ROUNDS)) {
+    for (p in seq_len(m)) for (q in seq_len(m)[-p]) {
+      x <- L[, p]
+      y <- L[, q]
+      others <- rowSums(L^2) - x^2 - y^2
+      # Axis p becomes p + a * q at length one. The overlap is then a polynomial of a, lowest power first.
+      size <- c(1, 2 * phi[p, q], 1)
+      pair <- c(sum(x^2 * y^2), -2 * sum(x^3 * y), sum(x^4))
+      own <- sum(others * x^2)
+      value <- c(size[[1L]] * pair[[1L]], size[[2L]] * pair[[1L]] + size[[1L]] * pair[[2L]],
+        size[[3L]] * pair[[1L]] + size[[2L]] * pair[[2L]] + size[[1L]] * pair[[3L]], size[[3L]] * pair[[2L]] + size[[2L]] * pair[[3L]], size[[3L]] * pair[[3L]])
+      value[1:3] <- value[1:3] + own * size + c(sum(others * y^2), -2 * sum(others * x * y), own)
+      flat <- polyroot(value[-1L] * 1:4)
+      steps <- Re(flat[abs(Im(flat)) < 1e-7 * (1 + Mod(flat))])
+      a <- steps[[which.min(vapply(steps, function(a) sum(value * a^(0:4)), 0))]]
+      long <- sqrt(sum(size * a^(0:2)))
+      L[, p] <- long * x
+      L[, q] <- y - a * x
+      phi[p, ] <- phi[, p] <- (phi[p, ] + a * phi[q, ]) / long
+      phi[p, p] <- 1
+    }
+    now <- overlap(L)
+    if (abs(before - now) < OBLIMIN_CHANGE * start) break
+    before <- now
+  }
+  list(pattern = L * h, phi = phi)
+}
+
 rotate <- function(L, how) {
   m <- ncol(L)
   if (m == 1L || how == "none") return(list(pattern = L, phi = NULL))
-  V <- varimax_like_spss(L)
-  if (how == "promax") {
+  V <- if (how == "oblimin") L else varimax_like_spss(L)
+  if (how == "oblimin") {
+    turned <- oblimin_like_spss(L)
+    pattern <- turned$pattern
+    phi <- turned$phi
+  } else if (how == "promax") {
     share <- V / sqrt(rowSums(V^2))
     target <- sign(share) * abs(share)^PROMAX_POWER
     Q <- qr.solve(V, target)
@@ -149,7 +193,8 @@ find_factors <- function(data) {
   # A solution needs fewer numbers than there are correlations.
   most <- max(1L, sum(vapply(seq_len(k), function(m) (k - m)^2 >= k + m, NA)))
   asked <- opts$count
-  m <- if (is.null(asked)) max(1L, parallel) else as.integer(asked)
+  by_eigenvalue <- is.null(asked) && identical(opts$rule, "eigenvalue")
+  m <- if (is.null(asked)) max(1L, if (by_eigenvalue) kaiser else parallel) else as.integer(asked)
   components <- identical(opts$extraction, "components")
   limit <- min(if (components) k else most, MAX_FACTORS)
   if (m > limit) {
@@ -160,7 +205,7 @@ find_factors <- function(data) {
   L <- if (components) loadings_of(e, m) else principal_axis(R, smc, m)
   if (is.null(L)) fail("factors_do_not_fit", as.character(m))
   if (any(colSums(L^2) < 1e-8)) fail("factors_do_not_fit", as.character(m))
-  if (is.null(asked)) note("count_from_parallel")
+  if (is.null(asked)) note(if (by_eigenvalue) "count_from_eigenvalue" else "count_from_parallel")
   turned <- rotate(L, if (is.null(opts$rotation)) "none" else opts$rotation)
   P <- turned$pattern
   phi <- turned$phi

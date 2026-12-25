@@ -238,6 +238,7 @@ const en = {
   method: "Method",
   pearson: "Pearson (straight-line relationship)",
   spearman: "Spearman (ranks, for ordered answers)",
+  kendall: "Kendall's tau-b (ranks, for few answers or a small sample)",
   completeRows: "Use only people who answered every chosen column",
   robust: "Use robust standard errors (HC3)",
   robustHelp:
@@ -665,6 +666,7 @@ const ar: typeof en = {
   method: "الطريقة",
   pearson: "بيرسون (علاقة خطية)",
   spearman: "سبيرمان (رتب، للإجابات المرتبة)",
+  kendall: "كندال تاو-ب (رتب، للعينة الصغيرة أو الإجابات القليلة)",
   completeRows: "استخدم فقط من أجاب عن كل الأعمدة المختارة",
   robust: "استخدم أخطاء معيارية متينة (HC3)",
   robustHelp: "مفيد عندما يختلف تشتت النتائج من أشخاص إلى آخرين. يغيّر القيم الاحتمالية وفترات الثقة، ولا يغيّر المعاملات.",

@@ -57,6 +57,18 @@ kurtosis_of <- function(x) {
   n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * sum(((x - mean(x)) / sd(x))^4) - 3 * (n - 1)^2 / ((n - 2) * (n - 3))
 }
 
+# Mauchly's test that the differences between the times are spread equally.
+put_mauchly <- function(S, df, d, table = "mixed_mauchly") {
+  w <- det(S) / (sum(diag(S)) / d)^d
+  if (!is.finite(w) || w <= 0 || df < d) return(invisible())
+  f <- 1 - (2 * d^2 + d + 2) / (6 * d * df)
+  chi2 <- -df * f * log(w)
+  dfs <- d * (d + 1) / 2 - 1
+  w2 <- (d + 2) * (d - 1) * (d - 2) * (2 * d^3 + 6 * d^2 + 3 * d + 2) / (288 * (df * d * f)^2)
+  p <- pchisq(chi2, dfs, lower.tail = FALSE)
+  put(table, "mauchly", mauchly_w = w, chi2 = chi2, df = dfs, p = min(1, p + w2 * (pchisq(chi2, dfs + 4, lower.tail = FALSE) - p)))
+}
+
 # Rows with a missing value in any chosen column are left out, as SPSS does by default.
 complete_rows <- function(data) {
   keep <- stats::complete.cases(data)
@@ -83,6 +95,42 @@ theme_counts <- function(data) {
   }
 }
 
+# The significance of Kolmogorov and Smirnov's distance when the mean and the spread come from the same
+# people: the formula of Dallal and Wilkinson (1986) up to .1. Above that SPSS reads it between the
+# published limits of Lilliefors (1967) and prints .200 for everything larger, and so does this.
+LILLIEFORS_PEOPLE <- c(5:20, 25, 30, 40, 100, 400, 900)
+LILLIEFORS_20 <- c(289, 269, 252, 239, 227, 217, 208, 200, 193, 187, 181, 176, 171, 167, 163, 159, 143, 131, 115, 74, 37, 25) / 1000
+LILLIEFORS_15 <- c(303, 281, 264, 250, 238, 228, 218, 210, 202, 196, 190, 184, 179, 175, 170, 166, 150, 138, 120, 77, 39, 26) / 1000
+lilliefors_p <- function(d, n) {
+  if (n < 5L) return(NA_real_)
+  if (n > 100) d <- d * (n / 100)^0.49
+  m <- min(n, 100)
+  a <- -7.01256 * (m + 2.78019)
+  b <- 2.99587 * sqrt(m + 2.78019)
+  c <- -0.122119 + 0.974598 / sqrt(m) + 1.67997 / m
+  at_10 <- (-b - sqrt(b^2 - 4 * a * (c + log(10)))) / (2 * a)
+  if (d >= at_10) return(exp(a * d^2 + b * d + c))
+  limit <- function(values, beyond) if (n > 900) beyond / sqrt(n) else approx(LILLIEFORS_PEOPLE, values, n)$y
+  back <- if (n > 100) (n / 100)^0.49 else 1
+  approx(c(limit(LILLIEFORS_20, 0.736), limit(LILLIEFORS_15, 0.768), at_10 / back), c(0.2, 0.15, 0.1), d / back, yleft = 0.2, yright = 0.1)$y
+}
+
+# How far the answers are from the shape of a normal curve: skewness and excess kurtosis with their
+# standard errors, and the two tests that SPSS prints beside them.
+shape_of <- function(x, v) {
+  n <- length(x)
+  if (n < 4L || is_constant(x)) return(note("no_shape", v))
+  se_skew <- sqrt(6 * n * (n - 1) / ((n - 2) * (n + 1) * (n + 3)))
+  put("shape", v, skewness = skewness_of(x), se_skewness = se_skew, kurtosis = kurtosis_of(x),
+    se_kurtosis = 2 * se_skew * sqrt((n^2 - 1) / ((n - 3) * (n + 5))))
+  z <- sort((x - mean(x)) / sd(x))
+  d <- max(seq_len(n) / n - pnorm(z), pnorm(z) - (seq_len(n) - 1) / n)
+  # R has the second test up to 5,000 people.
+  w <- if (n <= 5000L) shapiro.test(x) else NULL
+  put("normality", v, ks = d, ks_p = lilliefors_p(d, n), shapiro = if (is.null(w)) NA_real_ else w$statistic[[1L]],
+    shapiro_p = if (is.null(w)) NA_real_ else w$p.value, n = n)
+}
+
 descriptives <- function(data) {
   put("_n", "used", value = nrow(data))
   if (length(opts$themes) > 0L) theme_counts(data)
@@ -97,6 +145,7 @@ descriptives <- function(data) {
       q3 = quantile(x, 0.75, type = 6)[[1L]], max = max(x)
     )
   }
+  if (!is.null(opts$shape)) for (v in opts$numeric) shape_of(data[[v]][!is.na(data[[v]])], v)
   for (v in opts$categorical) {
     x <- data[[v]]
     if (all(is.na(x))) fail("no_values", v)
@@ -245,6 +294,56 @@ pairwise <- function(table_id, refs, m, se_df) {
   }
 }
 
+# Kendall's tau-b and its normal approximation, which allows for ties. The pairs of people that stand in
+# the same order and in the opposite one are counted from the table of the two columns when it is small.
+tau_b <- function(x, y) {
+  x <- match(signif(x, 12L), sort(unique(signif(x, 12L))))
+  y <- match(signif(y, 12L), sort(unique(signif(y, 12L))))
+  n <- as.numeric(length(x))
+  t <- as.numeric(tabulate(x))
+  u <- as.numeric(tabulate(y))
+  pairs <- n * (n - 1) / 2
+  size <- sqrt(pairs - sum(t * (t - 1)) / 2) * sqrt(pairs - sum(u * (u - 1)) / 2)
+  if (length(t) * length(u) <= 4e6) {
+    N <- matrix(as.numeric(tabulate(x + length(t) * (y - 1L), length(t) * length(u))), length(t))
+    # Below and to the right of each cell, and below and to the left of it.
+    below <- apply(N[rev(seq_along(t)), , drop = FALSE], 2L, cumsum)
+    below <- rbind(matrix(below, length(t))[rev(seq_along(t)), , drop = FALSE][-1L, , drop = FALSE], 0)
+    left <- t(apply(below, 1L, cumsum))
+    left <- matrix(left, length(t))
+    same <- sum(N * (rowSums(below) - left))
+    opposite <- sum(N * (left - below))
+    s <- same - opposite
+  } else {
+    s <- cor(x, y, method = "kendall") * size
+  }
+  v <- (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5)) - sum(u * (u - 1) * (2 * u + 5))) / 18 +
+    sum(t * (t - 1) * (t - 2)) * sum(u * (u - 1) * (u - 2)) / (9 * n * (n - 1) * (n - 2)) +
+    sum(t * (t - 1)) * sum(u * (u - 1)) / (2 * n * (n - 1))
+  list(r = s / size, p = 2 * pnorm(-abs(s) / sqrt(v)))
+}
+
+# One correlation of at least three people, its p-value and its 95% interval on Fisher's scale. The
+# standard error there is Bonett and Wright's for Spearman and Fieller, Hartley and Pearson's for Kendall.
+relation_of <- function(x, y, method) {
+  n <- length(x)
+  if (method == "kendall") {
+    found <- tau_b(x, y)
+  } else {
+    if (method == "spearman") {
+      # Averages that are equal on paper differ in the 16th digit and would lose their tie.
+      x <- rank(signif(x, 12L))
+      y <- rank(signif(y, 12L))
+    }
+    ct <- suppressWarnings(cor.test(x, y, method = method, exact = FALSE))
+    found <- list(r = ct$estimate[[1L]], p = ct$p.value)
+  }
+  r <- max(-1, min(1, found$r))
+  if (1 - abs(r) < 1e-12) return(list(r = r, p = 0, ci = c(NA_real_, NA_real_)))
+  se <- switch(method, pearson = 1 / sqrt(max(n - 3, 0)), spearman = sqrt((1 + r^2 / 2) / max(n - 3, 0)), kendall = sqrt(0.437 / max(n - 4, 0)))
+  list(r = r, p = found$p, ci = if (is.finite(se)) tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se) else c(NA_real_, NA_real_))
+}
+
 correlation <- function(data) {
   vars <- opts$variables
   if (identical(opts$rows, "complete")) {
@@ -267,24 +366,9 @@ correlation <- function(data) {
       if (n < 3L) fail("too_few_rows", paste(vars[[i]], vars[[j]], sep = "|"))
       if (is_constant(x)) fail("constant_column", vars[[i]])
       if (is_constant(y)) fail("constant_column", vars[[j]])
-      if (opts$method == "spearman") {
-        # Averages that are equal on paper differ in the 16th digit and would lose their tie.
-        x <- rank(signif(x, 12L))
-        y <- rank(signif(y, 12L))
-      }
-      ct <- suppressWarnings(cor.test(x, y, method = opts$method, exact = FALSE))
-      est <- max(-1, min(1, ct$estimate[[1L]]))
-      perfect <- 1 - abs(est) < 1e-12
-      # Fisher z; for Spearman with the Bonett and Wright standard error.
-      ci <- c(NA_real_, NA_real_)
-      if (n > 3L && !perfect) {
-        se <- if (opts$method == "pearson") 1 / sqrt(n - 3) else sqrt((1 + est^2 / 2) / (n - 3))
-        ci <- tanh(atanh(est) + c(-1, 1) * qnorm(0.975) * se)
-      }
-      r[i, j] <- r[j, i] <- est
-      pairs[[length(pairs) + 1L]] <- list(
-        ref = paste(vars[[i]], vars[[j]], sep = "|"), r = est, ci = ci, p = if (perfect) 0 else ct$p.value, n = n
-      )
+      found <- relation_of(x, y, opts$method)
+      r[i, j] <- r[j, i] <- found$r
+      pairs[[length(pairs) + 1L]] <- list(ref = paste(vars[[i]], vars[[j]], sep = "|"), r = found$r, ci = found$ci, p = found$p, n = n)
     }
   }
   if (length(vars) > 2L) {
@@ -418,11 +502,12 @@ item_table <- function(data) {
   ranges <- lapply(axes, function(a) as.numeric(option("range", a)))
   # Averages that are equal on paper must share a rank and a level.
   on_paper <- function(x) signif(x, 12L)
-  # Bands of equal width, a convention for scales of 3 and 5 options: 1 to 1.80, up to 2.60 ...
+  # Bands of equal width, a convention for scales of 3 and 5 options: 1 to 1.80, up to 2.60 ... The
+  # person can ask for 3 or 5 levels on any scale, or for none.
   level_of <- function(m, lo, hi) {
-    k <- hi - lo + 1
+    k <- if (is.null(opts$levels)) hi - lo + 1 else as.numeric(opts$levels)
     if (!k %in% c(3, 5)) return(rep(NA_real_, length(m)))
-    edges <- on_paper(lo + seq_len(k - 1) * (k - 1) / k)
+    edges <- on_paper(lo + seq_len(k - 1) * (hi - lo) / k)
     vapply(on_paper(m), function(v) 1 + sum(v > edges), 0)
   }
   # The share of the highest possible mean has a meaning only when answers start at 1.
@@ -497,7 +582,7 @@ about_the_people <- function(data) {
     note("many_left_out", round(100 * lost[[1L]] / nrow(data)))
     note("most_missing", names(data)[[which.max(colSums(is.na(data)))]])
   }
-  if (mode %in% USES_DISTANCES && !identical(opts$method, "spearman")) for (v in names(data)) {
+  if (mode %in% USES_DISTANCES && !any(c("spearman", "kendall") == opts$method)) for (v in names(data)) {
     x <- data[[v]][!is.na(data[[v]])]
     if (length(unique(x)) < 5L) next
     box <- quantile(x, c(0.25, 0.75), type = 6, names = FALSE)

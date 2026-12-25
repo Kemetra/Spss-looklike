@@ -10,6 +10,35 @@ if (ncol(amounts) > 0) {
   }
   result("descriptives", "<<المتوسطات والانحرافات|Averages and spreads>>", do.call(rbind, lapply(amounts, describe)))
 }
+if (with_shape) {
+  #use lilliefors_p
+  known <- lapply(amounts, function(x) x[!is.na(x)])
+  # <<شكل التوزيع لا يُحسب لأقل من 4 أشخاص أو لإجابات متساوية|No shape for fewer than 4 people, or for answers that are all the same>>
+  known <- known[vapply(known, function(x) length(x) > 3 && diff(range(x)) > 1e-10 * max(abs(x)), NA)]
+  # <<الالتواء والتفرطح كما يعرّفهما SPSS، وخطأ كل منهما|Skewness and kurtosis as SPSS defines them, and the error of each>>
+  shape <- function(x) {
+    n <- length(x)
+    z <- (x - mean(x)) / sd(x)
+    se <- sqrt(6 * n * (n - 1) / ((n - 2) * (n + 1) * (n + 3)))
+    data.frame(
+      skewness = n / ((n - 1) * (n - 2)) * sum(z^3), se_skewness = se,
+      kurtosis = n * (n + 1) / ((n - 1) * (n - 2) * (n - 3)) * sum(z^4) - 3 * (n - 1)^2 / ((n - 2) * (n - 3)),
+      se_kurtosis = 2 * se * sqrt((n^2 - 1) / ((n - 3) * (n + 5)))
+    )
+  }
+  # <<أكبر مسافة بين توزيع الإجابات والمنحنى الطبيعي، ثم اختبار شابيرو-ويلك|The largest distance from a normal curve, then the test of Shapiro and Wilk>>
+  normality <- function(x) {
+    n <- length(x)
+    curve <- pnorm(sort((x - mean(x)) / sd(x)))
+    distance <- max(seq_len(n) / n - curve, curve - (seq_len(n) - 1) / n)
+    test <- if (n <= 5000) shapiro.test(x) else list(statistic = NA, p.value = NA)
+    data.frame(ks = distance, ks_p = lilliefors_p(distance, n), shapiro = test$statistic[[1]], shapiro_p = test$p.value, n = n)
+  }
+  if (length(known) > 0) {
+    result("shape", "<<الالتواء والتفرطح|Skewness and kurtosis>>", do.call(rbind, lapply(known, shape)))
+    result("normality", "<<اختبارات التوزيع الطبيعي|Tests of a normal shape>>", do.call(rbind, lapply(known, normality)))
+  }
+}
 
 if (ncol(categories) > 0) {
   answered <- vapply(categories, function(x) sum(!is.na(x)), 0)

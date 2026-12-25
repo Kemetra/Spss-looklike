@@ -129,6 +129,12 @@ export const SOURCES = {
   wilcoxon: "Wilcoxon, F. (1945). Individual comparisons by ranking methods. *Biometrics Bulletin, 1*(6), 80–83. https://doi.org/10.2307/3001968",
   wilson: "Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. *Journal of the American Statistical Association, 22*(158), 209–212. https://doi.org/10.1080/01621459.1927.10502953",
   yates: "Yates, F. (1934). The analysis of multiple classifications with unequal numbers in the different classes. *Journal of the American Statistical Association, 29*(185), 51–66. https://doi.org/10.1080/01621459.1934.10502686",
+  dallal: "Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors’s test statistic for normality. *The American Statistician, 40*(4), 294–296. https://doi.org/10.1080/00031305.1986.10475419",
+  jennrich: "Jennrich, R. I., & Sampson, P. F. (1966). Rotation for simple loadings. *Psychometrika, 31*(3), 313–323. https://doi.org/10.1007/BF02289465",
+  kaiserRule: "Kaiser, H. F. (1960). The application of electronic computers to factor analysis. *Educational and Psychological Measurement, 20*(1), 141–151. https://doi.org/10.1177/001316446002000116",
+  kendallTies: "Kendall, M. G. (1945). The treatment of ties in ranking problems. *Biometrika, 33*(3), 239–251. https://doi.org/10.1093/biomet/33.3.239",
+  lilliefors: "Lilliefors, H. W. (1967). On the Kolmogorov-Smirnov test for normality with mean and variance unknown. *Journal of the American Statistical Association, 62*(318), 399–402. https://doi.org/10.1080/01621459.1967.10482916",
+  shapiro: "Shapiro, S. S., & Wilk, M. B. (1965). An analysis of variance test for normality (complete samples). *Biometrika, 52*(3–4), 591–611. https://doi.org/10.1093/biomet/52.3-4.591",
 } as const;
 export type SourceId = keyof typeof SOURCES;
 
@@ -143,6 +149,7 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   kruskal: ["kruskal", "dunn"],
   pearson: ["pearson"],
   spearman: ["spearman"],
+  kendall: ["kendallTies"],
   simple: ["aiken"],
   multiple: ["aiken"],
   logistic: ["hosmer"],
@@ -237,7 +244,11 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "t_test") || has(r, "paired_test") || has(r, "known_tests"), name: ["Cohen's d", "حجم الأثر (d) لكوهين"], sources: ["cohen"] },
   { is: (r) => has(r, "logit_summary"), name: ["Nagelkerke's R²", "معامل ناجلكيرك (R²)"], sources: ["nagelkerke"] },
   { is: (r) => has(r, "kmo"), name: ["Sampling adequacy (KMO)", "كفاية العينة (KMO)"], sources: ["kaiserIndex"] },
-  { is: (r) => r.analysis === "find_factors" && r.factoring?.count == null, name: ["Number of axes by parallel analysis", "عدد المحاور بالتحليل الموازي"], sources: ["horn"] },
+  { is: (r) => r.analysis === "find_factors" && r.factoring?.rule === "eigenvalue", name: ["Number of axes by eigenvalues above 1", "عدد المحاور بالجذر الكامن الأكبر من 1"], sources: ["kaiserRule"] },
+  { is: (r) => r.analysis === "find_factors" && r.factoring?.rotation === "oblimin", name: ["Direct Oblimin rotation", "تدوير أوبليمين المباشر"], sources: ["jennrich"] },
+  { is: (r) => has(r, "normality"), name: ["Tests of a normal shape", "اختبارات التوزيع الطبيعي"], sources: ["lilliefors", "dallal", "shapiro"] },
+  { is: (r) => has(r, "route_contrasts"), name: ["Comparing indirect routes", "مقارنة المسارات غير المباشرة"], sources: ["preacher"] },
+  { is: (r) => r.analysis === "find_factors" && r.factoring?.count == null && r.factoring?.rule === undefined, name: ["Number of axes by parallel analysis", "عدد المحاور بالتحليل الموازي"], sources: ["horn"] },
   { is: (r) => r.analysis === "find_factors" && r.factoring?.rotation === "promax", name: ["Promax rotation", "تدوير بروماكس"], sources: ["hendrickson"] },
   { is: (r) => r.analysis === "find_factors" && r.factoring?.rotation === "varimax", name: ["Varimax rotation", "تدوير فاريماكس"], sources: ["kaiserVarimax"] },
   { is: (r) => has(r, "fornell_larcker"), name: ["Average variance extracted, and the Fornell-Larcker criterion", "متوسط التباين المستخلص (AVE) ومعيار فورنل-لاركر"], sources: ["fornell"] },
@@ -250,7 +261,7 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "same_slopes"), name: ["Brant's test of equal slopes", "اختبار برانت لتساوي الميول"], sources: ["brant"] },
   { is: (r) => has(r, "cox_coefficients"), name: ["Equal times in Cox regression (Efron)", "الأوقات المتساوية في انحدار كوكس (إيفرون)"], sources: ["efronTies"] },
   { is: (r) => has(r, "weight_shares"), name: ["Weights from known percentages (raking)", "الأوزان من النسب المعروفة (Raking)"], sources: ["deming"] },
-  { is: (r) => has(r, "mixed_mauchly"), name: ["Mauchly's test of sphericity", "اختبار ماوكلي للكروية"], sources: ["mauchly"] },
+  { is: (r) => has(r, "mixed_mauchly") || has(r, "repeated_mauchly"), name: ["Mauchly's test of sphericity", "اختبار ماوكلي للكروية"], sources: ["mauchly"] },
   { is: (r) => has(r, "twice_gap"), name: ["Limits of agreement (Bland-Altman)", "حدود الاتفاق (بلاند-ألتمان)"], sources: ["bland"] },
   { is: (r) => has(r, "known_share") || has(r, "choice_counts"), name: ["Interval of a percentage (Wilson)", "فترة الثقة للنسبة (ويلسون)"], sources: ["wilson"] },
 ];

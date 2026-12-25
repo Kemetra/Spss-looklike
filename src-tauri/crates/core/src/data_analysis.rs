@@ -317,6 +317,8 @@ pub enum CorrelationMethod {
     #[default]
     Pearson,
     Spearman,
+    /// Tau-b: how often two people stand in the same order on both columns.
+    Kendall,
 }
 
 /// Columns are given by key (`V1`...).
@@ -398,6 +400,85 @@ pub struct DataAnalysisRequest {
     /// Rows of the file, as the spreadsheet counts them, that this run alone does without.
     #[serde(default)]
     pub leave_out: Vec<usize>,
+    /// Small choices that most people leave alone.
+    #[serde(default)]
+    pub details: Details,
+}
+
+/// Small choices that most people leave alone. What is left out stays as the app does it by itself.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Details {
+    /// Mediation, PLS-SEM and CB-SEM: how often people are drawn again for an interval.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub samples: Option<u32>,
+    /// `ItemTable`: words for 3 or 5 levels of a mean, or 0 for no words. Without it, as many as the
+    /// scale has answers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub levels: Option<u8>,
+    /// Moderation: look at the moderator one standard deviation around its mean, not at percentiles.
+    #[serde(skip_serializing_if = "is_false")]
+    pub around_mean: bool,
+    /// Mediation: compare the routes with each other.
+    #[serde(skip_serializing_if = "is_false")]
+    pub contrasts: bool,
+    /// Descriptives: skewness, kurtosis and the tests of a normal shape.
+    #[serde(skip_serializing_if = "is_false")]
+    pub shape: bool,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(b: &bool) -> bool {
+    !b
+}
+
+/// The other number of samples a person can ask for; 5,000 are drawn without asking.
+pub(crate) const MANY_SAMPLES: u32 = 10_000;
+
+impl Details {
+    /// Only what this analysis uses, so that a result does not record a choice that changed nothing.
+    fn of(self, analysis: AnalysisKind) -> CoreResult<Self> {
+        let used = Self {
+            samples: self.samples.filter(|_| {
+                matches!(
+                    analysis,
+                    AnalysisKind::Mediation | AnalysisKind::Pls | AnalysisKind::Sem
+                )
+            }),
+            levels: self.levels.filter(|_| analysis == AnalysisKind::ItemTable),
+            around_mean: self.around_mean && analysis == AnalysisKind::Moderation,
+            contrasts: self.contrasts && analysis == AnalysisKind::Mediation,
+            shape: self.shape && analysis == AnalysisKind::Descriptives,
+        };
+        if used.samples.is_some_and(|s| s != MANY_SAMPLES) {
+            return Err(CoreError::InvalidArgument(
+                "Unknown number of samples".into(),
+            ));
+        }
+        if used.levels.is_some_and(|l| ![0, 3, 5].contains(&l)) {
+            return Err(CoreError::InvalidArgument(
+                "Unknown number of levels".into(),
+            ));
+        }
+        Ok(used)
+    }
+
+    /// What R reads.
+    fn args(self) -> Vec<String> {
+        let mut args = vec![];
+        args.extend(self.samples.map(|s| format!("samples={s}")));
+        args.extend(self.levels.map(|l| format!("levels={l}")));
+        for (name, on) in [
+            ("around_mean", self.around_mean),
+            ("contrasts", self.contrasts),
+            ("shape", self.shape),
+        ] {
+            if on {
+                args.push(format!("{name}=yes"));
+            }
+        }
+        args
+    }
 }
 
 /// What judges gave to each thing they judged.
@@ -427,10 +508,30 @@ pub enum RatingTask {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Factoring {
-    /// How many axes; without it, parallel analysis suggests a number.
+    /// How many axes; without it, `rule` finds a number.
     pub count: Option<usize>,
+    #[serde(skip_serializing_if = "is_parallel")]
+    pub rule: CountRule,
     pub extraction: Extraction,
     pub rotation: Rotation,
+    /// Loadings below this many hundredths are left blank when the table is shown. Changes no number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hide_below: Option<u8>,
+}
+
+/// What finds the number of axes when the person gives none.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CountRule {
+    #[default]
+    Parallel,
+    /// Kaiser's: every eigenvalue above 1.
+    Eigenvalue,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_parallel(rule: &CountRule) -> bool {
+    *rule == CountRule::Parallel
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -446,6 +547,8 @@ pub enum Extraction {
 pub enum Rotation {
     #[default]
     Promax,
+    /// Direct oblimin with delta 0.
+    Oblimin,
     Varimax,
     None,
 }
@@ -736,6 +839,7 @@ pub struct DataAnalysisResult {
     pub more: Option<More>,
     /// The rows of the file that only this run does without.
     pub left_out: Vec<usize>,
+    pub details: Details,
     /// Regression only.
     pub factors: Vec<Factor>,
     pub tables: Vec<ResultTable>,
@@ -1049,6 +1153,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 let method = match req.method {
                     CorrelationMethod::Pearson => "pearson",
                     CorrelationMethod::Spearman => "spearman",
+                    CorrelationMethod::Kendall => "kendall",
                 };
                 push("method", &[&method.to_string()]);
                 if req.complete_rows {
@@ -1173,6 +1278,13 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     return Err(CoreError::InvalidArgument("No axes to look for".into()));
                 }
                 push("count", &[&count.to_string()]);
+            } else if how.rule == CountRule::Eigenvalue {
+                push("rule", &[&"eigenvalue".to_string()]);
+            }
+            if how.hide_below.is_some_and(|h| !(1..100).contains(&h)) {
+                return Err(CoreError::InvalidArgument(
+                    "Unknown limit of loadings".into(),
+                ));
             }
             let extraction = match how.extraction {
                 Extraction::Axis => "axis",
@@ -1180,6 +1292,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             };
             let rotation = match how.rotation {
                 Rotation::Promax => "promax",
+                Rotation::Oblimin => "oblimin",
                 Rotation::Varimax => "varimax",
                 Rotation::None => "none",
             };
@@ -1673,6 +1786,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         | AnalysisKind::Recipes
         | AnalysisKind::Choices => return more::script_args(data, req),
     }
+    args.extend(req.details.of(req.analysis)?.args());
     Ok(args)
 }
 
@@ -2114,7 +2228,7 @@ pub fn run_analysis(
     let args = script_args(data, req)?;
     let work = WorkDir::new(RUN_PREFIX)?;
     write_numbers(data, req, &work.0.join("data.csv"))?;
-    let limit = if req.analysis == AnalysisKind::Sem {
+    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() {
         SEM_TIME_LIMIT
     } else {
         TIME_LIMIT
@@ -2228,6 +2342,7 @@ pub fn run_analysis(
             rows.dedup();
             rows
         },
+        details: req.details.of(req.analysis)?,
         factors: vec![],
         tables: vec![],
         printout: vec![],

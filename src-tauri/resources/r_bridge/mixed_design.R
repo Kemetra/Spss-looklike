@@ -96,15 +96,3 @@ mixed_design <- function(data) {
     if (is.finite(away[["F value"]][[1L]])) put("mixed_levene", vars[[j]], f = away[["F value"]][[1L]], df1 = away$Df[[1L]], df2 = away$Df[[2L]], p = away[["Pr(>F)"]][[1L]])
   }
 }
-
-# Mauchly's test that the differences between the times are spread equally.
-put_mauchly <- function(S, df, d) {
-  w <- det(S) / (sum(diag(S)) / d)^d
-  if (!is.finite(w) || w <= 0 || df < d) return(invisible())
-  f <- 1 - (2 * d^2 + d + 2) / (6 * d * df)
-  chi2 <- -df * f * log(w)
-  dfs <- d * (d + 1) / 2 - 1
-  w2 <- (d + 2) * (d - 1) * (d - 2) * (2 * d^3 + 6 * d^2 + 3 * d + 2) / (288 * (df * d * f)^2)
-  p <- pchisq(chi2, dfs, lower.tail = FALSE)
-  put("mixed_mauchly", "mauchly", mauchly_w = w, chi2 = chi2, df = dfs, p = min(1, p + w2 * (pchisq(chi2, dfs + 4, lower.tail = FALSE) - p)))
-}

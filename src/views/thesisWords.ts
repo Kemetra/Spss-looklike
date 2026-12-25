@@ -63,7 +63,7 @@ export function sayIn({ names }: ThesisWords, locale: Locale): Say {
 }
 
 /** These hold marks for the app and never a text that people read. */
-const MARKS = new Set(["key", "id", "code", "fileName", "sheet", "fileSha256", "sha256", "rVersion", "appVersion", "ranAt", "analysis", "method", "task", "base", "extraction", "rotation", "type", "kind", "itemId", "addedAt", "replacedAt", "studyId", "finding", "token"]);
+const MARKS = new Set(["key", "id", "code", "fileName", "sheet", "fileSha256", "sha256", "rVersion", "appVersion", "ranAt", "analysis", "method", "task", "base", "extraction", "rotation", "rule", "type", "kind", "itemId", "addedAt", "replacedAt", "studyId", "finding", "token"]);
 
 const walkTexts = (value: unknown, say: Say): unknown => {
   if (typeof value === "string") return say(value);

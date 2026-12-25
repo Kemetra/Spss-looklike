@@ -1,5 +1,5 @@
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
-import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semOpening, semTitle } from "./semReport";
@@ -9,6 +9,7 @@ import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, rat
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
 import { MORE_COUNTS, MORE_PROBABILITIES, MORE_TABLES, MORE_TITLES, describeMore, isMoreResult, moreRow, moreWords } from "./moreReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
+import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
 import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
@@ -76,6 +77,7 @@ const TABLES: Record<string, Pair> = {
   ...LATER_TABLES,
   ...SURVEY_TABLES,
   ...STRONGER_TABLES,
+  ...DETAILS_TABLES,
   descriptives: ["Descriptive Statistics", "الإحصاء الوصفي"],
   statistics: ["Statistics", "ملخص الإجابات"],
   frequencies: ["Frequencies", "التكرارات"],
@@ -144,13 +146,23 @@ const TABLES: Record<string, Pair> = {
   map_checks: ["Does the data agree with the map?", "هل تتفق البيانات مع الخريطة؟"],
 };
 
-/** Names of the bands of width (k-1)/k. A descriptive convention, used only for 3 and 5 options. */
+/** Names of the bands that cut a scale into 3 or 5 equal parts: (highest - lowest) / parts wide. A descriptive convention. */
 const LEVELS: Record<number, Pair[]> = {
   3: [["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"]],
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
+/** Where each level of agreement ends, one line for each scale of answers. */
+export function levelLimits(result: DataAnalysisResult, locale: Locale): string[] {
+  const at = locale === "ar" ? 1 : 0;
+  return [...new Set(result.preparation.scores.map((s) => `${s.min},${s.max}`))].flatMap((range) => {
+    const [min, max] = range.split(",").map(Number);
+    const k = levelsOf(result, { min, max });
+    if (!LEVELS[k]) return [];
+    return [LEVELS[k].map((pair, i) => `${pair[at]} ${ltr(`≤ ${(min + ((i + 1) * (max - min)) / k).toFixed(2)}`, locale)}`).join(locale === "ar" ? "، " : ", ")];
+  });
+}
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
@@ -158,6 +170,7 @@ const WORDS: Record<string, Pair> = {
   ...TEST_WORDS,
   ...SIX_WORDS,
   ...CLASSIC_WORDS,
+  ...DETAILS_WORDS,
   ...SEM_WORDS,
   ...FAIR_WORDS,
   ...PLS_MORE_WORDS,
@@ -213,6 +226,7 @@ const WORDS: Record<string, Pair> = {
   r: ["r", "معامل الارتباط (r)"],
   pearson: ["Pearson Correlation", "ارتباط بيرسون"],
   spearman: ["Spearman's rho", "ارتباط سبيرمان"],
+  kendall: ["Kendall's tau-b", "ارتباط كندال (تاو-ب)"],
   model: ["Model", "النموذج"],
   model_r: ["R", "معامل الارتباط (R)"],
   r2: ["R Square", "معامل التحديد (R Square)"],
@@ -317,7 +331,7 @@ const DIRECTIONS: Record<string, Pair> = {
 
 const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
 const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL]);
-const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
+const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...DETAILS_PROBABILITIES, ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
 /** Answers themselves, not averages of them. A column of whole ones is written without ".000". */
 const ANSWERS = new Set(["min", "q1", "median", "q3", "max"]);
@@ -406,7 +420,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const scoreOf = (name: string) => result.preparation.scores.find((s) => s.name === name);
   const levelText = (name: string, level: number | null) => {
     const score = scoreOf(name);
-    const pair = score && level !== null ? LEVELS[score.max - score.min + 1]?.[level - 1] : undefined;
+    const pair = score && level !== null ? LEVELS[levelsOf(result, score)]?.[level - 1] : undefined;
     return pair ? L(pair) : "";
   };
   const heading = (t: { id: string }, l: ResultLabel) => {
@@ -417,6 +431,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const detailWord = plsDetailHeading(t.id, l.key);
     if (detailWord) return L(detailWord);
     if (t.id.startsWith("pls_") && l.key === "b") return L(t.id === "pls_paths" ? WORDS.path_b : WORDS.route_b);
+    const detailsWord = detailsHeading(t.id, l.key);
+    if (detailsWord) return L(detailsWord);
+    if (result.method === "kendall" && t.id === "correlation_pairs" && l.key === "r") return L(["Kendall's tau-b (τb)", "معامل كندال (τb)"]);
     const semWord = semHeading(t.id, l.key);
     if (semWord) return L(semWord);
     const [kind, rest] = l.key.split("|");
@@ -436,6 +453,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     if (l.names.length > 1 && (t.id === "indirect" || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id) || JOINT_ARROWS.includes(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
     if (l.names.length > 1 && (SEM_PAIRS.has(t.id) || JOINT_PAIRS.includes(t.id))) return l.names.join(" ↔ ");
     if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
+    if (t.id === "route_contrasts") {
+      const [a, b] = (routesOf(l.key) ?? []).map(route);
+      return locale === "ar" ? `(${a}) ناقص (${b})` : `(${a}) minus (${b})`;
+    }
     if (t.id === "prediction_groups") return `${L(["Group", "مجموعة"])} ${l.key.replace("group", "")}`;
     if (t.id === "map_checks") {
       const [a, b, ...given] = l.names;
@@ -445,6 +466,11 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     return label(l);
   };
   const find = (id: string) => result.tables.find((t) => t.id === id);
+  /** An indirect route by its place in the table of the routes. */
+  const route = (place: number): string => {
+    const row = find("indirect")?.rows[place];
+    return row ? rowLabel({ id: "indirect" }, row.label) : String(place + 1);
+  };
   const at = (t: ResultTable | undefined, row: number, col: string): number | null => {
     const c = t?.columns.findIndex((x) => x.key === col) ?? -1;
     return c < 0 ? null : (t?.rows[row]?.cells[c] ?? null);
@@ -541,14 +567,17 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   if (result.analysis === "correlation") {
     const t = find("correlation_pairs");
     const col = t?.columns.some((c) => c.key === "p_holm") ? "p_holm" : "p";
+    const kendall = result.method === "kendall";
+    const symbol = kendall ? "τb" : "r";
     const strong = t?.rows.map((row, i) => ({ row, r: at(t, i, "r") ?? 0, p: at(t, i, col) ?? 1 })) ?? [];
     const found = strong.filter((x) => x.p < 0.05);
     found.slice(0, 8).forEach(({ row, r, p }) => {
       const [a, b] = row.label.names;
-      const small = Math.abs(r) < SMALL_R;
+      // Kendall's number is smaller for the same strength: for a normal pair, r = sin(π τ / 2).
+      const small = Math.abs(kendall ? Math.sin((Math.PI * r) / 2) : r) < SMALL_R;
       say(
-        `“${a}” and “${b}” ${r > 0 ? "tend to go up together" : "move in opposite directions"} (r = ${num("r", r)}, ${pText(p)}).${small ? " The relationship is very weak." : ""}`,
-        `«${a}» و«${b}» ${r > 0 ? "يزيدان معًا في الغالب" : "يتحركان في اتجاهين متعاكسين في الغالب"} (${ltr(`r = ${formatNumber("r", r)}`, locale)}، ${pText(p)}).${small ? " لكن العلاقة ضعيفة جدًا." : ""}`,
+        `“${a}” and “${b}” ${r > 0 ? "tend to go up together" : "move in opposite directions"} (${symbol} = ${num("r", r)}, ${pText(p)}).${small ? " The relationship is very weak." : ""}`,
+        `«${a}» و«${b}» ${r > 0 ? "يزيدان معًا في الغالب" : "يتحركان في اتجاهين متعاكسين في الغالب"} (${ltr(`${symbol} = ${formatNumber("r", r)}`, locale)}، ${pText(p)}).${small ? " لكن العلاقة ضعيفة جدًا." : ""}`,
       );
     });
     if (found.length > 8) say("The rest are in the table.", "والباقي في الجدول.");
@@ -860,6 +889,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     });
   }
 
+  const details = describeDetails(result, { locale, label, num, ltr: (s) => ltr(s, locale), route });
+  paragraphs.push(...details.paragraphs);
   const classic = describeClassic(result, { ...tools, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...classic.paragraphs);
   figures.push(...classic.figures);
@@ -1036,7 +1067,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const shortName = (id: string) => L(classicTable(result, id) ?? TABLES[id] ?? [id, id]);
   /** The English name that SPSS uses, which stands in brackets in an Arabic title. */
   const term = (id: string) => (locale === "en" || OUR_TABLES.has(id) ? undefined : (classicTable(result, id) ?? TABLES[id])?.[0]);
-  const written = (list: ShownTable[]) => list.map((t) => filled(shapeShake(result, shapeSix(t, locale), locale))).map((t) => {
+  const written = (list: ShownTable[]) => list.map((t) => filled(shapeShake(result, shapeSix(t, locale), locale))).map((all) => {
+    const t: ShownTable = result.factoring?.hideBelow ? { ...all, rows: all.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (isHiddenLoading(result, all.id, all.columns[i].format, v) ? null : v)) })) } : all;
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => t.id === "recipe_parts" || isLevel(i) || t.columns[i].format === "direction";
     const whole = t.columns.map((c, i) => ANSWERS.has(c.format) && t.rows.every((r) => r.cells[i] === null || Number.isInteger(r.cells[i])));
@@ -1132,12 +1164,20 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         : `This result alone was calculated without ${leftOut.length} rows of the file, for comparison: ${some}.`,
     );
   }
-  footnotes.push(...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
+  footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   if (find("effect_size")?.rows.some((r) => r.label.key === "cohen_d")) {
     footnotes.push(L(["Cohen's d: first group minus second, divided by the pooled standard deviation.", "كوهين د: المجموعة الأولى ناقص الثانية، مقسومًا على الانحراف المعياري المشترك."]));
   }
   if (result.analysis === "correlation") {
-    const name = result.method === "pearson" ? L(["Pearson correlation.", "معامل ارتباط بيرسون."]) : L(["Spearman correlation.", "معامل ارتباط سبيرمان."]);
+    const names: Record<CorrelationMethod, Pair> = {
+      pearson: ["Pearson correlation.", "معامل ارتباط بيرسون."],
+      spearman: ["Spearman correlation.", "معامل ارتباط سبيرمان."],
+      kendall: [
+        "Kendall's tau-b. It is usually smaller than Pearson's or Spearman's number for the same answers, so their sizes cannot be compared. The intervals are approximate (Fieller, Hartley and Pearson, 1957).",
+        "معامل ارتباط كندال (تاو-ب). قيمته في العادة أصغر من بيرسون وسبيرمان لنفس الإجابات، فلا يمكن مقارنة أحجامها. وفترات الثقة تقريبية (Fieller, Hartley & Pearson, 1957).",
+      ],
+    };
+    const name = L(names[result.method]);
     const rows = result.completeRows
       ? L(["Only people who answered every chosen column are included.", "الحساب لمن أجاب عن كل الأعمدة المختارة فقط."])
       : L(["Each pair uses everyone who answered both.", "كل زوج محسوب لكل من أجاب عن العمودين."]);
@@ -1263,7 +1303,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         ]),
       );
     }
-    if (find("conditional")?.rows.some((r) => r.label.key.startsWith("p"))) {
+    if (find("conditional")?.rows.some((r) => /^p\d+$/.test(r.label.key))) {
       footnotes.push(
         L([
           "Low, middle and high are the 16th, 50th and 84th percentiles.",
@@ -1388,11 +1428,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         ]),
       );
     }
-    for (const range of new Set(scores.map((s) => `${s.min},${s.max}`))) {
-      const [min, max] = range.split(",").map(Number);
-      const k = max - min + 1;
-      if (!LEVELS[k]) continue;
-      const bands = LEVELS[k].map((pair, i) => `${L(pair)} ${ltr(`≤ ${(min + ((i + 1) * (k - 1)) / k).toFixed(2)}`, locale)}`).join(comma);
+    for (const bands of levelLimits(result, locale)) {
       footnotes.push(
         locale === "ar"
           ? `حدود المستويات (عُرف وصفي شائع، وليست اختبارًا): ${bands}.`

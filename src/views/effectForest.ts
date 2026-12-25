@@ -15,6 +15,7 @@ const FAMILIES = {
   shares: ["Share explained by the groups (eta squared)", "النسبة التي تفسرها المجموعات (مربع إيتا)"],
   pearson: ["Correlation (r)", "الارتباط (r)"],
   spearman: ["Rank correlation (Spearman's rho)", "ارتباط الرتب (rho سبيرمان)"],
+  kendall: ["Rank correlation (Kendall's tau-b)", "ارتباط الرتب (tau-b كندال)"],
   partial: ["Correlation with something held constant (partial r)", "الارتباط مع تثبيت شيء آخر (r الجزئي)"],
   odds: ["Odds ratio", "نسبة الأرجحية (Odds ratio)"],
   pls: ["Paths of the PLS model (standardised)", "مسارات نموذج PLS (معيارية)"],
@@ -75,7 +76,7 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
         const [value, low, high] = [s.value, s.low, s.high].map((k) => cell(t, i, k));
         if (value === null || low === null || high === null || (s.only ? r.label.key !== s.only : r.label.names.length === 0)) return;
         any = true;
-        const family = s.family === "pearson" && result.method === "spearman" && s.table === "correlation_pairs" ? "spearman" : s.family;
+        const family = s.family === "pearson" && result.method !== "pearson" && s.table === "correlation_pairs" ? result.method : s.family;
         const none = family === "odds" ? 1 : 0;
         const name = nameOf(result, family, r.label.names);
         const rows = found.get(family) ?? [];

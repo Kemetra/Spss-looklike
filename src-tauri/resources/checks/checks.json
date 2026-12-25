@@ -6537,6 +6537,120 @@
     ]
   },
   {
+    "id": "spss_shape",
+    "source": "spss",
+    "title": {
+      "en": "Skewness and kurtosis",
+      "ar": "الالتواء والتفرطح"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/output/descriptive-statistics/",
+    "file": "hsb2",
+    "analysis": "descriptives",
+    "variables": [
+      "write"
+    ],
+    "details": {
+      "shape": true
+    },
+    "values": [
+      {
+        "table": "shape",
+        "row": 0,
+        "col": "skewness",
+        "expected": "-.482",
+        "label": {
+          "en": "Skewness",
+          "ar": "الالتواء"
+        }
+      },
+      {
+        "table": "shape",
+        "row": 0,
+        "col": "se_skewness",
+        "expected": ".172",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري له"
+        }
+      },
+      {
+        "table": "shape",
+        "row": 0,
+        "col": "kurtosis",
+        "expected": "-.750",
+        "label": {
+          "en": "Kurtosis",
+          "ar": "التفرطح"
+        }
+      },
+      {
+        "table": "shape",
+        "row": 0,
+        "col": "se_kurtosis",
+        "expected": ".342",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري له"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_route_contrasts",
+    "source": "spss",
+    "title": {
+      "en": "One indirect route against another (PROCESS)",
+      "ar": "مسار غير مباشر مقابل آخر (بروسيس)"
+    },
+    "url": "https://stats.oarc.ucla.edu/other/mult-pkg/seminars/spss-process/",
+    "file": "hsb2",
+    "analysis": "mediation",
+    "outcome": "socst",
+    "model": {
+      "focal": "read",
+      "mediators": [
+        "write",
+        "science"
+      ],
+      "serial": true
+    },
+    "details": {
+      "contrasts": true
+    },
+    "values": [
+      {
+        "table": "route_contrasts",
+        "row": 0,
+        "col": "b",
+        "expected": ".2235",
+        "label": {
+          "en": "First route minus second",
+          "ar": "المسار الأول ناقص الثاني"
+        }
+      },
+      {
+        "table": "route_contrasts",
+        "row": 1,
+        "col": "b",
+        "expected": ".2250",
+        "label": {
+          "en": "First route minus third",
+          "ar": "المسار الأول ناقص الثالث"
+        }
+      },
+      {
+        "table": "route_contrasts",
+        "row": 2,
+        "col": "b",
+        "expected": ".0015",
+        "label": {
+          "en": "Second route minus third",
+          "ar": "المسار الثاني ناقص الثالث"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_same_slopes",
     "source": "python",
     "title": {
@@ -7913,6 +8027,270 @@
         "label": {
           "en": "McFadden's R²",
           "ar": "معامل ماكفادن"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_normality",
+    "source": "python",
+    "title": {
+      "en": "Tests of a normal shape",
+      "ar": "اختبارات التوزيع الطبيعي"
+    },
+    "file": "hsb2",
+    "analysis": "descriptives",
+    "variables": [
+      "write"
+    ],
+    "details": {
+      "shape": true
+    },
+    "values": [
+      {
+        "table": "shape",
+        "row": 0,
+        "col": "skewness",
+        "expected": "-0.482039",
+        "label": {
+          "en": "Skewness",
+          "ar": "الالتواء"
+        }
+      },
+      {
+        "table": "shape",
+        "row": 0,
+        "col": "kurtosis",
+        "expected": "-0.750248",
+        "label": {
+          "en": "Kurtosis",
+          "ar": "التفرطح"
+        }
+      },
+      {
+        "table": "normality",
+        "row": 0,
+        "col": "ks",
+        "expected": "0.134327",
+        "label": {
+          "en": "Kolmogorov-Smirnov",
+          "ar": "كولموجوروف-سميرنوف"
+        }
+      },
+      {
+        "table": "normality",
+        "row": 0,
+        "col": "shapiro",
+        "expected": "0.94703",
+        "label": {
+          "en": "Shapiro-Wilk",
+          "ar": "شابيرو-ويلك"
+        }
+      },
+      {
+        "table": "normality",
+        "row": 0,
+        "col": "shapiro_p",
+        "expected": "0.0000010",
+        "label": {
+          "en": "Its p-value",
+          "ar": "القيمة الاحتمالية له"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_kendall",
+    "source": "python",
+    "title": {
+      "en": "Kendall's tau-b",
+      "ar": "معامل ارتباط كندال (تاو-ب)"
+    },
+    "file": "sample",
+    "analysis": "correlation",
+    "method": "kendall",
+    "variables": [
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "r",
+        "expected": "0.166058",
+        "label": {
+          "en": "tau-b",
+          "ar": "معامل كندال"
+        }
+      },
+      {
+        "table": "correlation_pairs",
+        "row": 0,
+        "col": "p",
+        "expected": "0.013263",
+        "label": {
+          "en": "p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_mauchly",
+    "source": "python",
+    "title": {
+      "en": "Mauchly's test of sphericity",
+      "ar": "اختبار ماوكلي للكروية"
+    },
+    "file": "sample",
+    "analysis": "repeated",
+    "variables": [
+      "Mean ease",
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "repeated_mauchly",
+        "row": 0,
+        "col": "mauchly_w",
+        "expected": "0.945676",
+        "label": {
+          "en": "Mauchly's W",
+          "ar": "قيمة ماوكلي (W)"
+        }
+      },
+      {
+        "table": "repeated_mauchly",
+        "row": 0,
+        "col": "chi2",
+        "expected": "6.590935",
+        "label": {
+          "en": "Chi-square",
+          "ar": "مربع كاي"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_around_mean",
+    "source": "python",
+    "title": {
+      "en": "The relationship at the mean and one standard deviation around it",
+      "ar": "العلاقة عند المتوسط وحوله بانحراف معياري"
+    },
+    "file": "sample",
+    "analysis": "moderation",
+    "outcome": "Mean satisfaction",
+    "model": {
+      "focal": "Mean ease",
+      "moderator": "Mean interaction"
+    },
+    "details": {
+      "aroundMean": true
+    },
+    "values": [
+      {
+        "table": "conditional",
+        "row": 0,
+        "col": "b",
+        "expected": "0.482950",
+        "label": {
+          "en": "One standard deviation below: B",
+          "ar": "أقل بانحراف معياري: معامل B"
+        }
+      },
+      {
+        "table": "conditional",
+        "row": 1,
+        "col": "b",
+        "expected": "0.474624",
+        "label": {
+          "en": "At the mean: B",
+          "ar": "عند المتوسط: معامل B"
+        }
+      },
+      {
+        "table": "conditional",
+        "row": 2,
+        "col": "b",
+        "expected": "0.466299",
+        "label": {
+          "en": "One standard deviation above: B",
+          "ar": "أعلى بانحراف معياري: معامل B"
+        }
+      },
+      {
+        "table": "conditional",
+        "row": 2,
+        "col": "se",
+        "expected": "0.115328",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري له"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_oblimin",
+    "source": "python",
+    "title": {
+      "en": "Axes behind the items (principal axis, Direct Oblimin)",
+      "ar": "المحاور وراء الفقرات (المحاور الأساسية، Direct Oblimin)"
+    },
+    "file": "sample",
+    "analysis": "find_factors",
+    "variables": [
+      "Ease 1: The platform is easy to use",
+      "Ease 2: I reach the lessons quickly",
+      "Ease 3: The instructions are clear",
+      "Ease 4: I find the platform confusing",
+      "Ease 5: It works well on my phone",
+      "Interaction 1: The teacher answers my questions",
+      "Interaction 2: I take part in discussions",
+      "Interaction 3: The teacher encourages dialogue",
+      "Interaction 4: I get useful feedback",
+      "Satisfaction 1: I am satisfied with the experience",
+      "Satisfaction 2: I recommend it to colleagues",
+      "Satisfaction 3: It met my expectations",
+      "Satisfaction 4: I want to repeat it"
+    ],
+    "factoring": {
+      "count": 3,
+      "extraction": "axis",
+      "rotation": "oblimin"
+    },
+    "values": [
+      {
+        "table": "factor_loadings",
+        "row": 0,
+        "col": "factor1",
+        "expected": "-0.82",
+        "label": {
+          "en": "Largest loading on the first axis",
+          "ar": "أكبر تشبع على المحور الأول"
+        }
+      },
+      {
+        "table": "factor_structure",
+        "row": 0,
+        "col": "factor2",
+        "expected": "-0.42",
+        "label": {
+          "en": "Its correlation with the second axis",
+          "ar": "ارتباطه بالمحور الثاني"
+        }
+      },
+      {
+        "table": "factor_correlations",
+        "row": 0,
+        "col": "factor2",
+        "expected": "0.56",
+        "label": {
+          "en": "First axis with the second",
+          "ar": "ارتباط المحور الأول بالثاني"
         }
       }
     ]

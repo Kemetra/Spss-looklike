@@ -170,7 +170,7 @@ function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
     KNOWN.some((k) => k === x.analysis) &&
-    (x.method === "pearson" || x.method === "spearman") &&
+    ["pearson", "spearman", "kendall"].some((m) => m === x.method) &&
     [x.outcome, x.group, x.sheet].every(isTextOrNull) &&
     [x.fileName, x.fileSha256, x.rVersion, x.appVersion, x.ranAt].every(isText) &&
     [x.rowsUsed, x.rowsTotal].every((n) => typeof n === "number") &&
@@ -280,6 +280,7 @@ export const isItemOutOfDate = (item: Pick<AnalysisItem, "result" | "earlier">, 
 export const questionOf = (r: DataAnalysisResult) =>
   JSON.stringify([
     r.analysis, r.method, r.outcome, r.group, r.robust === true, r.completeRows, r.model ?? null, r.structure ?? null, r.theories ?? [], r.question ?? null,
+    Object.keys(r.details ?? {}).length > 0 ? r.details : null, r.factoring ? [r.factoring.count, r.factoring.rule ?? null, r.factoring.extraction, r.factoring.rotation] : null,
     r.map ? [r.map.nodes.map((n) => [n.name, n.hidden]), r.map.arrows, r.map.focal, r.map.outcome, r.map.held] : null,
     r.tables.map((t) => [t.id, t.subject?.names ?? null, t.columns.map((c) => c.key), t.rows.map((row) => row.label.names)]),
   ]);

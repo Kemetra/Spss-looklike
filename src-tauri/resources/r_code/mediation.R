@@ -49,7 +49,7 @@ value <- indirect(seq_len(n))
 
 # <<البوتستراب: نسحب الأشخاص من جديد آلاف المرات. رقم البداية ثابت حتى تتكرر نفس النتيجة|Bootstrap: people are drawn again thousands of times. The start is fixed, so that the result repeats itself>>
 set.seed(20251225, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
-samples <- if (n > 20000) 1000 else 5000
+samples <- if (n > 20000) 1000 else samples_wanted
 drawn <- do.call(rbind, lapply(seq_len(samples), function(i) indirect(sample.int(n, n, replace = TRUE))))
 route_row <- function(b, drawn) {
   ci <- quantile(drawn, c(0.025, 0.975), type = 6, names = FALSE)
@@ -59,3 +59,12 @@ table <- do.call(rbind, lapply(seq_along(routes), function(i) route_row(value[[i
 rownames(table) <- sapply(routes, function(route) paste(c(focal_name, colnames(M)[route], outcome_name), collapse = " > "))
 if (length(routes) > 1) table <- rbind(table, "<<مجموع الطرق غير المباشرة|All indirect routes>>" = route_row(sum(value), rowSums(drawn)))
 result("indirect", "<<الأثر غير المباشر|Indirect effects>>", table)
+if (with_contrasts && length(routes) > 1) {
+  # <<هل طريق أقوى من آخر؟ الفرق بينهما في كل عينة|Is one route stronger than another? Their difference in every sample>>
+  pairs <- combn(length(routes), 2, simplify = FALSE)
+  result("route_contrasts", "<<كل طريق مقابل الآخر|One route against another>>", do.call(rbind, lapply(pairs, function(pair) {
+    row <- route_row(value[[pair[[1]]]] - value[[pair[[2]]]], drawn[, pair[[1]]] - drawn[, pair[[2]]])
+    rownames(row) <- paste0("(", rownames(table)[[pair[[1]]]], ") - (", rownames(table)[[pair[[2]]]], ")")
+    row[c("b", "boot_se", "boot_low", "boot_high")]
+  })))
+}

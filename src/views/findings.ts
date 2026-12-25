@@ -39,6 +39,7 @@ const TESTS: Record<string, Pair> = {
   kruskal: ["Kruskal-Wallis test, with Dunn's comparisons", "اختبار كروسكال واليس، ومقارنات دن البعدية"],
   pearson: ["Pearson correlation", "معامل ارتباط بيرسون"],
   spearman: ["Spearman correlation", "معامل ارتباط سبيرمان"],
+  kendall: ["Kendall's tau-b correlation", "معامل ارتباط كندال (تاو-ب)"],
   simple: ["Simple linear regression", "الانحدار الخطي البسيط"],
   multiple: ["Multiple linear regression", "الانحدار الخطي المتعدد"],
   logistic: ["Binary logistic regression", "الانحدار اللوجستي الثنائي"],
@@ -278,7 +279,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     t?.rows.forEach((row, i) => {
       const r = cell(t, i, "r");
       const names = row.label.names;
-      byP(cell(t, i, col), { key: row.label.key, names, about: ["correlation", ...[...names].sort()].join("|"), label: names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r));
+      byP(cell(t, i, col), { key: row.label.key, names, about: ["correlation", ...[...names].sort()].join("|"), label: names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part(result.method === "kendall" ? "τb" : "r", "r", r));
     });
   }
 
