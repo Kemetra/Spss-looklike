@@ -1576,7 +1576,7 @@
         "table": "sem_quality",
         "row": 2,
         "col": "rho_c",
-        "expected": "0.828747",
+        "expected": "0.828910",
         "label": {
           "en": "Satisfaction: composite reliability",
           "ar": "الرضا: الثبات المركب"

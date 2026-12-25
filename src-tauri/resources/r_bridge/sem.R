@@ -401,8 +401,11 @@ sem <- function(data) {
   for (l in which(many)) {
     b <- m$items[[l]]
     loading <- z$L[match(b, keys), l]
+    # Errors with a covariance count in full (Raykov, 2001); without one this is the usual formula.
+    at <- match(b, keys)
+    unexplained <- sum(M$E[at, at] / tcrossprod(sqrt(diag(M$S)[at])))
     put("sem_quality", m$lv[[l]], items = length(b), alpha = alpha_of(as.matrix(data[b])),
-      rho_c = sum(loading)^2 / (sum(loading)^2 + sum(1 - loading^2)), ave = mean(loading^2))
+      rho_c = sum(loading)^2 / (sum(loading)^2 + unexplained), ave = mean(loading^2))
     if (any(loading < 0)) note("negative_loading", b[[which.min(loading)]])
     for (i in which(inside[, 2L] == l)) {
       r <- which(u$kind == "L" & u$i == inside[i, 1L])

@@ -507,10 +507,10 @@ def sem(rows, check):
     unit = lam * spread_of / np.sqrt(np.diag(sigma))[:, None]
     for j in range(k):
         own = [i for i in range(p) if owner[i] == j]
-        lj, rest = lam[own, j], sum(error[own]) + 2 * sum(v for (a, b), v in zip(pairs, shared) if a in own and b in own)
+        apart = (sigma - lam @ phi @ lam.T) / np.sqrt(np.outer(np.diag(sigma), np.diag(sigma)))
         out["sem_quality", j, "alpha"] = alpha(x[:, own])
         out["sem_quality", j, "ave"] = (unit[own, j] ** 2).mean()
-        out["sem_quality", j, "rho_c"] = lj.sum() ** 2 * phi[j, j] / (lj.sum() ** 2 * phi[j, j] + rest)
+        out["sem_quality", j, "rho_c"] = unit[own, j].sum() ** 2 / (unit[own, j].sum() ** 2 + apart[np.ix_(own, own)].sum())
     for row, (f, t) in enumerate(arrows):
         out["sem_paths", row, "b"], out["sem_paths", row, "se"] = slope[row], slope_se[row]
         out["sem_paths", row, "z"], out["sem_paths", row, "beta"] = slope[row] / slope_se[row], slope[row] * spread_of[f] / spread_of[t]

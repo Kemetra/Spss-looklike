@@ -10,8 +10,11 @@ use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, Claim, Construct, CorrelationMethod, DataAnalysisRequest,
     DataAnalysisResult, MapNode, MissingCode, Model, Question, Structure, Theory,
 };
-use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset, DatasetSummary};
+use thesis_studio_core::dataset::{
+    load_built_in_csv, load_table_file, ColumnKind, Dataset, DatasetSummary,
+};
 use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
+use thesis_studio_core::number_checks;
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::spss_file::open_sav;
 use thesis_studio_core::{AppService, CoreError, CoreResult};
