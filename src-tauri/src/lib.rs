@@ -15,6 +15,7 @@ use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
+use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::AppService;
 
 pub struct AppState {
@@ -474,6 +475,18 @@ fn prepare_dataset(
 }
 
 #[tauri::command(async)]
+fn written_answers(
+    state: State<'_, AppState>,
+    token: String,
+    column: String,
+) -> Result<WrittenAnswers, String> {
+    state
+        .service
+        .written_answers(&token, &column)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn check_dataset(state: State<'_, AppState>, token: String) -> Result<DataCheck, String> {
     state.service.check_dataset(&token).map_err(Into::into)
 }
@@ -857,6 +870,7 @@ pub fn run() {
             open_repeat_dataset,
             open_sample_dataset,
             prepare_dataset,
+            written_answers,
             check_dataset,
             save_analysis_session,
             load_analysis_session,

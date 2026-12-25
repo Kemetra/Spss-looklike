@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, WrittenAnswer } from "../types/dataAnalysis";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
@@ -144,6 +144,7 @@ export const api = {
     callBackend<DatasetSummary>("open_repeat_dataset", { path, sheet, encoding, locale }),
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
+  writtenAnswers: (token: string, column: string) => callBackend<{ answers: WrittenAnswer[]; blank: number }>("written_answers", { token, column }),
   saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),
   checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),

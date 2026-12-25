@@ -18,6 +18,7 @@ export type AnalysisKind =
   | "growth"
   | "missing_answers"
   | "profiles"
+  | "readers"
   | "agreement"
   | "importance"
   | "turning"
@@ -25,6 +26,8 @@ export type AnalysisKind =
   | "logistic"
   | "factorial"
   | "find_factors"
+  | "raters"
+  | "outcomes"
   | "published"
   | "ask"
   | "prediction"
@@ -32,6 +35,13 @@ export type AnalysisKind =
   | "shake";
 /** Asked about a result on the page rather than chosen from the list. */
 export type FollowUpKind = "ask" | "prediction" | "checkup" | "shake";
+/** What judges gave: answers without an order, with one, amounts, or opinions of experts on items. */
+export type RatingTask = "names" | "ordered" | "amounts" | "experts";
+export interface Rating {
+  task: RatingTask;
+  /** Experts only: the answers that accept an item, as people read them. */
+  accepted: string[];
+}
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -60,6 +70,8 @@ export interface CodedAnswer {
 
 export type ColumnOrigin =
   | { type: "coded"; from: string; answers: CodedAnswer[] }
+  /** A person read a written answer (`from`) and said whether it mentions something. */
+  | { type: "theme"; from: string; second: boolean; read: number; unread: number }
   | { type: "reversed"; from: string; min: number; max: number }
   | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; total: boolean; partial: number; unscored: number }
   /** The mean of the two people of a unit. `items`: for a score, what is behind it. */
@@ -107,16 +119,36 @@ export interface Axis {
   minAnswered: number;
 }
 
+/** Codes for the written answers of one column. Mirrors `themes.rs`. */
+export interface ThemeSet {
+  column: string;
+  codes: { id: number; name: string }[];
+  /** The codes of each answer that was read, by the id of the answer; an empty list: none of them fits. */
+  answers: Record<string, number[]>;
+  /** The same for a second reader. */
+  second: Record<string, number[]>;
+}
+
+export interface WrittenAnswer {
+  /** Stands for the words, which are never saved. */
+  id: string;
+  text: string;
+  count: number;
+  /** The first row of the file with this answer. */
+  row: number;
+}
+
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
   /** Applied first. */
   excluded?: Exclusion[];
   missing: { column: string; value: number }[];
   codings: { columns: string[]; answers: CodedAnswer[] }[];
+  themes?: ThemeSet[];
   axes: Axis[];
   /** Applied last. */
   joined?: Join | null;
-  words: { coded: string; reversed: string; difference?: string; distance?: string };
+  words: { coded: string; reversed: string; difference?: string; distance?: string; mentioned?: string; notMentioned?: string; secondReader?: string };
 }
 
 /** Mirrors `data_check.rs`. */
@@ -253,6 +285,8 @@ export interface DataAnalysisRequest {
   /** Two groupings together: the second one. */
   second?: string | null;
   factoring?: Factoring | null;
+  /** Several people who judged the same things. */
+  rating?: Rating | null;
   /** Rows of the file that this run alone does without. */
   leaveOut?: number[];
 }
@@ -350,6 +384,7 @@ export interface DataAnalysisResult {
   /** The second grouping column. Missing in results of an older version, as is the next one. */
   second?: string | null;
   factoring?: Factoring | null;
+  rating?: Rating | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
   leftOut?: number[];
   /** Regression only; missing in results of an older version. */
@@ -362,6 +397,7 @@ export interface DataAnalysisResult {
   missingCodes: { column: string; value: number }[];
   preparation: {
     codings: CodedAnswer[][];
+    themes?: { question: string; second: boolean; read: number; unread: number }[];
     reversed: { name: string; min: number; max: number }[];
     scores: { name: string; items: number; min: number; max: number; minAnswered: number; total?: boolean; partial: number; unscored: number }[];
     joined?: { unit: string; roles: string[]; units: number; leftOut: number; otherRows: number } | null;
@@ -490,6 +526,14 @@ export type ReportFigure =
       groups: string[];
       /** One line for each group of the second column, or a single one without a name. */
       lines: { name: string; points: { value: number; low: number; high: number }[] }[];
+    }
+  | {
+      type: "forest";
+      caption: string;
+      x: string;
+      /** The value that means no difference or no relationship. */
+      none: number;
+      rows: { name: string; value: number; low: number | null; high: number | null; text: string; clear: boolean }[];
     }
   | {
       type: "scree";

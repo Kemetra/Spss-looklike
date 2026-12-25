@@ -5,7 +5,7 @@ import { furtherText } from "../i18n/further";
 import type { DataColumn } from "../types/dataAnalysis";
 import { MAX_HIDDEN_GROUPS, timeOf, type Choices, type FurtherKind, type readChoices } from "./analysisChoices";
 
-const SECOND_LIST = { growth: "reasons", missing_answers: "helpers", profiles: "compare" } as const;
+const SECOND_LIST = { growth: "reasons", missing_answers: "helpers", profiles: "compare" } as const satisfies Partial<Record<FurtherKind, string>>;
 
 /** What the later analyses ask besides the result and the first list of columns. */
 export const FurtherPicker: React.FC<{
@@ -68,7 +68,26 @@ export const FurtherPicker: React.FC<{
         </div>
       )}
 
-      {kind !== "nested" && variables.length > 0 && (
+      {kind === "readers" && variables.length > 0 && (
+        <fieldset className="da-question">
+          <legend>{t.partner}</legend>
+          <p className="sheet-meta">{t.partnerHint}</p>
+          {variables.map((key, i) => (
+            <label key={key} className="da-time">
+              <bdi>{nameOf(key)}</bdi>
+              <select className="select" value={form.partners[i]} onChange={(e) => change({ partners: { ...choices.partners, [key]: e.target.value } })}>
+                <option value="">{t.pickPartner}</option>
+                {form.options.map((c) => (
+                  <option key={c.key} value={c.key}>{c.name}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+          {form.samePartner && <p className="callout callout-warn">{t.samePartner}</p>}
+        </fieldset>
+      )}
+
+      {kind !== "nested" && kind !== "readers" && variables.length > 0 && (
         <fieldset className="da-field">
           <legend className="field-label">{t[SECOND_LIST[kind]]}</legend>
           {kind === "missing_answers" && <p className="sheet-meta">{t.helpersHint}</p>}
@@ -86,7 +105,7 @@ export const FurtherPicker: React.FC<{
           </div>
         </fieldset>
       )}
-      {form.tooMany && <p className="callout callout-warn">{t.tooMany}</p>}
+      {form.tooMany && <p className="callout callout-warn">{kind === "readers" ? t.tooManyPairs : t.tooMany}</p>}
     </>
   );
 };

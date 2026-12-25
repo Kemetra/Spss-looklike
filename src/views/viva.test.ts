@@ -48,6 +48,20 @@ describe("the questions of a committee", () => {
     expect(words(by(questions, "method:chi_square"))).toContain("The lowest expected count: 18.000");
   });
 
+  it("have a question of its own for each newer analysis, with its numbers", () => {
+    const evidence = (id: string, question: string, locale: "ar" | "en" = "en") => words(by(vivaQuestions([item(id)], null, locale), `method:${question}`));
+    expect(evidence("logistic", "logistic")).toContain("People the model places correctly: 55.0%\nCorrect if everyone were given the more common answer: 55.0%\nArea under the ROC curve: 0.514, 95% CI [0.409, 0.618]");
+    expect(evidence("two_way", "interaction")).toContain("“Study year” among “Male”: p = .014");
+    expect(evidence("ancova", "covariate")).toContain("“Mean ease” differ between the groups? p = .105\n“First”: mean: 3.238, adjusted mean: 3.256");
+    expect(evidence("find_factors", "find_factors")).toBe("KMO = 0.855, Bartlett χ²(78) = 569.44, p < .001\nAxes kept: 3\nSuggested by parallel analysis: 3\nEigenvalues above 1: 3\nVariance explained by the axes together: 51.8%");
+    expect(evidence("checkup", "checkup")).toContain("“Mean ease”: B between 0.450 and 0.499 when any one person is left out");
+    expect(evidence("nested", "nested")).toContain("“girl”: standard error in an ordinary regression: 0.445, allowing for the place: 0.761");
+    expect(evidence("growth", "growth")).toContain("Clearly up: 27, not clear: 0, clearly down: 0");
+    expect(evidence("missing_answers", "missing_answers")).toContain("“stress”: with filling in: B = -0.518, p = .039, without it: B = -0.465, p = .066");
+    expect(evidence("profiles", "profiles")).toContain("Number of groups 3: BIC = 884.07, Entropy = 0.869");
+    expect(evidence("missing_answers", "missing_answers", "ar")).not.toContain("\u200e\u200e");
+  });
+
   it("ask once about a choice that several results share", () => {
     const questions = vivaQuestions([item("welch"), item("anova")], null, "en");
     const [welch, ...rest] = questions.filter((q) => q.id === "method:welch");

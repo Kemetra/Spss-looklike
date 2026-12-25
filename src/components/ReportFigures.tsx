@@ -12,6 +12,7 @@ type Change = Extract<ReportFigure, { type: "change" }>;
 type Guesses = Extract<ReportFigure, { type: "guesses" }>;
 type Profiles = Extract<ReportFigure, { type: "profiles" }>;
 type Priorities = Extract<ReportFigure, { type: "priorities" }>;
+type Forest = Extract<ReportFigure, { type: "forest" }>;
 type Point = readonly [x: number, y: number];
 
 const WIDTH = 720;
@@ -99,6 +100,51 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
         </foreignObject>
       ))}
     </svg>
+  );
+};
+
+/** One line for each result: its size and interval, with a mark where there is no effect. */
+const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: about, none, rows } }) => {
+  const { locale } = useI18n();
+  const ROW = 44;
+  const [w, h] = [560, rows.length * ROW + 40];
+  const area = { left: 20, right: w - 20, bottom: h - 32 };
+  const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value]);
+  const xs = ticks(Math.min(none, ...ends), Math.max(none, ...ends));
+  const x = (v: number) => area.left + ((v - xs[0]) / (xs[xs.length - 1] - xs[0])) * (area.right - area.left);
+  const ar = locale === "ar";
+  return (
+    <>
+      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
+        {xs.map((v) => (
+          <g key={v}>
+            <line x1={x(v)} x2={x(v)} y1={0} y2={area.bottom} stroke="var(--border-subtle)" />
+            <text x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        <line x1={x(none)} x2={x(none)} y1={0} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />
+        {rows.map((r, i) => {
+          const y = i * ROW + 32;
+          return (
+            <g key={r.name}>
+              <text x={ar ? area.right : area.left} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
+                {r.name}
+              </text>
+              {r.low !== null && r.high !== null && <line x1={x(r.low)} x2={x(r.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={3} opacity={0.55} />}
+              <circle cx={x(r.value)} cy={y} r={6} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
+              <circle cx={x(r.value)} cy={y} r={14} fill="transparent">
+                <title>{r.text}</title>
+              </circle>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{about}</bdi>
+      </p>
+    </>
   );
 };
 
@@ -678,6 +724,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <MeansFigure figure={figure} />;
     case "scree":
       return <ScreeFigure figure={figure} />;
+    case "forest":
+      return <ForestFigure figure={figure} />;
     case "guesses":
       return <GuessFigure figure={figure} />;
   }

@@ -54,8 +54,29 @@ complete_rows <- function(data) {
   data[keep, , drop = FALSE]
 }
 
+# How many people mention each thing in their written answers. One person can mention several.
+theme_counts <- function(data) {
+  question <- sub("^T([0-9]+)x[0-9]+", "V\\1", opts$themes)
+  for (q in unique(question)) {
+    keys <- opts$themes[question == q]
+    X <- as.matrix(data[keys])
+    X <- X[stats::complete.cases(X), , drop = FALSE]
+    if (nrow(X) == 0L) fail("no_values", keys[[1L]])
+    said <- colSums(X)
+    for (i in order(-said)) {
+      put(paste0("theme_counts:", q), keys[[i]], n = said[[i]], percent = 100 * said[[i]] / nrow(X))
+    }
+    none <- sum(rowSums(X) == 0)
+    put(paste0("theme_counts:", q), "no_theme", n = none, percent = 100 * none / nrow(X))
+    put(paste0("theme_counts:", q), "answers_read", n = nrow(X), percent = 100)
+  }
+}
+
 descriptives <- function(data) {
   put("_n", "used", value = nrow(data))
+  if (length(opts$themes) > 0L) theme_counts(data)
+  # Their table above already has the counts.
+  opts$categorical <- setdiff(opts$categorical, opts$themes)
   for (v in opts$numeric) {
     x <- data[[v]][!is.na(data[[v]])]
     if (length(x) == 0L) fail("no_values", v)
@@ -436,6 +457,7 @@ if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "pred
 if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
 if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
 if (mode == "profiles") source("profiles.R", encoding = "UTF-8")
+if (mode == "readers") source("readers.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("pls.R", "pls_more.R")) source(part, encoding = "UTF-8")
 if (mode == "sem") for (part in c("pls.R", "sem.R")) source(part, encoding = "UTF-8")
@@ -449,6 +471,7 @@ if (mode == "shake") source("shake.R", encoding = "UTF-8")
 if (startsWith(mode, "published_")) source("published.R", encoding = "UTF-8")
 if (mode %in% c("logistic", "factorial", "checkup")) for (part in c("models.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
 if (mode == "find_factors") source("factors.R", encoding = "UTF-8")
+if (mode %in% c("raters", "outcomes")) source(paste0(mode, ".R"), encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -475,6 +498,7 @@ switch(mode,
   growth = growth(data),
   missing_answers = missing_answers(data),
   profiles = profiles(data),
+  readers = readers(data),
   agreement = agreement(data),
   importance = importance(data),
   turning = turning(data),
@@ -486,6 +510,8 @@ switch(mode,
   factorial = factorial_groups(data),
   checkup = checkup(data),
   find_factors = find_factors(data),
+  raters = raters(data),
+  outcomes = outcomes(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

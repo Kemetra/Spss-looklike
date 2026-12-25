@@ -9,6 +9,7 @@ import { NO_CHOICES, fileColumns, isTotal, readChoices } from "./analysisChoices
 import {
   axisScores, blankCoding, guessRange, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
 } from "./questionnaire";
+import { OpenAnswersPanel } from "./OpenAnswersPanel";
 import { KeepAsScale, UseScale } from "./UseScale";
 import type { Planning } from "./usePlanning";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -552,6 +553,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
           </>
         )}
       </section>
+      <OpenAnswersPanel session={session} />
       <JoinSection data={data} busy={working} apply={apply} />
     </div>
   );

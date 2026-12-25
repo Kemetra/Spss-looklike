@@ -52,7 +52,9 @@ fn on_side(key: &str, side: usize) -> String {
 fn origin_on_side(origin: &Origin, side: usize) -> Origin {
     let mut origin = origin.clone();
     match &mut origin {
-        Origin::Coded { from, .. } | Origin::Reversed { from, .. } => *from = on_side(from, side),
+        Origin::Coded { from, .. } | Origin::Reversed { from, .. } | Origin::Theme { from, .. } => {
+            *from = on_side(from, side)
+        }
         Origin::Score { items, .. } | Origin::Pair { items, .. } => {
             items.iter_mut().for_each(|k| *k = on_side(k, side));
         }
@@ -132,7 +134,11 @@ pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Datase
     let mut sources: BTreeSet<&String> = BTreeSet::new();
     for column in &people.summary.columns {
         match &column.origin {
-            Some(Origin::Coded { from, .. } | Origin::Reversed { from, .. }) => {
+            Some(
+                Origin::Coded { from, .. }
+                | Origin::Reversed { from, .. }
+                | Origin::Theme { from, .. },
+            ) => {
                 sources.insert(from);
             }
             Some(Origin::Score { items, .. } | Origin::Pair { items, .. }) => sources.extend(items),

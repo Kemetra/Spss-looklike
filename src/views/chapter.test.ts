@@ -49,9 +49,9 @@ describe("reading hypotheses", () => {
 describe("findings", () => {
   it("use the p-value that the result page uses, for every analysis that has a test", () => {
     const without = Object.entries(results).filter(([, r]) => findingsOf(r, "en").length === 0).map(([k]) => k);
-    expect(without.sort()).toEqual(["answer_signs", "checkup", "descriptives", "find_factors", "prediction", "reliability", "shakeGroups", "shakeRegression", "theories"]);
+    expect(without.sort()).toEqual(["answer_signs", "checkup", "descriptives", "find_factors", "prediction", "raters_experts", "reliability", "shakeGroups", "shakeRegression", "theories"]);
     for (const [name, r] of Object.entries(results)) {
-      const p = findingsOf(r, "en").find((f) => f.main && (f.clear || r.analysis !== "correlation"))?.stat.match(/p [<=>] [.\d]+/)?.[0];
+      const p = findingsOf(r, "en").find((f) => f.main && (f.clear || !["correlation", "outcomes"].includes(r.analysis)))?.stat.match(/p [<=>] [.\d]+/)?.[0];
       // The page answers a question by its interval, and the page names a path without its p-value when it is not clear.
       // Correlations between the axes stand in a table and a drawing, without a sentence for each.
       if (!p || r.analysis === "pls" || r.analysis === "ask" || name === "cfa") continue;
@@ -246,7 +246,7 @@ describe("the chapter", () => {
   });
 
   it("leaves out tables with a row for each person, as what the AI gets does", () => {
-    for (const [name, id] of [["checkup", "pulling_people"], ["answer_signs", "signed_people"], ["growth", "growth_up"]]) {
+    for (const [name, id] of [["checkup", "pulling_people"], ["answer_signs", "signed_people"], ["growth", "growth_up"], ["raters_two", "disputed_rows"]]) {
       const ids = results[name].tables.map((t) => t.id);
       expect(ids).toContain(id);
       const report = buildReport(results[name], "en");

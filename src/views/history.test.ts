@@ -2,8 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { changesOf, readHistory, sameState, type HistoryStep } from "./history";
-import type { Choices } from "./analysisChoices";
+import { changesOf, readHistory, sameState, withStep, type HistoryStep } from "./history";
+import { NO_CHOICES, NO_PREPARATION, type Choices, type SavedSession } from "./analysisChoices";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useHistory } from "./useHistory";
 
@@ -105,4 +105,19 @@ it("reads the steps and the reasons back, leaves out a broken one, and saves not
   await started();
   await wait(1000);
   expect(save).not.toHaveBeenCalled();
+});
+
+it("keeps the reading of written answers as one step", () => {
+  const work = (ideas: number, choices: Partial<Choices> = {}): SavedSession => ({
+    v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"], choices: { ...NO_CHOICES, ...choices }, showResult: false, autoUpdate: false, savedAt: "",
+    preparation: { ...NO_PREPARATION, themes: ideas ? [{ column: "V1", codes: Array.from({ length: ideas }, (_, i) => ({ id: i + 1, name: `idea ${i}` })), answers: {}, second: {} }] : [] },
+  });
+  let steps = withStep([], "open", work(0));
+  for (let i = 1; i <= 5; i++) steps = withStep(steps, "prepare", work(i));
+  expect(steps.map((s) => s.what)).toEqual(["open", "prepare"]);
+  expect(steps[1].work.preparation?.themes?.[0].codes).toHaveLength(5);
+  expect(changesOf(steps[1], steps[0]).parts).toEqual(["themes"]);
+  // A step with the person's own words stays as it is.
+  steps = withStep([steps[0], { ...steps[1], reason: "first round" }], "prepare", work(6));
+  expect(steps).toHaveLength(3);
 });

@@ -43,6 +43,15 @@ const TESTS: Record<string, Pair> = {
   two_way_ancova: ["Two-way analysis of covariance (ANCOVA)", "تحليل التباين المصاحب الثنائي (ANCOVA)"],
   find_factors: ["Exploratory factor analysis", "التحليل العاملي الاستكشافي"],
   components: ["Principal component analysis", "تحليل المكونات الأساسية"],
+  kappa: ["Cohen's kappa for the agreement of two raters", "معامل كابا كوهين لاتفاق محكمَين"],
+  weighted_kappa: ["Weighted kappa for the agreement of two raters", "معامل كابا الموزون لاتفاق محكمَين"],
+  fleiss: ["Fleiss' kappa for the agreement of several raters", "معامل كابا فليس لاتفاق عدة محكمين"],
+  kendall_w: ["Kendall's coefficient of concordance (W)", "معامل اتفاق كندال (W)"],
+  icc: ["Intraclass correlation (two-way model, absolute agreement)", "معامل الارتباط داخل الفئات (نموذج ثنائي الاتجاه، اتفاق مطلق)"],
+  content_items: ["Content validity by the opinion of experts (CVI and CVR)", "صدق المحتوى برأي الخبراء (CVI وCVR)"],
+  outcomes_two: ["Welch's t-test for each result, with the Holm correction for their number", "اختبار ت بطريقة ولش لكل نتيجة، مع تصحيح هولم لعددها"],
+  outcomes_many: ["Welch's one-way analysis of variance for each result, with the Holm correction for their number", "تحليل التباين الأحادي بطريقة ولش لكل نتيجة، مع تصحيح هولم لعددها"],
+  outcomes_relation: ["Pearson correlation with each result, with the Holm correction for their number", "معامل ارتباط بيرسون مع كل نتيجة، مع تصحيح هولم لعددها"],
   checkup: ["Checks of the assumptions of a linear regression, and of people with a strong effect on it", "فحص افتراضات الانحدار الخطي والأشخاص ذوي التأثير القوي فيه"],
   mediation: ["Mediation analysis by linear regression, with bootstrap intervals", "تحليل الوساطة بالانحدار الخطي، مع فترات ثقة بإعادة المعاينة"],
   moderation: ["Moderation analysis by linear regression with an interaction", "تحليل المتغير المعدِّل بالانحدار الخطي مع التفاعل"],
@@ -57,6 +66,7 @@ const TESTS: Record<string, Pair> = {
   growth: ["Growth model: a mixed model with a random start and change for each person, by REML", "نموذج النمو: نموذج مختلط ببداية وتغير عشوائيين لكل شخص، بطريقة REML"],
   missing_answers: ["Linear regression after multiple imputation of the missing answers", "الانحدار الخطي بعد التعويض المتعدد للإجابات الناقصة"],
   profiles: ["Latent profile analysis", "تحليل البروفايل الكامن (Latent profile analysis)"],
+  readers: ["Agreement of two people (Cohen's kappa)", "الاتفاق بين شخصين (معامل كابا لكوهين)"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -99,7 +109,13 @@ const heldConstant = (result: DataAnalysisResult) =>
 export function testName(result: DataAnalysisResult, locale: Locale): string | null {
   const factors = (find(result, "coefficients")?.rows.length ?? 0) - 1;
   const own = ["welch_anova", "mann_whitney", "kruskal", "paired_test", "repeated_anova", "wilcoxon", "friedman"].find((id) => find(result, id));
+  const judged = ["fleiss", "kendall_w", "icc", "content_items"].find((id) => find(result, id));
   const key =
+    result.analysis === "raters"
+      ? (judged ?? (result.rating?.task === "ordered" ? "weighted_kappa" : "kappa"))
+      : result.analysis === "outcomes"
+      ? find(result, "outcome_relations") ? "outcomes_relation" : cell(find(result, "outcome_tests"), 0, "t") === null ? "outcomes_many" : "outcomes_two"
+      :
     result.analysis === "compare_groups" && !own
       ? "welch"
       : result.analysis === "compare_groups" || result.analysis === "repeated"
@@ -349,6 +365,37 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     });
   }
 
+  if (result.analysis === "raters") {
+    const judges = result.notes.filter((n) => n.code === "judge").map((n) => n.detail.names[0] ?? n.detail.key);
+    const about = { key: "judges", names: judges, label: L(`Agreement of ${judges.map(quote).join(", ")}`, `اتفاق ${judges.map(quote).join("، ")}`) };
+    const [kappa, fleiss, order, icc] = ["kappa", "fleiss", "kendall_w", "icc"].map((id) => find(result, id));
+    const one = kappa ?? fleiss;
+    if (one) byP(cell(one, 0, "p"), about, part("κ", "kappa", cell(one, 0, "kappa")), part("Z", "z", cell(one, 0, "z")));
+    if (order) byP(cell(order, 0, "p"), about, part("W", "w", cell(order, 0, "w")), part("χ²", "chi2", cell(order, 0, "chi2"), [cell(order, 0, "df")]));
+    if (icc) byP(cell(icc, 0, "p"), about, part("ICC", "icc", cell(icc, 0, "icc")), part("F", "f", cell(icc, 0, "f"), [cell(icc, 0, "df1"), cell(icc, 0, "df2")]));
+  }
+
+  if (result.analysis === "outcomes") {
+    const by = result.group ?? "";
+    const holm = L(" (Holm)", " (هولم)");
+    const adjusted = (f: Finding[]) => f.forEach((x) => (x.stat += holm));
+    const [tests, relations] = [find(result, "outcome_tests"), find(result, "outcome_relations")];
+    const [a = "", b = ""] = (find(result, "outcome_groups")?.columns ?? []).filter((c) => c.key.startsWith("mean|")).map((c) => c.names.join(" - "));
+    tests?.rows.forEach((row, i) => {
+      const y = row.label.names[0] ?? row.label.key;
+      const f = { key: `outcome:${row.label.key}`, names: [y, by] };
+      const p = cell(tests, i, "p_holm");
+      if (cell(tests, i, "t") !== null) byP(p, { ...f, label: L(`${y}: ${a} against ${b}`, `${y}: ${a} مقابل ${b}`), sign: signOf(cell(tests, i, "diff")), directions: higher(a, b) }, part("t", "t", cell(tests, i, "t"), [cell(tests, i, "df")]));
+      else byP(p, { ...f, label: L(`${y} by ${by}`, `${y} حسب ${by}`) }, part("F", "f", cell(tests, i, "f"), [cell(tests, i, "df1"), cell(tests, i, "df2")]));
+    });
+    relations?.rows.forEach((row, i) => {
+      const y = row.label.names[0] ?? row.label.key;
+      const r = cell(relations, i, "r");
+      byP(cell(relations, i, "p_holm"), { key: `outcome:${row.label.key}`, names: [by, y], label: L(`${quote(by)} with ${quote(y)}`, `${quote(by)} مع ${quote(y)}`), sign: signOf(r), directions: together }, part("r", "r", r, [(cell(relations, i, "n") ?? 2) - 2]));
+    });
+    adjusted(out);
+  }
+
   /** One finding for each factor of a model, in the words of an ordinary regression. */
   const factorRows = (t: ResultTable | undefined, held: string) =>
     t?.rows.forEach((row, i) => {
@@ -394,6 +441,16 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     byP(cell(test, 0, "p"), { key: "groups", names, label: L(`${k} groups against ${k - 1}`, `${k} أنواع مقابل ${k - 1}`) });
     const col = others?.columns.some((c) => c.key === "p_holm") ? "p_holm" : "p";
     others?.rows.forEach((row, i) => byP(cell(others, i, col), { key: `other:${row.label.key}`, names: row.label.names, main: false, label: L(`The groups differ in ${quote(row.label.names.join(" - "))}`, `الأنواع تختلف في ${quote(row.label.names.join(" - "))}`) }, part("χ²", "chi2", cell(others, i, "chi2"), [cell(others, i, "df")])));
+  }
+
+  if (result.analysis === "readers") {
+    const t = find(result, "readers");
+    t?.rows.forEach((row, i) => {
+      const [kappa, low, high] = ["kappa", "ci_low", "ci_high"].map((c) => cell(t, i, c));
+      if (kappa === null || low === null || high === null) return;
+      const name = row.label.names[0] ?? "";
+      add({ key: row.label.key, names: [name], label: L(`Agreement of the two people on ${quote(name)}`, `اتفاق الشخصين في ${quote(name)}`), sign: signOf(kappa), clear: low > 0 || high < 0, directions: [L("Less than chance", "أقل من الصدفة"), L("More than chance", "أكثر من الصدفة")], stat: stat(part("κ", "kappa", kappa), `95% CI [${formatNumber("kappa", low)}, ${formatNumber("kappa", high)}]`) });
+    });
   }
 
   if (result.analysis === "cause_map" && result.map) {

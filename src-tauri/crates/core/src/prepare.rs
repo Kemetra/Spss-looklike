@@ -6,6 +6,7 @@ use crate::data_analysis::MissingCode;
 use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::join::{join, Join};
+use crate::themes::{add_themes, ThemeSet};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -21,6 +22,8 @@ pub struct Preparation {
     pub excluded: Vec<Exclusion>,
     pub missing: Vec<MissingCode>,
     pub codings: Vec<Coding>,
+    /// Codes that the person gave to written answers while reading them.
+    pub themes: Vec<ThemeSet>,
     pub axes: Vec<Axis>,
     /// Applied last, so that both people have their own scores.
     pub joined: Option<Join>,
@@ -53,13 +56,17 @@ pub struct ExcludedAnswer {
 
 /// What is added to the name of a new column, in the person's language.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Words {
     pub coded: String,
     pub reversed: String,
     /// First person minus second, and the size of that without its direction.
     pub difference: String,
     pub distance: String,
+    /// The two values of a code of a written answer, and the second person who read it.
+    pub mentioned: String,
+    pub not_mentioned: String,
+    pub second_reader: String,
 }
 
 impl Default for Words {
@@ -69,6 +76,9 @@ impl Default for Words {
             reversed: "reversed".into(),
             difference: "difference".into(),
             distance: "size of the difference".into(),
+            mentioned: "mentioned".into(),
+            not_mentioned: "not mentioned".into(),
+            second_reader: "second reader".into(),
         }
     }
 }
@@ -115,6 +125,13 @@ pub enum Origin {
     Coded {
         from: String,
         answers: Vec<CodedAnswer>,
+    },
+    /// Whether a written answer mentions one thing, as a person decided who read it.
+    Theme {
+        from: String,
+        second: bool,
+        read: usize,
+        unread: usize,
     },
     Reversed {
         from: String,
@@ -185,18 +202,19 @@ impl Preparation {
         self.excluded.is_empty()
             && self.missing.is_empty()
             && self.codings.is_empty()
+            && self.themes.is_empty()
             && self.axes.is_empty()
             && self.joined.is_none()
     }
 }
 
 /// The number part of `V4`, if the key is that kind of key.
-fn number_of(key: &str, kind: char) -> Option<&str> {
+pub(crate) fn number_of(key: &str, kind: char) -> Option<&str> {
     key.strip_prefix(kind)
         .filter(|n| !n.is_empty() && n.len() < 7 && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn index(data: &Dataset, key: &str) -> CoreResult<usize> {
+pub(crate) fn index(data: &Dataset, key: &str) -> CoreResult<usize> {
     data.index_of(key)
         .ok_or_else(|| CoreError::data("unknown_column", ""))
 }
@@ -290,6 +308,9 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
             add_coded(&mut data, key, coding, &preparation.words)?;
         }
     }
+    for set in &preparation.themes {
+        add_themes(&mut data, set, &preparation.words)?;
+    }
     // An axis that was made later can still be part of an earlier total.
     let (totals, axes): (Vec<&Axis>, Vec<&Axis>) =
         preparation.axes.iter().partition(|a| a.is_total());
@@ -303,7 +324,13 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
     }
 }
 
-fn add_column(data: &mut Dataset, key: String, name: &str, column: Column, origin: Origin) {
+pub(crate) fn add_column(
+    data: &mut Dataset,
+    key: String,
+    name: &str,
+    column: Column,
+    origin: Origin,
+) {
     let taken = |n: &str| data.summary.columns.iter().any(|c| c.name == n);
     let mut unique = name.to_string();
     let mut copy = 2;
@@ -530,11 +557,21 @@ fn add_axis(data: &mut Dataset, axis: &Axis, words: &Words) -> CoreResult<()> {
 #[serde(rename_all = "camelCase")]
 pub struct PreparationRecord {
     pub codings: Vec<Vec<CodedAnswer>>,
+    pub themes: Vec<ThemeRecord>,
     pub reversed: Vec<ReversedRecord>,
     pub scores: Vec<ScoreRecord>,
     pub joined: Option<JoinedRecord>,
     pub excluded: Option<ExcludedPeople>,
     pub differences: Vec<DifferenceRecord>,
+}
+
+/// Codes of one question that take part in a result.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ThemeRecord {
+    pub question: String,
+    pub second: bool,
+    pub read: usize,
+    pub unread: usize,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -609,6 +646,24 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
                         record.codings.push(answers.clone());
                     }
                     open.push_back(from.clone());
+                }
+                Some(Origin::Theme {
+                    from,
+                    second,
+                    read,
+                    unread,
+                }) => {
+                    let about = ThemeRecord {
+                        question: data
+                            .index_of(from)
+                            .map_or(String::new(), |i| data.summary.columns[i].name.clone()),
+                        second: *second,
+                        read: *read,
+                        unread: *unread,
+                    };
+                    if !record.themes.contains(&about) {
+                        record.themes.push(about);
+                    }
                 }
                 Some(Origin::Reversed { from, min, max }) => {
                     record.reversed.push(ReversedRecord {
