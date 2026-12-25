@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import {
   NO_CHOICES,
   NO_PREPARATION,
@@ -56,7 +56,8 @@ const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify
 
 /** Where finished results go. An update belongs to the result before it; a new one stands beside it. */
 export interface ResultSink {
-  onResult: (result: DataAnalysisResult, how: "new" | "update") => void;
+  /** "beside": a new result that later updates do not belong to. */
+  onResult: (result: DataAnalysisResult, how: "new" | "update" | "beside") => void;
   onDraft: (text: string | null) => void;
 }
 
@@ -73,13 +74,16 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [tab, setTab] = useState<DataTab>("analyse");
   /** The latest result and the exact request that produced it. */
   const [shown, setShown] = useState<{ key: string; result: DataAnalysisResult } | null>(null);
+  /** The latest answer to a question about the shown result, and the exact request that produced it. */
+  const [answered, setAnswered] = useState<{ about: string; key: string; result: DataAnalysisResult } | null>(null);
+  const [askFailed, setAskFailed] = useState<{ about: string; error: unknown } | null>(null);
   /** The request that last failed. It is not tried again until something changes. */
   const [failed, setFailed] = useState<string | null>(null);
   /** On after the person has run an analysis themselves; a new kind of analysis starts with Run again. */
   const [live, setLive] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState<"open" | "prepare" | "run" | "save" | null>(null);
+  const [busy, setBusy] = useState<"open" | "prepare" | "run" | "ask" | "save" | null>(null);
   const [saved, setSaved] = useState(false);
   /** An AI draft that the person chose to put in the Word file. */
   const [aiDraft, setAiDraft] = useState<string | null>(null);
@@ -143,6 +147,29 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const request = form?.request ?? null;
   /** The same choices give the same numbers, so pressing Run again does not make a second result. */
   const run = () => (request ? execute(request, fresh ? "update" : "new") : undefined);
+
+  /** Asks the regression on the page about two values of one of its factors. */
+  const ask = async (question: AnalysisQuestion) => {
+    if (!request || !key || !fresh) return;
+    const wanted: DataAnalysisRequest = { ...request, analysis: "ask", question };
+    const asked = keyOf(wanted)!;
+    if (answered?.key === asked) return;
+    const mine = round.current;
+    setBusy("ask");
+    setAskFailed(null);
+    try {
+      const result = await api.runDataAnalysis(wanted);
+      if (mine !== round.current || latestKey.current !== key) return;
+      setAnswered({ about: key, key: asked, result });
+      sink.current?.onResult(result, "beside");
+    } catch (e) {
+      if (mine !== round.current) return;
+      setAnswered(null);
+      setAskFailed({ about: key, error: e });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   useEffect(() => {
     if (!updating || !request || busy !== null) return;
@@ -329,7 +356,10 @@ export function useDataAnalysis(outputs?: ResultSink) {
     /** Where the open file is; empty for the sample, which is not a file on this computer. */
     path: source?.type === "file" ? source.path : "",
     source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
-    result: showResult ? (shown?.result ?? null) : null, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver,
+    result: showResult ? (shown?.result ?? null) : null, fresh, updating, autoUpdate, setAutoUpdate, run,
+    // An answer belongs to the result it was asked about.
+    ask, answer: fresh && answered?.about === key ? answered.result : null, askError: fresh && askFailed?.about === key ? askFailed.error : null,
+    runExample, startOver,
     lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, snapshot, forget, fileChanged, autosaved,
     preparation, prepare, lostSteps, tab, setTab,
   };

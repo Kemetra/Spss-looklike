@@ -383,6 +383,7 @@ fn analyse(
         categories: vec![],
         missing_codes: vec![],
         model: None,
+        question: None,
     };
     Some(run_analysis(data, &request, &rscript).unwrap())
 }

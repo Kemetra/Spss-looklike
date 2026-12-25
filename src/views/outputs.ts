@@ -80,10 +80,14 @@ function isPreparationRecord(x: unknown): boolean {
 const isModelRecord = (x: unknown) =>
   isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
 
+/** A question about a regression, as people read it. */
+const isQuestionRecord = (x: unknown) =>
+  isObject(x) && [x.factor, x.from, x.to].every(isText) && (x.matters === null || isCount(x.matters)) && typeof x.groups === "boolean" && Array.isArray(x.others) && x.others.every(isText);
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
-    KINDS.some((k) => k === x.analysis) &&
+    [...KINDS, "ask"].some((k) => k === x.analysis) &&
     (x.method === "pearson" || x.method === "spearman") &&
     [x.outcome, x.group, x.sheet].every(isTextOrNull) &&
     [x.fileName, x.fileSha256, x.rVersion, x.appVersion, x.ranAt].every(isText) &&
@@ -97,6 +101,7 @@ function isResult(x: unknown): boolean {
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
     (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
+    (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }
