@@ -73,3 +73,7 @@
 .th-became {
   display: block;
 }
+
+.th-table th {
+  white-space: normal;
+}

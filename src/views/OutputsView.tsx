@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -13,6 +13,7 @@ import { chapterText } from "../i18n/chapter";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
+import { vivaText } from "../i18n/viva";
 import { thesisText } from "../i18n/thesis";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
@@ -72,7 +73,8 @@ export const OutputsView: React.FC<{
   onAnalyse: () => void;
   onCheckThesis: () => void;
   onWriteChapter: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter }) => {
+  onPractise: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -205,6 +207,12 @@ export const OutputsView: React.FC<{
               <FileSearch size={15} aria-hidden="true" />
               {thesisText[locale].open}
             </button>
+            {items.some((i) => i.kind === "analysis") && (
+              <button type="button" className="btn" onClick={onPractise}>
+                <MessagesSquare size={15} aria-hidden="true" />
+                {vivaText[locale].open}
+              </button>
+            )}
             {!repeating && items.some((i) => i.kind === "analysis") && (
               <button type="button" className="btn" onClick={() => setRepeating(true)}>
                 <Repeat size={15} aria-hidden="true" />

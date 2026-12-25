@@ -240,16 +240,21 @@ fn a_copy_is_refused_when_it_could_be_wrong() {
     let good = change(place, "3.41", "3.41", "3.52");
     let before = std::fs::read(&path).unwrap();
     assert_eq!(
-        error(write_copy(&path, &path, &sha, &[good.clone()])),
+        error(write_copy(&path, &path, &sha, std::slice::from_ref(&good))),
         "thesis_same_file"
     );
     let round = dir.path().join(".").join("رسالة.docx");
     assert_eq!(
-        error(write_copy(&path, &round, &sha, &[good.clone()])),
+        error(write_copy(&path, &round, &sha, std::slice::from_ref(&good))),
         "thesis_same_file"
     );
     assert_eq!(
-        error(write_copy(&path, &dest, "other", &[good.clone()])),
+        error(write_copy(
+            &path,
+            &dest,
+            "other",
+            std::slice::from_ref(&good)
+        )),
         "thesis_changed"
     );
     assert_eq!(

@@ -64,8 +64,8 @@ const TESTS: Record<string, Pair> = {
 };
 const ROBUST: Pair = [", with robust standard errors (HC3)", "، بأخطاء معيارية متينة (HC3)"];
 
-const find = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
-function cell(t: ResultTable | undefined, row: number | string, column: string): number | null {
+export const find = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
+export function cell(t: ResultTable | undefined, row: number | string, column: string): number | null {
   const c = t?.columns.findIndex((x) => x.key === column) ?? -1;
   const r = typeof row === "number" ? t?.rows[row] : t?.rows.find((x) => x.label.key === row);
   return c < 0 ? null : (r?.cells[c] ?? null);
@@ -243,7 +243,8 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     // With no arrows, the axes are only correlated. With arrows, such a pair is a part of the model, not its question.
     joined?.rows.forEach((row, i) => {
       const r = cell(joined, i, "r");
-      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
+      // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
+      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
   }
 
