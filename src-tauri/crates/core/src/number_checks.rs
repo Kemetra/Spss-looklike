@@ -117,6 +117,7 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "hays_trials" => include_bytes!("../../../resources/checks/hays_trials.csv"),
         "hsb2" => include_bytes!("../../../resources/checks/hsb2.csv"),
         "two_readers" => include_bytes!("../../../resources/checks/two_readers.csv"),
+        "two_schools" => include_bytes!("../../../resources/checks/two_schools.csv"),
         "potthoff_long" => include_bytes!("../../../resources/checks/potthoff_long.csv"),
         "potthoff_wide" => include_bytes!("../../../resources/checks/potthoff_wide.csv"),
         "gaps" => include_bytes!("../../../resources/checks/gaps.csv"),
@@ -204,7 +205,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
                 for item in s.constructs.iter_mut().flat_map(|c| &mut c.items) {
                     *item = key(&data, item)?;
                 }
-                for item in s.errors.iter_mut().flatten() {
+                for item in s.errors.iter_mut().flatten().chain(&mut s.released) {
                     *item = key(&data, item)?;
                 }
                 Some(s)

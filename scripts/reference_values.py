@@ -463,6 +463,142 @@ def cause_map(rows, check):
     out["hidden_cause", 1, "b"], out["hidden_cause", 1, "ci_low"] = with_cause(twice_x, twice_y)
     return out
 
+def fairness(rows, check):
+    """Multi-group factor analysis with averages. The slopes are taken numerically, and the weight is the full one of normal theory."""
+    axes = check["structure"]["constructs"]
+    items = [i for a in axes for i in a["items"]]
+    released = [items.index(i) for i in check["structure"].get("released", [])]
+    owner = np.array([j for j, a in enumerate(axes) for _ in a["items"]])
+    names = sorted({r[check["group"]] for r in rows})
+    x = [np.array([[float(r[i]) for i in items] for r in rows if r[check["group"]] == g]) for g in names]
+    n, p, k, groups = np.array([len(b) for b in x]), len(items), len(axes), len(names)
+    means, covs = [b.mean(0) for b in x], [np.cov(b.T, bias=True) for b in x]
+    # The item that gives each axis its unit: the first that is equal in all groups.
+    heads = [next(i for i in range(p) if owner[i] == j and i not in released) for j in range(k)]
+    low = np.tril_indices(p)
+    pairs = np.tril_indices(k)
+
+    def model(step, extra=()):
+        """The place of every number of every group in one vector; -1 is fixed. `extra`: numbers that one item has of its own."""
+        place = {}
+        def at(kind, i, g, equal):
+            return place.setdefault((kind, i) if equal else (kind, i, g), len(place))
+        out = []
+        for g in range(groups):
+            free = lambda kind, i, s: step < s or i in released or (kind, i) in extra
+            own = lambda i: i in heads and not (("L", i) in extra and g > 0)
+            loads = [-1 if own(i) else at("L", i, g, not free("L", i, 1) or (("L", i) in extra and g == 0)) for i in range(p)]
+            starts = [at("M", i, g, not free("M", i, 2)) for i in range(p)]
+            errors = [at("T", i, g, not free("T", i, 3)) for i in range(p)]
+            spread = [at("P", q, g, False) for q in range(len(pairs[0]))]
+            average = [at("A", j, g, False) if step >= 2 and g > 0 else -1 for j in range(k)]
+            out.append((loads, starts, errors, spread, average))
+        return out, len(place)
+
+    def implied(t, spots):
+        loads, starts, errors, spread, average = (np.array(s) for s in spots)
+        load = np.zeros((p, k))
+        load[np.arange(p), owner] = np.where(loads < 0, 1.0, t[loads])
+        phi = np.zeros((k, k))
+        phi[pairs] = t[spread]
+        phi = phi + phi.T - np.diag(np.diag(phi))
+        mu = t[starts] + load @ np.where(average < 0, 0.0, t[average])
+        return mu, load @ phi @ load.T + np.diag(t[errors]), phi
+
+    def together(t, spots):
+        """Slope and information of one person, from the difference between each number a little up and a little down."""
+        slope, info = np.zeros(len(t)), np.zeros((len(t), len(t)))
+        for g in range(groups):
+            mu, sigma, _ = implied(t, spots[g])
+            w = np.linalg.inv(sigma)
+            columns = []
+            for i in range(len(t)):
+                step = np.zeros(len(t))
+                step[i] = 1e-4
+                (m1, s1, _), (m0, s0, _) = implied(t + step, spots[g]), implied(t - step, spots[g])
+                columns.append(((m1 - m0) / 2e-4, (s1 - s0) / 2e-4))
+            gap = means[g] - mu
+            off = covs[g] + np.outer(gap, gap) - sigma
+            share = n[g] / n.sum()
+            a = np.array([(w @ s) for _, s in columns])
+            m = np.array([m for m, _ in columns])
+            slope += share * (m @ w @ gap + 0.5 * np.einsum("aij,ji->a", a, w @ off))
+            info += share * (m @ w @ m.T + 0.5 * np.einsum("aij,bji->ab", a, a))
+        return slope, info
+
+    def misfit(t, spots):
+        total = 0
+        for g in range(groups):
+            mu, sigma, _ = implied(t, spots[g])
+            sign, size = np.linalg.slogdet(sigma)
+            if sign <= 0 or np.linalg.eigvalsh(sigma)[0] <= 0:
+                return np.inf
+            gap = means[g] - mu
+            total += n[g] * (np.trace(np.linalg.solve(sigma, covs[g] + np.outer(gap, gap))) + size - np.linalg.slogdet(covs[g])[1] - p)
+        return total
+
+    def solve(step):
+        spots, size = model(step)
+        t = np.zeros(size)
+        for g, (loads, starts, errors, spread, _) in enumerate(spots):
+            for i in range(p):
+                if loads[i] >= 0:
+                    t[loads[i]] = 1
+                t[starts[i]], t[errors[i]] = means[g][i], covs[g][i, i] / 2
+            for q, (a, b) in enumerate(zip(*pairs)):
+                t[spread[q]] = 0.5 * covs[g][heads[a], heads[a]] if a == b else 0
+        for _ in range(500):
+            slope, info = together(t, spots)
+            move, part = np.linalg.solve(info, slope), 1.0
+            if slope @ move < 1e-18:
+                return t, spots, info
+            while misfit(t + part * move, spots) > misfit(t, spots) + 1e-9 and part > 1e-6:
+                part /= 2
+            t = t + part * move
+        raise SystemExit("fairness: no solution")
+
+    out, before = {}, None
+    total = n.sum()
+    zero = sum(n[g] * (np.log(np.diag(covs[g])).sum() - np.linalg.slogdet(covs[g])[1]) for g in range(groups))
+    zero_df = groups * p * (p - 1) / 2
+    for step in range(4):
+        t, spots, info = solve(step)
+        chi, df = misfit(t, spots), groups * p * (p + 3) / 2 - len(t)
+        fit = dict(chi2=chi, df=df, p=stats.chi2.sf(chi, df), cfi=1 - max(chi - df, 0) / max(zero - zero_df, chi - df, 0),
+                   rmsea=np.sqrt(groups * max(chi - df, 0) / df / total), srmr=0)
+        for g in range(groups):
+            mu, sigma, _ = implied(t, spots[g])
+            sd = np.sqrt(np.diag(covs[g]))
+            left = ((covs[g] - sigma) / np.outer(sd, sd))[low]
+            fit["srmr"] += n[g] / total * np.sqrt(((left**2).sum() + (((means[g] - mu) / sd) ** 2).sum()) / (p * (p + 3) / 2))
+        out.update({("fair_steps", step, c): v for c, v in fit.items()})
+        if before:
+            rise, more = chi - before["chi2"], df - before["df"]
+            out.update({("fair_changes", step - 1, "chi2"): rise, ("fair_changes", step - 1, "df"): more, ("fair_changes", step - 1, "p"): stats.chi2.sf(rise, more)})
+            out.update({("fair_changes", step - 1, f"{c}_change"): fit[c] - before[c] for c in ("cfi", "rmsea", "srmr")})
+        before = fit
+        if step in (1, 2):
+            kind = " LM"[step]
+            for row, i in enumerate(i for i in range(p) if i not in released):
+                wide, size = model(step, {(kind, i)})
+                # The same numbers, with this item's own one beside them.
+                s = np.zeros(size)
+                for old, new in zip(spots, wide):
+                    for a, b in zip(old, new):
+                        for u, v in zip(a, b):
+                            if v >= 0:
+                                s[v] = 1.0 if u < 0 else t[u]
+                slope, more = together(s, wide)
+                out[f"fair_items_{['', 'loadings', 'intercepts'][step]}", row, "chi2"] = total * slope @ np.linalg.solve(more, slope)
+        if step == 2:
+            se = np.sqrt(np.diag(np.linalg.inv(info)) / total)
+            for j in range(k):
+                own = spots[1][4][j]
+                pooled = np.sqrt(sum(n[g] / total * implied(t, spots[g])[2][j, j] for g in range(groups)))
+                out["fair_means", j, "diff"], out["fair_means", j, "se"], out["fair_means", j, "d"] = t[own], se[own], t[own] / pooled
+    return out
+
+
 def sem(rows, check):
     """CB-SEM with a general minimiser. Slopes come from complex steps (the app uses written-out derivatives and Fisher scoring)."""
     parts, arrows = check["structure"]["constructs"], sorted(check["structure"]["paths"], key=lambda a: (a[1], a[0]))
@@ -1191,6 +1327,7 @@ METHODS = {
     "prediction": prediction,
     "pls": pls,
     "sem": sem,
+    "fairness": fairness,
     "theories": theories,
     "cause_map": cause_map,
     "nested": nested,

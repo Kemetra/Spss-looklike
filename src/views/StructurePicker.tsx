@@ -45,6 +45,17 @@ const RangeInputs: React.FC<{ name: string; range: Construct["range"]; onChange:
   );
 };
 
+/** The items of one construct. The list opens by itself while it is empty, and stays open as items are picked. */
+const ItemList: React.FC<{ empty: boolean; summary: string; children: React.ReactNode }> = ({ empty, summary, children }) => {
+  const [open, setOpen] = useState(empty);
+  return (
+    <details className="da-preview" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{summary}</summary>
+      {children}
+    </details>
+  );
+};
+
 /** The constructs of a PLS-SEM or CB-SEM model, the items of each, and what leads to what. */
 export const StructurePicker: React.FC<{
   form: Form;
@@ -67,7 +78,7 @@ export const StructurePicker: React.FC<{
       <fieldset className="da-field stack">
         <legend className="field-label">{s.constructs}</legend>
         <p className="sheet-meta">{s.constructsHint}</p>
-        {form.sem && <p className="sheet-meta">{s.itemsNeeded}</p>}
+        {form.sem && <p className="sheet-meta">{form.fair ? s.fairItems : s.itemsNeeded}</p>}
         {constructs.map((c, i) => {
           const items = form.constructs[i].items;
           return (
@@ -88,10 +99,7 @@ export const StructurePicker: React.FC<{
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
               </div>
-              <details className="da-preview" open={items.length === 0 || undefined}>
-                <summary>
-                  {s.items} ({t.selected(items.length)})
-                </summary>
+              <ItemList empty={items.length === 0} summary={`${s.items} (${t.selected(items.length)})`}>
                 <div className="da-columns">
                   {form.options
                     .filter((o) => owner(o.key) < 0 || owner(o.key) === i)
@@ -119,7 +127,7 @@ export const StructurePicker: React.FC<{
                   </label>
                 )}
                 {!form.sem && <RangeInputs key={String(c.range)} name={nameOf(i)} range={c.range} onChange={(range) => edit(i, { range })} />}
-              </details>
+              </ItemList>
             </div>
           );
         })}
@@ -147,7 +155,7 @@ export const StructurePicker: React.FC<{
         </div>
       </fieldset>
 
-      {constructs.length > 1 && (
+      {!form.fair && constructs.length > 1 && (
         <fieldset className="da-field stack">
           <legend className="field-label">{s.arrows}</legend>
           <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
@@ -178,6 +186,42 @@ export const StructurePicker: React.FC<{
 
       {form.sem && <ItemPairs form={form} change={(errors) => change({ errors })} />}
 
+      {form.fair && (
+        <div className="da-field stack">
+          <label className="field-label" htmlFor="da-fair-group">
+            {s.fairGroup}
+          </label>
+          <select id="da-fair-group" className="select" value={form.group} onChange={(e) => change({ modelGroup: e.target.value })}>
+            <option value="">{t.choose}</option>
+            {form.groups.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <p className="sheet-meta">{form.groups.length > 0 ? s.fairGroupHint : s.fairNoGroups}</p>
+        </div>
+      )}
+      {form.fair && form.constructs.some((c) => c.items.length > 2) && (
+        <details className="da-preview" open={form.released.length > 0 || undefined}>
+          <summary>{s.released}</summary>
+          <p className="sheet-meta">{s.releasedHint}</p>
+          <div className="da-columns">
+            {form.constructs.flatMap((c) => c.items).flatMap((k) => form.options.filter((o) => o.key === k)).map((o) => (
+              <label key={o.key} className="da-check">
+                <input
+                  type="checkbox"
+                  checked={form.released.includes(o.key)}
+                  onChange={() => change({ released: form.released.includes(o.key) ? form.released.filter((k) => k !== o.key) : [...form.released, o.key] })}
+                />
+                <bdi>{o.name}</bdi>
+              </label>
+            ))}
+          </div>
+        </details>
+      )}
+      {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(locale === "ar" ? "، " : ", "))}</p>}
+
       {!form.sem && paths.length > 0 && form.groups.length > 0 && (
         <div className="da-field stack">
           <label className="field-label" htmlFor="da-model-group">
@@ -198,7 +242,7 @@ export const StructurePicker: React.FC<{
       {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{s.unfinished}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
       {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(locale === "ar" ? "، " : ", "))}</p>}
-      {paths.length > 0 && (
+      {!form.fair && paths.length > 0 && (
         <figure className="da-figure" aria-label={t.model.preview}>
           <StructureDiagram constructs={constructs.map((_, i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from, to, text: "", clear: true }))} label={t.model.preview} />
         </figure>

@@ -11,6 +11,7 @@ import { mapFigure, mapParagraphs } from "./causeMapReport";
 import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 
+import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
 import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
 
 type Locale = "ar" | "en";
@@ -44,6 +45,7 @@ const TITLES: Record<string, Pair> = {
   mediation: ["Mediation", "الوساطة"],
   moderation: ["Moderation", "المتغير المعدِّل"],
   sem: SEM_TITLE,
+  fairness: FAIR_TITLE,
   pls: ["Model of axes (PLS-SEM)", "نموذج المحاور (PLS-SEM)"],
   theories: ["Two theories", "مواجهة نظريتين"],
   ask: ["Question about the result", "سؤال عن النتيجة"],
@@ -95,6 +97,7 @@ const TABLES: Record<string, Pair> = {
   prediction_range: ["The range for one new person", "المدى المتوقع لشخص جديد واحد"],
   prediction_groups: ["Guess and real value, from the lowest guesses to the highest", "التوقع والحقيقة، من أقل توقع إلى أعلاه"],
   ...SEM_TABLES,
+  ...FAIR_TABLES,
   pls_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
   pls_loadings: ["Items (outer loadings)", "الفقرات (التشبعات)"],
   pls_weights: ["Items that make up the axis (outer weights)", "الفقرات المكوِّنة للمحور (الأوزان)"],
@@ -129,7 +132,7 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
@@ -138,6 +141,7 @@ const WORDS: Record<string, Pair> = {
   ...SIX_WORDS,
   ...CLASSIC_WORDS,
   ...SEM_WORDS,
+  ...FAIR_WORDS,
   ...PLS_MORE_WORDS,
   ...SHAKE_WORDS,
   ...FURTHER_WORDS,
@@ -378,6 +382,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     return pair ? L(pair) : "";
   };
   const heading = (t: { id: string }, l: ResultLabel) => {
+    const fair = fairLabel(t.id, l, "column");
+    if (fair) return L(fair);
     const own = furtherLabel(result, t.id, l, "column", locale);
     if (own) return own;
     if (t.id.startsWith("pls_") && l.key === "b") return L(t.id === "pls_paths" ? WORDS.path_b : WORDS.route_b);
@@ -392,6 +398,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
   const arrow = locale === "ar" ? " \u200f←\u200f " : " \u200e→\u200e ";
   /** Rows of some tables join several columns: a route goes from one to the next, an interaction multiplies them. */
   const rowLabel = (t: { id: string }, l: ResultLabel) => {
+    const fair = fairLabel(t.id, l, "row");
+    if (fair) return L(fair);
     const own = classicRow(t.id, l, locale) ?? raterRow(t.id, l, locale) ?? furtherLabel(result, t.id, l, "row", locale);
     if (own) return own;
     if (l.names.length > 1 && (t.id === "indirect" || t.id.startsWith("pls_") || SEM_ARROWS.has(t.id))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
@@ -782,6 +790,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
   const plsMore = describePlsMore(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...plsMore.paragraphs);
   figures.push(...plsMore.figures);
+  const fair = describeFair(result, semTools);
+  paragraphs.push(...fair.paragraphs);
   const further = describeFurther(result, { locale, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...further.paragraphs);
   figures.push(...further.figures);
@@ -1111,7 +1121,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  footnotes.push(...plsMore.footnotes, ...further.footnotes);
+  footnotes.push(...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {
     const [samples] = noteNames("boot_samples");
     if (samples) {

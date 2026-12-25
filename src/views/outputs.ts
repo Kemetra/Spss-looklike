@@ -118,6 +118,7 @@ const isStructureRecord = (x: unknown) => {
   return (
     x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean") &&
     x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count)) &&
+    (x.released === undefined || (Array.isArray(x.released) && x.released.every(isText))) &&
     (x.errors === undefined || (Array.isArray(x.errors) && x.errors.every((p) => Array.isArray(p) && p.length === 2 && p.every(isText))))
   );
 };
@@ -160,7 +161,7 @@ function isResult(x: unknown): boolean {
     (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : true) &&
     (x.matters === undefined || x.matters === null || isCount(x.matters)) &&
     (x.leftOut === undefined || (Array.isArray(x.leftOut) && x.leftOut.every(isCount))) &&
-    (x.analysis === "pls" || x.analysis === "sem" ? isStructureRecord(x.structure) : true) &&
+    (["pls", "sem", "fairness"].some((k) => k === x.analysis) ? isStructureRecord(x.structure) : true) &&
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&

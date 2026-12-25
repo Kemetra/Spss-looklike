@@ -3,16 +3,16 @@ import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, C
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
-export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published">[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "outcomes", "regression", "mediation", "moderation", "pls", "sem", "theories", "cause_map", "nested", "growth", "missing_answers", "profiles", "readers", "agreement", "importance", "turning", "logistic", "factorial", "reliability", "find_factors", "raters", "answer_signs"];
+export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published">[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "outcomes", "regression", "mediation", "moderation", "pls", "sem", "fairness", "theories", "cause_map", "nested", "growth", "missing_answers", "profiles", "readers", "agreement", "importance", "turning", "logistic", "factorial", "reliability", "find_factors", "raters", "answer_signs"];
 export type FurtherKind = "nested" | "growth" | "missing_answers" | "profiles" | "readers";
 const FURTHER: readonly AnalysisKind[] = ["nested", "growth", "missing_answers", "profiles", "readers"] satisfies FurtherKind[];
 export const isFurther = (kind: AnalysisKind): kind is FurtherKind => FURTHER.includes(kind);
 /** Kinds that have one main factor, and columns held constant beside it. */
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" =>
   kind === "mediation" || kind === "moderation" || kind === "agreement" || kind === "turning";
-const isStructural = (kind: AnalysisKind) => kind === "pls" || kind === "sem";
+const isStructural = (kind: AnalysisKind) => kind === "pls" || kind === "sem" || kind === "fairness";
 /** Kinds that the optional AI cannot suggest, because they have parts that a suggestion cannot name yet. */
-export const needsForm = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" | "pls" | "sem" | "theories" | "cause_map" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "raters" | "outcomes" | FurtherKind =>
+export const needsForm = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" | "pls" | "sem" | "fairness" | "theories" | "cause_map" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "raters" | "outcomes" | FurtherKind =>
   kind === "raters" || kind === "outcomes" || kind === "logistic" || kind === "factorial" || kind === "find_factors" || isModel(kind) || isFurther(kind) || isStructural(kind) || kind === "theories" || kind === "cause_map" || kind === "answer_signs";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
@@ -27,6 +27,7 @@ const MIN_TURN_VALUES = 5;
 export const MAX_HIDDEN_GROUPS = 8;
 const MAX_FURTHER_COLUMNS = 30;
 const MAX_PAIRS = 60;
+export const MAX_COMPARED = 6;
 export type Role = "amount" | "code";
 
 /** The person's drawing. The ids are column keys, or "H1", "H2"... for causes that are not in the file. */
@@ -65,7 +66,9 @@ export interface Choices extends TheoryChoices {
   paths: Structure["paths"];
   /** CB-SEM only: pairs of items whose errors may be correlated. */
   errors: [string, string][];
-  /** Two groups whose PLS-SEM models are compared; empty for one model of everybody. */
+  /** `fairness` only: items that may differ between the groups. */
+  released: string[];
+  /** The groups of `fairness`, or two groups whose PLS-SEM models are compared; empty for one model of everybody. */
   modelGroup: string;
   /** Compare ranks instead of averages. */
   ranks: boolean;
@@ -119,6 +122,7 @@ export const NO_CHOICES: Choices = {
   constructs: [],
   paths: [],
   errors: [],
+  released: [],
   modelGroup: "",
   theoryAbout: "groups",
   theories: [NO_THEORY, NO_THEORY],
@@ -235,8 +239,11 @@ export const usablePairs = (errors: Choices["errors"], constructs: Construct[]) 
 };
 
 /** The PLS-SEM or CB-SEM model of the form: only columns that can be items, each in one construct. */
-function readStructure(columns: DataColumn[], { kind, constructs, paths, errors, modelGroup, noAnswer }: Choices) {
-  const sem = kind === "sem";
+function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, errors, released, modelGroup, noAnswer }: Choices) {
+  const fair = kind === "fairness";
+  // Both are fitted to the covariances of the items; fairness has no arrows.
+  const sem = kind === "sem" || fair;
+  const paths = fair ? [] : arrows;
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
   const usable = constructs.map((c) => {
@@ -244,19 +251,22 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths, errors,
     items.forEach((k) => taken.add(k));
     return { ...c, name: c.name.trim(), items, formative: c.formative && !sem, range: sem ? undefined : c.range };
   });
-  // Columns with two answers, not counting codes that may stand for no answer.
+  // Columns with two answers, or a few for `fairness`, not counting codes that may stand for no answer.
   const groups = categoryColumns(columns).filter((c) => {
     const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
-    return real.length === 2 && !taken.has(c.key);
+    return real.length >= 2 && real.length <= (fair ? MAX_COMPARED : 2) && !taken.has(c.key);
   });
-  const group = !sem && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
+  const group = (!sem || fair) && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
   const unfinished = usable.some((c) => c.items.length === 0 || c.name === "");
   const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
   const sameName = new Set(names).size < names.length;
   // Without arrows CB-SEM is a confirmatory factor analysis, which also works for one construct.
-  const enough = sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
-  return { sem, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
+  const free = fair ? released.filter((k) => taken.has(k)) : [];
+  /** The groups are lined up by the items that are equal in them: two for each axis. */
+  const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
+  const enough = fair ? usable.length > 0 && fewEqual.length === 0 && group !== "" : sem ? usable.length > 0 : usable.length > 1 && alone.length === 0;
+  return { sem, fair, released: free, fewEqual, constructs: usable, paths, errors: sem ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
@@ -472,7 +482,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },
-          structure: structure && { constructs: structure.constructs, paths: structure.paths, ...(structure.sem && { errors: structure.errors }) },
+          structure: structure && { constructs: structure.constructs, paths: structure.paths, ...(structure.sem && { errors: structure.errors }), ...(structure.released.length > 0 && { released: structure.released }) },
           theories: both,
           map: cause && mapRecord(cause),
           further: { split: further?.split ?? false, times: further?.times ?? [], others: further?.others ?? [], count: further?.count ?? null },
@@ -573,7 +583,8 @@ export const isShakeRecord = (x: unknown): x is ShakeRecord =>
 
 const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
 
-const isStructure = ({ constructs, paths, errors }: Record<string, unknown>) =>
+const isStructure = ({ constructs, paths, errors, released }: Record<string, unknown>) =>
+  (released === undefined || isStrings(released)) &&
   (errors === undefined || (Array.isArray(errors) && errors.every((p) => isStrings(p) && p.length === 2))) &&
   ((constructs === undefined && paths === undefined) ||
   (Array.isArray(constructs) &&
@@ -702,6 +713,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
     partners: moved(Object.fromEntries(Object.entries(choices.partners).map(([k, v]) => [k, newKey(v)])), newKey),
     constructs: choices.constructs.map((c) => ({ ...c, items: c.items.map(newKey).filter(Boolean) })),
     errors: movePairs(choices.errors, newKey),
+    released: choices.released.map(newKey).filter(Boolean),
     theories: moveTheories(choices.theories, newKey),
     map: moveMap(choices.map, newKey),
     roles: moved(choices.roles, newKey),
@@ -731,6 +743,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     others: all(choices.others),
     constructs: choices.constructs.map((c) => ({ ...c, items: all(c.items) })),
     errors: movePairs(choices.errors, keep),
+    released: all(choices.released),
     theories: moveTheories(choices.theories, keep),
     map: cutMap(choices.map, (id) => isHidden(id) || known.has(id)),
   };
@@ -739,7 +752,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
 const amounts = (...keys: string[]): Record<string, Role> => Object.fromEntries(keys.map((k) => [k, "amount" as const]));
 
 /** Questions to try on the sample questionnaire. Its columns never change, so keys are safe here. */
-export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "sem" | "theories" | "repeated" | "association" | "cause_map" | "importance" | "turning" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "outcomes" | "profiles"; choices: Choices }[] = [
+export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" | "describe" | "mediation" | "moderation" | "pls" | "sem" | "fairness" | "theories" | "repeated" | "association" | "cause_map" | "importance" | "turning" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "outcomes" | "profiles"; choices: Choices }[] = [
   { id: "describe", choices: { ...NO_CHOICES, chosen: ["V1", "V2", "V3", "V19"], roles: amounts("V2", "V19"), noAnswer: { "V2:99": true } } },
   { id: "gender", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V1", paired: false, roles: amounts("V19") } },
   { id: "year", choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V19", group: "V3", paired: false, roles: amounts("V19") } },
@@ -768,6 +781,15 @@ export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" 
     choices: {
       ...NO_CHOICES,
       kind: "sem",
+      constructs: [["V4", "V5", "V6", "V8"], ["V9", "V10", "V11", "V12"], ["V13", "V14", "V15", "V16"]].map((items) => ({ name: "", items, formative: false })),
+    },
+  },
+  {
+    id: "fairness",
+    choices: {
+      ...NO_CHOICES,
+      kind: "fairness",
+      modelGroup: "V1",
       constructs: [["V4", "V5", "V6", "V8"], ["V9", "V10", "V11", "V12"], ["V13", "V14", "V15", "V16"]].map((items) => ({ name: "", items, formative: false })),
     },
   },

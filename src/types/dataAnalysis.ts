@@ -10,6 +10,7 @@ export type AnalysisKind =
   | "moderation"
   | "pls"
   | "sem"
+  | "fairness"
   | "theories"
   | "repeated"
   | "association"
@@ -209,6 +210,8 @@ export interface Structure {
   paths: [from: number, to: number][];
   /** CB-SEM only: pairs of items that share something beside their constructs. */
   errors?: [string, string][];
+  /** Fairness only: items that may differ between the groups. */
+  released?: string[];
 }
 
 /** How axes are looked for behind a set of items. */

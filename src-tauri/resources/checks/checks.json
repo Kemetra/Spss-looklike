@@ -2679,6 +2679,255 @@
     ]
   },
   {
+    "id": "python_fairness",
+    "source": "python",
+    "title": {
+      "en": "Can two schools be compared? (measurement invariance)",
+      "ar": "هل يمكن مقارنة مدرستين؟ (تكافؤ القياس)"
+    },
+    "file": "two_schools",
+    "analysis": "fairness",
+    "group": "school",
+    "structure": {
+      "constructs": [
+        {
+          "name": "Belonging",
+          "items": [
+            "belong1",
+            "belong2",
+            "belong3",
+            "belong4"
+          ]
+        },
+        {
+          "name": "Effort",
+          "items": [
+            "effort1",
+            "effort2",
+            "effort3",
+            "effort4"
+          ]
+        }
+      ],
+      "paths": [],
+      "released": [
+        "belong3"
+      ]
+    },
+    "values": [
+      {
+        "table": "fair_steps",
+        "row": 0,
+        "col": "chi2",
+        "expected": "57.170662",
+        "label": {
+          "en": "Same axes: chi-square",
+          "ar": "نفس المحاور: مربع كاي"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 0,
+        "col": "df",
+        "expected": "38",
+        "label": {
+          "en": "Same axes: df",
+          "ar": "نفس المحاور: درجات الحرية"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 1,
+        "col": "chi2",
+        "expected": "62.354153",
+        "label": {
+          "en": "Equal loadings: chi-square",
+          "ar": "تساوي التشبعات: مربع كاي"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 1,
+        "col": "df",
+        "expected": "43",
+        "label": {
+          "en": "Equal loadings: df",
+          "ar": "تساوي التشبعات: درجات الحرية"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 2,
+        "col": "chi2",
+        "expected": "77.804738",
+        "label": {
+          "en": "Equal starting points: chi-square",
+          "ar": "تساوي نقاط البداية: مربع كاي"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 2,
+        "col": "df",
+        "expected": "48",
+        "label": {
+          "en": "Equal starting points: df",
+          "ar": "تساوي نقاط البداية: درجات الحرية"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 3,
+        "col": "chi2",
+        "expected": "83.404897",
+        "label": {
+          "en": "Equal errors: chi-square",
+          "ar": "تساوي الأخطاء: مربع كاي"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 3,
+        "col": "df",
+        "expected": "55",
+        "label": {
+          "en": "Equal errors: df",
+          "ar": "تساوي الأخطاء: درجات الحرية"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 2,
+        "col": "cfi",
+        "expected": "0.972844",
+        "label": {
+          "en": "Equal starting points: CFI",
+          "ar": "تساوي نقاط البداية: CFI"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 2,
+        "col": "rmsea",
+        "expected": "0.055719",
+        "label": {
+          "en": "Equal starting points: RMSEA",
+          "ar": "تساوي نقاط البداية: RMSEA"
+        }
+      },
+      {
+        "table": "fair_steps",
+        "row": 2,
+        "col": "srmr",
+        "expected": "0.048848",
+        "label": {
+          "en": "Equal starting points: SRMR",
+          "ar": "تساوي نقاط البداية: SRMR"
+        }
+      },
+      {
+        "table": "fair_changes",
+        "row": 1,
+        "col": "chi2",
+        "expected": "15.450584",
+        "label": {
+          "en": "Equal starting points: rise in chi-square",
+          "ar": "تساوي نقاط البداية: الزيادة في مربع كاي"
+        }
+      },
+      {
+        "table": "fair_changes",
+        "row": 1,
+        "col": "p",
+        "expected": "0.008601",
+        "label": {
+          "en": "Equal starting points: P of the rise",
+          "ar": "تساوي نقاط البداية: القيمة الاحتمالية للزيادة"
+        }
+      },
+      {
+        "table": "fair_items_loadings",
+        "row": 0,
+        "col": "chi2",
+        "expected": "0.80904",
+        "label": {
+          "en": "belong1, loading: score test",
+          "ar": "belong1، التشبع: اختبار الفقرة"
+        }
+      },
+      {
+        "table": "fair_items_intercepts",
+        "row": 1,
+        "col": "chi2",
+        "expected": "5.22018",
+        "label": {
+          "en": "belong2, starting point: score test",
+          "ar": "belong2، نقطة البداية: اختبار الفقرة"
+        }
+      },
+      {
+        "table": "fair_means",
+        "row": 0,
+        "col": "diff",
+        "expected": "0.35455",
+        "label": {
+          "en": "Belonging: difference",
+          "ar": "الانتماء: الفرق"
+        }
+      },
+      {
+        "table": "fair_means",
+        "row": 0,
+        "col": "se",
+        "expected": "0.10034",
+        "label": {
+          "en": "Belonging: standard error",
+          "ar": "الانتماء: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "fair_means",
+        "row": 0,
+        "col": "d",
+        "expected": "0.41030",
+        "label": {
+          "en": "Belonging: in standard deviations",
+          "ar": "الانتماء: بالانحراف المعياري"
+        }
+      },
+      {
+        "table": "fair_means",
+        "row": 1,
+        "col": "diff",
+        "expected": "-0.01261",
+        "label": {
+          "en": "Effort: difference",
+          "ar": "الجهد: الفرق"
+        }
+      },
+      {
+        "table": "fair_means",
+        "row": 1,
+        "col": "se",
+        "expected": "0.10229",
+        "label": {
+          "en": "Effort: standard error",
+          "ar": "الجهد: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "fair_means",
+        "row": 1,
+        "col": "d",
+        "expected": "-0.01353",
+        "label": {
+          "en": "Effort: in standard deviations",
+          "ar": "الجهد: بالانحراف المعياري"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_theories_groups",
     "source": "python",
     "title": {

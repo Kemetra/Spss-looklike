@@ -270,6 +270,15 @@ fn newer_questions() {
     ] {
         repeats(&data, nothing(), request, false);
     }
+    let schools = include_bytes!("../../../resources/checks/two_schools.csv");
+    let schools = Arc::new(load_built_in_csv("مدرستان.csv", schools).unwrap());
+    let axes = json!({
+        "constructs": [construct("الانتماء", &["V2", "V3", "V4", "V5"]), construct("الجهد", &["V6", "V7", "V8", "V9"])],
+        "paths": [],
+        "released": ["V4"],
+    });
+    let fair = json!({"analysis": "fairness", "group": "V1", "variables": [], "structure": axes});
+    repeats(&schools, nothing(), fair, false);
     let gaps = include_bytes!("../../../resources/checks/gaps.csv");
     let gaps = Arc::new(load_built_in_csv("نقص.csv", gaps).unwrap());
     let filled = json!({"analysis": "missing_answers", "outcome": "V4", "variables": ["V1", "V2"], "further": {"others": ["V3"]}});
