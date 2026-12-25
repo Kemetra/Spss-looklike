@@ -1,0 +1,57 @@
+/* Every analysis on one page. */
+.cat { display: flex; flex-direction: column; min-height: 100%; }
+.cat-header { margin-bottom: var(--sp-3); }
+.cat-find { gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.cat-search { position: relative; flex: 0 1 26rem; }
+.cat-search > svg { position: absolute; inset-inline-start: 13px; top: 50%; translate: 0 -50%; color: var(--text-muted); }
+.cat-search .input { width: 100%; padding-inline-start: 40px; }
+.cat-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); gap: 0 var(--sp-5); }
+.cat-columns section { margin-bottom: var(--sp-4); }
+.cat-columns h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 3px;
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid var(--frame);
+  color: var(--frame);
+  font-size: var(--text-base);
+  font-weight: 650;
+}
+.cat-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 7px;
+  width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.cat-term { color: var(--text-muted); font-size: var(--text-xs); }
+.cat-entry:hover, .cat-entry:focus-visible, .cat-found button:hover { background: var(--accent-soft); color: var(--frame); }
+.cat-help {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 32px 0 var(--surface-paper);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: auto 0 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.cat-help strong { color: var(--text-primary); }
+.cat-found { margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.cat-found li { border-bottom: 1px solid var(--border-subtle); }
+.cat-found button { display: grid; gap: 2px; width: 100%; padding: var(--sp-3) 6px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }

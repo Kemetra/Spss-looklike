@@ -1,0 +1,147 @@
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import type { KINDS } from "./analysisChoices";
+
+/** Where each analysis stands on the page that lists them all, and the words that find it. */
+type Pair = readonly [en: string, ar: string];
+export type Kind = (typeof KINDS)[number];
+export type GroupId = "describe" | "survey" | "differences" | "time" | "relations" | "factors" | "models" | "people";
+
+export const GROUPS: Record<GroupId, Pair> = {
+  describe: ["Describe the sample", "وصف العينة"],
+  survey: ["Questionnaire and raters", "الاستبيان والمحكمون"],
+  differences: ["Differences between groups", "الفروق بين المجموعات"],
+  time: ["Change over time", "التغير مع الوقت"],
+  relations: ["Relationships", "العلاقات"],
+  factors: ["Factors and a result", "عوامل ونتيجة"],
+  models: ["Models", "النماذج"],
+  people: ["Kinds of people", "أنواع الناس"],
+};
+
+/** The groups that stand under one another in each column of the page. */
+export const COLUMNS: readonly (readonly GroupId[])[] = [
+  ["describe", "survey"],
+  ["differences", "time"],
+  ["relations", "factors"],
+  ["models", "people"],
+];
+
+export interface Entry {
+  group: GroupId;
+  /** Short enough for one line. The full name is on the page of the analysis. */
+  name: Pair;
+  /** The name of the method, for those who know it. */
+  term?: Pair;
+  /** Other words that people look for, in either language. */
+  also?: string;
+}
+
+/** In the order of the page. A new kind of analysis does not compile until it has a place here. */
+export const CATALOGUE: Record<Kind, Entry> = {
+  descriptives: { group: "describe", name: ["Means and percentages", "المتوسطات والنسب"], also: "frequencies descriptives تكرارات وصفي انحراف معياري" },
+  item_table: { group: "describe", name: ["Table of axis items", "جدول فقرات المحور"], also: "relative weight likert وزن نسبي ليكرت رتبة" },
+  many_choices: { group: "describe", name: ["Choose all that apply", "اختر كل ما ينطبق"], also: "multiple response متعدد الاختيارات" },
+  preferences: { group: "describe", name: ["What do people prefer?", "ماذا يفضل الناس؟"], also: "ranking paired comparisons ترتيب تفضيل" },
+  answer_map: { group: "describe", name: ["A map of the answers", "خريطة الإجابات"], also: "correspondence analysis تحليل التناظر" },
+  weighted: { group: "describe", name: ["Correct the sample", "تصحيح العينة"], term: ["weights", "الأوزان"], also: "raking weighting ترجيح" },
+
+  reliability: { group: "survey", name: ["Reliability", "ثبات الاستبيان"], term: ["alpha", "ألفا"], also: "cronbach كرونباخ" },
+  steadiness: { group: "survey", name: ["More reliability checks", "طرق أكثر للثبات"], term: ["omega", "أوميغا"], also: "split half guttman test retest تجزئة نصفية جتمان إعادة الاختبار" },
+  find_factors: { group: "survey", name: ["Find the axes", "اكتشف المحاور"], term: ["EFA", "استكشافي"], also: "exploratory factor analysis pca kmo التحليل العاملي الاستكشافي" },
+  fairness: { group: "survey", name: ["Is the comparison fair?", "هل المقارنة عادلة؟"], also: "measurement invariance تكافؤ القياس" },
+  test_items: { group: "survey", name: ["The items of a test", "أسئلة الاختبار"], also: "difficulty discrimination kr-20 صعوبة تمييز كودر" },
+  answer_signs: { group: "survey", name: ["Who really answered?", "من أجاب بجدية؟"], also: "careless responding إجابة عشوائية" },
+  raters: { group: "survey", name: ["Do the raters agree?", "هل المحكمون متفقون؟"], also: "icc fleiss kappa content validity cvi صدق المحتوى محكمين" },
+  readers: { group: "survey", name: ["Do two people agree?", "هل يتفق شخصان؟"], term: ["kappa", "كابا"], also: "cohen كوهين" },
+  agreement: { group: "survey", name: ["When two people disagree", "عندما يختلف شخصان"], also: "response surface polynomial dyadic سطح الاستجابة" },
+
+  compare_groups: { group: "differences", name: ["Compare groups", "المقارنة بين المجموعات"], term: ["t, ANOVA", "ت، أنوفا"], also: "t-test welch mann-whitney kruskal scheffe اختبار ت تحليل التباين الأحادي مان ويتني كروسكال شيفيه" },
+  factorial: { group: "differences", name: ["Compare by two columns", "المقارنة بعمودين معًا"], term: ["ANCOVA", "أنكوفا"], also: "two-way anova تحليل التباين الثنائي التغاير" },
+  known_number: { group: "differences", name: ["Compare with a known number", "مقارنة برقم معروف"], also: "one-sample t test binomial اختبار ت لعينة واحدة" },
+  mixed_design: { group: "differences", name: ["Groups before and after", "مجموعات قبل وبعد"], also: "mixed anova control experimental تجريبية ضابطة قبلي بعدي" },
+  outcomes: { group: "differences", name: ["Many results in one table", "نتائج كثيرة في جدول"], also: "bonferroni holm multiple comparisons بونفيروني" },
+
+  repeated: { group: "time", name: ["Same people, more than once", "نفس الأشخاص أكثر من مرة"], also: "paired t-test repeated measures wilcoxon friedman عينات مرتبطة قياسات متكررة ويلكوكسون فريدمان قبلي بعدي" },
+  growth: { group: "time", name: ["Three times or more", "ثلاث مرات أو أكثر"], also: "growth curve longitudinal منحنى النمو تتبعي" },
+  trend_change: { group: "time", name: ["Did a trend change?", "هل تغير الاتجاه؟"], also: "interrupted time series سلسلة زمنية" },
+  waiting: { group: "time", name: ["How long until it happens", "كم من الوقت حتى يحدث؟"], term: ["survival", "البقاء"], also: "kaplan-meier cox كابلان ماير كوكس" },
+
+  correlation: { group: "relations", name: ["Between columns", "العلاقة بين الأعمدة"], term: ["Pearson", "بيرسون"], also: "correlation spearman ارتباط سبيرمان" },
+  association: { group: "relations", name: ["Between two categories", "العلاقة بين تصنيفين"], term: ["chi-square", "كاي تربيع"], also: "chi square mcnemar fisher crosstab كا2 مربع كاي ماكنمار فيشر جدول تقاطعي" },
+  partial: { group: "relations", name: ["With something held constant", "علاقة مع تثبيت شيء"], also: "partial correlation ارتباط جزئي" },
+
+  regression: { group: "factors", name: ["Factors and one result", "عدة عوامل ونتيجة"], term: ["regression", "الانحدار"], also: "linear regression ols hc3 انحدار خطي متعدد" },
+  blocks: { group: "factors", name: ["Factors in steps", "عوامل على خطوات"], term: ["hierarchical", "هرمي"], also: "hierarchical regression r2 change الانحدار الهرمي" },
+  importance: { group: "factors", name: ["Which factor matters most?", "أي العوامل أهم؟"], also: "relative importance shapley dominance أهمية نسبية" },
+  turning: { group: "factors", name: ["Turning point", "نقطة التحول"], also: "threshold segmented breakpoint عتبة" },
+  logistic: { group: "factors", name: ["A result with two answers", "نتيجة لها إجابتان"], term: ["logistic", "لوجستي"], also: "logistic regression odds ratio الانحدار اللوجستي" },
+  many_answers: { group: "factors", name: ["Three answers or more", "ثلاث إجابات أو أكثر"], also: "ordinal multinomial regression انحدار ترتيبي متعدد الحدود" },
+  counts: { group: "factors", name: ["A result that counts", "نتيجة عبارة عن عدد"], term: ["Poisson", "بواسون"], also: "negative binomial ذات الحدين السالب" },
+  missing_answers: { group: "factors", name: ["With missing answers", "مع إجابات ناقصة"], also: "multiple imputation missing data قيم مفقودة تعويض" },
+  nested: { group: "factors", name: ["People inside places", "أشخاص داخل أماكن"], also: "multilevel hlm mixed model متعدد المستويات" },
+
+  mediation: { group: "models", name: ["Through what?", "من خلال ماذا؟"], term: ["mediation", "الوساطة"], also: "process hayes indirect effect وسيط أثر غير مباشر" },
+  moderation: { group: "models", name: ["When is it stronger?", "متى تقوى العلاقة؟"], term: ["moderation", "المعدِّل"], also: "interaction process hayes معدل تفاعل" },
+  pls: { group: "models", name: ["Several axes", "عدة محاور"], term: ["PLS-SEM", "PLS-SEM"], also: "smartpls path model نموذج مسارات سمارت" },
+  sem: { group: "models", name: ["As in AMOS", "مثل AMOS"], term: ["CFA, SEM", "CFA, SEM"], also: "confirmatory factor analysis structural equation التحليل العاملي التوكيدي المعادلات البنائية أموس" },
+  cause_map: { group: "models", name: ["Draw the causes", "ارسم الأسباب"], also: "dag cause map causal خريطة سببية" },
+  theories: { group: "models", name: ["Two theories face to face", "مواجهة نظريتين"], also: "model comparison aic bic مقارنة نماذج" },
+
+  clusters: { group: "people", name: ["Divide into groups", "تقسيم إلى مجموعات"], term: ["clusters", "عنقودي"], also: "k-means cluster analysis التحليل العنقودي" },
+  profiles: { group: "people", name: ["Hidden kinds of people", "الأنواع المختفية"], term: ["latent", "كامن"], also: "lpa mixture البروفايل الكامن" },
+};
+
+const ALL = Object.keys(CATALOGUE) as Kind[];
+export const kindsOf = (group: GroupId): Kind[] => ALL.filter((k) => CATALOGUE[k].group === group);
+
+/** One spelling for the letters that people write in several ways, without vowel marks. */
+export const plain = (text: string): string =>
+  text
+    .toLowerCase()
+    .normalize("NFKC")
+    .replace(/[\u064b-\u065f\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+const words = (k: Kind) => {
+  const { name, term, also } = CATALOGUE[k];
+  const full = [dataAnalysisText.en.kinds[k], dataAnalysisText.ar.kinds[k]];
+  return {
+    names: plain([...name, ...(term ?? []), also ?? "", ...full.map((f) => f[0])].join(" ")),
+    help: plain(full.map((f) => f[1]).join(" ")),
+  };
+};
+const INDEX = ALL.map((kind) => ({ kind, ...words(kind) }));
+
+/** Analyses whose words begin with every word typed, in either language. Names come before explanations. */
+export function search(typed: string): Kind[] {
+  const wanted = plain(typed).split(" ").filter(Boolean);
+  if (wanted.length === 0) return [];
+  const starts = (text: string, w: string) => text.split(" ").some((x) => x.startsWith(w) || (x.startsWith("ال") && x.slice(2).startsWith(w)));
+  const hits = (text: string) => wanted.every((w) => starts(text, w));
+  const byName = INDEX.filter((x) => hits(x.names));
+  const byHelp = INDEX.filter((x) => !byName.includes(x) && hits(`${x.names} ${x.help}`));
+  return [...byName, ...byHelp].map((x) => x.kind);
+}
+
+const RECENT = "thesis-studio-recent-analyses";
+const MOST_RECENT = 3;
+
+export function recentKinds(): Kind[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
+    return Array.isArray(saved) ? ALL.filter((k) => saved.includes(k)).sort((a, b) => saved.indexOf(a) - saved.indexOf(b)).slice(0, MOST_RECENT) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberKind(kind: Kind): void {
+  try {
+    localStorage.setItem(RECENT, JSON.stringify([kind, ...recentKinds().filter((k) => k !== kind)].slice(0, MOST_RECENT)));
+  } catch {
+    // Private storage unavailable: nothing is remembered.
+  }
+}
