@@ -31,7 +31,7 @@ import type {
   Workspace,
   WorkspaceOverview,
 } from "../types/domain";
-import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
+import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
 import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
@@ -338,4 +338,11 @@ export const api = {
   aiModels: (connection: AiConnection) => callBackend<string[]>("ai_models", { connection }),
   aiPreview: (task: AiTask) => callBackend<AiPreview>("ai_preview", { task }),
   aiAsk: (connection: AiConnection, task: AiTask) => callBackend<AiReply>("ai_ask", { connection, task }),
+  // The way for the Claude desktop app, on this computer only.
+  linkStart: () => callBackend<null>("link_start"),
+  linkStop: () => callBackend<null>("link_stop"),
+  /** Waits up to 20 seconds for a question. */
+  linkTake: () => callBackend<ClaudeQuestion[]>("link_take"),
+  linkAnswer: (id: number, answer: ClaudeAnswer) => callBackend<null>("link_answer", { id, answer }),
+  linkExtension: (dest: string) => callBackend<null>("link_extension", { dest }),
 };

@@ -1,7 +1,8 @@
 //! The optional AI assistant.
 //!
-//! It never calculates, never runs an analysis and never sees data rows: its request types have no
-//! field for them. It returns text, or choices for a form that the person still has to run.
+//! It never calculates, never runs an analysis and never sees data rows. It returns text, or choices
+//! that the person approves before the app runs them. Written answers of people are the one part of a
+//! file that a task can hold: `Task::Themes`, and the person sees them before they are sent.
 
 mod keys;
 mod numbers;
@@ -12,7 +13,8 @@ pub use keys::Keys;
 pub use numbers::Segment;
 pub use provider::{Assistant, Connection, Provider};
 pub use task::{
-    AnalysisInfo, ColumnInfo, Language, Preview, Reply, ResultText, Table, TableRow, Task,
+    AnalysisInfo, ColumnInfo, Finding, Language, Preview, Reply, ResultText, Sentence, Step, Table,
+    TableRow, Task, Topic, Turn,
 };
 
 /// The screen translates the code. No variant carries what the service wrote, because services

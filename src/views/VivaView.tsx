@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, FileDown, Shuffle, Timer } from "lucide-react";
+import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainOutputError } from "../i18n/outputs";
 import { vivaText } from "../i18n/viva";
 import { useLook } from "../look";
 import { isLinked } from "./chapter";
+import { ExaminerPanel } from "./ExaminerPanel";
 import { saveReports } from "./saveReports";
 import { FileLanguagePicker, useThesisFiles } from "./thesisFiles";
 import { chapterIn, itemsIn, vivaIn } from "./thesisWords";
@@ -69,6 +71,7 @@ export const VivaView: React.FC<{
   const questions = useMemo(() => questionsIn(locale), [questionsIn, locale]);
   const isReady = (id: string) => viva[id]?.ready === true;
 
+  const [ai] = useState(loadAiSettings);
   const [shown, setShown] = useState(false);
   const [minutes, setMinutes] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -193,6 +196,7 @@ export const VivaView: React.FC<{
                 </section>
               </div>
             )}
+            {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} />}
             <label className="da-check">
               <input type="checkbox" checked={isReady(question.id)} onChange={(e) => edit({ ready: e.target.checked })} />
               <span>{t.ready}</span>

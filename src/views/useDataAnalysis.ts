@@ -81,8 +81,8 @@ interface MainRun {
 
 /** Where finished results go. An update belongs to the result before it; a new one stands beside it. */
 export interface ResultSink {
-  /** "beside": a new result that later updates do not belong to. */
-  onResult: (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => void;
+  /** "beside": a new result that later updates do not belong to. An answer is the id of its entry. */
+  onResult: (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => unknown;
   onDraft: (text: string | null) => void;
   /** The person did something that they may want to return to. */
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
@@ -383,6 +383,35 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (next) execute(next, "new", source && sessionOf(data, source, { ...choices, ...example }, preparation, true, autoUpdate));
   };
 
+  /** Runs several analyses one after another. Each result is an entry of its own, and the form stays as it is. */
+  const runSteps = async (steps: Choices[], on: { start: (place: number) => void; end: (place: number, outcome: { itemId: string | null } | { error: unknown }) => void; stopped: () => boolean }) => {
+    if (!data || !source) return;
+    const { file } = open.current;
+    // Another file, or no file, was opened while R worked.
+    const left = () => open.current.file !== file;
+    setBusy("run");
+    try {
+      for (const [place, step] of steps.entries()) {
+        if (on.stopped() || left()) break;
+        const wanted = readChoices(data, step).request;
+        if (!wanted) continue;
+        on.start(place);
+        try {
+          const result = await api.runDataAnalysis(wanted);
+          if (left()) break;
+          const work = sessionOf(data, source, step, preparation, true, autoUpdate);
+          sink.current?.onStep?.("run", work, { request: wanted, result });
+          const entry = sink.current?.onResult(result, "beside", { work, request: { ...wanted, token: "" }, followUp: null });
+          on.end(place, { itemId: typeof entry === "string" ? entry : null });
+        } catch (error) {
+          on.end(place, { error });
+        }
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
   /** Continues the saved work, optionally with the file at another place. */
   const restore = (path?: string) =>
     opening(async () => {
@@ -504,7 +533,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedResult(null);
       setPublishedError(null);
     },
-    runExample, startOver,
+    runExample, runSteps, startOver,
     lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, goBackTo, snapshot, forget, close, fileChanged, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };

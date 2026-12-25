@@ -203,7 +203,7 @@ export const AiSettings: React.FC = () => {
 
           {error !== null && (
             <p className="callout callout-err" role="alert">
-              {explainAiError(error, locale)}
+              {explainAiError(error, locale, provider)}
             </p>
           )}
         </>

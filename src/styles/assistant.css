@@ -1,0 +1,88 @@
+.as-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.as-step {
+  display: grid;
+  gap: 6px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--border-subtle);
+}
+.as-step > p {
+  margin: 0;
+}
+.as-out > :not(.as-head) {
+  opacity: 0.55;
+}
+.as-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.as-hypothesis {
+  font-weight: 600;
+}
+.as-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+.as-columns > div {
+  display: flex;
+  gap: 6px;
+}
+.as-columns dt {
+  color: var(--text-muted);
+}
+.as-columns dd {
+  margin: 0;
+}
+.as-talk {
+  display: grid;
+  gap: 12px;
+}
+.as-turn {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--border-subtle);
+}
+.as-turn.as-other {
+  border-inline-start-color: var(--accent);
+}
+.as-turn p {
+  margin: 0;
+}
+.as-sentence {
+  margin: 0 0 10px;
+}
+.as-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.as-pick {
+  max-height: 260px;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+.as-quote {
+  margin: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--border-strong);
+}
+.as-calls {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+.claude-steps,
+.claude-calls {
+  margin: 0;
+  padding-inline-start: 1.4em;
+  display: grid;
+  gap: 4px;
+}

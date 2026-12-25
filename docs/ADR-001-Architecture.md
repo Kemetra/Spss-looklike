@@ -36,3 +36,8 @@ React Presentation (src/)
 
 ## Amendment, 2026-12-24: optional AI assistant
 The app itself still has no cloud backend and no telemetry. At the owner's request, a person can turn on an AI assistant with their own key, which contacts the service they choose. It lives in `crates/ai`, which nothing in `crates/core` depends on, so every analysis works without a key or the internet. See the [design](superpowers/specs/2026-12-24-optional-ai-assistant-design.md) and threats T11 to T13.
+
+## Amendment, 2026-12-25: the assistant's second wave, and the app inside Claude
+The assistant can also plan several analyses, answer from saved results, check a chapter, question the person in the viva room and group written answers ([plan and rules](plans/2026-12-25-assistant-second-wave.md)). It still never calculates, and nothing runs before the person approves. What participants wrote is sent only to group written answers, after the person sees it and presses Send.
+
+`crates/link` lets the Claude desktop app reach this one through an extension that the app itself writes. The switch is off at first. While it is on, the app listens on a random port of `127.0.0.1`. `core` and `ai` know nothing of it. See threat T16.

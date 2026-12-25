@@ -3922,6 +3922,7 @@ dependencies = [
  "serde_json",
  "thesis-studio-ai",
  "thesis-studio-core",
+ "thesis-studio-link",
 ]
 
 [[package]]
@@ -5320,6 +5321,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "thesis-studio-ai",
  "thesis-studio-core",
+ "thesis-studio-link",
  "windows-sys 0.59.0",
 ]
 
@@ -5364,6 +5366,17 @@ dependencies = [
  "uuid",
  "walkdir",
  "windows-sys 0.59.0",
+ "zip 2.6.1",
+]
+
+[[package]]
+name = "thesis-studio-link"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
  "zip 2.6.1",
 ]
 

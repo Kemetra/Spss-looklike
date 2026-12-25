@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileDown, Link2, Plus, Trash2, Unlink } from "lucide-react";
+import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
@@ -8,9 +9,11 @@ import { chapterText, documentText } from "../i18n/chapter";
 import { explainOutputError } from "../i18n/outputs";
 import { useLook, type Look } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { NEW_CHAPTER, decide, disagreements, isPrivate, kindOf, mixesVersions, parseHypotheses, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
+import { DESCRIBING, NEW_CHAPTER, decide, disagreements, isLinked, isPrivate, kindOf, mixesVersions, newLink, parseHypotheses, resolve, suggest, tableKeys, withHypotheses, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import { findingsOf, testName } from "./findings";
+import { resultsForAi } from "./resultsForAi";
+import { ReviewPanel } from "./ReviewPanel";
 import { saveReports } from "./saveReports";
 import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisFiles, useThesisNames } from "./thesisFiles";
 import { chapterIn, itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
@@ -20,9 +23,6 @@ import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
 
 const KINDS: HypothesisKind[] = ["research", "null", "question"];
-const newLink = (itemId: string): LinkedResult => ({ itemId, findings: null, expected: null, skip: [] });
-/** Results that describe the data and test nothing. */
-const DESCRIBING = ["descriptives", "item_table", "reliability"];
 
 /** One linked result: what the decision rests on, the direction, and the tables to show. */
 const LinkEditor: React.FC<{
@@ -125,6 +125,7 @@ export const ChapterView: React.FC<{
   const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
   const describing = analyses.filter((i) => DESCRIBING.includes(i.result.analysis) || chapter.before.some((l) => l.itemId === i.id));
 
+  const [ai] = useState(loadAiSettings);
   const [typed, setTyped] = useState("");
   const [removed, setRemoved] = useState<{ hypothesis: Hypothesis; index: number } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -144,9 +145,7 @@ export const ChapterView: React.FC<{
   const add = () => {
     const found = parseHypotheses(typed);
     if (found.length === 0) return;
-    // The description of the sample belongs in every such chapter, so it is offered ticked the first time.
-    const first = chapter.hypotheses.length === 0 && chapter.before.length === 0 ? describing.map((i) => newLink(i.id)) : chapter.before;
-    change({ before: first, hypotheses: [...chapter.hypotheses, ...found.map((h) => ({ id: crypto.randomUUID(), ...h, results: [], comment: "" }))] });
+    change(withHypotheses(chapter, found, items));
     setTyped("");
     setRemoved(null);
   };
@@ -411,8 +410,22 @@ export const ChapterView: React.FC<{
           </Disclosure>
         </section>
       )}
+
+      {ai.on && analyses.length > 0 && <ChapterReview settings={ai} chapter={chapter} items={items} words={files.words} />}
     </div>
   );
+};
+
+/** The assistant reads what the preview shows, in the language of the screen. */
+const ChapterReview: React.FC<{ settings: AiSettingsValue; chapter: Chapter; items: OutputItem[]; words: ThesisWords }> = ({ settings, chapter, items, words }) => {
+  const { locale } = useI18n();
+  const look = useLook();
+  const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterReport(chapter, items, words, look, locale) : null), [chapter, items, words, look, locale]);
+  const results = useMemo(() => {
+    const own = items.filter((i) => isLinked(chapter, i.id));
+    return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale).map((r) => r.text);
+  }, [chapter, items, words, locale]);
+  return <ReviewPanel key={locale} settings={settings} report={report} results={results} />;
 };
 
 /** The chapter in one language: the texts of the person are exchanged first, and the decisions stay. */

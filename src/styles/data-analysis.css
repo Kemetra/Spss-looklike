@@ -218,7 +218,9 @@
   white-space: pre-wrap;
 }
 
-.ai-reply mark {
+.ai-reply mark,
+.as-turn mark,
+.as-sentence mark {
   padding: 0 3px;
   border-radius: 3px;
   background: var(--state-warn-bg);

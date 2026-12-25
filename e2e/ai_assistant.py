@@ -42,8 +42,8 @@ class Model(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         seen.append(body)
         if "response_format" in body:
-            text = json.dumps({"analysis": "compare_groups", "outcome": "V3", "group": "V2", "variables": [],
-                               "reason": "لأنك تقارن متوسط الدرجة بين مجموعتين مختلفتين."}, ensure_ascii=False)
+            text = json.dumps({"steps": [{"hypothesis": 0, "analysis": "compare_groups", "outcome": "V3", "group": "V2", "variables": [],
+                               "aim": "لأنك تقارن متوسط الدرجة بين مجموعتين مختلفتين."}], "note": ""}, ensure_ascii=False)
         else:
             # The Welch row starts with two empty cells: Levene's test stands beside the other row.
             t = re.search(r'"label": "[^"]*(?:Welch|ولش)[^"]*",\s*"cells": \[(?:\s*"",)*\s*"([^"]+)"', body["messages"][1]["content"]).group(1)
@@ -100,7 +100,7 @@ def main():
                 page.locator(".cat, .an-form").first.wait_for()
 
             open_file()
-            assert page.get_by_text("ساعدني أختار").count() == 0, "an AI button while it is off"
+            assert page.get_by_text("اطلب بكلامك").count() == 0, "an AI button while it is off"
             assert not seen
 
             section("الإعدادات")
@@ -113,17 +113,19 @@ def main():
             page.get_by_text("الاتصال يعمل.").wait_for()
 
             section("التحليل")
-            page.get_by_role("textbox", name="اكتب ما تريد").fill("هل يوجد فرق بين الذكور والإناث في الدرجات؟")
+            page.get_by_label("اكتب ما تريد معرفته").fill("هل يوجد فرق بين الذكور والإناث في الدرجات؟")
             page.get_by_role("button", name="متابعة").click()
             page.get_by_role("button", name="اعرض ما سيُرسل بالضبط").click()
             page.wait_for_timeout(300)
             page.screenshot(path=SHOTS / "2-before-sending.png", full_page=True)
             assert not seen, "sent before Send was pressed"
             page.get_by_role("button", name="أرسل", exact=True).click()
-            page.get_by_text("تم ملء الاختيارات").wait_for()
-            run = page.get_by_role("button", name="شغّل التحليل")
-            assert run.is_disabled(), "the paired question must still be answered by the person"
+            plan = page.locator(".as-plan")
+            plan.get_by_text("لأنك تقارن متوسط الدرجة").wait_for()
+            assert plan.get_by_role("button", name="موافق، شغّلها").is_disabled(), "the paired question must still be answered by the person"
+            plan.get_by_role("button", name="افتحها في النموذج").click()
             page.locator("input[name=da-paired]").first.check()
+            run = page.locator(".an-form").get_by_role("button", name="شغّل التحليل")
             page.screenshot(path=SHOTS / "3-suggestion.png", full_page=True)
             run.click()
 
@@ -165,7 +167,7 @@ def main():
             assert not errors, errors
             page.locator("[data-language-switch]").click()
             shell.analyses(page)
-            page.get_by_role("heading", name="Help me choose").wait_for()
+            page.get_by_role("heading", name="Proposed analyses").wait_for()
         print("AI assistant: all checks passed. Screenshots:", SHOTS)
     finally:
         for s in started:

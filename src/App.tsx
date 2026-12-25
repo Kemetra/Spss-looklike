@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
+import { loadAiSettings } from "./ai";
 import { api } from "./api/client";
 import type {
   AdapterSummary,
@@ -33,6 +34,10 @@ import { VersionsView } from "./views/VersionsView";
 import { CommentsView } from "./views/CommentsView";
 import { PriorStudiesView } from "./views/PriorStudiesView";
 import { WordsView } from "./views/WordsView";
+import { AskResultsView, NO_TALK, type ResultsTalk } from "./views/AskResultsView";
+import { usePlan } from "./views/usePlan";
+import { answerCall } from "./views/claudeTools";
+import { useClaudeLink } from "./views/useClaudeLink";
 import { ThesisNamesProvider } from "./views/thesisFiles";
 import { itemsIn } from "./views/thesisWords";
 import { ThesisNotices } from "./components/ThesisBar";
@@ -52,6 +57,7 @@ import { WritingView } from "./views/WritingView";
 import { fileColumnNames } from "./views/analysisChoices";
 import { rememberKind } from "./views/catalogue";
 import { titleOf } from "./views/outputExport";
+import { assistantText } from "./i18n/assistant";
 import { chapterText } from "./i18n/chapter";
 import { commentsText } from "./i18n/comments";
 import { dataAnalysisText } from "./i18n/dataAnalysis";
@@ -71,13 +77,16 @@ const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
   const history = useHistory();
   const dataAnalysis = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft, onStep: history.add });
+  const plan = usePlan(dataAnalysis, outputs);
   const repeat = useRepeat(outputs.addRepeated);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
   const planning = usePlanning();
   /** The question that is open in the viva room, so that a look at a result does not lose it. */
   const [question, setQuestion] = useState<string | null>(null);
+  const [talk, setTalk] = useState<ResultsTalk>(NO_TALK);
   const { t, tx, tb, locale } = useI18n();
+  const claude = useClaudeLink((tool, args) => answerCall(tool, args, { data: dataAnalysis.data, items: outputs.items, locale, plan }));
   const [activeSection, setActiveSection] = useState<NavSection>("home");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -284,6 +293,8 @@ const WorkspaceApp: React.FC = () => {
       // A repeat that was stopped would go on in the wrong list.
       repeat.close();
       setQuestion(null);
+      setTalk(NO_TALK);
+      plan.clear();
       // Every other page may be about something that only the last thesis had.
       if (activeSection !== "outputs") handleNavigate({ section: "home" });
     },
@@ -324,7 +335,7 @@ const WorkspaceApp: React.FC = () => {
     ...(outputs.items.length > 0 ? [page("thesis", thesisText[locale].open)] : []),
     page("words", wordsText[locale].open),
     page("comments", commentsText[locale].open),
-    ...(hasResults ? [page("papers", papersText[locale].open), page("prior", priorText[locale].open), page("viva", vivaText[locale].open), page("versions", versionsText[locale].open)] : []),
+    ...(hasResults ? [page("papers", papersText[locale].open), page("prior", priorText[locale].open), page("viva", vivaText[locale].open), page("versions", versionsText[locale].open), ...(loadAiSettings().on ? [page("ask", assistantText[locale].ask.open)] : [])] : []),
     menuPlace("scripts", scriptText[locale].nav),
     menuPlace("study", tx("Study in a folder", "دراسة في مجلد")),
     menuPlace("checks", dataAnalysisText[locale].checksLink),
@@ -375,6 +386,14 @@ const WorkspaceApp: React.FC = () => {
         error={activeSection === "outputs" ? null : outputs.error}
           onFindData={() => openMenu("analyse")}
         />
+        {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (
+          <div className="callout callout-info row-wrap" role="status">
+            <span>{assistantText[locale].claude.proposal(plan.plan.steps.length)}</span>
+            <button type="button" className="btn btn-sm" onClick={() => openMenu("analyse")}>
+              {assistantText[locale].claude.look}
+            </button>
+          </div>
+        )}
         {held && (
           <div className="drop-window" role="status">
             <strong>{thesesText[locale].drop}</strong>
@@ -386,7 +405,7 @@ const WorkspaceApp: React.FC = () => {
           <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} chapter={outputs.chapter} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} chapter={outputs.chapter} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
         {activeSection === "scripts" && (
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
@@ -408,6 +427,7 @@ const WorkspaceApp: React.FC = () => {
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
         {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "ask" && <AskResultsView items={outputs.items} talk={talk} onTalk={setTalk} onShowResult={showResult} onSettings={() => openMenu("settings")} onBack={showWriting} />}
         {activeSection === "words" && <WordsView items={outputs.items} onBack={showWriting} />}
         {activeSection === "checks" && <NumberChecksView />}
         {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
@@ -475,6 +495,7 @@ const WorkspaceApp: React.FC = () => {
             adapters={adapters}
             activeWorkspace={overview?.workspace ?? null}
             rSetup={rSetup ?? rReady}
+            claude={claude}
             onRuntimeChange={changeRuntime}
           />
         )}

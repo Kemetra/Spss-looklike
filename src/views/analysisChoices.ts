@@ -1,6 +1,6 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
 import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Factoring, FollowUpKind, Preparation, RatingTask, ShakeRecord, Structure } from "../types/dataAnalysis";
-import { isMore, readMore, type MoreKind } from "./moreChoices";
+import { isMore, readMore } from "./moreChoices";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
@@ -12,9 +12,6 @@ export const isFurther = (kind: AnalysisKind): kind is FurtherKind => FURTHER.in
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" =>
   kind === "mediation" || kind === "moderation" || kind === "agreement" || kind === "turning";
 const isStructural = (kind: AnalysisKind) => kind === "pls" || kind === "sem" || kind === "fairness";
-/** Kinds that the optional AI cannot suggest, because they have parts that a suggestion cannot name yet. */
-export const needsForm = (kind: AnalysisKind): kind is "mediation" | "moderation" | "agreement" | "turning" | "pls" | "sem" | "fairness" | "theories" | "cause_map" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "raters" | "outcomes" | FurtherKind | MoreKind =>
-  isMore(kind) || kind === "raters" || kind === "outcomes" || kind === "logistic" || kind === "factorial" || kind === "find_factors" || isModel(kind) || isFurther(kind) || isStructural(kind) || kind === "theories" || kind === "cause_map" || kind === "answer_signs";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
 export const MAX_CONSTRUCTS = 15;

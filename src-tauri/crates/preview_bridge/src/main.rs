@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use thesis_studio_ai::{Assistant, Connection, Provider, Task};
@@ -18,6 +18,7 @@ use thesis_studio_core::models::{
 };
 use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::AppService;
+use thesis_studio_link::Link;
 
 fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
@@ -57,6 +58,27 @@ fn dispatch_ai(ai: &Assistant, cmd: &str, args: &Value) -> Option<Result<Value, 
     matches!(
         cmd,
         "ai_has_key" | "ai_save_key" | "ai_delete_key" | "ai_models" | "ai_preview" | "ai_ask"
+    )
+    .then(run)
+}
+
+/// The way for the Claude desktop app, or `None` when `cmd` is not one of its commands.
+fn dispatch_link(link: &Link, cmd: &str, args: &Value) -> Option<Result<Value, String>> {
+    let run = || -> Result<Value, String> {
+        Ok(match cmd {
+            "link_start" => json!(link.start()?),
+            "link_stop" => json!(link.stop()),
+            "link_take" => json!(link.take()),
+            "link_answer" => json!(link.answer(
+                args["id"].as_u64().ok_or("id")?,
+                serde_json::from_value(args["answer"].clone()).map_err(|e| e.to_string())?,
+            )),
+            _ => json!(link.save_extension(Path::new(args["dest"].as_str().ok_or("dest")?))?),
+        })
+    };
+    matches!(
+        cmd,
+        "link_start" | "link_stop" | "link_take" | "link_answer" | "link_extension"
     )
     .then(run)
 }
@@ -592,7 +614,7 @@ Connection: close\r\n\r\n",
     let _ = stream.flush();
 }
 
-fn handle_client(mut stream: TcpStream, svc: Arc<AppService>, ai: Arc<Assistant>) {
+fn handle_client(mut stream: TcpStream, svc: Arc<AppService>, ai: Arc<Assistant>, link: Arc<Link>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
@@ -668,6 +690,7 @@ fn handle_client(mut stream: TcpStream, svc: Arc<AppService>, ai: Arc<Assistant>
         let cmd = req.get("cmd").and_then(|v| v.as_str()).unwrap_or("");
         let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
         let result = dispatch_ai(&ai, cmd, &args)
+            .or_else(|| dispatch_link(&link, cmd, &args))
             .or_else(|| dispatch_scripts(&svc, cmd, &args))
             .unwrap_or_else(|| dispatch(&svc, cmd, &args));
         let reply = match result {
@@ -699,6 +722,7 @@ fn main() {
     }
     let svc = Arc::new(service);
     let ai = Arc::new(Assistant::default());
+    let link = Arc::new(Link::new(db_path.parent().unwrap_or(Path::new("."))));
 
     let addr = format!("127.0.0.1:{port}");
     let listener = TcpListener::bind(&addr).expect("Failed to bind preview_bridge to 127.0.0.1");
@@ -706,6 +730,7 @@ fn main() {
     for stream in listener.incoming().flatten() {
         let s = Arc::clone(&svc);
         let ai = Arc::clone(&ai);
-        std::thread::spawn(move || handle_client(stream, s, ai));
+        let link = Arc::clone(&link);
+        std::thread::spawn(move || handle_client(stream, s, ai, link));
     }
 }

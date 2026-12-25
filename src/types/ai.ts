@@ -21,6 +21,8 @@ export interface AiAnalysis {
   needsOutcome: boolean;
   needsGroup: boolean;
   minVariables: number;
+  /** What the fields mean, where their names do not say it. */
+  fields?: string;
 }
 
 export interface AiResultText {
@@ -29,9 +31,20 @@ export interface AiResultText {
   notes: string[];
 }
 
+type Language = "ar" | "en";
 export type AiTask =
-  | { task: "suggest"; language: "ar" | "en"; question: string; columns: AiColumn[]; analyses: AiAnalysis[] }
-  | { task: "explain" | "draft"; language: "ar" | "en"; result: AiResultText };
+  | { task: "plan"; language: Language; request: string; hypotheses: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
+  | { task: "explain" | "draft"; language: Language; result: AiResultText }
+  | { task: "answer"; language: Language; question: string; results: AiResultText[] }
+  | { task: "review"; language: Language; paragraphs: string[]; results: AiResultText[] }
+  | { task: "examine"; language: Language; question: string; cover: string[]; evidence: string[]; turns: AiTurn[] }
+  | { task: "themes"; language: Language; question: string; topics: string[]; answers: string[] };
+
+/** What the examiner asked and what the person answered. */
+export interface AiTurn {
+  ask: string;
+  answer: string;
+}
 
 export interface AiPreview {
   instructions: string;
@@ -43,7 +56,53 @@ export interface AiSegment {
   unverified: boolean;
 }
 
+/** One analysis that is proposed. Columns are named by key. */
+export interface AiStep {
+  /** The place of its hypothesis, from 1; 0 for none. */
+  hypothesis: number;
+  analysis: string;
+  outcome: string | null;
+  group: string | null;
+  variables: string[];
+  reason: string;
+}
+
+/** `results` are places in the list that was sent, from 1. */
+export interface AiSentence {
+  segments: AiSegment[];
+  results: number[];
+}
+
+export type FindingKind = "cause" | "proof" | "equal" | "size" | "beyond" | "number";
+export interface AiFinding {
+  paragraph: number;
+  quote: string;
+  kind: FindingKind;
+  why: string;
+  better: AiSegment[];
+}
+
+export interface AiTopic {
+  name: string;
+  /** Places in the list that was sent, from 1. */
+  answers: number[];
+}
+
+/** One question of the Claude desktop app, and what the app says to it. */
+export interface ClaudeQuestion {
+  id: number;
+  tool: string;
+  arguments: unknown;
+}
+export interface ClaudeAnswer {
+  ok: boolean;
+  text: string;
+}
+
 export type AiReply =
-  | { type: "suggestion"; analysis: string; outcome: string | null; group: string | null; variables: string[]; reason: string }
-  | { type: "noSuggestion"; reason: string }
-  | { type: "text"; segments: AiSegment[] };
+  | { type: "plan"; steps: AiStep[]; dropped: number; note: string }
+  | { type: "text"; segments: AiSegment[] }
+  | { type: "answer"; sentences: AiSentence[] }
+  | { type: "review"; findings: AiFinding[]; dropped: number }
+  | { type: "examine"; comment: AiSegment[]; missing: AiSegment[][]; next: AiSegment[] }
+  | { type: "themes"; topics: AiTopic[] };
