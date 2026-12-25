@@ -77,7 +77,7 @@ def main():
             page.get_by_text("هذه إجابات خيالية").wait_for()
             button("هل يختلف الرضا بين الذكور والإناث؟").click()
             finished()
-            button("ساعدني أختار").focus()
+            button("أي تحليل أحتاج؟").focus()
             page.keyboard.press("Enter")
             chooser = page.get_by_role("region", name="أي تحليل أحتاج؟")
             expect(chooser.locator(".pp-ask")).to_have_text("ماذا تريد أن تعرف؟")

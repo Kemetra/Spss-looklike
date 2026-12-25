@@ -6,8 +6,8 @@ import { follow, isAdvice, type Advice } from "../views/chooser";
 import "../styles/papers.css";
 
 const words = {
-  en: { open: "Help me choose", title: "Which analysis do I need?", close: "Close", answers: "Your answers", change: "Change this answer", fits: "This one fits", use: "Use this analysis", again: "Start over", then: "Nothing runs yet. You choose the columns next." },
-  ar: { open: "ساعدني أختار", title: "أي تحليل أحتاج؟", close: "أغلق", answers: "إجاباتك", change: "غيّر هذه الإجابة", fits: "هذا هو المناسب", use: "استخدم هذا التحليل", again: "ابدأ من جديد", then: "لن يعمل شيء الآن. بعدها تختار الأعمدة." },
+  en: { open: "Which analysis do I need?", title: "Which analysis do I need?", close: "Close", answers: "Your answers", change: "Change this answer", fits: "This one fits", use: "Use this analysis", again: "Start over", then: "Nothing runs yet. You choose the columns next." },
+  ar: { open: "أي تحليل أحتاج؟", title: "أي تحليل أحتاج؟", close: "أغلق", answers: "إجاباتك", change: "غيّر هذه الإجابة", fits: "هذا هو المناسب", use: "استخدم هذا التحليل", again: "ابدأ من جديد", then: "لن يعمل شيء الآن. بعدها تختار الأعمدة." },
 };
 
 /** Plain questions that end at an analysis, with the reason. It only fills in the choice; it never runs anything. */

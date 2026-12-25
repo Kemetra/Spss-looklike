@@ -8,7 +8,7 @@ no part calculates a statistic of its own.
 
 | Part | Place | Made from |
 |---|---|---|
-| Help me choose | "Analyse my data", above the list of analyses | answers to at most four questions |
+| Which analysis do I need? | "Analyse my data", above the list of analyses | answers to at most four questions |
 | Method | "Papers of the thesis", opened from Output | what each saved result says was done |
 | References | the same page | the tests behind the saved results, and `references.ts` |
 | Definitions | the same page | the open data file with its preparation |
