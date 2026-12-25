@@ -6,12 +6,14 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
 import { MAX_REHEARSED, NO_STUDY, QUESTIONS, fieldsOf, readSample, sampleReport, type SampleForm } from "./planning";
+import { numberTables, useLook } from "../look";
 import type { Planning } from "./usePlanning";
 
 export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
   const t = planningText[locale].sample;
   const { sample, setSample, sampled, calculate, busy, failed } = planning;
+  const look = useLook();
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const { plan, problem } = readSample(sample);
@@ -40,7 +42,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
     if (!dest) return;
     try {
       setSaveError(null);
-      await api.exportAnalysisDocx(dest, report);
+      await api.exportAnalysisDocx(dest, numberTables(report, look), look);
       setSaved(true);
     } catch (e) {
       setSaveError(e);
@@ -174,7 +176,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
               )}
             </div>
           </div>
-          <ReportBody report={report} />
+          <ReportBody report={numberTables(report, look)} />
         </section>
       )}
     </div>
