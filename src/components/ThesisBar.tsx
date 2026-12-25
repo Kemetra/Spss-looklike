@@ -77,11 +77,11 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
   }, [notice]);
   return (
     <>
-      {notice && (
+      {notice && !(notice.failed && error === null) && (
         <div ref={box} className={`callout ${notice.failed ? "callout-err" : notice.dataMissing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={notice.failed ? "alert" : "status"}>
           <div>
             {notice.lines.map((line, i) => <p key={i}>{line(t)}</p>)}
-            {notice.failed && error !== null && <p>{explainOutputError(error, locale)}</p>}
+            {notice.failed && <p>{explainOutputError(error, locale)}</p>}
             {notice.dataMissing && <p>{t.dataMissing}</p>}
           </div>
           {notice.dataMissing && (

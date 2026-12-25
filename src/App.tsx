@@ -371,7 +371,8 @@ const WorkspaceApp: React.FC = () => {
       >
         <ThesisNotices
           theses={theses}
-          error={outputs.error}
+          // Output says it in its own place.
+        error={activeSection === "outputs" ? null : outputs.error}
           onFindData={() => openMenu("analyse")}
         />
         {held && (

@@ -182,8 +182,8 @@ def main():
             desktop()
             nav("المخرجات")
             shell.more(page, "افتح ملف مخرجات")
-            button("استبدلها").click()
-            page.get_by_text("تعذر فتح ملف بياناتها").wait_for()
+            button("أكمل دون حفظ").click()
+            page.get_by_text("ملف بياناتها ليس في مكانه").wait_for()
             entries.first.click()
             assert numbers() == before
             saved.write_text("{}")

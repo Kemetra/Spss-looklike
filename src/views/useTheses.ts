@@ -78,8 +78,13 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     await next([])();
   };
 
-  /** A file that is open already is read again. */
-  const open = (file: string) => (file === path && !outputs.unsaved && !busy ? show(file, [])() : leave((before) => show(file, before)));
+  const open = async (file: string) => {
+    if (file !== path || busy) return leave((before) => show(file, before));
+    // The same file again may be a wish to go back to it, so the changes are never saved over it unasked.
+    setNotice(null);
+    if (outputs.unsaved) setAsked(() => show(file, []));
+    else await show(file, [])();
+  };
   const pick = async () => {
     const file = await pickOpenFileDialog(t.open, EXTENSION, words.fileKind);
     if (file) await open(file);
