@@ -21,6 +21,9 @@ import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { EXAMPLES, KINDS, fileColumnNames, groupOptions, needsForm, type Choices, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import { HistoryPanel } from "./HistoryPanel";
+import type { useHistory } from "./useHistory";
+import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
@@ -78,7 +81,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; onShowOutputs: () => void }> = ({ session, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; onShowOutputs: () => void }> = ({ session, history, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -701,12 +704,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {data && !look && (
         <PageTabs<DataTab>
           label={q.tabsLabel}
-          tabs={(["check", "prepare", "analyse"] as const).map((id) => ({ id, label: q.tabs[id] }))}
+          tabs={[...(["check", "prepare", "analyse"] as const).map((id) => ({ id, label: q.tabs[id] })), { id: "history" as const, label: historyText[locale].tab }]}
           current={tab}
           onSelect={setTab}
         >
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
           {tab === "prepare" && <PreparePanel session={session} />}
+          {tab === "history" && <HistoryPanel session={session} history={history} />}
           {tab === "analyse" && <div className="stack stack-page">{analysePanel}</div>}
         </PageTabs>
       )}

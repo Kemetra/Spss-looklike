@@ -402,6 +402,14 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .load_outputs_draft()
             .map(|v| v.unwrap_or(Value::Null))
             .map_err(|e| e.to_string()),
+        "save_analysis_history" => svc
+            .save_analysis_history(args.get("steps").ok_or("Missing steps")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "load_analysis_history" => svc
+            .load_analysis_history()
+            .map(|v| v.unwrap_or(Value::Null))
+            .map_err(|e| e.to_string()),
         "save_output_file" => svc
             .save_output_file(&req_s("path")?, args.get("doc").ok_or("Missing doc")?)
             .map(|()| Value::Null)

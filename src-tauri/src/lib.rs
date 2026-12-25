@@ -502,6 +502,22 @@ fn load_outputs_draft(state: State<'_, AppState>) -> Result<Option<serde_json::V
 }
 
 #[tauri::command(async)]
+fn save_analysis_history(
+    state: State<'_, AppState>,
+    steps: serde_json::Value,
+) -> Result<(), String> {
+    state
+        .service
+        .save_analysis_history(&steps)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn load_analysis_history(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+    state.service.load_analysis_history().map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn save_output_file(
     state: State<'_, AppState>,
     path: String,
@@ -775,6 +791,8 @@ pub fn run() {
             load_analysis_session,
             save_outputs_draft,
             load_outputs_draft,
+            save_analysis_history,
+            load_analysis_history,
             save_output_file,
             open_output_file,
             read_thesis,

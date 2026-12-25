@@ -35,6 +35,7 @@ import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
+import type { HistoryStep } from "../views/history";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
 
 declare global {
@@ -147,6 +148,8 @@ export const api = {
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
   saveOutputsDraft: (draft: OutputsDraft) => callBackend<void>("save_outputs_draft", { draft }),
   loadOutputsDraft: () => callBackend<unknown>("load_outputs_draft"),
+  saveAnalysisHistory: (steps: HistoryStep[]) => callBackend<void>("save_analysis_history", { steps }),
+  loadAnalysisHistory: () => callBackend<unknown>("load_analysis_history"),
   saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
