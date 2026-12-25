@@ -1,4 +1,4 @@
-use crate::models::{HostTelemetry, RPackageInfo, RuntimeSnapshot};
+use crate::models::{HostTelemetry, RPackageInfo, RProblem, RuntimeSnapshot};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use sysinfo::System;
@@ -53,56 +53,201 @@ pub fn recommend_workers(default_workers: u32, max_workers: u32, host: &HostTele
         .max(1)
 }
 
+/// The oldest R that the app's own scripts are written for. Before 4.0, R read text columns differently.
+const OLDEST_R: u32 = 4;
+
+const RSCRIPT: &str = if cfg!(windows) {
+    "Rscript.exe"
+} else {
+    "Rscript"
+};
+
 pub fn find_rscript_executable(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = configured {
-        if p.is_file() {
-            return Some(p.to_path_buf());
-        }
-        return None;
+        return rscript_at(p);
+    }
+    // The Windows installer of R does not add it to PATH, and what is on PATH may be an old one.
+    #[cfg(windows)]
+    if let Some(found) = newest(&windows_r::homes()) {
+        return Some(found);
     }
     // Check PATH without mutating it.
-    let bin_name = if cfg!(windows) {
-        "Rscript.exe"
-    } else {
-        "Rscript"
-    };
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join(bin_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-    // The Windows R installer does not add R to PATH.
-    if cfg!(windows) {
-        return ["ProgramFiles", "LOCALAPPDATA"]
-            .iter()
-            .filter_map(std::env::var_os)
-            .map(PathBuf::from)
-            .flat_map(|base| [base.join("R"), base.join("Programs").join("R")])
-            .find_map(|dir| newest_installed_rscript(&dir));
-    }
-    None
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join(RSCRIPT))
+        .find(|candidate| candidate.is_file())
 }
 
-/// Newest `R-x.y.z/bin/Rscript.exe` under a Windows R install folder.
-fn newest_installed_rscript(r_dir: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(r_dir)
-        .ok()?
+/// The Rscript that a person means by a path: the file itself, another program of the same R such as
+/// Rgui.exe, the folder of one R, or the folder that holds several.
+pub fn rscript_at(path: &Path) -> Option<PathBuf> {
+    if path.is_file() {
+        let is_rscript = path
+            .file_stem()
+            .is_some_and(|n| n.eq_ignore_ascii_case("Rscript"));
+        let program_of_r = path.file_stem().is_some_and(|n| {
+            ["R", "Rgui", "Rterm"]
+                .iter()
+                .any(|p| n.eq_ignore_ascii_case(p))
+        });
+        return match path.parent() {
+            _ if is_rscript => Some(path.to_path_buf()),
+            Some(dir) if program_of_r => rscript_in(dir),
+            _ => None,
+        };
+    }
+    rscript_in(path).or_else(|| newest(&r_homes_in(path)))
+}
+
+fn rscript_in(dir: &Path) -> Option<PathBuf> {
+    [dir.join("bin"), dir.to_path_buf()]
+        .into_iter()
+        .map(|d| d.join(RSCRIPT))
+        .find(|p| p.is_file())
+}
+
+/// The folders named like `R-4.6.2` in one folder.
+fn r_homes_in(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
         .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            let version = name
-                .strip_prefix("R-")?
-                .split('.')
-                .map(|part| part.parse::<u32>().ok())
-                .collect::<Option<Vec<_>>>()?;
-            let rscript = entry.path().join("bin").join("Rscript.exe");
-            rscript.is_file().then_some((version, rscript))
-        })
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|home| version_of_home(home).is_some())
+        .collect()
+}
+
+/// `[4, 6, 2]` out of `R-4.6.2` or `R-4.6.2patched`.
+fn version_of_home(home: &Path) -> Option<Vec<u32>> {
+    let name = home.file_name()?.to_str()?;
+    first_version(name.strip_prefix("R-")?)
+}
+
+/// The first number with points in a text, such as `4.6.2` in `Rscript (R) version 4.6.2 (2026-10-31)`.
+fn first_version(text: &str) -> Option<Vec<u32>> {
+    text.split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .find(|part| part.contains('.') && part.starts_with(|c: char| c.is_ascii_digit()))?
+        .split('.')
+        .filter(|n| !n.is_empty())
+        .map(|n| n.parse().ok())
+        .collect()
+}
+
+/// The Rscript of the newest R among these folders. A folder without a version in its name comes last.
+fn newest(homes: &[PathBuf]) -> Option<PathBuf> {
+    homes
+        .iter()
+        .filter(|home| !being_installed(home))
+        .filter_map(|home| Some((version_of_home(home), rscript_in(home)?)))
         .max()
         .map(|(_, rscript)| rscript)
+}
+
+/// Whether an installer is still writing this R. Starting R then would lock files that the installer
+/// needs. The installer writes `unins000.dat` last; an R that came another way has no such file.
+fn being_installed(home: &Path) -> bool {
+    const LONGEST_INSTALL: std::time::Duration = std::time::Duration::from_secs(300);
+    !home.join("unins000.dat").exists()
+        && home
+            .metadata()
+            .and_then(|m| m.created())
+            .ok()
+            .and_then(|made| made.elapsed().ok())
+            .is_some_and(|age| cfg!(windows) && age < LONGEST_INSTALL)
+}
+
+/// Where R can be on Windows: the usual folders, and the places that its installer wrote in the registry.
+#[cfg(windows)]
+mod windows_r {
+    use std::path::PathBuf;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER,
+        HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY, RRF_RT_REG_SZ,
+    };
+
+    pub fn homes() -> Vec<PathBuf> {
+        let folder = |variable: &str, rest: &str| {
+            std::env::var_os(variable).map(|base| PathBuf::from(base).join(rest))
+        };
+        let mut found: Vec<PathBuf> = [
+            folder("ProgramFiles", "R"),
+            folder("ProgramW6432", "R"),
+            folder("LOCALAPPDATA", r"Programs\R"),
+            folder("USERPROFILE", r"Documents\R"),
+            Some(PathBuf::from(r"C:\R")),
+        ]
+        .into_iter()
+        .flatten()
+        .flat_map(|dir| super::r_homes_in(&dir))
+        .collect();
+        for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+            for name in [r"Software\R-core\R", r"Software\R-core\R64"] {
+                for view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
+                    found.extend(registered(root, name, view));
+                }
+            }
+        }
+        found
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain([0]).collect()
+    }
+
+    /// The `InstallPath` of the key itself and of the key of each version under it.
+    fn registered(root: HKEY, name: &str, view: u32) -> Vec<PathBuf> {
+        let mut key: HKEY = std::ptr::null_mut();
+        // SAFETY: every pointer is to a live local, and the key is closed below.
+        if unsafe { RegOpenKeyExW(root, wide(name).as_ptr(), 0, KEY_READ | view, &mut key) } != 0 {
+            return vec![];
+        }
+        let mut found: Vec<PathBuf> = install_path(key, "").into_iter().collect();
+        for index in 0.. {
+            let mut version = [0u16; 256];
+            let mut length = version.len() as u32;
+            // SAFETY: `length` is the size of `version`, and the unused outputs may be null.
+            let status = unsafe {
+                RegEnumKeyExW(
+                    key,
+                    index,
+                    version.as_mut_ptr(),
+                    &mut length,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            if status != 0 {
+                break;
+            }
+            found.extend(install_path(
+                key,
+                &String::from_utf16_lossy(&version[..length as usize]),
+            ));
+        }
+        // SAFETY: `key` was opened above.
+        unsafe { RegCloseKey(key) };
+        found
+    }
+
+    fn install_path(key: HKEY, sub: &str) -> Option<PathBuf> {
+        let mut text = [0u16; 1024];
+        let mut bytes = std::mem::size_of_val(&text) as u32;
+        // SAFETY: `bytes` is the size of `text`; the call ends the text with a zero.
+        let status = unsafe {
+            RegGetValueW(
+                key,
+                wide(sub).as_ptr(),
+                wide("InstallPath").as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                text.as_mut_ptr().cast(),
+                &mut bytes,
+            )
+        };
+        let end = text.iter().position(|c| *c == 0)?;
+        (status == 0 && end > 0).then(|| PathBuf::from(String::from_utf16_lossy(&text[..end])))
+    }
 }
 
 /// What the installed R says about itself. Asking takes R two start-ups, so callers may keep the answer.
@@ -184,6 +329,7 @@ pub fn detect_r_runtime(
     let Some(rscript) = find_rscript_executable(configured_path) else {
         return RuntimeSnapshot {
             r_available: false,
+            r_problem: Some(RProblem::Missing),
             rscript_path: configured_path.map(|p| p.display().to_string()),
             r_version: None,
             blas_info: None,
@@ -209,15 +355,32 @@ pub fn detect_r_runtime(
         .map(|s| (*s).to_string())
         .collect();
 
+    // Rscript.exe tells its version even when the R behind it cannot start, so the libraries count too.
+    let r_problem = if r_version.is_none() || packages.is_empty() {
+        Some(RProblem::Broken)
+    } else {
+        r_version
+            .as_deref()
+            .and_then(first_version)
+            .is_some_and(|v| v[0] < OLDEST_R)
+            .then_some(RProblem::TooOld)
+    };
+
     RuntimeSnapshot {
-        r_available: r_version.is_some(),
+        r_available: r_problem.is_none(),
+        r_problem,
         rscript_path: Some(rscript.display().to_string()),
         r_version,
         blas_info,
         lapack_info,
         packages,
         missing_required_packages,
-        detection_note: "Detected read-only via Rscript --version and installed.packages().".into(),
+        detection_note: match r_problem {
+            None => "Detected read-only via Rscript --version and installed.packages().",
+            Some(RProblem::TooOld) => "This R is too old. The app needs R 4.0 or newer.",
+            Some(_) => "R was found, but it did not start.",
+        }
+        .into(),
         measured_at,
         host,
     }
@@ -382,21 +545,110 @@ pub fn audit_workspace_environment(
 mod tests {
     use super::*;
 
+    fn r_home(home: &Path) -> PathBuf {
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(RSCRIPT), "").unwrap();
+        std::fs::write(bin.join("Rgui.exe"), "").unwrap();
+        // The installer writes this last.
+        std::fs::write(home.join("unins000.dat"), "").unwrap();
+        bin.join(RSCRIPT)
+    }
+
     #[test]
     fn picks_the_newest_complete_r_install() {
-        let root = std::env::temp_dir().join(format!("thesis-studio-r-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        for version in ["R-4.6.2", "R-4.10.0", "R-devel"] {
-            let bin = root.join(version).join("bin");
-            std::fs::create_dir_all(&bin).unwrap();
-            std::fs::write(bin.join("Rscript.exe"), "").unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("برامج R");
+        for version in ["R-4.6.2", "R-4.10.0patched", "R-devel"] {
+            r_home(&root.join(version));
         }
         // Uninstalled versions can leave an empty folder behind.
         std::fs::create_dir_all(root.join("R-5.0.0")).unwrap();
+        // A folder that only the registry knows can have any name.
+        let named = tmp.path().join("my own R");
+        r_home(&named);
 
-        let found = newest_installed_rscript(&root).unwrap();
-        assert_eq!(found, root.join("R-4.10.0").join("bin").join("Rscript.exe"));
-        assert!(newest_installed_rscript(&root.join("absent")).is_none());
-        std::fs::remove_dir_all(&root).unwrap();
+        let newest_one = root.join("R-4.10.0patched").join("bin").join(RSCRIPT);
+        let mut homes = r_homes_in(&root);
+        homes.push(named.clone());
+        assert_eq!(newest(&homes), Some(newest_one.clone()));
+        assert_eq!(newest(std::slice::from_ref(&named)), rscript_in(&named));
+        assert!(newest(&r_homes_in(&root.join("absent"))).is_none());
+
+        // Whatever the person points at, the same R is found.
+        let home = root.join("R-4.6.2");
+        let rscript = home.join("bin").join(RSCRIPT);
+        for chosen in [
+            home.clone(),
+            home.join("bin"),
+            rscript.clone(),
+            home.join("bin").join("Rgui.exe"),
+        ] {
+            assert_eq!(
+                rscript_at(&chosen),
+                Some(rscript.clone()),
+                "{}",
+                chosen.display()
+            );
+        }
+        assert_eq!(rscript_at(&root), Some(newest_one));
+        assert_eq!(rscript_at(&home.join("unins000.dat")), None);
+        assert_eq!(rscript_at(&root.join("absent")), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn leaves_an_r_alone_while_it_is_being_installed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("R-4.6.2");
+        let rscript = r_home(&home);
+        std::fs::remove_file(home.join("unins000.dat")).unwrap();
+        assert_eq!(newest(std::slice::from_ref(&home)), None);
+        std::fs::write(home.join("unins000.dat"), "").unwrap();
+        assert_eq!(newest(&[home]), Some(rscript));
+    }
+
+    #[test]
+    fn says_why_r_cannot_be_used() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("R-4.6.2");
+        r_home(&home);
+        let look = |version: Option<&str>, starts: bool| {
+            let probe = RProbe {
+                version: version.map(String::from),
+                packages: if starts {
+                    vec![RPackageInfo {
+                        name: "stats".into(),
+                        version: "4".into(),
+                    }]
+                } else {
+                    vec![]
+                },
+                ..RProbe::default()
+            };
+            detect_r_runtime(Some(&home), &[], |_| probe).r_problem
+        };
+        assert_eq!(
+            look(Some("Rscript (R) version 4.6.2 (2026-10-31)"), true),
+            None
+        );
+        assert_eq!(
+            look(
+                Some("R scripting front-end version 3.6.3 (2020-02-29)"),
+                true
+            ),
+            Some(RProblem::TooOld)
+        );
+        // Rscript.exe answers although the R behind it does not start.
+        assert_eq!(
+            look(Some("Rscript (R) version 4.6.2 (2026-10-31)"), false),
+            Some(RProblem::Broken)
+        );
+        assert_eq!(look(None, false), Some(RProblem::Broken));
+        let absent = detect_r_runtime(Some(&tmp.path().join("absent")), &[], |_| {
+            unreachable!("there is nothing to ask")
+        });
+        assert_eq!(absent.r_problem, Some(RProblem::Missing));
+        assert!(!absent.r_available);
     }
 }

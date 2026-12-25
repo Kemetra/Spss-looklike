@@ -19,7 +19,9 @@ export const HomeView: React.FC<{
   planning: ReturnType<typeof usePlanning>;
   onOpen: (id: MenuId) => void;
   onChooser: () => void;
-}> = ({ analysis, outputs, planning, onOpen, onChooser }) => {
+  /** How to get R, while it is missing. */
+  rSetup?: React.ReactNode;
+}> = ({ analysis, outputs, planning, onOpen, onChooser, rSetup }) => {
   const { locale, tx, dir } = useI18n();
   const t = dataAnalysisText[locale];
   const { data, offer, busy } = analysis;
@@ -89,6 +91,8 @@ export const HomeView: React.FC<{
           )}
         </div>
       </section>
+
+      {rSetup}
 
       <section>
         <h2 className="sheet-title">{tx("The steps of your work", "خطوات رسالتك")}</h2>

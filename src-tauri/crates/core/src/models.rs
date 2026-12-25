@@ -74,10 +74,22 @@ pub struct RPackageInfo {
     pub version: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RProblem {
+    Missing,
+    TooOld,
+    /// It is there, but it does not start.
+    Broken,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeSnapshot {
     pub r_available: bool,
+    /// Why R cannot be used, so that the page can say what to do about it.
+    #[serde(default)]
+    pub r_problem: Option<RProblem>,
     pub rscript_path: Option<String>,
     pub r_version: Option<String>,
     pub blas_info: Option<String>,

@@ -1,4 +1,5 @@
 mod demo;
+mod start;
 
 use std::sync::Arc;
 use tauri::{Manager, State, WindowEvent};
@@ -874,7 +875,10 @@ fn ai_ask(ai: State<'_, Assistant>, connection: Connection, task: Task) -> Resul
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    if !start::window_can_open() {
+        return;
+    }
+    let started = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data = app
@@ -887,7 +891,14 @@ pub fn run() {
                     .join("r_bridge")
                     .join("invoke_approved.R")
             });
-            let mut service = AppService::open(&db_path, bridge)?;
+            let mut service = match AppService::open(&db_path, bridge) {
+                Ok(service) => service,
+                // An error returned from here would close the app without a word.
+                Err(e) => {
+                    start::could_not_start(&e.to_string());
+                    std::process::exit(1);
+                }
+            };
             // Libraries are large, so they stay out of the folder that Windows may copy between computers.
             if let Ok(local) = app.path().app_local_data_dir() {
                 service.set_library_root(local.join("r-library"));
@@ -918,6 +929,7 @@ pub fn run() {
             get_workspace_overview,
             get_runtime_snapshot,
             set_rscript_path,
+            start::open_r_download,
             list_adapters,
             get_active_run,
             preview_command,
@@ -1001,6 +1013,8 @@ pub fn run() {
             ai_preview,
             ai_ask,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Thesis Studio");
+        .run(tauri::generate_context!());
+    if let Err(e) = started {
+        start::could_not_start(&e.to_string());
+    }
 }

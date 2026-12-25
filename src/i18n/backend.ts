@@ -157,6 +157,8 @@ const EXACT: Record<string, string> = {
   "Read-only audit. Thesis Studio never auto-installs or modifies R packages; review and run commands manually in your R console if desired.":
     "هذا فحص فقط. البرنامج لا يثبّت حزم R ولا يغيّرها. إن أردت، انسخ الأوامر وشغّلها بنفسك داخل R.",
   "Detected read-only via Rscript --version and installed.packages().": "وجدنا برنامج R على جهازك.",
+  "This R is too old. The app needs R 4.0 or newer.": "نسخة R على جهازك قديمة. يحتاج البرنامج إلى R 4.0 أو أحدث.",
+  "R was found, but it did not start.": "برنامج R موجود، لكنه لم يعمل.",
   "Rscript not found. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.":
     "لم نجد برنامج R على جهازك. تصفّح النتائج يعمل دونه، وتشغيل التحليلات يحتاج إليه.",
   "CONFIDENTIALITY NOTICE: Aggregate evidence summary only. Individual/branch-level restricted artifacts, raw data, and RDS binaries are excluded. Verify before sharing externally.":
