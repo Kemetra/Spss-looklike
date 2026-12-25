@@ -22,7 +22,7 @@ const en = {
     },
     spss: {
       title: "Answers printed by SPSS",
-      text: "The JASP team published the output of SPSS 26 for examples from a statistics textbook (Hays, 1974). Our numbers must agree in every digit they printed. For the t-test they published only the averages, spreads and group sizes, so we built two groups with exactly those values.",
+      text: "Most examples come from a statistics textbook (Hays, 1974), for which the JASP team published the output of SPSS 26. Two come from universities (UCLA and Portland State) that published the output of their own copy of SPSS. Our numbers must agree in every digit they printed. For the t-test between two groups the JASP team published only the averages, spreads and group sizes, so we built two groups with exactly those values.",
     },
     amos: {
       title: "Answers printed by AMOS",
@@ -37,6 +37,7 @@ const en = {
   limits: [
     "It shows agreement for the numbers in these tables. It does not show that every number in the app equals SPSS.",
     "Not yet compared with another program: p-values adjusted for several correlations (Holm), the variance inflation factor (VIF), standardised alpha, and frequency tables.",
+    "SPSS and the app do not always choose the same method. After Kruskal-Wallis, Friedman or repeated measures, and in the sign test and McNemar, the app shows SPSS's number beside its own, marked “as in SPSS”. Those extra numbers follow the formulas IBM published; they are not in the tables above.",
     "Tables follow SPSS's order and names. For more than two groups the app shows Tukey's comparisons, which assume equal spread, and then Games-Howell, which do not. The written sentence uses Games-Howell.",
     "Correct arithmetic does not mean the right analysis was chosen. That remains a decision for you and your supervisor.",
   ],
@@ -64,7 +65,7 @@ const ar: typeof en = {
     },
     spss: {
       title: "إجابات أخرجها برنامج SPSS",
-      text: "نشر فريق برنامج JASP نتائج SPSS 26 لأمثلة من كتاب إحصاء (Hays, 1974). يجب أن تتطابق أرقامنا في كل رقم عشري نشروه. في اختبار ت نشروا المتوسطات والانحرافات وأعداد المجموعتين فقط، فكوّنّا مجموعتين لهما هذه القيم نفسها بالضبط.",
+      text: "معظم الأمثلة من كتاب إحصاء (Hays, 1974) نشر فريق برنامج JASP نتائجها من SPSS 26. ومثالان من جامعتي UCLA وبورتلاند ستيت، نشرتا نتائجهما من نسخة SPSS لديهما. يجب أن تتطابق أرقامنا في كل رقم عشري نشروه. في اختبار ت بين مجموعتين نشر فريق JASP المتوسطات والانحرافات وأعداد المجموعتين فقط، فكوّنّا مجموعتين لهما هذه القيم نفسها بالضبط.",
     },
     amos: {
       title: "إجابات مطبوعة في دليل برنامج AMOS",
@@ -79,6 +80,7 @@ const ar: typeof en = {
   limits: [
     "تثبت الصفحة تطابق الأرقام الموجودة في هذه الجداول، ولا تثبت أن كل رقم في البرنامج يساوي رقم SPSS.",
     "أرقام لم نقارنها ببرنامج آخر بعد: القيمة الاحتمالية المعدلة عند حساب عدة ارتباطات (هولم)، ومعامل تضخم التباين، وألفا المعيارية، وجداول التكرارات.",
+    "لا يختار SPSS والبرنامج الطريقة نفسها دائمًا. بعد كروسكال واليس وفريدمان والقياسات المتكررة، وفي اختبار الإشارة وماكنيمار، يعرض البرنامج رقم SPSS بجانب رقمه ومكتوب عليه «كما في SPSS». هذه الأرقام الإضافية محسوبة بالمعادلات التي نشرتها IBM، وليست ضمن الجداول أعلاه.",
     "ترتيب الجداول وأسماؤها كما في SPSS. مع أكثر من مجموعتين يعرض البرنامج مقارنات توكي، وهي تفترض تساوي التباين، ثم جيمس-هاول، وهي لا تفترضه. الجملة المكتوبة تعتمد على جيمس-هاول.",
     "صحة الحساب لا تعني أن التحليل المختار مناسب. هذا القرار لك ولمشرفك.",
   ],
