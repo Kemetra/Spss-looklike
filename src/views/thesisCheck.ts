@@ -1,6 +1,6 @@
 import type { DatasetSummary, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import { isOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
-import { agrees, hasWords, isPlainHeading, isSerial, namesOtherErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
+import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
 /**
  * match: the saved result has this number.
@@ -57,6 +57,8 @@ interface Slot {
   keys: string[] | null;
   /** The heading is the plain name of a statistic, so another number under it is a difference. */
   sure: boolean;
+  /** The method that the heading, or else the table, names for the errors. */
+  errors: "ordinary" | "robust" | "other";
   done: boolean;
 }
 /** Numbers of one thesis row that stand under the same heading, so they come from the same place. */
@@ -92,7 +94,7 @@ const EITHER_SIGN = new Set(["t_test", "effect_size", "games_howell", "tukey"]);
 /** Tables that repeat numbers of others, or hold points of a drawing. */
 const NOT_A_SOURCE = new Set(["correlation_matrix", "lines", "regions"]);
 /** Where the test of a whole table is looked for, once its result is known. */
-const MAIN_TEST = new Set(["t_test", "welch_anova", "anova", "effect_size", "model", "reliability"]);
+const MAIN_TEST = new Set(["t_test", "welch_anova", "anova", "robust_test", "effect_size", "model", "reliability"]);
 /** Numbers that several tables of one result share say little about which table is meant. */
 const COUNT_KEYS = new Set(["n", "count", "missing", "items", "rank", "df", "df1", "df2"]);
 
@@ -179,7 +181,7 @@ function fit(unit: Unit, line: Line): Fit {
       hits.push({ slot, key });
       evidence += weight(slot.number, key);
       // "ت" is short for the t value and for the count, so it can agree with a count but not differ from it.
-    } else if (!slot.sure || (slot.keys!.includes("t") && !line.cells.has("t"))) continue;
+    } else if (!mayDiffer(slot, line, keys[0]) || (slot.keys!.includes("t") && !line.cells.has("t"))) continue;
     else if (keys.length === 1 || keys[0] === "p" || keys[0] === "percent") misses.push({ slot, key: keys[0] });
   }
   if (hits.length + misses.length === 0) return { line, hits, misses, evidence, ...UNNAMED };
@@ -194,6 +196,13 @@ function fit(unit: Unit, line: Line): Fit {
   const named = context && !foreign && pair && (rowNamed || (line.names.length === 0 && line.about.length > 0));
   return { line, hits, misses, evidence, named, rowNamed, placed: rowNamed && line.about.length > 0 && line.about.every((n) => holds(unit.own, n)) };
 }
+
+/** Whether another number at this place is a difference, or may come from another way to calculate the errors. */
+const mayDiffer = (slot: Slot, line: Line, key: string) => {
+  // Below .001 the exact value depends on the program and says nothing more to the reader.
+  if (key.startsWith("p") && !key.startsWith("percent") && slot.number.value < 0.001 && line.cells.get(key)! < 0.001) return false;
+  return slot.sure && (!ERROR_KEYS.has(key) || slot.errors === (line.item.result.robust ? "robust" : "ordinary"));
+};
 
 const score = (f: Fit) => f.evidence + (f.named ? 2 : 0) - 0.5 * f.misses.length;
 const rowOf = (l: Line) => `${l.tableKey}/${l.rowKey}`;
@@ -302,7 +311,9 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
     const rowNames = [...new Set(text[r].filter((t, c) => t && !(cells[r][c] && isNumber(r, c)) && !readNumbers(t)))];
     const rowStatistic = rowTexts.length > 1 || head.length > 0 ? ([...rowTexts].reverse().find((t) => statistics(t)) ?? null) : null;
     // "HC3 Wald F" makes the plain "p" beside it a robust one too.
-    const otherErrors = [...new Set(head.flatMap((h) => text[h])), ...rowTexts].some(namesOtherErrors);
+    const around = [...new Set(head.flatMap((h) => text[h])), ...rowTexts, ...near.slice(0, 1)];
+    const methodOf = (texts: string[]): Slot["errors"] => (texts.some(namesRobustErrors) ? "robust" : texts.some(namesOtherErrors) ? "other" : "ordinary");
+    const methodOfTable = methodOf(around);
     const byGroup = new Map<string, Unit>();
 
     for (const cell of found) {
@@ -325,7 +336,10 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
       cell.rowName = names.find(isLetters) ?? names[0] ?? "";
       cell.columnName = titles.join(" - ");
       cell.numbers = numbers.map((n) => emptyCheck(n.text));
-      const slots = numbers.map((number, index) => ({ cell, index, number, keys: keys[index] ?? null, sure: isPlain(ownHeading ?? rowStatistic ?? "") && !(otherErrors && keys[index]?.some((k) => ERROR_KEYS.has(k))), done: false }));
+      // Ordinary and robust errors can stand side by side, and each comes from its own result.
+      const errors = titles.some(namesOrdinaryErrors) ? "ordinary" : titles.some(namesOtherErrors) ? methodOf(titles) : methodOfTable;
+      if (errors !== methodOfTable) group += `|${errors}`;
+      const slots = numbers.map((number, index) => ({ cell, index, number, keys: keys[index] ?? null, sure: isPlain(ownHeading ?? rowStatistic ?? ""), errors, done: false }));
       // A variable against itself.
       const itself = titles.length > 0 && names.some((n) => titles.some((t) => words(t).join(" ") === words(n).join(" ")));
       if (itself && slots.every((s) => Math.abs(s.number.value) === 1)) {
@@ -482,7 +496,7 @@ function checkUnits(units: Unit[], saved: Saved): boolean {
       const values = [...new Set(here.map(({ line, key }) => line.cells.get(key)!))];
       if (same) settle({ line: same.line, hits: [{ slot, key: same.key }], misses: [], evidence: 0, ...UNNAMED }, saved);
       // The R of a model is not the r of one of its factors.
-      else if (here.length > 0 && values.length <= 2 && slot.sure && !keys.includes("r")) {
+      else if (here.length > 0 && values.length <= 2 && mayDiffer(slot, here[0].line, here[0].key) && !keys.includes("r")) {
         settle({ line: here[0].line, hits: [], misses: [{ slot, key: here[0].key }], evidence: 0, ...UNNAMED }, saved);
         if (!saved.newer.has(here[0].line)) slot.cell.numbers[slot.index].saved = values;
       }

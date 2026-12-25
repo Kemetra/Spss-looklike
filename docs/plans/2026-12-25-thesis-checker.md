@@ -18,6 +18,9 @@
 - Headings become statistics through a list of Arabic and English names (`المتوسط`, `Mean`, `ع`, `Sig.`). A heading that is not on the list is never used to say "differs".
 - Each number has a weight: its significant digits. Counts weigh little; `.000` weighs nothing.
 - A row is linked when its names fit a saved row and some of its numbers agree, when many digits agree without names, or when several rows of one table point to the same saved table.
+- A row that also names another saved variable or group is about something else and is not linked by name.
+- Robust and ordinary errors are never compared with each other, and a heading that says more than a statistic's name ("Mean absolute") cannot make a number "different".
+- Two p-values below .001 are not called different.
 - A table whose names fit but whose numbers all disagree is reported as a whole: it may come from another analysis.
 - When a newer result of the same analysis exists for changed data, the newer numbers count.
 

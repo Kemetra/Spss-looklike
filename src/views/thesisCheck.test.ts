@@ -233,6 +233,21 @@ describe("numbers that only look like saved ones are not called different", () =
     none(word([["المقياس", "Mean absolute", "Median absolute"], ["الرضا عن المنصة", "0.83", "0.67"], ["التفاعل", "0.84", "0.66"]]), [describeAll()]));
   it("errors of another method", () =>
     none(word([["المتغير", "B", "HC3 SE", "p"], ["السهولة", ".392", ".091", ".0021"], ["التفاعل", ".220", ".071", ".0090"]], "انحدار الرضا"), [model]));
+  it("robust errors are compared with a robust result only", () => {
+    const robust: AnalysisItem = { ...model, id: "robust", result: { ...model.result, robust: true } };
+    const t = (heading: string, p: string) => check(word([["المتغير", "B", heading, "p"], ["السهولة", ".392", ".082", p], ["التفاعل", ".220", ".063", ".001"]], "انحدار الرضا"), [robust]);
+    expect(t("HC3 SE", ".000").counts.match).toBe(6);
+    expect(t("HC3 SE", ".041").counts.differs).toBe(1);
+    expect(t("SE", ".041").counts.differs).toBe(0);
+  });
+  it("ordinary and robust errors beside each other come from two results", () => {
+    const robust = structuredClone(model);
+    Object.assign(robust, { id: "robust" });
+    robust.result.robust = true;
+    robust.result.tables[0].rows.forEach((r) => (r.cells = r.cells.map((c, i) => (i === 1 ? c! + 0.0111 : c))));
+    const t = check(word([["المتغير", "B", "OLS SE", "HC3 SE"], ["السهولة", ".3916", ".0817", ".0928"], ["التفاعل", ".2203", ".0633", ".0999"]], "انحدار الرضا"), [model, robust]);
+    expect(picture(t).slice(1)).toEqual([". = = =", ". = = ?"]);
+  });
   it("a model of another outcome", () =>
     none(word([["المتغير التابع", "المتغير", "B", "بيتا"], ["سهولة الاستخدام", "السهولة", ".392", ".101"], ["سهولة الاستخدام", "التفاعل", ".111", ".102"]], "انحدار الرضا وغيره"), [model, describeAll()]));
   it("differences between two variables that also have a correlation", () =>
@@ -241,7 +256,8 @@ describe("numbers that only look like saved ones are not called different", () =
     const t = (p: string) => check(word([["المتغير", "B", "بيتا", "p"], ["السهولة", ".392", ".378", p]], "انحدار الرضا"), [model]);
     expect(t("4.80e-06").counts.match).toBe(3);
     expect(t("4.8 × 10^-6").counts.match).toBe(3);
-    expect(t("9.10e-06").counts.differs).toBe(1);
+    expect(t("9.10e-06").counts.differs).toBe(0); // both are "< .001"
+    expect(t("9.10e-03").counts.differs).toBe(1);
   });
 });
 
