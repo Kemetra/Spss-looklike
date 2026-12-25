@@ -213,6 +213,11 @@ const en = {
   clear: "Clear",
   noNumeric: "This file has no number columns that fit.",
   textHidden: "Text columns are not listed here, because this analysis needs numbers.",
+  still: {
+    choose: (what: string) => `Still to choose: ${what}`,
+    answer: (question: string) => `Still to answer: ${question}`,
+    rest: "Complete the choices above this button first.",
+  },
   pairedQuestion: "Are these the same people measured twice, such as before and after?",
   pairedNo: "No, different people",
   pairedYes: "Yes, the same people",
@@ -640,6 +645,11 @@ const ar: typeof en = {
   clear: "مسح",
   noNumeric: "لا توجد في الملف أعمدة أرقام مناسبة.",
   textHidden: "أعمدة النصوص لا تظهر هنا لأن هذا التحليل يحتاج إلى أرقام.",
+  still: {
+    choose: (what) => `بقي أن تختار: ${what}`,
+    answer: (question) => `بقي أن تجيب: ${question}`,
+    rest: "أكمل الاختيارات التي فوق هذا الزر أولًا.",
+  },
   pairedQuestion: "هل هم نفس الأشخاص وتم قياسهم مرتين، مثل قبل وبعد؟",
   pairedNo: "لا، أشخاص مختلفون",
   pairedYes: "نعم، نفس الأشخاص",

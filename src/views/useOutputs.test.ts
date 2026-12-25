@@ -51,16 +51,126 @@ async function started() {
 }
 const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.kind === "script" ? i.code : i.kind === "spss" ? i.output.fileName : i.text));
 
-it("adds a result for every Run, and lets an automatic update replace the one it belongs to", async () => {
+it("keeps what the person ran, and lets the page's own updates replace only each other", async () => {
   const o = await started();
   act(() => o.current.add(answer("A"), "new", null));
   act(() => o.current.add(answer("B"), "new", null));
   const id = o.current.items[1].id;
   act(() => o.current.rename(id, "My title"));
+  // Another method of the same analysis is still the same result.
+  act(() => o.current.add(answer("B", { method: "spearman" }), "update", null));
+  expect(o.current.items[1]).toMatchObject({ id, title: "My title", result: { method: "spearman" } });
+  // Another column is another analysis. The next one takes the place of this one, because nobody asked for it.
   act(() => o.current.add(answer("C"), "update", null));
-  expect(outcomes(o.current)).toEqual(["A", "C"]);
-  expect(o.current.items[1]).toMatchObject({ id, title: "My title" });
-  expect(o.current.selected?.id).toBe(id);
+  act(() => o.current.add(answer("D"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "B", "D"]);
+  // Pressing Run on it keeps it, without a second one.
+  act(() => o.current.add(answer("D"), "again", null));
+  expect(outcomes(o.current)).toEqual(["A", "B", "D"]);
+  act(() => o.current.add(answer("E"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "B", "D", "E"]);
+  expect(o.current.selected?.id).toBe(o.current.items[3].id);
+});
+
+it("tells other columns from other options by what was asked", async () => {
+  const o = await started();
+  const asking = (patch: Partial<Made["request"]>): Made => ({ ...made, request: { ...made.request, analysis: "correlation", variables: ["V1", "V2"], ...patch } });
+  const correlation = (rows: number, of = ["a", "b"]) => answer("", { analysis: "correlation", outcome: null, rowsUsed: rows, tables: [{ ...answer("").tables[0], rows: [{ label: { key: "V1", names: of }, cells: [1] }] }] });
+  act(() => o.current.add(correlation(9), "new", asking({})));
+  act(() => o.current.add(correlation(8), "update", asking({ completeRows: true })));
+  expect(o.current.items).toHaveLength(1);
+  // One more column: every number that was there is still there.
+  act(() => o.current.add(correlation(7, ["a", "b", "c"]), "update", asking({ variables: ["V1", "V2", "V3"] })));
+  expect(o.current.items.map((i) => i.kind === "analysis" && i.result.rowsUsed)).toEqual([7]);
+  act(() => o.current.add(correlation(6, ["a", "c"]), "update", asking({ variables: ["V1", "V3"] })));
+  expect(o.current.items.map((i) => i.kind === "analysis" && i.result.rowsUsed)).toEqual([7, 6]);
+});
+
+it("keeps numbers that another option of the columns would change without a word", async () => {
+  const o = await started();
+  const asking = (patch: Partial<Made["request"]>, axes: { key: string; name: string; items: string[] }[] = []): Made => ({
+    ...made,
+    work: { ...work, preparation: { ...NO_PREPARATION, axes: axes.map((a) => ({ reversed: [], min: 1, max: 5, minAnswered: 1, ...a })) } },
+    request: { ...made.request, analysis: "correlation", variables: ["V1", "V2"], ...patch },
+  });
+  const table = (names: string[]) => ({ analysis: "correlation" as const, outcome: null, tables: [{ ...answer("").tables[0], rows: [{ label: { key: "V1", names }, cells: [1] }] }] });
+  // Complete rows only: a third column with gaps takes people away from the first two.
+  act(() => o.current.add(answer("", { ...table(["a", "b"]), rowsUsed: 200 }), "new", asking({ completeRows: true })));
+  act(() => o.current.add(answer("", { ...table(["a", "b", "c"]), rowsUsed: 120 }), "update", asking({ completeRows: true, variables: ["V1", "V2", "V3"] })));
+  expect(o.current.items).toHaveLength(2);
+  // An axis that was made again has the key of the one that is gone, and is about something else.
+  act(() => o.current.startEmpty());
+  act(() => o.current.add(answer("Satisfaction", { analysis: "compare_groups" }), "new", asking({ analysis: "compare_groups", outcome: "S1" }, [{ key: "S1", name: "Satisfaction", items: ["V1", "V2"] }])));
+  act(() => o.current.add(answer("Loyalty", { analysis: "compare_groups" }), "update", asking({ analysis: "compare_groups", outcome: "S1" }, [{ key: "S1", name: "Loyalty", items: ["V3", "V4"] }])));
+  expect(outcomes(o.current)).toEqual(["Satisfaction", "Loyalty"]);
+  // The judges agree, or the experts accept the items: two questions about the same columns.
+  const rating = (task: "ordered" | "experts") => ({ analysis: "raters" as const, outcome: null, group: null, rating: { task, accepted: [] } });
+  act(() => o.current.startEmpty());
+  act(() => o.current.add(answer("one", { analysis: "raters" }), "new", asking(rating("ordered"))));
+  act(() => o.current.add(answer("two", { analysis: "raters" }), "update", asking(rating("experts"))));
+  expect(outcomes(o.current)).toEqual(["one", "two"]);
+});
+
+it("goes back to a result that is there instead of making it twice", async () => {
+  const o = await started();
+  const by = (group: string): Made => ({ ...made, request: { ...made.request, analysis: "compare_groups", outcome: "V1", group } });
+  act(() => o.current.add(answer("gender"), "new", by("V2")));
+  const [first] = o.current.items;
+  act(() => o.current.add(answer("department"), "update", by("V3")));
+  act(() => o.current.add(answer("gender", { ranAt: "2026-02-02T00:00:00Z" }), "update", by("V2")));
+  expect([o.current.items.map((i) => i.id), o.current.selected?.id]).toEqual([[first.id], first.id]);
+  // What they asked for as well is never taken away, and Run on the first again adds nothing.
+  act(() => o.current.add(answer("department"), "update", by("V3")));
+  act(() => o.current.add(answer("department"), "again", by("V3")));
+  act(() => o.current.add(answer("gender"), "new", by("V2")));
+  expect([outcomes(o.current), o.current.selected?.id]).toEqual([["gender", "department"], first.id]);
+  act(() => o.current.add(answer("age"), "update", by("V4")));
+  expect(outcomes(o.current)).toEqual(["gender", "department", "age"]);
+});
+
+it("does not call the file out of date when the same analysis only ran again", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new", made));
+  act(() => o.current.setDraft("words"));
+  await act(() => o.current.saveTo("/x.tsout", work));
+  act(() => o.current.add(answer("A", { ranAt: "2026-02-02T00:00:00Z" }), "update", { ...made, work: { ...work, savedAt: "later" } }));
+  expect(o.current.unsaved).toBe(false);
+  expect(o.current.items).toMatchObject([{ aiDraft: "words" }]);
+  // The data file was found in another place, and the next repeat looks for it there.
+  const moved = { ...work, source: { type: "file" as const, path: "/new/f.csv" } };
+  act(() => o.current.add(answer("A"), "update", { ...made, work: moved }));
+  expect(o.current.items).toMatchObject([{ aiDraft: "words", made: { work: moved } }]);
+  act(() => o.current.add(answer("A", { rowsUsed: 8 }), "update", made));
+  expect(o.current.unsaved).toBe(true);
+});
+
+it("opens a file whose only result cannot be shown when it holds a chapter as well", async () => {
+  const odd = { id: "9", kind: "text", title: null, addedAt: "x", text: 5 };
+  const file = { format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: [odd] };
+  const o = await started();
+  readFile.mockResolvedValueOnce(file);
+  await act(() => o.current.openFrom("/x.tsout"));
+  expect(o.current.error).toBe("data_error|output_unreadable|");
+  readFile.mockResolvedValueOnce({ ...file, chapter: NEW_CHAPTER });
+  await act(() => o.current.openFrom("/x.tsout"));
+  expect([o.current.error, o.current.chapter, o.current.unread]).toEqual([null, NEW_CHAPTER, 1]);
+});
+
+it("writes back what it cannot show, to the file and to the copy on this computer", async () => {
+  const odd = { id: "9", kind: "text", title: null, addedAt: "x", text: 5 };
+  const file = { format: "thesis-studio-output", v: 1, savedAt: "x", work: null, items: [odd, { ...odd, id: "1", text: "note" }], later: { a: 1 } };
+  readFile.mockResolvedValue(file);
+  const o = await started();
+  await act(() => o.current.openFrom("/x.tsout"));
+  expect([outcomes(o.current), o.current.unread]).toEqual([["note"], 1]);
+  await act(() => o.current.saveTo("/x.tsout", null));
+  expect(writeFile.mock.lastCall![1]).toMatchObject({ later: { a: 1 }, items: [{ id: "1" }, odd] });
+  await wait(1000);
+  expect(saveDraft.mock.lastCall![0]).toMatchObject({ later: { a: 1 }, items: [{ id: "1" }, odd] });
+  // The next start of the app reads that copy again.
+  loadDraft.mockResolvedValue(JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0])));
+  const again = await started();
+  expect([outcomes(again.current), again.current.unread]).toEqual([["note"], 1]);
 });
 
 it("keeps a result that the person wrote about or put in the chapter when the update is another analysis", async () => {
@@ -133,7 +243,7 @@ it("keeps an accepted AI draft with its result, and drops it when the numbers ch
   act(() => o.current.add(answer("A"), "new", null));
   act(() => o.current.setDraft("words"));
   expect(o.current.items[0]).toMatchObject({ aiDraft: "words" });
-  act(() => o.current.add(answer("B"), "update", null));
+  act(() => o.current.add(answer("A", { rowsUsed: 8 }), "update", null));
   expect(o.current.items[0]).toMatchObject({ aiDraft: null });
 });
 
@@ -239,10 +349,16 @@ it("refuses files that would break the page", () => {
     { ...answer("A"), analysis: "pls" },
     { ...answer("A"), analysis: "pls", structure: { constructs: [{ name: "a", items: ["x"], formative: false }], paths: [[0, 1]] } },
   ]) {
-    expect(readOutputs({ ...good, items: [{ ...good.items[0], result }] })).toBeNull();
+    // One entry that cannot be shown does not take the others with it, and it stays in the file.
+    const bad = { ...good.items[0], id: "2", result };
+    const read = readOutputs({ ...good, items: [bad, good.items[0]] });
+    expect(read?.items.map((i) => i.id)).toEqual(["1"]);
+    expect(read?.unread.items).toEqual([bad]);
   }
-  expect(readOutputs({ ...good, items: [good.items[0], good.items[0]] })).toBeNull();
-  expect(readOutputs({ ...good, items: [{ id: "2", kind: "text", title: null, addedAt: "x", text: 5 }] })).toBeNull();
+  const twice = readOutputs({ ...good, items: [good.items[0], good.items[0]] })!.items;
+  expect([twice.length, new Set(twice.map((i) => i.id)).size]).toEqual([2, 2]);
+  expect(readOutputs({ ...good, items: [{ id: "2", kind: "text", title: null, addedAt: "x", text: 5 }] })?.items).toEqual([]);
+  expect([readOutputs({ ...good, items: "?" }), readOutputs(null)]).toEqual([null, null]);
 });
 
 it("marks a result whose file has changed since", () => {
@@ -294,7 +410,7 @@ it("reads results from before the preparation existed, and refuses a damaged one
   const { preparation, ...older } = answer("A");
   const file = (result: unknown) => ({ items: [{ id: "1", title: null, addedAt: "2026-01-01T00:00:00Z", kind: "analysis", aiDraft: null, result }], work: null });
   expect(readOutputs(file(older))?.items[0]).toMatchObject({ result: { preparation } });
-  expect(readOutputs(file({ ...older, preparation: { ...preparation, scores: [{ name: "x" }] } }))).toBeNull();
+  expect(readOutputs(file({ ...older, preparation: { ...preparation, scores: [{ name: "x" }] } }))?.items).toEqual([]);
 });
 
 describe("results of the person's own scripts", () => {
@@ -312,8 +428,8 @@ describe("results of the person's own scripts", () => {
     expect(o.current.selected).toMatchObject({ kind: "script", code: "1 + 1" });
     // The files are kept only until the next run, so the list does not promise them.
     expect(o.current.items[1]).not.toHaveProperty("result.files");
-    act(() => o.current.add(answer("B"), "update", null));
-    expect(outcomes(o.current)).toEqual(["B", "1 + 1"]);
+    act(() => o.current.add(answer("A", { rowsUsed: 8 }), "update", null));
+    expect(outcomes(o.current)).toEqual(["A", "1 + 1"]);
     expect(readOutputs(JSON.parse(JSON.stringify({ items: o.current.items, work: null })))?.items).toEqual(o.current.items);
   });
 
@@ -334,9 +450,9 @@ describe("results of the person's own scripts", () => {
   it("refuses a damaged one", () => {
     const item = (result: unknown) => ({ items: [{ id: "1", title: null, addedAt: "x", kind: "script", code: null, result }], work: null });
     const good = { ...script([printed]), files: undefined };
-    expect(readOutputs(item(good))).not.toBeNull();
-    expect(readOutputs(item({ ...good, status: "odd" }))).toBeNull();
-    expect(readOutputs(item({ ...good, blocks: [{ type: "table", headers: ["a"], rows: [[1]], totalRows: 1, totalColumns: 1 }] }))).toBeNull();
+    expect(readOutputs(item(good))?.items).toHaveLength(1);
+    expect(readOutputs(item({ ...good, status: "odd" }))?.items).toEqual([]);
+    expect(readOutputs(item({ ...good, blocks: [{ type: "table", headers: ["a"], rows: [[1]], totalRows: 1, totalColumns: 1 }] }))?.items).toEqual([]);
   });
 });
 

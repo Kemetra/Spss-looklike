@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { useKeeper } from "../keep";
 import { lookToKeep, takeLook } from "../look";
 import { rememberThesis } from "../recentTheses";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
-import { isObject, type Made, type SavedSession } from "./analysisChoices";
+import { inOrder, isObject, type Made, type SavedSession } from "./analysisChoices";
 import { sameNumbers, type Renames } from "./repeat";
 import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
@@ -12,10 +13,21 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, type OutputItem, type OutputsDraft } from "./outputs";
 
-const SAVE_DELAY = 400;
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, unread: NOTHING_UNREAD };
+
+/** Two runs of the same thing on the same answers, whenever they ran. */
+const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof a) => {
+  const said = ({ result, made }: typeof a) => JSON.stringify([{ ...result, ranAt: "", appVersion: "" }, made?.request ?? null], inOrder);
+  return said(a) === said(b);
+};
+
+/** The way back to the data changed, although the numbers did not. */
+const movedData = (a: Made | null, b: Made | null) => {
+  const place = (m: Made | null) => m && JSON.stringify([m.work.source, m.work.fileName, m.work.sheet, m.work.encoding], inOrder);
+  return place(a) !== place(b);
+};
 
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
@@ -27,8 +39,14 @@ export function useOutputs() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const { keep, stop } = useKeeper((draft: OutputsDraft) => {
+    const { unread, ...rest } = draft;
+    return api.saveOutputsDraft(withUnread(rest, unread));
+  });
   // Results and file actions can follow each other faster than the page is drawn.
   const now = useRef(list);
+  /** The person asked for the live result with Run, so another question never takes its place. */
+  const asked = useRef(true);
 
   const put = useCallback((next: OutputsDraft) => {
     now.current = next;
@@ -40,25 +58,45 @@ export function useOutputs() {
     [put],
   );
 
+  /** "new": the person pressed Run. "again": they pressed it on the result that is there. "update": the page calculated by itself. "beside": something about another result. */
   const add = useCallback(
-    (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null): string => {
+    (result: DataAnalysisResult, how: "new" | "again" | "update" | "beside", made: Made | null): string => {
       const { items, liveId, chapter, comments, prior } = now.current;
       setRemoved(null);
       const live = items.find((i) => i.id === liveId);
       const isUsed = (id: string) => isLinked(chapter, id) || comments.some((c) => c.links.includes(id)) || prior.questions.some((q) => q.itemId === id);
-      // A result that the person wrote about, or used on another page, never turns into another analysis.
-      const kept = live?.kind === "analysis" && (Boolean(live.why) || isUsed(live.id)) && questionOf(live.result) !== questionOf(result);
-      if (how === "update" && live && !kept) {
+      const inPlace = (): boolean => {
+        if (!live || (how !== "update" && how !== "again")) return false;
+        if (live.kind !== "analysis" || questionOf(live.result) === questionOf(result)) return true;
+        // A result that the person wrote about, or used on another page, never turns into another analysis.
+        if (live.why || isUsed(live.id)) return false;
+        // What they asked for stays when they go on to other columns. Another option of the same analysis still takes its place.
+        return !asked.current || takesPlaceOf({ result, made }, live);
+      };
+      const same = how === "beside" ? undefined : items.find((i) => i.kind === "analysis" && sameRun(i, { result, made }));
+      if (same?.kind === "analysis") {
+        // The same choices on the same data are there already. What the page tried on the way to them is not needed any more.
+        const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.title && !isUsed(live.id) ? live.id : null;
+        const moved = movedData(same.made, made);
+        if (passing || moved) edit((all) => all.flatMap((i) => (i.id === passing ? [] : [i.id === same.id && i.kind === "analysis" && moved ? { ...i, made } : i])), same.id);
+        else if (liveId !== same.id) put({ ...now.current, liveId: same.id });
+        if (same.id !== liveId || how !== "update") asked.current = true;
+        setSelectedId(same.id);
+        return same.id;
+      }
+      if (live && inPlace()) {
+        if (how === "again") asked.current = true;
         edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
-        setSelectedId(liveId);
+        setSelectedId(live.id);
         return live.id;
       }
       const item: OutputItem = { ...stamp(), kind: "analysis", result, made, aiDraft: null };
       edit((all) => [...all, item], how === "beside" ? liveId : item.id);
+      if (how !== "beside") asked.current = how !== "update";
       setSelectedId(item.id);
       return item.id;
     },
-    [edit],
+    [edit, put],
   );
 
   /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. */
@@ -182,7 +220,7 @@ export function useOutputs() {
       const saved = now.current;
       const { items, chapter, viva, papers, comments, prior, words } = saved;
       const kept = work ?? now.current.work;
-      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers, comments, prior, words, look: lookToKeep() });
+      await api.saveOutputFile(path, withUnread({ format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers, comments, prior, words, look: lookToKeep() }, saved.unread));
       rememberThesis(path);
       put({ ...now.current, path, work: kept, unsaved: (["items", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) });
       return true;
@@ -192,8 +230,11 @@ export function useOutputs() {
   const openFrom = (path: string) =>
     working(async () => {
       const raw = await api.openOutputFile(path);
+      if (isFromNewerVersion(raw)) throw "data_error|output_newer|";
       const file = readOutputs(raw);
-      if (!file) throw isFromNewerVersion(raw) ? "data_error|output_newer|" : "data_error|output_unreadable|";
+      // With nothing to show, it is damaged beyond use. One entry that cannot be shown does not keep the rest away.
+      const rest = file && (file.items.length > 0 || file.chapter || file.work || file.comments.length > 0 || file.prior.questions.length > 0 || file.words.names.length + file.words.terms.length > 0);
+      if (!file || (!rest && file.unread.items.length > 0)) throw "data_error|output_unreadable|";
       put({ ...file, liveId: null, path, unsaved: false });
       if (isObject(raw)) takeLook(raw.look);
       rememberThesis(path);
@@ -216,9 +257,12 @@ export function useOutputs() {
     api.loadOutputsDraft().then(
       (raw) => {
         if (!current) return;
-        const kept = readOutputs(raw);
         // Saving stays off here too: it would replace a list that the newer version can still read.
-        if (!kept && isFromNewerVersion(raw)) return setError("data_error|output_newer|");
+        if (isFromNewerVersion(raw)) {
+          stop();
+          return setError("data_error|output_newer|");
+        }
+        const kept = readOutputs(raw);
         if (kept && isObject(raw)) {
           const early = now.current;
           put({
@@ -239,25 +283,21 @@ export function useOutputs() {
         setLoaded(true);
       },
       // Saving stays off: it could replace a list that is only temporarily out of reach.
-      () => {},
+      () => current && stop(),
     );
     return () => {
       current = false;
     };
-  }, [put]);
+  }, [put, stop]);
 
-  // Writes follow one another, so an older list can never land after a newer one.
-  const writes = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
-    if (!loaded) return;
-    const timer = setTimeout(() => {
-      writes.current = writes.current.then(() => api.saveOutputsDraft(list)).catch(setError);
-    }, SAVE_DELAY);
-    return () => clearTimeout(timer);
-  }, [loaded, list]);
+    if (loaded) keep(list);
+  }, [loaded, list, keep]);
 
   return {
     items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, removed, error, busy,
+    /** Entries of the file that this version cannot show. They stay in it. */
+    unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
     add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };

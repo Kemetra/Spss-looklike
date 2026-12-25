@@ -21,14 +21,19 @@ BRIDGE, UI = 14671, 14672
 # The window of the app: it answers the file windows, and it passes on files that are dropped on it.
 WINDOW = """([url]) => { let next = 1; const heard = {}, calls = {};
   window.pick = {}; window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+  window.tell = (event) => (heard[event] ?? []).forEach((id) => calls[id]({ event, id, payload: null }));
   window.dropped = (type, paths) => (heard['tauri://drag-' + type] ?? []).forEach((id) => calls[id]({ event: type, id, payload: { paths, position: { x: 5, y: 5 } } }));
   window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
     transformCallback: (f) => { calls[next] = f; return next++; },
     invoke: async (command, args) => {
       if (command === 'plugin:dialog|save') return window.pick.save;
       if (command === 'plugin:dialog|open') return window.pick.open;
-      if (command === 'plugin:event|listen') { (heard[args.event] ??= []).push(args.handler); return next++; }
+      if (command === 'plugin:event|listen') { (heard[args.event] ??= []).push(args.handler); return args.handler; }
+      // React starts the page twice while it is developed. Without this, each file would be dropped twice.
+      if (command === 'plugin:event|unlisten') { heard[args.event] = heard[args.event].filter((id) => id !== args.eventId); return null; }
       if (command.startsWith('plugin:')) return null;
+      if (command === 'finish_closing') { window.letGo = args.kept; return null; }
+      if (window.failing?.includes(command)) throw 'Database error: attempt to write a readonly database';
       const reply = await fetch(url + '/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: command, args }) });
       const answer = await reply.json(); if (!answer.ok) throw answer.error; return answer.data; } } }"""
 

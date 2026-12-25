@@ -31,7 +31,7 @@ describe("an SPSS output file in the list", () => {
   it("comes back from a saved file, and a damaged one is refused", () => {
     expect(readOutputs(file([item()]))?.items).toEqual([item()]);
     const bad = [{ parts: [table({ rows: [[1]] })] }, { parts: [table({ numbers: [] })] }, { parts: [{ type: "missing", what: "x", title: "" }] }, { version: 20 }];
-    for (const patch of bad) expect(readOutputs(file([item({ output: { ...output, ...patch } })]))).toBeNull();
+    for (const patch of bad) expect(readOutputs(file([item({ output: { ...output, ...patch } })]))?.items).toEqual([]);
     expect(isFromNewerVersion(file([item()]))).toBe(false);
     expect(isFromNewerVersion(file([item({ kind: "later" })]))).toBe(true);
   });

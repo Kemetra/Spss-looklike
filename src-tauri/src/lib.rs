@@ -1,8 +1,9 @@
+mod closing;
 mod demo;
 mod start;
 
 use std::sync::Arc;
-use tauri::{Manager, State, WindowEvent};
+use tauri::{Manager, State};
 use thesis_studio_ai::{Assistant, Connection, Preview, Provider, Reply, Task};
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
 use thesis_studio_core::data_check::DataCheck;
@@ -943,20 +944,10 @@ pub fn run() {
             app.manage(AppState { service });
             app.manage(Assistant::default());
             app.manage(Link::new(&app_data));
+            app.manage(closing::Closing::default());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let state = window.state::<AppState>();
-                if let Ok(Some(_active)) = state.service.active_run() {
-                    // Block silent close while an owned analysis job is actively running.
-                    api.prevent_close();
-                } else {
-                    // Nobody could see or stop a script after the window is gone.
-                    state.service.stop_r_job();
-                }
-            }
-        })
+        .on_window_event(closing::watch)
         .invoke_handler(tauri::generate_handler![
             list_workspaces,
             register_workspace,
@@ -964,6 +955,7 @@ pub fn run() {
             get_runtime_snapshot,
             set_rscript_path,
             start::open_r_download,
+            closing::finish_closing,
             list_adapters,
             get_active_run,
             preview_command,

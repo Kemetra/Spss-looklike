@@ -1,5 +1,5 @@
 import type { DataAnalysisRequest, DataAnalysisResult, Preparation } from "../types/dataAnalysis";
-import { NO_PREPARATION, isObject, readSession, type SavedSession } from "./analysisChoices";
+import { NO_PREPARATION, inOrder, isObject, readSession, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { columnsOf } from "./repeat";
 
@@ -26,8 +26,7 @@ export const MAX_STEPS = 500;
 /** The file, its preparation and the choices. Where a box of a drawing stands changes nothing. */
 const stateOf = ({ source, sheet, sha256, preparation, choices }: SavedSession) =>
   JSON.stringify([source, sheet, sha256, preparation ?? NO_PREPARATION, choices], (k, v) =>
-    // Saved work comes back with its parts in another order.
-    k === "x" || k === "y" ? undefined : isObject(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+    k === "x" || k === "y" ? undefined : inOrder(k, v),
   );
 /** The same, whatever ideas the person gave to written answers. */
 const besidesReading = (work: SavedSession) => stateOf({ ...work, preparation: { ...(work.preparation ?? NO_PREPARATION), themes: [], words: NO_PREPARATION.words } });
