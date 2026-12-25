@@ -114,9 +114,9 @@ const WORDS: Record<string, Pair> = {
   total_effect: ["Total", "الكلية"],
   direct_effect: ["Direct", "المباشرة"],
   total_indirect: ["All routes together", "كل المسارات معًا"],
-  boot_se: ["Bootstrap SE", "الخطأ المعياري (إعادة المعاينة)"],
-  boot_low: ["Bootstrap 95% CI, low", "فترة الثقة 95% (إعادة المعاينة): من"],
-  boot_high: ["Bootstrap 95% CI, high", "فترة الثقة 95% (إعادة المعاينة): إلى"],
+  boot_se: ["SE", "الخطأ المعياري"],
+  boot_low: ["95% CI, low", "فترة الثقة 95%: من"],
+  boot_high: ["95% CI, high", "فترة الثقة 95%: إلى"],
   r2_change: ["Added R²", "الزيادة في معامل التحديد"],
   w_value: ["At the value", "عند القيمة"],
   p16: ["Low", "منخفض"],
@@ -546,8 +546,8 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       const [seed] = noteNames("boot_seed");
       footnotes.push(
         L([
-          `Intervals of the indirect relationships: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
-          `فترات العلاقات غير المباشرة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+          `Standard errors and intervals of the indirect relationships: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
+          `الخطأ المعياري وفترات الثقة للعلاقات غير المباشرة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
         ]),
       );
       const [dropped] = noteNames("boot_dropped");
