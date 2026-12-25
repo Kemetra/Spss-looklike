@@ -1,5 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
+import { DiagramCanvas } from "./DiagramCanvas";
+import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
@@ -171,7 +173,13 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures 
   <>
     {figures.map((f) => (
       <figure key={f.caption} className="da-figure">
-        {f.type === "paths" ? <PathDiagram model={f.model} paths={f.paths} label={f.caption} /> : <LineFigure figure={f} />}
+        {f.type === "paths" ? (
+          <PathDiagram model={f.model} paths={f.paths} label={f.caption} />
+        ) : f.type === "map" ? (
+          <DiagramCanvas nodes={f.nodes} arrows={f.arrows} label={f.caption} />
+        ) : (
+          <LineFigure figure={f} />
+        )}
         <figcaption className="sheet-meta">{f.caption}</figcaption>
       </figure>
     ))}

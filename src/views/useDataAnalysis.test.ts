@@ -239,6 +239,29 @@ it("builds a model from columns that can take their place, and moves it with a c
   expect(keepKnown({ ...model, focal: "S1", mediators: ["S2", "V2"] }, data)).toMatchObject({ focal: "", mediators: ["V2"] });
 });
 
+it("reads a cause map, moves it with a changed file, and does not calculate again for a moved box", () => {
+  const data = file("t", ["a", "b", "c"]);
+  const map = {
+    nodes: [{ id: "V1", x: 90, y: 220 }, { id: "V3", x: 670, y: 220 }, { id: "V2", x: 1, y: 2 }, { id: "H1", x: 3, y: 4, name: "motivation" }],
+    arrows: [{ from: "V1", to: "V3" }, { from: "V2", to: "V1" }, { from: "V2", to: "V3" }, { from: "H1", to: "V2" }],
+    hold: null,
+  };
+  const choices = { ...NO_CHOICES, kind: "cause_map" as const, focal: "V1", outcome: "V3", map };
+  expect(readChoices(data, choices).request).toMatchObject({
+    outcome: "V3", variables: ["V2"], model: null,
+    map: { focal: 0, outcome: 1, held: [2], lacking: [], arrows: [[0, 1], [2, 0], [2, 1], [3, 2]], claims: [] },
+  });
+  // Without a way from the cause to the result there is no question to answer.
+  expect(readChoices(data, { ...choices, map: { ...map, arrows: map.arrows.slice(1) } }).request).toBeNull();
+  const moved = moveChoices(session({ choices }), file("t2", ["c", "a"], "two"));
+  expect(moved.map.nodes.map((n) => n.id)).toEqual(["V2", "V1", "H1"]);
+  expect(moved.map.arrows).toEqual([{ from: "V2", to: "V1" }]);
+  expect(keepKnown(choices, file("t3", ["a"])).map.nodes.map((n) => n.id)).toEqual(["V1", "H1"]);
+  // Work saved before the map existed is still readable, and a broken map is not.
+  expect(readSession({ ...session(), choices: { ...choices, map: undefined } })).not.toBeNull();
+  expect(readSession({ ...session(), choices: { ...choices, map: { nodes: [{}], arrows: [], hold: null } } })).toBeNull();
+});
+
 it("tells the output list which results are new and which are updates", async () => {
   const seen: string[] = [];
   const { result: s } = renderHook(() => useDataAnalysis({ onResult: (r, how) => seen.push(`${how} ${r.ranAt}`), onDraft: () => {} }));

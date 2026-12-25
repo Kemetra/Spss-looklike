@@ -830,5 +830,113 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_cause_map",
+    "source": "python",
+    "title": {
+      "en": "Cause map: the answer and what could overturn it",
+      "ar": "خريطة الأسباب: الإجابة وما قد يقلبها"
+    },
+    "file": "sample",
+    "analysis": "cause_map",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean interaction"
+    ],
+    "map": {
+      "nodes": [
+        {
+          "name": "Mean ease"
+        },
+        {
+          "name": "Mean satisfaction"
+        },
+        {
+          "name": "Mean interaction"
+        }
+      ],
+      "arrows": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "focal": 0,
+      "outcome": 1,
+      "held": [
+        2
+      ]
+    },
+    "values": [
+      {
+        "table": "map_effect",
+        "row": 1,
+        "col": "b",
+        "expected": "0.475197",
+        "label": {
+          "en": "The answer",
+          "ar": "الإجابة"
+        }
+      },
+      {
+        "table": "map_effect",
+        "row": 1,
+        "col": "se",
+        "expected": "0.079856",
+        "label": {
+          "en": "Its standard error",
+          "ar": "الخطأ المعياري لها"
+        }
+      },
+      {
+        "table": "overturn",
+        "row": 0,
+        "col": "to_unclear",
+        "expected": "30.526730",
+        "label": {
+          "en": "Enough to make it unclear (%)",
+          "ar": "يكفي لجعلها غير واضحة (%)"
+        }
+      },
+      {
+        "table": "overturn",
+        "row": 0,
+        "col": "to_gone",
+        "expected": "41.924699",
+        "label": {
+          "en": "Enough to remove it (%)",
+          "ar": "يكفي لإلغائها (%)"
+        }
+      },
+      {
+        "table": "hidden_cause",
+        "row": 1,
+        "col": "b",
+        "expected": "0.419518",
+        "label": {
+          "en": "Left if a cause twice as strong as the interaction is missing",
+          "ar": "ما يتبقى لو نقص سبب بضعف قوة التفاعل"
+        }
+      },
+      {
+        "table": "hidden_cause",
+        "row": 1,
+        "col": "ci_low",
+        "expected": "0.257268",
+        "label": {
+          "en": "The same: low end of the 95% interval",
+          "ar": "نفسه: بداية فترة الثقة 95%"
+        }
+      }
+    ]
   }
 ]

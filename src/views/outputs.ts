@@ -60,6 +60,18 @@ function isPreparationRecord(x: unknown): boolean {
 const isModelRecord = (x: unknown) =>
   isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
 
+/** A cause map whose numbers all point at a box that exists. */
+function isMapRecord(x: unknown): boolean {
+  if (!isObject(x) || !Array.isArray(x.nodes) || !x.nodes.every((n) => isObject(n) && isText(n.name) && typeof n.hidden === "boolean" && isCount(n.x) && isCount(n.y))) return false;
+  const size = x.nodes.length;
+  const isPlace = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < size;
+  const arePlaces = (list: unknown) => Array.isArray(list) && list.every(isPlace);
+  return (
+    [x.focal, x.outcome].every(isPlace) && [x.held, x.lacking].every(arePlaces) &&
+    [x.arrows, x.claims].every((lists) => Array.isArray(lists) && lists.every((l) => arePlaces(l) && l.length > 1))
+  );
+}
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
@@ -77,6 +89,7 @@ function isResult(x: unknown): boolean {
     x.missingCodes.every((m) => isObject(m) && isText(m.column) && typeof m.value === "number") &&
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
     (x.analysis === "mediation" || x.analysis === "moderation" ? isModelRecord(x.model) : true) &&
+    (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }

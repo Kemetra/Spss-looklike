@@ -6,8 +6,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
-    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
-    MissingCode, Model,
+    run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest,
+    DataAnalysisResult, MapNode, MissingCode, Model,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
 use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
@@ -207,6 +207,7 @@ fn request(
         categories: vec![],
         missing_codes: vec![],
         model: None,
+        map: None,
     }
 }
 
@@ -849,6 +850,91 @@ fn models_explain_choices_that_cannot_work() {
     };
     assert_eq!(run("y", "g", "m"), "two_categories_only");
     assert_eq!(run("y", "x", "two"), "result_with_two_values");
+}
+
+/// The first two columns are the cause and the result; the rest are held constant.
+fn map_request(data: &Dataset, columns: &[&str], claims: &[&[usize]]) -> DataAnalysisRequest {
+    let mut req = request(data, AnalysisKind::CauseMap, columns[1], "", &columns[2..]);
+    let hidden = MapNode {
+        name: "motivation".into(),
+        hidden: true,
+        ..Default::default()
+    };
+    let key = |name: &&str| {
+        let i = names(data).iter().position(|n| n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    let drawn = columns.iter().map(|c| MapNode {
+        name: key(c),
+        ..Default::default()
+    });
+    req.map = Some(CauseMap {
+        nodes: drawn.chain([hidden]).collect(),
+        arrows: vec![[0, 1]],
+        focal: 0,
+        outcome: 1,
+        held: (2..columns.len()).collect(),
+        lacking: vec![columns.len()],
+        claims: claims.iter().map(|c| c.to_vec()).collect(),
+    });
+    req
+}
+
+// The expected values come from the R packages sensemakr 0.1.6 and stats (cor.test, anova).
+#[test]
+fn a_cause_map_matches_sensemakr_on_the_attitude_example() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(ATTITUDE);
+    let columns = ["complaints", "rating", "learning", "raises"];
+    let req = map_request(&data, &columns, &[&[0, 2], &[2, 3, 0]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "map_effect", 1, "b", 0.65348822);
+    close(&res, "map_effect", 1, "se", 0.13637497);
+    close(&res, "overturn", 0, "partial_r2", 46.89739);
+    close(&res, "overturn", 0, "to_gone", 59.67588);
+    close(&res, "overturn", 0, "to_unclear", 40.66124);
+    close(&res, "hidden_cause", 1, "r2_factor", 19.02960);
+    close(&res, "hidden_cause", 1, "r2_result", 20.65105);
+    close(&res, "hidden_cause", 1, "b", 0.50029339);
+    close(&res, "map_checks", 0, "p", 0.00050002);
+    close(&res, "map_checks", 1, "r", 0.40414003);
+    close(&res, "map_checks", 1, "p", 0.02967944);
+    let map = res.map.unwrap();
+    let shown: Vec<_> = map.nodes.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(
+        shown,
+        ["complaints", "rating", "learning", "raises", "motivation"]
+    );
+    let checks = res.tables.iter().find(|t| t.id == "map_checks").unwrap();
+    assert_eq!(
+        checks.rows[1].label.names,
+        ["learning", "raises", "complaints"]
+    );
+}
+
+#[test]
+fn a_cause_map_that_does_not_fit_is_refused() {
+    let data = open_csv(ATTITUDE);
+    let good = map_request(&data, &["complaints", "rating", "learning"], &[]);
+    let refused = |change: &dyn Fn(&mut CauseMap)| {
+        let mut req = good.clone();
+        change(req.map.as_mut().unwrap());
+        run_analysis(&data, &req, Path::new("none")).is_err_and(|e| {
+            // Anything else would mean that R was started.
+            matches!(e, CoreError::InvalidArgument(_) | CoreError::Data { .. })
+        })
+    };
+    assert!(!refused(&|_| {}), "a good map reaches R");
+    assert!(refused(&|m| m.held = vec![]));
+    assert!(
+        refused(&|m| m.held = vec![3]),
+        "a hidden cause is no column"
+    );
+    assert!(refused(&|m| m.arrows.push([0, 9])));
+    assert!(refused(&|m| m.claims.push(vec![0])));
+    assert!(refused(&|m| m.lacking = vec![0]));
+    assert!(refused(&|m| m.outcome = 0));
+    assert!(refused(&|m| m.nodes[2].name = "V1".into()));
 }
 
 #[test]

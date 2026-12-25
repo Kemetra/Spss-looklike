@@ -7,7 +7,8 @@ export type AnalysisKind =
   | "reliability"
   | "item_table"
   | "mediation"
-  | "moderation";
+  | "moderation"
+  | "cause_map";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -97,6 +98,20 @@ export interface AnalysisModel {
   serial: boolean;
 }
 
+/** A drawing of what affects what. Numbers are places in `nodes`. Mirrors `CauseMap` in the Rust core. */
+export interface CauseMapRecord {
+  /** `name`: a column key in a request and its name in a result; the person's own words when `hidden`. */
+  nodes: { name: string; hidden: boolean; x: number; y: number }[];
+  arrows: [number, number][];
+  focal: number;
+  outcome: number;
+  held: number[];
+  /** Causes that are not in the file, although they should be held constant. */
+  lacking: number[];
+  /** Pairs that the drawing says are unrelated once the columns after them are held constant. */
+  claims: number[][];
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -110,6 +125,7 @@ export interface DataAnalysisRequest {
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
+  map: CauseMapRecord | null;
 }
 
 export interface ResultLabel {
@@ -131,6 +147,7 @@ export interface DataAnalysisResult {
   group: string | null;
   /** Missing in results of an older version. */
   model?: AnalysisModel | null;
+  map?: CauseMapRecord | null;
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
@@ -186,7 +203,26 @@ export type ReportFigure =
       /** Whether the lines stand for low, middle and high values or for separate groups. */
       ordered: boolean;
       lines: { name: string; from: [number, number]; to: [number, number] }[];
-    };
+    }
+  | { type: "map"; caption: string; nodes: DiagramNode[]; arrows: DiagramArrow[] };
+
+/** A box of a drawing. Places are read from the start side: Arabic shows them from the right. */
+export interface DiagramNode {
+  id: string;
+  label: string;
+  /** A second, smaller line. */
+  note?: string;
+  x: number;
+  y: number;
+  tone?: "plain" | "strong" | "accent" | "warn";
+  dashed?: boolean;
+}
+export interface DiagramArrow {
+  from: string;
+  to: string;
+  text?: string;
+  faint?: boolean;
+}
 
 /** One example from `checks.json`, repeated on this computer. */
 export interface NumberCheckResult {

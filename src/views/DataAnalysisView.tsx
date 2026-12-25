@@ -6,19 +6,21 @@ import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
+import { CauseMapPicker } from "./CauseMapPicker";
 import { ModelPicker } from "./ModelPicker";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, fileColumns, groupOptions, isModel, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, fileColumns, groupOptions, isBuilt, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
+import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 
 const LOOK_ROWS = 8;
@@ -222,7 +224,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           key={data.token}
           settings={ai}
           columns={columns.filter((c) => c.valid > 0)}
-          analyses={KINDS.filter((k) => !isModel(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
+          analyses={KINDS.filter((k) => !isBuilt(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
           onSuggestion={applySuggestion}
         />
       )}
@@ -260,6 +262,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
+            {form.cause && <CauseMapPicker cause={form.cause} columns={columns} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">

@@ -37,6 +37,7 @@ const en = {
       year: "Does satisfaction differ between study years?",
       relationship: "Does satisfaction go with ease of use?",
       mediation: "Is ease related to satisfaction through interaction?",
+      cause_map: "Does ease of use raise satisfaction? Draw it",
       moderation: "Does that relationship differ between women and men?",
       reliability: "Are the interaction items reliable?",
     },
@@ -72,6 +73,7 @@ const en = {
     regression: ["Several factors and one result (regression)", "How do several factors relate to one result, taken together?"],
     mediation: ["Through what? (mediation)", "Is a factor related to a result by way of something in between?"],
     moderation: ["When is it stronger or weaker? (moderation)", "Does the relationship between two columns change with a third one?"],
+    cause_map: ["Draw the causes (cause map)", "Draw what affects what. The app tells you what to hold constant and what could overturn the result."],
     reliability: ["Questionnaire reliability", "Do the items of one axis agree with each other? (Cronbach's alpha)"],
   } as Record<AnalysisKind, readonly [string, string]>,
   pick: {
@@ -192,6 +194,7 @@ const ar: typeof en = {
       year: "هل يختلف الرضا بين السنوات الدراسية؟",
       relationship: "هل يرتبط الرضا بسهولة الاستخدام؟",
       mediation: "هل ترتبط السهولة بالرضا من خلال التفاعل؟",
+      cause_map: "هل تزيد السهولة من الرضا؟ ارسمها",
       moderation: "هل تختلف هذه العلاقة بين الذكور والإناث؟",
       reliability: "هل فقرات محور التفاعل ثابتة؟",
     },
@@ -227,6 +230,7 @@ const ar: typeof en = {
     regression: ["العلاقة بين عدة عوامل ونتيجة (الانحدار)", "كيف ترتبط عدة عوامل معًا بنتيجة واحدة؟"],
     mediation: ["من خلال ماذا؟ (الوساطة)", "هل يرتبط العامل بالنتيجة من خلال شيء بينهما؟"],
     moderation: ["متى تقوى العلاقة أو تضعف؟ (المتغير المعدِّل)", "هل تتغير العلاقة بين عمودين حسب عمود ثالث؟"],
+    cause_map: ["ارسم الأسباب (خريطة الأسباب)", "ارسم ما يؤثر في ماذا، وسيخبرك البرنامج بما تثبّته وبما قد يقلب النتيجة."],
     reliability: ["ثبات الاستبيان", "هل تتفق فقرات المحور الواحد مع بعضها؟ (ألفا كرونباخ)"],
   },
   pick: {

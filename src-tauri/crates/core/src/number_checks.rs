@@ -5,7 +5,7 @@
 //! that is not tested.
 
 use crate::data_analysis::{
-    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, Model,
+    run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest, MapNode, Model,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -32,6 +32,7 @@ pub struct NumberCheck {
     #[serde(default)]
     variables: Vec<String>,
     model: Option<Model>,
+    map: Option<CauseMap>,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -153,6 +154,20 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
                 mediators: (m.mediators.iter().map(|n| key(&data, n)))
                     .collect::<CoreResult<_>>()?,
                 moderator: one(&m.moderator)?,
+                ..m.clone()
+            }),
+            None => None,
+        },
+        map: match &check.map {
+            Some(m) => Some(CauseMap {
+                nodes: (m.nodes.iter())
+                    .map(|n| {
+                        Ok(MapNode {
+                            name: key(&data, &n.name)?,
+                            ..n.clone()
+                        })
+                    })
+                    .collect::<CoreResult<_>>()?,
                 ..m.clone()
             }),
             None => None,
