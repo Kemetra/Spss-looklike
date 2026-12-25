@@ -432,7 +432,10 @@ item_table <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "nested", "growth", "missing_answers", "profiles")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("nested", "growth")) source("mixed.R", encoding = "UTF-8")
+if (mode == "missing_answers") source("missing.R", encoding = "UTF-8")
+if (mode == "profiles") source("profiles.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("pls.R", "pls_more.R")) source(part, encoding = "UTF-8")
 if (mode == "sem") for (part in c("pls.R", "sem.R")) source(part, encoding = "UTF-8")
@@ -444,6 +447,8 @@ if (mode %in% extras) source("models.R", encoding = "UTF-8")
 if (mode %in% extras) source("extras.R", encoding = "UTF-8")
 if (mode == "shake") source("shake.R", encoding = "UTF-8")
 if (startsWith(mode, "published_")) source("published.R", encoding = "UTF-8")
+if (mode %in% c("logistic", "factorial", "checkup")) for (part in c("models.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
+if (mode == "find_factors") source("factors.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -466,6 +471,10 @@ switch(mode,
   cause_map = cause_map(data),
   ask = ask(data),
   prediction = prediction(data),
+  nested = nested(data),
+  growth = growth(data),
+  missing_answers = missing_answers(data),
+  profiles = profiles(data),
   agreement = agreement(data),
   importance = importance(data),
   turning = turning(data),
@@ -473,6 +482,10 @@ switch(mode,
   published_groups = published_groups(data),
   published_matrix = published_matrix(data),
   published_check = published_check(data),
+  logistic = logistic(data),
+  factorial = factorial_groups(data),
+  checkup = checkup(data),
+  find_factors = find_factors(data),
   stop("Unknown mode: ", mode)
 )
 put("_r", "version", value = as.character(getRversion()))

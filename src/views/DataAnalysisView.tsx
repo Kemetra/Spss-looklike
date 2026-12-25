@@ -8,24 +8,32 @@ import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
+import { CheckupPanel } from "./CheckupPanel";
+import { EventChoice, FactorialPicker, FactoringPicker } from "./ClassicPicker";
 import { ShakePanel, canShake } from "./ShakePanel";
 import { PublishedPanel } from "./PublishedPanel";
 import { SignsPanel } from "./SignsPanel";
 import { CauseMapPicker } from "./CauseMapPicker";
+import { FurtherPicker } from "./FurtherPicker";
 import { ModelPicker } from "./ModelPicker";
 import { StructurePicker } from "./StructurePicker";
 import { TheoryPicker, TheoryQuestion } from "./TheoryPicker";
 import { MAX_PARTS } from "./theories";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { classicText } from "../i18n/classicAnalyses";
+import { furtherText } from "../i18n/further";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, groupOptions, needsForm, questionOf, type Choices, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, groupOptions, needsForm, questionOf, type Choices, type FurtherKind, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import { HistoryPanel } from "./HistoryPanel";
+import type { useHistory } from "./useHistory";
+import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
@@ -84,11 +92,13 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; planning: Planning; onShowOutputs: () => void }> = ({ session, planning, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; onShowOutputs: () => void }> = ({ session, history, planning, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
+  const more = furtherText[locale];
   const six = sixQuestionsText[locale];
+  const classic = classicText[locale];
   const {
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
@@ -300,9 +310,18 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
             {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
-            {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" ? t.pick.outcomeRegression : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
+            {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
               columnSelect("da-group", kind === "association" ? t.pick.second : t.pick.group, form.group, form.groups.filter((c) => !form.theories || c.distinct <= MAX_PARTS), "group")}
+
+            {kind === "logistic" && <EventChoice form={form} choices={choices} change={change} />}
+            {kind === "factorial" && <FactorialPicker form={form} choices={choices} change={change} />}
+            {kind === "nested" && (
+              <>
+                {columnSelect("da-group", more.place, form.group, form.groups, "group")}
+                <p className="sheet-meta">{form.groups.length > 0 ? more.placeHint : more.noPlaces}</p>
+              </>
+            )}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
             {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} />}
@@ -311,9 +330,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : t.pick.variables}
+                  {kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : t.pick.variables}
                 </legend>
                 {form.theories && <p className="sheet-meta">{theoriesText[locale].factorListHint}</p>}
+                {kind === "find_factors" && <p className="sheet-meta">{classic.factors.hint}</p>}
                 {kind === "importance" && <p className="sheet-meta">{six.sharesLimit(MAX_SHARES)}</p>}
                 {kind === "answer_signs" && (
                   <>
@@ -354,7 +374,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                       <span>
                         <bdi>{c.name}</bdi>
-                        {kind === "repeated" && form.variables.includes(c.key) && <span className="sheet-meta"> ({form.variables.indexOf(c.key) + 1})</span>}
+                        {(kind === "repeated" || kind === "growth") && form.variables.includes(c.key) && <span className="sheet-meta"> ({form.variables.indexOf(c.key) + 1})</span>}
                         {c.description && <span className="sheet-meta"> {c.description}</span>}
                       </span>
                     </label>
@@ -363,6 +383,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 {kind !== "item_table" && columns.some((c) => c.kind === "text") && form.listed.length < columns.length && <p className="sheet-meta">{t.textHidden}</p>}
               </fieldset>
             )}
+
+            {kind === "find_factors" && <FactoringPicker form={form} choices={choices} change={change} />}
+
+            {form.further && <FurtherPicker kind={kind as FurtherKind} form={form.further} variables={form.variables} columns={columns} choices={choices} change={change} />}
 
             {kind === "correlation" && (
               <div className="da-field">
@@ -545,6 +569,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       )}
 
       {result?.analysis === "regression" && result.factors && result.factors.length > 0 && <AskPanel factors={result.factors} result={result} session={session} />}
+      {result?.analysis === "regression" && <CheckupPanel session={session} />}
       {result?.analysis === "regression" && <PredictPanel session={session} />}
       {result && canShake(result) && <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} />}
       {result?.analysis === "answer_signs" && <SignsPanel key={result.ranAt} result={result} session={session} />}
@@ -754,12 +779,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {data && !look && (
         <PageTabs<DataTab>
           label={q.tabsLabel}
-          tabs={(["check", "prepare", "analyse"] as const).map((id) => ({ id, label: q.tabs[id] }))}
+          tabs={[...(["check", "prepare", "analyse"] as const).map((id) => ({ id, label: q.tabs[id] })), { id: "history" as const, label: historyText[locale].tab }]}
           current={tab}
           onSelect={setTab}
         >
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
+          {tab === "history" && <HistoryPanel session={session} history={history} />}
           {tab === "analyse" && <div className="stack stack-page">{analysePanel}</div>}
         </PageTabs>
       )}

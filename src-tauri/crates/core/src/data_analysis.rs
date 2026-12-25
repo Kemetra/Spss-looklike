@@ -28,14 +28,28 @@ const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
 /// The cause map, which also uses the models.
 const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
+/// People inside places, and change over time.
+const MIXED: &str = include_str!("../../../resources/r_bridge/mixed.R");
+/// A regression with missing answers.
+const MISSING: &str = include_str!("../../../resources/r_bridge/missing.R");
+/// Groups that are hidden in the answers.
+const PROFILES: &str = include_str!("../../../resources/r_bridge/profiles.R");
 /// Two people, shares of factors, turning points and careless answers, read after the models.
 const EXTRAS: &str = include_str!("../../../resources/r_bridge/extras.R");
 /// The main analysis again under every other defensible choice, read by the script above.
 const SHAKE: &str = include_str!("../../../resources/r_bridge/shake.R");
 /// Numbers typed from the tables of a published study, read by the script above.
 const PUBLISHED: &str = include_str!("../../../resources/r_bridge/published.R");
+/// A result with two answers, read after the models.
+const LOGISTIC: &str = include_str!("../../../resources/r_bridge/logistic.R");
+/// Two groupings together, or groups with columns held constant, read after the models.
+const FACTORIAL: &str = include_str!("../../../resources/r_bridge/factorial.R");
+/// Which people a regression leans on, and whether it suits the data, read after the models.
+const CHECKUP: &str = include_str!("../../../resources/r_bridge/checkup.R");
+/// The axes behind a set of items.
+const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 11] = [
+pub(crate) const PARTS: [(&str, &str); 18] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -47,6 +61,13 @@ pub(crate) const PARTS: [(&str, &str); 11] = [
     ("cause_map.R", CAUSE_MAP),
     ("extras.R", EXTRAS),
     ("published.R", PUBLISHED),
+    ("logistic.R", LOGISTIC),
+    ("factorial.R", FACTORIAL),
+    ("checkup.R", CHECKUP),
+    ("factors.R", FACTORS),
+    ("mixed.R", MIXED),
+    ("missing.R", MISSING),
+    ("profiles.R", PROFILES),
 ];
 pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(120);
@@ -93,6 +114,12 @@ pub enum AnalysisKind {
     Turning,
     /// Who shows signs of answering without reading. `variables` are items.
     AnswerSigns,
+    /// What goes with one of two answers, such as passed or failed (logistic regression).
+    Logistic,
+    /// Averages by `group` and `second`, or by `group` with `variables` held constant.
+    Factorial,
+    /// Which axes lie behind the items in `variables` (exploratory factor analysis).
+    FindFactors,
     /// Numbers typed from a published study; see `published.rs`.
     Published,
     /// How different is the expected result at two values of one factor of a regression?
@@ -101,6 +128,16 @@ pub enum AnalysisKind {
     Prediction,
     /// Does the main result hold under the other choices that a careful researcher could defend?
     Shake,
+    /// Does a regression suit the data, and does one person turn its answer?
+    Checkup,
+    /// A regression on people inside places: `group` says which place.
+    Nested,
+    /// How the same people change over three or more times. `variables` are the times in order.
+    Growth,
+    /// A regression that fills the missing answers many times instead of leaving people out.
+    MissingAnswers,
+    /// Hidden groups of people with alike answers to `variables`.
+    Profiles,
 }
 
 impl AnalysisKind {
@@ -128,6 +165,14 @@ impl AnalysisKind {
             Self::Ask => "ask",
             Self::Prediction => "prediction",
             Self::Shake => "shake",
+            Self::Logistic => "logistic",
+            Self::Factorial => "factorial",
+            Self::FindFactors => "find_factors",
+            Self::Checkup => "checkup",
+            Self::Nested => "nested",
+            Self::Growth => "growth",
+            Self::MissingAnswers => "missing_answers",
+            Self::Profiles => "profiles",
         }
     }
 }
@@ -195,13 +240,69 @@ pub struct DataAnalysisRequest {
     /// `Shake` only, beside the choices of the analysis it is about.
     #[serde(default)]
     pub shake: Option<Shake>,
+    /// People inside places, change over time, missing answers and hidden groups.
+    #[serde(default)]
+    pub further: Further,
     /// The smallest difference, or correlation, that matters to the person. Changes no number.
     #[serde(default)]
     pub matters: Option<f64>,
+    /// Logistic regression only: the answer of `outcome` whose chances are asked about.
+    #[serde(default)]
+    pub event: Option<f64>,
+    /// `Factorial` only: a second grouping column.
+    #[serde(default)]
+    pub second: Option<String>,
+    /// `FindFactors` only.
+    #[serde(default)]
+    pub factoring: Option<Factoring>,
     /// Rows of the file, as the spreadsheet counts them, that this run alone does without.
     #[serde(default)]
     pub leave_out: Vec<usize>,
 }
+
+/// How axes are looked for behind a set of items.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Factoring {
+    /// How many axes; without it, parallel analysis suggests a number.
+    pub count: Option<usize>,
+    pub extraction: Extraction,
+    pub rotation: Rotation,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Extraction {
+    #[default]
+    Axis,
+    Components,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Rotation {
+    #[default]
+    Promax,
+    Varimax,
+    None,
+}
+
+/// Choices of the later analyses: `others` by key in a request, by name in a result.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Further {
+    /// Places: separate the average of a place from the distance of a person from it.
+    pub split: bool,
+    /// Change over time: when each column was measured, such as months.
+    pub times: Vec<f64>,
+    /// What may explain the change; the columns that help to fill gaps; or the columns to compare
+    /// hidden groups on.
+    pub others: Vec<String>,
+    /// How many hidden groups. Without it, as many as fit best.
+    pub count: Option<u8>,
+}
+
+const MOST_HIDDEN_GROUPS: u8 = 8;
 
 /// The constructs of a PLS-SEM or CB-SEM model and its arrows: items by key in a request, by name in a result.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -393,6 +494,7 @@ impl DataAnalysisRequest {
             .outcome
             .iter()
             .chain(&self.group)
+            .chain(&self.second)
             .chain(&self.variables))
         .chain(self.model.iter().flat_map(Model::columns))
         .chain(
@@ -401,6 +503,7 @@ impl DataAnalysisRequest {
                 .flat_map(|s| s.constructs.iter().flat_map(|c| &c.items)),
         )
         .chain(self.map.iter().flat_map(CauseMap::columns))
+        .chain(&self.further.others)
     }
 }
 
@@ -458,7 +561,10 @@ pub struct DataAnalysisResult {
     pub map: Option<CauseMap>,
     pub question: Option<NamedQuestion>,
     pub shake: Option<Shake>,
+    pub further: Further,
     pub matters: Option<f64>,
+    pub second: Option<String>,
+    pub factoring: Option<Factoring>,
     /// The rows of the file that only this run does without.
     pub left_out: Vec<usize>,
     /// Regression only.
@@ -771,6 +877,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         AnalysisKind::Regression
         | AnalysisKind::Ask
         | AnalysisKind::Prediction
+        | AnalysisKind::Checkup
         | AnalysisKind::Importance => {
             if req.analysis == AnalysisKind::Importance {
                 at_least(2)?;
@@ -799,7 +906,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             push("predictors", &variables);
             push("categorical", &text);
             // Robust standard errors change no prediction and no share.
-            if req.robust && matches!(req.analysis, AnalysisKind::Regression | AnalysisKind::Ask) {
+            if req.robust && uses_robust_errors(req) {
                 push("errors", &[&"hc3".to_string()]);
             }
             if req.analysis == AnalysisKind::Ask {
@@ -808,6 +915,94 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push("from", &[&q.from.to_string()]);
                 push("to", &[&q.to.to_string()]);
             }
+        }
+        AnalysisKind::Logistic => {
+            at_least(1)?;
+            let outcome = chosen(&req.outcome)?;
+            let place = known_column(data, &outcome)?;
+            if variables.contains(&&outcome) {
+                return Err(CoreError::data("same_column_twice", ""));
+            }
+            if variables.len() > 30 {
+                return Err(CoreError::data("too_many_columns", "30"));
+            }
+            let event = req
+                .event
+                .filter(|e| data.columns[place].values.contains(&Some(*e)))
+                .filter(|e| !is_left_out(data, req, place, *e))
+                .ok_or_else(|| CoreError::data("choose_event", ""))?;
+            let mut categorical = Vec::new();
+            for v in &variables {
+                if data.summary.columns[known_column(data, v)?].kind == ColumnKind::Text
+                    || req.categories.contains(v)
+                {
+                    categorical.push(*v);
+                }
+            }
+            push("outcome", &[&outcome]);
+            push("event", &[&event.to_string()]);
+            push("predictors", &variables);
+            push("categorical", &categorical);
+        }
+        AnalysisKind::Factorial => {
+            let outcome = chosen(&req.outcome)?;
+            let group = chosen(&req.group)?;
+            quantity(&outcome)?;
+            if req.second.is_none() {
+                at_least(1)?;
+            }
+            if variables.len() > 10 {
+                return Err(CoreError::data("too_many_columns", "10"));
+            }
+            for v in &variables {
+                quantity(v)?;
+            }
+            let mut seen = vec![&outcome];
+            for v in std::iter::once(&group)
+                .chain(&req.second)
+                .chain(variables.iter().copied())
+            {
+                known_column(data, v)?;
+                if seen.contains(&v) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                seen.push(v);
+            }
+            push("outcome", &[&outcome]);
+            push("group", &[&group]);
+            push("second", &req.second.iter().collect::<Vec<_>>());
+            push("covariates", &variables);
+            if req.robust {
+                push("errors", &[&"hc3".to_string()]);
+            }
+        }
+        AnalysisKind::FindFactors => {
+            at_least(3)?;
+            if variables.len() > MAX_ITEMS {
+                return Err(CoreError::data("too_many_columns", MAX_ITEMS.to_string()));
+            }
+            for v in &variables {
+                quantity(v)?;
+            }
+            let how = req.factoring.unwrap_or_default();
+            push("variables", &variables);
+            if let Some(count) = how.count {
+                if count == 0 {
+                    return Err(CoreError::InvalidArgument("No axes to look for".into()));
+                }
+                push("count", &[&count.to_string()]);
+            }
+            let extraction = match how.extraction {
+                Extraction::Axis => "axis",
+                Extraction::Components => "components",
+            };
+            let rotation = match how.rotation {
+                Rotation::Promax => "promax",
+                Rotation::Varimax => "varimax",
+                Rotation::None => "none",
+            };
+            push("extraction", &[&extraction.to_string()]);
+            push("rotation", &[&rotation.to_string()]);
         }
         AnalysisKind::ItemTable => {
             at_least(1)?;
@@ -1085,8 +1280,98 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push(&format!("check{i}"), &keys.collect::<CoreResult<Vec<_>>>()?);
             }
         }
+        AnalysisKind::Nested
+        | AnalysisKind::Growth
+        | AnalysisKind::MissingAnswers
+        | AnalysisKind::Profiles => {
+            let further = &req.further;
+            let growth = req.analysis == AnalysisKind::Growth;
+            let columns = further.others.len() + variables.len();
+            if columns > 30 {
+                return Err(CoreError::data("too_many_columns", "30"));
+            }
+            let mut seen: Vec<&String> = Vec::new();
+            for v in req.columns() {
+                known_column(data, v)?;
+                if seen.contains(&v) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                seen.push(v);
+            }
+            match req.analysis {
+                AnalysisKind::Growth => {
+                    at_least(3)?;
+                    let rising = further.times.windows(2).all(|t| t[0] < t[1]);
+                    if further.times.len() != variables.len()
+                        || !rising
+                        || !further.times.iter().all(|t| t.is_finite())
+                    {
+                        return Err(CoreError::data("wrong_times", ""));
+                    }
+                }
+                AnalysisKind::Profiles => at_least(2)?,
+                AnalysisKind::MissingAnswers => at_least(1)?,
+                _ => {}
+            }
+            if growth || req.analysis == AnalysisKind::Profiles {
+                for v in &variables {
+                    quantity(v)?;
+                }
+                push("variables", &variables);
+            } else {
+                let outcome = chosen(&req.outcome)?;
+                quantity(&outcome)?;
+                push("outcome", &[&outcome]);
+                push("predictors", &variables);
+            }
+            if req.analysis == AnalysisKind::Nested {
+                push("group", &[&chosen(&req.group)?]);
+                if further.split {
+                    push("split", &[&"yes".to_string()]);
+                }
+            } else {
+                push("others", &further.others.iter().collect::<Vec<_>>());
+            }
+            let times: Vec<String> = further.times.iter().map(f64::to_string).collect();
+            if growth {
+                push("times", &times.iter().collect::<Vec<_>>());
+            }
+            if let Some(count) = further
+                .count
+                .filter(|_| req.analysis == AnalysisKind::Profiles)
+            {
+                if !(2..=MOST_HIDDEN_GROUPS).contains(&count) {
+                    return Err(CoreError::data("choose_columns", ""));
+                }
+                push("count", &[&count.to_string()]);
+            }
+            let text: Vec<&String> = variables
+                .iter()
+                .copied()
+                .chain(&further.others)
+                .filter(|v| {
+                    req.categories.contains(v)
+                        || data
+                            .index_of(v)
+                            .is_some_and(|i| data.summary.columns[i].kind == ColumnKind::Text)
+                })
+                .collect();
+            push("categorical", &text);
+        }
     }
     Ok(args)
+}
+
+/// Whether standard errors that allow uneven spread change anything in this analysis.
+fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
+    match req.analysis {
+        AnalysisKind::Regression
+        | AnalysisKind::Ask
+        | AnalysisKind::Checkup
+        | AnalysisKind::Factorial => true,
+        AnalysisKind::Turning => false,
+        _ => req.model.is_some(),
+    }
 }
 
 /// Every set of factors is estimated, and each factor doubles the sets.
@@ -1536,7 +1821,17 @@ pub fn run_analysis(
         shake: (req.shake.as_ref())
             .filter(|_| req.analysis == AnalysisKind::Shake)
             .map(|s| named_shake(data, s)),
+        further: Further {
+            others: (req.further.others.iter())
+                .map(|k| column_name(data, k))
+                .collect(),
+            ..req.further.clone()
+        },
         matters: req.matters,
+        second: (req.second.as_deref())
+            .filter(|_| req.analysis == AnalysisKind::Factorial)
+            .map(|k| column_name(data, k)),
+        factoring: (req.factoring).filter(|_| req.analysis == AnalysisKind::FindFactors),
         left_out: {
             let mut rows = req.leave_out.clone();
             rows.sort_unstable();
@@ -1547,9 +1842,7 @@ pub fn run_analysis(
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
-        robust: req.robust
-            && ((req.model.is_some() && req.analysis != AnalysisKind::Turning)
-                || matches!(req.analysis, AnalysisKind::Regression | AnalysisKind::Ask)),
+        robust: req.robust && uses_robust_errors(req),
         missing_codes,
         preparation,
         rows_used: 0,
@@ -1574,6 +1867,20 @@ pub fn run_analysis(
             "_seen" => add_seen(data, &mut result.factors, &row, &col, &value),
             "_n" => result.rows_used = value.parse().unwrap_or(0),
             "_r" => result.r_version = value,
+            // R counts the rows it was given; people know the rows of their file.
+            "growth_up" | "growth_down" => {
+                let place = row.parse::<usize>().ok().and_then(|r| r.checked_sub(1));
+                let number = place.and_then(|r| data.row_numbers.get(r));
+                let row = number.map_or(row.clone(), |n| n.to_string());
+                add_cell(
+                    |r| ResultLabel {
+                        key: r.to_string(),
+                        names: vec![],
+                    },
+                    &mut result.tables,
+                    [&table, &row, &col, &value],
+                );
+            }
             _ => add_cell(
                 |r| resolve(data, constructs, r),
                 &mut result.tables,
@@ -1581,7 +1888,10 @@ pub fn run_analysis(
             ),
         }
     }
-    if req.analysis == AnalysisKind::AnswerSigns {
+    if matches!(
+        req.analysis,
+        AnalysisKind::AnswerSigns | AnalysisKind::Checkup
+    ) {
         name_rows(data, &mut result.tables);
     }
     fill_rows(&mut result.tables);

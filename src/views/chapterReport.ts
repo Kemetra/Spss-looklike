@@ -2,7 +2,7 @@ import { documentText } from "../i18n/chapter";
 import { keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { decide, resolve, tableKeys, type Chapter, type Linked } from "./chapter";
+import { decide, isPrivate, resolve, tableKeys, type Chapter, type Linked } from "./chapter";
 import { testName } from "./findings";
 import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
@@ -67,7 +67,7 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   const show = ({ link, item }: Linked): { numbers: number[]; put: () => void } => {
     const report = buildReport(item.result, locale);
     const about = ["pls", "sem"].includes(item.result.analysis) ? "" : report.title.split(": ").slice(1).join(": ");
-    const wanted = tableKeys(item.result).flatMap((key, i) => (link.skip.includes(key) ? [] : [{ id: `${item.id}|${key}`, table: report.tables[i] }]));
+    const wanted = tableKeys(item.result).flatMap((key, i) => (link.skip.includes(key) || isPrivate(item.result, i) ? [] : [{ id: `${item.id}|${key}`, table: report.tables[i] }]));
     let next = tables;
     const numbers = wanted.map(({ id }) => placed.get(id) ?? ++next);
     return {

@@ -59,6 +59,7 @@ function withKeys(request: DataAnalysisRequest, move: (key: string) => string): 
     ...request,
     outcome: one(request.outcome),
     group: one(request.group),
+    ...(request.second && { second: move(request.second) }),
     variables: all(request.variables),
     categories: all(request.categories),
     missingCodes: request.missingCodes.map((m) => ({ ...m, column: move(m.column) })),
@@ -71,6 +72,7 @@ function withKeys(request: DataAnalysisRequest, move: (key: string) => string): 
     })),
     map: map && { ...map, nodes: map.nodes.map((n) => (n.hidden ? n : { ...n, name: move(n.name) })) },
     ...(shake && { shake: moveShake(shake, move) }),
+    further: { ...request.further, others: all(request.further?.others ?? []) },
     ...(question && { question: { ...question, factor: move(question.factor) } }),
   };
 }
@@ -127,7 +129,14 @@ export function suggestRenames(gone: string[], free: string[]): Renames {
 
 /** Only what decides the question. Codes for "no answer" and the test after a group comparison follow the data. */
 const questionOf = (request: DataAnalysisRequest | null) =>
-  JSON.stringify(request && { ...request, token: "", missingCodes: [], scheffe: false }, (k, v) => (k === "x" || k === "y" ? undefined : v));
+  JSON.stringify(request && { ...request, token: "", missingCodes: [], scheffe: false }, (k, v) =>
+    k === "x" || k === "y"
+      ? undefined
+      : // Saved results come back with their fields in another order.
+        isObject(v) && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+        : v,
+  );
 
 /** Replaces texts that are the old name of a column, also with an addition as in "Age (number)". */
 export function renamed<T>(x: T, renames: Renames): T {
@@ -144,8 +153,9 @@ export function renamed<T>(x: T, renames: Renames): T {
 }
 
 /** What people read as the question. The number behind a text answer can stand for another text in another file. */
-const saidBy = ({ question, theories, shake }: DataAnalysisResult) =>
+const saidBy = ({ question, theories, notes, shake }: DataAnalysisResult) =>
   JSON.stringify([
+    notes.filter((n) => n.code === "event").map((n) => n.detail.names),
     question && [question.factor, question.from, question.to],
     shake && [shake.focal, shake.debated],
     (theories ?? []).map((t) => [t.name, [...t.claims].sort((a, b) => (a.target < b.target ? -1 : 1)).map((c) => [c.target, c.sign, c.place])]),

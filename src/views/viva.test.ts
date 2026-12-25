@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { NEW_CHAPTER, type Chapter, type Hypothesis } from "./chapter";
+import { readOutputs, type AnalysisItem } from "./outputs";
+import sample from "./testData/sampleResults.json";
+import { readViva, vivaItems, vivaQuestions, type VivaQuestion } from "./viva";
+import { buildVivaSheet } from "./vivaReport";
+
+const results = sample as unknown as Record<string, DataAnalysisResult>;
+const item = (id: string, patch: Partial<AnalysisItem> = {}): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: results[id], ...patch });
+const all = Object.keys(results).map((id) => item(id));
+const hypothesis = (id: string, text: string, itemIds: string[], patch: Partial<Hypothesis> = {}): Hypothesis => ({
+  id, text, kind: "research", comment: "", results: itemIds.map((itemId) => ({ itemId, findings: null, expected: null, skip: [] })), ...patch,
+});
+const chapterOf = (...hypotheses: Hypothesis[]): Chapter => ({ ...NEW_CHAPTER, hypotheses });
+const by = (questions: VivaQuestion[], id: string) => questions.find((q) => q.id === id)!;
+const words = (q: VivaQuestion) => q.evidence.flatMap((e) => e.texts).join("\n");
+
+describe("the questions of a committee", () => {
+  it("cover every kind of analysis, each with evidence from its own result", () => {
+    for (const locale of ["ar", "en"] as const) {
+      for (const one of all) {
+        const questions = vivaQuestions([one], null, locale);
+        expect(new Set(questions.map((q) => q.id)).size, one.id).toBe(questions.length);
+        const own = questions.filter((q) => q.topic === "method" || ["alpha", "signs"].includes(q.id));
+        if (one.id === "descriptives") expect(own).toEqual([]);
+        else {
+          expect(own.length, one.id).toBeGreaterThan(0);
+          for (const q of own) expect(q.evidence.length, `${one.id}, ${q.id}`).toBeGreaterThan(0);
+        }
+        for (const q of questions) {
+          expect(q.cover.length).toBeGreaterThan(0);
+          for (const text of [q.ask, ...q.cover, ...q.evidence.flatMap((e) => e.texts)]) {
+            expect(text, `${one.id}, ${q.id}`).not.toMatch(/undefined|null\b|NaN|: \s*$|= ?$|: \u200e*$|^[\s\u200e]*:|«»|“”|= [<>]/);
+            expect(text, `${one.id}, ${q.id}`).not.toMatch(/accept the null|highly significant|is proven|نقبل|قبول الفرض|دال جدًا/i);
+          }
+        }
+      }
+    }
+  });
+
+  it("show the numbers of the saved result", () => {
+    const questions = vivaQuestions(all, null, "en");
+    expect(words(by(questions, "method:welch"))).toContain("Welch: p = .831, equal variances assumed: p = .831");
+    expect(words(by(questions, "alpha"))).toContain("α = 0.754, 95% CI [0.673, 0.819], items: 4");
+    expect(words(by(questions, "method:fit"))).toContain("χ²(51) = 36.601, p = .936");
+    expect(words(by(questions, "method:fit"))).toContain("CFI = 1.000, TLI = 1.042, RMSEA = 0.000, SRMR = 0.046");
+    expect(words(by(questions, "method:chi_square"))).toContain("The lowest expected count: 18.000");
+  });
+
+  it("ask once about a choice that several results share", () => {
+    const questions = vivaQuestions([item("welch"), item("anova")], null, "en");
+    const [welch, ...rest] = questions.filter((q) => q.id === "method:welch");
+    expect(rest).toEqual([]);
+    expect(new Set(welch.evidence.map((e) => e.source?.id))).toEqual(new Set(["welch", "anova"]));
+  });
+
+  it("follow the chapter once it links results", () => {
+    expect(vivaItems(all, NEW_CHAPTER)).toHaveLength(all.length);
+    const chapter = chapterOf(hypothesis("a", "Men and women differ", ["welch"]), hypothesis("b", "Ease goes with satisfaction", ["correlation"]), hypothesis("c", "Not yet", []));
+    const questions = vivaQuestions(all, chapter, "en");
+    expect(questions.some((q) => q.id === "method:pls")).toBe(false);
+    const nothing = by(questions, "hypothesis:a:nothing");
+    expect(words(nothing)).toContain("The difference: -0.034, 95% CI [-0.346, 0.279]");
+    expect(words(nothing)).toMatch(/Cohen's d.*-0\.039, 95% CI \[-0\.399, 0\.320\]/);
+    expect(words(by(questions, "hypothesis:b:size"))).toContain("r = 0.505, p < .001");
+    expect(by(questions, "hypothesis:c:test")).toBeDefined();
+    const sizes = (id: string) => words(by(vivaQuestions(all, chapterOf({ ...hypothesis("n", "x", [id]), kind: "null" }), "en"), results[id].analysis === "compare_groups" && id !== "mann_whitney" ? "hypothesis:n:size" : "hypothesis:n:nothing"));
+    expect(sizes("anova")).toContain("Eta-squared: 0.091, 95% CI [0.011, 0.191]");
+    for (const id of ["mann_whitney", "kruskal", "paired", "repeated", "wilcoxon", "friedman", "association"]) expect(sizes(id).split("\n").at(-1), id).toMatch(/^\S.*: -?[\d.]+/);
+    // Two tests are not many.
+    expect(questions.some((q) => q.id === "many")).toBe(false);
+  });
+
+  it("count the tests behind the hypotheses", () => {
+    const chapter = chapterOf(...["welch", "anova", "correlation"].map((id) => hypothesis(id, id, [id])));
+    expect(words(by(vivaQuestions(all, chapter, "en"), "many"))).toContain("a probability of 14%");
+  });
+
+  it("ask about two tests that disagree, a result in the opposite direction, and a change of the data", () => {
+    const other = structuredClone(results.mann_whitney);
+    other.tables.find((t) => t.id === "mann_whitney")!.rows[0].cells[2] = 0.01;
+    const opposite = hypothesis("b", "Ease goes with less satisfaction", ["correlation"]);
+    opposite.results[0].expected = -1;
+    const corrected = structuredClone(results.welch);
+    corrected.tables.find((t) => t.id === "t_test")!.rows[0].cells[2] = 0.04;
+    const items = [item("welch", { why: "My supervisor asked for it.", earlier: [{ result: corrected, made: null, aiDraft: null, replacedAt: "x" }] }), item("mw", { result: other }), item("correlation")];
+    const questions = vivaQuestions(items, chapterOf(hypothesis("a", "Men and women differ", ["welch"]), opposite), "en");
+    expect(words(by(questions, "hypothesis:a:disagree"))).toContain("p = .010");
+    expect(words(by(questions, "hypothesis:a:disagree"))).toContain("My supervisor asked for it.");
+    expect(by(questions, "hypothesis:b:opposite")).toBeDefined();
+    expect(words(by(questions, "changed"))).toMatch(/Before: .*p = \.040\. Now: .*p = \.831/);
+  });
+
+  it("ask about preparation only when there was some", () => {
+    const plain = vivaQuestions([item("welch")], null, "en").map((q) => q.id);
+    for (const id of ["missing", "excluded", "reversed", "scores"]) expect(plain).not.toContain(id);
+    const result: DataAnalysisResult = {
+      ...results.welch,
+      rowsUsed: 112,
+      preparation: { codings: [], reversed: [{ name: "Item 7", min: 1, max: 5 }], scores: [{ name: "Ease", items: 4, min: 1, max: 5, minAnswered: 3, partial: 2, unscored: 1 }], excluded: { total: 5, rows: [3, 9], answers: [{ column: "Year", text: "4", count: 3 }] } },
+    };
+    const questions = vivaQuestions([item("welch", { result })], null, "en");
+    expect(words(by(questions, "missing"))).toContain("112 of the 120 rows");
+    expect(words(by(questions, "reversed"))).toBe("“Item 7”: 6 − answer");
+    expect(words(by(questions, "scores"))).toContain("the mean of 4 items, for people who answered at least 3. Scores from fewer than all items: 2.");
+    expect(words(by(questions, "excluded"))).toBe("everyone who answered “4” to “Year”: 3\nrows chosen one by one: 2");
+  });
+
+  it("keep their names when the numbers and the language change", () => {
+    const ids = (locale: "ar" | "en") => vivaQuestions(all, null, locale).map((q) => q.id);
+    expect(ids("ar")).toEqual(ids("en"));
+  });
+
+  it("have nothing to ask without an analysis", () => {
+    expect(vivaQuestions([], null, "en")).toEqual([]);
+  });
+});
+
+describe("the answers", () => {
+  it("are read again, and a damaged one is left out", () => {
+    expect(readViva({ a: { text: "x", ready: true }, b: { text: 5 }, c: { text: "y" } })).toEqual({ a: { text: "x", ready: true }, c: { text: "y", ready: false } });
+    expect(readViva(null)).toEqual({});
+    expect(readOutputs({ items: [], viva: { a: { text: "x", ready: false } } })?.viva).toEqual({ a: { text: "x", ready: false } });
+  });
+
+  it("stand in the sheet under their question, or leave a place for them", () => {
+    const questions = vivaQuestions([item("welch")], null, "en");
+    const sheet = buildVivaSheet(questions, { sample: { text: "Every student of one faculty.\n", ready: true } }, "en");
+    const texts = sheet.blocks!.map((b) => ("text" in b ? b.text : ""));
+    const at = texts.findIndex((t) => t.startsWith("1. Your results rest on 120 cases"));
+    expect(texts.slice(at + 1, at + 4)).toEqual(["Your answer:", "Every student of one faculty.", "The numbers behind it:"]);
+    expect(texts.filter((t) => t === "[Your answer goes here]")).toHaveLength(questions.length - 1);
+  });
+});

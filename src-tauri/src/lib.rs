@@ -505,6 +505,22 @@ fn load_outputs_draft(state: State<'_, AppState>) -> Result<Option<serde_json::V
 }
 
 #[tauri::command(async)]
+fn save_analysis_history(
+    state: State<'_, AppState>,
+    steps: serde_json::Value,
+) -> Result<(), String> {
+    state
+        .service
+        .save_analysis_history(&steps)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn load_analysis_history(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+    state.service.load_analysis_history().map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn save_output_file(
     state: State<'_, AppState>,
     path: String,
@@ -527,6 +543,20 @@ fn read_thesis(
     path: String,
 ) -> Result<thesis_studio_core::thesis_file::ThesisFile, String> {
     state.service.read_thesis(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn write_thesis_copy(
+    state: State<'_, AppState>,
+    path: String,
+    dest: String,
+    sha256: String,
+    edits: Vec<thesis_studio_core::thesis_file::ThesisEdit>,
+) -> Result<(), String> {
+    state
+        .service
+        .write_thesis_copy(&path, &dest, &sha256, &edits)
+        .map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -832,9 +862,12 @@ pub fn run() {
             load_analysis_session,
             save_outputs_draft,
             load_outputs_draft,
+            save_analysis_history,
+            load_analysis_history,
             save_output_file,
             open_output_file,
             read_thesis,
+            write_thesis_copy,
             run_number_check,
             save_plan,
             load_plan,

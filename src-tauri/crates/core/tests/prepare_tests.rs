@@ -481,7 +481,11 @@ fn analyse(
         map: None,
         question: None,
         shake: None,
+        further: Default::default(),
         matters: None,
+        event: None,
+        second: None,
+        factoring: None,
         leave_out: vec![],
     };
     Some(run_analysis(data, &request, &rscript).unwrap())

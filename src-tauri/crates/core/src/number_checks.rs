@@ -5,8 +5,8 @@
 //! that is not tested.
 
 use crate::data_analysis::{
-    run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest, MapNode, Model,
-    Shake, Structure, Theory,
+    run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest, Factoring,
+    Further, MapNode, Model, Shake, Structure, Theory,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -47,6 +47,11 @@ pub struct NumberCheck {
     paired: bool,
     map: Option<CauseMap>,
     shake: Option<Shake>,
+    event: Option<f64>,
+    second: Option<String>,
+    factoring: Option<Factoring>,
+    #[serde(default)]
+    further: Further,
     pub values: Vec<ExpectedValue>,
 }
 
@@ -109,6 +114,10 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "hays_courses" => include_bytes!("../../../resources/checks/hays_courses.csv"),
         "hays_groups" => include_bytes!("../../../resources/checks/hays_groups.csv"),
         "hays_trials" => include_bytes!("../../../resources/checks/hays_trials.csv"),
+        "hsb2" => include_bytes!("../../../resources/checks/hsb2.csv"),
+        "potthoff_long" => include_bytes!("../../../resources/checks/potthoff_long.csv"),
+        "potthoff_wide" => include_bytes!("../../../resources/checks/potthoff_wide.csv"),
+        "gaps" => include_bytes!("../../../resources/checks/gaps.csv"),
         "wheaton" => include_bytes!("../../../resources/checks/wheaton.csv"),
         "hays_ranks" => include_bytes!("../../../resources/checks/hays_ranks.csv"),
         "hays_treatments" => include_bytes!("../../../resources/checks/hays_treatments.csv"),
@@ -227,7 +236,16 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             }
             None => None,
         },
+        further: Further {
+            others: (check.further.others.iter())
+                .map(|v| key(&data, v))
+                .collect::<CoreResult<_>>()?,
+            ..check.further.clone()
+        },
         matters: None,
+        event: check.event,
+        second: one(&check.second)?,
+        factoring: check.factoring,
         leave_out: vec![],
     };
     let result = run_analysis(&data, &request, rscript)?;

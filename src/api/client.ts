@@ -32,11 +32,12 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisFile } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile } from "../types/dataAnalysis";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
+import type { HistoryStep } from "../views/history";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
 
 declare global {
@@ -149,9 +150,12 @@ export const api = {
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
   saveOutputsDraft: (draft: OutputsDraft) => callBackend<void>("save_outputs_draft", { draft }),
   loadOutputsDraft: () => callBackend<unknown>("load_outputs_draft"),
+  saveAnalysisHistory: (steps: HistoryStep[]) => callBackend<void>("save_analysis_history", { steps }),
+  loadAnalysisHistory: () => callBackend<unknown>("load_analysis_history"),
   saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
+  writeThesisCopy: (path: string, dest: string, sha256: string, edits: ThesisEdit[]) => callBackend<void>("write_thesis_copy", { path, dest, sha256, edits }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   /** What the app keeps for the person, apart from any data file. */
   savePlan: (kind: "scales" | "rehearsal", plan: unknown) => callBackend<void>("save_plan", { kind, plan }),

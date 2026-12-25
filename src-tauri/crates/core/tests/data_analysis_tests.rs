@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, Claim, Construct, CorrelationMethod, DataAnalysisRequest,
-    DataAnalysisResult, MapNode, MissingCode, Model, Question, Structure, Theory,
+    DataAnalysisResult, Further, MapNode, MissingCode, Model, Question, Structure, Theory,
 };
 use thesis_studio_core::dataset::{
     load_built_in_csv, load_table_file, ColumnKind, Dataset, DatasetSummary,
@@ -98,6 +98,15 @@ fn counts_missing_cells_and_skips_blank_rows() {
     assert_eq!(data.summary.columns[0].missing, 1);
     assert_eq!(data.summary.columns[0].kind, ColumnKind::Numeric);
     assert_eq!(data.summary.columns[1].missing, 1);
+}
+
+/// A spreadsheet shows the same row numbers, whichever program ended the lines.
+#[test]
+fn rows_have_the_same_numbers_on_windows() {
+    let text = "a,b\n1,x\n\n2,\"two\nlines\"\n3,y\n,\n4,z";
+    for text in [text.to_string(), text.replace('\n', "\r\n")] {
+        assert_eq!(open_csv(&text).row_numbers, [2, 4, 5, 7], "{text:?}");
+    }
 }
 
 #[test]
@@ -221,7 +230,11 @@ fn request(
         map: None,
         question: None,
         shake: None,
+        further: Default::default(),
         matters: None,
+        event: None,
+        second: None,
+        factoring: None,
         leave_out: vec![],
     }
 }
@@ -2581,4 +2594,170 @@ fn pls_compares_two_groups_and_ranks_what_matters() {
         error_code(run_analysis(&data, &req, &r)),
         "exactly_two_groups"
     );
+}
+
+fn shown(res: &DataAnalysisResult, table: &str, row: &str, col: &str) -> f64 {
+    let t = res.tables.iter().find(|t| t.id == table).expect(table);
+    let r = t.rows.iter().find(|r| r.label.key == row).expect(row);
+    r.cells[t.columns.iter().position(|c| c.key == col).expect(col)].expect("a number")
+}
+
+/// Refused before R starts, so these need no R.
+#[test]
+fn later_analyses_check_their_choices_first() {
+    let data = open_csv("a,b,c,d,w\n1,2,3,4,x\n2,3,4,6,y\n3,5,5,7,x\n");
+    let refused = |kind, variables: &[&str], further: Further| {
+        let mut req = request(&data, kind, "", "", variables);
+        req.further = further;
+        error_code(run_analysis(&data, &req, Path::new("none")))
+    };
+    let times = |t: &[f64]| Further {
+        times: t.to_vec(),
+        ..Default::default()
+    };
+    let growth = |t: &[f64]| refused(AnalysisKind::Growth, &["a", "b", "c"], times(t));
+    assert_eq!(growth(&[0.0, 1.0]), "wrong_times");
+    assert_eq!(growth(&[0.0, 2.0, 1.0]), "wrong_times");
+    assert_eq!(growth(&[0.0, 1.0, f64::NAN]), "wrong_times");
+    let twice = Further {
+        others: vec!["V1".into()],
+        count: Some(2),
+        ..Default::default()
+    };
+    assert_eq!(
+        refused(AnalysisKind::Profiles, &["a", "b"], twice),
+        "same_column_twice"
+    );
+    let many = Further {
+        count: Some(9),
+        ..Default::default()
+    };
+    assert_eq!(
+        refused(AnalysisKind::Profiles, &["a", "b"], many),
+        "choose_columns"
+    );
+    assert_eq!(
+        refused(
+            AnalysisKind::Growth,
+            &["a", "b", "w"],
+            times(&[0.0, 1.0, 2.0])
+        ),
+        "not_numeric"
+    );
+    assert_eq!(
+        refused(AnalysisKind::Nested, &["a"], Further::default()),
+        "choose_columns"
+    );
+}
+
+/// The orthodontic measurements of Potthoff and Roy (1964). The numbers of the model itself are in
+/// `checks.json`; here: the people who grew, by the rows of the file, and the two sides of a factor.
+#[test]
+fn change_over_time_names_the_rows_of_the_file() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(include_str!("../../../resources/checks/potthoff_wide.csv"));
+    let waves = ["age8", "age10", "age12", "age14"];
+    let mut req = request(&data, AnalysisKind::Growth, "", "", &waves);
+    req.further = Further {
+        times: vec![8.0, 10.0, 12.0, 14.0],
+        others: vec!["V1".into()],
+        ..Default::default()
+    };
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert_eq!(res.further.others, ["sex"]);
+    assert_eq!(shown(&res, "growth_people", "total", "up"), 27.0);
+    // Row 1 of the file holds the names of the columns. The boy with the steepest line is the 24th child.
+    let up = res.tables.iter().find(|t| t.id == "growth_up").unwrap();
+    assert_eq!(up.rows[0].label.key, "25");
+    let slope = shown(&res, "growth_coefficients", "V1=2|time", "b");
+    assert!((slope - -0.304830).abs() < 1e-5 || (slope - 0.304830).abs() < 1e-5);
+
+    let data = open_csv(include_str!("../../../resources/checks/potthoff_long.csv"));
+    let mut req = request(&data, AnalysisKind::Nested, "distance", "child", &["age"]);
+    req.further.split = true;
+    let res = run_analysis(&data, &req, &r).unwrap();
+    // Every child was measured at the same ages, so only the side inside a child is left.
+    let t = &res
+        .tables
+        .iter()
+        .find(|t| t.id == "nested_coefficients")
+        .unwrap();
+    let keys: Vec<_> = t.rows.iter().map(|r| r.label.key.as_str()).collect();
+    assert_eq!(keys, ["constant", "V3|within"]);
+    assert_eq!(t.rows[1].label.names, ["age"]);
+
+    let few = open_csv("g,y\na,1\na,2\nb,3\nb,5\nc,4\nc,9\n");
+    let req = request(&few, AnalysisKind::Nested, "y", "g", &[]);
+    assert_eq!(error_code(run_analysis(&few, &req, &r)), "too_few_places");
+}
+
+#[test]
+fn missing_answers_keep_everyone_and_repeat_exactly() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(include_str!("../../../resources/checks/gaps.csv"));
+    let mut req = request(
+        &data,
+        AnalysisKind::MissingAnswers,
+        "satisfaction",
+        "",
+        &["stress", "support"],
+    );
+    req.further.others = vec!["V3".into()];
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert_eq!((res.rows_used, res.rows_total), (120, 120));
+    assert_eq!(shown(&res, "missing_model", "left_out", "n"), 73.0);
+    assert_eq!(shown(&res, "missing_people", "incomplete", "n"), 47.0);
+    let (filled, plain) = (
+        shown(&res, "missing_coefficients", "V2", "se"),
+        shown(&res, "missing_left_out", "V2", "se"),
+    );
+    assert!(filled < plain, "using everyone is surer: {filled}, {plain}");
+    let again = run_analysis(&data, &req, &r).unwrap();
+    assert_eq!(
+        format!("{:?}", again.tables),
+        format!("{:?}", res.tables),
+        "the same file gives the same numbers"
+    );
+
+    let req = request(&data, AnalysisKind::MissingAnswers, "hours", "", &["hours"]);
+    assert_eq!(
+        error_code(run_analysis(&data, &req, &r)),
+        "same_column_twice"
+    );
+    let whole = open_csv(include_str!("../../../resources/checks/potthoff_wide.csv"));
+    let req = request(&whole, AnalysisKind::MissingAnswers, "age14", "", &["age8"]);
+    assert_eq!(
+        error_code(run_analysis(&whole, &req, &r)),
+        "nothing_missing"
+    );
+}
+
+#[test]
+fn hidden_groups_are_found_and_compared() {
+    let Some(r) = rscript() else { return };
+    // Two clear kinds of people, 40 and 30, whose third column goes with the kind.
+    let mut csv = String::from("a,b,c\n");
+    for i in 0..70 {
+        let (base, wave) = (if i < 40 { 0.0 } else { 6.0 }, f64::from(i * 37 % 11) / 5.0);
+        let other = f64::from(i * 53 % 13) / 6.0;
+        csv += &format!(
+            "{},{},{}\n",
+            base + wave,
+            base - other,
+            base / 6.0 + wave - other
+        );
+    }
+    let data = open_csv(&csv);
+    let mut req = request(&data, AnalysisKind::Profiles, "", "", &["a", "b"]);
+    req.further = Further {
+        others: vec!["V3".into()],
+        count: Some(2),
+        ..Default::default()
+    };
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert_eq!(shown(&res, "profile_sizes", "group1", "n"), 40.0);
+    assert_eq!(shown(&res, "profile_sizes", "group2", "n"), 30.0);
+    assert!(shown(&res, "profile_test", "one_fewer", "p") < 0.05);
+    assert!(shown(&res, "profile_z", "V1", "group2") > 0.5);
+    assert!(shown(&res, "profile_differences", "V3", "p") < 0.05);
 }

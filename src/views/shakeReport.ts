@@ -161,7 +161,7 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
     const against = Number(result.notes.find((n) => n.code === "opposite_ways")?.detail.key ?? 0);
     if (against > 0) say(`Ways with a clear result in the opposite direction: ${against}.`, `طرق نتيجتها واضحة لكن في الاتجاه المعاكس: ${against}.`);
     if (clear(p)) {
-      say("So the result depends on these choices, and a report of it has to say so.", "إذن النتيجة تتأثر بهذه الاختيارات، ويجب ذكر ذلك معها.");
+      say("So the result depends on these choices, and any report of it has to name them.", "إذن النتيجة تتأثر بهذه الاختيارات، ويجب ذكر ذلك معها.");
     } else {
       say(
         "Some ways give p below .05. This can happen by chance when many ways are tried, so they do not replace the main result.",
@@ -210,7 +210,7 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
   if (skipped.length > 0) {
     foot(
       `Not a separate way here, because it leaves out nobody or the same people as another rule: ${list(skipped)}.`,
-      `لم تُحسب كطريقة منفصلة، لأنها لا تستبعد أحدًا أو تستبعد نفس أشخاص قاعدة أخرى: ${list(skipped)}.`,
+      `لم تُحسب كطريقة منفصلة، لأنها لا تنطبق على أحد أو تنطبق على نفس أشخاص قاعدة أخرى: ${list(skipped)}.`,
     );
   }
   if (shake.base === "compare_groups") {

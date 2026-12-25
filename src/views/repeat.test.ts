@@ -53,6 +53,14 @@ describe("repeating one result", () => {
     expect(notices).toEqual([]);
   });
 
+  it("asks the same after the app was closed, when the saved fields come back in another order", async () => {
+    now = old;
+    const s = step({ kind: "mediation", outcome: "V2", focal: "V1", mediators: ["V3"] });
+    const turned = <T,>(x: T): T => JSON.parse(JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v)));
+    await again({ ...s, made: turned(s.made) });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it("follows columns to another place and another name", async () => {
     now = file(["new", "Score", "age"], "new");
     const s = step({});
@@ -69,6 +77,12 @@ describe("repeating one result", () => {
     now = file(["unused", "extra", "score", "age"], "new");
     await again(step({ kind: "sem", constructs: [{ name: "X", items: ["V1", "V2", "V3"], formative: false }], errors: [["V1", "V3"]] }));
     expect(run.mock.lastCall![0].structure).toMatchObject({ constructs: [{ items: ["V4", "V3", "V2"] }], errors: [["V4", "V2"]] });
+  });
+
+  it("moves the reasons for a change with their columns, and keeps the times", async () => {
+    now = file(["unused", "extra", "score", "age"], "new");
+    await again(step({ kind: "growth", chosen: ["V1", "V2", "V3"], others: ["V4"], times: { V2: "2", V3: "5" } }));
+    expect(run.mock.lastCall![0]).toMatchObject({ variables: ["V4", "V3", "V2"], further: { times: [0, 2, 5], others: ["V1"] } });
   });
 
   it("stops instead of running with fewer columns or another question", async () => {

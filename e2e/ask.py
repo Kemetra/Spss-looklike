@@ -38,7 +38,7 @@ def main():
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
             page.locator(".nav-item", has_text="تحليل بياناتي").click()
             button("جرّب استبيانًا جاهزًا").click()
-            page.get_by_role("radio", name="الانحدار").check()
+            page.get_by_role("radio", name="(الانحدار)").check()
             page.locator("#da-outcome").select_option("V19")
             columns = page.locator(".da-columns input")
             names = page.locator(".da-columns bdi").all_inner_texts()

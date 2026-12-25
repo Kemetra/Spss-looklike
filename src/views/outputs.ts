@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { readChapter, type Chapter } from "./chapter";
+import { readViva, type Viva } from "./viva";
 import { KINDS, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
@@ -37,6 +38,8 @@ export interface OutputFile {
   items: OutputItem[];
   /** The results chapter that is built from the list. */
   chapter?: Chapter | null;
+  /** The person's answers to the questions of a committee. */
+  viva?: Viva;
 }
 
 /** The list as it is kept on this computer between two starts of the app. */
@@ -48,6 +51,7 @@ export interface OutputsDraft {
   unsaved: boolean;
   work: SavedSession | null;
   chapter: Chapter | null;
+  viva: Viva;
 }
 
 /** A script can draw 40 large plots, and the whole list is saved after every change. */
@@ -75,7 +79,7 @@ function isTable(x: unknown): boolean {
 }
 
 /** Every kind of result that this version can show. */
-const KNOWN: string[] = [...KINDS, "published", "ask", "prediction", "shake"];
+const KNOWN: string[] = [...KINDS, "published", "ask", "prediction", "checkup", "shake"];
 
 const isCount = (x: unknown) => typeof x === "number";
 
@@ -201,13 +205,13 @@ const readEarlier = (raw: unknown): EarlierResult[] =>
     .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
 
 /** The list in a file or in the automatic saving; null when this version of the app cannot show all of it. */
-export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null; chapter: Chapter | null } | null {
+export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null; chapter: Chapter | null; viva: Viva } | null {
   if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
   if (new Set(raw.items.map((i) => i.id)).size !== raw.items.length) return null;
   const items = raw.items.map((i) =>
     i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
-  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter) };
+  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva) };
 }
 
 /** Whether a list that `readOutputs` refused holds an entry or an analysis that only a later version knows. */
@@ -223,6 +227,10 @@ export function isFromNewerVersion(raw: unknown): boolean {
 /** Whether the open file is the one the result came from, but with other contents. */
 export const isOutOfDate = (result: Pick<KeptScript, "fileName" | "sheet" | "fileSha256">, data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null) =>
   data !== null && result.fileName === data.fileName && result.sheet === data.sheet && result.fileSha256 !== data.sha256;
+
+/** The same for an entry of the list. After a repeat on newer answers, it is the open file that is old. */
+export const isItemOutOfDate = (item: Pick<AnalysisItem, "result" | "earlier">, data: Parameters<typeof isOutOfDate>[1]) =>
+  isOutOfDate(item.result, data) && !item.earlier?.some((e) => e.result.fileSha256 === data?.sha256);
 
 /** What a result is about, whatever its numbers are. Two results with the same text answer the same question in the same way. */
 export const questionOf = (r: DataAnalysisResult) =>

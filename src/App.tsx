@@ -18,12 +18,14 @@ import { NumberChecksView } from "./views/NumberChecksView";
 import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
 import { useDataAnalysis } from "./views/useDataAnalysis";
+import { useHistory } from "./views/useHistory";
 import { useOutputs } from "./views/useOutputs";
 import { useRepeat } from "./views/useRepeat";
 import { ThesisView } from "./views/ThesisView";
 import { PlanView } from "./views/PlanView";
 import { usePlanning } from "./views/usePlanning";
 import { ChapterView } from "./views/ChapterView";
+import { VivaView } from "./views/VivaView";
 import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
 import { outputsText } from "./i18n/outputs";
@@ -35,11 +37,14 @@ import { SettingsView } from "./views/SettingsView";
 
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
-  const dataAnalysis = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
+  const history = useHistory();
+  const dataAnalysis = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft, onStep: history.add });
   const repeat = useRepeat(outputs.addRepeated);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
   const planning = usePlanning();
+  /** The question that is open in the viva room, so that a look at a result does not lose it. */
+  const [question, setQuestion] = useState<string | null>(null);
   const { t, tx, tb, locale } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -147,7 +152,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   /** Pages about the output list. They keep the list at their side. */
-  const besideOutputs = ["thesis", "chapter"].includes(activeSection);
+  const besideOutputs = ["thesis", "chapter", "viva"].includes(activeSection);
   const showOutputs = () => handleNavigate({ section: "outputs" });
   const showResult = (id: string) => {
     outputs.select(id);
@@ -155,7 +160,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   /** These sections work on the person's own files, or on none. */
-  const needsStudy = !["plan", "data", "scripts", "outputs", "thesis", "chapter", "checks"].includes(activeSection);
+  const needsStudy = !["plan", "data", "scripts", "outputs", "thesis", "chapter", "viva", "checks"].includes(activeSection);
 
   // Saved work is offered where it continues, unless the person already went somewhere.
   const hasSavedWork = dataAnalysis.offer !== null;
@@ -188,12 +193,12 @@ const WorkspaceApp: React.FC = () => {
       }
     >
       {activeSection === "plan" && <PlanView planning={planning} />}
-      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} planning={planning} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
       {activeSection === "scripts" && (
         <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
       )}
       {activeSection === "outputs" && (
-        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} onWriteChapter={() => handleNavigate({ section: "chapter" })} />
+        <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => handleNavigate({ section: "data" })} onCheckThesis={() => handleNavigate({ section: "thesis" })} onWriteChapter={() => handleNavigate({ section: "chapter" })} onPractise={() => handleNavigate({ section: "viva" })} />
       )}
       {activeSection === "thesis" && (
         <ThesisView
@@ -205,6 +210,7 @@ const WorkspaceApp: React.FC = () => {
         />
       )}
       {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showOutputs} />}
+      {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showOutputs} />}
       {activeSection === "checks" && <NumberChecksView />}
       {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}
       {needsStudy && !overview && loadState === "failed" && (
