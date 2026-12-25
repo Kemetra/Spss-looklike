@@ -13,6 +13,8 @@ const ROW_MISSING_SHARE: f64 = 0.2;
 const SMALL_GROUP: usize = 10;
 const RARE_SHARE: f64 = 0.005;
 const MAX_LISTED: usize = 30;
+/// Whole people can be left out from these lists, so they should be complete.
+const MAX_PEOPLE: usize = 2_000;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -194,7 +196,7 @@ pub fn check(data: &Dataset) -> DataCheck {
         .collect();
     let incomplete_total = incomplete.len();
     incomplete.sort_by_key(|r| (std::cmp::Reverse(r.missing), r.row));
-    incomplete.truncate(MAX_LISTED);
+    incomplete.truncate(MAX_PEOPLE);
 
     // A time stamp or a number per person would hide every repetition, so only choices count.
     let compared: Vec<usize> = (0..columns)
@@ -216,7 +218,7 @@ pub fn check(data: &Dataset) -> DataCheck {
         repeated.sort();
     }
     let repeated_total = repeated.len();
-    repeated.truncate(MAX_LISTED);
+    repeated.truncate(MAX_PEOPLE);
 
     let runs = item_runs(data, columns);
     let items: Vec<usize> = runs.iter().flatten().copied().collect();
@@ -236,7 +238,7 @@ pub fn check(data: &Dataset) -> DataCheck {
         }
     }
     let same_answer_total = same_answer.len();
-    same_answer.truncate(MAX_LISTED);
+    same_answer.truncate(MAX_PEOPLE);
 
     let mut odd: Vec<OddValue> = vec![];
     let mut point_out = |i: usize, v: f64, reason: &'static str| {

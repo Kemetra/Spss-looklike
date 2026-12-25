@@ -119,5 +119,5 @@
 }
 
 .qn-join[open] > summary {
-  margin-block-end: var(--space-3, 12px);
+  margin-block-end: var(--sp-3);
 }

@@ -1302,6 +1302,7 @@ fn two_people_in_a_row_keep_their_own_no_answer_codes_in_an_spss_file() {
         &path,
         "family,who,age,rooms,q1,q2\n\
          F9,Mother,99,99,1,1\n\
+         F1,Father,99,99,1,1\n\
          F1,Father,41,3,4,4\n\
          F2,Mother,99,99,5,3\n\
          F2,Father,52,99,3,3\n\
@@ -1313,6 +1314,8 @@ fn two_people_in_a_row_keep_their_own_no_answer_codes_in_an_spss_file() {
         .open_dataset(path.to_str().unwrap(), None, None)
         .unwrap();
     let preparation = serde_json::from_value(serde_json::json!({
+        // One person is left out, so the rows no longer stand where the file has them.
+        "excluded": [{"type": "rows", "rows": [3]}],
         "missing": [{"column": "V3", "value": 99.0}, {"column": "V4", "value": 99.0}],
         "axes": [{"key": "S1", "name": "Care", "items": ["V5", "V6"], "reversed": [], "min": 1, "max": 5, "minAnswered": 1.0}],
         "joined": {"unit": "V1", "role": "V2", "first": "Mother", "second": "Father"},

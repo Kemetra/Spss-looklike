@@ -25,15 +25,17 @@ export type DataTab = "check" | "prepare" | "analyse";
 
 /** Replays saved decisions one after another, so that one that no longer fits does not take the others with it. */
 async function replay(opened: DatasetSummary, wanted: Preparation) {
-  const all = wanted.missing.length + wanted.codings.length + wanted.axes.length + (wanted.joined ? 1 : 0);
+  const excluded = wanted.excluded ?? [];
+  const all = excluded.length + wanted.missing.length + wanted.codings.length + wanted.axes.length + (wanted.joined ? 1 : 0);
   if (all === 0) return { data: opened, preparation: wanted, lost: 0 };
   try {
     return { data: await api.prepareDataset(opened.token, wanted), preparation: wanted, lost: 0 };
   } catch {
     let data = opened;
-    let kept: Preparation = { ...wanted, missing: [], codings: [], axes: [], joined: null };
+    let kept: Preparation = { ...wanted, excluded: [], missing: [], codings: [], axes: [], joined: null };
     let lost = 0;
     const steps = [
+      ...excluded.map((e) => (p: Preparation) => ({ ...p, excluded: [...(p.excluded ?? []), e] })),
       ...wanted.missing.map((m) => (p: Preparation) => ({ ...p, missing: [...p.missing, m] })),
       ...wanted.codings.map((c) => (p: Preparation) => ({ ...p, codings: [...p.codings, c] })),
       // A total needs its axes first.

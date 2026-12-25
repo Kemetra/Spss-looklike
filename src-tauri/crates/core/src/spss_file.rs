@@ -179,6 +179,7 @@ fn names(data: &Dataset) -> Vec<String> {
             let own = match &c.origin {
                 None | Some(Origin::Score { .. }) => true,
                 Some(Origin::Pair { items, .. }) => !items.is_empty(),
+                Some(Origin::Difference { .. }) => true,
                 _ => false,
             };
             let base = own
@@ -206,12 +207,10 @@ fn missing_codes(data: &Dataset, key: &str) -> Vec<f64> {
 /// it. The mean of two people has no such code.
 fn original(data: &Dataset, key: &str) -> Option<(Vec<f64>, Vec<Option<f64>>)> {
     let base = data.base.as_ref()?;
-    let Some(pairs) = &data.pairs else {
-        let codes = missing_codes(data, key);
-        return Some((codes, base.columns[base.index_of(key)?].values.clone()));
-    };
+    let in_place = || (0..base.summary.rows).map(|r| [r, r]).collect();
+    let pairs = data.rows_in_base.clone().unwrap_or_else(in_place);
     if let Some(i) = base.index_of(key) {
-        // One column for both people: the code stays only when it is the same for both.
+        // One person, or one column for both people: the code stays only when it is the same for both.
         let joined = &data.summary.columns[data.index_of(key)?];
         let before = &base.columns[i].values;
         let same = |p: &[usize; 2]| before[p[0]].filter(|v| before[p[1]] == Some(*v));

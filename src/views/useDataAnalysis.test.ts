@@ -196,6 +196,12 @@ it("moves a joined pair and its columns with a changed file, and undoes the join
   expect(movePreparation(saved, file("t2", ["a", "c"], "two")).joined).toBeNull();
 });
 
+it("does not take row numbers to another file, and says that the step is lost", () => {
+  const excluded = [{ type: "rows" as const, rows: [4] }, { type: "answer" as const, column: "V2", text: "x" }];
+  const saved = session({ preparation: { ...prepared, excluded }, choices: NO_CHOICES });
+  expect(movePreparation(saved, file("t2", ["b", "a"], "two")).excluded).toEqual([{ type: "rows", rows: [] }, { type: "answer", column: "V1", text: "x" }]);
+});
+
 it("saves the names of the file's columns, not those of the joined rows", async () => {
   const joinedFile = {
     ...file("t2"),
