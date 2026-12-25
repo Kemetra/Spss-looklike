@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
+import { mixedRow } from "./moreReport";
 import { words } from "./thesisNumbers";
 
 /** What a saved result says about one question: the numbers that a decision about a hypothesis rests on. */
@@ -69,6 +70,17 @@ const TESTS: Record<string, Pair> = {
   missing_answers: ["Linear regression after multiple imputation of the missing answers", "الانحدار الخطي بعد التعويض المتعدد للإجابات الناقصة"],
   profiles: ["Latent profile analysis", "تحليل البروفايل الكامن (Latent profile analysis)"],
   readers: ["Agreement of two people (Cohen's kappa)", "الاتفاق بين شخصين (معامل كابا لكوهين)"],
+  steady_once: ["Reliability by McDonald's omega, split halves and Guttman's coefficients", "الثبات بمعامل أوميغا لماكدونالد والتجزئة النصفية ومعاملات جتمان"],
+  steady_twice: ["Test-retest reliability: Pearson correlation and the intraclass correlation (ICC)", "الثبات بإعادة التطبيق: معامل ارتباط بيرسون ومعامل الارتباط داخل الفئات (ICC)"],
+  mixed_design: ["Mixed analysis of variance: groups by repeated measurements", "تحليل التباين المختلط: مجموعات في قياسات متكررة"],
+  mixed_design_gg: ["Mixed analysis of variance: groups by repeated measurements (Greenhouse-Geisser)", "تحليل التباين المختلط: مجموعات في قياسات متكررة، بتصحيح جرينهاوس-جيسر"],
+  blocks: ["Hierarchical multiple linear regression", "الانحدار الخطي المتعدد الهرمي"],
+  partial: ["Partial Pearson correlation", "معامل ارتباط بيرسون الجزئي"],
+  partial_ranks: ["Partial Spearman rank correlation", "معامل ارتباط سبيرمان الجزئي للرتب"],
+  known_mean: ["One-sample t-test", "اختبار ت لعينة واحدة"],
+  known_share: ["Exact binomial test", "اختبار ذات الحدين الدقيق"],
+  many_choices: ["Counts of a question with several answers", "تكرارات سؤال متعدد الإجابات"],
+  many_choices_groups: ["Chi-square test for each choice, with the Holm correction for their number", "اختبار مربع كاي لكل اختيار، مع تصحيح هولم لعددها"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -113,7 +125,12 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
   const own = ["welch_anova", "mann_whitney", "kruskal", "paired_test", "repeated_anova", "wilcoxon", "friedman"].find((id) => find(result, id));
   const judged = ["fleiss", "kendall_w", "icc", "content_items"].find((id) => find(result, id));
   const key =
-    result.analysis === "raters"
+    result.analysis === "steadiness" ? (find(result, "twice") ? "steady_twice" : "steady_once")
+      : result.analysis === "mixed_design" ? (find(result, "mixed_mauchly") ? "mixed_design_gg" : "mixed_design")
+      : result.analysis === "partial" ? (result.method === "spearman" ? "partial_ranks" : "partial")
+      : result.analysis === "known_number" ? (find(result, "known_share") ? "known_share" : "known_mean")
+      : result.analysis === "many_choices" ? (find(result, "choice_tests") ? "many_choices_groups" : "many_choices")
+      : result.analysis === "raters"
       ? (judged ?? (result.rating?.task === "ordered" ? "weighted_kappa" : "kappa"))
       : result.analysis === "outcomes"
       ? find(result, "outcome_relations") ? "outcomes_relation" : cell(find(result, "outcome_tests"), 0, "t") === null ? "outcomes_many" : "outcomes_two"
@@ -386,6 +403,85 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     if (one) byP(cell(one, 0, "p"), about, part("κ", "kappa", cell(one, 0, "kappa")), part("Z", "z", cell(one, 0, "z")));
     if (order) byP(cell(order, 0, "p"), about, part("W", "w", cell(order, 0, "w")), part("χ²", "chi2", cell(order, 0, "chi2"), [cell(order, 0, "df")]));
     if (icc) byP(cell(icc, 0, "p"), about, part("ICC", "icc", cell(icc, 0, "icc")), part("F", "f", cell(icc, 0, "f"), [cell(icc, 0, "df1"), cell(icc, 0, "df2")]));
+  }
+
+  if (result.analysis === "steadiness") {
+    const t = find(result, "twice");
+    const names = t?.rows[0]?.label.names ?? [];
+    const r = cell(t, 0, "r");
+    byP(cell(t, 0, "p"), { key: "twice", names, label: L(`${names.map(quote).join(" with ")}, the same people twice`, `${names.map(quote).join(" مع ")}، نفس الأشخاص مرتين`), sign: signOf(r), directions: together }, part("r", "r", r));
+  }
+
+  if (result.analysis === "mixed_design") {
+    const [t, changes] = [find(result, "mixed_tests"), find(result, "mixed_changes")];
+    const by = result.group ?? "";
+    const times = (find(result, "mixed_levene")?.rows ?? []).flatMap((r) => r.label.names);
+    const effects: [string, string, boolean][] = [
+      ["times_groups", L(`The change over the times differs by ${quote(by)}`, `اختلاف التغير عبر المرات حسب ${quote(by)}`), true],
+      ["times", L("The times, all groups together", "المرات، لكل المجموعات معًا"), false],
+      ["groups", L(`The groups of ${quote(by)}, all times together`, `مجموعات ${quote(by)}، لكل المرات معًا`), false],
+    ];
+    for (const [key, label, main] of effects) {
+      const i = mixedRow(t, key);
+      byP(cell(t, i, "p"), { key: `effect:${key}`, names: [by, ...times], main, about: [result.analysis, key].join("|"), label }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
+    }
+    changes?.rows.forEach((row, i) => {
+      const [group = "", from = "", to = ""] = row.label.names;
+      byP(cell(changes, i, "p_holm"), { key: `change:${row.label.key}`, names: [group, from, to], main: false, label: L(`${group}: ${to} against ${from}`, `${group}: ${to} مقابل ${from}`), sign: signOf(cell(changes, i, "diff")), directions: higher(to, from) }, part("t", "t", cell(changes, i, "t"), [cell(changes, i, "df")]));
+    });
+  }
+
+  if (result.analysis === "blocks") {
+    const [steps, t] = [find(result, "block_steps"), find(result, "block_coefficients")];
+    const last = steps?.rows.length ?? 0;
+    const factors = t?.rows.map((row, i) => ({ row, i })).filter(({ row }) => row.label.key.startsWith(`step${last}|`) && row.label.names.length > 0) ?? [];
+    steps?.rows.forEach((_, i) => {
+      byP(
+        cell(steps, i, "p_change"),
+        { key: `step:${i + 1}`, names: [outcome, ...new Set(factors.map(({ row }) => row.label.names[0]))], main: i === last - 1, about: [result.analysis, i].join("|"), label: L(`What step ${i + 1} adds to explaining ${quote(outcome)}`, `ما تضيفه الخطوة ${i + 1} إلى تفسير ${quote(outcome)}`) },
+        part("F", "f", cell(steps, i, "f_change"), [cell(steps, i, "df1"), cell(steps, i, "df2")]),
+        part("ΔR²", "r2", cell(steps, i, "r2_added")),
+      );
+    });
+    factors.forEach(({ row, i }) => {
+      const name = row.label.names.join(" - ");
+      const b = cell(t, i, "b");
+      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع ${quote(outcome)}، بتثبيت باقي العوامل`), sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t")));
+    });
+  }
+
+  if (result.analysis === "partial") {
+    const t = find(result, "partial_pairs");
+    const held = result.notes.filter((n) => n.code === "kept_alike").map((n) => quote(n.detail.names[0] ?? n.detail.key)).join(L(", ", "، "));
+    t?.rows.forEach((row, i) => {
+      const names = row.label.names;
+      const r = cell(t, i, "r_partial");
+      byP(cell(t, i, "p_holm") ?? cell(t, i, "p"), { key: `pair:${row.label.key}`, names, label: L(`${names.map(quote).join(" with ")}, ${held} held constant`, `${names.map(quote).join(" مع ")}، بتثبيت ${held}`), sign: signOf(r), directions: together }, part(result.method === "spearman" ? "ρ" : "r", "r", r, [cell(t, i, "df")]));
+    });
+  }
+
+  if (result.analysis === "known_number") {
+    const [means, share] = [find(result, "known_tests"), find(result, "known_share")];
+    const sides: [string, string] = [L("Below the known number", "أقل من الرقم المعروف"), L("Above the known number", "أعلى من الرقم المعروف")];
+    means?.rows.forEach((row, i) => {
+      const name = row.label.names[0] ?? row.label.key;
+      const known = String(cell(means, i, "known"));
+      byP(cell(means, i, "p_holm") ?? cell(means, i, "p"), { key: `known:${row.label.key}`, names: [name], label: L(`${name} against ${known}`, `${name} مقابل ${known}`), sign: signOf(cell(means, i, "diff")), directions: sides }, part("t", "t", cell(means, i, "t"), [cell(means, i, "df")]));
+    });
+    if (share) {
+      const answer = share.rows[0].label.names.join(" - ");
+      const [here, known] = ["share_percent", "known_percent"].map((c) => cell(share, 0, c) ?? 0);
+      byP(cell(share, 0, "p"), { key: "known_share", names: [outcome, answer], label: L(`${quote(answer)} in ${quote(outcome)} against ${formatNumber("percent", known)}%`, `${quote(answer)} في ${quote(outcome)} مقابل ${formatNumber("percent", known)}%`), sign: signOf(here - known), directions: sides }, `${formatNumber("percent", here)}%`);
+    }
+  }
+
+  if (result.analysis === "many_choices") {
+    const t = find(result, "choice_tests");
+    const by = result.group ?? "";
+    t?.rows.forEach((row, i) => {
+      const name = row.label.names[0] ?? row.label.key;
+      byP(cell(t, i, "p_holm"), { key: `choice:${row.label.key}`, names: [name, by], label: L(`${name} by ${by}`, `${name} حسب ${by}`) }, part("χ²", "chi2", cell(t, i, "chi2"), [cell(t, i, "df")]));
+    });
   }
 
   if (result.analysis === "outcomes") {

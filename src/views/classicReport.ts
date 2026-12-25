@@ -1,3 +1,4 @@
+import { BELONGS } from "./foundAxes";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /**
@@ -112,8 +113,6 @@ export const CLASSIC_WORDS: Record<string, Pair> = {
 export const CLASSIC_COUNTS = ["guess_no", "guess_yes", "observed", "turning_people"];
 export const CLASSIC_PROBABILITIES = ["p_bonferroni", "p_lowest", "p_highest"];
 
-/** A loading from here on counts as belonging, by the usual convention. */
-const BELONGS = 0.4;
 const KMO = { no: 0.5, good: 0.6 };
 const SAME_AXIS = 0.85;
 const SMALL_ETA = 0.01;

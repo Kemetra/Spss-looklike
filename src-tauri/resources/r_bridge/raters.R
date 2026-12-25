@@ -132,10 +132,10 @@ kendall <- function(X) {
 }
 
 # Intraclass correlations with the same judges for every row (McGraw and Wong, 1996).
-judge_amounts <- function(X, judges) {
+judge_amounts <- function(X, judges, tables = c("judge_stats", "icc", "judge_gap")) {
   n <- nrow(X)
   k <- ncol(X)
-  for (j in seq_len(k)) put("judge_stats", judges[[j]], n = n, mean = mean(X[, j]), sd = sd(X[, j]), min = min(X[, j]), max = max(X[, j]))
+  for (j in seq_len(k)) put(tables[[1L]], judges[[j]], n = n, mean = mean(X[, j]), sd = sd(X[, j]), min = min(X[, j]), max = max(X[, j]))
   total <- mean(X)
   between <- k * sum((rowMeans(X) - total)^2) / (n - 1)
   judge <- n * sum((colMeans(X) - total)^2) / (k - 1)
@@ -149,7 +149,7 @@ judge_amounts <- function(X, judges) {
   p <- pf(f, n - 1, df, lower.tail = FALSE)
   put_icc <- function(row, value, ends) {
     if (value > 1 - 1e-12 || anyNA(ends)) ends <- c(NA_real_, NA_real_)
-    put("icc", row, icc = value, ci_low = ends[[1L]], ci_high = ends[[2L]], f = f, df1 = n - 1L, df2 = df, p = p)
+    put(tables[[2L]], row, icc = value, ci_low = ends[[1L]], ci_high = ends[[2L]], f = f, df1 = n - 1L, df2 = df, p = p)
   }
   several <- function(r) k * r / (1 + (k - 1) * r)
 
@@ -173,7 +173,7 @@ judge_amounts <- function(X, judges) {
   if (k == 2L) {
     d <- X[, 1L] - X[, 2L]
     half <- qt(0.975, n - 1) * sd(d) / sqrt(n)
-    put("judge_gap", paste(judges, collapse = "|"), diff = mean(d), ci_low = mean(d) - half, ci_high = mean(d) + half, sd = sd(d),
+    put(tables[[3L]], paste(judges, collapse = "|"), diff = mean(d), ci_low = mean(d) - half, ci_high = mean(d) + half, sd = sd(d),
       limit_low = mean(d) - qnorm(0.975) * sd(d), limit_high = mean(d) + qnorm(0.975) * sd(d))
   }
 }
