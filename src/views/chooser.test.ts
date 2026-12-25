@@ -35,6 +35,6 @@ describe("the question tree", () => {
       for (const key of Object.keys(advice.set ?? {})) expect(NO_CHOICES).toHaveProperty(key);
     }
     expect(follow([])).toBe(CHOOSER);
-    expect(follow([1, 1, 3])).toMatchObject({ kind: "association", set: { askedTwice: true } });
+    expect(follow([1, 2, 3])).toMatchObject({ kind: "association", set: { askedTwice: true } });
   });
 });

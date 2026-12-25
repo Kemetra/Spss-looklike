@@ -34,6 +34,17 @@ const describe: Question = {
       next: { kind: "item_table", why: ["It gives each item its mean, relative weight, rank and level, and the same for the axis.", "يعطي كل فقرة متوسطها ووزنها النسبي وترتيبها ومستواها، وكذلك المحور كله."], also: ["Make the axes first under “Prepare the questionnaire”.", "كوّن المحاور أولًا من «تجهيز الاستبيان»."] },
     },
     {
+      text: ["A question where people chose several answers", "سؤال اختار فيه الشخص أكثر من إجابة"],
+      example: ["Which of these apps do you use?", "أي هذه التطبيقات تستخدم؟"],
+      next: {
+        ask: ["How are the choices written in the file?", "كيف كُتبت الاختيارات في الملف؟"],
+        options: [
+          { text: ["Each choice in a column of its own", "كل اختيار في عمود"], next: { kind: "many_choices", set: { task: "ticks" }, why: ["It counts each choice, as a share of the people and as a share of all choices.", "يعد كل اختيار، كنسبة من الأشخاص وكنسبة من كل الاختيارات."] } },
+          { text: ["All choices of a person in one cell", "كل اختيارات الشخص في خلية واحدة"], example: ["As Google Forms does", "كما تفعل نماذج Google"], next: { kind: "many_choices", set: { task: "list" }, why: ["It takes the cell apart, and then counts each choice.", "يفصل الاختيارات المكتوبة في الخلية، ثم يعد كل اختيار."] } },
+        ],
+      },
+    },
+    {
       text: ["Kinds of people whose answers are alike", "أنواع من الأشخاص تتشابه إجاباتهم"],
       example: ["Eager students, worried students, students who do not care", "طلاب متحمسون، وطلاب قلقون، وطلاب غير مهتمين"],
       next: { kind: "profiles", why: ["It looks for groups that no column names, from the answers alone.", "يبحث من الإجابات وحدها عن أنواع لا يسميها أي عمود في الملف."], also: ["It needs many people, a few hundred if possible. With fewer, the kinds change from sample to sample.", "يحتاج إلى عدد كبير، بضع مئات إن أمكن. ومع عدد أقل تتغير الأنواع من عينة إلى أخرى."] },
@@ -48,6 +59,16 @@ const tool: Question = {
       text: ["Whether the items of an axis go together", "هل تتفق فقرات المحور مع بعضها؟"],
       example: ["Reliability, Cronbach's alpha", "الثبات، ألفا كرونباخ"],
       next: { kind: "reliability", why: ["It shows how well the items of one axis agree, and what happens without each of them.", "يعرض مدى اتفاق فقرات المحور الواحد، وما يحدث عند حذف كل فقرة."], also: ["Do one axis at a time.", "حلل كل محور وحده."] },
+    },
+    {
+      text: ["The same, by halves of the axis or by omega", "نفس السؤال، بالتجزئة النصفية أو بمعامل أوميغا"],
+      example: ["When the committee asks for more than alpha", "عندما تطلب اللجنة أكثر من معامل ألفا"],
+      next: { kind: "steadiness", set: { task: "once" }, why: ["Omega does not ask that every item counts the same, as alpha does. Halves and Guttman's coefficients stand beside it.", "معامل أوميغا لا يشترط أن يكون لكل الفقرات نفس الوزن كما يشترط ألفا. وبجانبه التجزئة النصفية ومعاملات جتمان."] },
+    },
+    {
+      text: ["Whether people answer the same way a second time", "هل يجيب الأشخاص بنفس الطريقة في المرة الثانية؟"],
+      example: ["The questionnaire was given twice, two weeks apart", "طُبّق الاستبيان مرتين بينهما أسبوعان"],
+      next: { kind: "steadiness", set: { task: "twice" }, why: ["Test-retest reliability compares the two scores of each person.", "الثبات بإعادة التطبيق يقارن بين درجتي كل شخص في المرتين."] },
     },
     {
       text: ["Which axes lie behind the items: I do not know them yet", "ما المحاور التي وراء الفقرات؟ لا أعرفها بعد"],
@@ -124,6 +145,11 @@ const difference: Question = {
       },
     },
     {
+      text: ["Groups, each measured more than once", "مجموعات قيست كل منها أكثر من مرة"],
+      example: ["A taught group and a control group, before and after", "مجموعة تجريبية وأخرى ضابطة، قبل وبعد"],
+      next: { kind: "mixed_design", why: ["It asks whether one group changed more than the other. The change of one group alone cannot answer that.", "يسأل هل تغيرت مجموعة أكثر من الأخرى. وتغير مجموعة واحدة وحدها لا يجيب عن ذلك."] },
+    },
+    {
       text: ["The same people, more than once", "نفس الأشخاص أكثر من مرة"],
       example: ["Before and after a course", "قبل البرنامج وبعده"],
       next: {
@@ -133,6 +159,17 @@ const difference: Question = {
           { text: ["A number, with few people or extreme values", "رقم، مع عدد قليل أو قيم متطرفة"], next: { kind: "repeated", set: { ranks: true }, why: ["It compares ranks for the same people (Wilcoxon, Friedman), so one extreme value cannot pull the answer.", "يقارن الرتب عند نفس الأشخاص (ويلكوكسون، وفريدمان)، فلا تغير قيمة متطرفة واحدة النتيجة."] } },
           { text: ["A number, three times or more: who went up, and why?", "رقم، ثلاث مرات أو أكثر: من ارتفع؟ ولماذا؟"], next: { kind: "growth", why: ["It gives every person a line of their own, and shows what goes with a steeper one.", "يعطي كل شخص خطًا خاصًا به، ويعرض ما يرتبط بالارتفاع الأسرع."] } },
           { text: ["Yes or no", "نعم أو لا"], next: { kind: "association", set: { askedTwice: true }, why: ["It counts who changed their answer, in each direction (McNemar).", "يعد من غيّر إجابته في كل اتجاه (ماكنيمار)."] } },
+        ],
+      },
+    },
+    {
+      text: ["My sample, with a number known from elsewhere", "عينتي مع رقم معروف من مصدر آخر"],
+      example: ["The national average, or the middle of the scale", "المتوسط العام، أو منتصف المقياس"],
+      next: {
+        ask: ["What is the known number?", "ما هو الرقم المعروف؟"],
+        options: [
+          { text: ["An average", "متوسط"], next: { kind: "known_number", set: { task: "mean" }, why: ["A one-sample t-test says whether the average of the sample is clearly different from the known one.", "اختبار ت لعينة واحدة يوضح هل يختلف متوسط العينة بوضوح عن المتوسط المعروف."] } },
+          { text: ["A percentage", "نسبة مئوية"], next: { kind: "known_number", set: { task: "share" }, why: ["The binomial test compares the share of one answer with the known share.", "اختبار ذات الحدين يقارن نسبة إجابة واحدة بالنسبة المعروفة."] } },
         ],
       },
     },
@@ -149,6 +186,7 @@ const severalFactors: Question = {
         ask: ["Which of these describes your question best?", "أي وصف أقرب إلى سؤالك؟"],
         options: [
           { text: ["How each factor goes with the result, the others held constant", "ما علاقة كل عامل بالنتيجة مع تثبيت الباقي؟"], next: { kind: "regression", why: ["Multiple regression looks at all factors at once, so that each one is not credited with the work of another.", "الانحدار المتعدد ينظر إلى العوامل معًا، فلا يُنسب إلى عامل ما يعود إلى عامل آخر."] } },
+          { text: ["What my factors add to what is known already", "ماذا تضيف عواملي إلى ما هو معروف من قبل؟"], example: ["Age and gender first, then my factors", "العمر والنوع أولًا، ثم عواملي"], next: { kind: "blocks", why: ["Hierarchical regression lets the factors in by steps and shows what each step adds.", "الانحدار الهرمي يُدخل العوامل على خطوات، ويعرض ما تضيفه كل خطوة."] } },
           { text: ["Which factor matters most", "أي العوامل أهم؟"], next: { kind: "importance", why: ["It shares what the factors explain together among them, and says how sure the order is.", "يوزع ما تفسره العوامل معًا عليها، ويوضح مدى الثقة في الترتيب."] } },
           { text: ["The same, but many people left answers empty", "نفس السؤال، لكن كثيرين تركوا إجابات فارغة"], next: { kind: "missing_answers", why: ["It keeps the people with gaps and allows for the doubt that the gaps bring.", "يحتفظ بمن تركوا إجابات فارغة، ويراعي الشك الذي تسببه."] } },
           { text: ["The people come from classes, schools or companies", "الأشخاص موزعون على فصول أو مدارس أو شركات"], next: { kind: "nested", why: ["People of one place are alike. Ignoring that makes results look surer than they are.", "أشخاص المكان الواحد يتشابهون، وتجاهل ذلك يجعل النتائج تبدو مؤكدة أكثر من حقيقتها."] } },
@@ -193,6 +231,7 @@ const relationship: Question = {
         options: [
           { text: ["Ordinary amounts or scores", "كميات أو درجات عادية"], next: { kind: "correlation", set: { method: "pearson" }, why: ["Pearson's correlation shows how closely two amounts follow a straight line.", "ارتباط بيرسون يوضح مدى اقتراب العلاقة بين كميتين من خط مستقيم."] } },
           { text: ["Ranks, or a few extreme values", "رتب، أو فيها قيم متطرفة"], next: { kind: "correlation", set: { method: "spearman" }, why: ["Spearman's correlation uses the order only, so extreme values cannot pull it.", "ارتباط سبيرمان يعتمد على الترتيب فقط، فلا تؤثر فيه القيم المتطرفة."] } },
+          { text: ["A third thing may be behind both", "قد يكون وراءهما شيء ثالث"], example: ["Do the two go together among people of the same age?", "هل يرتبطان عند من لهم نفس العمر؟"], next: { kind: "partial", why: ["Partial correlation shows the relationship that is left among people who are alike in the third thing.", "الارتباط الجزئي يعرض العلاقة الباقية بين أشخاص متشابهين في الشيء الثالث."] } },
         ],
       },
     },
