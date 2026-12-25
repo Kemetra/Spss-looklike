@@ -178,8 +178,8 @@ def prediction(rows, check):
     }
 
 
-def pls(rows, check):
-    """PLS-SEM on the scores of the people, one construct at a time (the app works from correlations)."""
+def pls_scores(rows, check):
+    """Scores of the people, one construct at a time (the app works from correlations)."""
     parts, arrows = check["structure"]["constructs"], check["structure"]["paths"]
     k = range(len(parts))
     unit = lambda a: (a - a.mean(axis=0)) / a.std(axis=0, ddof=1)
@@ -187,7 +187,6 @@ def pls(rows, check):
     n = len(rows)
     causes = [[f for f, t in arrows if t == j] for j in k]
     results = [[t for f, t in arrows if f == j] for j in k]
-    fit = lambda y, x: np.linalg.lstsq(x, y, rcond=None)[0]
     scores = np.column_stack([unit(b.sum(axis=1)) for b in blocks])
     for _ in range(500):
         new = scores.copy()
@@ -204,6 +203,19 @@ def pls(rows, check):
     loads = [b.T @ scores[:, j] / (n - 1) for j, b in enumerate(blocks)]
     scores = scores * [np.sign(x.sum()) for x in loads]
     loads = [x * np.sign(x.sum()) for x in loads]
+    return blocks, scores, loads
+
+
+def fit(y, x):
+    return np.linalg.lstsq(x, y, rcond=None)[0]
+
+
+def pls(rows, check):
+    """A PLS-SEM model of everybody."""
+    parts, arrows = check["structure"]["constructs"], check["structure"]["paths"]
+    k, n = range(len(parts)), len(rows)
+    causes = [[f for f, t in arrows if t == j] for j in k]
+    blocks, scores, loads = pls_scores(rows, check)
     out = {}
     arrows = sorted(arrows, key=lambda a: (a[1], a[0]))
     slopes = {}
@@ -482,6 +494,57 @@ def turning(rows, check):
     }
 
 
+def pls_more(rows, check):
+    """What matters most for the last construct, and the model in each of two groups."""
+    parts, arrows = check["structure"]["constructs"], check["structure"]["paths"]
+    k = range(len(parts))
+    causes = [[f for f, t in arrows if t == j] for j in k]
+    unit = lambda a: (a - a.mean(axis=0)) / a.std(axis=0, ddof=1)
+    raw = [np.column_stack([column(rows, i) for i in c["items"]]) for c in parts]
+    _, scores, _ = pls_scores(rows, check)
+    weights = lambda blocks, s: [fit(s[:, j], unit(b)) for j, b in enumerate(blocks)]
+    out = {}
+
+    # Ordinary regression on scores from 0 to 100, with the routes added up one by one.
+    points = []
+    for b, w, c in zip(raw, weights(raw, scores), parts):
+        w = w / b.std(axis=0, ddof=1)
+        low, high = c["range"]
+        points.append((b - low) / (high - low) * 100 @ (w / w.sum()))
+    points = np.column_stack(points)
+    slopes = {}
+    for j in k:
+        if causes[j]:
+            b = fit(points[:, j], np.column_stack([np.ones(len(rows)), points[:, causes[j]]]))
+            slopes |= {(f, j): v for f, v in zip(causes[j], b[1:])}
+    reach = lambda a, z: 1 if a == z else sum(v * reach(t, z) for (f, t), v in slopes.items() if f == a)
+    last = len(parts) - 1
+    for j in k:
+        out["pls_importance", j, "performance"] = points[:, j].mean()
+        if j != last:
+            out["pls_importance", j, "importance"] = reach(j, last)
+
+    names = [r[check["group"]] for r in rows]
+    # The app numbers the texts of a column in the order of the alphabet.
+    first, second = sorted(set(names))
+    split = [np.array([x == g for x in names]) for g in (first, second)]
+    solved = []
+    for g in split:
+        part = [r for r, keep in zip(rows, g) if keep]
+        _, s, _ = pls_scores(part, check)
+        solved.append((weights([b[g] for b in raw], s), {(f, j): v for j in k if causes[j] for f, v in zip(causes[j], fit(s[:, j], s[:, causes[j]]))}))
+    for row, (f, t) in enumerate(sorted(arrows, key=lambda a: (a[1], a[0]))):
+        a, b = solved[0][1][f, t], solved[1][1][f, t]
+        out["pls_group_paths", row, "group_1"], out["pls_group_paths", row, "difference"] = a, a - b
+    for j in k:
+        own = np.zeros_like(raw[j])
+        for g in split:
+            own[g] = unit(raw[j][g])
+        out["pls_invariance", j, "same_weights"] = np.corrcoef(own @ solved[0][0][j], own @ solved[1][0][j])[0, 1]
+        out["pls_invariance", j, "mean_gap"] = scores[split[0], j].mean() - scores[split[1], j].mean()
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -510,7 +573,8 @@ def main():
         if check["source"] != "python":
             continue
         methods = RANK_METHODS if check.get("ranks") else METHODS
-        values = methods[check["analysis"]](rows, check)
+        method = pls_more if check["analysis"] == "pls" and check.get("group") else methods[check["analysis"]]
+        values = method(rows, check)
         for v in check["values"]:
             digits = len(v["expected"].partition(".")[2])
             got = f"{values[v['table'], v['row'], v['col']]:.{digits}f}"

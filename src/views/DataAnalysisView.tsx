@@ -115,7 +115,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     const o = c.origin;
     // Axes, and their means of two people; a total has axes behind it instead of items.
     const items = o?.type === "score" || o?.type === "pair" ? o.items : [];
-    return items.length > 0 && !items[0].startsWith("S") ? [{ key: c.key, name: c.name, items }] : [];
+    const range: [number, number] | null = o?.type === "score" ? [o.min, o.max] : null;
+    return items.length > 0 && !items[0].startsWith("S") ? [{ key: c.key, name: c.name, items, range }] : [];
   });
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>

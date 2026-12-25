@@ -9,6 +9,7 @@ type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
 type Change = Extract<ReportFigure, { type: "change" }>;
 type Guesses = Extract<ReportFigure, { type: "guesses" }>;
+type Priorities = Extract<ReportFigure, { type: "priorities" }>;
 type Point = readonly [x: number, y: number];
 
 const WIDTH = 720;
@@ -345,6 +346,67 @@ const SurfaceFigure: React.FC<{ figure: Extract<ReportFigure, { type: "surface" 
   );
 };
 
+/** Importance against level. The corner of high importance and low level is shaded. */
+const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, middle, caption, x: importance, y: level } }) => {
+  const [w, h] = [560, 340];
+  const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
+  const values = [0, ...points.map((p) => p.importance)];
+  const xs = ticks(Math.min(...values), Math.max(...values));
+  const ys = [0, 25, 50, 75, 100];
+  const x = (v: number) => area.left + ((v - xs[0]) / (xs[xs.length - 1] - xs[0])) * (area.right - area.left);
+  const y = (v: number) => area.bottom - (v / 100) * (area.bottom - area.top);
+  const [mx, my] = [x(middle.importance), y(middle.performance)];
+  // Names are 16 apart at least where they would touch. A long one is cut, and pointing at it shows all.
+  const names: { x: number; y: number; end: boolean }[] = [];
+  const placed = [...points]
+    .sort((a, b) => b.performance - a.performance)
+    .map((p) => {
+      const end = x(p.importance) > (area.left + area.right) / 2;
+      const at = { x: x(p.importance) + (end ? -12 : 12), y: y(p.performance) + 4, end };
+      for (const other of names) if (other.end === end && Math.abs(other.x - at.x) < 170 && at.y - other.y < 16) at.y = other.y + 16;
+      names.push(at);
+      return { ...p, at };
+    });
+  return (
+    <>
+      <p className="sheet-meta">
+        <bdi>{level}</bdi>
+      </p>
+      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
+        <rect x={mx} y={my} width={area.right - mx} height={area.bottom - my} fill="var(--accent-soft)" />
+        {ys.map((v) => (
+          <g key={v}>
+            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        {xs.map((v) => (
+          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+            {v}
+          </text>
+        ))}
+        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+        <path d={`M${mx} ${area.top}V${area.bottom}M${area.left} ${my}H${area.right}`} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="6 5" />
+        {placed.map((p) => (
+          <g key={p.name}>
+            <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+            {/* The page may read from the right; the side of a name must not turn with it. */}
+            <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
+              {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
+              <title>{`${p.name}: ${p.importance.toFixed(3)} / ${p.performance.toFixed(1)}`}</title>
+            </text>
+          </g>
+        ))}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{importance}</bdi>
+      </p>
+    </>
+  );
+};
+
 /** The drawing of one figure, by its type. */
 const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   switch (figure.type) {
@@ -362,6 +424,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <ChangeFigure figure={figure} />;
     case "surface":
       return <SurfaceFigure figure={figure} />;
+    case "priorities":
+      return <PriorityFigure figure={figure} />;
     case "guesses":
       return <GuessFigure figure={figure} />;
   }

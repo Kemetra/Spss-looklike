@@ -8,7 +8,7 @@ const result: DataAnalysisResult = {
   fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z",
   tables: [{ id: "descriptives", subject: null, columns: [{ key: "n", names: [] }, { key: "mean", names: [] }], rows: [{ label: { key: "V1", names: ["a"] }, cells: [9, 1.123456789] }] }],
 };
-const analysis = (patch: object = {}): OutputItem => ({ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, result, ...patch });
+const analysis = (patch: object = {}): OutputItem => ({ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result, ...patch });
 
 describe("the list as a document", () => {
   it("keeps the order, the person's titles and the notes", () => {

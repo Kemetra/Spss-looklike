@@ -4,7 +4,6 @@ import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, Dataset
 import {
   NO_CHOICES,
   NO_PREPARATION,
-  fileColumnNames,
   isSameData,
   isTotal,
   keepKnown,
@@ -12,8 +11,10 @@ import {
   movePreparation,
   readChoices,
   readSession,
+  sessionOf,
   type Choices,
   type DataSource,
+  type Made,
   type SavedSession,
 } from "./analysisChoices";
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
@@ -70,12 +71,13 @@ interface FollowUp {
 interface MainRun {
   request: DataAnalysisRequest;
   result: DataAnalysisResult;
+  work: SavedSession | null;
 }
 
 /** Where finished results go. An update belongs to the result before it; a new one stands beside it. */
 export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. */
-  onResult: (result: DataAnalysisResult, how: "new" | "update" | "beside") => void;
+  onResult: (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => void;
   onDraft: (text: string | null) => void;
 }
 
@@ -125,6 +127,12 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const fresh = shown !== null && shown.key === key;
   const updating = live && autoUpdate && key !== null && !fresh && key !== failed;
 
+  const showResult = fresh || updating;
+  const snapshot = useCallback(
+    () => (data && source ? sessionOf(data, source, choices, preparation, showResult, autoUpdate) : null),
+    [data, source, choices, preparation, showResult, autoUpdate],
+  );
+
   const latestKey = useRef(key);
   latestKey.current = key;
   // Goes up when results asked for earlier no longer belong on the page.
@@ -149,7 +157,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setSaved(false);
   };
 
-  const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "update") => {
+  const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "update", work: SavedSession | null) => {
     const asked = keyOf(request)!;
     const mine = round.current;
     setBusy("run");
@@ -160,9 +168,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.runDataAnalysis(request);
       if (mine !== round.current) return;
       setShown({ key: asked, result });
-      if (request.analysis !== "answer_signs") setMain({ request, result });
+      if (request.analysis !== "answer_signs") setMain({ request, result, work });
       setLive(true);
-      sink.current?.onResult(result, how);
+      sink.current?.onResult(result, how, work && { work, followUp: null });
     } catch (e) {
       // A failure belongs to its own choices only.
       if (mine !== round.current || latestKey.current !== asked) return;
@@ -175,7 +183,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const request = form?.request ?? null;
   /** The same choices give the same numbers, so pressing Run again does not make a second result. */
-  const run = () => (request ? execute(request, fresh ? "update" : "new") : undefined);
+  const run = () => (request ? execute(request, fresh ? "update" : "new", snapshot()) : undefined);
 
   /** Runs something about the regression on the page and keeps the outcome with it. */
   const followUp = async (kind: FollowUpKind, question?: AnalysisQuestion) => {
@@ -185,6 +193,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const last = followUps[kind];
     if (last?.key === asked && last.result) return;
     const mine = round.current;
+    const work = snapshot();
     const settle = (outcome: Partial<FollowUp>) => setFollowUps((all) => ({ ...all, [kind]: { about: key, key: asked, result: null, error: null, ...outcome } }));
     setBusy(kind);
     setFollowUps((all) => ({ ...all, [kind]: all[kind] && { ...all[kind], error: null } }));
@@ -192,7 +201,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.runDataAnalysis(wanted);
       if (mine !== round.current || latestKey.current !== key) return;
       settle({ result });
-      sink.current?.onResult(result, "beside");
+      sink.current?.onResult(result, "beside", work && { work, followUp: { kind, question: question ?? null } });
     } catch (error) {
       if (mine === round.current) settle({ error });
     } finally {
@@ -213,7 +222,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.runDataAnalysis({ ...main.request, leaveOut: rows });
       if (mine !== round.current || latestKey.current !== key) return;
       setApart({ main, about: key, result, error: null });
-      sink.current?.onResult(result, "beside");
+      sink.current?.onResult(result, "beside", main.work && { work: main.work, followUp: null, leaveOut: rows });
     } catch (error) {
       if (mine === round.current) setApart({ main, about: key, result: null, error });
     } finally {
@@ -230,7 +239,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.analysePublished(request);
       if (mine !== typed.current) return;
       setPublishedResult(result);
-      sink.current?.onResult(result, "beside");
+      // No file stands behind typed numbers.
+      sink.current?.onResult(result, "beside", null);
     } catch (e) {
       if (mine !== typed.current) return;
       setPublishedResult(null);
@@ -245,9 +255,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   useEffect(() => {
     if (!updating || !request || busy !== null) return;
-    const timer = setTimeout(() => execute(request, "update"), UPDATE_DELAY);
+    const timer = setTimeout(() => execute(request, "update", snapshot()), UPDATE_DELAY);
     return () => clearTimeout(timer);
-  }, [updating, request, busy, execute]);
+  }, [updating, request, busy, execute, snapshot]);
 
   const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION) => {
     startOver();
@@ -329,7 +339,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     startOver();
     change(example);
     const next = readChoices(data, example).request;
-    if (next) execute(next, "new");
+    if (next) execute(next, "new", source && sessionOf(data, source, { ...choices, ...example }, preparation, true, autoUpdate));
   };
 
   /** Continues the saved work, optionally with the file at another place. */
@@ -351,7 +361,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setFileChanged(!same);
     // The person had already run exactly this on exactly this file.
     const again = same && lost === 0 && saved.showResult ? readChoices(prepared, next).request : null;
-    if (again) await execute(again, "update");
+    if (again) await execute(again, "update", sessionOf(prepared, from, next, kept, true, saved.autoUpdate));
   };
 
   /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. */
@@ -383,29 +393,6 @@ export function useDataAnalysis(outputs?: ResultSink) {
       .then((raw) => setOffer((known) => (known === undefined ? readSession(raw) : known)))
       .catch(() => setOffer((known) => known ?? null));
   }, []);
-
-  const showResult = fresh || updating;
-  /** The open file and the choices, without any rows. */
-  const snapshot = useCallback(
-    (): SavedSession | null =>
-      data && source
-        ? {
-            v: 1,
-            source,
-            fileName: data.fileName,
-            sheet: data.sheet,
-            encoding: data.encoding,
-            sha256: data.sha256,
-            columns: fileColumnNames(data),
-            choices,
-            preparation,
-            showResult,
-            autoUpdate,
-            savedAt: new Date().toISOString(),
-          }
-        : null,
-    [data, source, choices, preparation, showResult, autoUpdate],
-  );
 
   useEffect(() => {
     const session = snapshot();
