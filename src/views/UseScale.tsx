@@ -4,7 +4,7 @@ import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import type { Scale } from "../types/planning";
-import { answersToCode, applyScale, axesForScale, countMatched, findScale, matchInOrder, matchScale, openColumns, scaleFromAxes, type ItemMatch } from "./scales";
+import { answersToCode, applyScale, axesForScale, countMatched, findScale, matchInOrder, matchScale, numberedOtherwise, openColumns, scaleFromAxes, type ItemMatch } from "./scales";
 import { ScaleForm } from "./ScaleLibraryPanel";
 import type { Planning } from "./usePlanning";
 import "../styles/planning.css";
@@ -24,6 +24,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
   const { answers } = answersToCode(data, preparation, scale, found);
   const unknown = answers.filter((a) => a.value === undefined);
   const values = Array.from({ length: scale.max - scale.min + 1 }, (_, i) => scale.min + i);
+  const otherwise = numberedOtherwise(data, preparation, scale, found);
   const left = found.flat().length - chosen.length;
   const dropped = scale.axes.filter((_, a) => countMatched([found[a]]) < 2);
   const some = dropped.length < scale.axes.length;
@@ -111,6 +112,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
       )}
       {twice && <p className="callout callout-err">{t.twice}</p>}
       {!some && <p className="callout callout-warn">{t.nothing}</p>}
+      {otherwise.length > 0 && <p className="callout callout-err">{t.otherwise(otherwise.map((c) => c.name).join(locale === "ar" ? "، " : ", "))}</p>}
       {some && left > 0 && <p className="callout callout-warn">{t.left(left)}</p>}
       {some && dropped.length > 0 && <p className="callout callout-warn">{t.dropped(dropped.map((a) => a.name).join(locale === "ar" ? "، " : ", "))}</p>}
       {error !== null && (
@@ -122,7 +124,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
         <button
           type="button"
           className="btn btn-primary"
-          disabled={busy || twice || !some || unknown.some((a) => !meanings[a.text])}
+          disabled={busy || twice || !some || otherwise.length > 0 || unknown.some((a) => !meanings[a.text])}
           onClick={async () => {
             const known = answers.map((a) => ({ text: a.text, value: a.value !== undefined ? a.value : meanings[a.text] === "none" ? null : Number(meanings[a.text]) }));
             setError(await onApply(applyScale(data, preparation, scale, found, known)));

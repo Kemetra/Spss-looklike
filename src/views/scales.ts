@@ -189,6 +189,21 @@ export function answersToCode(data: DatasetSummary, preparation: Preparation, sc
   };
 }
 
+/** Columns that got numbers earlier which the scale would not give, so the scores would mean something else. */
+export function numberedOtherwise(data: DatasetSummary, preparation: Preparation, scale: Scale, found: ItemMatch[][]): DataColumn[] {
+  const known = new Map(scale.answers.map((a) => [plainText(a.text), a.value]));
+  return data.columns.filter((column) => {
+    const coding = found.flat().some((m) => m.column === column.key) && preparation.codings.find((c) => c.columns.includes(column.key));
+    return (
+      coding &&
+      coding.answers.some((a) => {
+        const wanted = known.get(plainText(a.text)) ?? known.get(plainText(answerWords(a.text)));
+        return a.value !== null && (a.value < scale.min || a.value > scale.max || (wanted !== undefined && wanted !== a.value));
+      })
+    );
+  });
+}
+
 /** The preparation with the scale added: its numbers, its axes and its total. Items without a column are left out. */
 export function applyScale(data: DatasetSummary, preparation: Preparation, scale: Scale, found: ItemMatch[][], answers: { text: string; value: number | null }[]): Pick<Preparation, "codings" | "axes"> {
   const { columns } = answersToCode(data, preparation, scale, found);

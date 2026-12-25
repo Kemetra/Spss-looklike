@@ -30,5 +30,5 @@
 - The model: normal axis scores with the wanted relationships, items that share the axis with the reliability the person expects, cut into the answer options. Truth is defined on the axes themselves, so what is found is weaker, as with real items.
 
 ## Checks
-- Sample sizes against Cohen (1992), table 2, and against SciPy.
+- Sample sizes: 84 of them against the same formulas in SciPy, and the usual published values (788, 128 and 52 people for two groups; 969, 159 and 66 for three; 218 from a population of 500).
 - Rehearsal: power of each test against the exact formula for single-number axes; a truth of "none" is found about 5% of the time; reliability comes out as asked.

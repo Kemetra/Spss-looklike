@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import type { Scale } from "../types/planning";
 import { NO_PREPARATION } from "./analysisChoices";
-import { answersToCode, applyScale, axesForScale, blankScale, findScale, likeness, matchInOrder, matchScale, readItems, readLibrary, scaleFromAxes, scaleProblem } from "./scales";
+import { answersToCode, applyScale, axesForScale, blankScale, findScale, likeness, matchInOrder, matchScale, numberedOtherwise, readItems, readLibrary, scaleFromAxes, scaleProblem } from "./scales";
 
 const column = (key: string, name: string, answers: string[] | number[], patch: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: typeof answers[0] === "number" ? "numeric" : "text", valid: 10 * answers.length, missing: 0, distinct: answers.length,
@@ -72,6 +72,12 @@ describe("finding a scale in a file", () => {
     ]);
     expect(made.codings).toHaveLength(1);
     expect([...made.codings[0].columns].sort()).toEqual(["V1", "V2", "V3", "V4"]);
+  });
+  it("points at columns that have other numbers already", () => {
+    const found = matchScale(answered, NO_PREPARATION, scale);
+    const coded = (always: number): Preparation => ({ ...NO_PREPARATION, codings: [{ columns: ["V1"], answers: [{ text: "Never", value: 1 }, { text: "Always", value: always }] }] });
+    expect(numberedOtherwise(answered, coded(5), scale, found)).toEqual([]);
+    expect(numberedOtherwise(answered, coded(3), scale, found).map((c) => c.key)).toEqual(["V1"]);
   });
   it("makes no total when an axis is missing", () => {
     const found = matchScale(answered, NO_PREPARATION, scale).map((a, i) => (i === 1 ? [a[0], { column: "", unsure: false }] : a));
