@@ -111,6 +111,23 @@ describe("repeating one result", () => {
     await expect(again(step({}, NO_PREPARATION, old, right("b")))).rejects.toMatchObject({ code: "answers_gone" });
   });
 
+  it("does not take the same codes for the same order when they stand for other answers", async () => {
+    now = old;
+    const several = (names: string[], base?: string): Partial<DataAnalysisResult> => ({
+      notes: base ? [{ code: "compared_with", detail: { key: "V1=1", names: [base] } }] : [],
+      tables: [{ id: "answer_counts", subject: null, columns: [{ key: "n", names: [] }], rows: names.map((n, i) => ({ label: { key: `V1=${i + 1}`, names: [n] }, cells: [30] })) }],
+    });
+    const before = (r: Partial<DataAnalysisResult>) => step({}, NO_PREPARATION, old, r);
+    const after = (r: Partial<DataAnalysisResult>) => run.mockImplementation(async (request) => answerTo(request, r));
+    after(several(["high", "low", "middle"]));
+    await expect(again(before(several(["low", "middle", "high"])))).rejects.toMatchObject({ code: "answers_gone" });
+    after(several(["low", "middle", "high"]));
+    await expect(again(before(several(["low", "middle", "high"])))).resolves.toBeTruthy();
+    // Without an order, the first answer is the one that the others are compared with.
+    after(several(["bus", "car", "walk"], "bus"));
+    await expect(again(before(several(["car", "bus", "walk"], "car")))).rejects.toMatchObject({ code: "answers_gone" });
+  });
+
   it("keeps preparation that matters and leaves out only what does not", async () => {
     now = file(["age", "score"], "new");
     const s = step({}, {

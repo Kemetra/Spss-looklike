@@ -786,6 +786,55 @@ const ScreeFigure: React.FC<{ figure: Scree }> = ({ figure: { caption, x: about,
   );
 };
 
+/** Steps down from 100%: the percentage stays until the next time that it happens to someone. */
+const WaitingFigure: React.FC<{ figure: Extract<ReportFigure, { type: "waiting" }> }> = ({ figure: { caption, x: time, y: share, lines } }) => {
+  const [w, h] = [640, 320];
+  const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
+  const xs = ticks(0, Math.max(...lines.flatMap((l) => l.points.map(([t]) => t))));
+  const x = (v: number) => area.left + (v / xs[xs.length - 1]) * (area.right - area.left);
+  const y = (v: number) => area.bottom + (v / 100) * (area.top - area.bottom);
+  return (
+    <>
+      {lines.length > 1 && (
+        <div className="figure-keys">
+          {lines.map((l, i) => (
+            <span key={l.name}>
+              <svg width="34" height="12" aria-hidden="true">
+                <path d="M0 6h34" stroke={SEPARATE[i]} strokeWidth={3} strokeDasharray={DASHES[i]} />
+              </svg>
+              <bdi>{l.name}</bdi>
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="sheet-meta">{share}</p>
+      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
+        {[0, 25, 50, 75, 100].map((v) => (
+          <g key={v}>
+            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
+            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        {xs.map((v) => (
+          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+            {v}
+          </text>
+        ))}
+        {lines.map((l, i) => (
+          <path key={l.name} d={`M${x(0)} ${y(100)}${l.points.map(([t, p]) => `H${x(t)}V${y(p)}`).join("")}`} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]}>
+            <title>{l.name}</title>
+          </path>
+        ))}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{time}</bdi>
+      </p>
+    </>
+  );
+};
+
 /** Every way of one analysis on one scale. The first is the main one; the order says nothing about the results. */
 const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> = ({ figure: { ways, caption, x: number, main, lost } }) => {
   const { locale } = useI18n();
@@ -877,6 +926,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <WaysFigure figure={figure} />;
     case "means":
       return <MeansFigure figure={figure} />;
+    case "waiting":
+      return <WaitingFigure figure={figure} />;
     case "scree":
       return <ScreeFigure figure={figure} />;
     case "forest":

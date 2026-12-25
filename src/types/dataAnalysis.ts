@@ -35,6 +35,10 @@ export type AnalysisKind =
   | "partial"
   | "known_number"
   | "many_choices"
+  | "many_answers"
+  | "counts"
+  | "waiting"
+  | "weighted"
   | "test_items"
   | "preferences"
   | "answer_map"
@@ -63,6 +67,10 @@ export interface More {
   steps: number[];
   /** The answers that mean "chosen", as people read them. */
   accepted: string[];
+  /** Codes of the answers from the lowest; without an order, the one that the others are compared with comes first. */
+  order?: number[];
+  /** What the population looks like, in percent. In a result, `column` is a name. */
+  shares?: { column: string; value: number; percent: number }[];
   /** A test: the code of the right answer of each item. */
   right?: number[];
 }
@@ -602,6 +610,15 @@ export type ReportFigure =
       keys: [real: string, line: string, old: string];
       change: number;
       points: { time: string; value: number; fitted: number; expected: number | null }[];
+    }
+  | {
+      /** How many are still waiting, going down in steps. */
+      type: "waiting";
+      caption: string;
+      x: string;
+      y: string;
+      /** `points` hold a time and the percentage from then on. */
+      lines: { name: string; points: [time: number, percent: number][] }[];
     }
   | {
       type: "scree";

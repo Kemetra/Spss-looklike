@@ -55,6 +55,11 @@ const describe: Question = {
       },
     },
     {
+      text: ["The population, from a sample that does not look like it", "المجتمع، من عينة لا تشبهه"],
+      example: ["Too many women, or too few older people", "عدد الإناث أكبر من الحقيقة، أو كبار السن أقل"],
+      next: { kind: "weighted", why: ["Weights give each group its real share, so averages and percentages speak of the population. They cannot correct what the known shares do not show.", "الأوزان تعطي كل مجموعة نسبتها الحقيقية، فتعبر المتوسطات والنسب عن المجتمع. لكنها لا تصحح ما لا تظهره النسب المعروفة."] },
+    },
+    {
       text: ["Kinds of people whose answers are alike", "أنواع من الأشخاص تتشابه إجاباتهم"],
       example: ["Eager students, worried students, students who do not care", "طلاب متحمسون، وطلاب قلقون، وطلاب غير مهتمين"],
       next: { kind: "profiles", why: ["It looks for groups that no column names, from the answers alone.", "يبحث من الإجابات وحدها عن أنواع لا يسميها أي عمود في الملف."], also: ["It needs many people, a few hundred if possible. With fewer, the kinds change from sample to sample.", "يحتاج إلى عدد كبير، بضع مئات إن أمكن. ومع عدد أقل تتغير الأنواع من عينة إلى أخرى."] },
@@ -222,6 +227,26 @@ const severalFactors: Question = {
       text: ["One of two answers", "واحدة من إجابتين"],
       example: ["Passed or failed", "نجح أو رسب"],
       next: { kind: "logistic", why: ["Logistic regression is made for a result with two answers. It says how the chances change with each factor.", "الانحدار اللوجستي مصمم لنتيجة لها إجابتان، ويوضح كيف يتغير الاحتمال مع كل عامل."] },
+    },
+    {
+      text: ["One of three answers or more", "واحدة من ثلاث إجابات أو أكثر"],
+      next: {
+        ask: ["Do the answers have an order?", "هل للإجابات ترتيب؟"],
+        options: [
+          { text: ["Yes, from low to high", "نعم، من الأقل إلى الأعلى"], example: ["Low, middle, high", "منخفض، متوسط، مرتفع"], next: { kind: "many_answers", set: { task: "ordered" }, why: ["Ordinal regression uses the order of the answers without treating them as amounts.", "الانحدار الترتيبي يستفيد من ترتيب الإجابات دون أن يعاملها ككميات."] } },
+          { text: ["No, they are only names", "لا، هي أسماء فقط"], example: ["Which faculty, or which way of travel", "أي كلية، أو أي وسيلة مواصلات"], next: { kind: "many_answers", set: { task: "unordered" }, why: ["Multinomial regression compares each answer with one that you choose.", "الانحدار المتعدد الحدود يقارن كل إجابة بإجابة تختارها."] } },
+        ],
+      },
+    },
+    {
+      text: ["How many times something happened", "عدد مرات حدوث شيء"],
+      example: ["Days absent, visits, mistakes", "أيام الغياب، أو الزيارات، أو الأخطاء"],
+      next: { kind: "counts", why: ["Counts cannot go below zero and are often small. Poisson regression and its wider relative are made for them.", "الأعداد لا تقل عن الصفر وغالبًا ما تكون صغيرة، وانحدار بواسون وانحدار ذي الحدين السالب مصممان لها."] },
+    },
+    {
+      text: ["How long until something happened", "الوقت الذي مر حتى حدث شيء"],
+      example: ["Months until people left their work", "عدد الشهور حتى ترك الأشخاص العمل"],
+      next: { kind: "waiting", why: ["Survival analysis also uses the people to whom it has not happened yet, instead of leaving them out.", "تحليل البقاء يستفيد أيضًا ممن لم يحدث لهم ذلك بعد، بدلًا من استبعادهم."] },
     },
   ],
 };
