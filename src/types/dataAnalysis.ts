@@ -4,7 +4,8 @@ export type AnalysisKind =
   | "compare_groups"
   | "correlation"
   | "regression"
-  | "reliability";
+  | "reliability"
+  | "item_table";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -19,6 +20,57 @@ export interface DataColumn {
   categorical: boolean;
   labelled: boolean;
   suspectCodes: number[];
+  /** Every different answer with its count; empty when there are many. */
+  answers: { value: number; text: string; count: number }[];
+  /** How the app made this column; null for the columns of the file. */
+  origin: ColumnOrigin | null;
+}
+
+export interface CodedAnswer {
+  text: string;
+  /** null: this answer counts as no answer. */
+  value: number | null;
+}
+
+export type ColumnOrigin =
+  | { type: "coded"; from: string; answers: CodedAnswer[] }
+  | { type: "reversed"; from: string; min: number; max: number }
+  | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; partial: number; unscored: number };
+
+export interface Axis {
+  /** "S1", "S2"...: also the key of the score column. */
+  key: string;
+  name: string;
+  items: string[];
+  reversed: string[];
+  min: number;
+  max: number;
+  minAnswered: number;
+}
+
+/** What the person decided about the answers. Mirrors `prepare.rs`. */
+export interface Preparation {
+  missing: { column: string; value: number }[];
+  codings: { columns: string[]; answers: CodedAnswer[] }[];
+  axes: Axis[];
+  words: { coded: string; reversed: string };
+}
+
+/** Mirrors `data_check.rs`. */
+export interface DataCheck {
+  token: string;
+  incomplete: { row: number; missing: number }[];
+  incompleteTotal: number;
+  countedColumns: number;
+  repeated: number[][];
+  repeatedTotal: number;
+  comparedColumns: number;
+  sameAnswer: { row: number; answer: string }[];
+  sameAnswerTotal: number;
+  items: number;
+  odd: { column: string; value: number; reason: "code" | "scale" | "far"; rows: number[]; count: number }[];
+  spellings: { column: string; texts: string[] }[];
+  smallGroups: { column: string; text: string; count: number }[];
 }
 
 export interface DatasetSummary {
@@ -67,6 +119,11 @@ export interface DataAnalysisResult {
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
   missingCodes: { column: string; value: number }[];
+  preparation: {
+    codings: CodedAnswer[][];
+    reversed: { name: string; min: number; max: number }[];
+    scores: { name: string; items: number; min: number; max: number; minAnswered: number; partial: number; unscored: number }[];
+  };
   rowsUsed: number;
   rowsTotal: number;
   fileName: string;

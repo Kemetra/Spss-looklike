@@ -4,10 +4,12 @@ use std::sync::Arc;
 use tauri::{Manager, State, WindowEvent};
 use thesis_studio_ai::{Assistant, Connection, Preview, Provider, Reply, Task};
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
+use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
 use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
+use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::AppService;
 
@@ -437,6 +439,23 @@ fn open_sample_dataset(
 }
 
 #[tauri::command(async)]
+fn prepare_dataset(
+    state: State<'_, AppState>,
+    token: String,
+    preparation: Preparation,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .prepare_dataset(&token, &preparation)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn check_dataset(state: State<'_, AppState>, token: String) -> Result<DataCheck, String> {
+    state.service.check_dataset(&token).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn save_analysis_session(
     state: State<'_, AppState>,
     session: Option<serde_json::Value>,
@@ -680,6 +699,8 @@ pub fn run() {
             preview_dataset,
             open_previewed_dataset,
             open_sample_dataset,
+            prepare_dataset,
+            check_dataset,
             save_analysis_session,
             load_analysis_session,
             save_outputs_draft,

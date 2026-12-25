@@ -1,4 +1,5 @@
 import type { AnalysisKind } from "../types/dataAnalysis";
+import { questionnaireText } from "./questionnaire";
 
 const en = {
   nav: "Analyse my data",
@@ -63,6 +64,7 @@ const en = {
   step2: "2. Choose the columns",
   kinds: {
     descriptives: ["Means and percentages", "Describe your sample: averages, counts and percentages."],
+    item_table: ["Table of axis items", "Counts, mean, relative weight, rank and level of each item, and of the axis."],
     compare_groups: ["Compare groups", "Is the average different between two or more groups?"],
     correlation: ["Relationship between columns", "Do two or more measures go up and down together?"],
     regression: ["Several factors and one result (regression)", "How do several factors relate to one result, taken together?"],
@@ -75,6 +77,7 @@ const en = {
     predictors: "The factors",
     variables: "Columns",
     items: "The items of one axis",
+    axes: "Axes",
   },
   choose: "Choose...",
   selected: (n: number) => `${n} chosen`,
@@ -196,6 +199,7 @@ const ar: typeof en = {
   step2: "٢. اختر الأعمدة",
   kinds: {
     descriptives: ["المتوسطات والنسب", "وصف العينة: المتوسطات والتكرارات والنسب المئوية."],
+    item_table: ["جدول فقرات المحور", "تكرارات كل فقرة ومتوسطها ووزنها النسبي وترتيبها ومستواها، وكذلك المحور كله."],
     compare_groups: ["المقارنة بين المجموعات", "هل يختلف المتوسط بين مجموعتين أو أكثر؟"],
     correlation: ["العلاقة بين الأعمدة", "هل يزيد مقياسان أو أكثر وينقصان معًا؟"],
     regression: ["العلاقة بين عدة عوامل ونتيجة (الانحدار)", "كيف ترتبط عدة عوامل معًا بنتيجة واحدة؟"],
@@ -208,6 +212,7 @@ const ar: typeof en = {
     predictors: "العوامل",
     variables: "الأعمدة",
     items: "فقرات محور واحد",
+    axes: "المحاور",
   },
   choose: "اختر...",
   selected: (n) => `المختار: ${n}`,
@@ -273,8 +278,8 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const raw = error instanceof Error ? error.message : String(error);
   const t = dataAnalysisText[locale];
   const [marker, code, ...detail] = raw.split("|");
-  if (marker !== "data_error" || !t.errors[code]) return `${t.unknownError} ${raw}`;
-  const text = t.errors[code];
+  const text = t.errors[code] ?? questionnaireText[locale].errors[code];
+  if (marker !== "data_error" || !text) return `${t.unknownError} ${raw}`;
   const rest = detail.join("|").trim();
   // Technical details help only when there is no better explanation.
   return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small")

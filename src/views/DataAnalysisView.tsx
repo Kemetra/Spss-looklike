@@ -3,16 +3,22 @@ import { FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
+import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, groupOptions, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, fileColumns, groupOptions, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
-import type { useDataAnalysis } from "./useDataAnalysis";
+import { DataCheckPanel } from "./DataCheckPanel";
+import { PreparePanel } from "./PreparePanel";
+import { suggestCodings } from "./questionnaire";
+import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
+import "../styles/questionnaire.css";
 
 const LOOK_ROWS = 8;
 
@@ -30,6 +36,7 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
                 <div className="sheet-meta">
                   {c.kind === "numeric" ? t.number : t.text}
                   {c.missing > 0 && `${locale === "ar" ? "،" : ","} ${t.missingCount(c.missing)}`}
+                  {c.origin && `${locale === "ar" ? "،" : ","} ${questionnaireText[locale].added}`}
                 </div>
               </th>
             ))}
@@ -65,10 +72,12 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
 export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; onShowOutputs: () => void }> = ({ session, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
+  const q = questionnaireText[locale];
   const {
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
+    preparation, lostSteps, tab, setTab,
   } = session;
   const { kind, outcome, group, method, completeRows, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
@@ -87,6 +96,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const columns = data?.columns ?? [];
+  const wordColumns = useMemo(() => (data ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
+  const axes = columns.flatMap((c) => (c.origin?.type === "score" ? [{ key: c.key, name: c.name, items: c.origin.items }] : []));
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
       <FolderOpen size={16} aria-hidden="true" />
@@ -150,12 +161,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     const next = KINDS.find((k) => k === s.analysis);
     const allowed = (key: string, list: DataColumn[]) => list.some((c) => c.key === key && c.valid > 0);
     const numeric = columns.filter((c) => c.kind === "numeric");
+    const scores = columns.filter((c) => c.origin?.type === "score");
     const needsNumbers = next === "correlation" || next === "reliability";
     if (
       !next ||
       (s.outcome !== null && !allowed(s.outcome, numeric)) ||
       (s.group !== null && !allowed(s.group, groupOptions(columns, s.outcome ?? ""))) ||
-      !s.variables.every((v) => allowed(v, needsNumbers ? numeric : columns))
+      !s.variables.every((v) => allowed(v, next === "item_table" ? scores : needsNumbers ? numeric : columns))
     ) {
       return false;
     }
@@ -192,6 +204,231 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           ))}
       </select>
     </div>
+  );
+
+  const analysePanel = (
+    <>
+      {wordColumns > 0 && (
+        <div className="callout callout-info qn-hint">
+          <span>{q.wordsFound(wordColumns)}</span>
+          <button type="button" className="btn btn-sm" onClick={() => setTab("prepare")}>
+            {q.goPrepare}
+          </button>
+        </div>
+      )}
+      {data && ai.on && (
+        <AiSuggest
+          key={data.token}
+          settings={ai}
+          columns={columns.filter((c) => c.valid > 0)}
+          analyses={KINDS.filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
+          onSuggestion={applySuggestion}
+        />
+      )}
+
+      {form && (
+        <div className="da-setup">
+          <section className="sheet">
+            <h2 className="sheet-title">{t.step1}</h2>
+            <div className="da-kinds" role="radiogroup" aria-label={t.step1}>
+              {KINDS.map((k) => (
+                <label key={k} className="da-kind">
+                  <input type="radio" name="analysis-kind" checked={kind === k} onChange={() => change({ kind: k })} />
+                  <span>
+                    <strong>{t.kinds[k][0]}</strong>
+                    <span className="sheet-meta">{t.kinds[k][1]}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="sheet stack">
+            <h2 className="sheet-title">{t.step2}</h2>
+            {kind === "item_table" && axes.length === 0 && (
+              <div className="row-wrap">
+                <span>{q.noAxes}</span>
+                <button type="button" className="btn btn-sm" onClick={() => setTab("prepare")}>
+                  {q.goPrepare}
+                </button>
+              </div>
+            )}
+            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, form.numeric, "outcome")}
+            {kind === "compare_groups" &&
+              columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
+
+            {form.many && !(kind === "item_table" && axes.length === 0) && (
+              <fieldset className="da-field">
+                <legend className="field-label">
+                  {kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : t.pick.variables}
+                </legend>
+                {kind === "reliability" && axes.length > 0 && (
+                  <div className="row-wrap sheet-meta">
+                    <span>{q.pickAxis}</span>
+                    {axes.map((a) => (
+                      <button key={a.key} type="button" className="btn btn-sm" onClick={() => change({ chosen: a.items })}>
+                        {a.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="row-wrap sheet-meta">
+                  <span>{t.selected(form.variables.length)}</span>
+                  {kind !== "regression" && (
+                    <button type="button" className="btn btn-sm" onClick={() => change({ chosen: form.options.map((c) => c.key) })}>
+                      {t.selectAll}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-sm" onClick={() => change({ chosen: [] })}>
+                    {t.clear}
+                  </button>
+                </div>
+                <div className="da-columns">
+                  {form.options.map((c) => (
+                    <label key={c.key} className="da-check">
+                      <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
+                      <span>
+                        <bdi>{c.name}</bdi>
+                        {c.description && <span className="sheet-meta"> {c.description}</span>}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {kind !== "item_table" && columns.some((c) => c.kind === "text") && form.listed.length < columns.length && <p className="sheet-meta">{t.textHidden}</p>}
+              </fieldset>
+            )}
+
+            {kind === "correlation" && (
+              <div className="da-field">
+                <label className="field-label" htmlFor="da-method">
+                  {t.method}
+                </label>
+                <select id="da-method" className="select" value={method} onChange={(e) => change({ method: e.target.value as CorrelationMethod })}>
+                  <option value="pearson">{t.pearson}</option>
+                  <option value="spearman">{t.spearman}</option>
+                </select>
+                <label className="da-check">
+                  <input type="checkbox" checked={completeRows} onChange={(e) => change({ completeRows: e.target.checked })} />
+                  <span>{t.completeRows}</span>
+                </label>
+              </div>
+            )}
+
+            {kind === "compare_groups" && outcome && group && (
+              <fieldset className="da-question">
+                <legend>{t.pairedQuestion}</legend>
+                {[false, true].map((v) => (
+                  <label key={String(v)} className="da-check">
+                    <input type="radio" name="da-paired" checked={paired === v} onChange={() => change({ paired: v })} />
+                    <span>{v ? t.pairedYes : t.pairedNo}</span>
+                  </label>
+                ))}
+                {paired && <p className="callout callout-warn">{t.pairedStop}</p>}
+              </fieldset>
+            )}
+
+            {form.askRole.length > 0 && (
+              <fieldset className="da-question">
+                <legend>{t.codeQuestion}</legend>
+                <p className="sheet-meta">{t.codeHint}</p>
+                {form.askRole.length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => change({ roles: { ...roles, ...Object.fromEntries(form.askRole.map((c) => [c.key, "amount" as Role])) } })}
+                  >
+                    {t.allAmounts}
+                  </button>
+                )}
+                {form.askRole.map((c) => (
+                  <div key={c.key} className="da-role" role="radiogroup" aria-label={c.name}>
+                    <bdi>{c.name}</bdi>
+                    {(["amount", "code"] as Role[]).map((role) => (
+                      <label key={role} className="da-check">
+                        <input
+                          type="radio"
+                          name={`da-role-${c.key}`}
+                          checked={roles[c.key] === role}
+                          onChange={() => change({ roles: { ...roles, [c.key]: role } })}
+                        />
+                        <span>{t[role]}</span>
+                      </label>
+                    ))}
+                  </div>
+                ))}
+              </fieldset>
+            )}
+
+            {form.suspects.length > 0 && (
+              <fieldset className="da-question">
+                <legend>{t.missingQuestion}</legend>
+                {form.suspects.map((s) => (
+                  <label key={s.id} className="da-check">
+                    <input
+                      type="checkbox"
+                      checked={noAnswer[s.id] ?? false}
+                      onChange={(e) => change({ noAnswer: { ...noAnswer, [s.id]: e.target.checked } })}
+                    />
+                    <span>{t.missingItem(s.column.name, `\u2066${s.value}\u2069`)}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
+            <div className="row-wrap da-run">
+              <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request}>
+                <Play size={15} aria-hidden="true" />
+                {busy === "run" ? t.running : t.run}
+              </button>
+              <label className="da-check">
+                <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
+                <span>{t.auto.label}</span>
+              </label>
+            </div>
+          </section>
+        </div>
+      )}
+
+      <div ref={answer}>{errorMessage}</div>
+
+      {report && (
+        <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>
+          <div className="sheet-header da-result-header">
+            <h2 className="sheet-title">{report.title}</h2>
+            <div className="row-wrap">
+              <span role="status">{updating ? t.auto.updating : saved ? t.saved : ""}</span>
+              {api.isTauri() && (
+                <button type="button" className="btn" onClick={save} disabled={busy !== null || !fresh}>
+                  <FileDown size={15} aria-hidden="true" />
+                  {t.saveWord}
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="row-wrap sheet-meta">
+            {outputsText[locale].kept}
+            <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
+              {outputsText[locale].show}
+            </button>
+          </p>
+          <ReportBody report={report} />
+        </section>
+      )}
+
+      {report && result && fresh && ai.on && (
+        <AiResult
+          key={`${result.ranAt}:${locale}`}
+          settings={ai}
+          result={resultForAi(report, result.fileName)}
+          included={aiDraft}
+          onInclude={(text) => {
+            setAiDraft(text);
+            setSaved(false);
+          }}
+        />
+      )}
+    </>
   );
 
   return (
@@ -313,7 +550,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             <strong>
               <bdi>{data.fileName}</bdi>
             </strong>
-            <span className="sheet-meta">{t.fileFacts(data.rows, columns.length)}</span>
+            <span className="sheet-meta">{t.fileFacts(data.rows, fileColumns(data).length)}</span>
             {autosaved && <span className="sheet-meta">{t.work.saved}</span>}
             {data.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">
@@ -328,6 +565,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           </div>
           {source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>}
           {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
+          {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
           <StrayText columns={columns} />
           <details className="da-preview">
             <summary>{t.showData}</summary>
@@ -347,200 +585,20 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </section>
       )}
 
-      {data && !look && ai.on && (
-        <AiSuggest
-          key={data.token}
-          settings={ai}
-          columns={columns.filter((c) => c.valid > 0)}
-          analyses={KINDS.map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
-          onSuggestion={applySuggestion}
-        />
+      {data && !look && (
+        <PageTabs<DataTab>
+          label={q.tabsLabel}
+          tabs={(["check", "prepare", "analyse"] as const).map((id) => ({ id, label: q.tabs[id] }))}
+          current={tab}
+          onSelect={setTab}
+        >
+          {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
+          {tab === "prepare" && <PreparePanel session={session} />}
+          {tab === "analyse" && <div className="stack stack-page">{analysePanel}</div>}
+        </PageTabs>
       )}
 
-      {form && !look && (
-        <div className="da-setup">
-          <section className="sheet">
-            <h2 className="sheet-title">{t.step1}</h2>
-            <div className="da-kinds" role="radiogroup" aria-label={t.step1}>
-              {KINDS.map((k) => (
-                <label key={k} className="da-kind">
-                  <input type="radio" name="analysis-kind" checked={kind === k} onChange={() => change({ kind: k })} />
-                  <span>
-                    <strong>{t.kinds[k][0]}</strong>
-                    <span className="sheet-meta">{t.kinds[k][1]}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </section>
-
-          <section className="sheet stack">
-            <h2 className="sheet-title">{t.step2}</h2>
-            {form.numeric.length === 0 && kind !== "descriptives" && <p className="callout callout-warn">{t.noNumeric}</p>}
-            {form.single && columnSelect("da-outcome", kind === "regression" ? t.pick.outcomeRegression : t.pick.outcomeCompare, outcome, form.numeric, "outcome")}
-            {kind === "compare_groups" &&
-              columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
-
-            {form.many && (
-              <fieldset className="da-field">
-                <legend className="field-label">
-                  {kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables}
-                </legend>
-                <div className="row-wrap sheet-meta">
-                  <span>{t.selected(form.variables.length)}</span>
-                  {kind !== "regression" && (
-                    <button type="button" className="btn btn-sm" onClick={() => change({ chosen: form.options.map((c) => c.key) })}>
-                      {t.selectAll}
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-sm" onClick={() => change({ chosen: [] })}>
-                    {t.clear}
-                  </button>
-                </div>
-                <div className="da-columns">
-                  {form.options.map((c) => (
-                    <label key={c.key} className="da-check">
-                      <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
-                      <span>
-                        <bdi>{c.name}</bdi>
-                        {c.description && <span className="sheet-meta"> {c.description}</span>}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                {form.listed.length < columns.length && <p className="sheet-meta">{t.textHidden}</p>}
-              </fieldset>
-            )}
-
-            {kind === "correlation" && (
-              <div className="da-field">
-                <label className="field-label" htmlFor="da-method">
-                  {t.method}
-                </label>
-                <select id="da-method" className="select" value={method} onChange={(e) => change({ method: e.target.value as CorrelationMethod })}>
-                  <option value="pearson">{t.pearson}</option>
-                  <option value="spearman">{t.spearman}</option>
-                </select>
-                <label className="da-check">
-                  <input type="checkbox" checked={completeRows} onChange={(e) => change({ completeRows: e.target.checked })} />
-                  <span>{t.completeRows}</span>
-                </label>
-              </div>
-            )}
-
-            {kind === "compare_groups" && outcome && group && (
-              <fieldset className="da-question">
-                <legend>{t.pairedQuestion}</legend>
-                {[false, true].map((v) => (
-                  <label key={String(v)} className="da-check">
-                    <input type="radio" name="da-paired" checked={paired === v} onChange={() => change({ paired: v })} />
-                    <span>{v ? t.pairedYes : t.pairedNo}</span>
-                  </label>
-                ))}
-                {paired && <p className="callout callout-warn">{t.pairedStop}</p>}
-              </fieldset>
-            )}
-
-            {form.askRole.length > 0 && (
-              <fieldset className="da-question">
-                <legend>{t.codeQuestion}</legend>
-                <p className="sheet-meta">{t.codeHint}</p>
-                {form.askRole.length > 1 && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => change({ roles: { ...roles, ...Object.fromEntries(form.askRole.map((c) => [c.key, "amount" as Role])) } })}
-                  >
-                    {t.allAmounts}
-                  </button>
-                )}
-                {form.askRole.map((c) => (
-                  <div key={c.key} className="da-role" role="radiogroup" aria-label={c.name}>
-                    <bdi>{c.name}</bdi>
-                    {(["amount", "code"] as Role[]).map((role) => (
-                      <label key={role} className="da-check">
-                        <input
-                          type="radio"
-                          name={`da-role-${c.key}`}
-                          checked={roles[c.key] === role}
-                          onChange={() => change({ roles: { ...roles, [c.key]: role } })}
-                        />
-                        <span>{t[role]}</span>
-                      </label>
-                    ))}
-                  </div>
-                ))}
-              </fieldset>
-            )}
-
-            {form.suspects.length > 0 && (
-              <fieldset className="da-question">
-                <legend>{t.missingQuestion}</legend>
-                {form.suspects.map((s) => (
-                  <label key={s.id} className="da-check">
-                    <input
-                      type="checkbox"
-                      checked={noAnswer[s.id] ?? false}
-                      onChange={(e) => change({ noAnswer: { ...noAnswer, [s.id]: e.target.checked } })}
-                    />
-                    <span>{t.missingItem(s.column.name, `\u2066${s.value}\u2069`)}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
-
-            <div className="row-wrap da-run">
-              <button type="button" className="btn btn-primary" onClick={thenShow(run)} disabled={busy !== null || !form.request}>
-                <Play size={15} aria-hidden="true" />
-                {busy === "run" ? t.running : t.run}
-              </button>
-              <label className="da-check">
-                <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
-                <span>{t.auto.label}</span>
-              </label>
-            </div>
-          </section>
-        </div>
-      )}
-
-      <div ref={answer}>{!offering && errorMessage}</div>
-
-      {report && !look && (
-        <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>
-          <div className="sheet-header da-result-header">
-            <h2 className="sheet-title">{report.title}</h2>
-            <div className="row-wrap">
-              <span role="status">{updating ? t.auto.updating : saved ? t.saved : ""}</span>
-              {api.isTauri() && (
-                <button type="button" className="btn" onClick={save} disabled={busy !== null || !fresh}>
-                  <FileDown size={15} aria-hidden="true" />
-                  {t.saveWord}
-                </button>
-              )}
-            </div>
-          </div>
-          <p className="row-wrap sheet-meta">
-            {outputsText[locale].kept}
-            <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
-              {outputsText[locale].show}
-            </button>
-          </p>
-          <ReportBody report={report} />
-        </section>
-      )}
-
-      {report && result && fresh && !look && ai.on && (
-        <AiResult
-          key={`${result.ranAt}:${locale}`}
-          settings={ai}
-          result={resultForAi(report, result.fileName)}
-          included={aiDraft}
-          onInclude={(text) => {
-            setAiDraft(text);
-            setSaved(false);
-          }}
-        />
-      )}
+      {(!data || look) && <div>{!offering && errorMessage}</div>}
     </div>
   );
 };
