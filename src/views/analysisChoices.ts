@@ -904,7 +904,7 @@ export const EXAMPLES: { id: "gender" | "year" | "reliability" | "relationship" 
   { id: "one_item", choices: { ...NO_CHOICES, kind: "many_answers", outcome: "V13", chosen: ["V17", "V18"], roles: amounts("V17", "V18") } },
   { id: "clusters", choices: { ...NO_CHOICES, kind: "clusters", chosen: ["V17", "V18", "V19"] } },
   { id: "must_have", choices: { ...NO_CHOICES, kind: "must_have", outcome: "V19", chosen: ["V17", "V18"] } },
-  { id: "recipes", choices: { ...NO_CHOICES, kind: "recipes", outcome: "V19", chosen: ["V17", "V18", "V1"], roles: amounts("V17", "V18") } },
+  { id: "recipes", choices: { ...NO_CHOICES, kind: "recipes", outcome: "V19", chosen: ["V17", "V18", "V1"], roles: amounts("V17", "V18"), members: { V1: "1" }, expected: { V1: false } } },
   { id: "find_factors", choices: { ...NO_CHOICES, kind: "find_factors", chosen: Array.from({ length: 13 }, (_, i) => `V${i + 4}`) } },
   { id: "answer_signs", choices: { ...NO_CHOICES, kind: "answer_signs", chosen: Array.from({ length: 13 }, (_, i) => `V${i + 4}`) } },
   { id: "reliability", choices: { ...NO_CHOICES, kind: "reliability", chosen: ["V9", "V10", "V11", "V12"] } },
