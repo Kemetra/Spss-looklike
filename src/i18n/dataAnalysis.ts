@@ -95,7 +95,6 @@ const en = {
     tooMany: (most: number) => `Choose at most ${most} here.`,
     moderator: "What may change the relationship (moderator)",
     covariates: "Hold other columns constant (optional)",
-    robust: "Allow for unequal spread in the errors (HC3)",
     preview: "Your model",
   },
   structure: {
@@ -139,6 +138,9 @@ const en = {
   pearson: "Pearson (straight-line relationship)",
   spearman: "Spearman (ranks, for ordered answers)",
   completeRows: "Use only people who answered every chosen column",
+  robust: "Use robust standard errors (HC3)",
+  robustHelp:
+    "Useful when the results are more spread out for some people than for others. It changes the p-values and intervals, not the coefficients.",
   run: "Run the analysis",
   running: "Calculating...",
   saveWord: "Save to Word",
@@ -275,7 +277,6 @@ const ar: typeof en = {
     tooMany: (most) => `اختر ${most} على الأكثر هنا.`,
     moderator: "ما قد يغيّر العلاقة (المتغير المعدِّل)",
     covariates: "ثبّت أعمدة أخرى (اختياري)",
-    robust: "احسب حساب اختلاف تشتت الأخطاء (HC3)",
     preview: "نموذجك",
   },
   structure: {
@@ -319,6 +320,8 @@ const ar: typeof en = {
   pearson: "بيرسون (علاقة خطية)",
   spearman: "سبيرمان (رتب، للإجابات المرتبة)",
   completeRows: "استخدم فقط من أجاب عن كل الأعمدة المختارة",
+  robust: "استخدم أخطاء معيارية متينة (HC3)",
+  robustHelp: "مفيد عندما يختلف تشتت النتائج من أشخاص إلى آخرين. يغيّر القيم الاحتمالية وفترات الثقة، ولا يغيّر المعاملات.",
   run: "شغّل التحليل",
   running: "جارٍ الحساب...",
   saveWord: "احفظ في Word",

@@ -84,7 +84,7 @@ pub struct DataAnalysisRequest {
     /// Correlation only: use the same people for every pair.
     #[serde(default)]
     pub complete_rows: bool,
-    /// Mediation and moderation: standard errors that allow uneven spread (HC3).
+    /// Regression, mediation and moderation: standard errors that allow uneven spread (HC3).
     #[serde(default)]
     pub robust: bool,
     /// Number columns whose values are codes of categories, not quantities.
@@ -527,6 +527,9 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             push("outcome", &[&outcome]);
             push("predictors", &variables);
             push("categorical", &text);
+            if req.robust {
+                push("errors", &[&"hc3".to_string()]);
+            }
         }
         AnalysisKind::ItemTable => {
             at_least(1)?;
@@ -803,7 +806,7 @@ pub fn run_analysis(
         tables: vec![],
         notes: vec![],
         complete_rows: req.complete_rows,
-        robust: req.robust && req.model.is_some(),
+        robust: req.robust && (req.model.is_some() || req.analysis == AnalysisKind::Regression),
         missing_codes,
         preparation,
         rows_used: 0,
