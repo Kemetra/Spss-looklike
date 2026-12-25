@@ -251,7 +251,7 @@ export const ThesisView: React.FC<{
               </div>
               {table.allDiffer && <p className="callout callout-warn">{t.allDiffer}</p>}
               <div className="table-scroll">
-                <table className="data-table">
+                <table className="data-table th-found">
                   <thead>
                     <tr>
                       {[t.place, t.inThesis, t.inResult, t.state, t.source, t.inCopy].map((h) => (

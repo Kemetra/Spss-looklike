@@ -74,6 +74,6 @@
   display: block;
 }
 
-.data-table.th-table th {
+.main-content .th-found.data-table th {
   white-space: normal;
 }
