@@ -1,5 +1,7 @@
-import type { DatasetSummary, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
+import type { DataAnalysisResult, DatasetSummary, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import { isOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import { renamed } from "./repeat";
+import { rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
 /**
@@ -21,6 +23,8 @@ export interface CheckedNumber {
   tableId: string | null;
   /** For an unknown number: a saved result that holds the same digits somewhere. */
   hintItemId: string | null;
+  /** The new number, written as the thesis writes the old one, and where it goes in the cell; null when that is not certain. */
+  change: { start: number; end: number; text: string } | null;
 }
 export interface CheckedCell extends ThesisCell {
   numbers: CheckedNumber[];
@@ -39,6 +43,11 @@ export interface CheckedTable {
 /** One row of a saved table. */
 interface Line {
   item: AnalysisItem;
+  /** The result of the entry, or one that it held before its data changed. */
+  result: DataAnalysisResult;
+  isEarlier: boolean;
+  /** The same row of the same table in another version of this entry. */
+  place: string;
   tableKey: string;
   tableId: string;
   rowKey: string;
@@ -108,24 +117,24 @@ const labelNames = (l: ResultLabel): string[][][] =>
 
 function savedLines(items: OutputItem[]): Line[] {
   const lines: Line[] = [];
-  for (const item of items) {
-    if (item.kind !== "analysis") continue;
-    const { result } = item;
+  const add = (item: AnalysisItem, result: DataAnalysisResult, version: number, later: DataAnalysisResult) => {
     result.tables.forEach((table, t) => {
       if (NOT_A_SOURCE.has(table.id)) return;
       const outcome = table.id === "group_stats" || !["descriptives", "correlation", "reliability", "item_table"].includes(result.analysis) ? result.outcome : null;
       // Which axis an item belongs to is not needed to recognise the item.
       const subject = table.id === "frequencies" ? (table.subject?.names ?? []) : [];
       const about = [...(outcome ? [outcome] : []), ...subject].map(words).filter((w) => w.length > 0);
-      const place = JSON.stringify([result.analysis, result.method, result.outcome, result.group, table.id, table.subject, table.rows.map((r) => r.label)]);
-      for (const row of table.rows) {
+      const place = JSON.stringify([result.analysis, result.method, result.outcome, result.group, result.robust === true, result.completeRows, table.id, table.subject, table.rows.map((r) => r.label)]);
+      const renewed = later.tables[t];
+      const calls = (l: ResultLabel) => (l.names.length > 0 ? l.names : l.key);
+      table.rows.forEach((row, r) => {
         // "count|V4=5" and "percent|V4=5" belong together: how many gave this answer.
-        const groups = new Map<string, { names: string[][][]; cells: Map<string, number> }>();
+        const groups = new Map<string, { names: string[][][]; called: unknown; cells: Map<string, number> }>();
         row.cells.forEach((value, c) => {
           const column = table.columns[c];
           const [key, answer = ""] = column.key.split("|");
           if (value === null) return;
-          const group = groups.get(answer) ?? { names: answer ? labelNames(column) : [], cells: new Map() };
+          const group = groups.get(answer) ?? { names: answer ? labelNames(column) : [], called: answer ? calls(renewed.columns[c]) : "", cells: new Map() };
           group.cells.set(key === "value" ? row.label.key : key, value);
           groups.set(answer, group);
         });
@@ -133,7 +142,10 @@ function savedLines(items: OutputItem[]): Line[] {
           const rowKey = `${row.label.key}|${answer}`;
           lines.push({
             item,
-            tableKey: `${item.id}/${t}`,
+            result,
+            isEarlier: version > 0,
+            place: JSON.stringify([item.id, table.id, renewed.subject && calls(renewed.subject), calls(renewed.rows[r].label), group.called]),
+            tableKey: `${item.id}/${t}/${version}`,
             tableId: table.id,
             rowKey,
             names: [...labelNames(row.label), ...group.names],
@@ -143,7 +155,15 @@ function savedLines(items: OutputItem[]): Line[] {
             signature: `${place}/${rowKey}`,
           });
         }
-      }
+      });
+    });
+  };
+  const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
+  for (const item of analyses) add(item, item.result, 0, item.result);
+  for (const item of analyses) {
+    item.earlier?.forEach((e, i, all) => {
+      // The thesis has the names of that time; the newer result has those of today.
+      add(item, e.result, i + 1, all.slice(i).reduce((r, x) => renamed(r, x.names ?? {}), e.result));
     });
   }
   return lines;
@@ -201,17 +221,17 @@ function fit(unit: Unit, line: Line): Fit {
 
 /** Whether another number at this place is a difference, or may come from another way to calculate the errors. */
 const mayDiffer = (slot: Slot, line: Line, key: string) => {
-  if (ONLY_MATCHES.has(line.item.result.analysis) || ONLY_MATCHES.has(line.tableId)) return false;
+  if (ONLY_MATCHES.has(line.result.analysis) || ONLY_MATCHES.has(line.tableId)) return false;
   // Below .001 the exact value depends on the program and says nothing more to the reader.
   if (key.startsWith("p") && !key.startsWith("percent") && slot.number.value < 0.001 && line.cells.get(key)! < 0.001) return false;
-  return slot.sure && (!ERROR_KEYS.has(key) || slot.errors === (line.item.result.robust ? "robust" : "ordinary"));
+  return slot.sure && (!ERROR_KEYS.has(key) || slot.errors === (line.result.robust ? "robust" : "ordinary"));
 };
 
 const score = (f: Fit) => f.evidence + (f.named ? 2 : 0) - 0.5 * f.misses.length;
 const rowOf = (l: Line) => `${l.tableKey}/${l.rowKey}`;
-const isNewer = (a: Line, b: Line) => a.item.result.ranAt > b.item.result.ranAt;
+const isNewer = (a: Line, b: Line) => a.result.ranAt > b.result.ranAt;
 
-const emptyCheck = (text: string): CheckedNumber => ({ text, state: "unknown", saved: [], key: null, itemId: null, tableId: null, hintItemId: null });
+const emptyCheck = (text: string): CheckedNumber => ({ text, state: "unknown", saved: [], key: null, itemId: null, tableId: null, hintItemId: null, change: null });
 
 /** The table as text by row and column; a merged cell repeats its text. */
 interface Grid {
@@ -372,18 +392,62 @@ function prepare(items: OutputItem[], data: Parameters<typeof isOutOfDate>[1]): 
   const lines = savedLines(items);
   const latest = new Map<string, Line>();
   for (const line of lines) {
+    if (line.isEarlier) continue;
     const known = latest.get(line.signature);
     if (!known || isNewer(line, known)) latest.set(line.signature, line);
   }
   const newer = new Map<Line, Line>();
+  const today = new Map(lines.filter((l) => !l.isEarlier).map((l) => [l.place, l]));
   for (const line of lines) {
+    if (line.isEarlier) {
+      const now = today.get(line.place);
+      if (now) newer.set(line, newer.get(now) ?? now);
+      continue;
+    }
     const last = latest.get(line.signature)!;
-    const [a, b] = [last.item.result, line.item.result];
+    const [a, b] = [last.result, line.result];
     if (a.fileSha256 !== b.fileSha256 && a.fileName === b.fileName && a.sheet === b.sheet) newer.set(line, last);
   }
   const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isOutOfDate(i.result, data) ? [i.id] : [])));
   const names = new Map(lines.flatMap((l) => [...l.names.filter((n) => n.length === 1).flat(), ...l.about]).map((n) => [n.join(" "), n]));
   return { names: [...names.values()], lines, newer, pairs: lines.filter((l) => l.tableId === "correlation_pairs"), stale };
+}
+
+const SIGNED = new Set(["t", "diff", "cohen_d", "ci_low", "ci_high"]);
+/** The two groups in the order in which they were compared. */
+const orderOf = (r: DataAnalysisResult) => JSON.stringify(r.tables.find((t) => ["group_stats", "group_ranks", "repeated_stats", "repeated_medians"].includes(t.id))?.rows.map((row) => row.label.names));
+
+/** Whether the thesis subtracted the groups the other way round; null when its numbers do not show it. */
+function isTurned({ line, hits }: Pick<Fit, "line" | "hits">): boolean | null {
+  const seen = new Set<boolean>();
+  for (const { slot, key } of hits) {
+    if (!SIGNED.has(key)) continue;
+    const as = agrees(slot.number, line.cells.get(key)!);
+    const other = key === "ci_low" ? line.cells.get("ci_high") : key === "ci_high" ? line.cells.get("ci_low") : line.cells.get(key);
+    const turned = other !== undefined && agrees(slot.number, -other);
+    if (as !== turned) seen.add(turned);
+  }
+  return seen.size === 1 ? [...seen][0] : null;
+}
+
+/** The saved value of today in the way this place of the thesis writes it. */
+function change(f: Fit, slot: Slot, from: Line, key: string): CheckedNumber["change"] {
+  const { number, cell } = slot;
+  let value = from.cells.get(key)!;
+  if (number.percent && ["r2", "adj_r2", "r2_change"].includes(key)) value *= 100;
+  if (EITHER_SIGN.has(f.line.tableId) && SIGNED.has(key)) {
+    const turned = isTurned({ line: f.line, hits: f.hits.filter((h) => h.slot === slot) }) ?? isTurned(f);
+    if (turned === null || orderOf(f.line.result) !== orderOf(from.result)) return null;
+    if (turned) {
+      const other = key === "ci_low" ? from.cells.get("ci_high") : key === "ci_high" ? from.cells.get("ci_low") : value;
+      if (other === undefined) return null;
+      value = -other;
+    }
+  }
+  if (!number.span || (number.bound && !["p", "p_holm", "p_exact"].includes(key))) return null;
+  const [start, end] = number.span;
+  const text = rewrite(cell.text.slice(start, end), number.decimals, value, key);
+  return text === null ? null : { start, end, text };
 }
 
 function settle(f: Fit, saved: Saved) {
@@ -393,7 +457,9 @@ function settle(f: Fit, saved: Saved) {
     slot.done = true;
     const from = newer?.cells.has(key) ? newer : line;
     const right = from === line ? hit : agreesAt(slot, from, key);
-    const old = hit && (from === line ? saved.stale.has(line.item.id) : !right);
+    // An earlier number whose place is not in the result of today has no new value.
+    const lost = from === line && line.isEarlier;
+    const old = lost || (hit && (from === line ? saved.stale.has(line.item.id) : !right));
     slot.cell.numbers[slot.index] = {
       ...slot.cell.numbers[slot.index],
       state: old ? "old" : right ? "match" : "differs",
@@ -402,6 +468,7 @@ function settle(f: Fit, saved: Saved) {
       key,
       itemId: from.item.id,
       tableId: line.tableId,
+      change: right || (old && from === line) ? null : change(f, slot, from, key),
     };
   };
   f.hits.forEach((h) => put(h, true));
@@ -496,12 +563,17 @@ function checkUnits(units: Unit[], saved: Saved): boolean {
       if (slot.done || !keys || keys.every((k) => COUNT_KEYS.has(k))) continue;
       const here = lines.flatMap((l) => (MAIN_TEST.has(l.tableId) ? keys.filter((k) => l.cells.has(k)).map((key) => ({ line: l, key })) : []));
       const same = here.find(({ line, key }) => agreesAt(slot, line, key));
-      const values = [...new Set(here.map(({ line, key }) => line.cells.get(key)!))];
+      // What no version has is compared with the one of today.
+      const today = here.filter(({ line }) => !line.isEarlier);
+      const values = [...new Set(today.map(({ line, key }) => line.cells.get(key)!))];
       if (same) settle({ line: same.line, hits: [{ slot, key: same.key }], misses: [], evidence: 0, ...UNNAMED }, saved);
       // The R of a model is not the r of one of its factors.
-      else if (here.length > 0 && values.length <= 2 && mayDiffer(slot, here[0].line, here[0].key) && !keys.includes("r")) {
-        settle({ line: here[0].line, hits: [], misses: [{ slot, key: here[0].key }], evidence: 0, ...UNNAMED }, saved);
-        if (!saved.newer.has(here[0].line)) slot.cell.numbers[slot.index].saved = values;
+      else if (today.length > 0 && values.length <= 2 && mayDiffer(slot, today[0].line, today[0].key) && !keys.includes("r")) {
+        settle({ line: today[0].line, hits: [], misses: [{ slot, key: today[0].key }], evidence: 0, ...UNNAMED }, saved);
+        if (!saved.newer.has(today[0].line)) {
+          slot.cell.numbers[slot.index].saved = values;
+          if (values.length > 1) slot.cell.numbers[slot.index].change = null;
+        }
       }
     }
   }

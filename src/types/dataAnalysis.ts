@@ -394,9 +394,23 @@ export interface NumberCheckResult {
 /** The tables of a Word file. Mirrors `thesis_file.rs`. */
 export interface ThesisFile {
   fileName: string;
+  /** Names these exact contents. */
+  sha256: string;
   tables: ThesisTable[];
+  /** The text outside the tables. */
+  paragraphs: { text: string }[];
+}
+/** One number to replace in a copy of the thesis. */
+export interface ThesisEdit {
+  place: { kind: "cell"; table: number; row: number; cell: number } | { kind: "paragraph"; paragraph: number };
+  start: number;
+  end: number;
+  old: string;
+  new: string;
 }
 export interface ThesisTable {
+  /** Its place in the file, where empty tables count too. */
+  index: number;
   /** The last paragraphs before the table, where its title usually is. */
   before: string[];
   after: string | null;

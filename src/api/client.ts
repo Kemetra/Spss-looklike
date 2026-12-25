@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, ThesisFile } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, ThesisEdit, ThesisFile } from "../types/dataAnalysis";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
@@ -151,6 +151,7 @@ export const api = {
   saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),
+  writeThesisCopy: (path: string, dest: string, sha256: string, edits: ThesisEdit[]) => callBackend<void>("write_thesis_copy", { path, dest, sha256, edits }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),

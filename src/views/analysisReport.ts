@@ -284,7 +284,7 @@ export function formatP(p: number): string {
 }
 
 /** Rounds halves away from zero: 3.4125 is stored as 3.41249999..., and `toFixed` alone would print 3.412. */
-function fixed(value: number, digits: number): string {
+export function fixed(value: number, digits: number): string {
   const text = String(Number(Math.abs(value).toPrecision(12)));
   if (text.includes("e")) return value.toFixed(digits);
   const rounded = Number(`${Math.round(Number(`${text}e${digits}`))}e-${digits}`).toFixed(digits);
