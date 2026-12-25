@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { ScriptResult } from "../types/scripts";
 import { isObject, type SavedSession } from "./analysisChoices";
-import { isFromNewerVersion, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
+import { isFromNewerVersion, keptScript, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
 const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null };
@@ -41,6 +42,19 @@ export function useOutputs() {
       }
       const item: OutputItem = { ...stamp(), kind: "analysis", result, aiDraft: null };
       edit((all) => [...all, item], item.id);
+      setSelectedId(item.id);
+    },
+    [edit],
+  );
+
+  /** Every run has its own entry, as in SPSS. Automatic updates still belong to the last analysis. */
+  const addScript = useCallback(
+    (code: string | null, result: ScriptResult) => {
+      const kept = keptScript(result);
+      if (!kept) return;
+      const item: OutputItem = { ...stamp(), kind: "script", code, result: kept };
+      setRemoved(null);
+      edit((all) => [...all, item]);
       setSelectedId(item.id);
     },
     [edit],
@@ -175,6 +189,6 @@ export function useOutputs() {
   return {
     items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, setDraft, addText, setText, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addScript, setDraft, addText, setText, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }

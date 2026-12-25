@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
 import { isOutOfDate, readOutputs, type OutputFile } from "./outputs";
 import { useOutputs } from "./useOutputs";
@@ -39,7 +40,7 @@ async function started() {
   await wait(0);
   return result;
 }
-const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.text));
+const outcomes = (o: { items: ReturnType<typeof useOutputs>["items"] }) => o.items.map((i) => (i.kind === "analysis" ? i.result.outcome : i.kind === "script" ? i.code : i.text));
 
 it("adds a result for every Run, and lets an automatic update replace the one it belongs to", async () => {
   const o = await started();
@@ -216,4 +217,47 @@ it("reads results from before the preparation existed, and refuses a damaged one
   const file = (result: unknown) => ({ items: [{ id: "1", title: null, addedAt: "2026-01-01T00:00:00Z", kind: "analysis", aiDraft: null, result }], work: null });
   expect(readOutputs(file(older))?.items[0]).toMatchObject({ result: { preparation } });
   expect(readOutputs(file({ ...older, preparation: { ...preparation, scores: [{ name: "x" }] } }))).toBeNull();
+});
+
+describe("results of the person's own scripts", () => {
+  const script = (blocks: ScriptBlock[], patch: Partial<ScriptResult> = {}): ScriptResult => ({
+    status: "finished", blocks, shortened: false, files: ["model.rds"], scriptSha256: "s", fileName: "f.csv", sheet: null, fileSha256: "one",
+    rVersion: "4.3.3", libraries: ["psych 2.4"], ranAt: "2026-01-01T00:00:00Z", ...patch,
+  });
+  const printed: ScriptBlock = { type: "text", text: "[1] 2", leftOut: 0 };
+  const plot = (size: number): ScriptBlock => ({ type: "plot", file: "plot-001-001.png", image: "A".repeat(size) });
+
+  it("joins the list with its code, and comes back from the file as it was", async () => {
+    const o = await started();
+    act(() => o.current.add(answer("A"), "new"));
+    act(() => o.current.addScript("1 + 1", script([printed, { type: "table", headers: ["", "x"], rows: [["1", "2"]], totalRows: 1, totalColumns: 1 }, plot(8), { type: "error", line: 2, missingLibrary: null, text: "stop" }])));
+    expect(o.current.selected).toMatchObject({ kind: "script", code: "1 + 1" });
+    // The files are kept only until the next run, so the list does not promise them.
+    expect(o.current.items[1]).not.toHaveProperty("result.files");
+    act(() => o.current.add(answer("B"), "update"));
+    expect(outcomes(o.current)).toEqual(["B", "1 + 1"]);
+    expect(readOutputs(JSON.parse(JSON.stringify({ items: o.current.items, work: null })))?.items).toEqual(o.current.items);
+  });
+
+  it("leaves out a run that showed nothing but an error, or nothing at all", async () => {
+    const o = await started();
+    act(() => o.current.addScript("x", script([], {})));
+    act(() => o.current.addScript("x", script([{ type: "error", line: 1, missingLibrary: null, text: "no x" }], { status: "error" })));
+    expect(o.current.items).toEqual([]);
+  });
+
+  it("keeps the first plots only when all of them would make the list too heavy", async () => {
+    const o = await started();
+    act(() => o.current.addScript("x", script([printed, plot(6_000_000), plot(6_000_000), printed])));
+    const [item] = o.current.items;
+    expect(item.kind === "script" && [item.result.blocks.map((b) => b.type), item.result.shortened]).toEqual([["text", "plot", "text"], true]);
+  });
+
+  it("refuses a damaged one", () => {
+    const item = (result: unknown) => ({ items: [{ id: "1", title: null, addedAt: "x", kind: "script", code: null, result }], work: null });
+    const good = { ...script([printed]), files: undefined };
+    expect(readOutputs(item(good))).not.toBeNull();
+    expect(readOutputs(item({ ...good, status: "odd" }))).toBeNull();
+    expect(readOutputs(item({ ...good, blocks: [{ type: "table", headers: ["a"], rows: [[1]], totalRows: 1, totalColumns: 1 }] }))).toBeNull();
+  });
 });

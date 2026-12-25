@@ -2,15 +2,19 @@ import React, { useState } from "react";
 import { ArrowDown, ArrowUp, FileDown, FilePlus2, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
+import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
+import { scriptText } from "../i18n/scripts";
 import { buildReport } from "./analysisReport";
 import { reportsOf, titleOf } from "./outputExport";
 import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import "../styles/outputs.css";
+import "../styles/scripts.css";
 
 type Outputs = ReturnType<typeof useOutputs>;
 const EXTENSION = "tsout";
@@ -231,6 +235,21 @@ export const OutputsView: React.FC<{
               value={selected.text}
               onChange={(e) => outputs.setText(selected.id, e.target.value)}
             />
+          ) : selected.kind === "script" ? (
+            <>
+              {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
+              <p className="sheet-meta">{scriptText[locale].fromScript}</p>
+              {selected.code && (
+                <details>
+                  <summary>{t.scriptCode}</summary>
+                  <pre className="rs-output" dir="ltr">
+                    <RText text={selected.code} />
+                  </pre>
+                </details>
+              )}
+              <ScriptBody code={selected.code} result={selected.result} />
+              <ScriptFacts result={selected.result} />
+            </>
           ) : (
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}

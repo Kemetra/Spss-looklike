@@ -679,11 +679,15 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
         false,
     ));
 
-    Ok((package_docx(&body)?, pub_tables.len(), excluded_restricted))
+    Ok((
+        package_docx(&body, &[])?,
+        pub_tables.len(),
+        excluded_restricted,
+    ))
 }
 
 /// Wraps document body XML in a complete .docx package.
-fn package_docx(body: &str) -> Result<Vec<u8>, String> {
+fn package_docx(body: &str, plots: &[Plot]) -> Result<Vec<u8>, String> {
     let document_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -701,6 +705,7 @@ fn package_docx(body: &str) -> Result<Vec<u8>, String> {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 </Types>"#;
@@ -710,10 +715,15 @@ fn package_docx(body: &str) -> Result<Vec<u8>, String> {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>"#;
 
-    let doc_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    let plot_rels: String = (1..=plots.len())
+        .map(|n| format!(r#"<Relationship Id="plot{n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{n}.png"/>"#))
+        .collect();
+    let doc_rels = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>"#;
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>{plot_rels}
+</Relationships>"#
+    );
 
     let styles_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -737,6 +747,11 @@ fn package_docx(body: &str) -> Result<Vec<u8>, String> {
     <w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr>
     <w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>
   </w:style>
+  <w:style w:type="paragraph" w:styleId="Code">
+    <w:name w:val="Code"/>
+    <w:pPr><w:spacing w:after="120" w:line="240" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr>
+  </w:style>
   <w:style w:type="paragraph" w:styleId="Subtitle">
     <w:name w:val="Subtitle"/>
     <w:pPr><w:spacing w:after="160"/></w:pPr>
@@ -753,7 +768,7 @@ fn package_docx(body: &str) -> Result<Vec<u8>, String> {
         for (name, data) in [
             ("[Content_Types].xml", content_types),
             ("_rels/.rels", rels),
-            ("word/_rels/document.xml.rels", doc_rels),
+            ("word/_rels/document.xml.rels", doc_rels.as_str()),
             ("word/styles.xml", styles_xml),
             ("word/document.xml", document_xml.as_str()),
         ] {
@@ -761,6 +776,12 @@ fn package_docx(body: &str) -> Result<Vec<u8>, String> {
                 .map_err(|e| format!("ZIP write error on {name}: {e}"))?;
             zip.write_all(data.as_bytes())
                 .map_err(|e| format!("ZIP payload error on {name}: {e}"))?;
+        }
+        for (n, plot) in plots.iter().enumerate() {
+            let name = format!("word/media/image{}.png", n + 1);
+            zip.start_file(&name, opts)
+                .and_then(|()| Ok(zip.write_all(&plot.png)?))
+                .map_err(|e| format!("ZIP write error on {name}: {e}"))?;
         }
         zip.finish().map_err(|e| format!("ZIP finish error: {e}"))?;
     }
@@ -777,6 +798,55 @@ pub struct SimpleDoc {
     pub paragraphs: Vec<String>,
     pub tables: Vec<SimpleTable>,
     pub footnotes: Vec<String>,
+    /// What a script showed, in its own order. Stands after the tables.
+    #[serde(default)]
+    pub blocks: Vec<SimpleBlock>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum SimpleBlock {
+    Text {
+        text: String,
+    },
+    /// Read from left to right in letters of equal width: code, or what R printed.
+    Code {
+        text: String,
+    },
+    Table(SimpleTable),
+    /// A PNG in base64.
+    Image {
+        data: String,
+        alt: String,
+    },
+}
+
+/// A decoded PNG and its size in pixels.
+pub(crate) struct Plot {
+    pub png: Vec<u8>,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Plot {
+    pub fn read(base64: &str) -> Option<Plot> {
+        use base64::Engine;
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(base64)
+            .ok()?;
+        if !png.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return None;
+        }
+        let side = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+        let (width, height) = (f64::from(side(16)?), f64::from(side(20)?));
+        (width > 0.0 && height > 0.0).then_some(Plot { png, width, height })
+    }
+
+    /// The size that keeps its shape inside a box, without making it larger.
+    pub fn fit(&self, width: f64, height: f64) -> (f64, f64) {
+        let scale = (width / self.width).min(height / self.height).min(1.0);
+        (self.width * scale, self.height * scale)
+    }
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -791,10 +861,46 @@ pub struct SimpleTable {
 }
 
 pub fn simple_docx(docs: &[SimpleDoc]) -> Result<Vec<u8>, String> {
-    package_docx(&docs.iter().map(simple_body).collect::<String>())
+    let mut plots = Vec::new();
+    let body: String = docs.iter().map(|d| simple_body(d, &mut plots)).collect();
+    package_docx(&body, &plots)
 }
 
-fn simple_body(doc: &SimpleDoc) -> String {
+fn w_code(text: &str) -> String {
+    let lines: Vec<_> = text
+        .split('\n')
+        .map(|line| {
+            format!(
+                r#"<w:t xml:space="preserve">{}</w:t>"#,
+                xml_escape(line.trim_end_matches('\r'))
+            )
+        })
+        .collect();
+    format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr><w:r>{}</w:r></w:p>"#,
+        lines.join("<w:br/>")
+    )
+}
+
+/// The picture stands in its own line. `n` is its number in the file.
+fn w_plot(plot: &Plot, n: usize, alt: &str) -> String {
+    /// Word measures in EMU: 9525 for a pixel, 635 for a twentieth of a point.
+    const PIXEL: f64 = 9525.0;
+    // The page between its margins, with room for a line above.
+    let (width, height) = plot.fit(9026.0 * 635.0 / PIXEL, 13000.0 * 635.0 / PIXEL);
+    let size = format!(
+        r#"cx="{}" cy="{}""#,
+        (width * PIXEL).floor(),
+        (height * PIXEL).floor()
+    );
+    let main = "http://schemas.openxmlformats.org/drawingml/2006";
+    let alt = xml_escape(alt);
+    format!(
+        r#"<w:p><w:r><w:drawing><wp:inline xmlns:wp="{main}/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent {size}/><wp:docPr id="{n}" name="Plot {n}" descr="{alt}"/><a:graphic xmlns:a="{main}/main"><a:graphicData uri="{main}/picture"><pic:pic xmlns:pic="{main}/picture"><pic:nvPicPr><pic:cNvPr id="{n}" name="image{n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="plot{n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
+    )
+}
+
+fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>) -> String {
     let rtl = doc.locale.eq_ignore_ascii_case("ar");
     // Without direction marks, right-to-left text shows "-0.5" as "0.5-".
     let cell = |text: &String| {
@@ -808,8 +914,10 @@ fn simple_body(doc: &SimpleDoc) -> String {
     for text in &doc.paragraphs {
         body.push_str(&w_p(text, "", rtl, false, false));
     }
-    for table in &doc.tables {
-        body.push_str(&w_p(&table.title, "Heading2", rtl, false, true));
+    let put_table = |body: &mut String, table: &SimpleTable, rtl: bool| {
+        if !table.title.is_empty() {
+            body.push_str(&w_p(&table.title, "Heading2", rtl, false, true));
+        }
         let rows: Vec<Vec<String>> = table
             .rows
             .iter()
@@ -818,6 +926,23 @@ fn simple_body(doc: &SimpleDoc) -> String {
         body.push_str(&w_apa_table(&table.headers, &rows, rtl));
         // Word joins two tables that touch.
         body.push_str(&w_p("", "", rtl, false, false));
+    };
+    for table in &doc.tables {
+        put_table(&mut body, table, rtl);
+    }
+    for block in &doc.blocks {
+        match block {
+            SimpleBlock::Text { text } => body.push_str(&w_p(text, "", rtl, false, false)),
+            SimpleBlock::Code { text } => body.push_str(&w_code(text)),
+            // R's own tables read from left to right in both languages, as on the screen.
+            SimpleBlock::Table(table) => put_table(&mut body, table, false),
+            SimpleBlock::Image { data, alt } => {
+                if let Some(plot) = Plot::read(data) {
+                    plots.push(plot);
+                    body.push_str(&w_plot(&plots[plots.len() - 1], plots.len(), alt));
+                }
+            }
+        }
     }
     for text in &doc.footnotes {
         body.push_str(&w_p(text, "", rtl, true, false));

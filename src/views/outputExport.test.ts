@@ -27,4 +27,29 @@ describe("the list as a document", () => {
     const [doc] = reportsOf([analysis({ aiDraft: "A draft." })], "en");
     expect(doc.paragraphs.slice(-2)).toEqual(["Draft written with AI. Check it before you use it.", "A draft."]);
   });
+
+  it("gives the code and the output of a script in the order R wrote them", () => {
+    const script: OutputItem = {
+      id: "3", kind: "script", title: null, addedAt: "x", code: "# Scores by group\nmean(x)",
+      result: {
+        status: "error", shortened: false, scriptSha256: "s", fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", libraries: [], ranAt: "2026-01-01T00:00:00Z",
+        blocks: [
+          { type: "text", text: "\u001b[1mالعمر\u001b[0m  0.61  0.06", leftOut: 0 },
+          { type: "table", headers: ["", "id", "p", "name"], rows: [["1", "007", "1.5e-05", "x"], ["2", "12", "-.25", "NA"]], totalRows: 9, totalColumns: 3 },
+          { type: "plot", file: "p.png", image: "QUJD" },
+          { type: "error", line: 2, missingLibrary: null, text: "no x" },
+        ],
+      },
+    };
+    const [doc] = reportsOf([script], "en");
+    expect(doc.title).toBe("R script: Scores by group");
+    expect(doc.paragraphs[0]).toMatch(/did not check/);
+    expect(doc.blocks?.map((b) => b.type)).toEqual(["text", "code", "text", "code", "table", "text", "image", "text", "code"]);
+    expect(doc.blocks?.[1]).toEqual({ type: "code", text: "# Scores by group\nmean(x)" });
+    // The marks keep the numbers after an Arabic name in their order; colours of the terminal are dropped.
+    expect(doc.blocks?.[3]).toEqual({ type: "code", text: "\u200eالعمر\u200e  0.61  0.06" });
+    // A code such as 007 is not a number.
+    expect(doc.blocks?.[4]).toMatchObject({ numbers: [[null, 1.5e-5, null], [12, -0.25, null]] });
+    expect(doc.blocks?.[7]).toEqual({ type: "text", text: "Error in line 2" });
+  });
 });

@@ -16,6 +16,12 @@ from playwright.sync_api import expect, sync_playwright
 
 from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
+SCRIPT = """# مقارنة الدرجات
+scores <- data.frame(`الدرجة` = c(61.5, 70.25, 82), hours = c(2, 4, 7), id = c("007", "008", "009"), check.names = FALSE)
+scores
+summary(lm(`الدرجة` ~ hours, scores))
+plot(scores$hours, scores$`الدرجة`)
+"""
 BRIDGE, UI = 14493, 14494
 
 
@@ -179,7 +185,35 @@ def main():
             page.get_by_role("alert").filter(has_text="ليس ملف مخرجات").wait_for()
             expect(entries).to_have_count(3)
 
-            # 7. Both languages, every supported size.
+            # 7. A script's output joins the list: text, a table and a plot, in Word and Excel too.
+            desktop()
+            nav("سكريبتات R")
+            page.locator(".cm-content").fill(SCRIPT)
+            button("شغّل السكريبت").click()
+            page.get_by_text("أُضيفت إلى المخرجات").wait_for(timeout=60000)
+            button("اعرضها في المخرجات").click()
+            expect(entries).to_have_count(4)
+            expect(entries.last).to_have_text("سكريبت R: مقارنة الدرجات")
+            script = page.locator("section[aria-label='سكريبت R: مقارنة الدرجات']")
+            expect(script.locator("img")).to_have_count(1)
+            expect(script.locator("table")).to_have_count(1)
+            script.locator("summary").click()
+            script.get_by_text("plot(scores").wait_for()
+            shot("7-script")
+            for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
+                page.get_by_role("group", name="ضع هذه وحدها في:").get_by_role("button", name=name).click()
+                page.locator("[role=status]", has_text=f".{ending}").wait_for()
+                with zipfile.ZipFile(saved.with_suffix(f".{ending}")) as z:
+                    assert [n for n in z.namelist() if n.endswith("media/image1.png")]
+                if os.environ.get("KEEP"):
+                    shutil.copy(saved.with_suffix(f".{ending}"), Path(os.environ["KEEP"]) / f"script.{ending}")
+            page.wait_for_timeout(900)
+            page.goto(url)
+            nav("المخرجات")
+            entries.last.click()
+            expect(script.locator("img")).to_have_count(1)
+
+            # 8. Both languages, every supported size.
             for lang in ("ar", "en"):
                 for size in ((1024, 680), (1092, 614), (1280, 860)):
                     page.set_viewport_size({"width": size[0], "height": size[1]})

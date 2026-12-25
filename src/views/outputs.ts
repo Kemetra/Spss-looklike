@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
+import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { KINDS, isObject, readSession, type SavedSession } from "./analysisChoices";
 
 interface Common {
@@ -9,7 +10,11 @@ interface Common {
 }
 export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null };
 export type TextItem = Common & { kind: "text"; text: string };
-export type OutputItem = AnalysisItem | TextItem;
+/** Files that a script wrote are kept only until the next run, so they are not part of the entry. */
+export type KeptScript = Omit<ScriptResult, "files">;
+/** `code` is what ran, not what the editor holds now. */
+export type ScriptItem = Common & { kind: "script"; code: string | null; result: KeptScript };
+export type OutputItem = AnalysisItem | TextItem | ScriptItem;
 
 /** The saved output file. It holds results and where the data is, never the rows. */
 export interface OutputFile {
@@ -29,6 +34,17 @@ export interface OutputsDraft {
   path: string | null;
   unsaved: boolean;
   work: SavedSession | null;
+}
+
+/** A script can draw 40 large plots, and the whole list is saved after every change. */
+const MAX_PLOT_CHARS = 10_000_000;
+
+/** What the list keeps of a run; null when it showed nothing, or only its error. */
+export function keptScript({ files: _, ...result }: ScriptResult): KeptScript | null {
+  if (result.blocks.every((b) => b.type === "error")) return null;
+  let room = MAX_PLOT_CHARS;
+  const blocks = result.blocks.filter((b) => b.type !== "plot" || (room -= b.image.length) >= 0);
+  return { ...result, blocks, shortened: result.shortened || blocks.length < result.blocks.length };
 }
 
 const isText = (x: unknown): x is string => typeof x === "string";
@@ -75,8 +91,30 @@ function isResult(x: unknown): boolean {
   );
 }
 
+const STATUSES: unknown[] = ["finished", "error", "stopped", "too_much_output", "crashed"] satisfies ScriptResult["status"][];
+const areTexts = (x: unknown) => Array.isArray(x) && x.every(isText);
+
+function isBlock(x: unknown): x is ScriptBlock {
+  if (!isObject(x)) return false;
+  if (x.type === "text") return isText(x.text) && isCount(x.leftOut);
+  if (x.type === "table") return areTexts(x.headers) && Array.isArray(x.rows) && x.rows.every(areTexts) && isCount(x.totalRows) && isCount(x.totalColumns);
+  if (x.type === "plot") return isText(x.file) && isText(x.image);
+  return x.type === "error" && (x.line === null || isCount(x.line)) && isTextOrNull(x.missingLibrary) && isText(x.text);
+}
+
+const isScript = (x: unknown) =>
+  isObject(x) &&
+  STATUSES.includes(x.status) &&
+  Array.isArray(x.blocks) &&
+  x.blocks.every(isBlock) &&
+  typeof x.shortened === "boolean" &&
+  [x.fileName, x.sheet, x.fileSha256].every(isTextOrNull) &&
+  [x.scriptSha256, x.rVersion, x.ranAt].every(isText) &&
+  areTexts(x.libraries);
+
 function isItem(x: unknown): x is OutputItem {
   if (!isObject(x) || !isText(x.id) || !isTextOrNull(x.title) || !isText(x.addedAt)) return false;
+  if (x.kind === "script") return isTextOrNull(x.code) && isScript(x.result);
   return x.kind === "text" ? isText(x.text) : x.kind === "analysis" && isTextOrNull(x.aiDraft) && isResult(x.result);
 }
 
@@ -95,11 +133,11 @@ export function isFromNewerVersion(raw: unknown): boolean {
   if (!isObject(raw) || !Array.isArray(raw.items)) return false;
   return raw.items.some((x) => {
     if (!isObject(x) || !isText(x.kind)) return false;
-    if (x.kind !== "analysis") return x.kind !== "text";
+    if (x.kind !== "analysis") return x.kind !== "text" && x.kind !== "script";
     return isObject(x.result) && isText(x.result.analysis) && !KINDS.some((k) => k === (x.result as { analysis: unknown }).analysis);
   });
 }
 
 /** Whether the open file is the one the result came from, but with other contents. */
-export const isOutOfDate = (result: DataAnalysisResult, data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null) =>
+export const isOutOfDate = (result: Pick<KeptScript, "fileName" | "sheet" | "fileSha256">, data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null) =>
   data !== null && result.fileName === data.fileName && result.sheet === data.sheet && result.fileSha256 !== data.sha256;

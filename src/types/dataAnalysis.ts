@@ -142,7 +142,15 @@ export interface AnalysisReport {
   /** `numbers` has the full number behind each cell after the row's name, for Excel. */
   tables: { title: string; headers: string[]; rows: string[][]; numbers?: (number | null)[][] }[];
   footnotes: string[];
+  /** What a script showed, in its own order. Stands after the tables. */
+  blocks?: ReportBlock[];
 }
+
+type ReportTable = AnalysisReport["tables"][number];
+export type ReportBlock =
+  | { type: "text" | "code"; text: string }
+  | ({ type: "table" } & ReportTable)
+  | { type: "image"; data: string; alt: string };
 
 /** One example from `checks.json`, repeated on this computer. */
 export interface NumberCheckResult {

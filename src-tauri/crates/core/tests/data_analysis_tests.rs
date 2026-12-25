@@ -10,7 +10,7 @@ use thesis_studio_core::data_analysis::{
     MissingCode,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
-use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
+use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::{AppService, CoreError, CoreResult};
 
@@ -543,6 +543,7 @@ fn the_word_file_reads_right_to_left_in_arabic() {
             numbers: vec![],
         }],
         footnotes: vec![],
+        blocks: vec![],
     };
     let xml = |locale: &str| {
         let bytes = simple_docx(&[doc(locale)]).unwrap();
@@ -851,6 +852,7 @@ fn two_reports(locale: &str) -> Vec<SimpleDoc> {
             numbers: vec![vec![Some(-0.7501234567), Some(value), None]],
         }],
         footnotes: vec!["note".into()],
+        blocks: vec![],
     };
     // Excel allows 31 letters in a sheet name, and neither these signs nor the same name twice.
     vec![
@@ -917,4 +919,118 @@ fn the_whole_list_goes_to_one_word_file() {
     let other = dir.path().join("out.exe");
     let refused = svc.export_reports(other.to_str().unwrap(), &two_reports("en"));
     assert!(refused.is_err() && !other.exists());
+}
+
+/// The smallest PNG header that says how large the picture is.
+fn picture(width: u32, height: u32) -> String {
+    use base64::Engine;
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    png.extend(width.to_be_bytes());
+    png.extend(height.to_be_bytes());
+    png.extend([8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    base64::engine::general_purpose::STANDARD.encode(png)
+}
+
+fn script_report() -> SimpleDoc {
+    SimpleDoc {
+        locale: "ar".into(),
+        title: "سكريبت".into(),
+        paragraphs: vec![],
+        tables: vec![],
+        footnotes: vec![],
+        blocks: vec![
+            SimpleBlock::Code {
+                text: format!("=2+2 <b>\nsecond\u{1b}[0m\n{}", "x".repeat(40_000)),
+            },
+            SimpleBlock::Table(SimpleTable {
+                title: String::new(),
+                headers: vec!["".into(), "p".into()],
+                rows: vec![vec!["1".into(), "1.5e-05".into()]],
+                numbers: vec![vec![Some(1.5e-5)]],
+            }),
+            SimpleBlock::Image {
+                data: picture(1600, 1100),
+                alt: "رسم".into(),
+            },
+            SimpleBlock::Image {
+                data: "not a picture".into(),
+                alt: "".into(),
+            },
+            SimpleBlock::Text { text: "end".into() },
+        ],
+    }
+}
+
+#[test]
+fn the_output_of_a_script_goes_to_word_in_its_order_with_its_plots() {
+    let bytes = simple_docx(&[script_report()]).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut part = |name: &str| {
+        let mut data = Vec::new();
+        std::io::Read::read_to_end(&mut zip.by_name(name).unwrap(), &mut data).unwrap();
+        String::from_utf8_lossy(&data).into_owned()
+    };
+    let xml = part("word/document.xml");
+    let places: Vec<_> = ["=2+2 &lt;b&gt;", "1.5e-05", "<w:drawing>", ">end<"]
+        .iter()
+        .map(|x| xml.find(x).unwrap_or_else(|| panic!("{x} is missing")))
+        .collect();
+    assert!(places.is_sorted());
+    assert_eq!(xml.matches("<w:drawing>").count(), 1);
+    // The plot keeps its shape and fits between the margins.
+    let size = |name: &str| {
+        let at = xml.find("<wp:extent").unwrap();
+        let from = at + xml[at..].find(&format!("{name}=\"")).unwrap() + name.len() + 2;
+        xml[from..]
+            .split('"')
+            .next()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap()
+    };
+    assert!(size("cx") <= 5_731_510.0);
+    assert!((size("cx") / size("cy") - 1600.0 / 1100.0).abs() < 1e-3);
+    assert!(part("[Content_Types].xml").contains(r#"Extension="png""#));
+    assert!(part("word/_rels/document.xml.rels").contains("media/image1.png"));
+    assert!(part("word/media/image1.png").contains("PNG"));
+}
+
+#[test]
+fn the_output_of_a_script_goes_to_excel() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out.xlsx");
+    let svc = AppService::open_in_memory(None).unwrap();
+    svc.export_reports(path.to_str().unwrap(), &[script_report()])
+        .unwrap();
+    let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
+    let sheet = calamine::Reader::worksheet_range_at(&mut book, 0)
+        .unwrap()
+        .unwrap();
+    let at = |wanted: &calamine::Data| sheet.used_cells().find(|c| c.2 == wanted).map(|c| c.0);
+    let text = |s: &str| calamine::Data::String(s.into());
+    assert!(at(&text("=2+2 <b>")).is_some());
+    assert!(at(&text("second")).is_some() || at(&text("second[0m")).is_some());
+    let number = at(&calamine::Data::Float(1.5e-5)).unwrap();
+    // The text after a plot starts below it.
+    assert!(at(&text("end")).unwrap() > number + 15);
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+    assert!(zip.by_name("xl/media/image1.png").is_ok());
+    let styles = std::io::read_to_string(zip.by_name("xl/styles.xml").unwrap()).unwrap();
+    assert!(styles.contains(r#"formatCode="0.0E+00""#), "{styles}");
+    // R writes from the left. In a sheet that starts at the right, its long lines would be cut off.
+    let xml = std::io::read_to_string(zip.by_name("xl/worksheets/sheet1.xml").unwrap()).unwrap();
+    assert!(!xml.contains("rightToLeft"));
+}
+
+#[test]
+fn a_list_too_large_to_open_again_is_not_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("big.tsout");
+    let path = path.to_str().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let doc = |n: usize| serde_json::json!({"format": "thesis-studio-output", "v": 1, "items": ["x".repeat(n)]});
+    svc.save_output_file(path, &doc(10)).unwrap();
+    let refused = svc.save_output_file(path, &doc(101 * 1024 * 1024));
+    assert_eq!(error_code(refused), "output_too_large");
+    assert_eq!(svc.open_output_file(path).unwrap(), doc(10));
 }
