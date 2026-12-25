@@ -13,6 +13,10 @@ export type AnalysisKind =
   | "repeated"
   | "association"
   | "cause_map"
+  | "nested"
+  | "growth"
+  | "missing_answers"
+  | "profiles"
   | "ask"
   | "prediction";
 /** Asked about a regression on the page rather than chosen from the list. */
@@ -183,6 +187,18 @@ export interface CauseMapRecord {
   claims: number[][];
 }
 
+/** Choices of the later analyses: `others` by key in a request, by name in a result. */
+export interface Further {
+  /** Places: separate the average of a place from the distance of a person from it. */
+  split: boolean;
+  /** Change over time: when each column was measured. */
+  times: number[];
+  /** What may explain the change; the columns that help to fill gaps; or the columns to compare hidden groups on. */
+  others: string[];
+  /** How many hidden groups; null for as many as fit best. */
+  count: number | null;
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -204,6 +220,7 @@ export interface DataAnalysisRequest {
   structure: Structure | null;
   theories: Theory[];
   map: CauseMapRecord | null;
+  further: Further;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
 }
@@ -249,6 +266,8 @@ export interface DataAnalysisResult {
   /** Missing in results of an older version. */
   theories?: Theory[];
   map?: CauseMapRecord | null;
+  /** Missing in results of an older version. */
+  further?: Further;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Regression only; missing in results of an older version. */
@@ -327,6 +346,15 @@ export type ReportFigure =
       /** Whether the lines stand for low, middle and high values or for separate groups. */
       ordered: boolean;
       lines: { name: string; from: [number, number]; to: [number, number] }[];
+    }
+  | {
+      type: "profiles";
+      caption: string;
+      y: string;
+      /** The chosen columns, from the start side. */
+      columns: string[];
+      /** One line for each group: how far its average lies from everyone's, in standard deviations. */
+      lines: { name: string; values: number[] }[];
     }
   | {
       type: "shares";

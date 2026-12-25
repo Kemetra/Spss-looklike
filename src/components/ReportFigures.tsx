@@ -9,6 +9,7 @@ type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
 type Change = Extract<ReportFigure, { type: "change" }>;
 type Guesses = Extract<ReportFigure, { type: "guesses" }>;
+type Profiles = Extract<ReportFigure, { type: "profiles" }>;
 type Priorities = Extract<ReportFigure, { type: "priorities" }>;
 type Point = readonly [x: number, y: number];
 
@@ -169,6 +170,61 @@ const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
       <p className="sheet-meta figure-x">
         <bdi>{figure.x}</bdi>
       </p>
+    </>
+  );
+};
+
+/** The average of each group in every column, as lines around everyone's average. */
+const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, columns, caption, y: scale } }) => {
+  const { locale } = useI18n();
+  const [w, h] = [720, 320];
+  const area = { left: 46, right: w - 10, top: 12, bottom: h - 58 };
+  const values = [0, ...lines.flatMap((l) => l.values)];
+  const ys = ticks(Math.min(...values), Math.max(...values));
+  const y = (v: number) => area.bottom + ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.top - area.bottom);
+  const step = (area.right - area.left) / columns.length;
+  // Arabic reads the columns from the right.
+  const x = (i: number) => (locale === "ar" ? area.right - step * (i + 0.5) : area.left + step * (i + 0.5));
+  return (
+    <>
+      <div className="figure-keys">
+        {lines.map((l, i) => (
+          <span key={l.name}>
+            <svg width="34" height="12" aria-hidden="true">
+              <path d="M0 6h34" stroke={SEPARATE[i]} strokeWidth={3} strokeDasharray={DASHES[i]} />
+            </svg>
+            <bdi>{l.name}</bdi>
+          </span>
+        ))}
+      </div>
+      <p className="sheet-meta">{scale}</p>
+      <svg className="line-figure profile-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
+        {ys.map((v) => (
+          <g key={v}>
+            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
+            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        {lines.map((l, i) => (
+          <g key={l.name}>
+            <polyline points={l.values.map((v, j) => `${x(j)},${y(v)}`).join(" ")} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
+            {l.values.map((v, j) => (
+              <circle key={j} cx={x(j)} cy={y(v)} r={5} fill={SEPARATE[i]}>
+                <title>{`${l.name}, ${columns[j]}: ${v.toFixed(2)}`}</title>
+              </circle>
+            ))}
+          </g>
+        ))}
+        {columns.map((name, i) => (
+          <foreignObject key={i} x={x(i) - step / 2 + 3} y={area.bottom + 8} width={step - 6} height={48}>
+            <div className="profile-name" title={name}>
+              <bdi>{name}</bdi>
+            </div>
+          </foreignObject>
+        ))}
+      </svg>
     </>
   );
 };
@@ -368,6 +424,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <ShareBars figure={figure} />;
     case "lines":
       return <LineFigure figure={figure} />;
+    case "profiles":
+      return <ProfileFigure figure={figure} />;
     case "change":
       return <ChangeFigure figure={figure} />;
     case "priorities":
