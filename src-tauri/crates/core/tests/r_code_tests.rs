@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
 use thesis_studio_core::number_checks::sample_questionnaire;
-use thesis_studio_core::r_code::{r_code, written, RCode, RCodeRequest};
+use thesis_studio_core::r_code::{written, RCode, RCodeRequest};
 use thesis_studio_core::runtime::find_rscript_executable;
+use thesis_studio_core::AppService;
 
 fn rscript() -> Option<PathBuf> {
     find_rscript_executable(None)
@@ -25,7 +26,7 @@ fn ask(preparation: Value, request: Value, locale: &str) -> RCodeRequest {
     let mut request = request;
     request["token"] = json!("");
     serde_json::from_value(json!({
-        "path": null, "sheet": null, "encoding": null, "sha256": "",
+        "path": null, "sheet": null, "encoding": null, "sha256": "", "sampleLocale": "ar",
         "preparation": preparation, "request": request, "locale": locale,
     }))
     .unwrap()
@@ -35,12 +36,9 @@ fn ask(preparation: Value, request: Value, locale: &str) -> RCodeRequest {
 fn repeats(data: &Arc<Dataset>, preparation: Value, request: Value, readable: bool) -> RCode {
     let rscript = rscript().unwrap();
     let ask = ask(preparation, request.clone(), "ar");
-    let own = written(data, &ask, &rscript, "البيانات.csv", false)
-        .unwrap()
-        .unwrap();
+    let own = written(data, &ask, &rscript, false).unwrap().unwrap();
     assert_eq!((own.same, own.readable), (own.numbers, false), "{request}");
-    let first = written(data, &ask, &rscript, "البيانات.csv", true)
-        .unwrap_or_else(|e| panic!("{request}: {e}"));
+    let first = written(data, &ask, &rscript, true).unwrap_or_else(|e| panic!("{request}: {e}"));
     assert_eq!(first.is_some(), readable, "{request}");
     let code = first.unwrap_or(own);
     if code.same < code.numbers {
@@ -99,7 +97,12 @@ fn relationships() {
         }
     }
     for items in [json!(["V9", "V10"]), json!(["V9", "V10", "V11", "V12"])] {
-        repeats(&data, nothing(), json!({"analysis": "reliability", "variables": items}), true);
+        repeats(
+            &data,
+            nothing(),
+            json!({"analysis": "reliability", "variables": items}),
+            true,
+        );
     }
 }
 
@@ -111,22 +114,45 @@ fn repeated_measures_and_categories() {
     let data = sample();
     for variables in [json!(["V17", "V18"]), json!(["V17", "V18", "V19"])] {
         for ranks in [false, true] {
-            repeats(&data, nothing(), json!({"analysis": "repeated", "variables": variables, "ranks": ranks}), true);
+            repeats(
+                &data,
+                nothing(),
+                json!({"analysis": "repeated", "variables": variables, "ranks": ranks}),
+                true,
+            );
         }
     }
     for (first, second) in [("V1", "V3"), ("V3", "V4"), ("V4", "V5")] {
-        repeats(&data, nothing(), json!({"analysis": "association", "outcome": first, "group": second}), true);
+        repeats(
+            &data,
+            nothing(),
+            json!({"analysis": "association", "outcome": first, "group": second}),
+            true,
+        );
     }
     // Few people, two by two, and the same question asked twice with other codes for the words.
     let mut text = String::from("قبل,بعد,النوع\n");
     for i in 0..40 {
         let before = if i % 3 == 0 { "نعم" } else { "لا" };
         let after = if i % 2 == 0 { "نعم" } else { "لا" };
-        text += &format!("{before},{after},{}\n", if i % 5 == 0 { "ذكر" } else { "أنثى" });
+        text += &format!(
+            "{before},{after},{}\n",
+            if i % 5 == 0 { "ذكر" } else { "أنثى" }
+        );
     }
     let data = Arc::new(load_built_in_csv("قبل وبعد.csv", text.as_bytes()).unwrap());
-    repeats(&data, nothing(), json!({"analysis": "association", "outcome": "V1", "group": "V3"}), true);
-    repeats(&data, nothing(), json!({"analysis": "association", "outcome": "V1", "group": "V2", "paired": true}), true);
+    repeats(
+        &data,
+        nothing(),
+        json!({"analysis": "association", "outcome": "V1", "group": "V3"}),
+        true,
+    );
+    repeats(
+        &data,
+        nothing(),
+        json!({"analysis": "association", "outcome": "V1", "group": "V2", "paired": true}),
+        true,
+    );
 }
 
 #[test]
@@ -140,7 +166,8 @@ fn mediation() {
         ("V1", json!(["V17", "V18"]), json!(["V3"]), true, true),
         ("V2", json!(["V17", "V18"]), json!([]), false, false),
     ] {
-        let model = json!({"focal": focal, "mediators": mediators, "moderator": null, "serial": serial});
+        let model =
+            json!({"focal": focal, "mediators": mediators, "moderator": null, "serial": serial});
         let request = json!({"analysis": "mediation", "outcome": "V19", "variables": held, "model": model, "robust": robust});
         repeats(&data, nothing(), request, true);
     }
@@ -158,7 +185,8 @@ fn moderation() {
         ("V1", "V3", json!(["V18"]), false),
         ("V18", "V2", json!([]), false),
     ] {
-        let model = json!({"focal": focal, "mediators": [], "moderator": moderator, "serial": false});
+        let model =
+            json!({"focal": focal, "mediators": [], "moderator": moderator, "serial": false});
         let request = json!({"analysis": "moderation", "outcome": "V19", "variables": held, "model": model, "robust": robust});
         repeats(&data, nothing(), request, true);
     }
@@ -185,13 +213,23 @@ fn larger_models_carry_the_functions_of_the_app() {
     let question = json!({"factor": "V17", "from": 2, "to": 4, "matters": null});
     let regression = json!({"analysis": "ask", "outcome": "V19", "variables": ["V17", "V1"], "question": question});
     repeats(&data, nothing(), regression, false);
-    repeats(&data, nothing(), json!({"analysis": "prediction", "outcome": "V19", "variables": ["V17", "V18"]}), false);
+    repeats(
+        &data,
+        nothing(),
+        json!({"analysis": "prediction", "outcome": "V19", "variables": ["V17", "V18"]}),
+        false,
+    );
     let node = |name: &str| json!({"name": name, "hidden": false, "x": 0, "y": 0});
     let map = json!({
         "nodes": [node("V17"), node("V19"), node("V3")], "arrows": [[0, 1], [2, 0], [2, 1]],
         "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": [],
     });
-    repeats(&data, nothing(), json!({"analysis": "cause_map", "outcome": "V19", "variables": ["V3"], "map": map}), false);
+    repeats(
+        &data,
+        nothing(),
+        json!({"analysis": "cause_map", "outcome": "V19", "variables": ["V3"], "map": map}),
+        false,
+    );
 }
 
 /// Words with numbers, reversed items, axes, a total, people left out and codes for no answer.
@@ -203,11 +241,20 @@ fn a_prepared_questionnaire() {
     let words = ["غير موافق", "محايد", "موافق"];
     let mut text = String::from("النوع,\"سؤال \"\"1\"\"\nسطر ثان\",س2,س3,س4,العمر,ملاحظة\n");
     for i in 0..60usize {
-        let answer = |k: usize| if (i + k) % 17 == 0 { "" } else { words[(i * i + k * i + k) % 3] };
+        let answer = |k: usize| {
+            if (i + k).is_multiple_of(17) {
+                ""
+            } else {
+                words[(i * i + k * i + k) % 3]
+            }
+        };
         text += &format!(
             "{},{},{},{},{},{},\"قال \"\"نعم\"\", {}\"\n",
             if i % 2 == 0 { "ذكر" } else { "أنثى" },
-            answer(1), answer(2), 1 + (i * 7 + 1) % 3, 1 + (i * i + i) % 3,
+            answer(1),
+            answer(2),
+            1 + (i * 7 + 1) % 3,
+            1 + (i * i + i) % 3,
             if i % 11 == 0 { 99 } else { 20 + i % 9 },
             i % 4,
         );
@@ -221,9 +268,24 @@ fn a_prepared_questionnaire() {
         "codings": [{"columns": ["V2", "V3"], "answers": answers}],
         "axes": [axis("S1", json!(["C2", "C3"]), json!(["C3"])), axis("S2", json!(["V4", "V5"]), json!(["V4"])), axis("S3", json!(["S1", "S2"]), json!([]))],
     });
-    repeats(&data, preparation.clone(), json!({"analysis": "item_table", "variables": ["S1", "S2", "S3"]}), true);
-    repeats(&data, preparation.clone(), json!({"analysis": "descriptives", "variables": ["S1", "S3", "C2", "V6"], "missingCodes": [{"column": "V6", "value": 21}]}), true);
-    let code = repeats(&data, preparation, json!({"analysis": "compare_groups", "outcome": "S3", "group": "V1"}), true);
+    repeats(
+        &data,
+        preparation.clone(),
+        json!({"analysis": "item_table", "variables": ["S1", "S2", "S3"]}),
+        true,
+    );
+    repeats(
+        &data,
+        preparation.clone(),
+        json!({"analysis": "descriptives", "variables": ["S1", "S3", "C2", "V6"], "missingCodes": [{"column": "V6", "value": 21}]}),
+        true,
+    );
+    let code = repeats(
+        &data,
+        preparation,
+        json!({"analysis": "compare_groups", "outcome": "S3", "group": "V1"}),
+        true,
+    );
     // Only the columns that this analysis needs go with the script.
     assert!(!code.data.lines().next().unwrap().contains("العمر.."));
 }
@@ -240,7 +302,12 @@ fn two_people_of_a_family_in_one_row() {
             if (i % 12 == 5 && shift == 0) || i == 7 {
                 continue;
             }
-            text += &format!("أسرة {i},{who},{},{},{}\n", 1 + (i * 3 + shift * i) % 5, 1 + (i * i / 3 + shift) % 5, ["القاهرة", "الجيزة"][i % 2]);
+            text += &format!(
+                "أسرة {i},{who},{},{},{}\n",
+                1 + (i * 3 + shift * i) % 5,
+                1 + (i * i / 3 + shift) % 5,
+                ["القاهرة", "الجيزة"][i % 2]
+            );
         }
     }
     text += "أسرة 3,الأم,1,1,القاهرة\n,الأم,2,2,القاهرة\n";
@@ -248,10 +315,107 @@ fn two_people_of_a_family_in_one_row() {
     let axis = json!({"key": "S1", "name": "القرب", "items": ["V3", "V4"], "reversed": ["V4"], "min": 1, "max": 5, "minAnswered": 1});
     let joined = json!({"unit": "V1", "role": "V2", "first": "الأم", "second": "الأب"});
     let preparation = json!({"missing": [], "codings": [], "axes": [axis], "joined": joined});
-    repeats(&data, preparation.clone(), json!({"analysis": "repeated", "variables": ["S1a", "S1b"]}), true);
-    repeats(&data, preparation.clone(), json!({"analysis": "correlation", "variables": ["S1", "S1d", "S1g"]}), true);
-    repeats(&data, preparation.clone(), json!({"analysis": "item_table", "variables": ["S1a"]}), true);
+    repeats(
+        &data,
+        preparation.clone(),
+        json!({"analysis": "repeated", "variables": ["S1a", "S1b"]}),
+        true,
+    );
+    repeats(
+        &data,
+        preparation.clone(),
+        json!({"analysis": "correlation", "variables": ["S1", "S1d", "S1g"]}),
+        true,
+    );
+    repeats(
+        &data,
+        preparation.clone(),
+        json!({"analysis": "item_table", "variables": ["S1a"]}),
+        true,
+    );
     let model = json!({"focal": "S1a", "mediators": ["S1b"], "moderator": null, "serial": false});
-    repeats(&data, preparation.clone(), json!({"analysis": "mediation", "outcome": "S1g", "variables": [], "model": model}), true);
-    repeats(&data, preparation, json!({"analysis": "compare_groups", "outcome": "S1", "group": "V5"}), true);
+    repeats(
+        &data,
+        preparation.clone(),
+        json!({"analysis": "mediation", "outcome": "S1g", "variables": [], "model": model}),
+        true,
+    );
+    repeats(
+        &data,
+        preparation,
+        json!({"analysis": "compare_groups", "outcome": "S1", "group": "V5"}),
+        true,
+    );
+}
+
+/// Saving puts the script and its data side by side, and the saved pair runs without the app.
+#[test]
+fn a_saved_script_runs_on_its_own_and_spares_other_files() {
+    let Some(rscript) = rscript() else { return };
+    let folder = tempfile::tempdir().unwrap();
+    let at = |name: &str| folder.path().join(name);
+    let source = at("answers.csv");
+    let mut answers = String::from("Group,Score,\"Private \"\"note\"\"\"\n");
+    for i in 0..30 {
+        answers += &format!("{},{},secret {i}\n", ["a", "b"][i % 2], 10 + (i * 7) % 11);
+    }
+    std::fs::write(&source, answers).unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let opened = svc
+        .open_dataset(source.to_str().unwrap(), None, None)
+        .unwrap();
+    let request = json!({"analysis": "compare_groups", "outcome": "V2", "group": "V1", "variables": [], "categories": []});
+    let mut ask = ask(nothing(), request, "en");
+    ask.path = Some(source.to_str().unwrap().into());
+    ask.sha256 = opened.sha256;
+
+    let code = svc.r_code(&ask).unwrap();
+    assert!(code.readable && code.numbers > 0 && code.same == code.numbers);
+    let arabic = |c: char| ('\u{600}'..='\u{6ff}').contains(&c);
+    assert!(!code.code.contains(arabic), "{}", code.code);
+
+    let dest = at("my code.R");
+    std::fs::write(at("my code-data.csv"), "something else").unwrap();
+    for _ in 0..2 {
+        let data = svc.save_r_code(&ask, dest.to_str().unwrap()).unwrap();
+        assert_eq!(data, "my code-data-2.csv");
+    }
+    let kept = std::fs::read_to_string(at("my code-data.csv")).unwrap();
+    assert_eq!(kept, "something else");
+    // Only the columns of this analysis leave the person's file.
+    let data = std::fs::read_to_string(at("my code-data-2.csv")).unwrap();
+    assert!(data.contains("Score") && !data.contains("secret"));
+    let run = std::process::Command::new(&rscript)
+        .args(["--vanilla", "my code.R"])
+        .current_dir(folder.path())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&run.stdout);
+    let last: Vec<&str> = said.trim().lines().rev().take(2).collect();
+    let count = code.numbers.to_string();
+    assert!(run.status.success(), "{run:?}");
+    assert!(last.iter().all(|l| l.ends_with(&count)), "{said}");
+
+    let missed = RCode {
+        same: code.numbers - 1,
+        ..code
+    };
+    assert!(missed.save(&at("wrong.R")).is_err() && !at("wrong.R").exists());
+    std::fs::write(&source, "Group,Score\na,1\nb,2\n").unwrap();
+    let error = svc.r_code(&ask).unwrap_err().to_string();
+    assert!(error.contains("source_changed"), "{error}");
+}
+
+/// The sample comes with the app, so its results need no path; without a readable script the app's own functions are used.
+#[test]
+fn a_result_of_the_sample_without_a_readable_script() {
+    if rscript().is_none() {
+        return;
+    }
+    let request = json!({"analysis": "prediction", "outcome": "V19", "variables": ["V17", "V18"]});
+    let mut ask = ask(nothing(), request, "ar");
+    ask.sha256 = sample().summary.sha256.clone();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let code = svc.r_code(&ask).unwrap();
+    assert_eq!((code.same, code.readable), (code.numbers, false));
 }

@@ -363,6 +363,18 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "r_code" | "save_r_code" => {
+            let ask = serde_json::from_value(args.get("ask").cloned().ok_or("Missing ask")?)
+                .map_err(|e| e.to_string())?;
+            if cmd == "r_code" {
+                serde_json::to_value(svc.r_code(&ask).map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())
+            } else {
+                svc.save_r_code(&ask, &req_s("destPath")?)
+                    .map(Value::from)
+                    .map_err(|e| e.to_string())
+            }
+        }
         "open_sample_dataset" => serde_json::to_value(
             svc.open_sample_dataset(&req_s("locale")?)
                 .map_err(|e| e.to_string())?,

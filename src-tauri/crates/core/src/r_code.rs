@@ -51,6 +51,8 @@ templates!(
     "counts.part",
     "models.part",
 );
+/// The data in the script until it is saved under a name of its own.
+const DATA_NAME: &str = "data.csv";
 const CHECK: &str = include_str!("../../../resources/r_code/check_code.R");
 
 /// One saved result: its data file, the preparation, and what R was asked.
@@ -61,6 +63,8 @@ pub struct RCodeRequest {
     pub path: Option<String>,
     pub sheet: Option<String>,
     pub encoding: Option<String>,
+    /// The language of the sample.
+    pub sample_locale: String,
     /// The file must still be the one that gave the result.
     pub sha256: String,
     pub preparation: Preparation,
@@ -92,21 +96,16 @@ pub fn template(name: &str) -> Option<&'static str> {
 }
 
 /// Writes the script, runs it, and counts the numbers that agree. The readable one comes first.
-pub fn r_code(
-    base: &Arc<Dataset>,
-    ask: &RCodeRequest,
-    rscript: &Path,
-    data_name: &str,
-) -> CoreResult<RCode> {
+pub fn r_code(base: &Arc<Dataset>, ask: &RCodeRequest, rscript: &Path) -> CoreResult<RCode> {
     // A readable script can fail on data that nobody thought of. The other one is still there.
-    let first = written(base, ask, rscript, data_name, true).unwrap_or(None);
+    let first = written(base, ask, rscript, true).unwrap_or(None);
     if let Some(first) = &first {
         if first.same == first.numbers {
             return Ok(first.clone());
         }
     }
-    let second = written(base, ask, rscript, data_name, false)?
-        .ok_or_else(|| CoreError::data("r_failed", ""))?;
+    let second =
+        written(base, ask, rscript, false)?.ok_or_else(|| CoreError::data("r_failed", ""))?;
     Ok(first.filter(|f| f.same >= second.same).unwrap_or(second))
 }
 
@@ -115,7 +114,6 @@ pub fn written(
     base: &Arc<Dataset>,
     ask: &RCodeRequest,
     rscript: &Path,
-    data_name: &str,
     readable: bool,
 ) -> CoreResult<Option<RCode>> {
     let data = prepare(base, &ask.preparation)?;
@@ -124,7 +122,7 @@ pub fn written(
         ..ask.request.clone()
     };
     let result = run_analysis(&data, &request, rscript)?;
-    let writer = Writer::new(base, &data, &request, &result, ask, data_name)?;
+    let writer = Writer::new(base, &data, &request, &result, ask)?;
     let analysis = if readable {
         writer.readable()?
     } else {
@@ -135,7 +133,7 @@ pub fn written(
     };
     let code = writer.whole(&analysis);
     let data = writer.csv;
-    let (numbers, same) = run_code(rscript, &code, data_name, &data)?;
+    let (numbers, same) = run_code(rscript, &code, &data)?;
     Ok(Some(RCode {
         code,
         numbers,
@@ -146,17 +144,11 @@ pub fn written(
     }))
 }
 
-fn run_code(rscript: &Path, code: &str, data_name: &str, csv: &str) -> CoreResult<(usize, usize)> {
+fn run_code(rscript: &Path, code: &str, csv: &str) -> CoreResult<(usize, usize)> {
     let work = WorkDir::new(RUN_PREFIX)?;
     fs::write(work.0.join("code.R"), code)?;
     fs::write(work.0.join("check_code.R"), CHECK)?;
-    // The name in the script may be Arabic, which not every R can open. The check needs no name.
-    let inside = "data.csv";
-    fs::write(work.0.join(inside), csv)?;
-    fs::write(
-        work.0.join("code.R"),
-        code.replacen(&text(data_name), &text(inside), 1),
-    )?;
+    fs::write(work.0.join(DATA_NAME), csv)?;
     let done = run_in_folder(
         rscript,
         &work.0,
@@ -172,24 +164,40 @@ fn run_code(rscript: &Path, code: &str, data_name: &str, csv: &str) -> CoreResul
     }
 }
 
-/// Writes the script to `dest` and its data beside it. An existing file with other data is left alone.
-pub fn data_file_for(dest: &Path, csv: impl Fn(&str) -> CoreResult<String>) -> CoreResult<PathBuf> {
-    let stem = dest
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "analysis".into());
-    for copy in 1..100 {
-        let name = if copy == 1 {
-            format!("{stem}-data.csv")
-        } else {
-            format!("{stem}-data-{copy}.csv")
-        };
-        let path = dest.with_file_name(&name);
-        if !path.exists() || fs::read(&path)? == csv(&name)?.as_bytes() {
+impl RCode {
+    /// Writes the script to `dest` and its data beside it. A file with other data is left alone.
+    /// A script that missed a number is not handed over.
+    pub fn save(&self, dest: &Path) -> CoreResult<PathBuf> {
+        if self.same < self.numbers || self.numbers == 0 {
+            return Err(CoreError::data("code_differs", ""));
+        }
+        let failed = |e: std::io::Error| CoreError::data("code_save_failed", e.to_string());
+        let stem = dest
+            .file_stem()
+            .map_or("analysis".into(), |s| s.to_string_lossy().into_owned());
+        let names = (1..100).map(|copy| match copy {
+            1 => format!("{stem}-data.csv"),
+            _ => format!("{stem}-data-{copy}.csv"),
+        });
+        for name in names {
+            let path = dest.with_file_name(&name);
+            if path.exists() && fs::read(&path).map_err(failed)? != self.data.as_bytes() {
+                continue;
+            }
+            let code = self
+                .code
+                .replacen(&read_from(DATA_NAME), &read_from(&name), 1);
+            fs::write(&path, &self.data).map_err(failed)?;
+            fs::write(dest, code).map_err(failed)?;
             return Ok(path);
         }
+        Err(CoreError::data("code_save_failed", ""))
     }
-    Err(CoreError::data("save_failed", ""))
+}
+
+/// The line of the script that names its data.
+fn read_from(name: &str) -> String {
+    format!("data_file <- {}", text(name))
 }
 
 /// A string as R reads it.
@@ -283,7 +291,6 @@ struct Writer<'a> {
     request: &'a DataAnalysisRequest,
     result: &'a DataAnalysisResult,
     ask: &'a RCodeRequest,
-    data_name: &'a str,
     /// The choices as the app's own script gets them.
     options: BTreeMap<String, Vec<String>>,
     mode: String,
@@ -300,7 +307,6 @@ impl<'a> Writer<'a> {
         request: &'a DataAnalysisRequest,
         result: &'a DataAnalysisResult,
         ask: &'a RCodeRequest,
-        data_name: &'a str,
     ) -> CoreResult<Self> {
         let args = script_args(data, request)?;
         let options = (args[1..].iter())
@@ -328,7 +334,6 @@ impl<'a> Writer<'a> {
             request,
             result,
             ask,
-            data_name,
             options,
             mode: args[0].clone(),
             names,
@@ -371,7 +376,7 @@ impl<'a> Writer<'a> {
         String::from_utf8(bytes).map_err(|e| CoreError::InvalidArgument(e.to_string()))
     }
 
-    fn from_file(&self, i: usize, used: &mut BTreeSet<usize>) -> String {
+    fn cells_of(&self, i: usize, used: &mut BTreeSet<usize>) -> String {
         used.insert(i);
         let cells = format!("file[[{}]]", text(&self.names[i]));
         match self.base.summary.columns[i].kind {
@@ -382,7 +387,7 @@ impl<'a> Writer<'a> {
 
     /// Whether each row of the file has this answer.
     fn has_answer(&self, i: usize, answer: &str, used: &mut BTreeSet<usize>) -> String {
-        let cells = self.from_file(i, used);
+        let cells = self.cells_of(i, used);
         if self.base.summary.columns[i].kind == ColumnKind::Text {
             return format!("{cells} %in% {}", text(answer));
         }
@@ -474,10 +479,7 @@ impl<'a> Writer<'a> {
                 );
             }
             let key = &m.column;
-            out += &format!(
-                "data${key}[data${key} %in% {}] <- NA\n",
-                number(m.value)
-            );
+            out += &format!("data${key}[data${key} %in% {}] <- NA\n", number(m.value));
         }
         Ok(out)
     }
@@ -499,10 +501,11 @@ impl<'a> Writer<'a> {
         match &about.origin {
             None => {
                 let place = self.base_index(key)?;
-                let cells = self.from_file(place, state.used);
+                let cells = self.cells_of(place, state.used);
                 if about.kind == ColumnKind::Text {
                     let levels = self.base.columns[place].labels.values().map(|t| text(t));
-                    state.out += &format!("data${key} <- match({cells}, {}){note}\n", vector(levels));
+                    state.out +=
+                        &format!("data${key} <- match({cells}, {}){note}\n", vector(levels));
                 } else {
                     state.out += &format!("data${key} <- {cells}{note}\n");
                     let codes: Vec<f64> = (self.ask.preparation.missing.iter())
@@ -520,7 +523,7 @@ impl<'a> Writer<'a> {
             }
             Some(Origin::Coded { from, answers }) => {
                 let place = self.base_index(from)?;
-                let cells = self.from_file(place, state.used);
+                let cells = self.cells_of(place, state.used);
                 let known = state.scales.iter().position(|s| s == answers);
                 let scale = known.unwrap_or_else(|| {
                     state.scales.push(answers.clone());
@@ -530,14 +533,16 @@ impl<'a> Writer<'a> {
                     });
                     state.out += &format!(
                         "# {}\nscale{} <- {}\n",
-                        self.tr("الدرجة المعطاة لكل إجابة", "The number given to each answer"),
+                        self.tr(
+                            "الدرجة المعطاة لكل إجابة",
+                            "The number given to each answer"
+                        ),
                         state.scales.len(),
                         vector(pairs)
                     );
                     state.scales.len() - 1
                 });
-                state.out +=
-                    &format!("data${key} <- unname(scale{}[{cells}]){note}\n", scale + 1);
+                state.out += &format!("data${key} <- unname(scale{}[{cells}]){note}\n", scale + 1);
             }
             Some(Origin::Reversed { from, min, max }) => {
                 self.column(from, state)?;
@@ -562,9 +567,8 @@ impl<'a> Writer<'a> {
                 }
                 let needed = ((min_answered * items.len() as f64 - 1e-9).ceil()).max(1.0);
                 let keys = vector(items.iter().map(|k| text(k)));
-                state.out += &format!(
-                    "data${key} <- average_of(data[{keys}], at_least = {needed}){note}\n"
-                );
+                state.out +=
+                    &format!("data${key} <- average_of(data[{keys}], at_least = {needed}){note}\n");
             }
             // Made by joining, so never a column of one person.
             Some(Origin::Pair { .. } | Origin::Difference { .. }) => {
@@ -595,7 +599,7 @@ impl<'a> Writer<'a> {
         let mut cells = |key: &str| -> CoreResult<String> {
             let i = self.base_index(key)?;
             if self.base.summary.columns[i].kind == ColumnKind::Text {
-                return Ok(self.from_file(i, state.used));
+                return Ok(self.cells_of(i, state.used));
             }
             self.column(key, state)?;
             Ok(format!("data${key}"))
@@ -622,8 +626,8 @@ impl<'a> Writer<'a> {
             )
         );
         for key in needed {
-            let i = (self.data.index_of(key))
-                .ok_or_else(|| CoreError::data("unknown_column", ""))?;
+            let i =
+                (self.data.index_of(key)).ok_or_else(|| CoreError::data("unknown_column", ""))?;
             let about = &self.data.summary.columns[i];
             let from = own(key);
             let value = match &about.origin {
@@ -642,8 +646,7 @@ impl<'a> Writer<'a> {
 
     /// The codes of a column that take part, with their words.
     fn answers(&self, key: &str) -> CoreResult<(usize, Vec<f64>)> {
-        let i =
-            (self.data.index_of(key)).ok_or_else(|| CoreError::data("unknown_column", ""))?;
+        let i = (self.data.index_of(key)).ok_or_else(|| CoreError::data("unknown_column", ""))?;
         let mut codes: Vec<f64> = (self.data.columns[i].values.iter().flatten().copied())
             .filter(|v| !is_left_out(self.data, self.request, i, *v))
             .collect();
@@ -723,9 +726,8 @@ impl<'a> Writer<'a> {
         let has = |id: &str| self.result.tables.iter().any(|t| t.id == id);
         let outcome = self.option("outcome").first().cloned().unwrap_or_default();
         let group = self.option("group").first().cloned().unwrap_or_default();
-        let flag = |name: &str, on: bool| {
-            format!("{name} <- {}\n", if on { "TRUE" } else { "FALSE" })
-        };
+        let flag =
+            |name: &str, on: bool| format!("{name} <- {}\n", if on { "TRUE" } else { "FALSE" });
         let two = |many: bool, a: &'static str, b: &'static str| if many { b } else { a };
         let (columns, name) = match self.mode.as_str() {
             "descriptives" => (
@@ -735,8 +737,8 @@ impl<'a> Writer<'a> {
             ),
             "compare_groups" => {
                 let many = !has("t_test");
-                let mut columns =
-                    self.single("outcome", &outcome, false)? + &self.single("group", &group, true)?;
+                let mut columns = self.single("outcome", &outcome, false)?
+                    + &self.single("group", &group, true)?;
                 if many {
                     columns += &flag("with_scheffe", has("scheffe"));
                 }
@@ -809,10 +811,8 @@ impl<'a> Writer<'a> {
                     columns += &self.table("mediators", self.option("mediators"), Some(false))?;
                 } else {
                     let moderator = &self.option("moderator")[0];
-                    columns +=
-                        &self.single("moderator", moderator, self.is_category(moderator))?;
-                    columns +=
-                        &format!("moderator_name <- {}\n", text(&self.name_of(moderator)));
+                    columns += &self.single("moderator", moderator, self.is_category(moderator))?;
+                    columns += &format!("moderator_name <- {}\n", text(&self.name_of(moderator)));
                 }
                 columns += &self.table("covariates", self.option("covariates"), None)?;
                 columns += &format!(
@@ -850,8 +850,14 @@ impl<'a> Writer<'a> {
             );
             if !total {
                 out += &self.table("items", items, Some(false))?;
-                let reversed = (items.iter())
-                    .map(|k| if is_reversed(self.data, k) { "TRUE" } else { "FALSE" }.to_string());
+                let reversed = (items.iter()).map(|k| {
+                    if is_reversed(self.data, k) {
+                        "TRUE"
+                    } else {
+                        "FALSE"
+                    }
+                    .to_string()
+                });
                 fields += &format!(", items = items, reversed = {}", vector(reversed));
             }
             out += &format!("axes[[{}]] <- list({fields})\n", place + 1);
@@ -905,7 +911,10 @@ impl<'a> Writer<'a> {
         }
         out += &format!(
             "# {}\nnamed <- {}\n",
-            self.tr("معنى كل رمز يظهر في النتائج", "What each code in the results stands for"),
+            self.tr(
+                "معنى كل رمز يظهر في النتائج",
+                "What each code in the results stands for"
+            ),
             vector(
                 self.labels()
                     .iter()
@@ -1009,13 +1018,13 @@ impl<'a> Writer<'a> {
             self.result.r_version
         );
         out += &format!(
-            "{}\n# {}\ndata_file <- {}\nif (!file.exists(data_file)) data_file <- file.choose()\n",
+            "{}\n# {}\n{}\nif (!file.exists(data_file)) data_file <- file.choose()\n",
             self.section(self.tr("البيانات", "The data")),
             self.tr(
                 "لو لم يجد R الملف، يفتح لك نافذة لتختاره",
                 "If R does not find the file, a window opens to choose it"
             ),
-            text(self.data_name),
+            read_from(DATA_NAME),
         );
         out += "file <- read.csv(data_file, colClasses = \"character\", na.strings = \"\", check.names = FALSE, encoding = \"UTF-8\")\n";
         out += &format!(

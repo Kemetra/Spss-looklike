@@ -406,3 +406,28 @@ export interface ThesisCell {
   /** Belongs to the cell above it. */
   merged: boolean;
 }
+
+/** A saved result: its file, the preparation, and what R was asked. */
+export interface RCodeRequest {
+  /** Null for the sample questionnaire. */
+  path: string | null;
+  sampleLocale: "ar" | "en";
+  sheet: string | null;
+  encoding: string | null;
+  sha256: string;
+  preparation: Preparation;
+  request: DataAnalysisRequest;
+  /** The language of the comments and headings in the script. */
+  locale: "ar" | "en";
+}
+
+export interface RCode {
+  code: string;
+  /** The app's numbers in this result, and how many of them the script gave when the app ran it. */
+  numbers: number;
+  same: number;
+  /** Written to be read; otherwise it carries the app's own functions. */
+  readable: boolean;
+  /** What the app calculates now. */
+  result: DataAnalysisResult;
+}

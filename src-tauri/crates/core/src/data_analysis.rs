@@ -944,7 +944,12 @@ fn same_two_answers(
 }
 
 /// Whether the person said that this value means "no answer" in this analysis.
-pub(crate) fn is_left_out(data: &Dataset, req: &DataAnalysisRequest, column: usize, value: f64) -> bool {
+pub(crate) fn is_left_out(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    column: usize,
+    value: f64,
+) -> bool {
     req.missing_codes
         .iter()
         .any(|m| m.value == value && m.column == data.summary.columns[column].key)

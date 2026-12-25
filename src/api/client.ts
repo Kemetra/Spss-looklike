@@ -31,7 +31,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, ThesisFile } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, RCode, RCodeRequest, ThesisFile } from "../types/dataAnalysis";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
@@ -153,6 +153,10 @@ export const api = {
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  /** A saved result as an R script. The app runs it and compares every number first. */
+  rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
+  /** Saves the script and its data beside it; gives the name of the data file. */
+  saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport) =>
     callBackend<void>("export_analysis_docx", { destPath, doc }),
   /** One Word or Excel file, as the ending of the name says. */
