@@ -1,0 +1,84 @@
+import React, { useState } from "react";
+import { api, pickSaveFileDialog } from "../api/client";
+import { useI18n } from "../i18n";
+import { assistantText } from "../i18n/assistant";
+import type { ClaudeLinkSession } from "../views/useClaudeLink";
+
+const FILE = "thesis-studio";
+
+/** The settings of the way between the Claude desktop app and this one. */
+export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
+  const { locale, tb } = useI18n();
+  const t = assistantText[locale].claude;
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+
+  const save = async () => {
+    setSaved(null);
+    setError(null);
+    const dest = await pickSaveFileDialog(t.save, `${FILE}.mcpb`, "mcpb");
+    if (!dest) return;
+    setSaving(true);
+    try {
+      await api.linkExtension(dest);
+      setSaved(dest.split(/[\\/]/).pop() ?? dest);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const wrong = error ?? link.error;
+  return (
+    <section className="sheet stack" aria-label={t.title}>
+      <h2 className="sheet-title">{t.title}</h2>
+      <p>{t.intro}</p>
+      <p className="sheet-meta">{t.sends}</p>
+      <label className="da-check">
+        <input type="checkbox" checked={link.on} onChange={(e) => link.turn(e.target.checked)} />
+        <span>{t.turnOn}</span>
+      </label>
+      {wrong !== null && (
+        <p className="callout callout-err" role="alert">
+          {t.failed} <bdi dir="auto">{tb(String(wrong).split("|").pop() ?? "")}</bdi>
+        </p>
+      )}
+      {link.on && (
+        <>
+          {link.open && <p role="status">{t.on}</p>}
+          <ol className="claude-steps">
+            {t.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          {api.isTauri() ? (
+            <div className="row-wrap">
+              <button type="button" className="btn" disabled={saving} onClick={() => void save()}>
+                {saving ? t.saving : t.save}
+              </button>
+              {saved && <span role="status">{t.saved(saved)}</span>}
+            </div>
+          ) : (
+            <p className="sheet-meta">{t.desktopOnly}</p>
+          )}
+          <div>
+            <h3 className="sheet-meta">{t.calls}</h3>
+            {link.calls.length === 0 ? (
+              <p>{t.noCalls}</p>
+            ) : (
+              <ul className="claude-calls">
+                {link.calls.map((c, i) => (
+                  <li key={i}>
+                    {t.tools[c.tool] ?? c.tool} <bdi className="sheet-meta">{c.at.toLocaleTimeString(locale === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</bdi>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+};

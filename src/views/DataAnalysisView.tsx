@@ -4,7 +4,9 @@ import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
-import { AiSuggest, type Suggestion } from "../components/AiSuggest";
+import { AiPlanForm, PlanCard } from "./PlanPanel";
+import type { PlanSession } from "./usePlan";
+import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
 import { Chooser } from "../components/Chooser";
 import { ReportBody } from "../components/ReportBody";
 import { RCodePanel } from "./RCodePanel";
@@ -47,7 +49,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { listInOrder, numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, groupOptions, needsForm, questionOf, type Choices, type FurtherKind, type Role } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import type { useHistory } from "./useHistory";
@@ -114,7 +116,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; onShowOutputs: () => void; /** The results chapter, to know what is in it already. */ chapter: Chapter | null; onPage: (page: StepPage) => void }> = ({ session, history, planning, items, startChooser, rSetup, onChooseAnalysis, onShowOutputs, chapter, onPage }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; onShowOutputs: () => void; /** The results chapter, to know what is in it already. */ chapter: Chapter | null; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, items, startChooser, rSetup, onChooseAnalysis, onShowOutputs, chapter, onPage }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -128,7 +130,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     offer, restore, forget, fileChanged, autosaved,
     preparation, lostSteps, tab, setTab, picking, setPicking,
   } = session;
-  const { kind, method, completeRows, robust, paired, roles, noAnswer } = choices;
+  const { kind, method, completeRows, robust, paired } = choices;
   const [path, setPath] = useState("");
   const [showPublished, setShowPublished] = useState(false);
   const [resultTab, setResultTab] = useState<ResultTab>("result");
@@ -264,33 +266,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     }
   };
 
-  /** Fills the form if every choice is one the person could have made. Returns whether it did. */
-  const applySuggestion = (s: Suggestion): boolean => {
-    const next = KINDS.find((k) => k === s.analysis);
-    const allowed = (key: string, list: DataColumn[]) => list.some((c) => c.key === key && c.valid > 0);
-    const numeric = columns.filter((c) => c.kind === "numeric");
-    const scores = columns.filter((c) => c.origin?.type === "score");
-    const needsNumbers = next === "repeated" || next === "correlation" || next === "reliability";
-    if (
-      !next ||
-      (s.outcome !== null && !allowed(s.outcome, next === "association" ? groupOptions(columns, "") : numeric)) ||
-      (s.group !== null && !allowed(s.group, groupOptions(columns, s.outcome ?? ""))) ||
-      !s.variables.every((v) => allowed(v, next === "item_table" ? scores : needsNumbers ? numeric : columns))
-    ) {
-      return false;
-    }
-    // The person reads the filled form and presses Run; a suggestion never starts a calculation.
+  /** The person reads the filled form and presses Run; a proposal never starts a calculation here. */
+  const openInForm = (step: Choices, reason: string) => {
     startOver();
-    change({
-      kind: next,
-      outcome: s.outcome ?? "",
-      group: s.group ?? "",
-      chosen: s.variables,
-      // Only the person knows whether the same people were measured twice.
-      paired: null,
-    });
-    setAdvice(s.reason);
-    return true;
+    change({ ...step, others: [] });
+    setAdvice(reason);
   };
 
   const toggle = (key: string) =>
@@ -372,15 +352,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           </button>
         </div>
       )}
-      {data && ai.on && (
-        <AiSuggest
-          key={data.token}
-          settings={ai}
-          columns={columns.filter((c) => c.valid > 0)}
-          analyses={KINDS.filter((k) => !needsForm(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
-          onSuggestion={applySuggestion}
-        />
-      )}
+      {data && plan.plan && <PlanCard key={plan.plan.id} session={plan} data={data} items={items} busy={busy !== null} onOpen={openInForm} onShowResult={onShowResult} />}
+      {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} />}
 
       <CataloguePanel
         onPick={(next) => {
@@ -585,36 +558,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
 
             {form.asGroups && form.outcome && form.group && (
-              <fieldset className="da-question">
-                <legend>{t.pairedQuestion}</legend>
-                {[false, true].map((v) => (
-                  <label key={String(v)} className="da-check">
-                    <input type="radio" name="da-paired" checked={paired === v} onChange={() => change({ paired: v })} />
-                    <span>{v ? t.pairedYes : t.pairedNo}</span>
-                  </label>
-                ))}
-                {paired && (
-                  <div className="callout callout-info qn-hint">
-                    <span>{t.pairedStop}</span>
-                    <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
-                      {t.pairedGo}
-                    </button>
-                  </div>
-                )}
-              </fieldset>
+              <PairedQuestion name="da-paired" paired={paired} change={change}>
+                <div className="callout callout-info qn-hint">
+                  <span>{t.pairedStop}</span>
+                  <button type="button" className="btn btn-sm" onClick={() => change({ kind: "repeated" })}>
+                    {t.pairedGo}
+                  </button>
+                </div>
+              </PairedQuestion>
             )}
 
-            {form.maybeTwice && (
-              <fieldset className="da-question">
-                <legend>{t.twiceQuestion}</legend>
-                {[false, true].map((v) => (
-                  <label key={String(v)} className="da-check">
-                    <input type="radio" name="da-twice" checked={choices.askedTwice === v} onChange={() => change({ askedTwice: v })} />
-                    <span>{v ? t.twiceYes : t.twiceNo}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
+            {form.maybeTwice && <TwiceQuestion name="da-twice" askedTwice={choices.askedTwice} change={change} />}
 
             {((kind === "compare_groups" && form.group && !paired) || kind === "repeated") && (
               <fieldset className="da-question">
@@ -651,53 +605,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </details>
             )}
 
-            {form.askRole.length > 0 && (
-              <fieldset className="da-question">
-                <legend>{t.codeQuestion}</legend>
-                <p className="sheet-meta">{t.codeHint}</p>
-                {form.askRole.length > 1 && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => change({ roles: { ...roles, ...Object.fromEntries(form.askRole.map((c) => [c.key, "amount" as Role])) } })}
-                  >
-                    {t.allAmounts}
-                  </button>
-                )}
-                {form.askRole.map((c) => (
-                  <div key={c.key} className="da-role" role="radiogroup" aria-label={c.name}>
-                    <bdi>{c.name}</bdi>
-                    {(["amount", "code"] as Role[]).map((role) => (
-                      <label key={role} className="da-check">
-                        <input
-                          type="radio"
-                          name={`da-role-${c.key}`}
-                          checked={roles[c.key] === role}
-                          onChange={() => change({ roles: { ...roles, [c.key]: role } })}
-                        />
-                        <span>{t[role]}</span>
-                      </label>
-                    ))}
-                  </div>
-                ))}
-              </fieldset>
-            )}
-
-            {form.suspects.length > 0 && (
-              <fieldset className="da-question">
-                <legend>{t.missingQuestion}</legend>
-                {form.suspects.map((s) => (
-                  <label key={s.id} className="da-check">
-                    <input
-                      type="checkbox"
-                      checked={noAnswer[s.id] ?? false}
-                      onChange={(e) => change({ noAnswer: { ...noAnswer, [s.id]: e.target.checked } })}
-                    />
-                    <span>{t.missingItem(s.column.name, `\u2066${s.value}\u2069`)}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
+            <NumberQuestions name="da" form={form} choices={choices} change={change} />
 
             {form.theories && <TheoryPicker form={form.theories} choices={choices} change={change} />}
 

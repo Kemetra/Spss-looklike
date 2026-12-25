@@ -138,6 +138,22 @@ fn result(title: &str, p: &str) -> Value {
 }
 
 #[test]
+fn a_column_said_by_its_name_is_found_when_only_one_has_that_name() {
+    let mut asked = plan(&[]);
+    let by_name = json!({"steps": [step(0, "compare_groups", "الدرجة", " النوع", &[])], "note": ""});
+    let steps = |reply: Reply| match reply {
+        Reply::Plan { steps, dropped, .. } => (steps, dropped),
+        other => panic!("{other:?}"),
+    };
+    let (found, dropped) = steps(told(&asked, by_name.clone()));
+    assert_eq!((found[0].outcome.as_deref(), found[0].group.as_deref(), dropped), (Some("V2"), Some("V1"), 0));
+    if let Task::Plan { columns, .. } = &mut asked {
+        columns[0].name = "الدرجة".into();
+    }
+    assert_eq!(steps(told(&asked, by_name)), (vec![], 1));
+}
+
+#[test]
 fn data_rows_cannot_be_sent_and_the_preview_is_what_is_sent() {
     let (ai, seen) = serve(
         200,

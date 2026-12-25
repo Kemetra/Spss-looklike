@@ -1,0 +1,314 @@
+import React, { useState } from "react";
+import { Play } from "lucide-react";
+import type { AiSettingsValue } from "../ai";
+import { AiSend } from "../components/AiSend";
+import { useI18n } from "../i18n";
+import { aiText } from "../i18n/ai";
+import { assistantText } from "../i18n/assistant";
+import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import type { AiReply, AiTask } from "../types/ai";
+import type { DatasetSummary } from "../types/dataAnalysis";
+import { readChoices, type Choices } from "./analysisChoices";
+import { analysesForAi, columnsForAi, namesOf } from "./assistantPlan";
+import { parseHypotheses, type Chapter } from "./chapter";
+import type { OutputItem } from "./outputs";
+import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
+import type { Plan, PlanSession, PlanStep, Proposal } from "./usePlan";
+import "../styles/assistant.css";
+
+type Mode = "request" | "hypotheses";
+
+/** Words in, and a list of proposed analyses out. */
+export const AiPlanForm: React.FC<{
+  settings: AiSettingsValue;
+  data: DatasetSummary;
+  chapter: Chapter | null;
+  onProposal: (proposal: Proposal) => unknown;
+}> = ({ settings, data, chapter, onProposal }) => {
+  const { locale } = useI18n();
+  const t = assistantText[locale].plan;
+  const own = chapter?.hypotheses.map((h) => h.text.trim()).filter(Boolean) ?? [];
+  const [mode, setMode] = useState<Mode>("request");
+  const [texts, setTexts] = useState<Record<Mode, string>>({ request: "", hypotheses: own.join("\n") });
+  const [task, setTask] = useState<Extract<AiTask, { task: "plan" }> | null>(null);
+  const [failed, setFailed] = useState<{ note: string } | null>(null);
+  const text = texts[mode];
+  const hypotheses = mode === "hypotheses" ? parseHypotheses(text) : [];
+
+  const prepare = () => {
+    setFailed(null);
+    setTask({
+      task: "plan",
+      language: locale,
+      request: mode === "request" ? text.trim() : "",
+      hypotheses: hypotheses.map((h) => h.text),
+      columns: columnsForAi(data),
+      analyses: analysesForAi(data, dataAnalysisText[locale].kinds),
+    });
+  };
+  const receive = (reply: AiReply) => {
+    setTask(null);
+    if (reply.type !== "plan") return;
+    if (!onProposal({ from: mode, request: mode === "request" ? text.trim() : "", hypotheses, steps: reply.steps, dropped: reply.dropped, note: reply.note })) setFailed({ note: reply.note });
+  };
+
+  return (
+    <section className="sheet stack as-ask" aria-label={t.title}>
+      <h2 className="sheet-title">{t.title}</h2>
+      <div className="row-wrap" role="radiogroup" aria-label={t.title}>
+        {(["request", "hypotheses"] as const).map((m) => (
+          <label key={m} className="da-check">
+            <input type="radio" name="as-mode" checked={mode === m} disabled={task !== null} onChange={() => setMode(m)} />
+            <span>{t.modes[m]}</span>
+          </label>
+        ))}
+      </div>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          prepare();
+        }}
+      >
+        <label className="field-label" htmlFor="as-request">
+          {t[mode]}
+        </label>
+        <textarea
+          id="as-request"
+          className="input ai-area"
+          rows={mode === "request" ? 2 : 4}
+          maxLength={4000}
+          dir="auto"
+          placeholder={mode === "request" ? t.requestExample : t.hypothesesExample}
+          value={text}
+          disabled={task !== null}
+          onChange={(e) => setTexts({ ...texts, [mode]: e.target.value })}
+        />
+        {!task && (
+          <div>
+            <button type="submit" className="btn" disabled={mode === "request" ? !text.trim() : hypotheses.length === 0}>
+              {aiText[locale].next}
+            </button>
+          </div>
+        )}
+      </form>
+      {task && <AiSend settings={settings} task={task} onReply={receive} onCancel={() => setTask(null)} />}
+      {failed && (
+        <div className="callout callout-warn" role="status">
+          <div>
+            {failed.note && <p dir="auto">{failed.note}</p>}
+            <p>{t.nothing}</p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
+
+/** What is written in Output before the first result exists. */
+function recordOf(plan: Plan, data: DatasetSummary, items: OutputItem[], locale: "ar" | "en"): string {
+  const t = assistantText[locale].plan;
+  const { kinds } = dataAnalysisText[locale];
+  const when = new Date().toLocaleString(locale === "ar" ? "ar-EG" : "en-GB", { dateStyle: "long", timeStyle: "short" });
+  const earlier = items.filter((i) => i.kind === "analysis" && i.result.fileSha256 === data.sha256).length;
+  const steps = plan.hypotheses.map((h, i) => {
+    const own = plan.steps.filter((s) => s.wanted && s.hypothesis === i + 1);
+    const lines = own.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
+    return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}`])].join("\n");
+  });
+  return [t.recordTime(when), t.recordEarlier(earlier), t.recordAi, "", ...steps].join("\n");
+}
+
+const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "choices">, locale: "ar" | "en"): [string, string][] => {
+  const t = assistantText[locale].plan;
+  const { outcome, group, variables } = namesOf(data, choices);
+  const { kind } = choices;
+  const model = kind === "mediation" || kind === "moderation";
+  const parts: [string, string[]][] = [
+    [t.outcome, outcome],
+    [model ? t.factor : t.group, group],
+    [kind === "mediation" ? t.mediators : kind === "moderation" ? t.moderator : kind === "factorial" ? t.second : t.variables, variables],
+  ];
+  return parts.flatMap(([label, names]): [string, string][] => (names.length > 0 ? [[label, names.join(locale === "ar" ? "، " : ", ")]] : []));
+};
+
+/** The proposed analyses: read, answered, approved, and then each with its result. */
+export const PlanCard: React.FC<{
+  session: PlanSession;
+  data: DatasetSummary;
+  items: OutputItem[];
+  busy: boolean;
+  onOpen: (choices: Choices, reason: string) => void;
+  onShowResult: (itemId: string) => void;
+}> = ({ session, data, items, busy, onOpen, onShowResult }) => {
+  const { locale } = useI18n();
+  const t = assistantText[locale].plan;
+  const { kinds } = dataAnalysisText[locale];
+  const [inChapter, setInChapter] = useState(true);
+  const { plan } = session;
+  if (!plan) return null;
+  const open = plan.state === "open";
+  const wanted = plan.steps.filter((s) => s.wanted);
+  const complete = wanted.length > 0 && wanted.every(session.isReady);
+  const missing = plan.hypotheses.filter((_, i) => !plan.steps.some((s) => s.hypothesis === i + 1));
+
+  /** Questions about a column stand once, below the steps, for all steps that use it. */
+  const forms = wanted.map((s) => readChoices(data, s.choices));
+  const once = <T,>(list: T[], id: (x: T) => string) => list.filter((x, i) => list.findIndex((y) => id(y) === id(x)) === i);
+  const numbers = { askRole: once(forms.flatMap((f) => f.askRole), (c) => c.key), suspects: once(forms.flatMap((f) => f.suspects), (s) => s.id) };
+
+  return (
+    <section className="sheet stack as-plan" aria-label={t.card}>
+      <div>
+        <h2 className="sheet-title">{plan.from === "claude" ? t.fromClaude : t.card}</h2>
+        {plan.request && (
+          <p>
+            {t.asked} <bdi>{plan.request}</bdi>
+          </p>
+        )}
+        {open && plan.steps.length > 0 && <p className="sheet-meta">{t.review}</p>}
+      </div>
+      {plan.note && (
+        <p className="callout callout-info" dir="auto">
+          {plan.note}
+        </p>
+      )}
+      <ol className="as-steps">
+        {plan.steps.map((step, i) => {
+          const form = readChoices(data, step.choices);
+          const [name] = kinds[step.choices.kind];
+          const about = plan.hypotheses[step.hypothesis - 1];
+          const asks = form.asGroups && step.choices.paired !== false;
+          const answered = !asks && !(form.maybeTwice && step.choices.askedTwice === null) && form.askRole.every((c) => step.choices.roles[c.key]);
+          return (
+            <li key={i} className={`as-step${step.wanted ? "" : " as-out"}`}>
+              {about && (
+                <p className="as-hypothesis">
+                  <bdi>{about.text}</bdi>
+                </p>
+              )}
+              <div className="as-head">
+                {open ? (
+                  <label className="da-check">
+                    <input type="checkbox" checked={step.wanted} onChange={(e) => session.editStep(i, { wanted: e.target.checked })} />
+                    <strong>{name}</strong>
+                  </label>
+                ) : (
+                  <strong>{name}</strong>
+                )}
+                {!open && step.wanted && (
+                  <span className="sheet-meta" role="status">
+                    {step.state === "running" ? t.running : step.state === "done" ? t.done : step.state === "waiting" && plan.state === "running" ? t.waiting : ""}
+                  </span>
+                )}
+                {step.itemId && items.some((x) => x.id === step.itemId) && (
+                  <button type="button" className="btn btn-sm" onClick={() => onShowResult(step.itemId!)}>
+                    {t.show}
+                  </button>
+                )}
+              </div>
+              <dl className="as-columns">
+                {columnsOf(data, step, locale).map(([label, names]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>
+                      <bdi>{names}</bdi>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              {step.reason && (
+                <p className="sheet-meta" dir="auto">
+                  {step.reason}
+                </p>
+              )}
+              {step.state === "failed" && (
+                <p className="callout callout-err" role="alert">
+                  {explainError(step.error, locale)}
+                </p>
+              )}
+              {open && step.wanted && (
+                <>
+                  {form.asGroups && (
+                    <PairedQuestion name={`as-paired-${i}`} paired={step.choices.paired} change={(c) => session.editStep(i, { choices: { ...step.choices, ...c } })}>
+                      <p className="callout callout-info">{t.paired}</p>
+                    </PairedQuestion>
+                  )}
+                  {form.maybeTwice && <TwiceQuestion name={`as-twice-${i}`} askedTwice={step.choices.askedTwice} change={(c) => session.editStep(i, { choices: { ...step.choices, ...c } })} />}
+                  {answered && !form.request && <p className="callout callout-warn">{t.incomplete}</p>}
+                </>
+              )}
+              {open && (
+                <div>
+                  <button type="button" className="link" onClick={() => onOpen(step.choices, step.reason)}>
+                    {t.openForm}
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {plan.steps.length === 0 && <p className="callout callout-warn">{t.nothing}</p>}
+      {plan.dropped > 0 && <p className="sheet-meta">{t.dropped(plan.dropped)}</p>}
+      {missing.length > 0 && (
+        <div className="callout callout-warn">
+          <div>
+            <p>{t.noAnalysis}</p>
+            <ul>
+              {missing.map((h) => (
+                <li key={h.text}>
+                  <bdi>{h.text}</bdi>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+      {open && (numbers.askRole.length > 0 || numbers.suspects.length > 0) && (
+        <div className="stack" role="group" aria-label={t.questions}>
+          <h3 className="field-label">{t.questions}</h3>
+          <NumberQuestions
+            name="as"
+            form={numbers}
+            choices={{ roles: Object.assign({}, ...plan.steps.map((s) => s.choices.roles)), noAnswer: Object.assign({}, ...plan.steps.map((s) => s.choices.noAnswer)) }}
+            change={(patch) => session.answer(() => patch)}
+          />
+        </div>
+      )}
+      {open && plan.hypotheses.length > 0 && plan.steps.length > 0 && (
+        <>
+          <label className="da-check">
+            <input type="checkbox" checked={inChapter} onChange={(e) => setInChapter(e.target.checked)} />
+            <span>{t.inChapter}</span>
+          </label>
+          <p className="sheet-meta">{t.recorded}</p>
+        </>
+      )}
+      {open && wanted.length > 0 && !complete && <p role="status">{t.answerFirst}</p>}
+      {plan.state === "finished" && <p role="status">{t.finished}</p>}
+      <div className="row-wrap">
+        {open && plan.steps.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy || !complete}
+            onClick={() => session.approve({ record: plan.hypotheses.length > 0 ? recordOf(plan, data, items, locale) : null, title: t.recordTitle, inChapter: inChapter && plan.hypotheses.length > 0 })}
+          >
+            <Play size={15} aria-hidden="true" />
+            {t.approve(wanted.length)}
+          </button>
+        )}
+        {plan.state === "running" ? (
+          <button type="button" className="btn" onClick={session.stop}>
+            {t.stop}
+          </button>
+        ) : (
+          <button type="button" className="btn" onClick={session.clear}>
+            {open ? t.cancel : t.close}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+};

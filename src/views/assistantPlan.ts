@@ -1,0 +1,82 @@
+import type { AiAnalysis, AiColumn, AiStep } from "../types/ai";
+import type { AnalysisKind, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import { NO_CHOICES, readChoices, type Choices } from "./analysisChoices";
+
+/** A proposed step becomes the same choices that a person makes in the form, and must fit the form like theirs. */
+
+type Needs = Omit<AiAnalysis, "id" | "purpose">;
+const needs = (needsOutcome: boolean, needsGroup: boolean, minVariables: number, fields?: string): Needs => ({ needsOutcome, needsGroup, minVariables, ...(fields && { fields }) });
+const NUMERIC = "variables: numeric columns only.";
+
+/** The analyses that can be proposed. The others have parts that a step cannot name. */
+const PLANNED = {
+  descriptives: needs(false, false, 1),
+  compare_groups: needs(true, true, 0, "outcome: numeric. group: the column with the groups. For different people in each group."),
+  repeated: needs(false, false, 2, `For the same people measured two or more times, with one numeric column for each time. ${NUMERIC}`),
+  association: needs(true, true, 0, "outcome and group: two columns of categories."),
+  correlation: needs(false, false, 2, NUMERIC),
+  regression: needs(true, false, 1, "outcome: numeric. variables: the factors."),
+  logistic: needs(true, false, 1, "outcome: a column with exactly two answers. variables: the factors."),
+  factorial: needs(true, true, 1, "outcome: numeric. group: the first grouping column. variables: exactly one more grouping column."),
+  mediation: needs(true, true, 1, "outcome: numeric. group: the main factor. variables: the mediators, numeric only."),
+  moderation: needs(true, true, 1, "outcome: numeric. group: the main factor. variables: exactly one moderator."),
+  outcomes: needs(false, true, 2, "The same question about several numeric columns at once. group: the grouping column or the one factor. variables: the numeric columns."),
+  importance: needs(true, false, 2, "outcome: numeric. variables: the factors."),
+  reliability: needs(false, false, 2, "variables: the items of one scale, numeric only."),
+  find_factors: needs(false, false, 3, "variables: the items of a questionnaire, numeric only."),
+  // Its variables are axis scores.
+  item_table: needs(false, false, 1, "variables: only columns whose key begins with S."),
+} satisfies Partial<Record<AnalysisKind, Needs>>;
+type PlannedKind = keyof typeof PLANNED;
+const isPlanned = (kind: string): kind is PlannedKind => Object.hasOwn(PLANNED, kind);
+
+const usable = (data: DatasetSummary) => data.columns.filter((c) => c.valid > 0);
+
+/** What a model may know about the columns. Named one by one, so that a new field is never sent by accident. */
+export const columnsForAi = (data: DatasetSummary): AiColumn[] =>
+  usable(data).map((c) => ({ key: c.key, name: c.name, ...(c.description ? { description: c.description } : {}), kind: c.kind, distinct: c.distinct }));
+
+/** The analyses that make sense for this file, with the names that the app gives them. */
+export const analysesForAi = (data: DatasetSummary, names: Record<PlannedKind, readonly [string, string]>): AiAnalysis[] =>
+  (Object.keys(PLANNED) as PlannedKind[])
+    .filter((k) => k !== "item_table" || data.columns.some((c) => c.origin?.type === "score"))
+    .map((id) => ({ id, purpose: `${names[id][0]}. ${names[id][1]}`, ...PLANNED[id] }));
+
+/** The filled form for a step; null when a choice is not one that the person could make there. */
+export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" | "outcome" | "group" | "variables">): Choices | null {
+  const { analysis: kind, variables } = step;
+  if (!isPlanned(kind)) return null;
+  const { needsOutcome, needsGroup, minVariables } = PLANNED[kind];
+  const outcome = needsOutcome ? (step.outcome ?? "") : "";
+  const group = needsGroup ? (step.group ?? "") : "";
+  if ((needsOutcome && !outcome) || (needsGroup && !group) || variables.length < minVariables) return null;
+  const one = variables.length === 1;
+  const choices: Choices =
+    kind === "mediation"
+      ? { ...NO_CHOICES, kind, outcome, focal: group, mediators: variables }
+      : kind === "moderation"
+        ? { ...NO_CHOICES, kind, outcome, focal: group, moderator: variables[0] }
+        : kind === "factorial"
+          ? { ...NO_CHOICES, kind, outcome, group, second: variables[0] }
+          : { ...NO_CHOICES, kind, outcome, group, chosen: minVariables > 0 ? variables : [] };
+  if ((kind === "moderation" || kind === "factorial") && !one) return null;
+  // The form drops what does not fit it, so a step fits when nothing was dropped.
+  const form = readChoices(data, choices);
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
+  const kept =
+    form.model !== null
+      ? form.model.outcome === outcome && form.model.focal === group && (kind === "mediation" ? same(form.model.mediators, variables) : form.model.moderator === variables[0])
+      : form.outcome === outcome && form.group === group && (kind === "factorial" ? form.second === variables[0] : same(form.variables, choices.chosen));
+  return kept ? choices : null;
+}
+
+/** The columns of a step by name, in the order of the form. */
+export function namesOf(data: DatasetSummary, choices: Choices): { outcome: string[]; group: string[]; variables: string[] } {
+  const name = (key: string) => data.columns.filter((c) => c.key === key).map((c: DataColumn) => c.name);
+  const model = choices.kind === "mediation" || choices.kind === "moderation";
+  return {
+    outcome: name(choices.outcome),
+    group: name(model ? choices.focal : choices.group),
+    variables: (choices.kind === "mediation" ? choices.mediators : choices.kind === "moderation" ? [choices.moderator] : choices.kind === "factorial" ? [choices.second] : choices.chosen).flatMap(name),
+  };
+}

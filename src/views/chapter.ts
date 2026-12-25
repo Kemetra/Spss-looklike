@@ -98,6 +98,17 @@ export function parseHypotheses(text: string): { text: string; kind: HypothesisK
   });
 }
 
+export const newLink = (itemId: string): LinkedResult => ({ itemId, findings: null, expected: null, skip: [] });
+/** Results that describe the data and test nothing. */
+export const DESCRIBING = ["descriptives", "item_table", "reliability"];
+
+/** The chapter with these hypotheses after its own. The first ones bring the description of the sample, which belongs in every such chapter. */
+export function withHypotheses(chapter: Chapter, found: Pick<Hypothesis, "text" | "kind">[], items: OutputItem[]): Chapter {
+  const first = chapter.hypotheses.length === 0 && chapter.before.length === 0;
+  const before = first ? items.filter((i) => i.kind === "analysis" && DESCRIBING.includes(i.result.analysis)).map((i) => newLink(i.id)) : chapter.before;
+  return { ...chapter, before, hypotheses: [...chapter.hypotheses, ...found.map((h) => ({ id: crypto.randomUUID(), ...h, results: [], comment: "" }))] };
+}
+
 export interface Linked {
   link: LinkedResult;
   item: AnalysisItem;

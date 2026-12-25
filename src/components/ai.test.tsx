@@ -3,25 +3,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { loadAiSettings, resultForAi, saveAiSettings } from "../ai";
 import { api } from "../api/client";
 import { explainAiError } from "../i18n/ai";
-import type { AiReply, AiTask } from "../types/ai";
-import type { DataColumn } from "../types/dataAnalysis";
+import type { AiReply } from "../types/ai";
 import { AiResult } from "./AiResult";
 import { AiSettings } from "./AiSettings";
-import { AiSuggest } from "./AiSuggest";
-
-const column = (key: string, name: string): DataColumn => ({
-  key,
-  name,
-  description: null,
-  kind: "numeric",
-  valid: 10,
-  missing: 0,
-  distinct: 5,
-  strayText: ["ROW-MARKER"],
-  categorical: false,
-  labelled: false,
-  suspectCodes: [99], answers: [{ value: 99, text: "99", count: 1 }], origin: null,
-});
 
 const on = { ...loadAiSettings(), on: true };
 const result = { title: "Result", tables: [{ title: "T", columns: ["t"], rows: [{ label: "x", cells: ["2.13"] }] }], notes: [] };
@@ -51,26 +35,6 @@ describe("AI assistant", () => {
     await screen.findByText("Delete the key");
     expect(save).toHaveBeenCalledWith("gemini", "SECRET");
     expect(JSON.stringify({ ...localStorage })).not.toContain("SECRET");
-  });
-
-  it("sends column names only, and only after Send", async () => {
-    const reply: AiReply = { type: "suggestion", analysis: "correlation", outcome: null, group: null, variables: ["V1", "V2"], reason: "why" };
-    const ask = vi.spyOn(api, "aiAsk").mockResolvedValue(reply);
-    const onSuggestion = vi.fn(() => true);
-    render(
-      <AiSuggest settings={on} columns={[column("V1", "Age"), column("V2", "Score")]} analyses={[{ id: "correlation", purpose: "p" }]} onSuggestion={onSuggestion} />,
-    );
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "related?" } });
-    fireEvent.click(screen.getByText("Continue"));
-    const send = screen.getByRole("button", { name: "Send" });
-    await waitFor(() => expect(send).toBeEnabled());
-    expect(ask).not.toHaveBeenCalled();
-    fireEvent.click(send);
-    await screen.findByText("why");
-    const task: AiTask = ask.mock.calls[0][1];
-    expect(JSON.stringify(task)).toContain("Age");
-    expect(JSON.stringify(task)).not.toMatch(/ROW-MARKER|99/);
-    expect(onSuggestion).toHaveBeenCalledWith(reply);
   });
 
   it("ignores a reply that arrives after the person stopped waiting", async () => {

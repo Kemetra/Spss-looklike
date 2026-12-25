@@ -666,11 +666,19 @@ fn read_step(
 ) -> Option<Step> {
     let analysis = analyses.iter().find(|a| a.id == raw.analysis)?;
     let known = |key: &String| columns.iter().any(|c| c.key == *key);
-    let outcome = analysis.needs_outcome.then_some(raw.outcome);
-    let group = analysis.needs_group.then_some(raw.group);
+    // Small models often write the name of a column. That is as good as its key when only one column has it.
+    let key = |said: String| {
+        let mut named = columns.iter().filter(|c| c.name.trim() == said.trim());
+        match (known(&said), named.next(), named.next()) {
+            (false, Some(only), None) => only.key.clone(),
+            _ => said,
+        }
+    };
+    let outcome = analysis.needs_outcome.then(|| key(raw.outcome));
+    let group = analysis.needs_group.then(|| key(raw.group));
     let mut variables: Vec<String> = Vec::new();
     if analysis.min_variables > 0 {
-        for v in raw.variables {
+        for v in raw.variables.into_iter().map(key) {
             if !variables.contains(&v) {
                 variables.push(v);
             }
