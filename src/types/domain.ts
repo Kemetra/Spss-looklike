@@ -88,6 +88,8 @@ export interface RPackageInfo {
 
 export interface RuntimeSnapshot {
   rAvailable: boolean;
+  /** Why R cannot be used. */
+  rProblem?: "missing" | "too_old" | "broken" | null;
   rscriptPath?: string | null;
   rVersion?: string | null;
   blasInfo?: string | null;

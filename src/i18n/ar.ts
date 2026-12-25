@@ -100,7 +100,7 @@ export const ar: Localized<typeof en> = {
   settings: {
     title: "الإعدادات",
     rRuntime: "برنامج R",
-    rPathLabel: "مكان ملف Rscript.exe",
+    rPathLabel: "مجلد R، إن كنت تريد نسخة بعينها",
     rescan: "ابحث عن R",
     envDoctorTitle: "حزم R التي تحتاجها الدراسة",
     reaudit: "افحص مرة أخرى",

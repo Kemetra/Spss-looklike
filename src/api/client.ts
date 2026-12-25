@@ -52,6 +52,9 @@ declare global {
   }
 }
 
+/** Always the newest R for Windows. The app opens the same address, kept in src-tauri/src/start.rs. */
+export const R_DOWNLOAD = "https://cran.r-project.org/bin/windows/base/release.html";
+
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
 }
@@ -210,6 +213,11 @@ export const api = {
   getRuntimeSnapshot: (adapterId?: string) =>
     callBackend<RuntimeSnapshot>("get_runtime_snapshot", { adapterId: adapterId ?? null }),
   setRscriptPath: (path: string | null) => callBackend<RuntimeSnapshot>("set_rscript_path", { path }),
+  /** Opens the browser. The app itself never downloads or installs R. */
+  openRDownload: async (): Promise<void> => {
+    if (isTauriRuntime()) return callBackend<void>("open_r_download");
+    window.open(R_DOWNLOAD, "_blank", "noopener");
+  },
   listAdapters: () => callBackend<AdapterSummary[]>("list_adapters"),
   getActiveRun: () => callBackend<RunRecord | null>("get_active_run"),
   previewCommand: (workspaceId: string, analysisId: string, workers: number, resumeFrom?: string | null) =>
