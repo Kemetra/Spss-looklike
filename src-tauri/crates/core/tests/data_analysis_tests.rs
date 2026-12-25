@@ -1059,6 +1059,7 @@ fn structure_request(
                 name: format!("Axis {}", i + 1),
                 items: items.iter().map(key).collect(),
                 formative: false,
+                range: None,
             })
             .collect(),
         paths: paths.to_vec(),
@@ -2233,4 +2234,72 @@ fn prediction_explains_people_who_cannot_be_hidden() {
     let res = run(40, 2).unwrap();
     let t = res.tables.iter().find(|t| t.id == "prediction").unwrap();
     assert_eq!(t.rows.len(), 4);
+}
+
+/// The two questions about a model of constructs: what matters most, and whether two groups share it.
+#[test]
+fn pls_compares_two_groups_and_ranks_what_matters() {
+    // The arrow is strong in the first group and points the other way in the second.
+    let mut csv = String::from("a1,a2,b1,b2,who,town\n");
+    for i in 0..160usize {
+        let (a, wobble) = ((i % 5) as f64, |k: usize| ((i * k) % 7) as f64 / 7.0);
+        let men = i % 2 == 0;
+        let b = if men { a } else { 4.0 - a } + wobble(3);
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            a + wobble(2),
+            a + wobble(5),
+            b + wobble(4),
+            b + wobble(6),
+            if men { "Men" } else { "Women" },
+            ["x", "y", "z"][i % 3]
+        ));
+    }
+    let data = open_csv(&csv);
+    let key = |name: &str| {
+        let i = names(&data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    let mut req = structure_request(&data, &[[0, 1]], &[&["a1", "a2"], &["b1", "b2"]]);
+    req.group = Some(key("a1"));
+    let without_r =
+        |req: &DataAnalysisRequest| error_code(run_analysis(&data, req, Path::new("none")));
+    assert_eq!(without_r(&req), "same_column_twice");
+    req.group = Some(key("who"));
+    let range = |req: &mut DataAnalysisRequest, range| {
+        req.structure.as_mut().unwrap().constructs[0].range = Some(range);
+    };
+    range(&mut req, [5.0, 5.0]);
+    assert_eq!(without_r(&req), "wrong_range");
+
+    let Some(r) = rscript() else { return };
+    range(&mut req, [0.0, 10.0]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let table = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    let paths = table("pls_group_paths");
+    assert_eq!(paths.columns[0].names, ["Men"]);
+    assert_eq!(paths.columns[1].names, ["Women"]);
+    assert!(paths.rows[0].cells[0].unwrap() > 0.8 && paths.rows[0].cells[1].unwrap() < -0.8);
+    assert!(paths.rows[0].cells[3].unwrap() < 0.01);
+    assert_eq!(table("pls_group_sizes").rows[1].cells[0], Some(80.0));
+    let importance = table("pls_importance");
+    assert_eq!(importance.subject.as_ref().unwrap().names, ["Axis 2"]);
+    // The first axis goes from 0 to 10 as the person wrote, and its answers stay below 5.
+    assert!(importance.rows[0].cells[1].unwrap() < 50.0);
+    let noted: Vec<_> = res
+        .notes
+        .iter()
+        .filter(|n| n.code == "seen_range")
+        .collect();
+    assert_eq!(noted.len(), 1);
+    assert_eq!(noted[0].detail.names, ["Axis 2"]);
+
+    range(&mut req, [0.0, 2.0]);
+    assert_eq!(error_code(run_analysis(&data, &req, &r)), "outside_range");
+    range(&mut req, [0.0, 10.0]);
+    req.group = Some(key("town"));
+    assert_eq!(
+        error_code(run_analysis(&data, &req, &r)),
+        "exactly_two_groups"
+    );
 }

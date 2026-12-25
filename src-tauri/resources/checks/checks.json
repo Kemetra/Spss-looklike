@@ -1125,6 +1125,156 @@
     ]
   },
   {
+    "id": "python_pls_groups",
+    "source": "python",
+    "title": {
+      "en": "What matters most, and the same model for women and men",
+      "ar": "الأهم بين المحاور، ونفس النموذج عند الإناث والذكور"
+    },
+    "file": "sample",
+    "analysis": "pls",
+    "group": "Gender",
+    "structure": {
+      "constructs": [
+        {
+          "name": "Ease",
+          "items": [
+            "Ease 1: The platform is easy to use",
+            "Ease 2: I reach the lessons quickly",
+            "Ease 3: The instructions are clear",
+            "Ease 5: It works well on my phone"
+          ],
+          "range": [
+            1,
+            5
+          ]
+        },
+        {
+          "name": "Interaction",
+          "items": [
+            "Interaction 1: The teacher answers my questions",
+            "Interaction 2: I take part in discussions",
+            "Interaction 3: The teacher encourages dialogue",
+            "Interaction 4: I get useful feedback"
+          ],
+          "range": [
+            1,
+            5
+          ]
+        },
+        {
+          "name": "Satisfaction",
+          "items": [
+            "Satisfaction 1: I am satisfied with the experience",
+            "Satisfaction 2: I recommend it to colleagues",
+            "Satisfaction 3: It met my expectations",
+            "Satisfaction 4: I want to repeat it"
+          ],
+          "range": [
+            1,
+            5
+          ]
+        }
+      ],
+      "paths": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ]
+    },
+    "values": [
+      {
+        "table": "pls_importance",
+        "row": 0,
+        "col": "importance",
+        "expected": "0.489448",
+        "label": {
+          "en": "Ease: importance for satisfaction",
+          "ar": "السهولة: الأهمية للرضا"
+        }
+      },
+      {
+        "table": "pls_importance",
+        "row": 0,
+        "col": "performance",
+        "expected": "60.498679",
+        "label": {
+          "en": "Ease: level out of 100",
+          "ar": "السهولة: المستوى من 100"
+        }
+      },
+      {
+        "table": "pls_importance",
+        "row": 1,
+        "col": "importance",
+        "expected": "0.134882",
+        "label": {
+          "en": "Interaction: importance for satisfaction",
+          "ar": "التفاعل: الأهمية للرضا"
+        }
+      },
+      {
+        "table": "pls_importance",
+        "row": 1,
+        "col": "performance",
+        "expected": "60.922019",
+        "label": {
+          "en": "Interaction: level out of 100",
+          "ar": "التفاعل: المستوى من 100"
+        }
+      },
+      {
+        "table": "pls_invariance",
+        "row": 0,
+        "col": "same_weights",
+        "expected": "0.995709",
+        "label": {
+          "en": "Ease: agreement of the two groups",
+          "ar": "السهولة: تطابق المجموعتين"
+        }
+      },
+      {
+        "table": "pls_invariance",
+        "row": 1,
+        "col": "mean_gap",
+        "expected": "0.000215",
+        "label": {
+          "en": "Interaction: difference in averages",
+          "ar": "التفاعل: فرق المتوسطين"
+        }
+      },
+      {
+        "table": "pls_group_paths",
+        "row": 0,
+        "col": "difference",
+        "expected": "0.060523",
+        "label": {
+          "en": "Ease and interaction: difference between the groups",
+          "ar": "السهولة والتفاعل: الفرق بين المجموعتين"
+        }
+      },
+      {
+        "table": "pls_group_paths",
+        "row": 2,
+        "col": "difference",
+        "expected": "-0.183783",
+        "label": {
+          "en": "Interaction and satisfaction: difference between the groups",
+          "ar": "التفاعل والرضا: الفرق بين المجموعتين"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_theories_groups",
     "source": "python",
     "title": {

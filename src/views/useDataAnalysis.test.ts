@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readSession, withoutConstruct, type SavedSession } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -285,6 +285,15 @@ it("builds a model of constructs, and keeps it whole when columns or constructs 
   const moved = moveChoices(session({ choices: pls }), file("t2", ["x", "b", "a"], "two"));
   expect(moved.constructs.map((c) => c.items)).toEqual([["V3", "V2"], [], []]);
   expect(keepKnown({ ...pls, constructs: [{ ...x, items: ["S1", "V2"] }] }, data).constructs[0].items).toEqual(["V2"]);
+  // Only a column with two answers that is not an item can split the people.
+  const two = data.columns.map((c) => (c.key === "V4" ? { ...c, categorical: true, distinct: 3, suspectCodes: [99], answers: [1, 2, 99].map((value) => ({ value, text: String(value), count: 5 })) } : c));
+  const split = { ...pls, constructs: [x, m], paths: [[0, 1]] as [number, number][], modelGroup: "V4" };
+  expect(readChoices({ ...data, columns: two }, split).request).toMatchObject({ group: "V4" });
+  expect(readChoices(data, split).request).toMatchObject({ group: null });
+  expect(readChoices({ ...data, columns: two }, { ...pls, modelGroup: "V4" }).request).toMatchObject({ group: null });
+  const ranged = (range: unknown) => readSession(session({ choices: { ...pls, constructs: [{ ...x, range } as typeof x, m, y] } }));
+  expect(ranged([1, 5])?.choices.constructs[0].range).toEqual([1, 5]);
+  expect(ranged([5, 1])).toBeNull();
   // An arrow to a construct that is not there would break the page.
   expect(readSession(session({ choices: pls }))?.choices.paths).toHaveLength(2);
   expect(readSession(session({ choices: { ...pls, paths: [[0, 7]] } }))).toBeNull();
@@ -315,7 +324,8 @@ it("reads a cause map, moves it with a changed file, and does not calculate agai
 
 it("tells the output list which results are new and which are updates", async () => {
   const seen: string[] = [];
-  const { result: s } = renderHook(() => useDataAnalysis({ onResult: (r, how) => seen.push(`${how} ${r.ranAt}`), onDraft: () => {} }));
+  const kept: string[][] = [];
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult: (r, how, made) => (seen.push(`${how} ${r.ranAt}`), kept.push(made!.work.choices.chosen)), onDraft: () => {} }));
   await wait(0);
   await act(() => s.current.lookAt("/f.csv"));
   await act(() => s.current.openLooked());
@@ -329,6 +339,7 @@ it("tells the output list which results are new and which are updates", async ()
   act(() => s.current.change({ chosen: ["V3"] }));
   await act(async () => s.current.run());
   expect(seen).toEqual(["new V1", "update V2", "update V2", "new V3"]);
+  expect(kept).toEqual([["V1"], ["V2"], ["V2"], ["V3"]]);
 });
 
 it("opens the data of an output file without running anything", async () => {
@@ -387,6 +398,14 @@ it("keeps an answer with the regression it was asked about, beside the other res
   await act(() => s.current.ask(question));
   expect(run.mock.lastCall![0]).toMatchObject({ analysis: "ask", outcome: "V1", variables: ["V2"], question });
   expect(onResult.mock.lastCall![1]).toBe("beside");
+  // What is kept with each result makes the same request again, also after the choices on the page change.
+  const [first, second] = onResult.mock.calls.map((c) => c[2] as Made);
+  const data = s.current.data!;
+  act(() => s.current.change({ chosen: ["V3"] }));
+  expect(requestAgain(data, first)).toEqual(run.mock.calls[0][0]);
+  expect(requestAgain(data, second)).toEqual(run.mock.calls[1][0]);
+  expect(second.work).toMatchObject({ source: { path: "/f.csv" }, columns: ["a", "b", "c"], choices: { chosen: ["V2"] } });
+  act(() => s.current.change({ chosen: ["V2"] }));
   expect(s.current.answer).not.toBeNull();
   // The same question again is not a second result.
   await act(() => s.current.ask(question));
