@@ -6,7 +6,7 @@
 
 use crate::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest, Factoring,
-    Further, MapNode, Model, Shake, Structure, Theory,
+    Further, MapNode, Model, Rating, Shake, Structure, Theory,
 };
 use crate::dataset::{load_built_in_csv, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -50,6 +50,7 @@ pub struct NumberCheck {
     event: Option<f64>,
     second: Option<String>,
     factoring: Option<Factoring>,
+    rating: Option<Rating>,
     #[serde(default)]
     further: Further,
     pub values: Vec<ExpectedValue>,
@@ -127,6 +128,8 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "hays_books" => include_bytes!("../../../resources/checks/hays_books.csv"),
         "ucla_repeated" => include_bytes!("../../../resources/checks/ucla_repeated.csv"),
         "pdx_recall" => include_bytes!("../../../resources/checks/pdx_recall.csv"),
+        "two_coders" => include_bytes!("../../../resources/checks/two_coders.csv"),
+        "four_judges" => include_bytes!("../../../resources/checks/four_judges.csv"),
         "sample" => sample_questionnaire("en").1,
         _ => return None,
     })
@@ -246,6 +249,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         event: check.event,
         second: one(&check.second)?,
         factoring: check.factoring,
+        rating: check.rating.clone(),
         leave_out: vec![],
     };
     let result = run_analysis(&data, &request, rscript)?;

@@ -4539,5 +4539,394 @@
         }
       }
     ]
+  },
+  {
+    "id": "spss_kappa",
+    "source": "spss",
+    "title": {
+      "en": "Cohen's kappa",
+      "ar": "معامل كابا لكوهين"
+    },
+    "url": "https://spssdissertationhelp.com/how-to-do-cohens-kappa-in-spss/",
+    "file": "two_coders",
+    "analysis": "raters",
+    "variables": [
+      "Coder 1",
+      "Coder 2"
+    ],
+    "rating": {
+      "task": "names"
+    },
+    "values": [
+      {
+        "table": "kappa",
+        "row": 0,
+        "col": "kappa",
+        "expected": "0.639",
+        "label": {
+          "en": "Kappa",
+          "ar": "كابا"
+        }
+      },
+      {
+        "table": "kappa",
+        "row": 0,
+        "col": "se",
+        "expected": "0.109",
+        "label": {
+          "en": "Asymptotic standard error",
+          "ar": "الخطأ المعياري"
+        }
+      },
+      {
+        "table": "kappa",
+        "row": 0,
+        "col": "z",
+        "expected": "4.521",
+        "label": {
+          "en": "Approximate T",
+          "ar": "قيمة T التقريبية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_kappa",
+    "source": "python",
+    "title": {
+      "en": "Weighted kappa of two columns",
+      "ar": "كابا الموزونة لعمودين"
+    },
+    "file": "sample",
+    "analysis": "raters",
+    "variables": [
+      "Satisfaction 1: I am satisfied with the experience",
+      "Satisfaction 2: I recommend it to colleagues"
+    ],
+    "rating": {
+      "task": "ordered"
+    },
+    "values": [
+      {
+        "table": "kappa",
+        "row": 0,
+        "col": "kappa",
+        "expected": "0.375627",
+        "label": {
+          "en": "Linear weights",
+          "ar": "أوزان خطية"
+        }
+      },
+      {
+        "table": "kappa",
+        "row": 0,
+        "col": "se",
+        "expected": "0.052200",
+        "label": {
+          "en": "Its standard error",
+          "ar": "خطؤها المعياري"
+        }
+      },
+      {
+        "table": "kappa",
+        "row": 1,
+        "col": "kappa",
+        "expected": "0.541086",
+        "label": {
+          "en": "Quadratic weights",
+          "ar": "أوزان تربيعية"
+        }
+      },
+      {
+        "table": "kappa",
+        "row": 1,
+        "col": "se",
+        "expected": "0.054196",
+        "label": {
+          "en": "Its standard error",
+          "ar": "خطؤها المعياري"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_fleiss",
+    "source": "python",
+    "title": {
+      "en": "Fleiss' kappa of three columns",
+      "ar": "كابا لفلايس لثلاثة أعمدة"
+    },
+    "file": "sample",
+    "analysis": "raters",
+    "variables": [
+      "Satisfaction 1: I am satisfied with the experience",
+      "Satisfaction 2: I recommend it to colleagues",
+      "Satisfaction 3: It met my expectations"
+    ],
+    "rating": {
+      "task": "names"
+    },
+    "values": [
+      {
+        "table": "fleiss",
+        "row": 0,
+        "col": "kappa",
+        "expected": "0.200553",
+        "label": {
+          "en": "Kappa",
+          "ar": "كابا"
+        }
+      },
+      {
+        "table": "fleiss",
+        "row": 0,
+        "col": "se",
+        "expected": "0.037309",
+        "label": {
+          "en": "Its standard error",
+          "ar": "خطؤها المعياري"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_icc",
+    "source": "python",
+    "title": {
+      "en": "Intraclass correlation, four judges (data of Shrout and Fleiss, 1979)",
+      "ar": "معامل الارتباط داخل الفئة، أربعة محكمين (بيانات Shrout and Fleiss, 1979)"
+    },
+    "file": "four_judges",
+    "analysis": "raters",
+    "variables": [
+      "Judge 1",
+      "Judge 2",
+      "Judge 3",
+      "Judge 4"
+    ],
+    "rating": {
+      "task": "amounts"
+    },
+    "values": [
+      {
+        "table": "icc",
+        "row": 0,
+        "col": "icc",
+        "expected": "0.289764",
+        "label": {
+          "en": "One judge, the same marks",
+          "ar": "محكم واحد، نفس الدرجات"
+        }
+      },
+      {
+        "table": "icc",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "0.018787",
+        "label": {
+          "en": "Its interval, from",
+          "ar": "فترة الثقة: من"
+        }
+      },
+      {
+        "table": "icc",
+        "row": 1,
+        "col": "icc",
+        "expected": "0.620051",
+        "label": {
+          "en": "Average of the judges, the same marks",
+          "ar": "متوسط المحكمين، نفس الدرجات"
+        }
+      },
+      {
+        "table": "icc",
+        "row": 2,
+        "col": "icc",
+        "expected": "0.714841",
+        "label": {
+          "en": "One judge, the same order",
+          "ar": "محكم واحد، نفس الترتيب"
+        }
+      },
+      {
+        "table": "icc",
+        "row": 2,
+        "col": "ci_low",
+        "expected": "0.342465",
+        "label": {
+          "en": "Its interval, from",
+          "ar": "فترة الثقة: من"
+        }
+      },
+      {
+        "table": "icc",
+        "row": 3,
+        "col": "icc",
+        "expected": "0.909316",
+        "label": {
+          "en": "Average of the judges, the same order",
+          "ar": "متوسط المحكمين، نفس الترتيب"
+        }
+      },
+      {
+        "table": "icc",
+        "row": 2,
+        "col": "f",
+        "expected": "11.027248",
+        "label": {
+          "en": "F",
+          "ar": "قيمة ف"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_content",
+    "source": "python",
+    "title": {
+      "en": "Content validity of two items",
+      "ar": "صدق المحتوى لفقرتين"
+    },
+    "file": "sample",
+    "analysis": "raters",
+    "variables": [
+      "Ease 1: The platform is easy to use",
+      "Ease 2: I reach the lessons quickly"
+    ],
+    "rating": {
+      "task": "experts",
+      "accepted": [
+        "4",
+        "5"
+      ]
+    },
+    "values": [
+      {
+        "table": "content_items",
+        "row": 0,
+        "col": "cvr",
+        "expected": "0.050000",
+        "label": {
+          "en": "CVR of the first item",
+          "ar": "CVR للفقرة الأولى"
+        }
+      },
+      {
+        "table": "content_items",
+        "row": 0,
+        "col": "kappa_modified",
+        "expected": "0.493261",
+        "label": {
+          "en": "Modified kappa",
+          "ar": "كابا المعدلة"
+        }
+      },
+      {
+        "table": "content_items",
+        "row": 1,
+        "col": "p",
+        "expected": "0.607836",
+        "label": {
+          "en": "p of the second item",
+          "ar": "القيمة الاحتمالية للفقرة الثانية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_outcomes_two",
+    "source": "python",
+    "title": {
+      "en": "Two groups, three results",
+      "ar": "مجموعتان وثلاث نتائج"
+    },
+    "file": "sample",
+    "analysis": "outcomes",
+    "group": "Gender",
+    "variables": [
+      "Mean ease",
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "outcome_tests",
+        "row": 0,
+        "col": "t",
+        "expected": "0.175325",
+        "label": {
+          "en": "t of the first result",
+          "ar": "قيمة ت للنتيجة الأولى"
+        }
+      },
+      {
+        "table": "outcome_tests",
+        "row": 0,
+        "col": "p_holm",
+        "expected": "1.000000",
+        "label": {
+          "en": "p adjusted (Holm)",
+          "ar": "القيمة المعدلة (هولم)"
+        }
+      },
+      {
+        "table": "outcome_tests",
+        "row": 2,
+        "col": "p_holm",
+        "expected": "1.000000",
+        "label": {
+          "en": "p adjusted, third result",
+          "ar": "القيمة المعدلة للنتيجة الثالثة"
+        }
+      },
+      {
+        "table": "outcome_tests",
+        "row": 1,
+        "col": "cohen_d",
+        "expected": "-0.018869",
+        "label": {
+          "en": "Cohen's d, second result",
+          "ar": "كوهين د للنتيجة الثانية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_outcomes_many",
+    "source": "python",
+    "title": {
+      "en": "Several groups, three results",
+      "ar": "عدة مجموعات وثلاث نتائج"
+    },
+    "file": "sample",
+    "analysis": "outcomes",
+    "group": "Study year",
+    "variables": [
+      "Mean ease",
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "values": [
+      {
+        "table": "outcome_tests",
+        "row": 0,
+        "col": "f",
+        "expected": "1.088680",
+        "label": {
+          "en": "F (Welch), first result",
+          "ar": "قيمة ف (ولش) للنتيجة الأولى"
+        }
+      },
+      {
+        "table": "outcome_tests",
+        "row": 1,
+        "col": "p_holm",
+        "expected": "0.690351",
+        "label": {
+          "en": "p adjusted (Holm), second result",
+          "ar": "القيمة المعدلة (هولم) للنتيجة الثانية"
+        }
+      }
+    ]
   }
 ]
