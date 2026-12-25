@@ -290,6 +290,7 @@ const Results: React.FC<{ items: OutputItem[]; changes: VersionChanges; comma: s
               <li key={i.id}>{link(i.id, titleOf(i, locale))}</li>
             ))}
           </ul>
+          {changes.reordered && <p className="sheet-meta">{t.sameOrder}</p>}
         </div>
       )}
       {others.length > 0 && <p className="sheet-meta">{t.others(others.length)}</p>}

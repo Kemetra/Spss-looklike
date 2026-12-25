@@ -142,4 +142,18 @@ describe("two versions of the data", () => {
     expect(ids({ rowsAddedTotal: 1 })[0]).toEqual(["i1", "i2", "i5"]);
     expect(ids({ reordered: true })[0]).toEqual(["i5"]);
   });
+  const onlyOrder = (one: AnalysisItem, reordered = true) => touchedBy([one], { ...none, reordered }).touched.map((x) => x.reasons);
+  it("knows a result made without some rows, by their numbers", () => {
+    const beside = item(base, 6, { ...made("V2"), leaveOut: [3, 8] });
+    expect(onlyOrder(beside)).toEqual([["order"]]);
+    expect(onlyOrder(beside, false)).toEqual([]);
+  });
+  it("knows a trend whose rows are the periods, and leaves one with a column of times alone", () => {
+    const trend = (group: string | null) => {
+      const m = made("V2");
+      return item({ ...byName("trend_change"), fileSha256: base.fileSha256, sheet: base.sheet }, 7, { ...m, request: { ...m.request, analysis: "trend_change", group } });
+    };
+    expect(onlyOrder(trend(null))).toEqual([["order"]]);
+    expect(onlyOrder(trend("V1"))).toEqual([]);
+  });
 });

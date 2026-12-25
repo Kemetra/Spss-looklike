@@ -41,9 +41,10 @@ const en = {
   results: "Your saved results",
   touched: (n: number) => `Need another run: ${n}`,
   same: (n: number) => `Not touched by the changes: ${n}`,
+  sameOrder: "Another order of the rows can still slightly move numbers that come from random samples, such as some confidence intervals.",
   others: (n: number) => `From another file, or another copy of it, so nothing can be said about them: ${n}`,
   noResults: "None of your saved results was made from the older file.",
-  reasons: { people: () => "People came or went", order: () => "It leaves out rows by their number, and the order changed", columns: (names: string) => `It uses: ${names}` } satisfies Record<Reason, (names: string) => string>,
+  reasons: { people: () => "People came or went", order: () => "It goes by the order of the rows or their numbers, and the order changed", columns: (names: string) => `It uses: ${names}` } satisfies Record<Reason, (names: string) => string>,
   how: "To get the new numbers, go back to Output and choose “Repeat on another file”.",
   errors: {
     nothing_shared: "The two files have no column with the same name, so there is nothing to compare.",
@@ -90,9 +91,10 @@ const ar: typeof en = {
   results: "نتائجك المحفوظة",
   touched: (n) => `تحتاج إلى إعادة التشغيل: ${n}`,
   same: (n) => `لم تتأثر بالتغييرات: ${n}`,
+  sameOrder: "لكن اختلاف ترتيب الصفوف قد يغيّر قليلًا الأرقام التي تأتي من عينات عشوائية، مثل بعض فترات الثقة.",
   others: (n) => `من ملف آخر أو نسخة أخرى منه، فلا يمكن الحكم عليها: ${n}`,
   noResults: "لا توجد نتيجة محفوظة خرجت من الملف الأقدم.",
-  reasons: { people: () => "دخل أشخاص أو خرجوا", order: () => "تستبعد صفوفًا بأرقامها، والترتيب تغيّر", columns: (names) => `تستخدم: ${names}` },
+  reasons: { people: () => "دخل أشخاص أو خرجوا", order: () => "تعتمد على ترتيب الصفوف أو أرقامها، والترتيب تغيّر", columns: (names) => `تستخدم: ${names}` },
   how: "للحصول على الأرقام الجديدة ارجع إلى المخرجات واختر «كرّرها على ملف آخر».",
   errors: {
     nothing_shared: "لا يوجد عمود بالاسم نفسه في الملفين، فلا يوجد ما يُقارن.",
