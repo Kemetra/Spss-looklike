@@ -686,6 +686,64 @@
     ]
   },
   {
+    "id": "python_regression_hc3",
+    "source": "python",
+    "title": {
+      "en": "Regression with robust standard errors (HC3)",
+      "ar": "انحدار بأخطاء معيارية متينة (HC3)"
+    },
+    "file": "sample",
+    "analysis": "regression",
+    "outcome": "Mean satisfaction",
+    "variables": [
+      "Mean ease",
+      "Mean interaction"
+    ],
+    "robust": true,
+    "values": [
+      {
+        "table": "robust_test",
+        "row": 0,
+        "col": "f",
+        "expected": "22.196355",
+        "label": {
+          "en": "F",
+          "ar": "قيمة ف"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.078445",
+        "label": {
+          "en": "First factor: standard error",
+          "ar": "العامل الأول: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 1,
+        "col": "ci_low",
+        "expected": "0.319841",
+        "label": {
+          "en": "First factor: 95% interval, low",
+          "ar": "العامل الأول: فترة الثقة 95%: من"
+        }
+      },
+      {
+        "table": "coefficients",
+        "row": 2,
+        "col": "p",
+        "expected": "0.114944",
+        "label": {
+          "en": "Second factor: p-value",
+          "ar": "العامل الثاني: القيمة الاحتمالية"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_mediation",
     "source": "python",
     "title": {

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, CorrelationMethod, DataAnalysisRequest,
-    DataAnalysisResult, MapNode, MissingCode, Model,
+    DataAnalysisResult, MapNode, MissingCode, Model, Question,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
 use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
@@ -208,6 +208,7 @@ fn request(
         missing_codes: vec![],
         model: None,
         map: None,
+        question: None,
     }
 }
 
@@ -278,6 +279,31 @@ fn regression_matches_the_published_cars_example() {
     close(&res, "model", 0, "r2", 0.6511);
     close(&res, "model", 0, "adj_r2", 0.6438);
     close(&res, "anova", 0, "f", 89.57);
+
+    // Python's statsmodels 0.14: OLS(...).fit(cov_type="HC3", use_t=True).
+    let robust = DataAnalysisRequest {
+        robust: true,
+        ..req.clone()
+    };
+    let res = run_analysis(&data, &robust, &r).unwrap();
+    assert!(res.robust);
+    close(&res, "coefficients", 0, "se", 5.93180332);
+    close(&res, "coefficients", 1, "b", 3.93240876);
+    close(&res, "coefficients", 1, "se", 0.42753722);
+    close(&res, "coefficients", 1, "ci_low", 3.07278757);
+    close(&res, "coefficients", 1, "ci_high", 4.79202995);
+    close(&res, "robust_test", 0, "f", 84.5998228);
+    close(&res, "anova", 0, "f", 89.57);
+
+    // The only person of a group has no spread to measure.
+    let alone = open_csv("y,city\n1,a\n2,a\n4,a\n3,b\n5,b\n9,c\n");
+    let mut req = request(&alone, AnalysisKind::Regression, "y", "", &["city"]);
+    run_analysis(&alone, &req, &r).unwrap();
+    req.robust = true;
+    assert_eq!(
+        error_code(run_analysis(&alone, &req, &r)),
+        "robust_unavailable"
+    );
 
     let req = request(&data, AnalysisKind::Correlation, "", "", &["speed", "dist"]);
     let res = run_analysis(&data, &req, &r).unwrap();
@@ -985,4 +1011,105 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
     assert_eq!(svc.load_analysis_session().unwrap(), None);
+}
+
+#[test]
+fn a_question_about_a_regression_matches_statsmodels() {
+    let Some(r) = rscript() else { return };
+    let ask = |data: &Dataset, outcome, factors: &[&str], from, to, robust| {
+        let mut req = request(data, AnalysisKind::Regression, outcome, "", factors);
+        req.robust = robust;
+        let seen = run_analysis(data, &req, &r).unwrap().factors;
+        req.analysis = AnalysisKind::Ask;
+        req.question = Some(Question {
+            factor: seen[0].key.clone(),
+            from,
+            to,
+            matters: Some(0.5),
+        });
+        (run_analysis(data, &req, &r), seen)
+    };
+    // Python's statsmodels 0.14: OLS(...).fit(), and fit(cov_type="HC3", use_t=True), then t_test.
+    let check = |res: &DataAnalysisResult, values: [[f64; 4]; 3]| {
+        let cells = [
+            ("answer", 0, "diff"),
+            ("expected", 0, "expected"),
+            ("expected", 1, "expected"),
+        ];
+        for ((table, row, col), [b, se, low, high]) in cells.into_iter().zip(values) {
+            close(res, table, row, col, b);
+            close(res, table, row, "se", se);
+            close(res, table, row, "ci_low", low);
+            close(res, table, row, "ci_high", high);
+        }
+    };
+
+    let data = open_csv(ATTITUDE);
+    let factors = ["complaints", "learning"];
+    let (res, seen) = ask(&data, "rating", &factors, 55.0, 75.0, false);
+    let [low, _, _, high] = seen[0].range.unwrap();
+    assert_eq!((seen.len(), low, high), (2, 37.0, 90.0));
+    let res = res.unwrap();
+    check(
+        &res,
+        [
+            [12.87035272, 2.36954859, 8.00844062, 17.73226482],
+            [57.16852875, 1.85411833, 53.36419218, 60.97286532],
+            [70.03888148, 1.59354733, 66.76919243, 73.30857052],
+        ],
+    );
+    let q = res.question.unwrap();
+    assert_eq!(
+        (q.factor.as_str(), q.from.as_str(), q.to.as_str()),
+        ("complaints", "55", "75")
+    );
+    assert_eq!((q.groups, q.others), (false, vec!["learning".to_string()]));
+    let (res, _) = ask(&data, "rating", &factors, 55.0, 75.0, true);
+    check(
+        &res.unwrap(),
+        [
+            [12.87035272, 2.44819269, 7.84707626, 17.89362919],
+            [57.16852875, 2.01689108, 53.03021009, 61.30684742],
+            [70.03888148, 1.59162425, 66.77313826, 73.30462469],
+        ],
+    );
+    // Nobody has a value of 95, and equal values are not a question.
+    let (res, _) = ask(&data, "rating", &factors, 55.0, 95.0, false);
+    assert_eq!(error_code(res), "outside_seen");
+    let (res, _) = ask(&data, "rating", &factors, 55.0, 55.0, false);
+    assert_eq!(error_code(res), "incomplete_question");
+
+    // Two groups, neither of them the one the regression compares with.
+    let data = open_csv(PLANT);
+    let (_, seen) = ask(&data, "weight", &["group"], 1.0, 2.0, false);
+    let value = |name| {
+        seen[0]
+            .groups
+            .iter()
+            .find(|g| g.text == name)
+            .unwrap()
+            .value
+    };
+    let (res, _) = ask(
+        &data,
+        "weight",
+        &["group"],
+        value("trt1"),
+        value("trt2"),
+        true,
+    );
+    let res = res.unwrap();
+    check(
+        &res,
+        [
+            [0.865, 0.30291037, 0.24347926, 1.48652074],
+            [4.661, 0.26455857, 4.11817066, 5.20382934],
+            [5.526, 0.14752443, 5.22330488, 5.82869512],
+        ],
+    );
+    let q = res.question.unwrap();
+    assert_eq!(
+        (q.from.as_str(), q.to.as_str(), q.groups),
+        ("trt1", "trt2", true)
+    );
 }

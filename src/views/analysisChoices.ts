@@ -1,7 +1,8 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
 import type { AnalysisKind, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 
-export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "cause_map", "reliability"];
+/** The analyses to choose from. A question ("ask") is put to a result instead. */
+export const KINDS: Exclude<AnalysisKind, "ask">[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "cause_map", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
 /** Kinds that the optional AI cannot suggest, because they have parts that a suggestion cannot name yet. */
 export const isBuilt = (kind: AnalysisKind): kind is "mediation" | "moderation" | "cause_map" => isModel(kind) || kind === "cause_map";
@@ -38,6 +39,7 @@ export interface Choices {
   /** Columns held constant in a model. */
   covariates: string[];
   serial: boolean;
+  /** HC3 standard errors. One choice for regression, mediation and moderation. */
   robust: boolean;
   map: MapChoice;
 }
@@ -183,7 +185,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
-          robust: Boolean(model) && choices.robust,
+          robust: (Boolean(model) || kind === "regression") && choices.robust,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },

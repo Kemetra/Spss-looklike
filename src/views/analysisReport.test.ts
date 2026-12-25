@@ -30,6 +30,7 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
   ],
   notes: [],
   completeRows: false,
+  robust: false,
   missingCodes: [],
   preparation: { codings: [], reversed: [], scores: [] },
   rowsUsed: 23,
@@ -40,6 +41,25 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
   rVersion: "4.6.2",
   appVersion: "0.1.0",
   ranAt: "2026-12-24T22:00:00Z",
+});
+
+describe("regression with robust standard errors", () => {
+  it("takes the overall p-value from the robust test and says so", () => {
+    const regression = (robust: boolean): DataAnalysisResult => ({
+      ...tTest(0.01, -0.9),
+      analysis: "regression",
+      robust,
+      tables: [
+        { id: "model", subject: null, columns: [word("r2")], rows: [{ label: word("model"), cells: [0.2] }] },
+        { id: "anova", subject: null, columns: [word("p")], rows: [{ label: word("regression"), cells: [0.01] }] },
+        { id: "robust_test", subject: null, columns: [word("p")], rows: [{ label: word("regression"), cells: [0.2] }] },
+      ],
+    });
+    expect(buildReport(regression(false), "en").paragraphs[0]).toContain("p = .010");
+    const report = buildReport(regression(true), "en");
+    expect(report.paragraphs[0]).toContain("p = .200");
+    expect(report.footnotes.join()).toContain("HC3");
+  });
 });
 
 describe("number formats", () => {
@@ -201,5 +221,43 @@ describe("cause map report", () => {
     const unclear = buildReport(causeMap(-0.2, [], 0.5), "ar").paragraphs.join("\n");
     expect(unclear).toContain("لا توجد أدلة كافية على أن «X» يؤثر في «Y» بعد تثبيت «Z»");
     expect(unclear).not.toContain("سبب ناقص يفسر");
+  });
+});
+
+describe("a question about a regression", () => {
+  const cells = (cols: string[], rows: [string, number[]][]) => ({ columns: cols.map(word), rows: rows.map(([k, c]) => ({ label: word(k), cells: c })) });
+  const asked = (diff: number, low: number, high: number, matters: number | null): DataAnalysisResult => ({
+    ...tTest(0.01, -0.9),
+    analysis: "ask",
+    outcome: "Satisfaction",
+    group: null,
+    question: { factor: "Training", from: "2", to: "4", matters, groups: false, others: ["Age"] },
+    tables: [
+      { id: "answer", subject: null, ...cells(["diff", "se", "ci_low", "ci_high"], [["difference", [diff, 0.1, low, high]]]) },
+      { id: "expected", subject: null, ...cells(["expected", "se", "ci_low", "ci_high"], [["from", [3, 0.1, 2.8, 3.2]], ["to", [3 + diff, 0.1, 2.9 + diff, 3.2 + diff]]]) },
+    ],
+  });
+  const words = (r: DataAnalysisResult) => buildReport(r, "en").paragraphs.join(" ");
+
+  it("says how large the difference is, with its interval and without a cause", () => {
+    const text = words(asked(0.6, 0.4, 0.8, null));
+    expect(text).toContain("is 4 instead of 2, with the other factors alike");
+    expect(text).toContain("higher by 0.600 (95% interval of the difference: 0.400 to 0.800)");
+    expect(text).toContain("does not show that changing the factor would change the result");
+    expect(text).not.toContain("care about");
+    expect(words(asked(-0.6, -0.8, -0.4, null))).toContain("lower by 0.600");
+  });
+
+  it("judges the whole interval against the smallest difference that matters", () => {
+    expect(words(asked(0.6, 0.4, 0.8, 0.3))).toContain("The difference matters");
+    expect(words(asked(-0.6, -0.8, -0.4, 0.3))).toContain("The difference matters");
+    expect(words(asked(0.1, 0.02, 0.18, 0.3))).toContain("too small to matter");
+    expect(words(asked(0.1, -0.2, 0.4, 0.3))).toMatch(/includes zero.*not enough information/);
+  });
+
+  it("draws both averages and names the values in the table", () => {
+    const report = buildReport(asked(0.6, 0.4, 0.8, null), "en");
+    expect(report.figures).toMatchObject([{ type: "change", points: [{ name: "2", value: 3 }, { name: "4", value: 3.6 }] }]);
+    expect(report.tables[1].rows.map((r) => r[0])).toEqual(["Training: 2", "Training: 4"]);
   });
 });
