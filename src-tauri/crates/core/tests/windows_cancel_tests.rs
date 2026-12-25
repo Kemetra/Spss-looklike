@@ -18,20 +18,40 @@ fn live_processes() -> System {
     sys
 }
 
-fn descendants(root: u32) -> Vec<Pid> {
+/// A process and the second it started. Windows gives the number of a finished process to a new
+/// one, so the number alone may mean another program.
+type Known = (Pid, u64);
+
+fn descendants(root: u32) -> Vec<Known> {
     let sys = live_processes();
-    let mut found = vec![Pid::from_u32(root)];
+    let root = Pid::from_u32(root);
+    let Some(process) = sys.process(root) else {
+        return Vec::new();
+    };
+    let mut found = vec![(root, process.start_time())];
     let mut next = 0;
     while next < found.len() {
-        let parent = found[next];
+        let (parent, since) = found[next];
         for (pid, process) in sys.processes() {
-            if process.parent() == Some(parent) && !found.contains(pid) {
-                found.push(*pid);
+            // One that is older than its "parent" was started by an earlier owner of that number.
+            let known = (*pid, process.start_time());
+            if process.parent() == Some(parent) && known.1 >= since && !found.contains(&known) {
+                found.push(known);
             }
         }
         next += 1;
     }
     found.split_off(1)
+}
+
+/// Those that still run, with their names for the message of a failure.
+fn survivors(known: &[Known]) -> Vec<String> {
+    let sys = live_processes();
+    let alive = known.iter().filter_map(|(pid, start)| {
+        let process = sys.process(*pid).filter(|p| p.start_time() == *start)?;
+        Some(format!("{pid} {}", process.name().to_string_lossy()))
+    });
+    alive.collect()
 }
 
 /// Launch `exe script`, wait until it is `ready` and has child processes, cancel it, and check
@@ -61,10 +81,19 @@ fn assert_cancel_stops_the_whole_tree(exe: &Path, script: &Path, ready: impl Fn(
     });
     terminate_verified_process_group(pid, start.unwrap(), None).unwrap();
     child.wait().unwrap();
-    wait_until("the child processes stop", &mut || {
-        let sys = live_processes();
-        children.iter().all(|c| sys.process(*c).is_none())
-    });
+    let deadline = Instant::now() + Duration::from_secs(40);
+    loop {
+        let left = survivors(&children);
+        if left.is_empty() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{}: still running: {left:?}",
+            exe.display()
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 /// Not a check by itself: `w01` starts this binary again to act as the long-running R process.
