@@ -541,7 +541,8 @@
   overflow: auto;
   scrollbar-gutter: stable;
   --page-top: 28px;
-  padding: var(--page-top) 36px 32px;
+  --page-end: 32px;
+  padding: var(--page-top) 30px var(--page-end);
 }
 
 .main-content > * {
@@ -647,6 +648,24 @@
 .sheet-meta {
   font-size: var(--text-xs);
   color: var(--text-muted);
+}
+
+/* A setting: its name at one side, its choices at the other. */
+.settings-rows {
+  padding-block: 8px;
+}
+
+.settings-rows > section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block: 12px;
+}
+
+.settings-rows > section + section {
+  border-top: 1px solid var(--border-subtle);
 }
 
 /* ---------- Layout helpers ---------- */
@@ -877,7 +896,8 @@
   box-shadow: 0 0 0 4px rgb(0 116 125 / 0.14);
 }
 
-.select {
+.select,
+select.input {
   appearance: none;
   padding-inline-end: 36px;
   background-image: var(--arrow-down);
@@ -888,7 +908,7 @@
   cursor: pointer;
 }
 
-[dir="rtl"] .select {
+[dir="rtl"] :is(.select, select.input) {
   background-position-x: left 11px;
 }
 
@@ -906,6 +926,7 @@
 .textarea {
   width: 100%;
   min-height: 84px;
+  line-height: 1.75;
   resize: vertical;
 }
 
@@ -1018,6 +1039,7 @@ details:not([open]) > summary::before {
 .page-tabs,
 .tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   max-width: 100%;
   gap: 2px;
   padding: 4px;
@@ -1035,6 +1057,7 @@ details:not([open]) > summary::before {
   color: var(--text-secondary);
   font-size: var(--text-sm);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 140ms, color 140ms, box-shadow 140ms;
 }
@@ -1251,7 +1274,7 @@ details:not([open]) > summary::before {
   width: 43px;
   height: 36px;
   padding-inline-end: 7px;
-  background: #fff;
+  background: var(--surface-canvas);
   color: #5b7276;
 }
 
@@ -1404,8 +1427,12 @@ details:not([open]) > summary::before {
 }
 
 .start-choices {
-  margin: 28px 0 0;
-  padding: 0;
+  margin: 24px 0 0;
+  padding: 4px 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  background: #fff;
+  box-shadow: var(--shadow-card);
   list-style: none;
 }
 
@@ -1415,6 +1442,9 @@ details:not([open]) > summary::before {
   align-items: center;
   gap: 4px 24px;
   padding: 20px 0;
+}
+
+.start-choices li + li {
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -1559,6 +1589,15 @@ details:not([open]) > summary::before {
 
 .main-content .table-scroll .data-table th {
   top: 0;
+}
+
+/* The name of a row is not a heading of a column. */
+.main-content .data-table tbody th[scope="row"] {
+  position: static;
+  border: 1px solid var(--table-line);
+  background: var(--surface-subtle);
+  box-shadow: none;
+  color: var(--text-primary);
 }
 
 .data-table td {
@@ -1872,7 +1911,8 @@ details:not([open]) > summary::before {
 
   .main-content {
     --page-top: 22px;
-    padding: var(--page-top) 24px 28px;
+    --page-end: 28px;
+    padding: var(--page-top) 24px var(--page-end);
   }
 
   .active-job-banner {
@@ -2096,6 +2136,10 @@ ul.prose {
   grid-template:
     "top top" auto
     "nav main" minmax(0, 1fr) / var(--nav-width) minmax(0, 1fr);
+}
+
+[data-large-text] .brand {
+  width: auto;
 }
 
 [data-large-text] .topbar {

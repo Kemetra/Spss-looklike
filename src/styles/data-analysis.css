@@ -808,9 +808,10 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.an-answer { min-width: 0; min-height: 60vh; margin-top: calc(-0.5 * var(--page-top)); padding: 20px 26px 26px; }
+.an-answer { min-width: 0; min-height: 60vh; margin-top: calc(-0.5 * var(--page-top)); padding: 18px 22px 24px; }
 .an-answer .page-tabs { flex-wrap: wrap; }
 .an-answer .sheet { border-top: 0; padding-top: 4px; }
+.an-answer > .sheet + .sheet { border-top: 1px solid var(--border-subtle); padding-top: 18px; }
 .an-answer [hidden] { display: none; }
 html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-title { font-size: var(--text-lg); }
@@ -827,6 +828,9 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-form .da-run { position: sticky; bottom: 0; margin: auto -18px 0; padding: var(--sp-3) 18px; border-top: 1px solid var(--border-subtle); background: #fff; }
 .an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
 .an-wide .an-form .da-run .btn { flex: none; }
+/* The page scrolls here and not the card, so the bar goes down past the padding of the page. */
+.an-wide .an-form .da-run,
+[data-large-text] .an-form .da-run { bottom: calc(-1 * var(--page-end)); border-radius: 0 0 var(--r-lg) var(--r-lg); }
 .an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .an-more summary .sheet-meta { font-weight: 400; }
 .an-more[open] summary { margin-bottom: var(--sp-2); }
@@ -845,6 +849,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 @media (max-width: 1100px) {
   .an-work { grid-template-columns: minmax(0, 1fr); }
   .an-form { position: static; max-height: none; overflow: visible; }
+  .an-form .da-run { bottom: calc(-1 * var(--page-end)); border-radius: 0 0 var(--r-lg) var(--r-lg); }
   .an-answer { margin-top: 0; min-height: 0; }
 }
 [data-large-text] .an-work { grid-template-columns: minmax(0, 1fr); }
