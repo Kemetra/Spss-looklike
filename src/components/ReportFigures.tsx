@@ -102,8 +102,8 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
 };
 
 /** Light to dark for low to high; for separate groups, colours that stay apart for colour-blind readers. */
-const ORDERED = ["#5fa9ae", "#00747d", "#003a40"];
-const SEPARATE = ["#257de0", "#f47230", "#00b894", "#f2a600"];
+const ORDERED = ["var(--step-1, #5fa9ae)", "var(--step-2, #00747d)", "var(--step-3, #003a40)"];
+const SEPARATE = ["var(--line-1, #257de0)", "var(--line-2, #f47230)", "var(--line-3, #00b894)", "var(--line-4, #f2a600)"];
 const DASHES = [undefined, "9 5", "2 5", "12 4 2 4"];
 
 function ticks(low: number, high: number): number[] {

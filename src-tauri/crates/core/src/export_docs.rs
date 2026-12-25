@@ -1,4 +1,5 @@
 use crate::evidence::parse_csv_evidence;
+use crate::look::{Look, LookStyle};
 use crate::models::{
     Artifact, ArtifactSensitivity, ComparabilityCategory, ComparisonResult, HumanAnnotation,
     ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
@@ -10,7 +11,7 @@ use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
 
-fn xml_escape(s: &str) -> String {
+pub(crate) fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {
@@ -233,7 +234,7 @@ fn study_line(input: &DocxInput<'_>, rtl: bool) -> String {
     }
 }
 
-fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) -> String {
+pub(crate) fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) -> String {
     let bidi = if rtl { "<w:bidi/>" } else { "" };
     let p_style = if style.is_empty() {
         String::new()
@@ -680,14 +681,50 @@ pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize,
     ));
 
     Ok((
-        package_docx(&body, &[])?,
+        package_docx(&body, &[], APP_STYLES)?,
         pub_tables.len(),
         excluded_restricted,
     ))
 }
 
+/// The paragraph styles of the app's own look.
+const APP_STYLES: &str = r#"  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="1F2933"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="DenseTable">
+    <w:name w:val="Dense Table"/>
+    <w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Subtitle">
+    <w:name w:val="Subtitle"/>
+    <w:pPr><w:spacing w:after="160"/></w:pPr>
+    <w:rPr><w:i/><w:color w:val="52606D"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
+  </w:style>
+"#;
+
+/// Code reads from left to right in every look.
+const CODE_STYLE: &str = r#"  <w:style w:type="paragraph" w:styleId="Code">
+    <w:name w:val="Code"/>
+    <w:pPr><w:spacing w:after="120" w:line="240" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr>
+  </w:style>
+"#;
+
 /// Wraps document body XML in a complete .docx package.
-fn package_docx(body: &str, plots: &[Plot]) -> Result<Vec<u8>, String> {
+fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, String> {
     let document_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -725,39 +762,11 @@ fn package_docx(body: &str, plots: &[Plot]) -> Result<Vec<u8>, String> {
 </Relationships>"#
     );
 
-    let styles_xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    let styles_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
-    <w:name w:val="Normal"/>
-    <w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading1">
-    <w:name w:val="heading 1"/>
-    <w:pPr><w:spacing w:before="120" w:after="120"/></w:pPr>
-    <w:rPr><w:b/><w:color w:val="1F2933"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading2">
-    <w:name w:val="heading 2"/>
-    <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
-    <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="DenseTable">
-    <w:name w:val="Dense Table"/>
-    <w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Code">
-    <w:name w:val="Code"/>
-    <w:pPr><w:spacing w:after="120" w:line="240" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Subtitle">
-    <w:name w:val="Subtitle"/>
-    <w:pPr><w:spacing w:after="160"/></w:pPr>
-    <w:rPr><w:i/><w:color w:val="52606D"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
-  </w:style>
-</w:styles>"#;
+{styles}{CODE_STYLE}</w:styles>"#
+    );
 
     let mut cursor = Cursor::new(Vec::new());
     {
@@ -769,7 +778,7 @@ fn package_docx(body: &str, plots: &[Plot]) -> Result<Vec<u8>, String> {
             ("[Content_Types].xml", content_types),
             ("_rels/.rels", rels),
             ("word/_rels/document.xml.rels", doc_rels.as_str()),
-            ("word/styles.xml", styles_xml),
+            ("word/styles.xml", styles_xml.as_str()),
             ("word/document.xml", document_xml.as_str()),
         ] {
             zip.start_file(name, opts)
@@ -852,6 +861,7 @@ impl Plot {
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimpleTable {
+    /// May have two lines: the number of the table, and its name.
     pub title: String,
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
@@ -860,10 +870,16 @@ pub struct SimpleTable {
     pub numbers: Vec<Vec<Option<f64>>>,
 }
 
-pub fn simple_docx(docs: &[SimpleDoc]) -> Result<Vec<u8>, String> {
+pub fn simple_docx(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
     let mut plots = Vec::new();
-    let body: String = docs.iter().map(|d| simple_body(d, &mut plots)).collect();
-    package_docx(&body, &plots)
+    let body: String = docs
+        .iter()
+        .map(|d| simple_body(d, &mut plots, look))
+        .collect();
+    match look.style {
+        LookStyle::App => package_docx(&body, &plots, APP_STYLES),
+        _ => package_docx(&body, &plots, &look.word_styles()),
+    }
 }
 
 fn w_code(text: &str) -> String {
@@ -900,7 +916,7 @@ fn w_plot(plot: &Plot, n: usize, alt: &str) -> String {
     )
 }
 
-fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>) -> String {
+fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
     let rtl = doc.locale.eq_ignore_ascii_case("ar");
     // Without direction marks, right-to-left text shows "-0.5" as "0.5-".
     let cell = |text: &String| {
@@ -912,18 +928,29 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>) -> String {
     };
     let mut body = w_p(&doc.title, "Heading1", rtl, false, true);
     for text in &doc.paragraphs {
-        body.push_str(&w_p(text, "", rtl, false, false));
+        // Cut in two in Arabic text, "p < .001" reads as if the sign were turned round.
+        let text = ["<", ">", "="].iter().fold(text.clone(), |t, sign| {
+            t.replace(&format!("p {sign} "), &format!("p\u{a0}{sign}\u{a0}"))
+        });
+        body.push_str(&w_p(&text, "", rtl, false, false));
     }
     let put_table = |body: &mut String, table: &SimpleTable, rtl: bool| {
+        let own = look.style == LookStyle::App;
         if !table.title.is_empty() {
-            body.push_str(&w_p(&table.title, "Heading2", rtl, false, true));
+            body.push_str(&match own {
+                true => w_p(&table.title, "Heading2", rtl, false, true),
+                false => look.word_title(&table.title, rtl),
+            });
         }
         let rows: Vec<Vec<String>> = table
             .rows
             .iter()
             .map(|row| row.iter().map(cell).collect())
             .collect();
-        body.push_str(&w_apa_table(&table.headers, &rows, rtl));
+        body.push_str(&match own {
+            true => w_apa_table(&table.headers, &rows, rtl),
+            false => look.word_table(&table.headers, &rows, rtl),
+        });
         // Word joins two tables that touch.
         body.push_str(&w_p("", "", rtl, false, false));
     };

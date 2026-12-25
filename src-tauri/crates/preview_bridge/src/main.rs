@@ -12,6 +12,7 @@ use std::time::Duration;
 use thesis_studio_ai::{Assistant, Connection, Provider, Task};
 use thesis_studio_core::data_analysis::DataAnalysisRequest;
 use thesis_studio_core::export_docs::SimpleDoc;
+use thesis_studio_core::look::Look;
 use thesis_studio_core::models::{
     ComparisonSpec, ExplainerRequest, ManifestGenerationRequest, RunRequest,
 };
@@ -420,7 +421,10 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             let doc: SimpleDoc =
                 serde_json::from_value(args.get("doc").cloned().ok_or("Missing doc")?)
                     .map_err(|e| e.to_string())?;
-            svc.export_analysis_docx(&req_s("destPath")?, &doc)
+            let look: Look =
+                serde_json::from_value(args.get("look").cloned().ok_or("Missing look")?)
+                    .map_err(|e| e.to_string())?;
+            svc.export_analysis_docx(&req_s("destPath")?, &doc, &look)
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }
@@ -432,7 +436,10 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             let docs: Vec<SimpleDoc> =
                 serde_json::from_value(args.get("docs").cloned().ok_or("Missing docs")?)
                     .map_err(|e| e.to_string())?;
-            svc.export_reports(&req_s("destPath")?, &docs)
+            let look: Look =
+                serde_json::from_value(args.get("look").cloned().ok_or("Missing look")?)
+                    .map_err(|e| e.to_string())?;
+            svc.export_reports(&req_s("destPath")?, &docs, &look)
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }
