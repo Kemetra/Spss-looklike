@@ -25,7 +25,12 @@ public static class Hands {
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr w);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, string text);
-  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+  struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Rect r);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr w, uint which);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint what, uint x, uint y, uint data, IntPtr extra);
   static string Class(IntPtr w) { var s = new StringBuilder(256); GetClassName(w, s, 256); return s.ToString(); }
   public static string Text(IntPtr w) { var s = new StringBuilder(2048); GetWindowText(w, s, 2048); return s.ToString(); }
   public static IntPtr Dialog(int[] pids) {
@@ -45,7 +50,14 @@ public static class Hands {
     return found;
   }
   public static void Write(IntPtr w, string text) { SendMessage(w, 0x000C, IntPtr.Zero, text); }
-  public static void Press(IntPtr w) { PostMessage(w, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+  // The mouse itself: a click sent as a message (BM_CLICK) does nothing on the last page of the installer.
+  public static void Press(IntPtr w) {
+    Rect r; GetWindowRect(w, out r);
+    SetWindowPos(GetAncestor(w, 2), new IntPtr(-1), 0, 0, 0, 0, 0x43); // above the others, same place and size
+    SetCursorPos((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+    System.Threading.Thread.Sleep(150);
+    mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero);
+  }
 }
 '@
 

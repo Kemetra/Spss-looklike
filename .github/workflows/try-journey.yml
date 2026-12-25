@@ -28,8 +28,8 @@ jobs:
           python -m pip install --quiet openpyxl python-docx pillow
           Set-Location e2e/windows
           npm install --no-save --no-package-lock --prefix . playwright-core@1.56.1
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/journey" | Out-Null
-          ./probe.ps1 -Program (Resolve-Path ../../setup/Thesis-Studio-Setup.exe) -Shots "$env:RUNNER_TEMP/journey"
+          node first_journey.cjs ../../setup/Thesis-Studio-Setup.exe "$env:RUNNER_TEMP/journey"
+          exit $LASTEXITCODE
       - if: always()
         shell: pwsh
         run: |
