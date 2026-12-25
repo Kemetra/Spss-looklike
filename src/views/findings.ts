@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
 import { words } from "./thesisNumbers";
 
@@ -58,6 +59,7 @@ const TESTS: Record<string, Pair> = {
   pls: ["Partial least squares structural equation modelling (PLS-SEM)", "النمذجة بالمعادلات البنائية بطريقة المربعات الصغرى الجزئية (PLS-SEM)"],
   sem: ["Covariance-based structural equation modelling (CB-SEM), by maximum likelihood", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) بطريقة الأرجحية العظمى"],
   cfa: ["Confirmatory factor analysis (CFA), by maximum likelihood", "التحليل العاملي التوكيدي (CFA) بطريقة الأرجحية العظمى"],
+  fairness: ["Measurement invariance by multi-group confirmatory factor analysis", "تكافؤ القياس بالتحليل العاملي التوكيدي متعدد المجموعات (Measurement invariance)"],
   agreement: ["Polynomial regression with response surface analysis", "الانحدار كثير الحدود مع تحليل سطح الاستجابة"],
   turning: ["Regression with a turning point (threshold regression)", "الانحدار بنقطة تحول (Threshold regression)"],
   importance: ["Relative importance of the factors in a multiple linear regression (LMG)", "الأهمية النسبية للعوامل في الانحدار الخطي المتعدد (LMG)"],
@@ -282,6 +284,17 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
       byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
+  }
+
+  // Averages of the axes count only when the usual guides support comparing them.
+  if (result.analysis === "fairness" && fairSteps(result).averages) {
+    for (const t of result.tables.filter((x) => x.id === "fair_means")) {
+      const group = t.subject ? groupName(t.subject) : "";
+      t.rows.forEach((row, i) => {
+        const d = cell(t, i, "d");
+        byP(cell(t, i, "p_holm") ?? cell(t, i, "p"), { key: `mean:${t.subject?.key ?? ""}:${row.label.key}`, names: row.label.names, label: L(`${quote(row.label.names.join(" "))}: ${quote(group)} against the first group`, `${quote(row.label.names.join(" "))}: ${quote(group)} مقارنة بالمجموعة الأولى`), sign: signOf(d), directions: [L("Lower", "أقل"), L("Higher", "أعلى")] }, part("d", "d", d), part("z", "z", cell(t, i, "z")));
+      });
+    }
   }
 
   if (result.analysis === "agreement" && result.model?.moderator) {

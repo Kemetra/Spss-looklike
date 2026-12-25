@@ -122,7 +122,7 @@ def main():
                 page.locator("input[name=da-paired]").first.check()
                 button("شغّل التحليل").click()
                 settled()
-                page.locator("input[name=analysis-kind]").nth(6).check()
+                page.get_by_role("radio", name="(الانحدار)").check()
                 page.locator("#da-outcome").select_option("V1")
                 for box in page.locator(".da-columns input").all():
                     box.check()
@@ -173,7 +173,7 @@ def main():
                 page.get_by_label("مكان الملف").fill(str(second))
                 button("افتح").click()
                 button("استخدم هذا الملف").click()
-                page.locator("input[name=analysis-kind]").nth(6).check()
+                page.get_by_role("radio", name="(الانحدار)").check()
                 page.locator("#da-outcome").select_option("V2")
                 page.get_by_role("checkbox", name="النوع").check()
                 page.get_by_role("checkbox", name="ساعات المذاكرة").check()

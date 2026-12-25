@@ -64,7 +64,7 @@ function withKeys(request: DataAnalysisRequest, move: (key: string) => string): 
     categories: all(request.categories),
     missingCodes: request.missingCodes.map((m) => ({ ...m, column: move(m.column) })),
     model: model && { ...model, focal: move(model.focal), mediators: all(model.mediators), moderator: one(model.moderator) },
-    structure: structure && { ...structure, constructs: structure.constructs.map((c) => ({ ...c, items: all(c.items) })), ...(structure.errors && { errors: structure.errors.map(([a, b]): [string, string] => [move(a), move(b)]) }) },
+    structure: structure && { ...structure, constructs: structure.constructs.map((c) => ({ ...c, items: all(c.items) })), ...(structure.released && { released: all(structure.released) }), ...(structure.errors && { errors: structure.errors.map(([a, b]): [string, string] => [move(a), move(b)]) }) },
     // A theory is about factors ("V2") or about the groups of a column ("V2=1").
     theories: request.theories.map((t) => ({
       ...t,

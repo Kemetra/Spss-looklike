@@ -35,6 +35,7 @@ const READERS: &str = include_str!("../../../resources/r_bridge/readers.R");
 /// A regression with missing answers.
 const MISSING: &str = include_str!("../../../resources/r_bridge/missing.R");
 /// Groups that are hidden in the answers.
+const FAIRNESS: &str = include_str!("../../../resources/r_bridge/fairness.R");
 const PROFILES: &str = include_str!("../../../resources/r_bridge/profiles.R");
 /// Two people, shares of factors, turning points and careless answers, read after the models.
 const EXTRAS: &str = include_str!("../../../resources/r_bridge/extras.R");
@@ -53,7 +54,7 @@ const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
 const RATERS: &str = include_str!("../../../resources/r_bridge/raters.R");
 const OUTCOMES: &str = include_str!("../../../resources/r_bridge/outcomes.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 21] = [
+pub(crate) const PARTS: [(&str, &str); 22] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("shake.R", SHAKE),
@@ -73,6 +74,7 @@ pub(crate) const PARTS: [(&str, &str); 21] = [
     ("outcomes.R", OUTCOMES),
     ("mixed.R", MIXED),
     ("readers.R", READERS),
+    ("fairness.R", FAIRNESS),
     ("missing.R", MISSING),
     ("profiles.R", PROFILES),
 ];
@@ -103,6 +105,8 @@ pub enum AnalysisKind {
     /// The same, fitted to the covariances of the items (CB-SEM). Without arrows it is a
     /// confirmatory factor analysis.
     Sem,
+    /// Do the items measure the same in the groups of `group`, so that comparing them is fair?
+    Fairness,
     /// Which of two theories fits better: on the averages of `group`, or on the relationships of
     /// `variables` with the result.
     Theories,
@@ -169,6 +173,7 @@ impl AnalysisKind {
             Self::Moderation => "moderation",
             Self::Pls => "pls",
             Self::Sem => "sem",
+            Self::Fairness => "fairness",
             Self::Theories => "theories",
             Self::Repeated => "repeated",
             Self::Association => "association",
@@ -359,6 +364,9 @@ pub struct Structure {
     /// CB-SEM only: pairs of items that share something beside their constructs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<[String; 2]>,
+    /// Fairness only: items that may differ between the groups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub released: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1271,7 +1279,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 "Published numbers have their own command".into(),
             ));
         }
-        AnalysisKind::Pls | AnalysisKind::Sem => {
+        AnalysisKind::Pls | AnalysisKind::Sem | AnalysisKind::Fairness => {
             let structure = chosen_structure(req)?;
             for v in structure.constructs.iter().flat_map(|c| &c.items) {
                 quantity(v)?;
@@ -1306,6 +1314,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                     );
                 }
             }
+            push("released", &structure.released.iter().collect::<Vec<_>>());
             if let Some(group) = &req.group {
                 known_column(data, group)?;
                 push("group", &[group]);
@@ -1763,7 +1772,11 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     let incomplete = || CoreError::data("choose_columns", "");
     let s = req.structure.as_ref().ok_or_else(incomplete)?;
     let count = s.constructs.len();
-    let sem = req.analysis == AnalysisKind::Sem;
+    let fairness = req.analysis == AnalysisKind::Fairness;
+    let sem = fairness || req.analysis == AnalysisKind::Sem;
+    if fairness && (req.group.is_none() || !s.paths.is_empty()) {
+        return Err(incomplete());
+    }
     if count < if sem { 1 } else { 2 }
         || (s.paths.is_empty() && !sem)
         || s.constructs
@@ -1796,6 +1809,17 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
         if from == to || *from >= count || *to >= count || s.paths[..i].contains(&[*from, *to]) {
             return Err(CoreError::InvalidArgument("Invalid path".into()));
         }
+    }
+    // The groups are lined up by the items that are equal in them, and one item alone cannot show
+    // whether it is.
+    for c in &s.constructs {
+        let equal = c.items.iter().filter(|v| !s.released.contains(v)).count();
+        if fairness && equal < 2 {
+            return Err(CoreError::data("too_many_released", &c.name));
+        }
+    }
+    if s.released.iter().any(|v| !fairness || !items.contains(&v)) {
+        return Err(CoreError::InvalidArgument("Invalid released item".into()));
     }
     // The only item of a construct has no error of its own in the model.
     let has_error = |v: &String| {
@@ -2007,6 +2031,7 @@ pub fn run_analysis(
                     ..c.clone()
                 })
                 .collect(),
+            released: (s.released.iter()).map(|k| column_name(data, k)).collect(),
             errors: (s.errors.iter())
                 .map(|p| p.each_ref().map(|k| column_name(data, k)))
                 .collect(),

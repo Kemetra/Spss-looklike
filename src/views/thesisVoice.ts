@@ -2,6 +2,12 @@ type Rule = readonly [RegExp | string, string];
 
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
+  // Is the comparison fair?
+  ["Do not rely on this result yet: ", "This result is not dependable yet: "],
+  [" Look at the model of the axes first.", ""],
+  [/^If the wording or the meaning of an item explains the difference, you can let that item differ.*$/, ""],
+  [" Report this, because items chosen after seeing the data make the result look better than it is.", " Items chosen after seeing the data make the result look better than it is."],
+  ["Do not draw a conclusion from it before the steps above are supported.", "It does not support a conclusion, because the steps before it are not supported."],
   // Two answers, two groupings, axes behind items, and the check-up of a regression.
   [/Take one person with (“[^”]*”) and one with (“[^”]*”): the model gives the first a higher chance in (\S+) of such pairs\. Guessing blindly gives 50%\./, "Out of all pairs of one person with $1 and one with $2, the model gives the first a higher chance in $3. Guessing gives 50%."],
   [" So read each group on its own, not the averages of one column alone.", " The groups are therefore read one by one, not by the averages of one column alone."],
@@ -86,6 +92,12 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  // Is the comparison fair?
+  ["لا تعتمد على هذه النتيجة بعد: ", "لا يُعتمد على هذه النتيجة بعد: "],
+  [" راجع نموذج المحاور أولًا.", ""],
+  [/^إذا كانت صياغة فقرة أو معناها يفسر الاختلاف.*$/, ""],
+  [" اذكر ذلك، لأن اختيار الفقرات بعد رؤية البيانات يجعل النتيجة تبدو أفضل من حقيقتها.", " واختيار الفقرات بعد رؤية البيانات يجعل النتيجة تبدو أفضل من حقيقتها."],
+  ["لا تستنتج منه شيئًا قبل أن تُدعم الخطوات السابقة.", "ولا يصح الاستنتاج منه لأن الخطوات السابقة غير مدعومة."],
   // نتيجة لها إجابتان، وعمودا مجموعات، ومحاور الفقرات، والكشف على الانحدار.
   [/خذ شخصًا إجابته («[^»]*») وآخر إجابته («[^»]*»): يعطي النموذج الأول احتمالًا أعلى في (.*?) من هذه الأزواج\./, "من بين كل زوج من شخصين، أحدهما إجابته $1 والآخر إجابته $2، يعطي النموذج الأول احتمالًا أعلى في $3 من الأزواج."],
   [" لذلك اقرأ كل مجموعة وحدها، ولا تكتفِ بمتوسطات عمود واحد.", " لذلك تُقرأ كل مجموعة وحدها، ولا تكفي متوسطات عمود واحد."],

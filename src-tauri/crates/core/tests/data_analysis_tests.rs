@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CauseMap, Claim, Construct, CorrelationMethod, DataAnalysisRequest,
-    DataAnalysisResult, Further, MapNode, MissingCode, Model, Question, Structure, Theory,
+    DataAnalysisResult, Further, MapNode, MissingCode, Model, Question, ResultTable, Structure,
+    Theory,
 };
 use thesis_studio_core::dataset::{
     load_built_in_csv, load_table_file, ColumnKind, Dataset, DatasetSummary,
@@ -1121,6 +1122,7 @@ fn structure_request(
             .collect(),
         paths: paths.to_vec(),
         errors: vec![],
+        released: vec![],
     });
     req
 }
@@ -1271,6 +1273,87 @@ fn sem_explains_models_that_cannot_work() {
     assert_eq!(code(&two, &r), "too_many_unknowns");
     let circle = sem_request(&data, &[[0, 1], [1, 0]], &THREE_EACH, &[]);
     assert_eq!(code(&circle, &r), "model_circle");
+}
+
+/// Two axes of four items in two schools. In the second, `belong3` is answered higher by everyone.
+fn schools_request(data: &Dataset, released: &[&str]) -> DataAnalysisRequest {
+    let axes: [&[&str]; 2] = [
+        &["belong1", "belong2", "belong3", "belong4"],
+        &["effort1", "effort2", "effort3", "effort4"],
+    ];
+    let mut req = sem_request(data, &[], &axes, &[]);
+    req.analysis = AnalysisKind::Fairness;
+    let key = |name: &str| {
+        let i = names(data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    req.group = Some(key("school"));
+    req.structure.as_mut().unwrap().released = released.iter().map(|v| key(v)).collect();
+    req
+}
+
+#[test]
+fn fairness_finds_the_item_that_differs_between_groups() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(include_str!("../../../resources/checks/two_schools.csv"));
+    let run = |released: &[&str]| run_analysis(&data, &schools_request(&data, released), &r);
+    let table = |res: &DataAnalysisResult, id: &str| {
+        res.tables.iter().find(|t| t.id == id).unwrap().clone()
+    };
+    let cell = |t: &ResultTable, row: usize, col: &str| {
+        t.rows[row].cells[t.columns.iter().position(|c| c.key == col).unwrap()].unwrap()
+    };
+    let strict = run(&[]).unwrap();
+    let items = table(&strict, "fair_items_intercepts");
+    let most = (0..8)
+        .max_by(|a, b| cell(&items, *a, "chi2").total_cmp(&cell(&items, *b, "chi2")))
+        .unwrap();
+    assert_eq!(items.rows[most].label.names, ["belong3"]);
+    // It was made 0.9 higher in the second school.
+    assert!((cell(&items, most, "change") - 0.9).abs() < 0.2);
+    assert!(cell(&table(&strict, "fair_changes"), 1, "cfi_change") < -0.05);
+    let means = table(&strict, "fair_means");
+    assert_eq!(means.subject.unwrap().names.last().unwrap(), "South");
+    assert_eq!(means.rows[0].label.names, ["Axis 1"]);
+
+    let partial = run(&["belong3"]).unwrap();
+    assert!(cell(&table(&partial, "fair_changes"), 1, "cfi_change") > -0.01);
+    assert_eq!(partial.structure.unwrap().released, ["belong3"]);
+}
+
+#[test]
+fn fairness_explains_what_it_cannot_compare() {
+    let data = open_csv(include_str!("../../../resources/checks/two_schools.csv"));
+    let none = Path::new("none");
+    let too_many = schools_request(&data, &["belong1", "belong2", "belong3"]);
+    let code = |req: &DataAnalysisRequest, r: &Path| error_code(run_analysis(&data, req, r));
+    assert_eq!(code(&too_many, none), "too_many_released");
+    let mut alone = schools_request(&data, &[]);
+    alone.group = None;
+    assert_eq!(code(&alone, none), "choose_columns");
+    // Only this analysis has groups whose items may differ.
+    let mut sem = schools_request(&data, &["belong3"]);
+    sem.analysis = AnalysisKind::Sem;
+    assert!(run_analysis(&data, &sem, none).is_err());
+    let Some(r) = rscript() else { return };
+    let mut rows = String::from("g,a,b,c\n");
+    for i in 0..70 {
+        rows += &format!(
+            "{},{},{},{}\n",
+            i % 7,
+            i % 5,
+            (i * i) % 5,
+            (i * 3 + i / 7) % 5
+        );
+    }
+    let data = open_csv(&rows);
+    let mut req = sem_request(&data, &[], &[&["a", "b", "c"]], &[]);
+    req.analysis = AnalysisKind::Fairness;
+    req.group = Some("V1".into());
+    assert_eq!(
+        error_code(run_analysis(&data, &req, &r)),
+        "too_many_compared"
+    );
 }
 
 /// Each claim is a target, a sign and a place.
