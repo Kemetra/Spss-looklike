@@ -1,0 +1,330 @@
+//! The analyses that a thesis needs beside the common ones: their choices, checked and turned into the
+//! arguments of the script. `data_analysis.rs` runs them like every other analysis.
+
+use crate::data_analysis::{
+    answers_of, is_left_out, known_column, numeric_column, AnalysisKind, CorrelationMethod,
+    DataAnalysisRequest, ResultLabel, ResultTable,
+};
+use crate::dataset::{ColumnKind, Dataset};
+use crate::error::{CoreError, CoreResult};
+use serde::{Deserialize, Serialize};
+
+/// Choices that only some of these analyses have.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct More {
+    /// Which form of the analysis; the words are listed in `tasks`.
+    pub task: String,
+    /// The number that is known already.
+    pub number: Option<f64>,
+    /// A regression in steps: the step of each factor, counting from 1.
+    pub steps: Vec<usize>,
+    /// The answers, as people read them, that mean "chosen".
+    pub accepted: Vec<String>,
+}
+
+pub const MOST_STEPS: usize = 5;
+const MOST_TIMES: usize = 10;
+const MOST_PARTS: usize = 40;
+/// Windows takes about 32 000 characters on a command line.
+const LONGEST_ARGUMENTS: usize = 24_000;
+/// What can stand between the choices of one cell. The first one that appears is the one used.
+const SEPARATORS: [&[char]; 4] = [&[';', '؛'], &['|'], &['\n'], &[',', '،']];
+
+/// The forms of an analysis. The first is used when none is named.
+fn tasks(kind: AnalysisKind) -> &'static [&'static str] {
+    match kind {
+        AnalysisKind::Steadiness => &["once", "twice"],
+        AnalysisKind::KnownNumber => &["mean", "share"],
+        AnalysisKind::ManyChoices => &["ticks", "list"],
+        _ => &[],
+    }
+}
+
+pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
+    matches!(
+        kind,
+        AnalysisKind::Steadiness
+            | AnalysisKind::MixedDesign
+            | AnalysisKind::Blocks
+            | AnalysisKind::Partial
+            | AnalysisKind::KnownNumber
+            | AnalysisKind::ManyChoices
+    )
+}
+
+/// The choices as they are kept with the result.
+pub(crate) fn recorded(req: &DataAnalysisRequest) -> Option<More> {
+    is_ours(req.analysis).then(|| req.more.clone())
+}
+
+/// The request with its data, and the arguments made from it.
+struct Asked<'a> {
+    data: &'a Dataset,
+    req: &'a DataAnalysisRequest,
+    args: Vec<String>,
+}
+
+impl Asked<'_> {
+    fn push<S: AsRef<str>>(&mut self, name: &str, values: &[S]) {
+        if !values.is_empty() {
+            let values: Vec<&str> = values.iter().map(AsRef::as_ref).collect();
+            self.args.push(format!("{name}={}", values.join(",")));
+        }
+    }
+
+    fn is_category(&self, key: &String) -> CoreResult<bool> {
+        let column = &self.data.summary.columns[known_column(self.data, key)?];
+        Ok(column.kind == ColumnKind::Text || self.req.categories.contains(key))
+    }
+
+    fn quantity(&self, key: &String) -> CoreResult<()> {
+        let i = numeric_column(self.data, key)?;
+        if self.req.categories.contains(key) {
+            let name = &self.data.summary.columns[i].name;
+            return Err(CoreError::data("not_numeric", name));
+        }
+        Ok(())
+    }
+
+    fn push_categories<'k>(&mut self, keys: impl Iterator<Item = &'k String>) -> CoreResult<()> {
+        let mut categories = vec![];
+        for k in keys {
+            if self.is_category(k)? {
+                categories.push(k);
+            }
+        }
+        self.push("categorical", &categories);
+        Ok(())
+    }
+}
+
+fn chosen(key: &Option<String>) -> CoreResult<&String> {
+    key.as_ref()
+        .ok_or_else(|| CoreError::data("choose_columns", ""))
+}
+
+pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<String>> {
+    let more = &req.more;
+    let vars = &req.variables;
+    let others = &req.further.others;
+    let mut seen: Vec<&String> = vec![];
+    for key in req.columns() {
+        known_column(data, key)?;
+        if seen.contains(&key) {
+            return Err(CoreError::data("same_column_twice", ""));
+        }
+        seen.push(key);
+    }
+    let count = |least: usize, most: usize| match vars.len() {
+        n if n < least => Err(CoreError::data("choose_columns", "")),
+        n if n > most => Err(CoreError::data("too_many_columns", most.to_string())),
+        _ => Ok(()),
+    };
+    let mut asked = Asked {
+        data,
+        req,
+        args: vec![req.analysis.mode().to_string()],
+    };
+    let task = match tasks(req.analysis) {
+        [] => "",
+        [first, ..] if more.task.is_empty() => first,
+        known => known
+            .iter()
+            .find(|t| **t == more.task)
+            .ok_or_else(|| CoreError::InvalidArgument(format!("Unknown task '{}'", more.task)))?,
+    };
+    if !task.is_empty() {
+        asked.push("task", &[task]);
+    }
+    match req.analysis {
+        AnalysisKind::Steadiness => {
+            if task == "once" {
+                count(2, 60)?;
+            } else {
+                count(2, 2)?;
+            }
+            for v in vars {
+                asked.quantity(v)?;
+            }
+            asked.push("variables", vars);
+        }
+        AnalysisKind::MixedDesign => {
+            count(2, MOST_TIMES)?;
+            for v in vars {
+                asked.quantity(v)?;
+            }
+            asked.push("group", &[chosen(&req.group)?]);
+            asked.push("variables", vars);
+        }
+        AnalysisKind::Blocks => {
+            count(2, 30)?;
+            let outcome = chosen(&req.outcome)?;
+            asked.quantity(outcome)?;
+            let last = more.steps.iter().copied().max().unwrap_or(0);
+            // Every step adds something, and there is more than one of them.
+            let whole = !more.steps.contains(&0) && (1..=last).all(|s| more.steps.contains(&s));
+            if more.steps.len() != vars.len() || !(2..=MOST_STEPS).contains(&last) || !whole {
+                return Err(CoreError::data("wrong_steps", ""));
+            }
+            asked.push("outcome", &[outcome]);
+            asked.push("predictors", vars);
+            let steps: Vec<String> = more.steps.iter().map(usize::to_string).collect();
+            asked.push("steps", &steps);
+            asked.push_categories(vars.iter())?;
+        }
+        AnalysisKind::Partial => {
+            count(2, 20)?;
+            if others.is_empty() {
+                return Err(CoreError::data("choose_columns", ""));
+            }
+            if others.len() > 20 {
+                return Err(CoreError::data("too_many_columns", "20"));
+            }
+            for v in vars {
+                asked.quantity(v)?;
+            }
+            asked.push("variables", vars);
+            asked.push("covariates", others);
+            asked.push_categories(others.iter())?;
+            let method = match req.method {
+                CorrelationMethod::Pearson => "pearson",
+                CorrelationMethod::Spearman => "spearman",
+            };
+            asked.push("method", &[method]);
+        }
+        AnalysisKind::KnownNumber => {
+            let share = task == "share";
+            let fits = |n: &f64| n.is_finite() && (!share || (*n > 0.0 && *n < 100.0));
+            let number =
+                (more.number.filter(fits)).ok_or_else(|| CoreError::data("wrong_number", ""))?;
+            asked.push("number", &[number.to_string()]);
+            if share {
+                let outcome = chosen(&req.outcome)?;
+                let place = known_column(data, outcome)?;
+                let event = req
+                    .event
+                    .filter(|e| data.columns[place].values.contains(&Some(*e)))
+                    .filter(|e| !is_left_out(data, req, place, *e))
+                    .ok_or_else(|| CoreError::data("choose_event", ""))?;
+                asked.push("outcome", &[outcome]);
+                asked.push("event", &[event.to_string()]);
+            } else {
+                count(1, 60)?;
+                for v in vars {
+                    asked.quantity(v)?;
+                }
+                asked.push("variables", vars);
+            }
+        }
+        AnalysisKind::ManyChoices => {
+            asked.push("group", &req.group.iter().collect::<Vec<_>>());
+            if task == "list" {
+                asked.push("outcome", &[chosen(&req.outcome)?]);
+                for (i, (_, codes)) in parts_of(data, req)?.into_iter().enumerate() {
+                    let codes: Vec<String> = codes.iter().map(f64::to_string).collect();
+                    asked.push(&format!("part{}", i + 1), &codes);
+                }
+                if asked.args.iter().map(String::len).sum::<usize>() > LONGEST_ARGUMENTS {
+                    return Err(CoreError::data("too_many_parts", ""));
+                }
+            } else {
+                count(2, MOST_PARTS)?;
+                asked.push("variables", vars);
+                for (key, codes) in ticks(data, req)? {
+                    let codes: Vec<String> = codes.iter().map(f64::to_string).collect();
+                    asked.push(&format!("accept_{key}"), &codes);
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(asked.args)
+}
+
+/// The codes that mean "chosen" in each column. Some forms write the name of the choice and leave the
+/// rest empty, so a column with one answer that no other column has is chosen wherever it is filled.
+fn ticks(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<(String, Vec<f64>)>> {
+    let mut all = vec![];
+    for v in &req.variables {
+        all.push((v.clone(), answers_of(data, req, v)?));
+    }
+    let shared = |text: &String| {
+        (all.iter())
+            .filter(|(_, a)| a.iter().any(|(_, t)| t == text))
+            .count()
+            > 1
+    };
+    let mut out = vec![];
+    for (key, answers) in &all {
+        let codes: Vec<f64> = match &answers[..] {
+            [(code, text)] if !shared(text) && !req.more.accepted.contains(text) => vec![*code],
+            _ => (answers.iter())
+                .filter(|(_, text)| req.more.accepted.contains(text))
+                .map(|(code, _)| *code)
+                .collect(),
+        };
+        out.push((key.clone(), codes));
+    }
+    if out.iter().all(|(_, codes)| codes.is_empty()) {
+        return Err(CoreError::data("choose_ticks", ""));
+    }
+    Ok(out)
+}
+
+/// The choices written in one column, such as "Phone; Laptop", in the order they first appear, with the
+/// codes of the cells that name them.
+fn parts_of(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<(String, Vec<f64>)>> {
+    let i = known_column(data, chosen(&req.outcome)?)?;
+    let name = &data.summary.columns[i].name;
+    let mut codes: Vec<f64> = (data.columns[i].values.iter().flatten().copied())
+        .filter(|v| !is_left_out(data, req, i, *v))
+        .collect();
+    codes.sort_by(f64::total_cmp);
+    codes.dedup();
+    let cells: Vec<(f64, String)> = (codes.into_iter())
+        .map(|c| (c, data.value_text(i, c)))
+        .collect();
+    let separator = (SEPARATORS.iter())
+        .find(|s| cells.iter().any(|(_, text)| text.contains(**s)))
+        .ok_or_else(|| CoreError::data("no_separator", name))?;
+    let mut parts: Vec<(String, Vec<f64>)> = vec![];
+    for (code, text) in &cells {
+        for part in text.split(*separator) {
+            let part = part.split_whitespace().collect::<Vec<_>>().join(" ");
+            if part.is_empty() {
+                continue;
+            }
+            match parts.iter_mut().find(|(p, _)| *p == part) {
+                Some((_, codes)) if codes.contains(code) => {}
+                Some((_, codes)) => codes.push(*code),
+                None => parts.push((part, vec![*code])),
+            }
+        }
+        if parts.len() > MOST_PARTS {
+            return Err(CoreError::data("too_many_parts", MOST_PARTS.to_string()));
+        }
+    }
+    Ok(parts)
+}
+
+/// R knows the choices of a list by their place; people know their names.
+pub(crate) fn name_parts<'a>(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    tables: &'a mut [ResultTable],
+    notes: impl Iterator<Item = &'a mut ResultLabel>,
+) -> CoreResult<()> {
+    if req.analysis != AnalysisKind::ManyChoices || req.more.task != "list" {
+        return Ok(());
+    }
+    let parts = parts_of(data, req)?;
+    let rows = (tables.iter_mut()).flat_map(|t| t.rows.iter_mut().map(|r| &mut r.label));
+    for label in rows.chain(notes) {
+        let place = (label.key.strip_prefix("part")).and_then(|n| n.parse::<usize>().ok());
+        if let Some((name, _)) = place.and_then(|n| parts.get(n.checked_sub(1)?)) {
+            label.names = vec![name.clone()];
+        }
+    }
+    Ok(())
+}

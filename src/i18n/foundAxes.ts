@@ -1,0 +1,31 @@
+const en = {
+  title: "Make these axes in my file",
+  hint: "Give each axis a name from what its items say. Each axis then gets a score for every person, and you can check its reliability. Your file itself does not change.",
+  name: (n: number) => `Name of axis ${n}`,
+  leave: "Leave empty to skip this axis.",
+  reversed: "turned round",
+  double: "also in another axis",
+  run: "Make the axes",
+  running: "Making the axes...",
+  done: (names: string) => `Made: ${names}. They are in “Prepare the questionnaire”, where you can change them.`,
+  alpha: "Check their reliability",
+  few: "An axis needs two items or more.",
+  taken: "Give each axis a name of its own.",
+  used: "Some of these items are in an axis that you made before. They stay in both.",
+};
+const ar: typeof en = {
+  title: "تكوين هذه المحاور في ملفي",
+  hint: "اكتب اسمًا لكل محور حسب معنى فقراته. بعدها يكون لكل شخص درجة في كل محور، ويمكنك فحص ثباته. ملفك نفسه لا يتغير.",
+  name: (n) => `اسم المحور ${n}`,
+  leave: "اتركه فارغًا لتجاوز هذا المحور.",
+  reversed: "معكوسة",
+  double: "في محور آخر أيضًا",
+  run: "تكوين المحاور",
+  running: "جارٍ تكوين المحاور...",
+  done: (names) => `تم تكوين: ${names}. تجدها في «جهّز الاستبيان» ويمكنك تعديلها هناك.`,
+  alpha: "فحص ثباتها",
+  few: "المحور يحتاج إلى فقرتين على الأقل.",
+  taken: "اكتب اسمًا مختلفًا لكل محور.",
+  used: "بعض هذه الفقرات موجودة في محور كوّنته من قبل، وستبقى في الاثنين.",
+};
+export const foundAxesText = { en, ar };

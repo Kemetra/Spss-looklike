@@ -16,6 +16,7 @@ pub mod join;
 pub mod lineage;
 pub mod look;
 pub mod models;
+pub mod more;
 pub mod number_checks;
 pub mod onboarding;
 pub mod output_file;

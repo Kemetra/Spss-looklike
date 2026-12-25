@@ -23,6 +23,9 @@ import { MAX_PARTS } from "./theories";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { ratersText } from "../i18n/raters";
+import { FoundAxesPanel } from "./FoundAxesPanel";
+import { MoreAbove, MoreBelow } from "./MorePicker";
+import { moreText } from "../i18n/more";
 import { AcceptedAnswers, RatingTaskChoice } from "./RatersPicker";
 import { classicText } from "../i18n/classicAnalyses";
 import { furtherText } from "../i18n/further";
@@ -318,7 +321,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </button>
               </div>
             )}
-            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && <p className="callout callout-warn">{t.noNumeric}</p>}
+            {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && <p className="callout callout-warn">{t.noNumeric}</p>}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", form.theories ? theoriesText[locale].outcome : kind === "regression" || kind === "importance" || kind === "nested" || kind === "missing_answers" ? t.pick.outcomeRegression : kind === "logistic" ? classic.logistic.outcome : kind === "association" ? t.pick.first : t.pick.outcomeCompare, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
@@ -331,6 +334,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 <p className="sheet-meta">{judge.byHint}</p>
               </>
             )}
+            {form.more && <MoreAbove form={form.more} columns={columns} choices={choices} change={change} />}
             {kind === "logistic" && <EventChoice form={form} choices={choices} change={change} />}
             {kind === "factorial" && <FactorialPicker form={form} choices={choices} change={change} />}
             {kind === "nested" && (
@@ -347,12 +351,18 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
                 <legend className="field-label">
-                  {kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : kind === "readers" ? more.judged : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : kind === "raters" ? (choices.rating === "experts" ? judge.items : judge.judges) : kind === "outcomes" ? judge.results : t.pick.variables}
+                  {form.more ? (form.more.task === "twice" ? moreText[locale].twice : moreText[locale].list[form.more.kind]) : kind === "nested" ? more.factors : kind === "growth" ? more.waves : kind === "profiles" ? more.answers : kind === "readers" ? more.judged : form.asRegression ? t.pick.predictors : kind === "reliability" ? t.pick.items : kind === "item_table" ? t.pick.axes : kind === "repeated" ? t.pick.measurements : kind === "answer_signs" ? six.signs.items : kind === "find_factors" ? classic.factors.items : kind === "raters" ? (choices.rating === "experts" ? judge.items : judge.judges) : kind === "outcomes" ? judge.results : t.pick.variables}
                 </legend>
                 {form.theories && <p className="sheet-meta">{theoriesText[locale].factorListHint}</p>}
                 {kind === "find_factors" && <p className="sheet-meta">{classic.factors.hint}</p>}
                 {kind === "raters" && choices.rating !== "experts" && <p className="sheet-meta">{judge.judgesHint}</p>}
                 {kind === "outcomes" && <p className="sheet-meta">{judge.resultsHint}</p>}
+                {form.more && (
+                  <>
+                    {moreText[locale].hint[form.more.kind] && <p className="sheet-meta">{moreText[locale].hint[form.more.kind]}</p>}
+                    <p className="sheet-meta">{form.more.tooMany ? moreText[locale].tooMany(form.more.most) : form.more.exact ? moreText[locale].exactly(form.more.exact) : moreText[locale].least(form.more.least)}</p>
+                  </>
+                )}
                 {kind === "importance" && <p className="sheet-meta">{six.sharesLimit(MAX_SHARES)}</p>}
                 {kind === "answer_signs" && (
                   <>
@@ -366,7 +376,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     )}
                   </>
                 )}
-                {kind === "reliability" && axes.length > 0 && (
+                {(kind === "reliability" || (kind === "steadiness" && form.more?.task === "once")) && axes.length > 0 && (
                   <div className="row-wrap sheet-meta">
                     <span>{q.pickAxis}</span>
                     {axes.map((a) => (
@@ -393,17 +403,18 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                       <span>
                         <bdi>{c.name}</bdi>
-                        {(kind === "repeated" || kind === "growth") && form.variables.includes(c.key) && <span className="sheet-meta"> ({form.variables.indexOf(c.key) + 1})</span>}
+                        {(kind === "repeated" || kind === "growth" || kind === "mixed_design" || form.more?.task === "twice") && form.variables.includes(c.key) && <span className="sheet-meta"> ({form.variables.indexOf(c.key) + 1})</span>}
                         {c.description && <span className="sheet-meta"> {c.description}</span>}
                       </span>
                     </label>
                   ))}
                 </div>
-                {kind !== "item_table" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text") && form.listed.length < columns.length && <p className="sheet-meta">{t.textHidden}</p>}
+                {kind !== "item_table" && kind !== "many_choices" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text" && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c)) && <p className="sheet-meta">{t.textHidden}</p>}
               </fieldset>
             )}
 
             {kind === "raters" && <AcceptedAnswers form={form} choices={choices} change={change} />}
+            {form.more && <MoreBelow form={form.more} columns={columns} choices={choices} change={change} />}
             {kind === "find_factors" && <FactoringPicker form={form} choices={choices} change={change} />}
 
             {form.further && <FurtherPicker kind={kind as FurtherKind} form={form.further} variables={form.variables} columns={columns} choices={choices} change={change} />}
@@ -599,6 +610,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {result?.analysis === "regression" && <CheckupPanel session={session} />}
       {result?.analysis === "regression" && <PredictPanel session={session} />}
       {result && canShake(result) && <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} />}
+      {result?.analysis === "find_factors" && <FoundAxesPanel key={`axes${result.ranAt}`} result={result} session={session} />}
       {result?.analysis === "answer_signs" && <SignsPanel key={result.ranAt} result={result} session={session} />}
 
       {report && result && fresh && ai.on && (

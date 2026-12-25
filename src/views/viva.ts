@@ -724,6 +724,97 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Which outcome was the main one before the results were seen.", "ما الناتج الأساسي الذي حددته قبل رؤية النتائج."),
     ],
   );
+  method(
+    "steadiness",
+    kind("steadiness"),
+    L("How do you know that the questionnaire measures steadily?", "كيف تعرف أن الاستبيان يقيس بثبات؟"),
+    ({ result }) => {
+      const [omega, halves, twice, icc] = ["omega", "halves", "twice", "twice_icc"].map((id) => find(result, id));
+      return [
+        omega ? join(named(L("Omega", "أوميغا"), num("omega", cell(omega, 0, "omega"))), range(omega, 0, "omega"), named(L("Cronbach's alpha", "ألفا كرونباخ"), num("alpha", cell(omega, 0, "alpha")))) : null,
+        halves ? named(L("Odd items against even items (Spearman-Brown)", "الفقرات الفردية مقابل الزوجية (سبيرمان-براون)"), num("r", cell(halves, "odd_even", "spearman_brown_unequal"))) : null,
+        twice ? named(L("The same people twice", "نفس الأشخاص مرتين"), `r = ${num("r", cell(twice, 0, "r"))}`) : null,
+        icc ? join(named("ICC", num("icc", cell(icc, 0, "icc"))), range(icc, 0, "icc")) : null,
+      ];
+    },
+    [
+      L("Omega does not need the items to weigh the same, and alpha does.", "أوميغا لا تشترط أن يكون وزن الفقرات متساويًا، أما ألفا فتشترط ذلك."),
+      L("With two times: how long the gap was, and why the thing measured should not change in it.", "عند التطبيق مرتين: كم كانت المدة بينهما، ولماذا لا يُتوقع أن يتغير ما نقيسه خلالها."),
+      L("A steady questionnaire can still measure the wrong thing, so validity needs evidence of its own.", "الاستبيان الثابت قد يقيس شيئًا آخر، لذلك يحتاج الصدق إلى دليل خاص به."),
+    ],
+  );
+  method(
+    "mixed_design",
+    kind("mixed_design"),
+    L("How do you know that the change comes from what was done with the group?", "كيف تعرف أن التغير سببه ما حدث مع المجموعة؟"),
+    ({ result }) => {
+      const [stats, gaps] = [find(result, "mixed_stats"), find(result, "mixed_gaps")];
+      const first = gaps?.rows[0]?.label.names[0];
+      return [
+        ...findingsOf(result, locale).filter((f) => f.main || f.key.startsWith("change:")).map(said),
+        ...(stats?.rows.flatMap((r, i) => (r.label.names.length > 1 ? [named(r.label.names.join(" - "), facts(is("M", "mean", cell(stats, i, "mean")), is("SD", "sd", cell(stats, i, "sd"))))] : [])) ?? []),
+        ...(gaps?.rows.flatMap((r, i) => (r.label.names[0] === first ? [named(L(`Gap at the start (${r.label.names.join(" - ")})`, `الفرق في البداية (${r.label.names.join(" - ")})`), pIs(cell(gaps, i, "p")))] : [])) ?? []),
+      ];
+    },
+    [
+      L("The result to read is the change that differs between the groups, not the change of one group alone.", "النتيجة المهمة هي اختلاف التغير بين المجموعات، وليس تغير مجموعة واحدة."),
+      L("How people were placed in the groups. Without chance assignment, other reasons stay possible.", "كيف تم توزيع الأشخاص على المجموعات. فبدون توزيع عشوائي تبقى أسباب أخرى ممكنة."),
+      L("What else happened to the groups between the times.", "ما الذي حدث للمجموعات أيضًا بين المرات."),
+    ],
+  );
+  method(
+    "blocks",
+    kind("blocks"),
+    L("Why did the factors enter in this order?", "لماذا دخلت العوامل بهذا الترتيب؟"),
+    (i) => findingsOf(i.result, locale).filter((f) => f.key.startsWith("step:")).map(said),
+    [
+      L("The order comes from theory or earlier studies, and was set before the results were seen.", "الترتيب مبني على نظرية أو دراسات سابقة، وتم تحديده قبل رؤية النتائج."),
+      L("What a step adds depends on what entered before it.", "ما تضيفه الخطوة يعتمد على ما دخل قبلها."),
+      L("Whether the added part is large enough to matter, not only significant.", "هل الجزء المضاف كبير بما يكفي ليكون مهمًا، وليس دالًا فقط."),
+    ],
+  );
+  method(
+    "partial",
+    kind("partial"),
+    L("Why were these columns held constant, and what may still explain the relationship?", "لماذا تم تثبيت هذه الأعمدة؟ وما الذي قد يفسر العلاقة غيرها؟"),
+    ({ result }) => {
+      const t = find(result, "partial_pairs");
+      return [
+        named(L("Held constant", "تم تثبيت"), result.notes.filter((n) => n.code === "kept_alike").map((n) => quote(n.detail.names[0] ?? n.detail.key)).join(", ")),
+        ...rows(t, (i) => join(named(L("before", "قبل التثبيت"), num("r", cell(t, i, "r_plain"))), named(L("after", "بعد التثبيت"), num("r", cell(t, i, "r_partial"))), pIs(cell(t, i, "p_holm") ?? cell(t, i, "p")))),
+      ];
+    },
+    [
+      L("Each column held constant can affect both sides of the relationship.", "كل عمود تم تثبيته يمكن أن يؤثر في طرفي العلاقة."),
+      L("A column that lies between the two takes away part of the relationship itself when it is held constant.", "إذا كان العمود يقع في الطريق بين الاثنين، فتثبيته يزيل جزءًا من العلاقة نفسها."),
+      L("What was not measured could not be held constant.", "ما لم يتم قياسه لا يمكن تثبيته."),
+    ],
+  );
+  method(
+    "known_number",
+    kind("known_number"),
+    L("Where does the known number come from, and is it fair to compare with it?", "من أين جاء الرقم المعروف؟ وهل المقارنة به عادلة؟"),
+    (i) => stats(i),
+    [
+      L("The source of the number: its people, its year and its measure.", "مصدر الرقم: من الأشخاص، وفي أي سنة، وبأي مقياس."),
+      L("The middle of a scale is a point on paper. It does not mean that people are neutral.", "منتصف المقياس نقطة على الورق، ولا يعني أن الناس محايدون."),
+      L("The number is treated as exact, although one from another sample is not.", "الرقم يُعامل كأنه مؤكد، مع أنه ليس كذلك إذا جاء من عينة أخرى."),
+    ],
+  );
+  method(
+    "many_choices",
+    kind("many_choices"),
+    L("Why do these percentages add up to more than 100%?", "لماذا يزيد مجموع هذه النسب عن 100%؟"),
+    (i) => {
+      const t = find(i.result, "choice_counts");
+      return [...rows(t, (row) => `${num("people_percent", cell(t, row, "people_percent"))}%`), ...stats(i)];
+    },
+    [
+      L("Each person could choose several answers, so the percentages are of the people and not of the choices.", "كان يمكن لكل شخص أن يختار أكثر من إجابة، فالنسب من الأشخاص وليست من الاختيارات."),
+      L("Each choice was tested on its own, with a correction for their number.", "تم اختبار كل اختيار وحده، مع تصحيح لعدد الاختيارات."),
+      L("What was done with people who chose nothing.", "ماذا حدث مع من لم يختاروا شيئًا."),
+    ],
+  );
   const signs = used.filter((i) => i.result.analysis === "answer_signs");
   if (signs.length > 0) {
     signs.forEach((i) => asked.add(i.id));
