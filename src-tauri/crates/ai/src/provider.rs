@@ -99,11 +99,11 @@ impl Assistant {
         }
         let claude = to.provider == Provider::Claude;
         let (path, body) = if claude {
-            ("messages", claude_body(model, &preview, task.schema()))
+            ("messages", claude_body(model, &preview, task.schema(false)))
         } else {
             (
                 "chat/completions",
-                chat_body(model, &preview, task.schema()),
+                chat_body(model, &preview, task.schema(to.provider == Provider::Local)),
             )
         };
         // A model on an ordinary computer can take minutes to load and answer.

@@ -84,7 +84,7 @@ export const AiSend: React.FC<{
       )}
       {error !== null && (
         <p className="callout callout-err" role="alert">
-          {explainAiError(error, locale)}
+          {explainAiError(error, locale, settings.provider)}
         </p>
       )}
       <div className="row-wrap">

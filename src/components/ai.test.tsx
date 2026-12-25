@@ -82,6 +82,7 @@ describe("AI assistant", () => {
   it("explains failures in both languages and says the app still works", () => {
     expect(explainAiError("ai_error|quota|", "ar")).toContain("رصيد");
     expect(explainAiError(new Error("ai_error|service|418"), "en")).toContain("418");
+    expect(explainAiError("ai_error|offline|", "en", "local")).not.toContain("internet");
     expect(explainAiError("anything", "en")).toContain("works as usual");
   });
 });

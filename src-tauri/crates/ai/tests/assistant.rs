@@ -104,7 +104,7 @@ fn step(
     group: &str,
     variables: &[&str],
 ) -> Value {
-    json!({"hypothesis": hypothesis, "analysis": analysis, "outcome": outcome, "group": group, "variables": variables, "reason": "سبب"})
+    json!({"hypothesis": hypothesis, "analysis": analysis, "outcome": outcome, "group": group, "variables": variables, "aim": "سبب"})
 }
 
 fn steps(steps: &[Value]) -> String {
@@ -140,13 +140,21 @@ fn result(title: &str, p: &str) -> Value {
 #[test]
 fn a_column_said_by_its_name_is_found_when_only_one_has_that_name() {
     let mut asked = plan(&[]);
-    let by_name = json!({"steps": [step(0, "compare_groups", "الدرجة", " النوع", &[])], "note": ""});
+    let by_name =
+        json!({"steps": [step(0, "compare_groups", "الدرجة", " النوع", &[])], "note": ""});
     let steps = |reply: Reply| match reply {
         Reply::Plan { steps, dropped, .. } => (steps, dropped),
         other => panic!("{other:?}"),
     };
     let (found, dropped) = steps(told(&asked, by_name.clone()));
-    assert_eq!((found[0].outcome.as_deref(), found[0].group.as_deref(), dropped), (Some("V2"), Some("V1"), 0));
+    assert_eq!(
+        (
+            found[0].outcome.as_deref(),
+            found[0].group.as_deref(),
+            dropped
+        ),
+        (Some("V2"), Some("V1"), 0)
+    );
     if let Task::Plan { columns, .. } = &mut asked {
         columns[0].name = "الدرجة".into();
     }
@@ -263,7 +271,7 @@ fn a_finding_must_quote_the_chapter() {
         "paragraphs": ["Training causes higher scores.", "The groups are equal. Training causes higher scores."],
         "results": [result("One", ".012")],
     }));
-    let finding = |paragraph: usize, quote: &str, kind: &str, better: &str| json!({"paragraph": paragraph, "quote": quote, "kind": kind, "why": "w", "better": better});
+    let finding = |paragraph: usize, quote: &str, kind: &str, better: &str| json!({"at": paragraph, "exact": quote, "kind": kind, "fault": "w", "rewrite": better});
     let Reply::Review { findings, dropped } = told(
         &asked,
         json!({"findings": [
@@ -327,11 +335,11 @@ fn topics_hold_only_answers_that_were_sent() {
     let reply = told(
         &themes(),
         json!({"topics": [
-            {"name": "Time", "answers": [1, 3, 3, 8, 0]},
-            {"name": " Money ", "answers": [3, 2]},
-            {"name": "Time", "answers": [2]},
-            {"name": "", "answers": [1]},
-            {"name": "Nobody", "answers": [9]},
+            {"name": "Time", "numbers": [1, 3, 3, 8, 0]},
+            {"name": " Money ", "numbers": [3, 2]},
+            {"name": "Time", "numbers": [2]},
+            {"name": "", "numbers": [1]},
+            {"name": "Nobody", "numbers": [9]},
         ]}),
     );
     let topic = |name: &str, answers: &[usize]| Topic {

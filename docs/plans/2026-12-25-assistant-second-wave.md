@@ -41,5 +41,5 @@ Claude  <- stdio ->  index.js in the .mcpb  <- 127.0.0.1, one line each way ->  
 
 - A free chat. Every question is about a chosen set of results.
 - Writing the discussion chapter, or an answer for the viva.
-- Choosing a test after seeing p: a plan is made from names, never from results.
+- Choosing a test after seeing p: a plan is made from names, never from results. Claude can read results, so its extension tells it not to propose another test because p was large, and the person sees each proposal first.
 - Changing Claude's own settings file. The person installs the extension with a double click, and removes it in Claude.

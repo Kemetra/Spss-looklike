@@ -1,6 +1,6 @@
 # Optional AI assistant: design
 
-Status: built for review. The owner has not yet commented on the details.
+Status: built. "Help me choose" was replaced on 2026-12-25 by plans with approval; that and the other new abilities are in the [second wave](../../plans/2026-12-25-assistant-second-wave.md).
 
 ## Intent
 The app does everything by itself with R, from menus or scripts. AI is a separate extra that a user turns on with their own API key. It helps choose an analysis, explains a result, and drafts the results paragraph.

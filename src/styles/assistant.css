@@ -36,6 +36,9 @@
   display: flex;
   gap: 6px;
 }
+.as-columns dt {
+  color: var(--text-muted);
+}
 .as-columns dd {
   margin: 0;
 }

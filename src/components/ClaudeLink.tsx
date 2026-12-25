@@ -71,7 +71,7 @@ export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
               <ul className="claude-calls">
                 {link.calls.map((c, i) => (
                   <li key={i}>
-                    {t.tools[c.tool] ?? c.tool} <bdi className="sheet-meta">{c.at.toLocaleTimeString(locale === "ar" ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</bdi>
+                    {t.tools[c.tool] ?? c.tool} <bdi className="sheet-meta">{c.at.toLocaleTimeString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</bdi>
                   </li>
                 ))}
               </ul>

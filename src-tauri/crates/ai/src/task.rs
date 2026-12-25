@@ -201,6 +201,7 @@ pub struct Topic {
 
 /// More steps than this are not read before they are approved.
 const MAX_STEPS: usize = 12;
+const MAX_VARIABLES: usize = 30;
 /// As long as a topic may be in the app.
 const MAX_TOPIC_CHARS: usize = 120;
 const FINDING_KINDS: [&str; 6] = ["cause", "proof", "equal", "size", "beyond", "number"];
@@ -221,8 +222,8 @@ analyses only, with columns by their key. Use as few steps as possible, and neve
 In each step use an empty string for an outcome or group that the analysis does not need, and an \
 empty list for variables that are not needed. An outcome must be numeric unless the analysis says \
 otherwise. Never put the same column twice in one step. If the question needs the same people \
-measured twice, use only an analysis that says it is for that. In reason, say why in one short \
-sentence, using column names and not keys. If something asked for does not fit any listed \
+measured twice, use only an analysis that says it is for that. In aim, say first in one short \
+sentence what is asked and why the analysis fits it, using column names and not keys. If something asked for does not fit any listed \
 analysis or column, leave it out of the steps and say so in note in one sentence; otherwise use an \
 empty string for note.";
 
@@ -317,13 +318,14 @@ would. Never mention the number of a result in the text. {RESULT_RULES}"
                 }
                 (
                     "Read this results chapter as a strict but fair supervisor. Find only the \
-sentences that claim more than the results allow. For each, copy the exact words from the \
-paragraph into quote, and choose kind: cause (says that one thing causes another), proof (says \
+sentences that claim more than the results allow. For each, put the number of the paragraph in at, copy its \
+exact words into exact, say in one sentence in fault what is wrong, and choose kind: cause (says that one thing causes another), proof (says \
 that something is proven or certain), equal (reads p of .05 or more as no difference or no \
 relationship), size (calls a weak effect strong, or ignores that it is small), beyond (speaks \
 about people or things that were not studied), number (a number that the results do not have). In \
-why, say what is wrong in one sentence. In better, write the sentence as it should be, with the \
-same numbers and no new ones. Do not report style, spelling or missing sentences. If nothing \
+rewrite, write the sentence as it should be, with the \
+same numbers and no new ones. Report each sentence once. Do not report style, spelling, missing sentences, or a \
+sentence that says no more than the results do. If nothing \
 claims too much, use an empty list."
                         .to_string(),
                     *language,
@@ -375,7 +377,7 @@ missing, use an empty string for next."
 answers into topics. Use a topic from topics when it fits, with exactly the same name, and add new \
 ones only where needed, 8 at most in all. A name has 1 to 5 words and says what the people said, \
 not what it means. An answer may be in more than one topic. Leave out answers that say nothing, \
-and never invent an answer."
+and never invent an answer. In numbers, list the numbers of the answers of the topic."
                         .to_string(),
                     *language,
                     pretty(&ThemesContent {
@@ -397,49 +399,76 @@ and never invent an answer."
         matches!(self, Self::Themes { .. })
     }
 
-    /// The shape the reply must have.
-    pub(crate) fn schema(&self) -> Option<Value> {
+    /// The shape the reply must have. The fields come in the order of the alphabet, and a small model
+    /// writes them in that order, so a reason has a name that comes before what it is the reason for.
+    /// `lengths` keeps a small model from an empty list, and from one that never ends. Not every online
+    /// service accepts them.
+    pub(crate) fn schema(&self, lengths: bool) -> Option<Value> {
         let text = || json!({"type": "string"});
         let number = || json!({"type": "integer"});
         let list = |of: Value| json!({"type": "array", "items": of});
+        let between = |least: usize, most: usize, of: Value| {
+            let mut list = list(of);
+            if lengths {
+                list["minItems"] = json!(least);
+                list["maxItems"] = json!(most);
+            }
+            list
+        };
         Some(match self {
             Self::Explain { .. } | Self::Draft { .. } => return None,
             Self::Plan { .. } => object(&[
                 (
                     "steps",
-                    list(object(&[
-                        ("hypothesis", number()),
-                        ("analysis", text()),
-                        ("outcome", text()),
-                        ("group", text()),
-                        ("variables", list(text())),
-                        ("reason", text()),
-                    ])),
+                    between(
+                        0,
+                        MAX_STEPS,
+                        object(&[
+                            ("aim", text()),
+                            ("analysis", text()),
+                            ("group", text()),
+                            ("hypothesis", number()),
+                            ("outcome", text()),
+                            ("variables", between(0, MAX_VARIABLES, text())),
+                        ]),
+                    ),
                 ),
                 ("note", text()),
             ]),
             Self::Answer { .. } => object(&[(
                 "sentences",
-                list(object(&[("text", text()), ("results", list(number()))])),
+                between(
+                    1,
+                    8,
+                    object(&[("results", between(0, 6, number())), ("text", text())]),
+                ),
             )]),
             Self::Review { .. } => object(&[(
                 "findings",
-                list(object(&[
-                    ("paragraph", number()),
-                    ("quote", text()),
-                    ("kind", json!({"type": "string", "enum": FINDING_KINDS})),
-                    ("why", text()),
-                    ("better", text()),
-                ])),
+                between(
+                    0,
+                    10,
+                    object(&[
+                        ("at", number()),
+                        ("exact", text()),
+                        ("fault", text()),
+                        ("kind", json!({"type": "string", "enum": FINDING_KINDS})),
+                        ("rewrite", text()),
+                    ]),
+                ),
             )]),
             Self::Examine { .. } => object(&[
                 ("comment", text()),
-                ("missing", list(text())),
+                ("missing", between(0, 3, text())),
                 ("next", text()),
             ]),
             Self::Themes { .. } => object(&[(
                 "topics",
-                list(object(&[("name", text()), ("answers", list(number()))])),
+                between(
+                    1,
+                    8,
+                    object(&[("name", text()), ("numbers", between(1, 60, number()))]),
+                ),
             )]),
         })
     }
@@ -631,7 +660,7 @@ struct RawStep {
     #[serde(default)]
     variables: Vec<String>,
     #[serde(default)]
-    reason: String,
+    aim: String,
 }
 
 fn read_plan(
@@ -704,7 +733,7 @@ fn read_step(
         outcome,
         group,
         variables,
-        reason: raw.reason.trim().to_string(),
+        reason: raw.aim.trim().to_string(),
     })
 }
 
@@ -758,12 +787,14 @@ struct RawReview {
 
 #[derive(Deserialize)]
 struct RawFinding {
-    #[serde(default)]
+    #[serde(default, rename = "at")]
     paragraph: usize,
+    #[serde(rename = "exact")]
     quote: String,
     kind: String,
+    #[serde(rename = "fault")]
     why: String,
-    #[serde(default)]
+    #[serde(default, rename = "rewrite")]
     better: String,
 }
 
@@ -773,7 +804,7 @@ fn read_review(
     results: &[ResultText],
 ) -> Result<Reply, AiError> {
     let raw: RawReview = read_json(text)?;
-    let found = raw.findings.len();
+    let mut dropped = 0;
     let source = format!("{}\n{}", paragraphs.join("\n"), pretty(&results)?);
     let mut findings: Vec<Finding> = Vec::new();
     for f in raw.findings {
@@ -783,12 +814,14 @@ fn read_review(
             .trim_matches(['"', '«', '»', '“', '”'])
             .trim();
         if quote.is_empty() || !FINDING_KINDS.contains(&f.kind.as_str()) {
+            dropped += 1;
             continue;
         }
         // The place that was named is tried first, because one sentence can stand twice.
         let holds = |i: &usize| paragraphs.get(*i).is_some_and(|p| p.contains(quote));
         let named = f.paragraph.checked_sub(1).filter(holds);
         let Some(place) = named.or_else(|| (0..paragraphs.len()).find(holds)) else {
+            dropped += 1;
             continue;
         };
         if findings
@@ -806,10 +839,7 @@ fn read_review(
         });
     }
     findings.sort_by_key(|f| f.paragraph);
-    Ok(Reply::Review {
-        dropped: found - findings.len(),
-        findings,
-    })
+    Ok(Reply::Review { findings, dropped })
 }
 
 #[derive(Deserialize)]
@@ -829,7 +859,7 @@ struct RawThemes {
 #[derive(Deserialize)]
 struct RawTopic {
     name: String,
-    #[serde(default)]
+    #[serde(default, rename = "numbers")]
     answers: Vec<usize>,
 }
 

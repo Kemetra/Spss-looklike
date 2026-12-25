@@ -109,7 +109,7 @@ export const AiPlanForm: React.FC<{
 function recordOf(plan: Plan, data: DatasetSummary, items: OutputItem[], locale: "ar" | "en"): string {
   const t = assistantText[locale].plan;
   const { kinds } = dataAnalysisText[locale];
-  const when = new Date().toLocaleString(locale === "ar" ? "ar-EG" : "en-GB", { dateStyle: "long", timeStyle: "short" });
+  const when = new Date().toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
   const earlier = items.filter((i) => i.kind === "analysis" && i.result.fileSha256 === data.sha256).length;
   const steps = plan.hypotheses.map((h, i) => {
     const own = plan.steps.filter((s) => s.wanted && s.hypothesis === i + 1);
@@ -210,7 +210,7 @@ export const PlanCard: React.FC<{
               <dl className="as-columns">
                 {columnsOf(data, step, locale).map(([label, names]) => (
                   <div key={label}>
-                    <dt>{label}</dt>
+                    <dt>{label}:</dt>
                     <dd>
                       <bdi>{names}</bdi>
                     </dd>

@@ -32,7 +32,7 @@ The menu follows the order of the work. Its names are the `data-menu` values tha
 | **R scripts** (`scripts`) | One page | Write and run a script, install R libraries, make a screen for a command. |
 | **Study in a folder** (`study`) | Summary, analyses, results, report, each with its study outline | The gated studies: see each state and what it waits for, run with explicit confirmation, read results, save the report. |
 | **How we checked the numbers** (`checks`) | One page | See below. |
-| **Settings** (`settings`) | One page | Language, text size, location of R, package check, the optional AI. |
+| **Settings** (`settings`) | One page | Language, text size, location of R, package check, the optional AI, the app inside Claude. |
 
 The bar above shows the open file on every page, the box that finds any page, analysis or saved result (Ctrl K), and the language switch.
 
@@ -40,7 +40,7 @@ Rules for the **list of analyses**: every analysis has one place in `src/views/c
 
 **How we checked the numbers** opens from the menu on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
 
-Rules for a result under **Analysis**: it never stands beside choices that did not produce it. After the first Run, a changed choice updates it by itself; until then the old numbers are dimmed and cannot be saved. A new kind of analysis, a new file or an AI suggestion waits for Run. Choices are saved automatically and offered at the next start; if the file changed, nothing runs until the person has checked them.
+Rules for a result under **Analysis**: it never stands beside choices that did not produce it. After the first Run, a changed choice updates it by itself; until then the old numbers are dimmed and cannot be saved. A new kind of analysis, a new file or a step opened from a proposed plan waits for Run. A plan runs only after **Approve**, puts each result in Output, and never changes the result on the page. Choices are saved automatically and offered at the next start; if the file changed, nothing runs until the person has checked them.
 
 Rules for **Check the data** and **Prepare the questionnaire**: the app only points out and suggests. Nothing is deleted, reversed, filled in or turned into numbers until the person approves it, every step can be undone, and each result lists the steps behind it.
 

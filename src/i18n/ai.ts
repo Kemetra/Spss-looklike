@@ -55,6 +55,7 @@ const en = {
     bad_key: "The service did not accept the key. Check it in Settings.",
     key_store: "Windows could not save or read the key.",
     offline: "The service could not be reached. Check the internet connection.",
+    localOffline: "The model program on this computer did not answer. Open it, and check its port in Settings.",
     timeout: "The service took too long to reply.",
     quota: "The balance or the allowed use of your account has run out, or there were too many requests. Check your account, or wait a little.",
     busy: "The service is busy now. Try again later.",
@@ -124,6 +125,7 @@ const ar: typeof en = {
     bad_key: "الخدمة لم تقبل المفتاح. راجعه في الإعدادات.",
     key_store: "تعذّر على Windows حفظ المفتاح أو قراءته.",
     offline: "تعذّر الوصول إلى الخدمة. راجع اتصال الإنترنت.",
+    localOffline: "لم يرد برنامج النموذج الموجود على هذا الجهاز. افتحه، وراجع رقم المنفذ في الإعدادات.",
     timeout: "تأخرت الخدمة في الرد.",
     quota: "انتهى رصيد حسابك أو الحد المسموح به، أو كانت الطلبات كثيرة. راجع حسابك أو انتظر قليلًا.",
     busy: "الخدمة مشغولة الآن. جرّب لاحقًا.",
@@ -140,10 +142,10 @@ const ar: typeof en = {
 
 export const aiText = { en, ar };
 
-export function explainAiError(error: unknown, locale: "ar" | "en"): string {
+export function explainAiError(error: unknown, locale: "ar" | "en", provider?: AiProvider): string {
   const raw = error instanceof Error ? error.message : String(error);
   const t = aiText[locale];
   const [marker, code, detail] = raw.split("|");
-  const text = marker === "ai_error" ? t.errors[code] : undefined;
+  const text = marker === "ai_error" ? t.errors[code === "offline" && provider === "local" ? "localOffline" : code] : undefined;
   return `${text ? (detail ? `${text} ${detail}.` : text) : t.unknownError} ${t.stillWorks}`;
 }
