@@ -22,7 +22,7 @@ function model(average: [gap: number, p: number], lines: [gap: number, p: number
     structure: { constructs: ["A", "Y"].map((name) => ({ name, items: [`${name}1`, `${name}2`], formative: false })), paths: [[0, 1]] },
     tables: [
       table("pls_paths", ["b", "se", "t", "p"], [row("L1|L2", ["A", "Y"], [0.5, 0.1, 5, 0.001])]),
-      table("pls_predict", ["q2_predict", "rmse", "rmse_lm", "rmse_ia", "mae", "mae_lm", "mae_ia"], [row("V3", ["Y1"], [0.35, 0.55, 0.57, 0.68, 0.44, 0.43, 0.55]), row("V4", ["Y2"], [-0.01, 0.9, 0.9, 0.89, 0.7, 0.71, 0.69])]),
+      table("pls_predict", ["q2_predict", "rmse", "rmse_lm", "rmse_ia", "mae", "mae_lm", "mae_ia"], [row("V3", ["Y1"], [0.35, 0.55, 0.57, 0.68, 0.44, 0.43, 0.55]), row("V4", ["Y2"], [-0.01, 0.9004, 0.8996, 0.89, 0.7, 0.71, 0.69])]),
       table("pls_predict_axes", ["q2_predict", "rmse", "mae"], [row("L2", ["Y"], [0.53, 0.68, 0.55])]),
       test("pls_cvpat_average", average),
       ...(lines ? [test("pls_cvpat_lines", lines)] : []),
@@ -46,6 +46,7 @@ describe("predicting people that the model has not seen", () => {
     const { tables, figures, notes } = buildReport(model([-0.2, 0.0001], [0.05, 0.001]), "en").more!;
     const [items] = tables.filter((t) => t.title.startsWith("Predicting people the model has not seen: items"));
     expect(items.headers.slice(1, 4)).toEqual(["Q²predict", "PLS-SEM: RMSE", "Linear model (LM): RMSE"]);
+    // Two errors that are printed alike (0.900) carry no mark.
     expect(items.marks).toEqual([["good", "good", null, null, "high", null, null], ["low", null, null, null, "good", null, null]]);
     expect(items.place).toMatchObject({ part: "Prediction", card: "PLSpredict MV summary" });
     // A test in favour of the other way is no good news, however small its p.

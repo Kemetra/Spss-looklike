@@ -58,7 +58,8 @@ export const PREDICT_NOTES: Record<string, (names: string) => Pair> = {
   ],
 };
 
-const PERCEPTIBLE = 1e-9;
+/** Two errors that are printed alike are neither better nor worse. */
+const alike = (a: number, b: number) => a.toFixed(3) === b.toFixed(3);
 const at = (t: ResultTable | undefined, row: string, col: string): number | null => t?.rows.find((r) => r.label.key === row)?.cells[t.columns.findIndex((c) => c.key === col)] ?? null;
 
 /** The errors of the model beside those of the linear regression, and tests that go in favour of the model. */
@@ -72,7 +73,7 @@ export function predictMarks(id: string, columns: string[], numbers: (number | n
         if (v === null) return null;
         if (columns[c] === "q2_predict") return v > 0 ? "good" : "low";
         const other = row[place(`${columns[c]}_lm`)] ?? null;
-        if (!["rmse", "mae"].includes(columns[c]) || other === null || Math.abs(v - other) < PERCEPTIBLE) return null;
+        if (!["rmse", "mae"].includes(columns[c]) || other === null || alike(v, other)) return null;
         compared = true;
         return v < other ? "good" : "high";
       }),
