@@ -121,9 +121,11 @@ routes <- function(k, serial) {
 # ones before it, so one factor gives every equation.
 path_slopes <- function(S, k, serial) {
   q <- ncol(S)
-  R <- suppressWarnings(tryCatch(chol(S), error = function(e) NULL))
-  # A column that the others explain completely in this sample has no slope of its own.
-  if (is.null(R) || any(diag(R)^2 < 1e-10 * diag(S))) return(NULL)
+  use <- seq_len(q - 1L)
+  R <- suppressWarnings(tryCatch(chol(S[use, use, drop = FALSE]), error = function(e) NULL))
+  # A predictor that the others explain completely in this sample has no slope of its own. The
+  # result may be explained completely: its slopes are still known.
+  if (is.null(R) || any(diag(R)^2 < 1e-10 * diag(S)[use])) return(NULL)
   x <- q - k - 1L
   m <- x + seq_len(k)
   before <- function(j) seq_len(if (serial) j - 1L else x)
@@ -133,7 +135,7 @@ path_slopes <- function(S, k, serial) {
     slopes[use, i] <- backsolve(R[use, use, drop = FALSE], R[use, m[[i]]])
   }
   use <- seq_len(q - 1L)
-  slopes[use, k + 1L] <- backsolve(R[use, use, drop = FALSE], R[use, q])
+  slopes[use, k + 1L] <- backsolve(R, backsolve(R, S[use, q], transpose = TRUE))
   slopes[c(x, m), , drop = FALSE]
 }
 

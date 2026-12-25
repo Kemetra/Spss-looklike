@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
+pub(crate) const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 /// Mediation, moderation and questions about a regression, read by the script above.
 const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 /// How well a regression predicts people it has not seen, read by the script above.
@@ -25,7 +25,17 @@ const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
 /// The cause map, which also uses the models.
 const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
-const RUN_PREFIX: &str = "thesis-studio-run-";
+/// The files beside the script, in the order they are read.
+pub(crate) const PARTS: [(&str, &str); 7] = [
+    ("models.R", MODELS),
+    ("prediction.R", PREDICTION),
+    ("pls.R", PLS),
+    ("pls_more.R", PLS_MORE),
+    ("theories.R", THEORIES),
+    ("tests.R", TESTS),
+    ("cause_map.R", CAUSE_MAP),
+];
+pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
 pub(crate) const SCRIPT_PREFIX: &str = "thesis-studio-script-";
@@ -307,7 +317,7 @@ impl Model {
 
 impl DataAnalysisRequest {
     /// Every column that takes part, except the items behind an axis score.
-    fn columns(&self) -> impl Iterator<Item = &String> {
+    pub(crate) fn columns(&self) -> impl Iterator<Item = &String> {
         (self
             .outcome
             .iter()
@@ -459,15 +469,29 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     let dir = &work.0;
     // Relative to the run folder: R on Windows can fail on a path with a non-English user name.
     let script = Path::new("analyze_data.R");
-    let log = dir.join("r.log");
     fs::write(dir.join(script), SCRIPT)?;
-    fs::write(dir.join("models.R"), MODELS)?;
-    fs::write(dir.join("prediction.R"), PREDICTION)?;
-    fs::write(dir.join("pls.R"), PLS)?;
-    fs::write(dir.join("pls_more.R"), PLS_MORE)?;
-    fs::write(dir.join("theories.R"), THEORIES)?;
-    fs::write(dir.join("tests.R"), TESTS)?;
-    fs::write(dir.join("cause_map.R"), CAUSE_MAP)?;
+    for (name, part) in PARTS {
+        fs::write(dir.join(name), part)?;
+    }
+    let result = run_in_folder(rscript, dir, script, args, "result.csv")?;
+    let mut rows = Vec::new();
+    for record in csv::Reader::from_path(result)?.records() {
+        let record = record?;
+        let at = |i: usize| record.get(i).unwrap_or_default().to_string();
+        rows.push([at(0), at(1), at(2), at(3)]);
+    }
+    Ok(rows)
+}
+
+/// Runs one of the app's scripts inside `dir` and returns the file it had to write there.
+pub(crate) fn run_in_folder(
+    rscript: &Path,
+    dir: &Path,
+    script: &Path,
+    args: &[String],
+    output: &str,
+) -> CoreResult<PathBuf> {
+    let log = dir.join("r.log");
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -494,7 +518,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
         }
         std::thread::sleep(Duration::from_millis(40));
     };
-    let result = dir.join("result.csv");
+    let result = dir.join(output);
     if !status.success() || !result.is_file() {
         let log = fs::read(&log).unwrap_or_default();
         let log = String::from_utf8_lossy(&log);
@@ -504,13 +528,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
             tail.into_iter().rev().collect::<Vec<_>>().join("\n"),
         ));
     }
-    let mut rows = Vec::new();
-    for record in csv::Reader::from_path(result)?.records() {
-        let record = record?;
-        let at = |i: usize| record.get(i).unwrap_or_default().to_string();
-        rows.push([at(0), at(1), at(2), at(3)]);
-    }
-    Ok(rows)
+    Ok(result)
 }
 
 fn numeric_column(data: &Dataset, key: &str) -> CoreResult<usize> {
@@ -528,7 +546,7 @@ fn known_column(data: &Dataset, key: &str) -> CoreResult<usize> {
 }
 
 /// Checks the choices and returns the arguments for the script.
-fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<String>> {
+pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<String>> {
     let mut variables: Vec<&String> = Vec::new();
     for v in &req.variables {
         if !variables.contains(&v) {
@@ -926,7 +944,7 @@ fn same_two_answers(
 }
 
 /// Whether the person said that this value means "no answer" in this analysis.
-fn is_left_out(data: &Dataset, req: &DataAnalysisRequest, column: usize, value: f64) -> bool {
+pub(crate) fn is_left_out(data: &Dataset, req: &DataAnalysisRequest, column: usize, value: f64) -> bool {
     req.missing_codes
         .iter()
         .any(|m| m.value == value && m.column == data.summary.columns[column].key)
@@ -1058,7 +1076,7 @@ fn chosen_map(req: &DataAnalysisRequest) -> CoreResult<&CauseMap> {
 }
 
 /// The averaged columns and the answer range behind a score column.
-fn axis<'a>(data: &'a Dataset, key: &str) -> CoreResult<(&'a Vec<String>, i64, i64)> {
+pub(crate) fn axis<'a>(data: &'a Dataset, key: &str) -> CoreResult<(&'a Vec<String>, i64, i64)> {
     match &data.summary.columns[known_column(data, key)?].origin {
         Some(Origin::Score {
             items, min, max, ..
@@ -1067,7 +1085,7 @@ fn axis<'a>(data: &'a Dataset, key: &str) -> CoreResult<(&'a Vec<String>, i64, i
     }
 }
 
-fn is_total(data: &Dataset, key: &str) -> bool {
+pub(crate) fn is_total(data: &Dataset, key: &str) -> bool {
     data.index_of(key).is_some_and(|i| {
         matches!(
             data.summary.columns[i].origin,
@@ -1076,7 +1094,7 @@ fn is_total(data: &Dataset, key: &str) -> bool {
     })
 }
 
-fn is_reversed(data: &Dataset, key: &str) -> bool {
+pub(crate) fn is_reversed(data: &Dataset, key: &str) -> bool {
     data.index_of(key).is_some_and(|i| {
         matches!(
             data.summary.columns[i].origin,

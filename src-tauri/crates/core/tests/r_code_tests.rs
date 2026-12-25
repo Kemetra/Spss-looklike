@@ -1,0 +1,257 @@
+//! "R code": every analysis gives a script that repeats all of its numbers without the app.
+
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::Arc;
+use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::number_checks::sample_questionnaire;
+use thesis_studio_core::r_code::{r_code, written, RCode, RCodeRequest};
+use thesis_studio_core::runtime::find_rscript_executable;
+
+fn rscript() -> Option<PathBuf> {
+    find_rscript_executable(None)
+}
+
+fn sample() -> Arc<Dataset> {
+    let bytes = sample_questionnaire("ar").1;
+    Arc::new(load_built_in_csv("استبيان.csv", bytes).unwrap())
+}
+
+fn nothing() -> Value {
+    json!({"missing": [], "codings": [], "axes": []})
+}
+
+fn ask(preparation: Value, request: Value, locale: &str) -> RCodeRequest {
+    let mut request = request;
+    request["token"] = json!("");
+    serde_json::from_value(json!({
+        "path": null, "sheet": null, "encoding": null, "sha256": "",
+        "preparation": preparation, "request": request, "locale": locale,
+    }))
+    .unwrap()
+}
+
+/// Both kinds of script must repeat every number; analyses without a readable one say so.
+fn repeats(data: &Arc<Dataset>, preparation: Value, request: Value, readable: bool) -> RCode {
+    let rscript = rscript().unwrap();
+    let ask = ask(preparation, request.clone(), "ar");
+    let own = written(data, &ask, &rscript, "البيانات.csv", false)
+        .unwrap()
+        .unwrap();
+    assert_eq!((own.same, own.readable), (own.numbers, false), "{request}");
+    let first = written(data, &ask, &rscript, "البيانات.csv", true)
+        .unwrap_or_else(|e| panic!("{request}: {e}"));
+    assert_eq!(first.is_some(), readable, "{request}");
+    let code = first.unwrap_or(own);
+    if code.same < code.numbers {
+        println!("{}", code.code);
+    }
+    assert_eq!(code.same, code.numbers, "{request}");
+    let cells = (code.result.tables.iter())
+        .flat_map(|t| t.rows.iter().flat_map(|r| &r.cells))
+        .flatten()
+        .count();
+    assert_eq!(code.numbers, cells);
+    assert!(!code.code.contains("#use") && !code.code.contains("<<ا"));
+    code
+}
+
+#[test]
+fn describing_the_sample() {
+    if rscript().is_none() {
+        return;
+    }
+    let missing = json!([{"column": "V2", "value": 99}]);
+    let request = json!({"analysis": "descriptives", "variables": ["V1", "V2", "V3", "V4", "V19"], "missingCodes": missing});
+    repeats(&sample(), nothing(), request, true);
+}
+
+#[test]
+fn comparing_groups() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    for group in ["V1", "V3"] {
+        for ranks in [false, true] {
+            let request = json!({"analysis": "compare_groups", "outcome": "V19", "group": group, "ranks": ranks, "scheffe": true});
+            repeats(&data, nothing(), request, true);
+        }
+    }
+}
+
+#[test]
+fn relationships() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    for method in ["pearson", "spearman"] {
+        for variables in [json!(["V17", "V19"]), json!(["V2", "V17", "V18", "V19"])] {
+            let request = json!({"analysis": "correlation", "variables": variables, "method": method, "completeRows": method == "spearman"});
+            repeats(&data, nothing(), request, true);
+        }
+    }
+    for robust in [false, true] {
+        for variables in [json!(["V17"]), json!(["V17", "V18", "V1", "V3"])] {
+            let request = json!({"analysis": "regression", "outcome": "V19", "variables": variables, "robust": robust});
+            repeats(&data, nothing(), request, true);
+        }
+    }
+    for items in [json!(["V9", "V10"]), json!(["V9", "V10", "V11", "V12"])] {
+        repeats(&data, nothing(), json!({"analysis": "reliability", "variables": items}), true);
+    }
+}
+
+#[test]
+fn repeated_measures_and_categories() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    for variables in [json!(["V17", "V18"]), json!(["V17", "V18", "V19"])] {
+        for ranks in [false, true] {
+            repeats(&data, nothing(), json!({"analysis": "repeated", "variables": variables, "ranks": ranks}), true);
+        }
+    }
+    for (first, second) in [("V1", "V3"), ("V3", "V4"), ("V4", "V5")] {
+        repeats(&data, nothing(), json!({"analysis": "association", "outcome": first, "group": second}), true);
+    }
+    // Few people, two by two, and the same question asked twice with other codes for the words.
+    let mut text = String::from("قبل,بعد,النوع\n");
+    for i in 0..40 {
+        let before = if i % 3 == 0 { "نعم" } else { "لا" };
+        let after = if i % 2 == 0 { "نعم" } else { "لا" };
+        text += &format!("{before},{after},{}\n", if i % 5 == 0 { "ذكر" } else { "أنثى" });
+    }
+    let data = Arc::new(load_built_in_csv("قبل وبعد.csv", text.as_bytes()).unwrap());
+    repeats(&data, nothing(), json!({"analysis": "association", "outcome": "V1", "group": "V3"}), true);
+    repeats(&data, nothing(), json!({"analysis": "association", "outcome": "V1", "group": "V2", "paired": true}), true);
+}
+
+#[test]
+fn mediation() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    for (focal, mediators, held, serial, robust) in [
+        ("V17", json!(["V18"]), json!([]), false, false),
+        ("V1", json!(["V17", "V18"]), json!(["V3"]), true, true),
+        ("V2", json!(["V17", "V18"]), json!([]), false, false),
+    ] {
+        let model = json!({"focal": focal, "mediators": mediators, "moderator": null, "serial": serial});
+        let request = json!({"analysis": "mediation", "outcome": "V19", "variables": held, "model": model, "robust": robust});
+        repeats(&data, nothing(), request, true);
+    }
+}
+
+#[test]
+fn moderation() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    for (focal, moderator, held, robust) in [
+        ("V17", "V1", json!([]), false),
+        ("V17", "V18", json!(["V2"]), true),
+        ("V1", "V3", json!(["V18"]), false),
+        ("V18", "V2", json!([]), false),
+    ] {
+        let model = json!({"focal": focal, "mediators": [], "moderator": moderator, "serial": false});
+        let request = json!({"analysis": "moderation", "outcome": "V19", "variables": held, "model": model, "robust": robust});
+        repeats(&data, nothing(), request, true);
+    }
+}
+
+#[test]
+fn larger_models_carry_the_functions_of_the_app() {
+    if rscript().is_none() {
+        return;
+    }
+    let data = sample();
+    let construct = |name: &str, items: &[&str]| json!({"name": name, "items": items});
+    let structure = json!({
+        "constructs": [construct("السهولة", &["V4", "V5", "V6"]), construct("التفاعل", &["V9", "V10", "V11"])],
+        "paths": [[0, 1]],
+    });
+    let pls = json!({"analysis": "pls", "variables": [], "structure": structure});
+    let code = repeats(&data, nothing(), pls, false);
+    assert!(code.code.contains("السهولة"));
+    let claim = |target: &str, place: u8| json!({"target": target, "sign": 1, "place": place});
+    let theory = |a: u8, b: u8| json!({"name": "", "claims": [claim("V17", a), claim("V18", b)], "tiedEqual": false});
+    let theories = json!({"analysis": "theories", "outcome": "V19", "variables": ["V17", "V18"], "theories": [theory(1, 2), theory(2, 1)]});
+    repeats(&data, nothing(), theories, false);
+    let question = json!({"factor": "V17", "from": 2, "to": 4, "matters": null});
+    let regression = json!({"analysis": "ask", "outcome": "V19", "variables": ["V17", "V1"], "question": question});
+    repeats(&data, nothing(), regression, false);
+    repeats(&data, nothing(), json!({"analysis": "prediction", "outcome": "V19", "variables": ["V17", "V18"]}), false);
+    let node = |name: &str| json!({"name": name, "hidden": false, "x": 0, "y": 0});
+    let map = json!({
+        "nodes": [node("V17"), node("V19"), node("V3")], "arrows": [[0, 1], [2, 0], [2, 1]],
+        "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": [],
+    });
+    repeats(&data, nothing(), json!({"analysis": "cause_map", "outcome": "V19", "variables": ["V3"], "map": map}), false);
+}
+
+/// Words with numbers, reversed items, axes, a total, people left out and codes for no answer.
+#[test]
+fn a_prepared_questionnaire() {
+    if rscript().is_none() {
+        return;
+    }
+    let words = ["غير موافق", "محايد", "موافق"];
+    let mut text = String::from("النوع,\"سؤال \"\"1\"\"\nسطر ثان\",س2,س3,س4,العمر,ملاحظة\n");
+    for i in 0..60usize {
+        let answer = |k: usize| if (i + k) % 17 == 0 { "" } else { words[(i * i + k * i + k) % 3] };
+        text += &format!(
+            "{},{},{},{},{},{},\"قال \"\"نعم\"\", {}\"\n",
+            if i % 2 == 0 { "ذكر" } else { "أنثى" },
+            answer(1), answer(2), 1 + (i * 7 + 1) % 3, 1 + (i * i + i) % 3,
+            if i % 11 == 0 { 99 } else { 20 + i % 9 },
+            i % 4,
+        );
+    }
+    let data = Arc::new(load_built_in_csv("استبيان.csv", text.as_bytes()).unwrap());
+    let answers = json!([{"text": "غير موافق", "value": 1}, {"text": "محايد", "value": 2}, {"text": "موافق", "value": 3}]);
+    let axis = |key: &str, items: Value, reversed: Value| json!({"key": key, "name": format!("محور {key}"), "items": items, "reversed": reversed, "min": 1, "max": 3, "minAnswered": 0.5});
+    let preparation = json!({
+        "excluded": [{"type": "rows", "rows": [3, 9]}, {"type": "answer", "column": "V7", "text": "قال \"نعم\", 3"}, {"type": "answer", "column": "V6", "text": "25"}],
+        "missing": [{"column": "V6", "value": 99}],
+        "codings": [{"columns": ["V2", "V3"], "answers": answers}],
+        "axes": [axis("S1", json!(["C2", "C3"]), json!(["C3"])), axis("S2", json!(["V4", "V5"]), json!(["V4"])), axis("S3", json!(["S1", "S2"]), json!([]))],
+    });
+    repeats(&data, preparation.clone(), json!({"analysis": "item_table", "variables": ["S1", "S2", "S3"]}), true);
+    repeats(&data, preparation.clone(), json!({"analysis": "descriptives", "variables": ["S1", "S3", "C2", "V6"], "missingCodes": [{"column": "V6", "value": 21}]}), true);
+    let code = repeats(&data, preparation, json!({"analysis": "compare_groups", "outcome": "S3", "group": "V1"}), true);
+    // Only the columns that this analysis needs go with the script.
+    assert!(!code.data.lines().next().unwrap().contains("العمر.."));
+}
+
+#[test]
+fn two_people_of_a_family_in_one_row() {
+    if rscript().is_none() {
+        return;
+    }
+    let mut text = String::from("الأسرة,من,س1,س2,المدينة\n");
+    for i in 0..50usize {
+        for (who, shift) in [("الأب", 0), ("الأم", 2)] {
+            // Some families have one person, and one has three.
+            if (i % 12 == 5 && shift == 0) || i == 7 {
+                continue;
+            }
+            text += &format!("أسرة {i},{who},{},{},{}\n", 1 + (i * 3 + shift * i) % 5, 1 + (i * i / 3 + shift) % 5, ["القاهرة", "الجيزة"][i % 2]);
+        }
+    }
+    text += "أسرة 3,الأم,1,1,القاهرة\n,الأم,2,2,القاهرة\n";
+    let data = Arc::new(load_built_in_csv("أسر.csv", text.as_bytes()).unwrap());
+    let axis = json!({"key": "S1", "name": "القرب", "items": ["V3", "V4"], "reversed": ["V4"], "min": 1, "max": 5, "minAnswered": 1});
+    let joined = json!({"unit": "V1", "role": "V2", "first": "الأم", "second": "الأب"});
+    let preparation = json!({"missing": [], "codings": [], "axes": [axis], "joined": joined});
+    repeats(&data, preparation.clone(), json!({"analysis": "repeated", "variables": ["S1a", "S1b"]}), true);
+    repeats(&data, preparation.clone(), json!({"analysis": "correlation", "variables": ["S1", "S1d", "S1g"]}), true);
+    repeats(&data, preparation.clone(), json!({"analysis": "item_table", "variables": ["S1a"]}), true);
+    let model = json!({"focal": "S1a", "mediators": ["S1b"], "moderator": null, "serial": false});
+    repeats(&data, preparation.clone(), json!({"analysis": "mediation", "outcome": "S1g", "variables": [], "model": model}), true);
+    repeats(&data, preparation, json!({"analysis": "compare_groups", "outcome": "S1", "group": "V5"}), true);
+}

@@ -1,0 +1,10 @@
+# <<العدد والنسبة من كل صف|Counts, and the share of each row>>
+count_table <- function(counts) {
+  counts <- rbind(counts, "<<المجموع|Total>>" = colSums(counts))
+  cells <- list()
+  for (answer in colnames(counts)) {
+    cells[[answer]] <- counts[, answer]
+    cells[[paste0("% ", answer)]] <- 100 * counts[, answer] / rowSums(counts)
+  }
+  data.frame(cells, n = rowSums(counts), row.names = rownames(counts), check.names = FALSE)
+}
