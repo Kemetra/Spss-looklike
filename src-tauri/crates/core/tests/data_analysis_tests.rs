@@ -1876,6 +1876,29 @@ fn paired_and_rank_tests_match_published_examples() {
     let res = run_with(&data, req, |r| r.ranks = true).unwrap();
     close(cell(&res, "friedman", 0, "chi2"), 11.143, 5e-4);
     close(cell(&res, "friedman", 0, "p"), 0.003805, 5e-7);
+    // The pairs as SPSS compares them: mean ranks 53/22, 47/22 and 32/22, standard error sqrt(12 / 132).
+    close(
+        cell(&res, "friedman_dunn", 1, "rank_diff"),
+        21.0 / 22.0,
+        1e-9,
+    );
+    let z = 21.0 / 22.0 / (12.0f64 / 132.0).sqrt();
+    close(cell(&res, "friedman_dunn", 1, "z"), z, 1e-9);
+    let p = cell(&res, "friedman_dunn", 1, "p");
+    close(
+        cell(&res, "friedman_dunn", 1, "p_bonferroni"),
+        3.0 * p,
+        1e-12,
+    );
+    close(cell(&res, "friedman_dunn", 0, "p_bonferroni"), 1.0, 1e-12);
+
+    // 20 of 30 people went up. SPSS uses (10 + 0.5 - 15) / sqrt(30 / 4) once more than 25 changed.
+    let data = open_csv(&("a,b\n".to_string() + &"1,2\n".repeat(20) + &"2,1\n".repeat(10)));
+    let req = request(&data, AnalysisKind::Repeated, "", "", &["a", "b"]);
+    let res = run_with(&data, req, |r| r.ranks = true).unwrap();
+    close(cell(&res, "sign_test", 0, "p"), 0.098737, 5e-7);
+    close(cell(&res, "sign_test", 0, "z"), -1.643168, 5e-7);
+    close(cell(&res, "sign_test", 0, "p_approx"), 0.100348, 5e-7);
 
     // Hollander and Wolfe (1973), mucociliary efficiency.
     let data = open_csv(
@@ -1912,8 +1935,10 @@ fn category_tests_match_published_examples() {
     let data = open_csv(&pairs_csv(&approval));
     let req = || request(&data, AnalysisKind::Association, "first", "second", &[]);
     let res = run_with(&data, req(), |r| r.paired = true).unwrap();
-    // R prints 34.71 with the continuity correction; without it the value is (150 - 86)^2 / 236.
+    // Without the continuity correction the value is (150 - 86)^2 / 236. `mcnemar.test` prints 16.818 with it.
     close(cell(&res, "mcnemar", 0, "chi2"), 4096.0 / 236.0, 1e-9);
+    close(cell(&res, "mcnemar", 2, "chi2"), 16.818, 5e-4);
+    close(cell(&res, "mcnemar", 2, "p"), 4.115e-5, 5e-9);
     assert_eq!(res.rows_used, 1600);
     assert_eq!(res.tables[0].rows[0].label.names, ["Approve"]);
 
