@@ -54,6 +54,10 @@ python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
 python3 e2e/thesis.py  # needs R; an invented thesis against saved results
 python3 e2e/group_tests.py  # needs R; rank, paired and category tests
 python3 e2e/planning.py  # needs R; saved scales, sample sizes, rehearsal on invented answers
+python3 e2e/looks.py  # needs R; the four looks of tables hold the same numbers
+python3 e2e/chapter.py  # needs R; the results chapter from the hypotheses
+python3 e2e/repeat.py files  # needs R; the output list on another data file
+python3 e2e/repeat.py every_kind  # needs R; every ready example again, with the same numbers
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores, totals, two people in one row and their difference, people left out
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```
