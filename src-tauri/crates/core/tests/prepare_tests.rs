@@ -8,6 +8,7 @@ use thesis_studio_core::data_analysis::{
 };
 use thesis_studio_core::data_check::{check, DataCheck};
 use thesis_studio_core::dataset::{load_table_file, Dataset};
+use thesis_studio_core::join::Join;
 use thesis_studio_core::prepare::{prepare, Axis, CodedAnswer, Coding, Preparation};
 use thesis_studio_core::runtime::find_rscript_executable;
 use thesis_studio_core::{CoreError, CoreResult};
@@ -198,6 +199,167 @@ fn unclear_axes_are_refused() {
         axis("S2", "y", &["V2", "V5"], &["V5"], 7),
     ];
     assert_eq!(refused(two_ways), "reversed_differently");
+}
+
+const TWO_AXES: &str = "a1,a2,b1,b2,b3
+1,3,5,5,5
+2,2,4,,4
+,5,3,3,3
+";
+
+fn two_axes_and_total(share: f64) -> Vec<Axis> {
+    let mut total = axis("S3", "all", &["S1", "S2"], &[], 5);
+    total.min_answered = share;
+    // The total comes first here, as after deleting and adding axes.
+    vec![
+        total,
+        axis("S1", "A", &["V1", "V2"], &[], 5),
+        axis("S2", "B", &["V3", "V4", "V5"], &[], 5),
+    ]
+}
+
+#[test]
+fn a_total_averages_the_axes_and_not_all_the_items() {
+    let file = open(TWO_AXES);
+    let scored = |share: f64| {
+        let decisions = Preparation {
+            axes: two_axes_and_total(share),
+            ..Default::default()
+        };
+        prepare(&file, &decisions).unwrap()
+    };
+    let data = scored(1.0);
+    // A: 2, 2, none. B: 5, none (two of three is under 80%), 3. All items of row one would give 3.8.
+    assert_eq!(values(&data, "S1"), [Some(2.0), Some(2.0), None]);
+    assert_eq!(values(&data, "S2"), [Some(5.0), None, Some(3.0)]);
+    assert_eq!(values(&data, "S3"), [Some(3.5), None, None]);
+    assert_eq!(
+        values(&scored(0.5), "S3"),
+        [Some(3.5), Some(2.0), Some(3.0)]
+    );
+    let Some(result) = analyse(&data, AnalysisKind::ItemTable, &["S1", "S2", "S3"]) else {
+        return;
+    };
+    assert_eq!(
+        result
+            .tables
+            .iter()
+            .filter(|t| t.id == "item_scores")
+            .count(),
+        2
+    );
+    let axes = rows(&result, "axis_scores");
+    assert!(axes[2].starts_with("all: 1 3.5 "), "{axes:?}");
+}
+
+#[test]
+fn a_total_needs_axes_with_the_same_range() {
+    let file = open(TWO_AXES);
+    let refused = |axes: Vec<Axis>| {
+        let decisions = Preparation {
+            axes,
+            ..Default::default()
+        };
+        error(prepare(&file, &decisions)).0
+    };
+    let mut axes = two_axes_and_total(1.0);
+    axes[2].max = 7;
+    assert_eq!(refused(axes), "total_ranges");
+    let mut axes = two_axes_and_total(1.0);
+    axes[0].items = strings(&["S1", "V3"]);
+    assert_eq!(refused(axes), "axis_items");
+    let mut axes = two_axes_and_total(1.0);
+    axes.push(axis("S4", "again", &["S3", "S1"], &[], 5));
+    assert_eq!(refused(axes), "axis_items");
+}
+
+/// Family 3 has one person, family 4 two mothers, and the last two rows fit nowhere.
+const FAMILIES: &str = "family,who,city,q1,q2,note
+Nile,Father,Cairo,2,4,x
+Nile,Mother,Cairo,4,5,y
+Delta,Mother,Giza,1,2,z
+Delta,Father,Giza,3,,z
+Oasis,Mother,Giza,5,5,z
+Coast,Mother,Cairo,1,1,z
+Coast,Mother,Cairo,1,1,z
+Coast,Father,Cairo,1,1,z
+,Mother,Cairo,1,1,z
+Nile,Aunt,Cairo,1,1,z
+";
+
+fn families(first: &str) -> CoreResult<Dataset> {
+    let decisions = Preparation {
+        axes: vec![axis("S1", "Care", &["V4", "V5"], &["V5"], 5)],
+        joined: Some(Join {
+            unit: "V1".into(),
+            role: "V2".into(),
+            first: first.into(),
+            second: "Father".into(),
+        }),
+        ..Default::default()
+    };
+    prepare(&open(FAMILIES), &decisions)
+}
+
+#[test]
+fn two_people_of_a_unit_become_one_row() {
+    let data = families("Mother").unwrap();
+    let joined = data.summary.joined.as_ref().unwrap();
+    assert_eq!((data.summary.rows, joined.units), (2, 2));
+    let left: Vec<_> = joined
+        .left_out
+        .iter()
+        .map(|u| (u.unit.as_str(), u.rows.clone()))
+        .collect();
+    assert_eq!(left, [("Oasis", vec![6]), ("Coast", vec![7, 8, 9])]);
+    assert_eq!((joined.left_out_total, joined.other_rows), (2, 2));
+    assert_eq!(joined.file_columns[..2], ["family", "who"]);
+
+    // Items: the mean of both, and each person's own answer.
+    assert_eq!(values(&data, "V4"), [Some(3.0), Some(2.0)]);
+    assert_eq!(values(&data, "V4a"), [Some(4.0), Some(1.0)]);
+    assert_eq!(values(&data, "V4b"), [Some(2.0), Some(3.0)]);
+    // One answer is missing, so there is no mean of both.
+    assert_eq!(values(&data, "V5"), [Some(4.5), None]);
+    // Scores with q2 reversed: Nile 2.5 and 2, Delta 2.5 and none.
+    assert_eq!(values(&data, "S1a"), [Some(2.5), Some(2.5)]);
+    assert_eq!(values(&data, "S1b"), [Some(2.0), None]);
+    assert_eq!(values(&data, "S1"), [Some(2.25), None]);
+
+    let names: Vec<_> = data
+        .summary
+        .columns
+        .iter()
+        .map(|c| (c.key.as_str(), c.name.as_str()))
+        .collect();
+    // The city is the same for both, so it stays one column; the notes differ and have no mean.
+    assert!(names.contains(&("V3", "city")) && names.contains(&("V6a", "note (Mother)")));
+    assert!(!names.iter().any(|n| ["V2", "V3a", "V6"].contains(&n.0)));
+    assert!(names.contains(&("S1", "Care")) && names.contains(&("S1b", "Care (Father)")));
+    let unique: std::collections::BTreeSet<_> = names.iter().map(|n| n.1).collect();
+    assert_eq!(unique.len(), names.len());
+}
+
+#[test]
+fn joining_needs_units_with_both_people() {
+    assert_eq!(error(families("Father")).0, "join_choices");
+    assert_eq!(error(families("Nobody")).0, "join_none");
+}
+
+#[test]
+fn a_result_of_joined_rows_says_so() {
+    let data = families("Mother").unwrap();
+    let Some(result) = analyse(&data, AnalysisKind::ItemTable, &["S1a"]) else {
+        return;
+    };
+    let joined = result.preparation.joined.unwrap();
+    assert_eq!(joined.unit, "family");
+    assert_eq!(
+        (joined.units, joined.left_out, joined.other_rows),
+        (2, 2, 2)
+    );
+    assert_eq!(result.preparation.scores[0].name, "Care (Mother)");
+    assert_eq!(result.preparation.reversed.len(), 1);
 }
 
 fn analyse(

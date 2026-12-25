@@ -5,6 +5,7 @@
 use crate::data_analysis::MissingCode;
 use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::join::{join, Join};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -19,6 +20,8 @@ pub struct Preparation {
     pub missing: Vec<MissingCode>,
     pub codings: Vec<Coding>,
     pub axes: Vec<Axis>,
+    /// Applied last, so that both people have their own scores.
+    pub joined: Option<Join>,
     pub words: Words,
 }
 
@@ -58,11 +61,11 @@ pub struct Axis {
     /// `S1`, `S2`...: also the key of the score column.
     pub key: String,
     pub name: String,
-    /// Columns of the file (`V4`) or their numbers (`C4`).
+    /// Columns of the file (`V4`) or their numbers (`C4`). A total has the scores of axes (`S1`) instead.
     pub items: Vec<String>,
     /// Those of `items` that are worded in reverse.
     pub reversed: Vec<String>,
-    /// Lowest and highest answer the questionnaire offers.
+    /// Lowest and highest answer the questionnaire offers. A total takes them from its axes.
     pub min: i64,
     pub max: i64,
     /// Share of the items a person must have answered to get a score.
@@ -92,15 +95,60 @@ pub enum Origin {
         min: i64,
         max: i64,
         min_answered: f64,
+        /// The average of axis scores, so that every axis counts the same.
+        total: bool,
         /// Scores based on some of the items, and people with too few answers for a score.
         partial: usize,
         unscored: usize,
     },
+    /// The mean of the two people of a unit; missing unless both have a value.
+    Pair {
+        from: [String; 2],
+        /// For a score: the items behind it, also as means of the two people.
+        items: Vec<String>,
+    },
+}
+
+impl Axis {
+    fn is_total(&self) -> bool {
+        self.items.iter().any(|k| number_of(k, 'S').is_some())
+    }
+}
+
+/// The scores behind a total, and the answer range they share.
+fn parts_of_total(data: &Dataset, axis: &Axis) -> CoreResult<(Vec<usize>, i64, i64)> {
+    let refuse = |code: &str| Err(CoreError::data(code, axis.name.trim()));
+    if !axis.reversed.is_empty() {
+        return refuse("axis_items");
+    }
+    let mut range = None;
+    let mut parts = vec![];
+    for key in &axis.items {
+        let i = index(data, key)?;
+        let Some(Origin::Score {
+            min,
+            max,
+            total: false,
+            ..
+        }) = data.summary.columns[i].origin
+        else {
+            return refuse("axis_items");
+        };
+        if *range.get_or_insert((min, max)) != (min, max) {
+            return refuse("total_ranges");
+        }
+        parts.push(i);
+    }
+    let (min, max) = range.unwrap_or((axis.min, axis.max));
+    Ok((parts, min, max))
 }
 
 impl Preparation {
     pub fn is_empty(&self) -> bool {
-        self.missing.is_empty() && self.codings.is_empty() && self.axes.is_empty()
+        self.missing.is_empty()
+            && self.codings.is_empty()
+            && self.axes.is_empty()
+            && self.joined.is_none()
     }
 }
 
@@ -141,11 +189,17 @@ pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dat
             add_coded(&mut data, key, coding, &preparation.words)?;
         }
     }
-    for axis in &preparation.axes {
+    // An axis that was made later can still be part of an earlier total.
+    let (totals, axes): (Vec<&Axis>, Vec<&Axis>) =
+        preparation.axes.iter().partition(|a| a.is_total());
+    for axis in axes.into_iter().chain(totals) {
         add_axis(&mut data, axis, &preparation.words)?;
     }
     data.refresh();
-    Ok(data)
+    match &preparation.joined {
+        Some(wanted) => join(&data, wanted),
+        None => Ok(data),
+    }
 }
 
 fn add_column(data: &mut Dataset, key: String, name: &str, column: Column, origin: Origin) {
@@ -274,7 +328,10 @@ fn add_axis(data: &mut Dataset, axis: &Axis, words: &Words) -> CoreResult<()> {
     {
         return Err(CoreError::data("axis_name", name));
     }
-    if axis.min >= axis.max
+    let total = axis.is_total();
+    if total {
+        // Its range is that of its axes, checked below.
+    } else if axis.min >= axis.max
         || axis.min.unsigned_abs() > 100
         || axis.max.unsigned_abs() > 100
         || axis.max - axis.min >= MAX_OPTIONS
@@ -287,8 +344,12 @@ fn add_axis(data: &mut Dataset, axis: &Axis, words: &Words) -> CoreResult<()> {
     if keys.len() < 2 || keys.len() != axis.items.len() {
         return Err(CoreError::data("axis_items", name));
     }
-    let mut items = Vec::new();
-    for key in &axis.items {
+    let (mut items, min, max) = if total {
+        parts_of_total(data, axis)?
+    } else {
+        (vec![], axis.min, axis.max)
+    };
+    for key in axis.items.iter().filter(|_| !total) {
         let mut i = index(data, key)?;
         let col = &data.summary.columns[i];
         if col.kind != ColumnKind::Numeric
@@ -342,9 +403,10 @@ fn add_axis(data: &mut Dataset, axis: &Axis, words: &Words) -> CoreResult<()> {
             .iter()
             .map(|i| data.summary.columns[*i].key.clone())
             .collect(),
-        min: axis.min,
-        max: axis.max,
+        min,
+        max,
         min_answered: share,
+        total,
         partial,
         unscored,
     };
@@ -363,6 +425,17 @@ pub struct PreparationRecord {
     pub codings: Vec<Vec<CodedAnswer>>,
     pub reversed: Vec<ReversedRecord>,
     pub scores: Vec<ScoreRecord>,
+    pub joined: Option<JoinedRecord>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JoinedRecord {
+    pub unit: String,
+    pub roles: [String; 2],
+    pub units: usize,
+    pub left_out: usize,
+    pub other_rows: usize,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -380,13 +453,23 @@ pub struct ScoreRecord {
     pub min: i64,
     pub max: i64,
     pub min_answered: f64,
+    pub total: bool,
     pub partial: usize,
     pub unscored: usize,
 }
 
 /// The record for these columns, and the keys of all columns they were made from.
 pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<String>) {
-    let mut record = PreparationRecord::default();
+    let mut record = PreparationRecord {
+        joined: data.summary.joined.as_ref().map(|j| JoinedRecord {
+            unit: j.unit.clone(),
+            roles: j.roles.clone(),
+            units: j.units,
+            left_out: j.left_out_total,
+            other_rows: j.other_rows,
+        }),
+        ..Default::default()
+    };
     let mut seen: Vec<String> = Vec::new();
     let mut open: std::collections::VecDeque<String> = keys.iter().cloned().collect();
     while let Some(key) = open.pop_front() {
@@ -397,6 +480,7 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
             let col = &data.summary.columns[i];
             match &col.origin {
                 None => {}
+                Some(Origin::Pair { from, .. }) => open.extend(from.iter().cloned()),
                 Some(Origin::Coded { from, answers }) => {
                     if !record.codings.contains(answers) {
                         record.codings.push(answers.clone());
@@ -416,6 +500,7 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
                     min,
                     max,
                     min_answered,
+                    total,
                     partial,
                     unscored,
                 }) => {
@@ -425,6 +510,7 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
                         min: *min,
                         max: *max,
                         min_answered: *min_answered,
+                        total: *total,
                         partial: *partial,
                         unscored: *unscored,
                     });

@@ -302,7 +302,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       const share = weight === null ? "" : ltr(`${formatNumber("weight", weight)}%`, locale);
       say(
         `The mean of “${name}” is ${m} out of ${top}${share && `, a relative weight of ${share}`}${level && `, which is ${level}`}.`,
-        `متوسط محور «${name}» هو ${m} من ${top}${share && `، ووزنه النسبي ${share}`}${level && `، ومستواه ${level}`}.`,
+        `متوسط ${scoreOf(name)?.total ? "" : "محور "}«${name}» هو ${m} من ${top}${share && `، ووزنه النسبي ${share}`}${level && `، ومستواه ${level}`}.`,
       );
       const items = result.tables.find((t) => t.id === "item_scores" && t.subject?.key === row.label.key);
       const means = items?.rows.map((r, j) => ({ name: label(r.label), mean: at(items, j, "mean") ?? 0 })) ?? [];
@@ -833,7 +833,16 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
   }
   const comma = locale === "ar" ? "، " : ", ";
-  const { codings, reversed, scores } = result.preparation;
+  const { codings, reversed, scores, joined } = result.preparation;
+  if (joined) {
+    const [a, b] = joined.roles;
+    const out = joined.leftOut + joined.otherRows;
+    footnotes.push(
+      locale === "ar"
+        ? `كل صف هنا هو وحدة واحدة من «${joined.unit}» أجاب عنها شخصان: ${a} و${b}. عدد الوحدات: ${joined.units}.${out > 0 ? ` وحدات لم تدخل لأنه لا يوجد فيها شخص واحد لكل صفة: ${joined.leftOut}. صفوف بلا وحدة أو بصفة أخرى: ${joined.otherRows}.` : ""} القيمة التي ليس بعدها اسم الصفة هي متوسط الشخصين.`
+        : `Each row here is one unit of “${joined.unit}” with two people: ${a} and ${b}. Units: ${joined.units}.${out > 0 ? ` Units left out because they do not have one person in each role: ${joined.leftOut}. Rows without a unit or with another role: ${joined.otherRows}.` : ""} A value without a role after its name is the mean of the two people.`,
+    );
+  }
   for (const answers of codings) {
     const text = answers.map((a) => `${a.text} = ${a.value === null ? L(["no answer", "بلا إجابة"]) : ltr(String(a.value), locale)}`).join(comma);
     footnotes.push(locale === "ar" ? `أرقام الإجابات: ${text}.` : `Numbers of the answers: ${text}.`);
@@ -856,6 +865,14 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   }
   for (const s of scores) {
     const share = ltr(`${Math.round(100 * s.minAnswered)}%`, locale);
+    if (s.total) {
+      footnotes.push(
+        locale === "ar"
+          ? `«${s.name}»: متوسط درجات محاور عددها ${s.items}، ولكل محور الوزن نفسه، لمن له درجة في ${share} منها على الأقل. درجات محسوبة من بعض المحاور: ${s.partial}. بلا درجة: ${s.unscored}.`
+          : `“${s.name}”: the mean of the scores of ${s.items} axes, each with the same weight, for people with a score in at least ${share} of them. From part of the axes: ${s.partial}. Without a score: ${s.unscored}.`,
+      );
+      continue;
+    }
     footnotes.push(
       locale === "ar"
         ? `درجة «${s.name}»: متوسط ${s.items} فقرات لمن أجاب عن ${share} منها على الأقل. درجات محسوبة من بعض الفقرات: ${s.partial}. بلا درجة: ${s.unscored}.`

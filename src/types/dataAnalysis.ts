@@ -41,12 +41,34 @@ export interface CodedAnswer {
 export type ColumnOrigin =
   | { type: "coded"; from: string; answers: CodedAnswer[] }
   | { type: "reversed"; from: string; min: number; max: number }
-  | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; partial: number; unscored: number };
+  | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; total: boolean; partial: number; unscored: number }
+  /** The mean of the two people of a unit. `items`: for a score, what is behind it. */
+  | { type: "pair"; from: [string, string]; items: string[] };
+
+/** Two people who answered about one unit, in one row. Mirrors `join.rs`. */
+export interface Join {
+  unit: string;
+  role: string;
+  first: string;
+  second: string;
+}
+
+export interface Joined {
+  unit: string;
+  role: string;
+  roles: [string, string];
+  units: number;
+  leftOut: { unit: string; rows: number[] }[];
+  leftOutTotal: number;
+  otherRows: number;
+  fileColumns: string[];
+}
 
 export interface Axis {
   /** "S1", "S2"...: also the key of the score column. */
   key: string;
   name: string;
+  /** Columns of the file or their numbers; for a total, the scores of axes. */
   items: string[];
   reversed: string[];
   min: number;
@@ -59,6 +81,8 @@ export interface Preparation {
   missing: { column: string; value: number }[];
   codings: { columns: string[]; answers: CodedAnswer[] }[];
   axes: Axis[];
+  /** Applied last. */
+  joined?: Join | null;
   words: { coded: string; reversed: string };
 }
 
@@ -89,6 +113,8 @@ export interface DatasetSummary {
   sha256: string;
   rows: number;
   columns: DataColumn[];
+  /** Set when a row stands for a unit with two people. */
+  joined?: Joined | null;
   preview: string[][];
 }
 
@@ -167,7 +193,8 @@ export interface DataAnalysisResult {
   preparation: {
     codings: CodedAnswer[][];
     reversed: { name: string; min: number; max: number }[];
-    scores: { name: string; items: number; min: number; max: number; minAnswered: number; partial: number; unscored: number }[];
+    scores: { name: string; items: number; min: number; max: number; minAnswered: number; total?: boolean; partial: number; unscored: number }[];
+    joined?: { unit: string; roles: string[]; units: number; leftOut: number; otherRows: number } | null;
   };
   rowsUsed: number;
   rowsTotal: number;

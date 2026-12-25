@@ -11,6 +11,7 @@ pub mod explainer;
 pub mod export_docs;
 pub mod export_xlsx;
 pub mod gates;
+pub mod join;
 pub mod lineage;
 pub mod models;
 pub mod number_checks;

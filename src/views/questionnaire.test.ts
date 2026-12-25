@@ -63,9 +63,30 @@ describe("numbers for answers in words", () => {
     expect(otherTextColumns(data, NO_PREPARATION, drafts).map((c) => c.key)).toEqual(["V2"]);
     expect(blankCoding(data, NO_PREPARATION, "V2").answers.every((a) => a.value === undefined)).toBe(true);
   });
+
+  it("keeps the number that the form already wrote before the words", () => {
+    // The form's own number wins, also when it runs against the usual direction.
+    expect(numbers(column("V1", "a", { "1 - موافق بشدة": 9, "2 - موافق": 8, "3 - محايد": 7, "٤ - غير موافق": 6 }))).toEqual([
+      { "1 - موافق بشدة": 1, "2 - موافق": 2, "3 - محايد": 3, "٤ - غير موافق": 4 },
+    ]);
+    // Words the app does not know are not suggested, but the form for them starts with the written numbers.
+    const unknown = file(column("V1", "a", { "2 - Bus": 9, "1 - Tram": 8 }));
+    expect(suggestCodings(unknown, NO_PREPARATION)).toEqual([]);
+    expect(blankCoding(unknown, NO_PREPARATION, "V1").answers.map((a) => a.value)).toEqual([2, 1]);
+    // A range of years is not a numbered answer.
+    expect(suggestCodings(file(column("V1", "a", { "1 - 3 years": 9, "4 - 6 years": 8 })), NO_PREPARATION)).toEqual([]);
+  });
 });
 
 describe("axes", () => {
+  it("splits a grid with one title by the codes of its questions, also into axes of two", () => {
+    const names = ["Rate the library [QU1: It is quiet]", "Rate the library [QU2: It is calm]", "Rate the library [ST1: Staff help me]", "Rate the library [ST2: Staff are kind]", "Rate the library [ST3: Staff answer]"];
+    const data = (list: string[]) => file(...list.map((n, i) => column(`V${i + 1}`, n, [1, 2, 3, 4, 5])));
+    expect(suggestAxes(data(names), NO_PREPARATION).map((a) => [a.name, a.items])).toEqual([["QU", ["V1", "V2"]], ["ST", ["V3", "V4", "V5"]]]);
+    // One question without a code: nothing to go by, so the title stays the axis.
+    expect(suggestAxes(data([...names, "Rate the library [It opens early]"]), NO_PREPARATION).map((a) => [a.name, a.items.length])).toEqual([["Rate the library", 6]]);
+  });
+
   it("reads them from the column names", () => {
     const five = [1, 2, 3, 4, 5];
     const names = ["سهولة 1: المنصة سهلة", "سهولة 2: سريعة", "سهولة 3: واضحة", "Q2_1", "Q2_2", "Q2_3", "قيّم ما يلي [الشرح واضح]", "قيّم ما يلي [الوقت كافٍ]", "قيّم ما يلي [المكان مناسب]", "العمر"];
