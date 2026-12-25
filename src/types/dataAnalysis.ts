@@ -8,6 +8,7 @@ export type AnalysisKind =
   | "item_table"
   | "mediation"
   | "moderation"
+  | "pls"
   | "ask"
   | "prediction";
 /** Asked about a regression on the page rather than chosen from the list. */
@@ -127,6 +128,20 @@ export interface AnalysisModel {
   serial: boolean;
 }
 
+/** Constructs measured by several items, and the arrows between them (PLS-SEM): items by key in a request, by name in a result. */
+export interface Construct {
+  name: string;
+  items: string[];
+  /** The items make up the construct instead of reflecting it. */
+  formative: boolean;
+}
+
+export interface Structure {
+  constructs: Construct[];
+  /** Places in `constructs`: from, to. */
+  paths: [from: number, to: number][];
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -140,6 +155,7 @@ export interface DataAnalysisRequest {
   categories: string[];
   missingCodes: { column: string; value: number }[];
   model: AnalysisModel | null;
+  structure: Structure | null;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
 }
@@ -180,6 +196,8 @@ export interface DataAnalysisResult {
   group: string | null;
   /** Missing in results of an older version. */
   model?: AnalysisModel | null;
+  /** Missing in results of an older version. */
+  structure?: Structure | null;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
   /** Regression only; missing in results of an older version. */
@@ -239,6 +257,13 @@ export type ReportFigure =
       caption: string;
       model: PathModel;
       /** Places count from the factor (0) through the mediators to the result. */
+      paths: { from: number; to: number; text: string; clear: boolean }[];
+    }
+  | {
+      type: "structure";
+      caption: string;
+      /** `note` is a second line, such as the share explained. */
+      constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
     }
   | {

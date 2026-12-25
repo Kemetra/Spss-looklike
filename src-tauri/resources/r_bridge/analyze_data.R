@@ -430,8 +430,9 @@ item_table <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "ask", "prediction")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "ask", "prediction", "pls")) source("models.R", encoding = "UTF-8")
 if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
+if (mode == "pls") source("pls.R", encoding = "UTF-8")
 data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
 switch(mode,
   descriptives = descriptives(data),
@@ -442,6 +443,7 @@ switch(mode,
   item_table = item_table(data),
   mediation = mediation(data),
   moderation = moderation(data),
+  pls = pls(data),
   ask = ask(data),
   prediction = prediction(data),
   stop("Unknown mode: ", mode)

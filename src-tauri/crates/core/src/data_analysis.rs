@@ -15,6 +15,8 @@ const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 /// How well a regression predicts people it has not seen, read by the script above.
 const PREDICTION: &str = include_str!("../../../resources/r_bridge/prediction.R");
+/// Models of constructs measured by several items (PLS-SEM), read by the script above.
+const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -35,6 +37,8 @@ pub enum AnalysisKind {
     Mediation,
     /// Does the relationship change with a third column? `variables` are held constant.
     Moderation,
+    /// Constructs measured by several items, and the arrows between them (PLS-SEM).
+    Pls,
     /// How different is the expected result at two values of one factor of a regression?
     Ask,
     /// How well does a regression predict people it has not seen?
@@ -52,6 +56,7 @@ impl AnalysisKind {
             Self::ItemTable => "item_table",
             Self::Mediation => "mediation",
             Self::Moderation => "moderation",
+            Self::Pls => "pls",
             Self::Ask => "ask",
             Self::Prediction => "prediction",
         }
@@ -97,9 +102,36 @@ pub struct DataAnalysisRequest {
     /// Mediation and moderation only.
     #[serde(default)]
     pub model: Option<Model>,
+    /// PLS-SEM only.
+    #[serde(default)]
+    pub structure: Option<Structure>,
     /// `Ask` only, beside the columns of the regression it is about.
     #[serde(default)]
     pub question: Option<Question>,
+}
+
+/// The constructs of a PLS-SEM model and its arrows: items by key in a request, by name in a result.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Structure {
+    pub constructs: Vec<Construct>,
+    /// Places in `constructs`: from, to.
+    pub paths: Vec<[usize; 2]>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Construct {
+    pub name: String,
+    pub items: Vec<String>,
+    /// The items make up the construct instead of reflecting it.
+    #[serde(default)]
+    pub formative: bool,
+}
+
+/// How R refers to a construct. Column keys start with other letters.
+fn construct_key(place: usize) -> String {
+    format!("L{}", place + 1)
 }
 
 /// Two values of one factor. A category is given by the numbers of its groups.
@@ -175,6 +207,11 @@ impl DataAnalysisRequest {
             .chain(&self.group)
             .chain(&self.variables))
         .chain(self.model.iter().flat_map(Model::columns))
+        .chain(
+            self.structure
+                .iter()
+                .flat_map(|s| s.constructs.iter().flat_map(|c| &c.items)),
+        )
     }
 }
 
@@ -227,6 +264,7 @@ pub struct DataAnalysisResult {
     pub outcome: Option<String>,
     pub group: Option<String>,
     pub model: Option<Model>,
+    pub structure: Option<Structure>,
     pub question: Option<NamedQuestion>,
     /// Regression only.
     pub factors: Vec<Factor>,
@@ -315,6 +353,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     fs::write(dir.join(script), SCRIPT)?;
     fs::write(dir.join("models.R"), MODELS)?;
     fs::write(dir.join("prediction.R"), PREDICTION)?;
+    fs::write(dir.join("pls.R"), PLS)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -551,6 +590,29 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 push("errors", &[&"hc3".to_string()]);
             }
         }
+        AnalysisKind::Pls => {
+            let structure = chosen_structure(req)?;
+            for v in structure.constructs.iter().flat_map(|c| &c.items) {
+                quantity(v)?;
+            }
+            let keys: Vec<String> = (0..structure.constructs.len()).map(construct_key).collect();
+            push("constructs", &keys.iter().collect::<Vec<_>>());
+            for (key, c) in keys.iter().zip(&structure.constructs) {
+                push(&format!("items_{key}"), &c.items.iter().collect::<Vec<_>>());
+            }
+            let formative = structure.constructs.iter().zip(&keys);
+            let formative: Vec<&String> = formative
+                .filter(|(c, _)| c.formative)
+                .map(|(_, k)| k)
+                .collect();
+            push("formative", &formative);
+            let paths: Vec<String> = structure
+                .paths
+                .iter()
+                .map(|[from, to]| format!("{}:{}", keys[*from], keys[*to]))
+                .collect();
+            push("paths", &paths.iter().collect::<Vec<_>>());
+        }
     }
     Ok(args)
 }
@@ -597,6 +659,40 @@ fn chosen_model(req: &DataAnalysisRequest) -> CoreResult<&Model> {
         return Err(CoreError::data("too_many_columns", "30"));
     }
     Ok(model)
+}
+
+const MAX_CONSTRUCTS: usize = 15;
+const MAX_ITEMS: usize = 100;
+
+/// The constructs and arrows of a request, if every construct has its own items and every arrow
+/// joins two different constructs. R checks for circles and for constructs without an arrow.
+fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
+    let incomplete = || CoreError::data("choose_columns", "");
+    let s = req.structure.as_ref().ok_or_else(incomplete)?;
+    let count = s.constructs.len();
+    if count < 2
+        || s.paths.is_empty()
+        || s.constructs
+            .iter()
+            .any(|c| c.items.is_empty() || c.name.trim().is_empty())
+    {
+        return Err(incomplete());
+    }
+    let items: Vec<&String> = s.constructs.iter().flat_map(|c| &c.items).collect();
+    for (found, limit) in [(count, MAX_CONSTRUCTS), (items.len(), MAX_ITEMS)] {
+        if found > limit {
+            return Err(CoreError::data("too_many_columns", limit.to_string()));
+        }
+    }
+    if (1..items.len()).any(|i| items[..i].contains(&items[i])) {
+        return Err(CoreError::data("same_column_twice", ""));
+    }
+    for (i, [from, to]) in s.paths.iter().enumerate() {
+        if from == to || *from >= count || *to >= count || s.paths[..i].contains(&[*from, *to]) {
+            return Err(CoreError::InvalidArgument("Invalid path".into()));
+        }
+    }
+    Ok(s)
 }
 
 /// The averaged columns and the answer range behind a score column.
@@ -661,8 +757,9 @@ fn write_numbers(data: &Dataset, req: &DataAnalysisRequest, path: &Path) -> Core
     Ok(())
 }
 
-/// Resolves `V3`, `V3=2` and `V3=2|V3=1`. Any other word is left for the screen to translate.
-fn resolve(data: &Dataset, reference: &str) -> ResultLabel {
+/// Resolves `V3`, `V3=2`, `V3=2|V3=1` and constructs such as `L1|L2`. Any other word is left for the
+/// screen to translate.
+fn resolve(data: &Dataset, constructs: &[Construct], reference: &str) -> ResultLabel {
     let mut names = Vec::new();
     for part in reference.split('|') {
         let (key, value) = match part.split_once('=') {
@@ -674,6 +771,8 @@ fn resolve(data: &Dataset, reference: &str) -> ResultLabel {
                 Some(v) => data.value_text(i, v),
                 None => data.result_name(i).to_string(),
             });
+        } else if let Some(i) = (0..constructs.len()).find(|i| construct_key(*i) == key) {
+            names.push(constructs[i].name.trim().to_string());
         }
     }
     ResultLabel {
@@ -721,6 +820,7 @@ pub fn run_analysis(
         }
     }
 
+    let constructs = req.structure.as_ref().map_or(&[][..], |s| &s.constructs);
     let mut result = DataAnalysisResult {
         analysis: req.analysis,
         method: req.method,
@@ -731,6 +831,18 @@ pub fn run_analysis(
             mediators: m.mediators.iter().map(|k| column_name(data, k)).collect(),
             moderator: m.moderator.as_deref().map(|k| column_name(data, k)),
             ..m.clone()
+        }),
+        structure: req.structure.as_ref().map(|s| Structure {
+            constructs: s
+                .constructs
+                .iter()
+                .map(|c| Construct {
+                    name: c.name.trim().to_string(),
+                    items: c.items.iter().map(|k| column_name(data, k)).collect(),
+                    ..c.clone()
+                })
+                .collect(),
+            ..s.clone()
         }),
         question: (req.question.as_ref())
             .filter(|_| req.analysis == AnalysisKind::Ask)
@@ -756,17 +868,21 @@ pub fn run_analysis(
     for [table, row, col, value] in raw {
         match table.as_str() {
             "_error" => {
-                let detail = resolve(data, &value).names.join(" - ");
+                let detail = resolve(data, constructs, &value).names.join(" - ");
                 return Err(CoreError::data(&row, detail));
             }
             "_note" => result.notes.push(ResultNote {
                 code: row,
-                detail: resolve(data, &value),
+                detail: resolve(data, constructs, &value),
             }),
             "_seen" => add_seen(data, &mut result.factors, &row, &col, &value),
             "_n" => result.rows_used = value.parse().unwrap_or(0),
             "_r" => result.r_version = value,
-            _ => add_cell(data, &mut result.tables, &table, &row, &col, &value),
+            _ => add_cell(
+                |r| resolve(data, constructs, r),
+                &mut result.tables,
+                [&table, &row, &col, &value],
+            ),
         }
     }
     for table in &mut result.tables {
@@ -828,12 +944,9 @@ fn add_seen(data: &Dataset, factors: &mut Vec<Factor>, key: &str, col: &str, val
 }
 
 fn add_cell(
-    data: &Dataset,
+    label: impl Fn(&str) -> ResultLabel,
     tables: &mut Vec<ResultTable>,
-    table: &str,
-    row: &str,
-    col: &str,
-    value: &str,
+    [table, row, col, value]: [&str; 4],
 ) {
     let t = match tables.iter().position(|t| {
         t.id == table
@@ -844,7 +957,7 @@ fn add_cell(
         Some(i) => &mut tables[i],
         None => {
             let (id, subject) = match table.split_once(':') {
-                Some((id, key)) => (id, Some(resolve(data, key))),
+                Some((id, key)) => (id, Some(label(key))),
                 None => (table, None),
             };
             tables.push(ResultTable {
@@ -859,7 +972,7 @@ fn add_cell(
     let c = match t.columns.iter().position(|c| c.key == col) {
         Some(c) => c,
         None => {
-            t.columns.push(resolve(data, col));
+            t.columns.push(label(col));
             t.columns.len() - 1
         }
     };
@@ -867,7 +980,7 @@ fn add_cell(
         Some(r) => r,
         None => {
             t.rows.push(ResultRow {
-                label: resolve(data, row),
+                label: label(row),
                 cells: vec![],
             });
             t.rows.len() - 1

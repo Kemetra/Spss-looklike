@@ -326,6 +326,38 @@
   opacity: 0.45;
 }
 
+/* Models of constructs */
+.da-construct {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+}
+
+.da-construct .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.da-role[role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.path-construct {
+  flex-direction: column;
+  border-radius: 28px;
+}
+
+.path-construct.has-note bdi {
+  -webkit-line-clamp: 1;
+}
+
+.path-construct small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 /* A question about the result, written as one sentence */
 .ask-last {
   display: inline-flex;

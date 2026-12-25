@@ -9,12 +9,13 @@ import { ReportBody } from "../components/ReportBody";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
 import { ModelPicker } from "./ModelPicker";
+import { StructurePicker } from "./StructurePicker";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, fileColumnNames, groupOptions, isModel, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, fileColumnNames, groupOptions, isModel, type Choices, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
@@ -145,6 +146,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {explainError(error, locale)}
     </p>
   );
+  /** The names of the example's constructs, in the language of the page. */
+  const named = (example: Choices): Choices => ({ ...example, constructs: example.constructs.map((c, i) => ({ ...c, name: t.sample.constructs[i] })) });
   const offering = offer !== null && !data && !look;
 
   /** How saving the data went, shown beside its button on every tab until the data changes. */
@@ -247,7 +250,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           key={data.token}
           settings={ai}
           columns={columns.filter((c) => c.valid > 0)}
-          analyses={KINDS.filter((k) => !isModel(k)).filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
+          analyses={KINDS.filter((k) => !isModel(k) && k !== "pls").filter((k) => k !== "item_table" || axes.length > 0).map((k) => ({ id: k, purpose: `${t.kinds[k][0]}. ${t.kinds[k][1]}` }))}
           onSuggestion={applySuggestion}
         />
       )}
@@ -285,6 +288,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               columnSelect("da-group", t.pick.group, group, groupOptions(columns, outcome), "group")}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
+            {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (
               <fieldset className="da-field">
@@ -633,7 +637,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             <div className="da-examples" role="group" aria-label={t.sample.questions}>
               <span>{t.sample.questions}</span>
               {EXAMPLES.map((x) => (
-                <button key={x.id} type="button" className="btn btn-sm" disabled={busy !== null} onClick={thenShow(() => runExample(x.choices))}>
+                <button key={x.id} type="button" className="btn btn-sm" disabled={busy !== null} onClick={thenShow(() => runExample(named(x.choices)))}>
                   {t.sample.examples[x.id]}
                 </button>
               ))}

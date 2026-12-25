@@ -7,8 +7,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
-    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
-    MissingCode, Model, Question,
+    run_analysis, AnalysisKind, Construct, CorrelationMethod, DataAnalysisRequest,
+    DataAnalysisResult, MissingCode, Model, Question, Structure,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset, DatasetSummary};
 use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
@@ -209,6 +209,7 @@ fn request(
         categories: vec![],
         missing_codes: vec![],
         model: None,
+        structure: None,
         question: None,
     }
 }
@@ -929,6 +930,121 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
     assert_eq!(svc.load_analysis_session().unwrap(), None);
+}
+
+/// Two constructs with a common source behind each, and one item worded in reverse.
+fn two_constructs() -> Dataset {
+    let mut csv = String::from("a1,a2,a3,b1,b2,b3\n");
+    for i in 0..80usize {
+        let (a, wobble) = ((i % 5) as f64, |k: usize| ((i * k) % 7) as f64 / 7.0);
+        let b = a + 2.0 * wobble(3);
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            a + wobble(2),
+            a + wobble(5),
+            6.0 - a + wobble(4),
+            b + wobble(6),
+            b + wobble(11),
+            b + wobble(13)
+        ));
+    }
+    open_csv(&csv)
+}
+
+fn structure_request(
+    data: &Dataset,
+    paths: &[[usize; 2]],
+    items: &[&[&str]],
+) -> DataAnalysisRequest {
+    let mut req = request(data, AnalysisKind::Pls, "", "", &[]);
+    let key = |name: &&str| {
+        let i = names(data).iter().position(|n| n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    req.structure = Some(Structure {
+        constructs: items
+            .iter()
+            .enumerate()
+            .map(|(i, items)| Construct {
+                name: format!("Axis {}", i + 1),
+                items: items.iter().map(key).collect(),
+                formative: false,
+            })
+            .collect(),
+        paths: paths.to_vec(),
+    });
+    req
+}
+
+#[test]
+fn pls_names_the_constructs_and_repeats_exactly() {
+    let Some(r) = rscript() else { return };
+    let data = two_constructs();
+    let req = structure_request(
+        &data,
+        &[[0, 1]],
+        &[&["a1", "a2", "a3"], &["b1", "b2", "b3"]],
+    );
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let table = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    assert_eq!(table("pls_paths").rows[0].label.names, ["Axis 1", "Axis 2"]);
+    let loadings = table("pls_loadings");
+    assert_eq!(loadings.subject.as_ref().unwrap().names, ["Axis 1"]);
+    // The construct points where most of its items point.
+    assert!(loadings.rows[0].cells[0].unwrap() > 0.8);
+    assert!(loadings.rows[2].cells[0].unwrap() < -0.8);
+    let note = res.notes.iter().find(|n| n.code == "negative_loading");
+    assert_eq!(note.unwrap().detail.names, ["a3"]);
+    assert_eq!(table("cross_loadings").columns[1].names, ["Axis 2"]);
+    let shown = res.structure.as_ref().unwrap();
+    assert_eq!(shown.constructs[1].items, ["b1", "b2", "b3"]);
+    let again = run_analysis(&data, &req, &r).unwrap();
+    let boot = |r: &DataAnalysisResult| {
+        let t = r.tables.iter().find(|t| t.id == "pls_paths").unwrap();
+        t.rows[0].cells.clone()
+    };
+    assert_eq!(boot(&res), boot(&again));
+
+    // One item on each side: the path is their plain correlation.
+    let req = structure_request(&data, &[[0, 1]], &[&["a1"], &["b1"]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let pair = request(&data, AnalysisKind::Correlation, "", "", &["a1", "b1"]);
+    let pair = run_analysis(&data, &pair, &r).unwrap();
+    let r_value = pair.tables.iter().find(|t| t.id == "correlation_pairs");
+    let r_value = r_value.unwrap();
+    let c = r_value.columns.iter().position(|c| c.key == "r").unwrap();
+    close(&res, "pls_paths", 0, "b", r_value.rows[0].cells[c].unwrap());
+}
+
+#[test]
+fn pls_explains_models_that_cannot_work() {
+    let data = two_constructs();
+    let code = |req: &DataAnalysisRequest| error_code(run_analysis(&data, req, Path::new("none")));
+    let ab: [&[&str]; 2] = [&["a1", "a2"], &["b1", "b2"]];
+    assert_eq!(code(&structure_request(&data, &[], &ab)), "choose_columns");
+    let twice: [&[&str]; 2] = [&["a1", "a2"], &["b1", "a2"]];
+    assert_eq!(
+        code(&structure_request(&data, &[[0, 1]], &twice)),
+        "same_column_twice"
+    );
+    assert!(run_analysis(
+        &data,
+        &structure_request(&data, &[[0, 5]], &ab),
+        Path::new("none")
+    )
+    .is_err());
+
+    let Some(r) = rscript() else { return };
+    let run = |paths: &[[usize; 2]], items: &[&[&str]]| {
+        error_code(run_analysis(
+            &data,
+            &structure_request(&data, paths, items),
+            &r,
+        ))
+    };
+    assert_eq!(run(&[[0, 1], [1, 0]], &ab), "model_circle");
+    let three: [&[&str]; 3] = [&["a1", "a2"], &["b1", "b2"], &["b3"]];
+    assert_eq!(run(&[[0, 1]], &three), "construct_alone");
 }
 
 /// The numbers that SPSS prints beside the ones above. Expected values: NumPy and SciPy.

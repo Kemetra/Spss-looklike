@@ -12,6 +12,9 @@ const HIGH_ALPHA = 0.95;
 const MANY_EXCLUDED = 0.05;
 /** A share of the average miss too small to call the model closer. */
 const HARDLY_CLOSER = 0.01;
+/** Hair et al. (2022), Henseler et al. (2015). */
+const LOW_AVE = 0.5;
+const HIGH_HTMT = 0.9;
 
 const TITLES: Record<string, Pair> = {
   descriptives: ["Means and percentages", "المتوسطات والنسب"],
@@ -22,6 +25,7 @@ const TITLES: Record<string, Pair> = {
   item_table: ["Items of the axes", "فقرات المحاور"],
   mediation: ["Mediation", "الوساطة"],
   moderation: ["Moderation", "المتغير المعدِّل"],
+  pls: ["Model of axes (PLS-SEM)", "نموذج المحاور (PLS-SEM)"],
   ask: ["Question about the result", "سؤال عن النتيجة"],
   prediction: ["Prediction for new people", "التوقع لأشخاص جدد"],
 };
@@ -65,6 +69,17 @@ const TABLES: Record<string, Pair> = {
   prediction: ["How close the guesses are (cross-validation)", "مدى قرب التوقع من الحقيقة (التحقق المتقاطع)"],
   prediction_range: ["The range for one new person", "المدى المتوقع لشخص جديد واحد"],
   prediction_groups: ["Guess and real value, from the lowest guesses to the highest", "التوقع والحقيقة، من أقل توقع إلى أعلاه"],
+  pls_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
+  pls_loadings: ["Items (outer loadings)", "الفقرات (التشبعات)"],
+  pls_weights: ["Items that make up the axis (outer weights)", "الفقرات المكوِّنة للمحور (الأوزان)"],
+  fornell_larcker: ["Discriminant validity: Fornell-Larcker", "الصدق التمايزي: معيار فورنل-لاركر"],
+  htmt: ["Discriminant validity: HTMT", "الصدق التمايزي: مؤشر HTMT"],
+  cross_loadings: ["Cross-loadings", "التشبعات المتقاطعة"],
+  pls_r2: ["What the model explains", "ما يفسره النموذج"],
+  pls_paths: ["Direct relationships (path coefficients)", "العلاقات المباشرة (معاملات المسار)"],
+  pls_indirect: ["Indirect relationships by route (specific indirect effects)", "العلاقات غير المباشرة لكل مسار"],
+  pls_total_indirect: ["All indirect routes together (total indirect effects)", "مجموع العلاقات غير المباشرة"],
+  pls_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
   answer: ["The difference", "الفرق"],
   expected: ["The expected average", "المتوسط المتوقع"],
   regions: ["Where the relationship is clear (Johnson-Neyman)", "أين تكون العلاقة واضحة (جونسون-نيمان)"],
@@ -76,7 +91,8 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set(["correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups"]);
+const OUR_TABLES = new Set(["correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+  "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total"]);
 
 const WORDS: Record<string, Pair> = {
   n: ["N", "العدد (N)"],
@@ -193,6 +209,15 @@ const WORDS: Record<string, Pair> = {
   difference: ["Difference", "الفرق"],
   expected: ["Expected average", "المتوسط المتوقع"],
   direction: ["Relationship", "العلاقة"],
+  rho_a: ["rho_A", "rho_A"],
+  rho_c: ["Composite reliability (rho_C)", "الثبات المركب (rho_C)"],
+  ave: ["AVE", "متوسط التباين المستخلص (AVE)"],
+  loading: ["Loading", "التشبع"],
+  weight_b: ["Weight", "الوزن"],
+  htmt: ["HTMT", "HTMT"],
+  f2: ["f²", "حجم الأثر f²"],
+  path_b: ["Path coefficient", "معامل المسار"],
+  route_b: ["Value (standardised)", "القيمة (معيارية)"],
 };
 
 /** By the sign of the relationship; 0 stands for a relationship that is not clear. */
@@ -248,7 +273,8 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     const pair = score && level !== null ? LEVELS[score.max - score.min + 1]?.[level - 1] : undefined;
     return pair ? L(pair) : "";
   };
-  const heading = (l: ResultLabel) => {
+  const heading = (t: { id: string }, l: ResultLabel) => {
+    if (t.id.startsWith("pls_") && l.key === "b") return L(t.id === "pls_paths" ? WORDS.path_b : WORDS.route_b);
     const [kind, rest] = l.key.split("|");
     if (!rest) return label(l);
     return kind === "percent" ? `${label(l)} %` : `${label(l)} (${L(WORDS.count)})`;
@@ -257,7 +283,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   const arrow = locale === "ar" ? " \u200f←\u200f " : " \u200e→\u200e ";
   /** Rows of some tables join several columns: a route goes from one to the next, an interaction multiplies them. */
   const rowLabel = (t: { id: string }, l: ResultLabel) => {
-    if (l.names.length > 1 && t.id === "indirect") return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
+    if (l.names.length > 1 && (t.id === "indirect" || t.id.startsWith("pls_"))) return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
     if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
     if (t.id === "prediction_groups") return `${L(["Group", "مجموعة"])} ${l.key.replace("group", "")}`;
     return label(l);
@@ -543,6 +569,87 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     }
   }
 
+  const structure = result.structure;
+  if (result.analysis === "pls" && structure) {
+    const quote = (n: string) => (locale === "ar" ? `«${n}»` : `“${n}”`);
+    const list = (names: string[]) => names.map(quote).join(locale === "ar" ? "، " : ", ");
+    // First whether the axes were measured well: without that, the relationships mean little.
+    const quality = find("pls_quality");
+    if (quality) {
+      const low = (col: string, limit: number) => quality.rows.filter((_, i) => (at(quality, i, col) ?? 1) < limit).map((r) => label(r.label));
+      const [weak, spread] = [low("rho_c", LOW_ALPHA), low("ave", LOW_AVE)];
+      if (weak.length + spread.length === 0) {
+        say(
+          "The items of each axis agree with one another: composite reliability is at least 0.70 and AVE at least 0.50, the usual guidelines.",
+          `فقرات كل محور متفقة مع بعضها: الثبات المركب لا يقل عن ${ltr("0.70", locale)}، ومتوسط التباين المستخلص (AVE) لا يقل عن ${ltr("0.50", locale)}، وهي الحدود الإرشادية المعتادة.`,
+        );
+      }
+      if (weak.length > 0) say(`Composite reliability is below the usual 0.70 for: ${list(weak)}.`, `الثبات المركب أقل من الحد المعتاد ${ltr("0.70", locale)} في: ${list(weak)}.`);
+      if (spread.length > 0) {
+        say(
+          `AVE is below the usual 0.50 for: ${list(spread)}. The items share less than half of what they measure with their axis, so review the lowest loadings.`,
+          `متوسط التباين المستخلص (AVE) أقل من الحد المعتاد ${ltr("0.50", locale)} في: ${list(spread)}. ما تشترك فيه الفقرات مع محورها أقل من النصف، فراجع أقل التشبعات.`,
+        );
+      }
+    }
+    const htmt = find("htmt");
+    const close = htmt?.rows.filter((_, i) => (at(htmt, i, "htmt") ?? 0) > HIGH_HTMT).map((r) => r.label.names.map(quote).join(locale === "ar" ? " و" : " and ")) ?? [];
+    if (close.length > 0) {
+      say(`People's answers hardly tell these axes apart (HTMT above 0.90): ${close.join("; ")}.`, `إجابات الناس لا تكاد تفرّق بين هذه المحاور (HTMT أعلى من ${ltr("0.90", locale)}): ${close.join("؛ ")}.`);
+    } else if (htmt) {
+      say("The axes are different from one another: every HTMT is at most 0.90.", `المحاور متمايزة عن بعضها: كل قيم HTMT لا تزيد عن ${ltr("0.90", locale)}.`);
+    }
+
+    const r2 = find("pls_r2");
+    r2?.rows.slice(0, 5).forEach((row, i) => {
+      const share = ltr(`${(100 * (at(r2, i, "r2") ?? 0)).toFixed(1)}%`, locale);
+      say(`The model accounts for ${share} of the differences in ${quote(label(row.label))}.`, `يفسّر النموذج ${share} من التباين في ${quote(label(row.label))}.`);
+    });
+
+    const direct = find("pls_paths");
+    const arrows = direct?.rows.map((row, i) => ({ names: row.label.names, b: at(direct, i, "b") ?? 0, p: at(direct, i, "p") })) ?? [];
+    const clear = arrows.filter((a) => a.p !== null && a.p < 0.05);
+    clear.slice(0, 8).forEach(({ names: [a, b], b: value, p }) =>
+      say(
+        `${quote(a)} has a ${value > 0 ? "positive" : "negative"} relationship with ${quote(b)} (${num("b", value)}, ${pText(p!)}).`,
+        `علاقة ${quote(a)} بـ${quote(b)} ${value > 0 ? "موجبة" : "سالبة"} (${num("b", value)}، ${pText(p!)}).`,
+      ),
+    );
+    const unclear = arrows.filter((a) => !clear.includes(a)).map((a) => (locale === "ar" ? "‏" : "‎") + a.names.join(arrow));
+    if (unclear.length > 0) {
+      const [e, r] = notEnough(`a relationship here: ${unclear.join("; ")}`, `علاقة هنا: ${unclear.join("؛ ")}`);
+      say(e, r);
+    }
+    const indirect = find("pls_indirect");
+    const found = indirect?.rows.filter((_, i) => (at(indirect, i, "boot_low") ?? 0) > 0 || (at(indirect, i, "boot_high") ?? 0) < 0) ?? [];
+    if (indirect && found.length > 0) {
+      const routes = found.slice(0, 6).map((r) => rowLabel(indirect, r.label));
+      say(
+        `Indirect routes whose 95% interval does not include zero: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
+        `مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
+      );
+    } else if (indirect) {
+      say(...notEnough("an indirect relationship", "علاقة غير مباشرة"));
+    }
+    say(
+      "The direction of the arrows is your assumption. Answers collected at one time cannot show what causes what.",
+      "اتجاه الأسهم افتراض منك. والإجابات التي جُمعت في وقت واحد لا تبين أيها السبب.",
+    );
+    const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
+    figures.push({
+      type: "structure",
+      caption: L([
+        "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
+        "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
+      ]),
+      constructs: structure.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"))}` : "" })),
+      paths: structure.paths.map(([from, to]) => {
+        const a = arrows.find((x) => x.names[0] === structure.constructs[from].name && x.names[1] === structure.constructs[to].name);
+        return { from, to, text: a ? formatNumber("b", a.b) : "", clear: a !== undefined && clear.includes(a) };
+      }),
+    });
+  }
+
   const question = result.analysis === "ask" ? result.question : null;
   /** The two values in the words of the question. */
   const ends = question ? [question.from, question.to].map((v) => (question.groups ? v : ltr(v, locale))) : [];
@@ -660,6 +767,13 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],
   };
+  if (structure) {
+    NOTES.negative_loading = (x) => [
+      `These items go against the rest of their axis: ${x}. If they are worded in reverse, reverse them first in “Prepare the questionnaire”.`,
+      `هذه الفقرات تسير عكس باقي محورها: ${x}. إذا كانت صياغتها عكسية، فاعكس درجاتها أولًا من «جهّز الاستبيان».`,
+    ];
+    NOTES.many_routes = (x) => [`This model has more than ${x} indirect routes, so only their totals are shown.`, `في النموذج أكثر من ${x} مسارًا غير مباشر، لذلك يظهر مجموعها فقط.`];
+  }
   for (const [code, text] of Object.entries(NOTES)) {
     const names = noteNames(code);
     if (names.length > 0) paragraphs.push(L(text(names.join(locale === "ar" ? "، " : ", "))));
@@ -681,7 +795,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     const subject = t.subject ? `: ${label(t.subject)}` : "";
     return {
       title: `${tableName(t.id)}${subject}`,
-      headers: ["", ...t.columns.map((c) => heading(c.label))],
+      headers: ["", ...t.columns.map((c) => heading(t, c.label))],
       rows: t.rows.map((row) => [
         t.id === "expected" && question
           ? `${question.factor}: ${ends[row.label.key === "from" ? 0 : 1]}`
@@ -775,6 +889,38 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   }
   if (result.analysis === "descriptives" && find("descriptives")) {
     footnotes.push(L(["Quartiles use definition 6, the one SPSS documents.", "الربيعات محسوبة بالتعريف السادس، وهو المذكور في وثائق SPSS."]));
+  }
+  if (structure) {
+    const [[samples], [seed], [dropped]] = ["boot_samples", "boot_seed", "boot_dropped"].map(noteNames);
+    footnotes.push(
+      L([
+        "Method: PLS-SEM with path weighting, on standardised items.",
+        "الطريقة: النمذجة بالمربعات الصغرى الجزئية (PLS-SEM) بمخطط أوزان المسار (Path weighting)، على فقرات معيارية.",
+      ]),
+      L([
+        `Standard errors and intervals: percentile bootstrap, ${samples} samples, seed ${seed}. t is the value divided by its standard error, and p uses the normal curve.`,
+        `الخطأ المعياري وفترات الثقة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}. قيمة ت هي القيمة مقسومة على خطئها المعياري، والقيمة الاحتمالية من التوزيع الطبيعي.`,
+      ]),
+    );
+    if (dropped) {
+      footnotes.push(L([`${dropped} of these samples could not be calculated and were left out.`, `تعذر حساب ${ltr(dropped, locale)} من هذه العينات فتم استبعادها.`]));
+    }
+    if (find("pls_quality")) {
+      footnotes.push(
+        L([
+          "Alpha here is the standardised one, so it may differ a little from the reliability analysis.",
+          "ألفا هنا هي المعيارية، فقد تختلف قليلًا عن تحليل ثبات الاستبيان.",
+        ]),
+      );
+    }
+    if (find("fornell_larcker")) {
+      footnotes.push(L(["Fornell-Larcker: the diagonal is the square root of AVE, and the rest are correlations between the axes.", "فورنل-لاركر: القطر هو الجذر التربيعي لقيمة AVE، والباقي ارتباطات المحاور ببعضها."]));
+    }
+    const formative = structure.constructs.filter((c) => c.formative).map((c) => c.name);
+    if (formative.length > 0) {
+      const names = formative.join(locale === "ar" ? "، " : ", ");
+      footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
+    }
   }
   if (model) {
     const [samples] = noteNames("boot_samples");
@@ -909,7 +1055,9 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       : `File: ${result.fileName}${sheet}, fingerprint ${hash}. Calculated with R ${result.rVersion} and Thesis Studio ${result.appVersion} on ${day}.`,
   );
 
-  const about = model
+  const about = structure
+    ? structure.constructs.map((c) => c.name).join(comma)
+    : model
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
     : [result.outcome, question ? question.factor : result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");
   return { locale, title: about ? `${L(TITLES[result.analysis])}: ${about}` : L(TITLES[result.analysis]), paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };

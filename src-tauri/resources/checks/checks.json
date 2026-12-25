@@ -965,5 +965,163 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_pls",
+    "source": "python",
+    "title": {
+      "en": "A model of three axes and their items (PLS-SEM)",
+      "ar": "نموذج من ثلاثة محاور وفقراتها (PLS-SEM)"
+    },
+    "file": "sample",
+    "analysis": "pls",
+    "structure": {
+      "constructs": [
+        {
+          "name": "Ease",
+          "items": [
+            "Ease 1: The platform is easy to use",
+            "Ease 2: I reach the lessons quickly",
+            "Ease 3: The instructions are clear",
+            "Ease 5: It works well on my phone"
+          ],
+          "formative": true
+        },
+        {
+          "name": "Interaction",
+          "items": [
+            "Interaction 1: The teacher answers my questions",
+            "Interaction 2: I take part in discussions",
+            "Interaction 3: The teacher encourages dialogue",
+            "Interaction 4: I get useful feedback"
+          ]
+        },
+        {
+          "name": "Satisfaction",
+          "items": [
+            "Satisfaction 1: I am satisfied with the experience",
+            "Satisfaction 2: I recommend it to colleagues",
+            "Satisfaction 3: It met my expectations",
+            "Satisfaction 4: I want to repeat it"
+          ]
+        }
+      ],
+      "paths": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ]
+    },
+    "values": [
+      {
+        "table": "pls_paths",
+        "row": 0,
+        "col": "b",
+        "expected": "0.281785",
+        "label": {
+          "en": "Ease and interaction: coefficient",
+          "ar": "السهولة والتفاعل: المعامل"
+        }
+      },
+      {
+        "table": "pls_paths",
+        "row": 1,
+        "col": "b",
+        "expected": "0.470238",
+        "label": {
+          "en": "Ease and satisfaction: coefficient",
+          "ar": "السهولة والرضا: المعامل"
+        }
+      },
+      {
+        "table": "pls_paths",
+        "row": 1,
+        "col": "f2",
+        "expected": "0.275996",
+        "label": {
+          "en": "Ease and satisfaction: f²",
+          "ar": "السهولة والرضا: حجم الأثر f²"
+        }
+      },
+      {
+        "table": "pls_paths",
+        "row": 2,
+        "col": "b",
+        "expected": "0.110118",
+        "label": {
+          "en": "Interaction and satisfaction: coefficient",
+          "ar": "التفاعل والرضا: المعامل"
+        }
+      },
+      {
+        "table": "pls_indirect",
+        "row": 0,
+        "col": "b",
+        "expected": "0.031030",
+        "label": {
+          "en": "Indirect relationship",
+          "ar": "العلاقة غير المباشرة"
+        }
+      },
+      {
+        "table": "pls_r2",
+        "row": 1,
+        "col": "r2",
+        "expected": "0.262432",
+        "label": {
+          "en": "R squared of satisfaction",
+          "ar": "معامل التحديد للرضا"
+        }
+      },
+      {
+        "table": "pls_quality",
+        "row": 1,
+        "col": "rho_a",
+        "expected": "0.840054",
+        "label": {
+          "en": "Satisfaction: reliability (rho_A)",
+          "ar": "الرضا: الثبات المركب (rho_A)"
+        }
+      },
+      {
+        "table": "pls_quality",
+        "row": 1,
+        "col": "rho_c",
+        "expected": "0.889568",
+        "label": {
+          "en": "Satisfaction: composite reliability (rho_C)",
+          "ar": "الرضا: الثبات المركب (rho_C)"
+        }
+      },
+      {
+        "table": "pls_quality",
+        "row": 1,
+        "col": "ave",
+        "expected": "0.668280",
+        "label": {
+          "en": "Satisfaction: average variance extracted",
+          "ar": "الرضا: متوسط التباين المستخلص (AVE)"
+        }
+      },
+      {
+        "table": "htmt",
+        "row": 0,
+        "col": "htmt",
+        "expected": "0.286851",
+        "label": {
+          "en": "Interaction and satisfaction: HTMT",
+          "ar": "التفاعل والرضا: مؤشر HTMT"
+        }
+      }
+    ]
   }
 ]

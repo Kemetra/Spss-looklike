@@ -81,7 +81,34 @@ def main():
             page.get_by_role("heading", name="أين تكون العلاقة واضحة").wait_for()
             shot("5-moderation-number")
 
-            # 4. The choices come back after a restart.
+            # 4. A model of three axes; then an arrow less, a circle that is not offered, and one more axis.
+            button("كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟").click()
+            settled()
+            expect(result.locator(".path-construct")).to_have_count(3)
+            page.get_by_role("heading", name="الصدق التمايزي: مؤشر HTMT").wait_for()
+            shot("6-pls")
+            page.locator(".da-construct").first.locator("xpath=ancestor::fieldset").screenshot(path=SHOTS / "6-pls-form.png")
+            page.get_by_role("group", name="يؤدي إلى «السهولة»").locator("xpath=ancestor::fieldset").screenshot(path=SHOTS / "6-pls-arrows.png")
+            page.set_viewport_size({"width": 1280, "height": 4200})
+            result.screenshot(path=SHOTS / "6-pls-result.png")
+            page.set_viewport_size({"width": 1280, "height": 860})
+            arrows = result.locator("h3", has_text="العلاقات المباشرة").locator("..").locator("tbody tr")
+            expect(arrows).to_have_count(3)
+            expect(page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox").first).to_be_disabled()
+            page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="السهولة").uncheck()
+            settled()
+            expect(arrows).to_have_count(2)
+            button("أضف محورًا").click()
+            page.get_by_role("textbox", name="اسم المحور 4").fill("العمر")
+            page.get_by_role("textbox", name="اسم المحور 4").press("Enter")
+            page.locator(".da-construct").last.get_by_role("checkbox", name="العمر").check()
+            page.get_by_text("بدون أسهم حتى الآن: العمر").wait_for()
+            page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox", name="العمر").check()
+            settled()
+            expect(arrows).to_have_count(3)
+            shot("7-pls-changed")
+
+            # 5. The choices come back after a restart.
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
@@ -89,19 +116,19 @@ def main():
             settled()
             assert result.locator("table").all_inner_texts() == numbers
 
-            # 5. English, and a small window.
+            # 6. English, and a small window.
             page.locator("[data-language-switch]").click()
             result = page.locator("section[aria-label='Result']")
             page.set_viewport_size({"width": 1024, "height": 680})
-            page.get_by_role("heading", name="Johnson-Neyman").wait_for()
+            page.get_by_role("heading", name="Discriminant validity: HTMT").wait_for()
             assert not overflow()
-            shot("6-english-small")
-            page.get_by_role("radio", name="Through what?").check()
+            shot("8-english-small")
+            button("Is ease related to satisfaction through interaction?").click()
+            settled()
             page.get_by_role("group", name="What may lie between them").get_by_role("checkbox").last.check()
-            button("Run the analysis").click()
             settled()
             assert not overflow()
-            shot("7-english-mediation")
+            shot("9-english-mediation")
             assert not errors, errors
         print("Models: all checks passed. Screenshots:", SHOTS)
     finally:

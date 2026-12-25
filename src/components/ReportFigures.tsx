@@ -1,6 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
+import { StructureDiagram } from "./StructureDiagram";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
@@ -278,6 +279,8 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   switch (figure.type) {
     case "paths":
       return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
+    case "structure":
+      return <StructureDiagram constructs={figure.constructs} paths={figure.paths} label={figure.caption} />;
     case "lines":
       return <LineFigure figure={figure} />;
     case "change":

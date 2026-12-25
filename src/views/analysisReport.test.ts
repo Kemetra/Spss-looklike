@@ -192,6 +192,55 @@ describe("mediation report", () => {
   });
 });
 
+describe("PLS-SEM report", () => {
+  const pls = (rhoC: number, htmt: number): DataAnalysisResult => ({
+    ...tTest(0.5, 0),
+    analysis: "pls",
+    outcome: null,
+    group: null,
+    structure: {
+      constructs: ["X", "M", "Y"].map((name) => ({ name, items: [`${name}1`, `${name}2`], formative: name === "X" })),
+      paths: [[0, 1], [1, 2]],
+    },
+    tables: [
+      table("pls_quality", null, ["rho_c", "ave"], [cells("L2", ["M"], [rhoC, 0.6]), cells("L3", ["Y"], [0.9, 0.7])]),
+      table("htmt", null, ["htmt"], [cells("L2|L3", ["M", "Y"], [htmt])]),
+      table("pls_r2", null, ["r2"], [cells("L2", ["M"], [0.25]), cells("L3", ["Y"], [0.1])]),
+      table("pls_paths", null, ["b", "p"], [cells("L1|L2", ["X", "M"], [-0.5, 0.001]), cells("L2|L3", ["M", "Y"], [0.1, 0.3])]),
+      table("pls_indirect", null, ["b", "boot_low", "boot_high"], [cells("L1|L2|L3", ["X", "M", "Y"], [-0.05, -0.2, 0.1])]),
+    ],
+    notes: [
+      { code: "boot_samples", detail: word("5000") },
+      { code: "boot_seed", detail: word("20251225") },
+    ],
+  });
+
+  it("reads the measures first, then only the relationships with enough evidence", () => {
+    const report = buildReport(pls(0.8, 0.5), "en");
+    const text = report.paragraphs.join("\n");
+    expect(text).toContain("composite reliability is at least 0.70");
+    expect(text).toContain("every HTMT is at most 0.90");
+    expect(text).toContain("“X” has a negative relationship with “M”");
+    expect(text).not.toContain("relationship with “Y”");
+    expect(text).toContain("no sufficient evidence of an indirect relationship");
+    const figure = report.figures![0];
+    expect(figure.type === "structure" && [figure.constructs.map((c) => c.note), figure.paths.map((p) => [p.text, p.clear])]).toEqual([
+      ["", "R² = 0.250", "R² = 0.100"],
+      [["-0.500", true], ["0.100", false]],
+    ]);
+    expect(report.footnotes.join(" ")).toContain("5000 samples, seed 20251225");
+    expect(report.footnotes.join(" ")).toContain("reliability does not apply: X.");
+    // Never the regression heading, which would call it unstandardised.
+    expect(report.tables.slice(-2).map((t) => t.headers[1])).toEqual(["Path coefficient", "Value (standardised)"]);
+  });
+
+  it("warns about weak reliability and axes that look the same", () => {
+    const text = buildReport(pls(0.6, 0.95), "en").paragraphs.join("\n");
+    expect(text).toContain("below the usual 0.70 for: “M”");
+    expect(text).toContain("HTMT above 0.90): “M” and “Y”");
+  });
+});
+
 it("shows an English name beside the Arabic one only where SPSS has that table", () => {
   const titles = buildReport(mediation(0.01, 0.52), "ar").tables.map((t) => t.title);
   expect(titles[0]).toBe("معاملات الانحدار (Coefficients): M");
