@@ -1,0 +1,106 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Check, HelpCircle } from "lucide-react";
+import { useI18n } from "../i18n";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { follow, isAdvice, type Advice } from "../views/chooser";
+import "../styles/papers.css";
+
+const words = {
+  en: { open: "Which analysis do I need?", title: "Which analysis do I need?", close: "Close", answers: "Your answers", change: "Change this answer", fits: "This one fits", use: "Use this analysis", again: "Start over", then: "Nothing runs yet. You choose the columns next." },
+  ar: { open: "أي تحليل أحتاج؟", title: "أي تحليل أحتاج؟", close: "أغلق", answers: "إجاباتك", change: "غيّر هذه الإجابة", fits: "هذا هو المناسب", use: "استخدم هذا التحليل", again: "ابدأ من جديد", then: "لن يعمل شيء الآن. بعدها تختار الأعمدة." },
+};
+
+/** Plain questions that end at an analysis, with the reason. It only fills in the choice; it never runs anything. */
+export const Chooser: React.FC<{ onUse: (advice: Advice) => void }> = ({ onUse }) => {
+  const { locale } = useI18n();
+  const w = words[locale];
+  const n = locale === "ar" ? 1 : 0;
+  const [open, setOpen] = useState(false);
+  const [answers, setAnswers] = useState<number[]>([]);
+  const head = useRef<HTMLHeadingElement | null>(null);
+  const moved = useRef(false);
+  // The button that was pressed is gone, so the keyboard and the reader go on from the new question.
+  useEffect(() => {
+    if (open && moved.current) head.current?.focus();
+    moved.current = true;
+  }, [open, answers]);
+
+  const at = follow(answers);
+  const trail = answers.map((a, i) => {
+    const q = follow(answers.slice(0, i));
+    return isAdvice(q) ? "" : q.options[a].text[n];
+  });
+  const kinds = dataAnalysisText[locale].kinds;
+
+  if (!open)
+    return (
+      <button type="button" className="btn pp-choose" onClick={() => setOpen(true)}>
+        <HelpCircle size={15} aria-hidden="true" />
+        {w.open}
+      </button>
+    );
+  return (
+    <section className="pp-chooser stack" aria-label={w.title}>
+      <div className="out-head">
+        <strong className="out-grow">{w.title}</strong>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            setOpen(false);
+            setAnswers([]);
+          }}
+        >
+          {w.close}
+        </button>
+      </div>
+      {trail.length > 0 && (
+        <ol className="pp-trail" aria-label={w.answers}>
+          {trail.map((text, i) => (
+            <li key={i}>
+              <button type="button" className="link" title={w.change} onClick={() => setAnswers(answers.slice(0, i))}>
+                {text}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <h3 ref={head} tabIndex={-1} className="pp-ask">
+        {isAdvice(at) ? `${w.fits}: ${kinds[at.kind][0]}` : at.ask[n]}
+      </h3>
+      {isAdvice(at) ? (
+        <>
+          <p>{at.why[n]}</p>
+          {at.also && <p className="sheet-meta">{at.also[n]}</p>}
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                onUse(at);
+                setOpen(false);
+                setAnswers([]);
+              }}
+            >
+              <Check size={15} aria-hidden="true" />
+              {w.use}
+            </button>
+            <button type="button" className="btn" onClick={() => setAnswers([])}>
+              {w.again}
+            </button>
+          </div>
+          <p className="sheet-meta">{w.then}</p>
+        </>
+      ) : (
+        <div className="pp-options">
+          {at.options.map((o, i) => (
+            <button key={i} type="button" className="pp-option" onClick={() => setAnswers([...answers, i])}>
+              <strong>{o.text[n]}</strong>
+              {o.example && <span className="sheet-meta">{o.example[n]}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+};

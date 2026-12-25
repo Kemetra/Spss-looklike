@@ -4,6 +4,10 @@
   box-sizing: border-box;
 }
 
+html {
+  font-size: calc(16px * var(--text-scale, 1));
+}
+
 html,
 body,
 #root {
@@ -13,13 +17,16 @@ body,
   background-color: var(--frame);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 16px;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
 }
 
 body {
   font-size: var(--text-base);
+}
+
+#root {
+  font-size: 1rem;
 }
 
 h1, h2, h3, h4, p {
@@ -42,6 +49,27 @@ textarea {
 :focus-visible {
   outline: 3px solid var(--border-focus);
   outline-offset: 2px;
+}
+
+/* Stays out of sight until the Tab key reaches it. */
+.skip-link {
+  position: absolute;
+  inset-block-start: -10rem;
+  inset-inline-start: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-sm);
+  background: #fff;
+  color: var(--frame);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  inset-block-start: 6px;
+}
+
+.main-content:focus {
+  outline: none;
 }
 
 .ltr-isolate {

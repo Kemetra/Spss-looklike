@@ -6,10 +6,11 @@ import { isObject, type Made, type SavedSession } from "./analysisChoices";
 import { sameNumbers, type Renames } from "./repeat";
 import { isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
+import { NO_PAPERS, type Papers } from "./papers";
 import { isFromNewerVersion, keptScript, questionOf, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {} };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, chapter: null, viva: {}, papers: NO_PAPERS };
 
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
@@ -105,6 +106,8 @@ export function useOutputs() {
 
   const setViva = useCallback((viva: Viva) => put({ ...now.current, viva, unsaved: true }), [put]);
 
+  const setPapers = useCallback((papers: Papers) => put({ ...now.current, papers, unsaved: true }), [put]);
+
   const rename = (id: string, title: string) => edit((all) => all.map((i) => (i.id === id ? { ...i, title: title.trim() || null } : i)));
 
   const move = (id: string, by: -1 | 1) => {
@@ -156,10 +159,10 @@ export function useOutputs() {
   /** `work` is the open data file; without one, the file keeps the one it came with. */
   const saveTo = (path: string, work: SavedSession | null) =>
     working(async () => {
-      const { items, chapter, viva } = now.current;
+      const { items, chapter, viva, papers } = now.current;
       const kept = work ?? now.current.work;
-      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva });
-      put({ ...now.current, path, work: kept, unsaved: now.current.items !== items || now.current.chapter !== chapter || now.current.viva !== viva });
+      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items, chapter, viva, papers });
+      put({ ...now.current, path, work: kept, unsaved: now.current.items !== items || now.current.chapter !== chapter || now.current.viva !== viva || now.current.papers !== papers });
       return true;
     });
 
@@ -190,6 +193,7 @@ export function useOutputs() {
             items: [...kept.items, ...early.items],
             chapter: early.chapter ?? kept.chapter,
             viva: { ...kept.viva, ...early.viva },
+            papers: early.papers === NO_PAPERS ? kept.papers : early.papers,
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             unsaved: raw.unsaved === true || early.items.length > 0,
@@ -217,8 +221,8 @@ export function useOutputs() {
   }, [loaded, list]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, removed, error, busy,
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, chapter: list.chapter, viva: list.viva, papers: list.papers, removed, error, busy,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, setDraft, addText, setText, setWhy, setChapter, setViva, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, setDraft, addText, setText, setWhy, setChapter, setViva, setPapers, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
   };
 }

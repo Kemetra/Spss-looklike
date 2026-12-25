@@ -350,6 +350,8 @@ pub(crate) fn add_column(
         categorical: false,
         labelled: !column.labels.is_empty(),
         suspect_codes: vec![],
+        low: None,
+        high: None,
         answers: vec![],
         origin: Some(origin),
     });

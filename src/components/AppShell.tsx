@@ -90,7 +90,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       key={id}
       type="button"
       className="nav-item"
-      aria-current={activeSection === id || (id === "outputs" && ["thesis", "chapter", "viva"].includes(activeSection)) ? "page" : undefined}
+      aria-current={activeSection === id || (id === "outputs" && ["thesis", "chapter", "viva", "papers", "versions"].includes(activeSection)) ? "page" : undefined}
       onClick={() => onSelectSection(id)}
     >
       {label}
@@ -99,6 +99,9 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>
+        {tx("Skip to the page", "انتقل إلى محتوى الصفحة")}
+      </a>
       <header className="topbar">
         <div className="brand" dir="ltr" style={{ textAlign: locale === "ar" ? "right" : "left" }}>
           {t.appName}
@@ -229,7 +232,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
           </div>
         )}
-        <main ref={mainRef} className="main-content" id="main-content" key={activeSection}>
+        <main ref={mainRef} className="main-content" id="main-content" tabIndex={-1} key={activeSection}>
           {children}
         </main>
       </div>

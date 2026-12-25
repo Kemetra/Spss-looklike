@@ -123,6 +123,7 @@
 }
 
 .outline-item {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -1393,7 +1394,7 @@ input[type="checkbox"] {
 
 @media (max-width: 1180px) {
   :root {
-    --nav-width: 226px;
+    --nav-width: calc(226px * var(--text-scale, 1));
   }
 
   .topbar,
@@ -1501,4 +1502,38 @@ ul.prose {
 
 .result-table td:first-child {
   min-width: 150px;
+}
+
+/* ---------- Large text ---------- */
+/* The bars take the lines they need, and the page keeps the rest. */
+[data-large-text] .app-shell {
+  --nav-width: calc(200px * var(--text-scale));
+  grid-template:
+    "top top" auto
+    "nav main" minmax(0, 1fr)
+    "foot foot" auto / var(--nav-width) minmax(0, 1fr);
+}
+
+[data-large-text] .topbar,
+[data-large-text] .statusbar {
+  flex-wrap: wrap;
+}
+
+[data-large-text] .nav-list {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+[data-large-text] .topbar-end {
+  height: auto;
+}
+
+[data-large-text] .page-tabs {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1180px) {
+  [data-large-text] .app-shell {
+    --nav-width: calc(150px * var(--text-scale));
+  }
 }

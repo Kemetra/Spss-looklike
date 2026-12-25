@@ -88,6 +88,9 @@ export interface DataColumn {
   categorical: boolean;
   labelled: boolean;
   suspectCodes: number[];
+  /** The lowest and the highest number. Missing in the tests of older parts. */
+  low?: number | null;
+  high?: number | null;
   /** Every different answer with its count; empty when there are many. */
   answers: { value: number; text: string; count: number }[];
   /** How the app made this column; null for the columns of the file. */
@@ -483,7 +486,17 @@ export type ReportBlock =
   | { type: "heading"; level: 2 | 3; text: string }
   /** `own`: a table of the app, which follows the direction of the document. The others are R's. */
   | ({ type: "table"; own?: boolean } & ReportTable)
-  | { type: "image"; data: string; alt: string };
+  | { type: "image"; data: string; alt: string }
+  /** One published source. Always English, read from left to right; the part between two asterisks is in italics. */
+  | { type: "source"; text: string }
+  /** Lengths beside one another, drawn from zero to `max`. */
+  | ({ type: "bars" } & Bars);
+
+export interface Bars {
+  caption: string;
+  max: number;
+  bars: { name: string; value: number; text: string }[];
+}
 
 export interface PathModel {
   focal: string;
@@ -729,4 +742,43 @@ export interface RCode {
   readable: boolean;
   /** What the app calculates now. */
   result: DataAnalysisResult;
+}
+
+/** Mirrors `versions.rs`. A file without a path is the sample. */
+export interface FileVersion {
+  path: string | null;
+  sheet: string | null;
+  encoding: string | null;
+}
+interface VersionFacts {
+  fileName: string;
+  sheet: string | null;
+  sheets: string[];
+  sha256: string;
+  rows: number;
+}
+export interface VersionChanges {
+  old: VersionFacts;
+  new: VersionFacts;
+  /** Columns that name each row in both files. */
+  keys: string[];
+  /** The column that matched the rows; null: their contents did. */
+  key: string | null;
+  matched: number;
+  reordered: boolean;
+  /** The first rows by their number in the file; the totals count all of them. */
+  rowsAdded: number[];
+  rowsAddedTotal: number;
+  rowsRemoved: number[];
+  rowsRemovedTotal: number;
+  columnsAdded: string[];
+  columnsRemoved: string[];
+  columnsRenamed: { from: string; to: string }[];
+  changed: {
+    name: string;
+    cells: number;
+    filled: number;
+    emptied: number;
+    examples: { oldRow: number; newRow: number; before: string; after: string }[];
+  }[];
 }

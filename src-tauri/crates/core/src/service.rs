@@ -11,6 +11,7 @@ use crate::explainer::generate_advisory_explanation;
 use crate::export_docs::{
     generate_apa_docx_bytes, generate_printable_html, simple_docx, DocxInput, SimpleDoc,
 };
+use crate::export_pptx::Deck;
 use crate::gates::evaluate_analysis_gates;
 use crate::lineage::{build_lineage_graph, trace_lineage};
 use crate::look::Look;
@@ -43,6 +44,7 @@ use crate::security::{
     MAX_HASH_BYTES,
 };
 use crate::themes::WrittenAnswers;
+use crate::versions::{FileVersion, VersionChanges};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -600,6 +602,37 @@ impl AppService {
             }
         };
         fs::write(dest, bytes).map_err(|e| CoreError::data("save_failed", e.to_string()))
+    }
+
+    /// Writes the slides of a defence.
+    pub fn export_slides(&self, dest: &str, deck: &Deck) -> CoreResult<()> {
+        let dest = Path::new(dest);
+        if extension(dest) != "pptx" {
+            return Err(CoreError::InvalidArgument(
+                "The file name must end in .pptx".into(),
+            ));
+        }
+        let bytes = crate::export_pptx::presentation(deck).map_err(CoreError::UnsupportedFormat)?;
+        fs::write(dest, bytes).map_err(|e| CoreError::data("save_failed", e.to_string()))
+    }
+
+    /// Reads two versions of a data file and says what changed. The open file stays as it is.
+    pub fn compare_versions(
+        &self,
+        old: &FileVersion,
+        new: &FileVersion,
+        by: Option<&str>,
+        locale: &str,
+    ) -> CoreResult<VersionChanges> {
+        let read = |f: &FileVersion| {
+            self.read_again(
+                f.path.as_deref(),
+                f.sheet.as_deref(),
+                f.encoding.as_deref(),
+                locale,
+            )
+        };
+        crate::versions::compare_versions(&read(old)?, &read(new)?, by)
     }
 
     pub fn set_rscript_path(&self, path: Option<String>) -> CoreResult<RuntimeSnapshot> {

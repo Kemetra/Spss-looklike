@@ -138,8 +138,11 @@ function leadingCategoryTest(result: DataAnalysisResult): string | null {
 const heldConstant = (result: DataAnalysisResult) =>
   (find(result, "between_effects")?.rows ?? []).flatMap((r) => (r.label.names.length === 1 && ![result.group, result.second].includes(r.label.names[0]) ? r.label.names : []));
 
-/** The test behind a result; null for an analysis that has no name here yet. */
-export function testName(result: DataAnalysisResult, locale: Locale): string | null {
+/** The names of the tests, for whoever keeps something beside each of them. */
+export const TEST_KEYS = Object.keys(TESTS);
+
+/** The key of the test behind a result, in `TESTS`; null for an analysis that has no name here yet. */
+export function testKey(result: DataAnalysisResult): string | null {
   const factors = (find(result, "coefficients")?.rows.length ?? 0) - 1;
   const own = ["welch_anova", "mann_whitney", "kruskal", "paired_test", "repeated_anova", "wilcoxon", "friedman"].find((id) => find(result, id));
   const judged = ["fleiss", "kendall_w", "icc", "content_items"].find((id) => find(result, id));
@@ -179,10 +182,19 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
                 : find(result, "published_slopes")
                   ? "published_slopes"
                   : (leadingCategoryTest(result) ?? result.analysis);
-  const name = key ? TESTS[key] : undefined;
-  if (!name) return null;
+  return key && TESTS[key] ? key : null;
+}
+
+/** Whether robust standard errors were asked for, in an analysis that uses them. */
+export const isRobust = (result: DataAnalysisResult) =>
+  result.robust === true && ["regression", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis);
+
+/** The test behind a result, in words. */
+export function testName(result: DataAnalysisResult, locale: Locale): string | null {
+  const key = testKey(result);
+  if (!key) return null;
   const at = locale === "ar" ? 1 : 0;
-  return name[at] + (result.robust && ["regression", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis) ? ROBUST[at] : "");
+  return TESTS[key][at] + (isRobust(result) ? ROBUST[at] : "");
 }
 
 const signOf = (v: number | null): -1 | 0 | 1 => (v === null || v === 0 ? 0 : v > 0 ? 1 : -1);

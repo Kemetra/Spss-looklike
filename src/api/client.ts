@@ -32,13 +32,14 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, WrittenAnswer } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
 import type { HistoryStep } from "../views/history";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
+import type { Deck } from "../views/slides";
 
 declare global {
   interface Window {
@@ -174,6 +175,10 @@ export const api = {
     callBackend<void>("export_analysis_docx", { destPath, doc, look }),
   /** One Word or Excel file, as the ending of the name says. */
   exportReports: (destPath: string, docs: AnalysisReport[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
+  exportSlides: (destPath: string, deck: Deck) => callBackend<void>("export_slides", { destPath, deck }),
+  /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
+  compareVersions: (old: FileVersion, newer: FileVersion, by: string | null, locale: "ar" | "en") =>
+    callBackend<VersionChanges>("compare_versions", { old, new: newer, by, locale }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
   listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
   registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),

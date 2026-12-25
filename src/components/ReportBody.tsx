@@ -23,7 +23,7 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
         <thead>
           <tr>
             {table.headers.map((h, i) => (
-              <th key={i}>
+              <th key={i} scope="col">
                 <bdi>{h}</bdi>
               </th>
             ))}

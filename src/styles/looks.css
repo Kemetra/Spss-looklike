@@ -70,7 +70,7 @@
 
 .look-spss .data-table {
   border: 2px solid #000000;
-  font-size: 9pt;
+  font-size: calc(9pt * var(--text-scale, 1));
 }
 
 .main-content .look-spss.look .data-table th {
@@ -98,7 +98,7 @@
 .look-apa .da-summary,
 .look-apa .da-table-title,
 .look-apa .data-table {
-  font-size: 12pt;
+  font-size: calc(12pt * var(--text-scale, 1));
 }
 
 .look-apa .da-table-title {
@@ -131,12 +131,12 @@
 
 .look-thesis .da-summary,
 .look-thesis .da-table-title {
-  font-size: var(--look-text);
+  font-size: calc(var(--look-text) * var(--text-scale, 1));
 }
 
 .look-thesis .data-table {
   border: 1px solid #000000;
-  font-size: var(--look-table);
+  font-size: calc(var(--look-table) * var(--text-scale, 1));
 }
 
 .main-content .look-thesis.look .data-table th {

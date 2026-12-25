@@ -2,6 +2,7 @@ import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { readChapter, type Chapter } from "./chapter";
 import { readViva, type Viva } from "./viva";
+import { readPapers, type Papers } from "./papers";
 import { KINDS, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
@@ -40,6 +41,8 @@ export interface OutputFile {
   chapter?: Chapter | null;
   /** The person's answers to the questions of a committee. */
   viva?: Viva;
+  /** What the papers of the thesis need beside the results. */
+  papers?: Papers;
 }
 
 /** The list as it is kept on this computer between two starts of the app. */
@@ -52,6 +55,7 @@ export interface OutputsDraft {
   work: SavedSession | null;
   chapter: Chapter | null;
   viva: Viva;
+  papers: Papers;
 }
 
 /** A script can draw 40 large plots, and the whole list is saved after every change. */
@@ -206,13 +210,13 @@ const readEarlier = (raw: unknown): EarlierResult[] =>
     .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
 
 /** The list in a file or in the automatic saving; null when this version of the app cannot show all of it. */
-export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null; chapter: Chapter | null; viva: Viva } | null {
+export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null; chapter: Chapter | null; viva: Viva; papers: Papers } | null {
   if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
   if (new Set(raw.items.map((i) => i.id)).size !== raw.items.length) return null;
   const items = raw.items.map((i) =>
     i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
-  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva) };
+  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers) };
 }
 
 /** Whether a list that `readOutputs` refused holds an entry or an analysis that only a later version knows. */

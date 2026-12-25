@@ -5,6 +5,7 @@ import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
+import { Chooser } from "../components/Chooser";
 import { ReportBody } from "../components/ReportBody";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
@@ -291,10 +292,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         <div className="da-setup">
           <section className="sheet">
             <h2 className="sheet-title">{t.step1}</h2>
+            <Chooser
+              onUse={({ kind: next, set }) => {
+                change({ others: [], ...set, kind: next });
+                document.querySelector<HTMLInputElement>(`input[name="analysis-kind"][value="${next}"]`)?.focus();
+              }}
+            />
             <div className="da-kinds" role="radiogroup" aria-label={t.step1}>
               {KINDS.map((k) => (
                 <label key={k} className="da-kind">
-                  <input type="radio" name="analysis-kind" checked={kind === k} onChange={() => change({ kind: k, others: [] })} />
+                  <input type="radio" name="analysis-kind" value={k} checked={kind === k} onChange={() => change({ kind: k, others: [] })} />
                   <span>
                     <strong>{t.kinds[k][0]}</strong>
                     <span className="sheet-meta">{t.kinds[k][1]}</span>

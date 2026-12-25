@@ -49,6 +49,9 @@ pub struct ColumnSummary {
     pub labelled: bool,
     /// Values such as 99 or 999 that stand far from the rest and may mean "no answer".
     pub suspect_codes: Vec<f64>,
+    /// The lowest and the highest number; `None` for text.
+    pub low: Option<f64>,
+    pub high: Option<f64>,
     /// Every different answer with its count; empty when there are many.
     pub answers: Vec<AnswerCount>,
     /// How the app made this column; `None` for the columns of the file.
@@ -135,7 +138,11 @@ impl Dataset {
                 }
                 _ => vec![],
             };
+            let numbers = self.summary.columns[i].kind == ColumnKind::Numeric;
+            let ends = |c: Option<&(f64, usize)>| c.filter(|_| numbers).map(|c| c.0);
             let col = &mut self.summary.columns[i];
+            col.low = ends(counts.first());
+            col.high = ends(counts.last());
             col.valid = valid;
             col.missing = self.summary.rows - valid;
             col.distinct = counts.len();
@@ -533,6 +540,8 @@ pub(crate) fn build_dataset(
             categorical: false,
             labelled: kind == ColumnKind::Numeric && !labels.is_empty(),
             suspect_codes: vec![],
+            low: None,
+            high: None,
             answers: vec![],
             origin: None,
         });
