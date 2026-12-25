@@ -647,6 +647,83 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("A new sample is needed to see whether the same groups come back.", "يلزم فحص عينة جديدة لمعرفة هل تظهر نفس الأنواع مرة أخرى."),
     ],
   );
+  method(
+    "shake",
+    kind("shake"),
+    L("Would another reasonable choice in the analysis have changed your result?", "هل كان اختيار آخر معقول في التحليل سيغير نتيجتك؟"),
+    ({ result }) => {
+      const [ways, counts] = [find(result, "shake"), find(result, "shake_choices")];
+      const count = (key: string) => (cell(counts, "all_ways", key) === null ? null : String(cell(counts, "all_ways", key)));
+      return [
+        result.shake?.reason.trim() ? L(`The reason you wrote for the main choice: ${result.shake.reason.trim()}`, `السبب الذي كتبته للاختيار الأساسي: ${result.shake.reason.trim()}`) : null,
+        join(named(L("Ways of analysis, with the main one", "عدد طرق التحليل ومنها الأساسية"), count("ways")), named(L("same result", "نفس النتيجة"), count("same_result")), named(L("another result", "نتيجة أخرى"), count("other_result")), count("not_calculated") === "0" ? null : named(L("not calculated", "تعذر حسابها"), count("not_calculated"))),
+        named(L("The main way", "الطريقة الأساسية"), ways ? [num("estimate", cell(ways, 0, "estimate")), range(ways, 0, "estimate"), pIs(cell(ways, 0, "p"))].filter(Boolean).join(", ") : null),
+      ];
+    },
+    [
+      L("Why the main way was chosen, and that it was chosen before the others were seen.", "لماذا اخترت الطريقة الأساسية، وأنك اخترتها قبل رؤية الطرق الأخرى."),
+      L("Every way is reported, also those that lead to another result.", "تُذكر كل الطرق، حتى التي تصل إلى نتيجة أخرى."),
+      L("All the ways use the same people, so they add no new evidence.", "كل الطرق تستخدم نفس الأشخاص، فلا تضيف دليلًا جديدًا."),
+    ],
+  );
+  method(
+    "experts",
+    has("content_items"),
+    L("How did you use the opinion of the experts to keep, reword or drop an item?", "كيف استخدمت رأي المحكمين في إبقاء الفقرة أو تعديل صياغتها أو حذفها؟"),
+    ({ result }) => {
+      const [t, all] = [find(result, "content_items"), find(result, "content_scale")];
+      return [
+        ...rows(t, (i) => join(L(`${num("accepted", cell(t, i, "accepted"))} of ${num("experts", cell(t, i, "experts"))} experts approved`, `وافق ${num("accepted", cell(t, i, "accepted"))} من ${num("experts", cell(t, i, "experts"))}`), facts(is("CVR", "cvr", cell(t, i, "cvr"))), cell(t, i, "needed") === null ? null : named(L("needed to beat guessing", "العدد اللازم لتجاوز التخمين"), num("needed", cell(t, i, "needed"))))),
+        all ? named(L("Average approval of all items", "متوسط الموافقة على كل الفقرات"), `${num("accepted_percent", cell(all, 0, "accepted_percent"))}%`) : null,
+      ];
+    },
+    [
+      L("Who the experts are, and why they can judge this subject.", "من المحكمون، ولماذا هم مؤهلون للحكم في هذا الموضوع."),
+      L("What was changed after their comments.", "ما الذي تغير بعد ملاحظاتهم."),
+      L("Approval by experts concerns the content. How people answer the items needs a check of its own.", "موافقة المحكمين تخص المحتوى، أما إجابات الناس عن الفقرات فتحتاج إلى فحص مستقل."),
+    ],
+  );
+  method(
+    "raters",
+    (r) => r.analysis === "readers" || (r.analysis === "raters" && has("kappa", "fleiss", "kendall_w", "icc")(r)),
+    L("How do you know that the judgement does not depend on who gave it?", "كيف تعرف أن الحكم لا يتوقف على الشخص الذي أعطاه؟"),
+    (i) => {
+      const [icc, one, two] = [find(i.result, "icc"), find(i.result, "kappa") ?? find(i.result, "fleiss"), find(i.result, "readers")];
+      const ICC: [string, string][] = [
+        ["exact_single", L("The same mark, one rater", "نفس الدرجة، محكم واحد")],
+        ["exact_average", L("The same mark, average of the raters", "نفس الدرجة، متوسط المحكمين")],
+        ["alike_single", L("The same order, one rater", "نفس الترتيب، محكم واحد")],
+        ["alike_average", L("The same order, average of the raters", "نفس الترتيب، متوسط المحكمين")],
+      ];
+      return [
+        ...findingsOf(i.result, locale).map(said),
+        ...(icc ? ICC.map(([key, name]) => (cell(icc, key, "icc") === null ? null : named(name, facts(is("ICC", "icc", cell(icc, key, "icc")), range(icc, key, "icc"))))) : []),
+        cell(one, 0, "agree_percent") === null ? null : named(L("Same judgement", "نسبة الأحكام المتطابقة"), `${num("agree_percent", cell(one, 0, "agree_percent"))}%`),
+        cell(one, 0, "luck_percent") === null ? null : named(L("Expected by chance", "النسبة المتوقعة بالصدفة"), `${num("luck_percent", cell(one, 0, "luck_percent"))}%`),
+        ...rows(two, (row) => named(L("same judgement", "نسبة الأحكام المتطابقة"), `${num("percent", cell(two, row, "agreed"))}%`) ?? ""),
+      ];
+    },
+    [
+      L("They judged separately, with the same written rules.", "كل شخص حكم منفردًا، وبنفس القواعد المكتوبة."),
+      L("Why this measure suits the kind of judgement: names, ordered steps or amounts.", "لماذا يناسب هذا المقياس نوع الحكم: تصنيفات أو درجات مرتبة أو كميات."),
+      L("Agreement does not show that the judgement is right.", "الاتفاق لا يدل على أن الحكم صحيح."),
+      L("What was done with the cases they judged differently.", "ماذا فعلت بالحالات التي اختلفوا فيها."),
+    ],
+  );
+  method(
+    "outcomes",
+    kind("outcomes"),
+    L("You tested several outcomes at once. How did you allow for the number of tests?", "اختبرت عدة نواتج معًا. كيف راعيت عدد الاختبارات؟"),
+    (i) => {
+      const t = find(i.result, "outcome_tests") ?? find(i.result, "outcome_relations");
+      return [...stats(i), ...rows(t, (row) => join(named(L("before", "قبل التعديل"), pIs(cell(t, row, "p"))), named(L("after Holm", "بعد هولم"), pIs(cell(t, row, "p_holm")))))];
+    },
+    [
+      L("The more tests, the larger the chance that one is significant by accident. Holm's method keeps that chance within .05 for all of them together.", "كلما زادت الاختبارات زاد احتمال ظهور دلالة بالصدفة. وطريقة هولم تبقي هذا الاحتمال ضمن 0.05 لها جميعًا."),
+      L("Every outcome that was tested is reported, not only the significant ones.", "تُذكر كل النواتج التي اختُبرت، وليس الدالة منها فقط."),
+      L("Which outcome was the main one before the results were seen.", "ما الناتج الأساسي الذي حددته قبل رؤية النتائج."),
+    ],
+  );
   const signs = used.filter((i) => i.result.analysis === "answer_signs");
   if (signs.length > 0) {
     signs.forEach((i) => asked.add(i.id));

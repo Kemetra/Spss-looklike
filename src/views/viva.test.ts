@@ -59,6 +59,13 @@ describe("the questions of a committee", () => {
     expect(evidence("growth", "growth")).toContain("Clearly up: 27, not clear: 0, clearly down: 0");
     expect(evidence("missing_answers", "missing_answers")).toContain("“stress”: with filling in: B = -0.518, p = .039, without it: B = -0.465, p = .066");
     expect(evidence("profiles", "profiles")).toContain("Number of groups 3: BIC = 884.07, Entropy = 0.869");
+    expect(evidence("shakeRegression", "shake")).toContain("Both factors come from earlier studies\nWays of analysis, with the main one: 8, same result: 8, another result: 0\nThe main way: 0.476, 95% CI [0.317, 0.634], p < .001");
+    expect(evidence("raters_experts", "experts")).toContain("“clear”: 5 of 8 experts approved, CVR = 0.250, needed to beat guessing: 7");
+    expect(evidence("raters_two", "raters")).toContain("Same judgement: 82.0%\nExpected by chance: 50.2%");
+    expect(evidence("raters_amounts", "raters")).toContain("The same mark, one rater: ICC = 0.290, 95% CI [0.019, 0.761]");
+    expect(evidence("outcomes_relation", "outcomes")).toContain("“reading”: before: p = .425, after Holm: p = .851");
+    const readers: DataAnalysisResult = { ...results.raters_two, analysis: "readers", notes: [], tables: [{ id: "readers", subject: null, columns: ["n", "agreed", "kappa", "ci_low", "ci_high"].map((key) => ({ key, names: [] })), rows: [{ label: { key: "T1", names: ["price"] }, cells: [40, 90, 0.75, 0.5, 1] }] }] };
+    expect(words(by(vivaQuestions([item("readers", { result: readers })], null, "en"), "method:raters"))).toMatch(/κ = 0\.750.*\n“price”: same judgement: 90\.0%/);
     expect(evidence("missing_answers", "missing_answers", "ar")).not.toContain("\u200e\u200e");
   });
 
