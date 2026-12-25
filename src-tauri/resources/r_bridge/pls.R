@@ -368,6 +368,7 @@ pls <- function(data) {
   for (i in seq_along(arrow_refs)) pls_spread(sampled$paths[, i], arrow_refs[[i]])
 
   pls_importance(as.matrix(data), s, m)
+  pls_predict(as.matrix(data), s, m)
   if (!is.null(group)) pls_groups(as.matrix(data), group, opts[["group"]], s, m)
 
   note("boot_samples", samples)

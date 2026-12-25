@@ -1322,9 +1322,107 @@ fn pls_keeps_the_people_and_the_squares_for_the_page() {
         .map(|r| r.label.key.as_str())
         .collect();
     assert_eq!(keys[..3], ["most_rounds", "tolerance", "rounds"]);
-    assert_eq!(keys[3..], ["boot_samples", "boot_used", "boot_seed"]);
+    assert_eq!(keys[3..6], ["boot_samples", "boot_used", "boot_seed"]);
+    assert_eq!(keys[6..], ["predict_parts", "predict_times"]);
     let rounds = settings.rows[2].cells[0].unwrap();
     assert_eq!(table("pls_rounds").rows.len() as f64, rounds + 1.0);
+}
+
+/// The map of the items is the map of the axes, shared out by weight, and predictions add up.
+#[test]
+fn pls_maps_the_items_and_predicts_people_it_has_not_seen() {
+    let Some(r) = rscript() else { return };
+    let (name, bytes) = number_checks::sample_questionnaire("en");
+    let data = load_built_in_csv(name, bytes).unwrap();
+    let all = names(&data);
+    let (ease, joy) = (three_of(&all, "Ease"), three_of(&all, "Satisfaction"));
+    let sides: [&[&str]; 2] = [&ease, &joy];
+    let res = run_analysis(&data, &structure_request(&data, &[[0, 1]], &sides), &r).unwrap();
+    let table = |id: &str| {
+        let found = (res.tables.iter().chain(&res.printout)).find(|t| t.id == id);
+        found.unwrap_or_else(|| panic!("{id}"))
+    };
+    let column = |id: &str, col: &str| -> Vec<f64> {
+        let t = table(id);
+        let c = t
+            .columns
+            .iter()
+            .position(|c| c.key == col || c.names == [col]);
+        let c = c.unwrap_or_else(|| panic!("{id} {col}"));
+        t.rows.iter().map(|r| r.cells[c].unwrap()).collect()
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-4, "{a} {b}");
+    let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
+
+    let shares = column("pls_item_levels", "weight_100");
+    same(shares[..3].iter().sum(), 1.0);
+    same(shares[3..].iter().sum(), 1.0);
+    let items = column("pls_item_importance", "importance");
+    assert_eq!(items.len(), 3);
+    let axes = table("pls_importance");
+    same(items.iter().sum(), axes.rows[0].cells[0].unwrap());
+    let levels = column("pls_axis_levels", "performance");
+    let names: Vec<&str> = (table("pls_scores_100").columns.iter())
+        .map(|c| c.names[0].as_str())
+        .collect();
+    same(mean(&column("pls_scores_100", names[0])), levels[0]);
+    same(
+        mean(&column("pls_answers_100", joy[1])),
+        column("pls_item_levels", "performance")[4],
+    );
+
+    // The loss is the square of the RMSE, and Q² compares it with that of the average.
+    let [rmse, lines, average, q2] =
+        ["rmse", "rmse_lm", "rmse_ia", "q2_predict"].map(|c| column("pls_predict", c));
+    let loss = column("pls_cvpat_items_average", "loss");
+    for i in 0..3 {
+        same(loss[i], rmse[i] * rmse[i]);
+        same(
+            column("pls_cvpat_items_average", "loss_other")[i],
+            average[i] * average[i],
+        );
+        same(
+            column("pls_cvpat_items_lines", "loss_other")[i],
+            lines[i] * lines[i],
+        );
+        same(q2[i], 1.0 - (rmse[i] / average[i]).powi(2));
+    }
+    let together = column("pls_cvpat_average", "loss");
+    assert_eq!(together.len(), 2);
+    same(together[1], mean(&loss));
+    // What was predicted for a person and its error make the answer.
+    for (answer, (given, left)) in (column("pls_answers", joy[0]).iter()).zip(
+        (column("pls_predict_items", joy[0]).iter()).zip(&column("pls_predict_items_left", joy[0])),
+    ) {
+        same(*answer, given + left);
+    }
+
+    // With one item on each side the model is the linear regression itself, so nothing is tested.
+    let one = structure_request(&data, &[[0, 1]], &[&ease[..1], &joy[..1]]);
+    let res = run_analysis(&data, &one, &r).unwrap();
+    let lines = res
+        .tables
+        .iter()
+        .find(|t| t.id == "pls_cvpat_lines")
+        .unwrap();
+    let t = lines.columns.iter().position(|c| c.key == "t").unwrap();
+    assert_eq!(lines.rows[0].cells[t], None);
+}
+
+#[test]
+fn pls_does_not_predict_from_too_few_people() {
+    let Some(r) = rscript() else { return };
+    let mut text = String::from("a1,a2,b1,b2\n");
+    for i in 0..24 {
+        let x = (i * 7 % 24) as f64;
+        let of = |k: usize| x + (i * k % 11) as f64;
+        text += &format!("{},{},{},{}\n", of(3), of(5), of(8), of(9));
+    }
+    let data = open_csv(&text);
+    let req = structure_request(&data, &[[0, 1]], &[&["a1", "a2"], &["b1", "b2"]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert!(res.tables.iter().all(|t| t.id != "pls_predict"));
+    assert!(res.notes.iter().any(|n| n.code == "predict_few"));
 }
 
 #[test]

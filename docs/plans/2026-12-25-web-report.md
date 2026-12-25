@@ -13,6 +13,8 @@ Two additions. The report page works for every analysis and for the whole output
    - Was the sample enough: power, the number of people that each path needs, and the smallest path this sample can show.
    - The answers to each item: mean, median, range, skewness and kurtosis.
 4. **Everything behind a PLS-SEM model, on the page only.** The page starts with the drawing of the model and ends with the words. Each result stands as a square and as a list in tabs, with its drawing below them. Then come the scores of the axes, what is left of each item and of each result, the answers as given and standardised, their correlations as seen and as the model implies them, the weights round by round, the settings, and a histogram of the bootstrap samples for each path, loading and weight.
+   - The same page exists for CFA and CB-SEM, with robust errors, three kinds of scores, every modification index, all fit measures and the four matrices of the model.
+   - **Prediction** (PLSpredict and CVPAT) and the **importance-performance map of the items** have parts of their own in it.
 5. **Drawings**: the whole model with its items and loadings, reliability and AVE with their usual limits, R², f², every path with its interval, and where the bootstrap samples fell.
 
 ## Decisions
@@ -46,6 +48,23 @@ Five more reports of the same person, three CB-SEM and two CFA models, were comp
 
 Robust errors follow Huber (1967) and White (1980), with the curvature of the discrepancy as it is in the data, found by small steps to both sides of the solution. The scaled chi-square follows Yuan & Bentler (2000).
 
+### Importance-performance map
+
+The map of one report was compared: scores from 0 to 100 of 325 people, answers from 0 to 100, levels of 6 axes and 23 items, weights and total effects of axes and items. All 11,508 numbers were equal. That report was set to standardised results, so its importance is the standardised total effect. Ringle & Sarstedt (2016) advise the unstandardised one, which our map and its first table use. The standardised one stands beside it, and a note tells the two apart.
+
+### Prediction: PLSpredict and CVPAT
+
+`pls_predict.R` is written from Shmueli et al. (2016, 2019), Liengaard et al. (2021) and Sharma et al. (2023).
+
+- People are divided at random in 10 parts, 10 times. Each part is predicted from the model of the others, from the axes that no arrow leads to (earliest antecedents), as the 2019 paper and the other program do.
+- Three ways are compared: the model, a linear regression on all the items of those axes, and the average of the other people.
+- The test takes the squared errors of all divisions together for their spread, and the number of people for their count, since the ten errors of one person are not ten people. The other program does so too.
+- "All together" is the average over all predicted items.
+
+The other program lists every case in the order of its divisions. With those same divisions, all 286 summary figures in each of three reports were equal, and so were the errors and predictions of each person. With our own fixed divisions, Q², RMSE and MAE differ by up to 0.006, and t of the test by up to 0.4 for an axis and 0.6 for an item.
+
+What is different on purpose: t keeps its sign, the page shows for each person the average of the ten predictions and not all ten, and a sentence only says that the model predicts better when the test says so. Fewer than 30 people give no prediction.
+
 ## Direction of arrows in files
 
 In Arabic files, a relationship between two English names ("A ← B") was written from the left in Word, Excel and PDF, so the arrow seemed to start at the wrong name. Each name is now a piece of its own in a line that runs from the right, and two short names with their arrow keep to one line.
@@ -58,8 +77,10 @@ The page in a real Microsoft Edge on Windows, and with a screen reader. Models w
 
 A model runs again whenever an arrow changes, so these tables must not slow it. For 325 people, 23 items and 5,000 samples it takes as long as before them (about 7.5 seconds): each round of the weights multiplies by the correlations once, and the 500 samples behind the fit are samples that the bootstrap had already drawn. Their mean is within 1% of a run with 4,000.
 
+The prediction adds a quarter of a second, also with 60 items.
+
 For CB-SEM the page adds about a second: 1.2 seconds with 60 items and 400 people, the most items allowed.
 
 ## Checks
 
-`crates/core/tests/web_report_tests.rs`, `pls_shows_what_is_behind_the_model`, `pls_keeps_the_people_and_the_squares_for_the_page` and `sem_keeps_the_scores_and_the_matrices_for_the_page` in `data_analysis_tests.rs`, `src/views/webReport.test.ts`, and `e2e/saved_files.py`, which also opens the page and walks through it.
+`crates/core/tests/web_report_tests.rs`, `pls_shows_what_is_behind_the_model`, `pls_keeps_the_people_and_the_squares_for_the_page`, `pls_maps_the_items_and_predicts_people_it_has_not_seen` and `sem_keeps_the_scores_and_the_matrices_for_the_page` in `data_analysis_tests.rs`, `src/views/webReport.test.ts`, `src/views/plsPredictReport.test.ts`, and `e2e/saved_files.py`, which also opens the page and walks through it.

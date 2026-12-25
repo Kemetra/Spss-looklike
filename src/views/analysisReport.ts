@@ -15,6 +15,7 @@ import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_D
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAIL_WORDS, describePlsDetail, plsDetailFormat, plsDetailHeading } from "./plsDetailReport";
+import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
 import { explainedIn, marksOf, ownMarks, placeOf } from "./reportParts";
@@ -816,6 +817,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const plsMore = describePlsMore(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...plsMore.paragraphs);
   figures.push(...plsMore.figures);
+  const predicted = describePredict(result, { locale, label, num, pText });
+  paragraphs.push(...predicted.paragraphs);
   const fair = describeFair(result, semTools);
   paragraphs.push(...fair.paragraphs);
   const further = describeFurther(result, { locale, num, pText, ltr: (s) => ltr(s, locale) });
@@ -990,6 +993,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const NOTES: Record<string, (names: string) => Pair> = {
     ...TEST_NOTES,
     ...PLS_MORE_NOTES,
+    ...PREDICT_NOTES,
     ...FURTHER_NOTES,
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
     small_groups: () => ["A group has fewer than 10 people. The confidence interval matters more than the p-value.", "توجد مجموعة فيها أقل من 10 أشخاص. فترة الثقة هنا أهم من القيمة الاحتمالية."],
@@ -1068,8 +1072,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       // The whole page has this matrix with every axis in it.
       ...plsDetail.tables.filter((t) => !all || t.id !== "paths_square").map(({ id, ...t }) => ({ ...t, place: placeOf(result.analysis, id, t.title, locale), ...marksOf(id, t.numbers ?? [], (t.numbers ?? []).map((r) => r.map(() => (id === "htmt_square" ? "htmt" : ""))), () => false, locale) })),
     ],
-    figures: plsDetail.figures.map(({ id, figure }) => ({ ...figure, place: placeOf(result.analysis, id, "", locale) })),
-    notes: plsDetail.notes,
+    figures: [...plsDetail.figures, ...predicted.figures].map(({ id, figure }) => ({ ...figure, place: placeOf(result.analysis, id, "", locale) })),
+    notes: [...plsDetail.notes, ...predicted.notes],
   };
   if (structure) figures.forEach((f, i) => (figures[i] = { ...f, place: placeOf(result.analysis, f.type, "", locale) }));
   const explained = explainedIn(result.analysis, locale);

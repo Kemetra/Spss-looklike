@@ -53,7 +53,7 @@ export const HTMT_GUIDE: Pair = [
   "الخط المتقطع عند 0.90 هو الحد المعتاد: الزوج الذي يقع على يمينه قد يكون محورًا واحدًا لا محورين.",
 ];
 const EACH_PERSON: Pair = ["Each row is one person, with the number of the row in the data file.", "كل صف هو شخص واحد، ورقمه هو رقم صفه في ملف البيانات."];
-const ANSWERS = new Set(["pls_answers", "sem_answers"]);
+const ANSWERS = new Set(["pls_answers", "sem_answers", "pls_answers_100"]);
 
 export function printer(result: DataAnalysisResult, { locale, label, format }: Tools, isPair: (table: string) => boolean) {
   const L = ([en, ar]: Pair) => (locale === "ar" ? ar : en);

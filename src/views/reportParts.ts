@@ -1,4 +1,5 @@
 import type { AnalysisKind, CellMark, Place, Structure } from "../types/dataAnalysis";
+import { predictMarks } from "./plsPredictReport";
 
 /** The parts, cards and tabs of the report that opens in a browser, and the marks beside its numbers. */
 type Pair = readonly [en: string, ar: string];
@@ -11,7 +12,10 @@ const JOINED: Pair = ["Correlations", "الارتباطات"];
 const SEEN: Pair = ["Descriptives", "الوصف الإحصائي"];
 const DRAWN: Pair = ["Drawing", "رسم"];
 const RAW: Pair = ["Matrix, unstandardised", "مصفوفة غير معيارية"];
+const STANDARD: Pair = ["Standardised", "بالقيم المعيارية"];
 const ROBUST: Pair = ["Robust errors (MLR)", "بأخطاء معيارية متينة (MLR)"];
+const VS_AVERAGE: Pair = ["Model vs. average (IA)", "النموذج مقابل المتوسط (IA)"];
+const VS_LINES: Pair = ["Model vs. linear model (LM)", "النموذج مقابل الانحدار الخطي (LM)"];
 /** Drawings that stand under the tabs, always in sight. */
 const BELOW: Pair = ["", ""];
 /** One matrix of a model that is fitted to covariances. */
@@ -161,9 +165,22 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
     ],
   ],
   [
+    ["Prediction", "توقع أشخاص لم يرهم النموذج"],
+    [
+      [["PLSpredict MV summary", "توقع الفقرات"], [[["Overview", "الملخص"], "pls_predict"], [["Errors: descriptives", "وصف الأخطاء"], "pls_predict_items_left_seen"], [["Predictions: descriptives", "وصف القيم المتوقعة"], "pls_predict_items_seen"], [BELOW, "q2_predict_bars"]]],
+      [["PLSpredict LV summary", "توقع المحاور"], [[["Overview", "الملخص"], "pls_predict_axes"], [["Errors: descriptives", "وصف الأخطاء"], "pls_predict_axes_left_seen"], [["Predictions: descriptives", "وصف القيم المتوقعة"], "pls_predict_axes_seen"]]],
+      [["CVPAT LV summary", "اختبار التوقع للمحاور"], [[VS_AVERAGE, "pls_cvpat_average"], [VS_LINES, "pls_cvpat_lines"]]],
+      [["CVPAT MV summary", "اختبار التوقع للفقرات"], [[VS_AVERAGE, "pls_cvpat_items_average"], [VS_LINES, "pls_cvpat_items_lines"]]],
+      [["MV predictions and errors", "التوقع والخطأ لكل شخص: الفقرات"], [[["Errors", "الأخطاء"], "pls_predict_items_left"], [["Predictions", "القيم المتوقعة"], "pls_predict_items"]]],
+      [["LV predictions and errors", "التوقع والخطأ لكل شخص: المحاور"], [[["Errors", "الأخطاء"], "pls_predict_axes_left"], [["Predictions", "القيم المتوقعة"], "pls_predict_axes_given"]]],
+    ],
+  ],
+  [
     ["More about the results", "تحليلات إضافية"],
     [
-      [["Importance and level", "الأهمية والمستوى"], [[LIST, "pls_importance"], [BELOW, "priorities"]]],
+      [["Importance-performance map (constructs)", "خريطة الأهمية والأداء للمحاور"], [[LIST, "pls_importance"], [STANDARD, "importance_std"], [BELOW, "priorities"]]],
+      [["Importance-performance map (indicators)", "خريطة الأهمية والأداء للفقرات"], [[LIST, "pls_item_importance"], [["Total effects: matrix", "الأثر الكلي: مصفوفة"], "items_total_100_square"], [["Total effects, standardised", "الأثر الكلي المعياري"], "items_total_square"], [BELOW, "item_priorities"]]],
+      [["Performance", "المستوى من 100"], [[["Axes", "المحاور"], "pls_axis_levels"], [["Items", "الفقرات"], "pls_item_levels"], [["Scores from 0 to 100", "الدرجات من 0 إلى 100"], "pls_scores_100"], [["Path coefficients", "معاملات المسار"], "paths_100_square"], [["Total effects", "العلاقات الكلية"], "total_100_square"], [BELOW, "axis_level_bars"]]],
       [
         ["Comparison of the two groups", "مقارنة المجموعتين"],
         [
@@ -175,17 +192,19 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
     ],
   ],
   [
-    ["Histograms of the samples", "توزيع عينات إعادة المعاينة"],
+    ["Histograms", "رسوم التوزيع"],
     [
       [["Path coefficients: histogram", "توزيع معاملات المسار"], [[BELOW, "spread"]]],
       [["Total effects: histogram", "توزيع العلاقات الكلية"], [[BELOW, "total_spread"]]],
       [["Outer weights: histogram", "توزيع أوزان الفقرات"], [[BELOW, "weights_spread"]]],
+      [["MV error histogram", "توزيع أخطاء توقع الفقرات"], [[BELOW, "predict_items_spread"]]],
+      [["LV error histogram", "توزيع أخطاء توقع المحاور"], [[BELOW, "predict_axes_spread"]]],
     ],
   ],
   [
     ["Algorithm", "طريقة الحساب"],
     [
-      [["Settings", "الإعدادات"], [[["Data", "البيانات"], "data_settings"], [["Algorithm", "الحساب"], "run_settings"], [SAMPLES, "boot_settings"]]],
+      [["Settings", "الإعدادات"], [[["Data", "البيانات"], "data_settings"], [["Algorithm", "الحساب"], "run_settings"], [SAMPLES, "boot_settings"], [["PLSpredict / CVPAT", "التوقع"], "predict_settings"]]],
       [["Stop criterion changes", "خطوات الحساب حتى التوقف"], [[LIST, "pls_rounds", "sem_rounds"]]],
       [["Post-hoc power analysis", "هل كانت العينة كافية؟"], [[["Each relationship", "كل علاقة"], "pls_power"], [["Smallest relationship", "أصغر علاقة"], "pls_least"]]],
     ],
@@ -197,6 +216,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
       [["Outer model", "النموذج الخارجي"], [[MATRIX, "outer_model"]]],
       [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen"]]],
       [["Indicator data (standardized)", "إجابات الفقرات بعد المعايرة"], [[["Answers", "الإجابات"], "pls_answers_standard"]]],
+      [["Indicator data (rescaled)", "إجابات الفقرات من 0 إلى 100"], [[["Answers", "الإجابات"], "pls_answers_100"]]],
       [
         ["Indicator data (correlations)", "ارتباطات الفقرات"],
         [
@@ -321,6 +341,7 @@ export function marksOf(id: string, numbers: (number | null)[][], keys: string[]
 /** Whether each axis is closer to its own items than to the other axes: the diagonal of Fornell-Larcker, and the own loading of each item. */
 export function ownMarks(id: string, t: { columns: { key: string }[]; rows: { names: string[]; key: string }[] }, numbers: (number | null)[][], structure: Structure | null | undefined, locale: "ar" | "en"): Marks {
   const ar = locale === "ar";
+  if (/^pls_(predict|cvpat)/.test(id)) return predictMarks(id, t.columns.map((c) => c.key), numbers, locale);
   if (id === "fornell_larcker") {
     const places = t.columns.map((c) => t.rows.findIndex((r) => r.key === c.key));
     const marks = numbers.map((row, r) =>

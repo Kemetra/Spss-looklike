@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { PREDICT_MORE, PREDICT_WORDS, predictHeading } from "./plsPredictReport";
 import { PRINTOUT_TABLES, isPrintedPair } from "./plsPrintout";
 
 /** What stands behind a PLS-SEM model: fit, power, the bootstrap in full, squares of the lists, and their drawings. */
@@ -17,6 +18,7 @@ const MORE: Record<string, Pair> = {
   pls_power: ["Was the sample enough? (inverse square root method)", "هل كانت العينة كافية؟ (طريقة الجذر التربيعي العكسي)"],
   pls_least: ["The smallest relationship that this sample can show", "أصغر علاقة تستطيع هذه العينة إظهارها"],
   pls_items_seen: ["Answers to each item", "وصف إجابات كل فقرة"],
+  ...PREDICT_MORE,
 };
 export const PLS_DETAIL_TABLES: Record<string, Pair> = { ...FIT, ...MORE, ...PRINTOUT_TABLES };
 export const isDetail = (id: string) => id in MORE;
@@ -50,17 +52,20 @@ export const PLS_DETAIL_WORDS: Record<string, Pair> = {
   least_05_90: ["5% level, power 90%", "مستوى 5% وقوة 90%"],
   least_01_90: ["1% level, power 90%", "مستوى 1% وقوة 90%"],
   smallest_path: ["Path coefficient", "معامل المسار"],
+  ...PREDICT_WORDS,
 };
 export const PLS_DETAIL_ONE_DECIMAL = ["power_05", "power_01"];
 export const PLS_DETAIL_COUNTS = ["need_05_80", "need_01_80", "need_05_90", "need_01_90"];
 
 /** Numbers of the bootstrap keep three decimals, so that an interval from 0.00012 to 0.114 does not look like two kinds of number. */
 export const plsDetailFormat = (table: string, column: string) =>
-  (/^pls_.+_boot$/.test(table) && /^(b|boot_.+|bc_.+|high_.+)$/.test(column)) || (/_seen$/.test(table) && column !== "cvm_p") ? "bias" : table === "pls_importance" && column === "importance" ? "b" : column;
+  (/^pls_.+_boot$/.test(table) && /^(b|boot_.+|bc_.+|high_.+)$/.test(column)) || (/_seen$/.test(table) && column !== "cvm_p") || (/^pls_(predict|cvpat)/.test(table) && !["t", "p", "cvm_p"].includes(column)) ? "bias" : /^pls_(item_)?importance$/.test(table) && column.startsWith("importance") ? "b" : column;
 
 /** The same column key means something else in these tables. */
 export function plsDetailHeading(table: string, column: string): Pair | undefined {
   if (column === "kurtosis" && /^(pls|sem)_.+_seen$/.test(table)) return ["Kurtosis", "التفرطح"];
+  const predicted = predictHeading(table, column);
+  if (predicted) return predicted;
   if (column !== "b") return undefined;
   if (table === "pls_loadings_boot") return ["Loading", "التشبع"];
   if (table === "pls_weights_boot") return ["Weight", "الوزن"];

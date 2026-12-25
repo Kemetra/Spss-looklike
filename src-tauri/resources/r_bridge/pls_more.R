@@ -16,6 +16,9 @@ pls_importance <- function(X, s, m) {
   k <- length(m$lv)
   spread <- setNames(numeric(k), m$lv)
   level <- low <- high <- spread
+  scores <- matrix(NA_real_, nrow(X), k, dimnames = list(rownames(X), m$lv))
+  rescaled <- X
+  share <- setNames(rep(NA_real_, ncol(X)), colnames(X))
   for (l in m$lv) {
     b <- m$items[[l]]
     answers <- X[, b, drop = FALSE]
@@ -26,6 +29,7 @@ pls_importance <- function(X, s, m) {
     } else if (min(answers) < ends[[1L]] || max(answers) > ends[[2L]]) fail("outside_range", l)
     low[[l]] <- ends[[1L]]
     high[[l]] <- ends[[2L]]
+    rescaled[, b] <- (answers - ends[[1L]]) * 100 / (ends[[2L]] - ends[[1L]])
     # The weights of pls.R belong to standardised items. Divided by the spread of each item they
     # belong to the answers themselves, so this is the same construct on another scale.
     w <- s$W[b, l] / apply(answers, 2L, sd)
@@ -34,16 +38,34 @@ pls_importance <- function(X, s, m) {
       spread[[l]] <- level[[l]] <- NA_real_
       next
     }
-    score <- drop((answers - ends[[1L]]) %*% (w / sum(w))) * 100 / (ends[[2L]] - ends[[1L]])
-    level[[l]] <- mean(score)
-    spread[[l]] <- sd(score)
+    share[b] <- w / sum(w)
+    scores[, l] <- drop(rescaled[, b, drop = FALSE] %*% share[b])
+    level[[l]] <- mean(scores[, l])
+    spread[[l]] <- sd(scores[, l])
+  }
+  # For the report page: the same model with every score from 0 to 100, and what each item adds.
+  to_100 <- function(M) M * rep(spread, each = k) / spread
+  total <- to_100(s$total)
+  put_lines <- function(table, M, there) for (i in which(there)) put_full(table, paste(m$lv[[row(M)[[i]]]], m$lv[[col(M)[[i]]]], sep = "|"), b = M[[i]])
+  put_lines("pls_paths_100", to_100(s$B), m$P == 1)
+  put_lines("pls_total_100", total, s$total != 0)
+  item_level <- colMeans(rescaled)
+  for (l in m$lv) for (v in m$items[[l]]) {
+    put_full("pls_item_levels", v, weight_100 = share[[v]], performance = item_level[[v]], min = low[[l]], max = high[[l]])
+  }
+  for (l in m$lv) put_full("pls_axis_levels", l, performance = level[[l]], sd = spread[[l]], min = low[[l]], max = high[[l]])
+  if (length(X) <= MOST_ANSWERS) {
+    people <- paste0("row", rownames(X))
+    put_grid("pls_scores_100", scores[, !is.na(level), drop = FALSE], rows = people)
+    put_grid("pls_answers_100", rescaled, rows = people)
   }
   for (target in m$explained[rowSums(m$P[m$explained, , drop = FALSE]) == 0]) {
     if (is.na(level[[target]])) next
     table_id <- paste0("pls_importance:", target)
     for (l in m$lv[s$total[, target] != 0]) {
-      put(table_id, l, importance = s$total[l, target] * spread[[target]] / spread[[l]],
-        performance = level[[l]], min = low[[l]], max = high[[l]])
+      put(table_id, l, importance = total[l, target], performance = level[[l]], min = low[[l]], max = high[[l]])
+      for (v in m$items[[l]]) put_full(paste0("pls_item_importance:", target), v, importance = share[[v]] * total[l, target],
+        importance_std = s$W[v, l] * s$total[l, target], performance = item_level[[v]])
     }
     put(table_id, target, importance = NA_real_, performance = level[[target]], min = low[[target]], max = high[[target]])
   }
