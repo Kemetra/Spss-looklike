@@ -120,6 +120,7 @@ async function installR() {
   hands("-Do", "file", "-Path", word, "-Name", "7-save-word");
   await page.getByText("تم الحفظ.").waitFor();
   await shot("7-saved");
+  need(fs.existsSync(word), `The Word file is not where it was saved; the folder has: ${fs.readdirSync(work).join(", ")}`);
   const table = python("read", word);
   console.log(table);
   for (const mean of means) need(table.includes(mean), `The average ${mean} is not in the Word file`);

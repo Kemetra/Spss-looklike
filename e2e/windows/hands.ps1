@@ -24,7 +24,6 @@ public static class Hands {
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w, int id);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr w);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, string text);
   struct Rect { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Rect r);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr w, uint which);
@@ -49,7 +48,6 @@ public static class Hands {
     EnumChildWindows(d, (w, l) => { if (Class(w) == "Edit" && IsWindowVisible(w) && Class(GetParent(w)).StartsWith("ComboBox")) { found = w; return false; } return true; }, IntPtr.Zero);
     return found;
   }
-  public static void Write(IntPtr w, string text) { SendMessage(w, 0x000C, IntPtr.Zero, text); }
   // The mouse itself: a click sent as a message (BM_CLICK) does nothing on the last page of the installer.
   public static void Press(IntPtr w) {
     Rect r; GetWindowRect(w, out r);
@@ -97,10 +95,14 @@ switch ($Do) {
     for ($i = 0; $i -lt 50 -and $box -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $box = [Hands]::FileName($d) }
     if ($box -eq [IntPtr]::Zero) { Shot "$Name-no-box"; throw "The file window has no place for a name: $([Hands]::Words($d))" }
     Start-Sleep -Milliseconds 500
-    [Hands]::Write($box, $Path)
-    Start-Sleep -Milliseconds 300
+    # Pasted from the keyboard: text that is only put in the box is shown, but the save window ignores it.
+    [Hands]::Press($box)
+    Set-Clipboard $Path
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Milliseconds 700
     Shot $Name
-    [Hands]::Press([Hands]::GetDlgItem($d, 1))
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
   }
   'wizard' {
     $setup = Start-Process $Program -PassThru
