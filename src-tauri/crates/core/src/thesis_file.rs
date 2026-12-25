@@ -3,7 +3,7 @@
 
 use crate::dataset::{extension, file_name, read_limited};
 use crate::error::{CoreError, CoreResult};
-use quick_xml::events::{BytesStart, Event};
+use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::Reader;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -116,13 +116,17 @@ pub struct ThesisEdit {
     pub new: String,
 }
 
-pub fn read(path: &Path) -> CoreResult<ThesisFile> {
+/// The contents of a Word file, of the kind that can be read here.
+pub(crate) fn word_bytes(path: &Path) -> CoreResult<Vec<u8>> {
     match extension(path).as_str() {
-        "docx" | "docm" => {}
-        "doc" => return Err(CoreError::data("thesis_old_word", "")),
-        other => return Err(CoreError::data("thesis_not_word", other)),
+        "docx" | "docm" => read_limited(path),
+        "doc" => Err(CoreError::data("thesis_old_word", "")),
+        other => Err(CoreError::data("thesis_not_word", other)),
     }
-    let bytes = read_limited(path)?;
+}
+
+pub fn read(path: &Path) -> CoreResult<ThesisFile> {
+    let bytes = word_bytes(path)?;
     let (tables, paragraphs) = contents(&document_xml(&bytes)?)?;
     Ok(ThesisFile {
         file_name: file_name(path),
@@ -132,18 +136,27 @@ pub fn read(path: &Path) -> CoreResult<ThesisFile> {
     })
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn unreadable<E>(_: E) -> CoreError {
+pub(crate) fn unreadable<E>(_: E) -> CoreError {
     CoreError::data("thesis_unreadable", "")
 }
 
 /// A file with a password is not a zip archive, so it ends here as unreadable too.
 fn document_xml(bytes: &[u8]) -> CoreResult<String> {
+    part_xml(bytes, "word/document.xml")?.ok_or_else(|| CoreError::data("thesis_unreadable", ""))
+}
+
+/// One part of a Word file; none when the file has no such part.
+pub(crate) fn part_xml(bytes: &[u8], name: &str) -> CoreResult<Option<String>> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(unreadable)?;
-    let part = archive.by_name("word/document.xml").map_err(unreadable)?;
+    let part = match archive.by_name(name) {
+        Ok(part) => part,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(e) => return Err(unreadable(e)),
+    };
     let mut xml = Vec::new();
     part.take(MAX_XML_BYTES + 1)
         .read_to_end(&mut xml)
@@ -151,7 +164,7 @@ fn document_xml(bytes: &[u8]) -> CoreResult<String> {
     if xml.len() as u64 > MAX_XML_BYTES {
         return Err(CoreError::data("thesis_too_large", ""));
     }
-    String::from_utf8(xml).map_err(unreadable)
+    String::from_utf8(xml).map(Some).map_err(unreadable)
 }
 
 /// A table that is still being read. Tables can stand inside cells of other tables.
@@ -176,12 +189,27 @@ fn number(e: &BytesStart<'_>) -> usize {
         .min(MAX_COLUMNS)
 }
 
-fn is_on(e: &BytesStart<'_>) -> bool {
+pub(crate) fn is_on(e: &BytesStart<'_>) -> bool {
     !matches!(value(e).as_deref(), Some("0" | "false" | "off"))
 }
 
 fn shorten(text: &str) -> String {
     text.trim().chars().take(MAX_PARAGRAPH_CHARS).collect()
+}
+
+/// The letter that "&amp;" or "&#46;" stands for.
+pub(crate) fn letter_of(r: &BytesRef<'_>) -> CoreResult<Option<char>> {
+    Ok(match r.resolve_char_ref().map_err(unreadable)? {
+        Some(c) => Some(c),
+        None => match r.xml10_content().as_ref() {
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "amp" => Some('&'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => None,
+        },
+    })
 }
 
 type Contents = (Vec<ThesisTable>, Vec<ThesisParagraph>);
@@ -360,18 +388,7 @@ fn contents(xml: &str) -> CoreResult<Contents> {
             }
             Event::GeneralRef(r) if in_text && skipped == 0 => {
                 if let Some(p) = paragraphs.last_mut() {
-                    let c = match r.resolve_char_ref().map_err(unreadable)? {
-                        Some(c) => Some(c),
-                        None => match r.xml10_content().as_ref() {
-                            "lt" => Some('<'),
-                            "gt" => Some('>'),
-                            "amp" => Some('&'),
-                            "quot" => Some('"'),
-                            "apos" => Some('\''),
-                            _ => None,
-                        },
-                    };
-                    if let Some(c) = c {
+                    if let Some(c) = letter_of(&r)? {
                         let exact = xml.get(from..to).is_some_and(|x| x.starts_with('&'));
                         p.push(
                             c,

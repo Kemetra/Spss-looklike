@@ -561,6 +561,14 @@ fn read_thesis(
 }
 
 #[tauri::command(async)]
+fn read_comments(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<thesis_studio_core::comments_file::CommentsFile, String> {
+    state.service.read_comments(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn write_thesis_copy(
     state: State<'_, AppState>,
     path: String,
@@ -905,6 +913,7 @@ pub fn run() {
             save_output_file,
             open_output_file,
             read_thesis,
+            read_comments,
             write_thesis_copy,
             run_number_check,
             save_plan,

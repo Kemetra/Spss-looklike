@@ -1,0 +1,27 @@
+import { commentsText } from "../i18n/comments";
+import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
+import type { CommentCard, Desk } from "./comments";
+
+const line = (s: string) => s.replace(/\s*\n\s*/g, " ").trim();
+
+/** Whether the table can only say that there is no answer yet. */
+export const isUnanswered = (c: CommentCard) => c.reply.trim() === "";
+
+/** The table of comments and replies, as Word receives it: one table for each person who commented. */
+export function buildReplies(desk: Desk, locale: "ar" | "en"): AnalysisReport {
+  const t = commentsText[locale];
+  const [open, close] = locale === "ar" ? ["«", "»"] : ["“", "”"];
+  const comma = locale === "ar" ? "، " : ", ";
+  const place = (c: CommentCard) => [line(c.heading), c.quote && `${open}${line(c.quote)}${close}`, c.page.trim() && t.pageIn(c.page.trim())].filter(Boolean).join(comma);
+  const blocks: ReportBlock[] = [];
+  for (const author of [...new Set(desk.map((c) => c.author))]) {
+    blocks.push({
+      type: "table",
+      own: true,
+      title: author ? t.of(author) : t.sheet,
+      headers: t.headers,
+      rows: desk.filter((c) => c.author === author).map((c, i) => [`${i + 1}. ${line(c.text) || t.noText}`, place(c), isUnanswered(c) ? t.noReply : line(c.reply), t.states[c.state]]),
+    });
+  }
+  return { locale, title: t.sheet, paragraphs: [], tables: [], footnotes: [], blocks };
+}

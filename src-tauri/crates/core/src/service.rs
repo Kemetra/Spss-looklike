@@ -424,6 +424,11 @@ impl AppService {
         crate::thesis_file::read(Path::new(path))
     }
 
+    /// The comments that someone wrote in a Word file. The file is only read.
+    pub fn read_comments(&self, path: &str) -> CoreResult<crate::comments_file::CommentsFile> {
+        crate::comments_file::read(Path::new(path))
+    }
+
     /// A new copy of the thesis with some numbers replaced. The thesis itself never changes.
     pub fn write_thesis_copy(
         &self,
