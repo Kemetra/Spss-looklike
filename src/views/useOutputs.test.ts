@@ -5,6 +5,7 @@ import * as client from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
+import { NEW_CHAPTER } from "./chapter";
 import { isOutOfDate, readOutputs, type OutputFile } from "./outputs";
 import { useOutputs } from "./useOutputs";
 
@@ -59,6 +60,48 @@ it("adds a result for every Run, and lets an automatic update replace the one it
   expect(outcomes(o.current)).toEqual(["A", "C"]);
   expect(o.current.items[1]).toMatchObject({ id, title: "My title" });
   expect(o.current.selected?.id).toBe(id);
+});
+
+it("keeps a result that the person wrote about or put in the chapter when the update is another analysis", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new", null));
+  const id = o.current.items[0].id;
+  act(() => o.current.setWhy(id, "My reason"));
+  // The same question with new numbers: the reason still holds.
+  act(() => o.current.add(answer("A", { fileSha256: "two", rowsUsed: 10 }), "update", null));
+  expect(o.current.items).toHaveLength(1);
+  expect(o.current.items[0]).toMatchObject({ why: "My reason", result: { rowsUsed: 10 } });
+  act(() => o.current.add(answer("B"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "B"]);
+  // The new entry is the one that automatic updates belong to now.
+  act(() => o.current.add(answer("C"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "C"]);
+
+  act(() => o.current.setChapter({ ...NEW_CHAPTER, before: [{ itemId: o.current.items[1].id, findings: null, expected: null, skip: [] }] }));
+  act(() => o.current.add(answer("D"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "C", "D"]);
+});
+
+it("saves the chapter and the reasons with the list, and an empty list has none", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new", null));
+  act(() => o.current.setWhy(o.current.items[0].id, "My reason"));
+  const chapter = { ...NEW_CHAPTER, title: "Results", hypotheses: [{ id: "h", text: "x", kind: "research" as const, results: [], comment: "" }] };
+  act(() => o.current.setChapter(chapter));
+  expect(o.current.unsaved).toBe(true);
+  await act(() => o.current.saveTo("/a.tsout", null));
+  expect(o.current.unsaved).toBe(false);
+  const file = JSON.parse(JSON.stringify(writeFile.mock.calls[0][1]));
+  await wait(1000);
+  expect(saveDraft.mock.lastCall?.[0]).toMatchObject({ chapter });
+  act(() => o.current.startEmpty());
+  expect(o.current.chapter).toBeNull();
+  readFile.mockResolvedValue(file);
+  await act(() => o.current.openFrom("/a.tsout"));
+  expect(o.current.chapter).toEqual(chapter);
+  expect(o.current.items[0]).toMatchObject({ why: "My reason" });
+  // A chapter that cannot be read never keeps the results from opening.
+  expect(readOutputs({ ...file, chapter: "?" })).toMatchObject({ chapter: null, items: [{ why: "My reason" }] });
 });
 
 it("adds an automatic update again when its item was deleted", async () => {

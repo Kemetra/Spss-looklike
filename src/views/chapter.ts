@@ -1,0 +1,172 @@
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { isObject } from "./analysisChoices";
+import { findingsFor, findingsOf, fit, type Finding } from "./findings";
+import type { AnalysisItem, OutputItem } from "./outputs";
+import { inSpssOrder } from "./spssOrder";
+
+/** A saved result that stands in the chapter. */
+export interface LinkedResult {
+  itemId: string;
+  /** The findings that the decision rests on; null: those that the text of the hypothesis points at. */
+  findings: string[] | null;
+  /** The direction that the hypothesis states; null when it states none. */
+  expected: 1 | -1 | null;
+  /** Tables that stay out of the chapter. */
+  skip: string[];
+}
+
+/** "null": the hypothesis says that there is nothing. A question gets no decision. */
+export type HypothesisKind = "research" | "null" | "question";
+
+export interface Hypothesis {
+  id: string;
+  text: string;
+  kind: HypothesisKind;
+  results: LinkedResult[];
+  /** The person's own words after the numbers. */
+  comment: string;
+}
+
+export interface Chapter {
+  title: string;
+  /** "4" gives tables (4-1), (4-2)...; empty gives (1), (2)... */
+  number: string;
+  /** Arabic theses say either الفرضية or الفرض. */
+  feminine: boolean;
+  /** Results that stand before the hypotheses, such as the description of the sample. */
+  before: LinkedResult[];
+  hypotheses: Hypothesis[];
+}
+
+export const NEW_CHAPTER: Chapter = { title: "", number: "4", feminine: false, before: [], hypotheses: [] };
+
+const isText = (x: unknown): x is string => typeof x === "string";
+const texts = (x: unknown): string[] => (Array.isArray(x) ? x.filter(isText) : []);
+
+function readLinks(raw: unknown): LinkedResult[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  return raw.flatMap((x) => {
+    if (!isObject(x) || !isText(x.itemId) || seen.has(x.itemId)) return [];
+    seen.add(x.itemId);
+    return [{ itemId: x.itemId, findings: Array.isArray(x.findings) ? texts(x.findings) : null, expected: x.expected === 1 || x.expected === -1 ? x.expected : null, skip: texts(x.skip) }];
+  });
+}
+
+/** A saved chapter. What cannot be read is left out: it must never keep the results of the list from opening. */
+export function readChapter(raw: unknown): Chapter | null {
+  if (!isObject(raw) || !Array.isArray(raw.hypotheses)) return null;
+  const kinds: HypothesisKind[] = ["research", "null", "question"];
+  const ids = new Set<string>();
+  return {
+    title: isText(raw.title) ? raw.title : "",
+    number: isText(raw.number) ? raw.number : NEW_CHAPTER.number,
+    feminine: raw.feminine === true,
+    before: readLinks(raw.before),
+    hypotheses: raw.hypotheses.flatMap((h) => {
+      if (!isObject(h) || !isText(h.id) || !isText(h.text) || ids.has(h.id)) return [];
+      ids.add(h.id);
+      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "" }];
+    }),
+  };
+}
+
+const linksOf = (chapter: Chapter) => [...chapter.before, ...chapter.hypotheses.flatMap((h) => h.results)];
+export const isLinked = (chapter: Chapter | null, itemId: string) => chapter !== null && linksOf(chapter).some((l) => l.itemId === itemId);
+
+const NOTHING_AR = /(^|\s)(لا|ليس|ليست|لن)\s+(يوجد|توجد|هناك|تختلف|يختلف|تؤثر|يؤثر|ترتبط|يرتبط|فروق|فرق)|عدم وجود|الصفري/;
+const NOTHING_EN = /\b(there (is|are) no|no (statistically )?(significant )?(differences?|relationships?|effects?|correlations?|associations?)|(do|does|is|are) not (significantly )?(differ|affect|influence|predict|relate|related|correlated?|associated)|null hypothesis)\b/i;
+const QUESTION = /[؟?]\s*$|^\s*(هل|ما|ماذا|كيف|إلى أي مدى|what|how|is there|are there|does|do|to what extent)\s/i;
+/** "H1:", "2)", "الفرض الأول:" and "Research question 3:" before the text itself. */
+const NUMBERING = /^[\s•*–-]*(?:\(?[\d\u0660-\u0669]+\)?\s*(?:[-–.):،]|ـ)\s*)?/;
+const NAMED = /^(?:(?:ال)?(?:فرض|فرضي[ةه]|سؤال)(?:\s[^:：؟?]{0,40})?|(?:null |research |main |alternative )?(?:hypothesis|question)(?:\s[^:?]{0,20})?|(?:H|RQ|Q|ف|س)\s*[\d\u0660-\u0669]+[a-z]?)\s*[:：]\s*/i;
+
+export function kindOf(text: string): HypothesisKind {
+  if (QUESTION.test(text)) return "question";
+  return NOTHING_AR.test(text) || NOTHING_EN.test(text) || /^\s*H0\b/i.test(text) ? "null" : "research";
+}
+
+/** One hypothesis or question to a line, with or without a number before it. */
+export function parseHypotheses(text: string): { text: string; kind: HypothesisKind }[] {
+  return text.split("\n").flatMap((line) => {
+    const plain = line.replace(NUMBERING, "").trim();
+    const own = plain.replace(NAMED, "").trim();
+    if (!own) return [];
+    const kind = kindOf(own);
+    return [{ text: own, kind: kind === "research" && /^H0\b|الصفري|^null /i.test(plain) ? "null" : kind }];
+  });
+}
+
+export interface Linked {
+  link: LinkedResult;
+  item: AnalysisItem;
+  all: Finding[];
+  /** The findings that count for this hypothesis. */
+  chosen: Finding[];
+}
+
+/** The linked results that are still in the list. */
+export function resolve(links: LinkedResult[], items: OutputItem[], text: string, locale: "ar" | "en"): Linked[] {
+  return links.flatMap((link) => {
+    const item = items.find((i): i is AnalysisItem => i.id === link.itemId && i.kind === "analysis");
+    if (!item) return [];
+    const all = findingsOf(item.result, locale);
+    return [{ link, item, all, chosen: link.findings ? all.filter((f) => link.findings!.includes(f.key)) : findingsFor(all, text) }];
+  });
+}
+
+/** How many of the results that count speak for a hypothesis, or against a null hypothesis. */
+export interface Decision {
+  kind: "supported" | "partly" | "unsupported" | "opposite" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question";
+  good: number;
+  total: number;
+}
+
+export function decide(kind: HypothesisKind, linked: Linked[]): Decision {
+  const all = linked.flatMap(({ link, chosen }) => chosen.map((f) => ({ f, expected: f.directions ? link.expected : null })));
+  const total = all.length;
+  if (kind === "question") return { kind, good: 0, total };
+  if (total === 0) return { kind: "untested", good: 0, total };
+  if (kind === "null") {
+    const good = all.filter(({ f }) => f.clear).length;
+    return { kind: good === 0 ? "not_rejected" : good === total ? "rejected" : "partly_rejected", good, total };
+  }
+  const against = all.filter(({ f, expected }) => f.clear && expected !== null && f.sign === -expected).length;
+  const good = all.filter(({ f }) => f.clear).length - against;
+  return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total };
+}
+
+/** Saved results that fit the text and are not linked yet, best first. */
+export function suggest(text: string, linked: LinkedResult[], items: OutputItem[], count = 3): AnalysisItem[] {
+  return items
+    .filter((i): i is AnalysisItem => i.kind === "analysis" && !linked.some((l) => l.itemId === i.id))
+    .map((item) => ({ item, score: fit(item.result, text) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, count)
+    .map((x) => x.item);
+}
+
+/** Other saved results of the same file that answer a chosen question the other way. */
+export function disagreements(linked: Linked[], items: OutputItem[], locale: "ar" | "en"): AnalysisItem[] {
+  return items.filter((i): i is AnalysisItem => {
+    if (i.kind !== "analysis" || linked.some((l) => l.item.id === i.id)) return false;
+    return linked.some(({ item, chosen }) => i.result.fileSha256 === item.result.fileSha256 && findingsOf(i.result, locale).some((f) => chosen.some((c) => c.about === f.about && c.clear !== f.clear)));
+  });
+}
+
+/** The tables of a result by a name that stays the same when its numbers change. */
+export const tableKeys = (result: DataAnalysisResult) => inSpssOrder(result).map((t) => `${t.id}|${t.subject?.names.join("|") ?? t.subject?.key ?? ""}`);
+
+/** Whether results from different versions of one data file stand in the chapter. */
+export function mixesVersions(chapter: Chapter, items: OutputItem[]): boolean {
+  const versions = new Map<string, string>();
+  return linksOf(chapter).some(({ itemId }) => {
+    const item = items.find((i) => i.id === itemId);
+    if (item?.kind !== "analysis") return false;
+    const file = `${item.result.fileName}|${item.result.sheet ?? ""}`;
+    const known = versions.get(file);
+    versions.set(file, item.result.fileSha256);
+    return known !== undefined && known !== item.result.fileSha256;
+  });
+}

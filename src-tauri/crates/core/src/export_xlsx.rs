@@ -152,9 +152,13 @@ fn put_blocks(
     for block in blocks {
         at += 2;
         match block {
-            SimpleBlock::Text { text } => {
+            SimpleBlock::Text { text, .. } => {
                 sheet.write_string_with_format(at, 0, cell_text(text), &formats.plain)?;
             }
+            SimpleBlock::Heading { text, .. } => {
+                sheet.write_string_with_format(at, 0, cell_text(text), &formats.table_title)?;
+            }
+            SimpleBlock::Table(table) if table.own => at = put_table(sheet, at, table, formats)?,
             SimpleBlock::Code { text } => {
                 for (n, line) in (0u32..).zip(text.split('\n')) {
                     at += u32::from(n > 0);

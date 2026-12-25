@@ -574,6 +574,7 @@ fn the_word_file_reads_right_to_left_in_arabic() {
         title: "مقارنة <أ> & ب".into(),
         paragraphs: vec!["جملة".into()],
         tables: vec![SimpleTable {
+            own: false,
             title: "جدول".into(),
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
@@ -1378,6 +1379,7 @@ fn two_reports(locale: &str) -> Vec<SimpleDoc> {
         title: title.into(),
         paragraphs: vec!["=1+1".into()],
         tables: vec![SimpleTable {
+            own: false,
             title: "T".into(),
             headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
             rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
@@ -1567,6 +1569,7 @@ fn script_report() -> SimpleDoc {
                 text: format!("=2+2 <b>\nsecond\u{1b}[0m\n{}", "x".repeat(40_000)),
             },
             SimpleBlock::Table(SimpleTable {
+                own: false,
                 title: String::new(),
                 headers: vec!["".into(), "p".into()],
                 rows: vec![vec!["1".into(), "1.5e-05".into()]],
@@ -1580,7 +1583,10 @@ fn script_report() -> SimpleDoc {
                 data: "not a picture".into(),
                 alt: "".into(),
             },
-            SimpleBlock::Text { text: "end".into() },
+            SimpleBlock::Text {
+                text: "end".into(),
+                tone: Default::default(),
+            },
         ],
     }
 }
@@ -1617,6 +1623,42 @@ fn the_output_of_a_script_goes_to_word_in_its_order_with_its_plots() {
     assert!(part("[Content_Types].xml").contains(r#"Extension="png""#));
     assert!(part("word/_rels/document.xml.rels").contains("media/image1.png"));
     assert!(part("word/media/image1.png").contains("PNG"));
+}
+
+#[test]
+fn a_chapter_goes_to_word_with_headings_captions_and_its_own_direction() {
+    let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
+        "locale": "ar", "title": "النتائج", "paragraphs": [], "tables": [], "footnotes": [],
+        "blocks": [
+            {"type": "heading", "level": 2, "text": "الفروض"},
+            {"type": "heading", "level": 3, "text": "الفرض الأول"},
+            {"type": "table", "own": true, "title": "جدول (4-1): وصف", "headers": ["", "ت"], "rows": [["أ", "-0.5"]]},
+            {"type": "text", "text": "ملاحظة", "tone": "note"},
+            {"type": "text", "text": "القرار", "tone": "strong"},
+        ],
+    }))
+    .unwrap();
+    for look in [
+        Look::default(),
+        serde_json::from_value(serde_json::json!({"style": "thesis", "font": "Arial", "textSize": 14, "tableSize": 12})).unwrap(),
+    ] {
+        let bytes = simple_docx(std::slice::from_ref(&doc), &look).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut part = |name: &str| std::io::read_to_string(zip.by_name(name).unwrap()).unwrap();
+        let (xml, styles) = (part("word/document.xml"), part("word/styles.xml"));
+        for style in ["Heading1", "Heading2", "Heading3", "TableTitle", "Note"] {
+            assert_eq!(xml.matches(&format!(r#"w:val="{style}"/>"#)).count(), 1, "{style}");
+            assert!(styles.contains(&format!(r#"w:styleId="{style}""#)), "{style}");
+        }
+        // Word finds its headings and captions by these names.
+        for name in ["heading 2", "heading 3", "caption"] {
+            assert!(styles.contains(&format!(r#"<w:name w:val="{name}"/>"#)));
+        }
+        // The headings of a short table never stand alone at the end of a page.
+        assert_eq!(xml.matches("<w:keepNext/>").count(), 2);
+        assert!(xml.contains("<w:bidiVisual/>"));
+        assert!(xml.contains("\u{200e}-0.5\u{200e}"));
+    }
 }
 
 #[test]

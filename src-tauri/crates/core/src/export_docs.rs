@@ -320,6 +320,19 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
     xml
 }
 
+/// Keeps a table of up to this many rows on one page, with its title. A longer one may be cut.
+const ROWS_ON_ONE_PAGE: usize = 15;
+
+fn stay_together(table: String, rows: usize, rtl: bool) -> String {
+    let Some(last) = table.rfind("<w:tr>").filter(|_| rows <= ROWS_ON_ONE_PAGE) else {
+        return table;
+    };
+    // Text is escaped before it gets here, so these tags are never part of a cell's words.
+    let end = if rtl { "<w:bidi/></w:pPr>" } else { "</w:pPr>" };
+    let (before, after) = table.split_at(last);
+    before.replace(end, &format!("<w:keepNext/>{end}")) + after
+}
+
 /// Generates a deterministic, valid OpenXML Word (.docx) archive using pure Rust (`zip 2.6`).
 /// Returns `(bytes, included_table_count, excluded_restricted_count)`.
 pub fn generate_apa_docx_bytes(input: &DocxInput<'_>) -> Result<(Vec<u8>, usize, usize), String> {
@@ -703,6 +716,21 @@ const APP_STYLES: &str = r#"  <w:style w:type="paragraph" w:default="1" w:styleI
     <w:pPr><w:spacing w:before="200" w:after="80"/></w:pPr>
     <w:rPr><w:b/><w:color w:val="1E4B6E"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>
   </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="heading 3"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="1F2933"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="TableTitle">
+    <w:name w:val="caption"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="160" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:bCs/><w:color w:val="1E4B6E"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Note">
+    <w:name w:val="Table Note"/>
+    <w:pPr><w:spacing w:after="80" w:line="240" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:color w:val="52606D"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr>
+  </w:style>
   <w:style w:type="paragraph" w:styleId="DenseTable">
     <w:name w:val="Dense Table"/>
     <w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr>
@@ -817,6 +845,13 @@ pub struct SimpleDoc {
 pub enum SimpleBlock {
     Text {
         text: String,
+        #[serde(default)]
+        tone: Tone,
+    },
+    /// A heading inside a chapter: 2 or 3.
+    Heading {
+        level: u8,
+        text: String,
     },
     /// Read from left to right in letters of equal width: code, or what R printed.
     Code {
@@ -828,6 +863,16 @@ pub enum SimpleBlock {
         data: String,
         alt: String,
     },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tone {
+    #[default]
+    Plain,
+    /// A decision, which stands out.
+    Strong,
+    Note,
 }
 
 /// A decoded PNG and its size in pixels.
@@ -861,6 +906,9 @@ impl Plot {
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimpleTable {
+    /// Follows the direction of the document, inside `blocks`. The other tables there are R's own.
+    #[serde(default)]
+    pub own: bool,
     /// May have two lines: the number of the table, and its name.
     pub title: String,
     pub headers: Vec<String>,
@@ -938,6 +986,8 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
         let own = look.style == LookStyle::App;
         if !table.title.is_empty() {
             body.push_str(&match own {
+                // In a chapter, the headings are those of the hypotheses.
+                true if table.own => w_p(&table.title, "TableTitle", rtl, false, true),
                 true => w_p(&table.title, "Heading2", rtl, false, true),
                 false => look.word_title(&table.title, rtl),
             });
@@ -947,10 +997,11 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
             .iter()
             .map(|row| row.iter().map(cell).collect())
             .collect();
-        body.push_str(&match own {
+        let xml = match own {
             true => w_apa_table(&table.headers, &rows, rtl),
             false => look.word_table(&table.headers, &rows, rtl),
-        });
+        };
+        body.push_str(&stay_together(xml, rows.len(), rtl));
         // Word joins two tables that touch.
         body.push_str(&w_p("", "", rtl, false, false));
     };
@@ -959,7 +1010,22 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
     }
     for block in &doc.blocks {
         match block {
-            SimpleBlock::Text { text } => body.push_str(&w_p(text, "", rtl, false, false)),
+            SimpleBlock::Text { text, tone } => {
+                let (strong, note) = (*tone == Tone::Strong, *tone == Tone::Note);
+                // Arabic letters have no italics.
+                body.push_str(&w_p(
+                    text,
+                    if note { "Note" } else { "" },
+                    rtl,
+                    note && !rtl,
+                    strong,
+                ));
+            }
+            SimpleBlock::Heading { level, text } => {
+                let style = if *level < 3 { "Heading2" } else { "Heading3" };
+                body.push_str(&w_p(text, style, rtl, false, true));
+            }
+            SimpleBlock::Table(table) if table.own => put_table(&mut body, table, rtl),
             SimpleBlock::Code { text } => body.push_str(&w_code(text)),
             // R's own tables read from left to right in both languages, as on the screen.
             SimpleBlock::Table(table) => put_table(&mut body, table, false),
