@@ -107,10 +107,13 @@
 }
 
 .out-tools .look-menu > summary {
+  min-height: 40px;
   padding: 7px 14px;
+  border: 1px solid var(--border-button);
   border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--frame);
+  background: #fff;
+  box-shadow: var(--shadow-control);
+  color: var(--text-primary);
   font-size: var(--text-sm);
 }
 

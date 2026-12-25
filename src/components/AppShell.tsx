@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { BadgeCheck, BookOpenText, ChartColumn, ClipboardList, Code, FileSpreadsheet, FolderOpen, House, ListChecks, Settings, Table2 } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { BadgeCheck, BookOpenText, ChartColumn, ClipboardList, Code, FileSpreadsheet, FolderOpen, House, Languages, ListChecks, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings, Table2 } from "lucide-react";
 import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -58,6 +58,16 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
+const FOLD_KEY = "thesis-studio-menu-folded";
+
+function savedFold(): boolean {
+  try {
+    return localStorage.getItem(FOLD_KEY) === "yes";
+  } catch {
+    return false;
+  }
+}
+
 const OUTLINE_GROUPS: OutlineGroupId[] = ["sample", "measurement", "hypotheses"];
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -82,6 +92,16 @@ export const AppShell: React.FC<AppShellProps> = ({
   const { locale, setLocale, t, tx } = useI18n();
   const workspace = overview?.workspace ?? null;
   const mainRef = useRef<HTMLElement | null>(null);
+  const [folded, setFolded] = useState(savedFold);
+  const fold = () => {
+    setFolded(!folded);
+    try {
+      localStorage.setItem(FOLD_KEY, folded ? "no" : "yes");
+    } catch {
+      // Private storage unavailable: the choice lasts for this session only.
+    }
+  };
+  const FoldIcon = locale === "ar" ? (folded ? PanelRightOpen : PanelRightClose) : folded ? PanelLeftOpen : PanelLeftClose;
 
   // A button inside the page can take itself away by navigating. Keyboard and screen-reader users continue from the new title.
   useEffect(() => {
@@ -104,9 +124,9 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const current = menuOf(activeSection, analysing);
   const menuButton = (id: MenuId, Icon: typeof House, label: string, small = false, count = 0) => (
-    <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} aria-current={current === id ? "page" : undefined} onClick={() => onOpenMenu(id)}>
+    <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} title={folded ? label : undefined} aria-current={current === id ? "page" : undefined} onClick={() => onOpenMenu(id)}>
       <Icon size={small ? 16 : 18} aria-hidden="true" />
-      <span>{label}</span>
+      <span className="nav-label">{label}</span>
       {count > 0 && (
         <span className="nav-count" aria-label={tx(`${count} saved`, `المحفوظ: ${count}`)}>
           {count}
@@ -121,13 +141,20 @@ export const AppShell: React.FC<AppShellProps> = ({
   );
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-folded={folded || undefined}>
       <a className="skip-link" href="#main-content" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>
         {tx("Skip to the page", "انتقل إلى محتوى الصفحة")}
       </a>
       <header className="topbar">
-        <div className="brand" dir="ltr" style={{ textAlign: locale === "ar" ? "right" : "left" }}>
-          {t.appName}
+        <button type="button" className="nav-fold" onClick={fold} aria-expanded={!folded} aria-label={tx("Names in the menu", "أسماء القائمة")} title={folded ? tx("Show the names of the menu", "أظهر أسماء القائمة") : tx("Fold the menu for a wider page", "صغّر القائمة لتتسع الصفحة")}>
+          <FoldIcon size={19} aria-hidden="true" />
+        </button>
+        <div className="brand">
+          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" />
+            <path d="M9 22v-5M16 22V10M23 22v-8" />
+          </svg>
+          <span dir="ltr">{t.appName}</span>
         </div>
         {file && (
           <button type="button" className="top-file" onClick={() => onOpenMenu("data")} title={tx("Open My data", "افتح صفحة بياناتي")}>
@@ -146,6 +173,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={() => setLocale(locale === "en" ? "ar" : "en")}
             aria-label={tx("Switch interface language to Arabic", "English: Switch interface language")}
           >
+            <Languages size={17} aria-hidden="true" />
             {locale === "en" ? "العربية" : "English"}
           </button>
         </div>

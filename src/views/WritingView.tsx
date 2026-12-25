@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronLeft, ChevronRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
 import { commentsText } from "../i18n/comments";
@@ -15,7 +15,7 @@ import "../styles/home.css";
 /** Everything that comes after the analysis, in the order of writing, checking and defending. */
 export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onOpen: (section: NavSection) => void; onSlides: () => void; onAnalyse: () => void }> = ({ outputs, onOpen, onSlides, onAnalyse }) => {
   const { locale, tx, dir } = useI18n();
-  const Forward = dir === "rtl" ? ChevronLeft : ChevronRight;
+  const Forward = dir === "rtl" ? ArrowLeft : ArrowRight;
   const some = outputs.items.some((i) => i.kind === "analysis");
   const go = (section: NavSection) => () => onOpen(section);
   const groups: { title: string; tools: { icon: typeof Files; name: string; what: string; open: () => void; /** It has nothing to work on yet. */ off?: boolean }[] }[] = [
@@ -64,7 +64,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
             {g.tools.map(({ icon: Icon, name, what, open, off }) => (
               <li key={name}>
                 <button type="button" onClick={open} disabled={off}>
-                  <Icon size={21} aria-hidden="true" />
+                  <span className="tile"><Icon size={20} aria-hidden="true" /></span>
                   <span className="writing-tool">
                     <strong>{name}</strong>
                     <span>{what}</span>
