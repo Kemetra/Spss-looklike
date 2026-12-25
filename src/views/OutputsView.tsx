@@ -1,27 +1,25 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FilePlus2, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, FilePlus2, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
+import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { explainOutputError, outputsText } from "../i18n/outputs";
+import { scriptText } from "../i18n/scripts";
 import { buildReport } from "./analysisReport";
+import { reportsOf, titleOf } from "./outputExport";
 import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import "../styles/outputs.css";
+import "../styles/scripts.css";
 
 type Outputs = ReturnType<typeof useOutputs>;
-type Locale = "ar" | "en";
 const EXTENSION = "tsout";
 
 const tableId = (item: OutputItem, index: number) => `output-${item.id}-${index}`;
-
-function titleOf(item: OutputItem, locale: Locale): string {
-  if (item.title) return item.title;
-  if (item.kind === "analysis") return buildReport(item.result, locale).title;
-  return item.text.trim().split("\n")[0].slice(0, 60) || outputsText[locale].note;
-}
 
 /** The list at the side: every item, and the tables of the one that is open. */
 export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
@@ -82,6 +80,35 @@ export const OutputsView: React.FC<{
     if (found && !analysis.data && !analysis.offer) await openData(found);
   };
   const orAsk = (action: () => void) => () => (unsaved && items.length > 0 ? setAsked(() => action) : action());
+
+  const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const exportTo = async (which: OutputItem[], name: string, ext: "docx" | "xlsx") => {
+    const clean = name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || t.defaultName;
+    const dest = await pickSaveFileDialog(t.exportTitle, `${clean}.${ext}`, ext);
+    if (!dest) return;
+    setExporting(true);
+    try {
+      await api.exportReports(dest, reportsOf(which, locale));
+      setExported({ file: dest.split(/[\\/]/).pop() ?? dest });
+    } catch (e) {
+      setExported({ error: e });
+    } finally {
+      setExporting(false);
+    }
+  };
+  const exportButtons = (label: string, which: OutputItem[], name: string) =>
+    api.isTauri() && (
+      <div className="row-wrap" role="group" aria-label={label}>
+        <span className="sheet-meta">{label}</span>
+        {(["docx", "xlsx"] as const).map((ext) => (
+          <button key={ext} type="button" className="btn btn-sm" onClick={() => exportTo(which, name, ext)} disabled={exporting}>
+            <FileDown size={15} aria-hidden="true" />
+            {ext === "docx" ? "Word" : "Excel"}
+          </button>
+        ))}
+      </div>
+    );
 
   const openButton = api.isTauri() && (
     <button type="button" className="btn" onClick={orAsk(open)} disabled={busy}>
@@ -151,6 +178,12 @@ export const OutputsView: React.FC<{
               {t.startEmpty}
             </button>
           </div>
+          {exportButtons(t.exportAll, items, fileName.replace(/\.[^.]+$/, "") || t.defaultName)}
+          {exported && ("file" in exported ? (
+            <p className="sheet-meta" role="status">{t.exported(exported.file)}</p>
+          ) : (
+            <p className="callout callout-err" role="alert">{explainOutputError(exported.error, locale)}</p>
+          ))}
           <div className="sheet-meta">
             <p role="status">{!path ? t.notInFile : unsaved ? t.changed(fileName) : t.inFile(fileName)}</p>
             <p>{t.saveNote}</p>
@@ -192,6 +225,7 @@ export const OutputsView: React.FC<{
               {t.remove}
             </button>
           </div>
+          {exportButtons(t.exportOne, [selected], titleOf(selected, locale))}
           {selected.kind === "text" ? (
             <textarea
               className="textarea"
@@ -201,6 +235,21 @@ export const OutputsView: React.FC<{
               value={selected.text}
               onChange={(e) => outputs.setText(selected.id, e.target.value)}
             />
+          ) : selected.kind === "script" ? (
+            <>
+              {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
+              <p className="sheet-meta">{scriptText[locale].fromScript}</p>
+              {selected.code && (
+                <details>
+                  <summary>{t.scriptCode}</summary>
+                  <pre className="rs-output" dir="ltr">
+                    <RText text={selected.code} />
+                  </pre>
+                </details>
+              )}
+              <ScriptBody code={selected.code} result={selected.result} />
+              <ScriptFacts result={selected.result} />
+            </>
           ) : (
             <>
               {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}

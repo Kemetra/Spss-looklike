@@ -1,9 +1,7 @@
 //! Runs the built-in analyses on an opened data file. R computes every number; this module sends it
 //! coded numbers only and puts the real column and group names back into the result.
 
-use crate::dataset::{
-    build_dataset, file_name, read_limited, ColumnKind, Dataset, SpssLabels, MAX_COLUMNS,
-};
+use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::prepare::{record_of, Origin, PreparationRecord};
 use crate::runner::{spawn_rscript_with, terminate_verified_process_group};
@@ -354,66 +352,6 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
         rows.push([at(0), at(1), at(2), at(3)]);
     }
     Ok(rows)
-}
-
-/// Opens an SPSS file through R's own `foreign` package.
-pub fn import_sav(path: &Path, rscript: &Path) -> CoreResult<Dataset> {
-    let bytes = read_limited(path)?;
-    let work = WorkDir::new(RUN_PREFIX)?;
-    fs::write(work.0.join("input.sav"), &bytes)?;
-    let raw = run_script(rscript, &work, &["import_sav".to_string()])?;
-    if let Some([_, code, _, detail]) = raw.iter().find(|r| r[0] == "_error") {
-        return Err(CoreError::data(code, detail.clone()));
-    }
-
-    let mut names = Vec::new();
-    let mut labels = SpssLabels::default();
-    let mut code = None;
-    for [table, row, col, value] in &raw {
-        let Some(i) = row.parse::<usize>().ok().and_then(|n| n.checked_sub(1)) else {
-            continue;
-        };
-        if i >= MAX_COLUMNS {
-            continue;
-        }
-        if names.len() <= i {
-            names.resize(i + 1, String::new());
-            labels.descriptions.resize(i + 1, None);
-            labels.values.resize(i + 1, Default::default());
-        }
-        match (table.as_str(), col.as_str()) {
-            ("_column", "name") => names[i] = value.clone(),
-            ("_column", "description") => labels.descriptions[i] = Some(value.clone()),
-            ("_label", "code") => {
-                code = value
-                    .trim()
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|c| c.fract() == 0.0);
-            }
-            ("_label", "text") => {
-                if let Some(c) = code.take() {
-                    labels.values[i].insert(c as i64, value.trim().to_string());
-                }
-            }
-            _ => {}
-        }
-    }
-    // SPSS numbers its rows from 1, without a row for the names.
-    let mut grid = vec![(0, names)];
-    for (i, record) in csv::Reader::from_path(work.0.join("imported.csv"))?
-        .records()
-        .enumerate()
-    {
-        grid.push((i + 1, record?.iter().map(str::to_string).collect()));
-    }
-    build_dataset(
-        grid,
-        file_name(path),
-        crate::security::sha256_bytes(&bytes),
-        false,
-        labels,
-    )
 }
 
 fn numeric_column(data: &Dataset, key: &str) -> CoreResult<usize> {

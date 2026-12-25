@@ -182,6 +182,14 @@ describe("mediation report", () => {
   });
 });
 
+it("shows an English name beside the Arabic one only where SPSS has that table", () => {
+  const titles = buildReport(mediation(0.01, 0.52), "ar").tables.map((t) => t.title);
+  expect(titles[0]).toBe("معاملات الانحدار (Coefficients): M");
+  expect(titles.at(-1)).toBe("العلاقات غير المباشرة (الأثر غير المباشر)");
+  const items = { ...mediation(0.01, 0.52), analysis: "item_table" as const, tables: [table("item_counts", "S", ["n"], [cells("V1", ["Q1"], [5])])] };
+  expect(buildReport(items, "ar").tables[0].title).toBe("إجابات كل فقرة: S");
+});
+
 describe("a question about a regression", () => {
   const cells = (cols: string[], rows: [string, number[]][]) => ({ columns: cols.map(word), rows: rows.map(([k, c]) => ({ label: word(k), cells: c })) });
   const asked = (diff: number, low: number, high: number, matters: number | null): DataAnalysisResult => ({
@@ -217,5 +225,6 @@ describe("a question about a regression", () => {
     const report = buildReport(asked(0.6, 0.4, 0.8, null), "en");
     expect(report.figures).toMatchObject([{ type: "change", points: [{ name: "2", value: 3 }, { name: "4", value: 3.6 }] }]);
     expect(report.tables[1].rows.map((r) => r[0])).toEqual(["Training: 2", "Training: 4"]);
+    expect(buildReport(asked(0.6, 0.4, 0.8, null), "ar").tables.map((t) => t.title).join()).not.toContain("(");
   });
 });
