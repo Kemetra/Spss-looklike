@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
+import { ArrowRight, BookOpen, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -7,6 +7,12 @@ import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { Chooser } from "../components/Chooser";
 import { ReportBody } from "../components/ReportBody";
+import { RCodePanel } from "./RCodePanel";
+import { rCodeText } from "../i18n/rCode";
+import { CataloguePanel } from "./CataloguePanel";
+import { rememberKind } from "./catalogue";
+import { titleOf } from "./outputExport";
+import type { OutputItem } from "./outputs";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
 import { CheckupPanel } from "./CheckupPanel";
@@ -50,6 +56,7 @@ import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 
 const LOOK_ROWS = 8;
+type ResultTab = "result" | "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
 
 const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, rows }) => {
   const { locale } = useI18n();
@@ -98,8 +105,8 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; onShowOutputs: () => void }> = ({ session, history, planning, onShowOutputs }) => {
-  const { locale } = useI18n();
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; onShowOutputs: () => void }> = ({ session, history, planning, items, onShowOutputs }) => {
+  const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
   const more = furtherText[locale];
@@ -110,11 +117,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
-    preparation, lostSteps, tab, setTab,
+    preparation, lostSteps, tab, setTab, picking, setPicking,
   } = session;
   const { kind, method, completeRows, robust, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
   const [showPublished, setShowPublished] = useState(false);
+  const [resultTab, setResultTab] = useState<ResultTab>("result");
+  // Another kind of analysis begins with its own result.
+  useEffect(() => setResultTab("result"), [kind]);
+  /** The list or the work of one analysis: a new page begins at its top. */
+  const page = useRef<HTMLDivElement | null>(null);
+  useEffect(() => page.current?.parentElement?.scrollTo?.({ top: 0 }), [picking, tab]);
 
   const [ai] = useState(loadAiSettings);
   const tableLook = useLook();
@@ -159,14 +172,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     </form>
   );
 
-  // The answer appears below the form. After Run or an example, the page goes to it; an automatic update leaves the page where it is.
+  // The answer appears beside the form, or below it in a narrow window. After Run or an example, the page goes to it; an automatic update leaves the page where it is.
   const answer = useRef<HTMLDivElement | null>(null);
   const goToAnswer = useRef(false);
   const answered = error !== null || (result !== null && fresh);
   useEffect(() => {
     if (!goToAnswer.current || !answered || busy !== null) return;
     goToAnswer.current = false;
-    answer.current?.scrollIntoView({ block: "start" });
+    // Beside the choices the answer is in sight already. Under them, the page goes to it.
+    const top = answer.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0 || top > window.innerHeight / 2) answer.current?.scrollIntoView({ block: "start" });
   }, [answered, busy]);
   const thenShow = (start: () => unknown) => () => {
     goToAnswer.current = true;
@@ -268,7 +283,43 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     </div>
   );
 
-  const analysePanel = (
+  /** The result on the page, and everything that can be asked about it. */
+  const made = result && items.find((i) => i.kind === "analysis" && i.result.ranAt === result.ranAt && i.result.analysis === result.analysis);
+  const aboutResult: { id: ResultTab; label: string; panel: React.ReactNode }[] = result
+    ? [
+        ...(result.analysis === "regression" && result.factors && result.factors.length > 0
+          ? [{ id: "ask" as const, label: t.ask.title, panel: <AskPanel factors={result.factors} result={result} session={session} /> }]
+          : []),
+        ...(result.analysis === "regression"
+          ? [
+              { id: "checkup" as const, label: tx("Can it be trusted?", "هل نثق فيه؟"), panel: <CheckupPanel session={session} /> },
+              { id: "predict" as const, label: tx("New people", "أشخاص جدد"), panel: <PredictPanel session={session} /> },
+            ]
+          : []),
+        ...(canShake(result) ? [{ id: "shake" as const, label: tx("Shake the result", "رج النتيجة"), panel: <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} /> }] : []),
+        ...(result.analysis === "find_factors" ? [{ id: "axes" as const, label: tx("Make the axes", "كوّن المحاور"), panel: <FoundAxesPanel key={`axes${result.ranAt}`} result={result} session={session} /> }] : []),
+        ...(result.analysis === "answer_signs" ? [{ id: "without" as const, label: tx("Without them", "من دونهم"), panel: <SignsPanel key={result.ranAt} result={result} session={session} /> }] : []),
+        ...(made?.kind === "analysis" ? [{ id: "code" as const, label: rCodeText[locale].open, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("result")} /> }] : []),
+      ]
+    : [];
+  const shownTab = aboutResult.some((x) => x.id === resultTab) ? resultTab : "result";
+  /** Drawings and long lists of axes need the whole width, so their result comes below. */
+  const wide = Boolean(form?.structure || form?.cause || form?.theories);
+
+  const examples = source?.type === "sample" && (
+    <details className="da-try">
+      <summary>{t.sample.questions}</summary>
+      <div className="da-examples" role="group" aria-label={t.sample.questions}>
+        {EXAMPLES.map((x) => (
+          <button key={x.id} type="button" className="btn btn-sm" disabled={busy !== null} onClick={thenShow(() => runExample(named(x.choices)))}>
+            {t.sample.examples[x.id]}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+
+  const pickingPanel = (
     <>
       {wordColumns > 0 && (
         <div className="callout callout-info qn-hint">
@@ -288,31 +339,41 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         />
       )}
 
-      {form && (
-        <div className="da-setup">
-          <section className="sheet">
-            <h2 className="sheet-title">{t.step1}</h2>
-            <Chooser
-              onUse={({ kind: next, set }) => {
-                change({ others: [], ...set, kind: next });
-                document.querySelector<HTMLInputElement>(`input[name="analysis-kind"][value="${next}"]`)?.focus();
-              }}
-            />
-            <div className="da-kinds" role="radiogroup" aria-label={t.step1}>
-              {KINDS.map((k) => (
-                <label key={k} className="da-kind">
-                  <input type="radio" name="analysis-kind" value={k} checked={kind === k} onChange={() => change({ kind: k, others: [] })} />
-                  <span>
-                    <strong>{t.kinds[k][0]}</strong>
-                    <span className="sheet-meta">{t.kinds[k][1]}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </section>
+      <CataloguePanel
+        onPick={(next) => {
+          rememberKind(next);
+          change({ kind: next, others: [] });
+        }}
+        actions={
+          <button type="button" className="btn" onClick={() => setShowPublished(true)}>
+            <BookOpen size={15} aria-hidden="true" />
+            {six.published.open}
+          </button>
+        }
+        chooser={
+          <Chooser
+            onUse={({ kind: next, set }) => {
+              rememberKind(next);
+              change({ others: [], ...set, kind: next });
+            }}
+          />
+        }
+        examples={examples}
+      />
+    </>
+  );
 
-          <section className="sheet stack">
-            <h2 className="sheet-title">{t.step2}</h2>
+  const workPanel = form && (
+    <div className={`an-work${wide ? " an-wide" : ""}`}>
+          <section className="stack an-form" aria-label={t.step2}>
+            <div>
+              <button type="button" className="link an-back" onClick={() => setPicking(true)}>
+                <ArrowRight size={15} aria-hidden="true" />
+                {tx("All analyses", "كل التحليلات")}
+              </button>
+              <h1 className="page-title an-title">{t.kinds[kind][0]}</h1>
+              <p className="sheet-meta">{t.kinds[kind][1]}</p>
+            </div>
             {kind === "item_table" && axes.length === 0 && (
               <div className="row-wrap">
                 <span>{q.noAxes}</span>
@@ -577,15 +638,21 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             </div>
           </section>
-        </div>
-      )}
+      <div className="stack an-answer">
+            <div ref={answer}>{errorMessage}</div>
 
-      <div ref={answer}>{errorMessage}</div>
-
+      {!report && error === null && <p className="an-empty">{busy === "run" ? t.running : tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>}
       {report && (
+        <PageTabs<ResultTab>
+          label={tx("The result and what to ask about it", "النتيجة وما يمكن أن تسأله عنها")}
+          tabs={[{ id: "result", label: t.result }, ...aboutResult]}
+          current={shownTab}
+          onSelect={setResultTab}
+        >
+          <div className="stack" hidden={shownTab !== "result"}>
         <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>
           <div className="sheet-header da-result-header">
-            <h2 className="sheet-title">{report.title}</h2>
+            <h2 className="sheet-title an-result-title">{report.title}</h2>
             <div className="row-wrap">
               <span role="status">{updating ? t.auto.updating : saved ? t.saved : ""}</span>
               {api.isTauri() && (
@@ -604,15 +671,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           </p>
           <ReportBody report={report} />
         </section>
-      )}
-
-      {result?.analysis === "regression" && result.factors && result.factors.length > 0 && <AskPanel factors={result.factors} result={result} session={session} />}
-      {result?.analysis === "regression" && <CheckupPanel session={session} />}
-      {result?.analysis === "regression" && <PredictPanel session={session} />}
-      {result && canShake(result) && <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} />}
-      {result?.analysis === "find_factors" && <FoundAxesPanel key={`axes${result.ranAt}`} result={result} session={session} />}
-      {result?.analysis === "answer_signs" && <SignsPanel key={result.ranAt} result={result} session={session} />}
-
       {report && result && fresh && ai.on && (
         <AiResult
           key={`${result.ranAt}:${locale}`}
@@ -625,22 +683,45 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           }}
         />
       )}
+          </div>
+          {/* Hidden and not taken away, so that an answer stays while the person looks at another tab. */}
+          {aboutResult.map((x) => (
+            <div key={x.id} hidden={shownTab !== x.id}>
+              {x.id === "code" && shownTab !== "code" ? null : x.panel}
+            </div>
+          ))}
+        </PageTabs>
+      )}
+      </div>
+    </div>
+  );
+
+  /** While a file is looked at, the page is about the file. */
+  const analysing = tab === "analyse" && !look;
+  const notices = (
+    <>
+      {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
+      {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
+      <StrayText columns={columns} />
     </>
   );
+  const sampleNotice = source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>;
 
   const header = (
     <div className="page-header">
       <div>
-        <h1 className="page-title">{t.title}</h1>
+        <h1 className="page-title">{analysing ? t.analyseTitle : t.title}</h1>
         <p className="page-subtitle">{t.subtitle}</p>
       </div>
       {!look && (
         <div className="page-actions">
-          <button type="button" className="btn" onClick={() => setShowPublished(!showPublished)}>
-            <BookOpen size={15} aria-hidden="true" />
-            {showPublished ? six.published.back : six.published.open}
-          </button>
-          {data && !showPublished && api.isTauri() && (
+          {analysing && (
+            <button type="button" className="btn" onClick={() => setShowPublished(!showPublished)}>
+              <BookOpen size={15} aria-hidden="true" />
+              {showPublished ? six.published.back : six.published.open}
+            </button>
+          )}
+          {data && !analysing && api.isTauri() && (
             <button type="button" className="btn" onClick={chooseFile} disabled={busy !== null}>
               <FolderOpen size={15} aria-hidden="true" />
               {t.openAnother}
@@ -651,17 +732,27 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     </div>
   );
 
-  if (showPublished && !look) {
+  if (showPublished && analysing) {
     return (
-      <div className="stack stack-page">
+      <div className="stack stack-page" ref={page}>
         {header}
         <PublishedPanel session={session} onShowOutputs={onShowOutputs} />
       </div>
     );
   }
 
+  if (data && analysing) {
+    return (
+      <div className="stack an-page" ref={page}>
+        {notices}
+        {picking && sampleNotice}
+        {picking ? pickingPanel : workPanel}
+      </div>
+    );
+  }
+
   return (
-    <div className="stack stack-page">
+    <div className="stack stack-page" ref={page}>
       {header}
 
       {offering && (
@@ -793,39 +884,26 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 {explainError(savedData.error, locale)}
               </p>
             ))}
-          {source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>}
-          {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
-          {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
-          <StrayText columns={columns} />
+          {sampleNotice}
+          {notices}
           <details className="da-preview">
             <summary>{t.showData}</summary>
             <DataTable data={data} rows={data.preview.length} />
             <p className="sheet-meta">{t.previewNote(data.preview.length)}</p>
           </details>
-          {source?.type === "sample" && (
-            <div className="da-examples" role="group" aria-label={t.sample.questions}>
-              <span>{t.sample.questions}</span>
-              {EXAMPLES.map((x) => (
-                <button key={x.id} type="button" className="btn btn-sm" disabled={busy !== null} onClick={thenShow(() => runExample(named(x.choices)))}>
-                  {t.sample.examples[x.id]}
-                </button>
-              ))}
-            </div>
-          )}
         </section>
       )}
 
       {data && !look && (
         <PageTabs<DataTab>
           label={q.tabsLabel}
-          tabs={[...(["check", "prepare", "analyse"] as const).map((id) => ({ id, label: q.tabs[id] })), { id: "history" as const, label: historyText[locale].tab }]}
+          tabs={[...(["check", "prepare"] as const).map((id) => ({ id, label: q.tabs[id] })), { id: "history" as const, label: historyText[locale].tab }]}
           current={tab}
           onSelect={setTab}
         >
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab === "history" && <HistoryPanel session={session} history={history} />}
-          {tab === "analyse" && <div className="stack stack-page">{analysePanel}</div>}
         </PageTabs>
       )}
 

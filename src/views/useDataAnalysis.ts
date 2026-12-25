@@ -99,6 +99,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** How many saved preparation steps no longer fit the file. */
   const [lostSteps, setLostSteps] = useState(0);
   const [tab, setTab] = useState<DataTab>("analyse");
+  /** The list of analyses is on the page, and not the choices of one of them. */
+  const [picking, setPicking] = useState(true);
   /** The latest result and the exact request that produced it. */
   const [shown, setShown] = useState<{ key: string; result: DataAnalysisResult } | null>(null);
   /** What came of the latest question of each kind about the shown result, and the exact request it came from. */
@@ -159,6 +161,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const change = (patch: Partial<Choices>) => {
     if (patch.kind && patch.kind !== choices.kind) startOver();
+    if (patch.kind) setPicking(false);
     // A smallest difference is in the units of one result, so it does not go to another.
     const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
     setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...patch }));
@@ -289,6 +292,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setPreparation(prepared);
     setLostSteps(0);
     setTab("analyse");
+    // Work that never came to an analysis begins with the list again.
+    setPicking(next.kind === NO_CHOICES.kind && !next.outcome && !next.group && next.chosen.length === 0);
     setLook(null);
     setOffer(null);
     setFileChanged(false);
@@ -476,6 +481,6 @@ export function useDataAnalysis(outputs?: ResultSink) {
     },
     runExample, startOver,
     lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, goBackTo, snapshot, forget, fileChanged, autosaved,
-    preparation, prepare, saveThemes, lostSteps, tab, setTab,
+    preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

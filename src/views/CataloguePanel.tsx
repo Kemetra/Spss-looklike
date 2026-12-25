@@ -17,7 +17,15 @@ const ICONS: Record<GroupId, typeof Scale> = {
 };
 
 /** Every analysis on one page, by the kind of question it answers. */
-export const CataloguePanel: React.FC<{ onPick: (kind: Kind) => void; /** Other ways to begin, beside the title. */ actions?: React.ReactNode }> = ({ onPick, actions }) => {
+export const CataloguePanel: React.FC<{
+  onPick: (kind: Kind) => void;
+  /** Other ways to begin, beside the title. */
+  actions?: React.ReactNode;
+  /** The questions that lead to an analysis. They open into the page. */
+  chooser?: React.ReactNode;
+  /** Ready-made questions about the sample. */
+  examples?: React.ReactNode;
+}> = ({ onPick, actions, chooser, examples }) => {
   const { locale, tx } = useI18n();
   const kinds = dataAnalysisText[locale].kinds;
   const at = locale === "ar" ? 1 : 0;
@@ -59,6 +67,7 @@ export const CataloguePanel: React.FC<{ onPick: (kind: Kind) => void; /** Other 
             }}
           />
         </label>
+        {chooser}
         {recent.length > 0 && !searching && (
           <div className="row-wrap cat-recent" role="group" aria-label={tx("Used lately", "استخدمتها مؤخرًا")}>
             <span className="sheet-meta">{tx("Used lately:", "استخدمتها مؤخرًا:")}</span>
@@ -70,6 +79,8 @@ export const CataloguePanel: React.FC<{ onPick: (kind: Kind) => void; /** Other 
           </div>
         )}
       </div>
+
+      {!searching && examples}
 
       {searching ? (
         <section aria-label={tx("What was found", "نتائج البحث")}>

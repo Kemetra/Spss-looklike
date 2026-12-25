@@ -44,6 +44,8 @@ export const CATALOGUE: Record<Kind, Entry> = {
   answer_map: { group: "describe", name: ["A map of the answers", "خريطة الإجابات"], also: "correspondence analysis تحليل التناظر" },
   weighted: { group: "describe", name: ["Correct the sample", "تصحيح العينة"], term: ["weights", "الأوزان"], also: "raking weighting ترجيح" },
 
+  choices: { group: "describe", name: ["How do people choose?", "كيف يختار الناس؟"], term: ["conjoint", "المفاضلة"], also: "choice experiment dce conditional logit تجارب الاختيار" },
+
   reliability: { group: "survey", name: ["Reliability", "ثبات الاستبيان"], term: ["alpha", "ألفا"], also: "cronbach كرونباخ" },
   steadiness: { group: "survey", name: ["More reliability checks", "طرق أكثر للثبات"], term: ["omega", "أوميغا"], also: "split half guttman test retest تجزئة نصفية جتمان إعادة الاختبار" },
   find_factors: { group: "survey", name: ["Find the axes", "اكتشف المحاور"], term: ["EFA", "استكشافي"], also: "exploratory factor analysis pca kmo التحليل العاملي الاستكشافي" },
@@ -85,6 +87,8 @@ export const CATALOGUE: Record<Kind, Entry> = {
   sem: { group: "models", name: ["As in AMOS", "مثل AMOS"], term: ["CFA, SEM", "CFA, SEM"], also: "confirmatory factor analysis structural equation التحليل العاملي التوكيدي المعادلات البنائية أموس" },
   cause_map: { group: "models", name: ["Draw the causes", "ارسم الأسباب"], also: "dag cause map causal خريطة سببية" },
   theories: { group: "models", name: ["Two theories face to face", "مواجهة نظريتين"], also: "model comparison aic bic مقارنة نماذج" },
+  must_have: { group: "models", name: ["What is a must?", "شرط لا بد منه"], term: ["NCA", "NCA"], also: "necessary condition analysis شرط ضروري" },
+  recipes: { group: "models", name: ["Recipes for a result", "توليفات الأسباب"], term: ["QCA", "QCA"], also: "fuzzy set qualitative comparative fsqca وصفات" },
 
   clusters: { group: "people", name: ["Divide into groups", "تقسيم إلى مجموعات"], term: ["clusters", "عنقودي"], also: "k-means cluster analysis التحليل العنقودي" },
   profiles: { group: "people", name: ["Hidden kinds of people", "الأنواع المختفية"], term: ["latent", "كامن"], also: "lpa mixture البروفايل الكامن" },

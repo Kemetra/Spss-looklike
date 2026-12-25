@@ -1,0 +1,110 @@
+import React from "react";
+import { BookOpenText, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2 } from "lucide-react";
+import { api, pickDataFileDialog } from "../api/client";
+import type { MenuId } from "../components/AppShell";
+import { useI18n } from "../i18n";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { outputsText } from "../i18n/outputs";
+import { planningText } from "../i18n/planning";
+import { titleOf } from "./outputExport";
+import type { useDataAnalysis } from "./useDataAnalysis";
+import type { useOutputs } from "./useOutputs";
+import type { usePlanning } from "./usePlanning";
+import "../styles/home.css";
+
+/** Where the person stopped, and the steps of the work with what is ready in each. */
+export const HomeView: React.FC<{
+  analysis: ReturnType<typeof useDataAnalysis>;
+  outputs: ReturnType<typeof useOutputs>;
+  planning: ReturnType<typeof usePlanning>;
+  onOpen: (id: MenuId) => void;
+}> = ({ analysis, outputs, planning, onOpen }) => {
+  const { locale, tx, dir } = useI18n();
+  const t = dataAnalysisText[locale];
+  const { data, offer, busy } = analysis;
+  const Forward = dir === "rtl" ? ChevronLeft : ChevronRight;
+  const last = outputs.items.filter((i) => i.kind === "analysis").at(-1);
+  const axes = data?.columns.filter((c) => c.origin?.type === "score").length ?? 0;
+  const scales = planning.library?.length ?? 0;
+  const file = data?.fileName ?? offer?.fileName;
+
+  const chooseFile = async () => {
+    if (!api.isTauri()) return onOpen("data");
+    const path = await pickDataFileDialog(t.openFile);
+    if (!path) return;
+    onOpen("data");
+    await analysis.lookAt(path);
+  };
+  /** A file that cannot be found is asked for on the page of the analysis. */
+  const resume = () => {
+    onOpen("analyse");
+    if (!data) analysis.restore();
+  };
+
+  const steps: { id: MenuId; icon: typeof Table2; name: string; what: string; state: string }[] = [
+    { id: "plan", icon: ClipboardList, name: planningText[locale].nav, what: tx("Scales, sample size and a rehearsal", "المقاييس وحجم العينة وبروفة الدراسة"), state: scales > 0 ? tx(`Scales saved: ${scales}`, `مقاييس محفوظة: ${scales}`) : "" },
+    { id: "data", icon: Table2, name: t.nav, what: tx("Open the file, check it and make the axes", "افتح الملف وراجعه وجهّز المحاور"), state: data ? (axes > 0 ? tx(`File open, axes: ${axes}`, `الملف مفتوح، والمحاور: ${axes}`) : tx("File open", "الملف مفتوح")) : "" },
+    { id: "analyse", icon: ChartColumn, name: t.navAnalyse, what: tx("Choose an analysis and read the result", "اختر التحليل واقرأ النتيجة"), state: last ? titleOf(last, locale) : "" },
+    { id: "outputs", icon: ListChecks, name: outputsText[locale].nav, what: tx("All your results in one list", "كل نتائجك في قائمة واحدة"), state: outputs.items.length > 0 ? tx(`Saved: ${outputs.items.length}`, `المحفوظ: ${outputs.items.length}`) : "" },
+    { id: "writing", icon: BookOpenText, name: tx("Thesis", "الرسالة"), what: tx("Write the chapter, check the numbers, prepare for the viva", "اكتب الفصل وراجع الأرقام واستعد للمناقشة"), state: outputs.chapter ? tx("Chapter started", "بدأت فصل النتائج") : "" },
+  ];
+
+  return (
+    <div className="stack home">
+      <div>
+        <h1 className="page-title">{file ? tx("Continue where you stopped", "أكمل من حيث توقفت") : tx("Start with your data file", "ابدأ بملف بياناتك")}</h1>
+        <p className="page-subtitle">{t.subtitle}</p>
+      </div>
+
+      <section className="home-file" aria-label={file ? tx("Your file", "ملفك") : t.openFile}>
+        <FileSpreadsheet size={26} aria-hidden="true" />
+        <div>
+          <strong><bdi>{file ?? tx("Excel, CSV or SPSS", "Excel أو CSV أو SPSS")}</bdi></strong>
+          <p>{file ? (last ? tx(`Last result: ${titleOf(last, locale)}`, `آخر نتيجة: ${titleOf(last, locale)}`) : t.work.saved) : t.sample.hint}</p>
+        </div>
+        <div className="row-wrap">
+          {file && (
+            <button type="button" className="btn btn-primary" onClick={resume} disabled={busy !== null}>
+              {tx("Continue the analysis", "أكمل التحليل")}
+            </button>
+          )}
+          <button type="button" className={file ? "btn" : "btn btn-primary"} onClick={chooseFile} disabled={busy !== null}>
+            <FolderOpen size={16} aria-hidden="true" />
+            {file ? t.openAnother : t.openFile}
+          </button>
+          {!file && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy !== null}
+              onClick={() => {
+                onOpen("analyse");
+                analysis.openSample(locale);
+              }}
+            >
+              <FlaskConical size={16} aria-hidden="true" />
+              {t.sample.open}
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="sheet-title">{tx("The steps of your work", "خطوات رسالتك")}</h2>
+        <ul className="home-steps">
+          {steps.map(({ id, icon: Icon, name, what, state }) => (
+            <li key={id}>
+              <button type="button" onClick={() => onOpen(id)}>
+                <Icon size={20} aria-hidden="true" />
+                <strong>{name}</strong>
+                <span className="home-what">{what}</span>
+                <span className="home-state">{state}</span>
+                <Forward size={17} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+};

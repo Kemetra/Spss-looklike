@@ -51,8 +51,8 @@ const en = {
   earlier: (date: string) => `Numbers before ${date}, beside the numbers now`,
   reasons: {
     columns_gone: (detail: string) => `This needs a column that is not in the file: ${detail}`,
-    answers_gone: () => "The answers that this question was about are not the same in this file. Ask it again on the “Analyse my data” page.",
-    other_question: () => "The columns in this file hold another kind of answers, so the same analysis cannot run. Open the file on the “Analyse my data” page and choose again.",
+    answers_gone: () => "The answers that this question was about are not the same in this file. Ask it again on the “Analysis” page.",
+    other_question: () => "The columns in this file hold another kind of answers, so the same analysis cannot run. Open the file on the “My data” page and choose again.",
   },
   notices: {
     rows_kept: () => "People left out by row number were not left out here, because row numbers mean nothing in another file.",
@@ -114,8 +114,8 @@ const ar: typeof en = {
   earlier: (date) => `الأرقام قبل ${date} بجانب الأرقام الآن`,
   reasons: {
     columns_gone: (detail) => `تحتاج إلى عمود غير موجود في الملف: ${detail}`,
-    answers_gone: () => "الإجابات التي كان السؤال عنها ليست نفسها في هذا الملف. اسأل السؤال من جديد من صفحة «تحليل بياناتي».",
-    other_question: () => "الأعمدة في هذا الملف فيها نوع آخر من الإجابات، فلا يمكن تشغيل نفس التحليل. افتح الملف من صفحة «تحليل بياناتي» واختر من جديد.",
+    answers_gone: () => "الإجابات التي كان السؤال عنها ليست نفسها في هذا الملف. اسأل السؤال من جديد من صفحة «التحليل».",
+    other_question: () => "الأعمدة في هذا الملف فيها نوع آخر من الإجابات، فلا يمكن تشغيل نفس التحليل. افتح الملف من صفحة «بياناتي» واختر من جديد.",
   },
   notices: {
     rows_kept: () => "من استبعدتهم برقم الصف لم يُستبعدوا هنا، لأن أرقام الصفوف لا معنى لها في ملف آخر.",
