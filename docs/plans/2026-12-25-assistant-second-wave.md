@@ -20,7 +20,7 @@ Seven abilities on top of the [optional assistant](../superpowers/specs/2026-12-
 | Ask my thesis | Answers a question from the saved results that the person ticked. | The question and those results | Each sentence names its results and opens them. Its numbers are looked up in those results only. A sentence without a source is marked. |
 | Read the chapter first | Finds sentences that say more than the numbers allow. | The text of the chapter, or text pasted from Word, and the results of the chapter | A finding must quote the chapter word for word, or it is dropped. Nothing is changed in the chapter. |
 | The examiner answers back | In the viva room, comments on the person's own answer, lists what is missing and asks the next question. It never writes the answer. | The question, its evidence, the person's answers | Numbers are looked up in the evidence and the answers. The talk is not saved. |
-| Group written answers | Proposes topics for an open question. The person accepts each. | What people wrote | Only a model on this computer. The crate refuses every other service, and Ollama's models that run on its own servers. |
+| Group written answers | Proposes topics for an open question. The person accepts each. | The question, and what people wrote | Works with every service. The person is shown the answers and asked to check for names and phone numbers, and nothing goes before Send. A reply can only name answers that were sent. |
 | The app inside Claude | The Claude desktop app can see the names of columns, read saved results and propose analyses. | What Claude asks for, through the person's own Claude account | A switch of its own. A proposal waits in the app until the person approves it. |
 
 ## The app inside Claude

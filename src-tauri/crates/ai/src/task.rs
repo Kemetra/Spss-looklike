@@ -107,7 +107,7 @@ pub enum Task {
         /// The person's answers so far, each after the question it belongs to.
         turns: Vec<Turn>,
     },
-    /// Topics for what people wrote. Only a model on this computer may see their words.
+    /// Topics for what people wrote. The one task that holds their words.
     Themes {
         language: Language,
         question: String,
@@ -392,11 +392,6 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
             instructions: format!("{COMMON} {rules} {}", language_rule(language)),
             content,
         })
-    }
-
-    /// Whether it holds what other people wrote themselves.
-    pub(crate) fn local_only(&self) -> bool {
-        matches!(self, Self::Themes { .. })
     }
 
     /// The shape the reply must have. The fields come in the order of the alphabet, and a small model

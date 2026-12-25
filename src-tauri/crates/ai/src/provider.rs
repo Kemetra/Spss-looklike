@@ -94,9 +94,6 @@ impl Assistant {
         if model.is_empty() {
             return Err(AiError::ModelMissing);
         }
-        if task.local_only() && (to.provider != Provider::Local || self.runs_elsewhere(to, model)) {
-            return Err(AiError::LocalOnly);
-        }
         let claude = to.provider == Provider::Claude;
         let (path, body) = if claude {
             ("messages", claude_body(model, &preview, task.schema(false)))
@@ -127,28 +124,6 @@ impl Assistant {
         task.read_reply(&text)
     }
 
-    /// Ollama also offers models that it runs on its own servers, behind the same address on this computer.
-    fn runs_elsewhere(&self, to: &Connection, model: &str) -> bool {
-        if is_cloud_name(model) {
-            return true;
-        }
-        // A copy of such a model can have any name, but Ollama says where it runs. Other programs do
-        // not know the question.
-        let address = self.url(to, "");
-        let base = address.trim_end_matches('/').trim_end_matches("/v1");
-        read(
-            agent(Duration::from_secs(20))
-                .post(format!("{base}/api/show"))
-                .header("content-type", "application/json")
-                .send(json!({"model": model}).to_string()),
-        )
-        .is_ok_and(|about| {
-            ["remote_host", "remote_model"]
-                .iter()
-                .any(|field| about[field].as_str().is_some_and(|v| !v.is_empty()))
-        })
-    }
-
     fn url(&self, to: &Connection, path: &str) -> String {
         let base = match (&self.test_address, to.provider) {
             (Some(address), _) => address.clone(),
@@ -177,12 +152,6 @@ impl Assistant {
             _ => vec![("authorization", format!("Bearer {key}"))],
         })
     }
-}
-
-/// "name:cloud" and "name:20b-cloud", as Ollama writes them.
-fn is_cloud_name(model: &str) -> bool {
-    let name = model.trim().to_lowercase();
-    name.ends_with(":cloud") || name.ends_with("-cloud")
 }
 
 impl Drop for Assistant {

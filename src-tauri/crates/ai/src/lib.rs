@@ -2,7 +2,7 @@
 //!
 //! It never calculates, never runs an analysis and never sees data rows. It returns text, or choices
 //! that the person approves before the app runs them. Written answers of people are the one part of a
-//! file that a task can hold, and `Assistant::ask` gives that task to a model on this computer only.
+//! file that a task can hold: `Task::Themes`, and the person sees them before they are sent.
 
 mod keys;
 mod numbers;
@@ -45,8 +45,6 @@ pub enum AiError {
     Unreadable,
     #[error("ai_error|nothing_to_send|")]
     NothingToSend,
-    #[error("ai_error|local_only|")]
-    LocalOnly,
     #[error("ai_error|service|{0}")]
     Service(u16),
 }

@@ -100,9 +100,8 @@ const en = {
   },
   themes: {
     title: "Propose topics",
-    hint: (n: number) => `The model on this computer reads the next ${n} answers that you have not read, and proposes topics. You accept each one.`,
+    hint: (n: number) => `The assistant reads the next ${n} answers that you have not read, and proposes topics. You accept each one.`,
     start: "Propose topics",
-    localOnly: "The assistant can propose topics for these answers, but only with a model on this computer, because they are people's own words. Choose one in Settings.",
     known: "You have this topic already",
     name: "Name of the topic",
     accept: (n: number) => `Accept with ${n} answers`,
@@ -237,9 +236,8 @@ const ar: typeof en = {
   },
   themes: {
     title: "اقترح موضوعات",
-    hint: (n) => `يقرأ النموذج الموجود على هذا الجهاز الإجابات التالية التي لم تقرأها (${n})، ويقترح موضوعات. وأنت توافق على كل واحد منها.`,
+    hint: (n) => `يقرأ المساعد الإجابات التالية التي لم تقرأها (${n})، ويقترح موضوعات. وأنت توافق على كل واحد منها.`,
     start: "اقترح موضوعات",
-    localOnly: "يمكن للمساعد أن يقترح موضوعات لهذه الإجابات، لكن بنموذج على هذا الجهاز فقط، لأنها كلام الناس أنفسهم. اختره من الإعدادات.",
     known: "هذا الموضوع عندك بالفعل",
     name: "اسم الموضوع",
     accept: (n) => `أوافق، وعدد الإجابات ${n}`,

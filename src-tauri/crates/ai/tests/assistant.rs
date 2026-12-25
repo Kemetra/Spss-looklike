@@ -355,35 +355,18 @@ fn topics_hold_only_answers_that_were_sent() {
 }
 
 #[test]
-fn what_people_wrote_goes_to_this_computer_only() {
-    let (ai, seen) = serve(200, "", chat("{}"));
-    for provider in [Provider::Gemini, Provider::Openai, Provider::Claude] {
-        ai.keys.save(provider, KEY).unwrap();
-        assert_eq!(ai.ask(&to(provider), &themes()), Err(AiError::LocalOnly));
-    }
-    for model in ["gpt-oss:120b-cloud", "glm:cloud", " GLM:Cloud "] {
-        let cloud = Connection {
-            model: model.into(),
-            ..to(Provider::Local)
-        };
-        assert_eq!(ai.ask(&cloud, &themes()), Err(AiError::LocalOnly));
-    }
-    assert!(seen.try_recv().is_err(), "something was sent");
-
-    // A copy of a cloud model under another name: only the question about the model arrives.
+fn an_online_service_can_group_what_people_wrote() {
     let (ai, seen) = serve(
         200,
         "",
-        json!({"remote_host": "https://ollama.com:443", "remote_model": "gpt-oss:120b"}),
+        chat(r#"{"topics": [{"name": "Time", "numbers": [1, 3]}]}"#),
     );
-    assert_eq!(
-        ai.ask(&connection_with_model(), &themes()),
-        Err(AiError::LocalOnly)
-    );
-    let asked = seen.recv().unwrap();
-    assert!(asked.head.starts_with("post /api/show "));
-    assert!(!asked.body.to_string().contains("no time"));
-    assert!(seen.try_recv().is_err(), "the answers were sent");
+    ai.keys.save(Provider::Gemini, KEY).unwrap();
+    let reply = ai.ask(&to(Provider::Gemini), &themes()).unwrap();
+    assert!(matches!(reply, Reply::Themes { topics } if topics[0].answers == [1, 3]));
+    let body = seen.recv().unwrap().body.to_string();
+    assert!(body.contains("no time, no money"));
+    assert!(!body.contains("minItems") && !body.contains("maxItems"));
 }
 
 fn connection_with_model() -> Connection {

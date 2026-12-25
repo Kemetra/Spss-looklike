@@ -214,11 +214,11 @@ describe("topics of written answers", () => {
   const set: ThemeSet = { column: "V1", codes: [{ id: 1, name: "Pay" }], answers: { a: [1] }, second: {} };
   const answers: WrittenAnswer[] = ["a", "b", "c"].map((id, i) => ({ id, text: `answer ${id}`, count: 1, row: i + 1 }));
 
-  it("are never offered through an online service, nor through a model that only looks local", () => {
-    const { rerender } = render(<TopicsPanel settings={on} question="q" set={set} answers={answers} onChange={() => {}} />);
-    expect(screen.queryByRole("button")).toBeNull();
-    rerender(<TopicsPanel settings={{ ...local, models: { local: "gpt-oss:120b-cloud" } }} question="q" set={set} answers={answers} onChange={() => {}} />);
-    expect(screen.queryByRole("button")).toBeNull();
+  it("can come from an online service, after the person sees the answers that go to it", async () => {
+    render(<TopicsPanel settings={on} question="q" set={set} answers={answers} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Propose topics" }));
+    expect(ask).not.toHaveBeenCalled();
+    expect(await screen.findByText(/sent to Gemini.*2 answers as people wrote them.*phone number/)).toBeInTheDocument();
   });
 
   it("change nothing until one is accepted, without the answers that were taken out", async () => {

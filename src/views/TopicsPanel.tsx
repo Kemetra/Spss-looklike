@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { isCloudModel, type AiSettingsValue } from "../ai";
+import type { AiSettingsValue } from "../ai";
 import { AiSend } from "../components/AiSend";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
@@ -9,18 +9,18 @@ import type { ThemeSet, WrittenAnswer } from "../types/dataAnalysis";
 import { withCode, withReading } from "./openAnswers";
 import "../styles/assistant.css";
 
-/** What a small model on a home computer can read at once and still keep apart. */
-const MOST_ANSWERS = 40;
-const MOST_CHARS = 5000;
+/** What a model can read at once and still keep apart: a small one on a home computer, and one online. */
+const LOCAL = { answers: 40, chars: 5000 };
+const ONLINE = { answers: 120, chars: 15000 };
 
 /** The next answers that the person has not read. */
-export function nextAnswers(answers: WrittenAnswer[], read: ThemeSet["answers"]): WrittenAnswer[] {
+export function nextAnswers(answers: WrittenAnswer[], read: ThemeSet["answers"], most = LOCAL): WrittenAnswer[] {
   const next: WrittenAnswer[] = [];
-  let room = MOST_CHARS;
+  let room = most.chars;
   for (const a of answers) {
     if (read[a.id] !== undefined || !a.text.trim()) continue;
     room -= a.text.length;
-    if (next.length > 0 && (room < 0 || next.length === MOST_ANSWERS)) break;
+    if (next.length > 0 && (room < 0 || next.length === most.answers)) break;
     next.push(a);
   }
   return next;
@@ -40,7 +40,7 @@ interface Proposed {
   out: string[];
 }
 
-/** Proposes topics for written answers. Only a model on this computer may read them, and the person accepts each topic. */
+/** Proposes topics for written answers. The person sees them before they are sent, and accepts each topic. */
 export const TopicsPanel: React.FC<{ settings: AiSettingsValue; question: string; set: ThemeSet; answers: WrittenAnswer[]; onChange: (set: ThemeSet) => void }> = ({ settings, question, set, answers, onChange }) => {
   const { locale } = useI18n();
   const t = assistantText[locale].themes;
@@ -49,9 +49,9 @@ export const TopicsPanel: React.FC<{ settings: AiSettingsValue; question: string
   /** Answers that were given to the model already. One that got no topic must not hold the others back. */
   const [seen, setSeen] = useState<string[]>([]);
 
-  if (settings.provider !== "local" || isCloudModel(settings)) return <p className="sheet-meta">{t.localOnly}</p>;
-  const unseen = nextAnswers(answers.filter((a) => !seen.includes(a.id)), set.answers);
-  const next = unseen.length > 0 ? unseen : nextAnswers(answers, set.answers);
+  const most = settings.provider === "local" ? LOCAL : ONLINE;
+  const unseen = nextAnswers(answers.filter((a) => !seen.includes(a.id)), set.answers, most);
+  const next = unseen.length > 0 ? unseen : nextAnswers(answers, set.answers, most);
   const receive = (reply: AiReply) => {
     if (reply.type === "themes" && sending) {
       setTopics(reply.topics.map((x) => ({ name: x.name, answers: x.answers.map((n) => sending.answers[n - 1]), out: [] })));

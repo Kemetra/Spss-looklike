@@ -248,7 +248,7 @@ def main():
             page.wait_for_timeout(500)
             assert "not reachable" in claude.tool(page, "list_columns")
 
-            # 6. Topics for written answers, from a model on this computer only.
+            # 6. Topics for written answers.
             page.reload()  # Without the window that stands in for the desktop app, the place of a file is typed.
             shell.forget(page)
             page.get_by_label("مكان الملف").fill(str(written))
