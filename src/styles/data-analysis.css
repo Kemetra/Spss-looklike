@@ -464,6 +464,14 @@
 }
 
 /* Numbers of a published study */
+.published > .btn-sm {
+  align-self: start;
+}
+
+.published > .da-field > .input {
+  width: min(100%, 26rem);
+}
+
 .published-grid td {
   padding-block: var(--sp-1);
 }
@@ -476,7 +484,7 @@
   flex-wrap: nowrap;
 }
 
-.published-lines {
+.published > .da-field > .published-lines {
   width: 100%;
   height: auto;
   line-height: 1.8;

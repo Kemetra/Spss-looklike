@@ -101,6 +101,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [published, setPublished] = useState<PublishedDraft>(NO_PUBLISHED);
   const [publishedResult, setPublishedResult] = useState<DataAnalysisResult | null>(null);
   const [publishedError, setPublishedError] = useState<unknown>(null);
+  /** Goes up when the typed numbers change, so an answer about older ones is dropped. */
+  const typed = useRef(0);
   /** The request that last failed. It is not tried again until something changes. */
   const [failed, setFailed] = useState<string | null>(null);
   /** On after the person has run an analysis themselves; a new kind of analysis starts with Run again. */
@@ -221,13 +223,16 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const beside = fresh && apart?.about === key && apart.main === main ? apart : null;
 
   const analysePublished = async (request: PublishedRequest) => {
+    const mine = typed.current;
     setBusy("published");
     setPublishedError(null);
     try {
       const result = await api.analysePublished(request);
+      if (mine !== typed.current) return;
       setPublishedResult(result);
       sink.current?.onResult(result, "beside");
     } catch (e) {
+      if (mine !== typed.current) return;
       setPublishedResult(null);
       setPublishedError(e);
     } finally {
@@ -432,6 +437,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     published, publishedResult, publishedError, analysePublished,
     /** The result of other numbers would be misleading beside the new ones. */
     setPublished: (next: PublishedDraft) => {
+      typed.current += 1;
       setPublished(next);
       setPublishedResult(null);
       setPublishedError(null);

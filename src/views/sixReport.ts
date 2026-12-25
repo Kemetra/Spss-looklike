@@ -94,13 +94,13 @@ const word = (text: string): ResultLabel[] => [{ key: text, names: [text] }];
 const columnOf = (t: ResultTable, key: string) => t.columns.findIndex((c) => c.key === key);
 
 /** The table as people read it: a grid for the surface, and words for yes, no and "p < .05". */
-export function shapeSix(t: ShownTable, locale: Locale, formatNumber: (key: string, v: number | null) => string): ShownTable {
+export function shapeSix(t: ShownTable, locale: Locale): ShownTable {
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
   const at = (key: string) => t.columns.findIndex((c) => c.format === key);
   if (t.id === "surface") {
     const [a, b, e] = ["first_says", "second_says", "expected"].map(at);
     const marks = [...new Set(t.rows.map((r) => r.cells[a] as number))].sort((x, y) => x - y);
-    const text = (v: number) => formatNumber("mean", v);
+    const text = (v: number) => String(Number(v.toFixed(2)));
     return {
       ...t,
       columns: marks.map((m) => ({ label: { key: text(m), names: [text(m)] }, format: "mean" })),
@@ -180,7 +180,7 @@ type Writer = ReturnType<typeof writer>;
 
 const clear = (p: number | null) => p !== null && p < 0.05;
 
-function agreement(result: DataAnalysisResult, w: Writer, { num, pText, formatNumber, locale }: Tools) {
+function agreement(result: DataAnalysisResult, w: Writer, { num, pText, locale }: Tools) {
   const { say, foot, value, note } = w;
   const y = result.outcome ?? "";
   const [a, b] = [result.model?.focal ?? "", result.model?.moderator ?? ""];
@@ -287,7 +287,7 @@ function agreement(result: DataAnalysisResult, w: Writer, { num, pText, formatNu
 
   const grid = w.find("surface");
   if (grid) {
-    const shown = shapeSix({ ...grid, columns: grid.columns.map((c) => ({ label: c, format: c.key })) }, locale, formatNumber);
+    const shown = shapeSix({ ...grid, columns: grid.columns.map((c) => ({ label: c, format: c.key })) }, locale);
     w.report.figures.push({
       type: "surface",
       caption: w.L([
@@ -297,7 +297,7 @@ function agreement(result: DataAnalysisResult, w: Writer, { num, pText, formatNu
       x: a,
       y: b,
       marks: shown.columns.map((c) => c.label.key),
-      cells: shown.rows.map((r) => r.cells.map((v) => (typeof v === "number" ? { value: v, text: formatNumber("mean", v) } : null))).reverse(),
+      cells: shown.rows.map((r) => r.cells.map((v) => (typeof v === "number" ? { value: v, text: v.toFixed(2) } : null))).reverse(),
     });
   }
 }
@@ -426,12 +426,13 @@ function signs(result: DataAnalysisResult, w: Writer, { num, formatNumber, local
   const count = (row: string) => num("n", value("sign_counts", row, "n"));
   const share = `${formatNumber("percent", value("sign_counts", "any_sign", "percent"))}%`;
   const any = value("sign_counts", "any_sign", "n") ?? 0;
+  const two = (value("sign_counts", "two_signs", "n") ?? 0) > 0;
   if (any === 0) {
     say(`None of the ${result.rowsUsed} people shows a sign of answering without reading.`, `لا توجد أي علامة على الإجابة من غير قراءة عند ${result.rowsUsed} شخصًا.`);
   } else {
     say(
-      `${any} of ${result.rowsUsed} people (${share}) show at least one sign of answering without reading, and ${count("two_signs")} show two or more.`,
-      `عدد من ظهرت عليهم علامة واحدة على الأقل ${any} من ${result.rowsUsed} (${locale === "ar" ? `\u200e${share}\u200e` : share})، ومنهم ${count("two_signs")} عليهم علامتان أو أكثر.`,
+      `${any} of ${result.rowsUsed} people (${share}) show at least one sign of answering without reading${two ? `, and ${count("two_signs")} show two or more` : ""}.`,
+      `عدد من ظهرت عليهم علامة واحدة على الأقل ${any} من ${result.rowsUsed} (${locale === "ar" ? `\u200e${share}\u200e` : share})${two ? `، ومنهم ${count("two_signs")} عليهم علامتان أو أكثر` : ""}.`,
     );
     say(
       "A sign is a reason to look, not proof. Honest people can show one too, and the app removes nobody.",

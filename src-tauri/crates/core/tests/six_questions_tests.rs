@@ -2,7 +2,7 @@
 //! without some people, and numbers of a published study. Tests that need R are skipped without it.
 //! The numbers themselves are compared with Python in `checks.json`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use thesis_studio_core::data_analysis::{
     run_analysis, DataAnalysisRequest, DataAnalysisResult, ResultTable,
@@ -282,7 +282,7 @@ fn the_smallest_difference_that_matters_is_kept_and_must_be_above_zero() {
     assert!(run(0.0).is_err());
 }
 
-fn published(numbers: serde_json::Value, r: &PathBuf) -> CoreResult<DataAnalysisResult> {
+fn published(numbers: serde_json::Value, r: &Path) -> CoreResult<DataAnalysisResult> {
     let req: PublishedRequest =
         serde_json::from_value(serde_json::json!({"source": " Study ", "numbers": numbers}))
             .unwrap();

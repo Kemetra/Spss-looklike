@@ -892,7 +892,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     const [en, ar] = TABLES[id];
     return locale === "en" ? en : OUR_TABLES.has(id) ? ar : `${ar} (${en})`;
   };
-  const tables = inSpssOrder(result).map((t) => filled(shapeSix(t, locale, formatNumber))).map((t) => {
+  const tables = inSpssOrder(result).map((t) => filled(shapeSix(t, locale))).map((t) => {
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => isLevel(i) || t.columns[i].format === "direction";
     const subject = t.subject ? `: ${label(t.subject)}` : "";
