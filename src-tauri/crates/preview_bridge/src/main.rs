@@ -655,7 +655,7 @@ fn handle_client(mut stream: TcpStream, svc: Arc<AppService>, ai: Arc<Assistant>
     }
 
     if method == "POST" && path == "/rpc" {
-        if content_len > 2 * 1024 * 1024 {
+        if content_len > 32 * 1024 * 1024 {
             send_response(
                 &mut stream,
                 "413 Payload Too Large",

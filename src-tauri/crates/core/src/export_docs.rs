@@ -28,7 +28,7 @@ pub(crate) fn xml_escape(s: &str) -> String {
     out
 }
 
-fn html_escape(s: &str) -> String {
+pub(crate) fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -863,7 +863,7 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
 
 /// One result of "Analyse my data", already translated and formatted by the screen, so that the
 /// Word file says exactly what the person saw.
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimpleDoc {
     pub locale: String,
@@ -880,6 +880,51 @@ pub struct SimpleDoc {
     /// The first sentence answers the question, so it stands out.
     #[serde(default)]
     pub answer: bool,
+    /// The title in two lines, for the top of the page in a browser.
+    #[serde(default)]
+    pub heading: Option<Heading>,
+    /// The file, the number of people and the day, for the top of the page in a browser.
+    #[serde(default)]
+    pub facts: Vec<(String, String)>,
+    /// Where the sentences stand in the page for a browser, when they do not come first.
+    #[serde(default)]
+    pub explained: Option<Spot>,
+    /// What to cite, for the end of that page.
+    #[serde(default)]
+    pub sources: Vec<String>,
+}
+
+/// What was done, and what it is about.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Heading {
+    pub name: String,
+    pub about: String,
+}
+
+/// Where a table or a drawing stands in the page for a browser: the part, the card and its tab.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Spot {
+    pub part: String,
+    pub card: String,
+    /// The English name of the card in an Arabic report.
+    #[serde(default)]
+    pub term: Option<String>,
+    /// What has no tab in a card with tabs stands under them, always in sight.
+    #[serde(default)]
+    pub tab: String,
+    pub at: i64,
+}
+
+/// What is special about a number in the page for a browser: a p-value below 0.05; one that is not,
+/// where it is about a relationship; a number as wished; and one below or above its usual guide.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mark {
+    Clear,
+    Unclear,
+    Good,
+    Low,
+    High,
 }
 
 impl SimpleDoc {
@@ -892,7 +937,7 @@ impl SimpleDoc {
 }
 
 /// A drawing as a PNG in base64, with the size it has on the screen.
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct Picture {
     pub data: String,
     pub width: f64,
@@ -902,6 +947,8 @@ pub struct Picture {
     /// How to read it.
     #[serde(default)]
     pub reading: Vec<String>,
+    #[serde(default)]
+    pub place: Option<Spot>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -999,7 +1046,7 @@ impl Plot {
     }
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimpleTable {
     /// Follows the direction of the document, inside `blocks`. The other tables there are R's own.
@@ -1018,6 +1065,20 @@ pub struct SimpleTable {
     /// The full number behind each cell after the row's name; none where the cell is text.
     #[serde(default)]
     pub numbers: Vec<Vec<Option<f64>>>,
+    #[serde(default)]
+    pub place: Option<Spot>,
+    /// What this table is about, where several of one kind are about different things.
+    #[serde(default)]
+    pub about: Option<String>,
+    /// As `numbers`.
+    #[serde(default)]
+    pub marks: Vec<Vec<Option<Mark>>>,
+    /// What the marks mean.
+    #[serde(default)]
+    pub legend: String,
+    /// A matrix of many small numbers, drawn lightly.
+    #[serde(default)]
+    pub grid: bool,
 }
 
 impl SimpleTable {

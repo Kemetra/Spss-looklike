@@ -11,7 +11,7 @@ export interface DrawnPicture {
 }
 
 /** Dots for each dot of the screen: sharp on paper. */
-const SHARP = 3;
+const PAPER = 3;
 const ROOM = 720;
 
 const base64 = (blob: Blob) =>
@@ -41,22 +41,22 @@ async function readStyles(): Promise<string> {
   return parts.join("\n");
 }
 
-const PLAIN = `html, body { margin: 0; padding: 0; width: ${ROOM}px; height: auto; min-height: 0; overflow: visible; background: #ffffff; }
+const plain = (room: number) => `html, body { margin: 0; padding: 0; width: ${room}px; height: auto; min-height: 0; overflow: visible; background: #ffffff; }
 .file-picture figcaption, .file-picture .da-figure-title { display: none; }
 .file-picture figure { margin: 0; border: 0; padding: 0; background: none; }`;
 
-/** Draws one element of the app as it stands on the screen at the normal size of letters. */
-export async function drawPicture(element: React.ReactElement, locale: Locale): Promise<DrawnPicture> {
+/** Draws one element of the app as it stands on the screen at the normal size of letters. `room`: the widest it may be. `sharp`: dots for each dot of the screen. */
+export async function drawPicture(element: React.ReactElement, locale: Locale, room = ROOM, sharp = PAPER): Promise<DrawnPicture> {
   styles ??= readStyles().catch((e) => {
     styles = null;
     throw e;
   });
-  const css = `${await styles}\n${PLAIN}`;
+  const css = `${await styles}\n${plain(room)}`;
   // A page of its own: the size of the letters that the person chose for the screen does not reach it.
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
-  frame.style.cssText = `position:fixed;inset-block-start:0;inset-inline-start:-10000px;width:${ROOM}px;height:900px;visibility:hidden;border:0`;
+  frame.style.cssText = `position:fixed;inset-block-start:0;inset-inline-start:-10000px;width:${room}px;height:900px;visibility:hidden;border:0`;
   document.body.append(frame);
   try {
     const page = frame.contentDocument!;
@@ -71,7 +71,7 @@ export async function drawPicture(element: React.ReactElement, locale: Locale): 
       await Promise.all([...page.fonts].map((f) => f.load().catch(() => null)));
       // No wider than the drawing itself: the words around it stand over its middle.
       const drawings = [...page.querySelectorAll("svg")].map((s) => s.getBoundingClientRect().width);
-      const width = Math.ceil(Math.max(0, ...drawings)) || ROOM;
+      const width = Math.ceil(Math.max(0, ...drawings)) || room;
       page.body.style.width = `${width}px`;
       const all = page.createRange();
       all.selectNodeContents(page.body);
@@ -84,7 +84,7 @@ export async function drawPicture(element: React.ReactElement, locale: Locale): 
       image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(whole)}`;
       await image.decode();
       const canvas = document.createElement("canvas");
-      [canvas.width, canvas.height] = [width * SHARP, height * SHARP];
+      [canvas.width, canvas.height] = [width * sharp, height * sharp];
       const paper = canvas.getContext("2d")!;
       paper.fillStyle = "#ffffff";
       paper.fillRect(0, 0, canvas.width, canvas.height);

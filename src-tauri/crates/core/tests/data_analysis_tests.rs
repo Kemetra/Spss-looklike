@@ -608,11 +608,13 @@ fn the_word_file_reads_right_to_left_in_arabic() {
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
             numbers: vec![],
+            ..Default::default()
         }],
         pictures: vec![],
         answer: false,
         footnotes: vec![],
         blocks: vec![],
+        ..Default::default()
     };
     let xml = |locale: &str| {
         let bytes = simple_docx(&[doc(locale)], &Look::default()).unwrap();
@@ -1189,6 +1191,240 @@ fn pls_names_the_constructs_and_repeats_exactly() {
     close(&res, "pls_paths", 0, "b", r_value.rows[0].cells[c].unwrap());
 }
 
+/// The tables behind the model, each against a formula or a number that another table already has.
+#[test]
+fn pls_shows_what_is_behind_the_model() {
+    let Some(r) = rscript() else { return };
+    let data = two_constructs();
+    let items = ["a1", "a2", "a3", "b1", "b2", "b3"];
+    let req = structure_request(&data, &[[0, 1]], &[&items[..3], &items[3..]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let table = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    let cell = |id: &str, row: usize, key: &str| {
+        let t = table(id);
+        let c = t.columns.iter().position(|c| c.key == key).unwrap();
+        t.rows[row].cells[c].unwrap_or_else(|| panic!("{id} {row} {key}"))
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} {b}");
+    let b = cell("pls_paths", 0, "b");
+
+    // One arrow leaves nothing out, so both models are one. Its size gives R2 and f2.
+    // These items repeat one another, so there is no chi-square to compare.
+    for row in 0..2 {
+        same(
+            cell("pls_fit", row, "saturated"),
+            cell("pls_fit", row, "estimated"),
+        );
+    }
+    let srmr = cell("pls_fit", 0, "saturated");
+    assert!(srmr > 0.0 && srmr < 0.2, "{srmr}");
+    same(cell("pls_fit", 1, "saturated"), srmr * srmr * 21.0);
+    same(cell("pls_r2", 0, "r2"), b * b);
+    same(cell("pls_f2_boot", 0, "b"), b * b / (1.0 - b * b));
+
+    same(
+        cell("pls_paths_boot", 0, "bias"),
+        cell("pls_paths_boot", 0, "boot_mean") - b,
+    );
+    for id in ["pls_paths_boot", "pls_r2_boot", "pls_f2_boot"] {
+        assert!(cell(id, 0, "boot_low") < cell(id, 0, "boot_mean"));
+        assert!(cell(id, 0, "boot_mean") < cell(id, 0, "boot_high"));
+        assert!(cell(id, 0, "bc_low") < cell(id, 0, "bc_high"));
+    }
+
+    // Kock & Hadaya (2018): 2.486 is the sum of the two normal quantiles for 5% and 80%.
+    let need = ((1.644_853_627 + 0.841_621_234) / b).powi(2).ceil();
+    assert_eq!(cell("pls_power", 0, "need_05_80"), need);
+    assert!(cell("pls_power", 0, "power_05") > 99.0);
+    let least = (1.644_853_627 + 0.841_621_234) / 80f64.sqrt();
+    assert!((cell("pls_least", 0, "least_05_80") - least).abs() < 1e-6);
+
+    let seen = request(&data, AnalysisKind::Descriptives, "", "", &items);
+    let seen = run_analysis(&data, &seen, &r).unwrap();
+    let seen = seen.tables.iter().find(|t| t.id == "descriptives").unwrap();
+    for key in ["mean", "sd"] {
+        let c = seen.columns.iter().position(|c| c.key == key).unwrap();
+        for (row, item) in seen.rows.iter().enumerate() {
+            same(cell("pls_items_seen", row, key), item.cells[c].unwrap());
+        }
+    }
+
+    // The drawing of the samples: 24 bars that hold each sample once, from the least to the most.
+    let bars: f64 = (1..=24)
+        .map(|i| cell("pls_spread", 0, &format!("bar{i}")))
+        .sum();
+    assert!(bars > 1000.0 && bars.fract() == 0.0, "{bars}");
+    let end = cell("pls_spread", 0, "start") + 24.0 * cell("pls_spread", 0, "step");
+    assert!(cell("pls_spread", 0, "start") < cell("pls_paths_boot", 0, "boot_low"));
+    assert!(end > cell("pls_paths_boot", 0, "boot_high"));
+}
+
+/// Everything a printed report of the model has, kept away from the tables that others read.
+#[test]
+fn pls_keeps_the_people_and_the_squares_for_the_page() {
+    let Some(r) = rscript() else { return };
+    let data = two_constructs();
+    let items = ["a1", "a2", "a3", "b1", "b2", "b3"];
+    let req = structure_request(&data, &[[0, 1]], &[&items[..3], &items[3..]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert!(res.tables.iter().all(|t| !t.id.starts_with("full/")));
+    let table = |id: &str| {
+        let found = res.printout.iter().find(|t| t.id == id);
+        found.unwrap_or_else(|| panic!("{id}"))
+    };
+    let of = |t: &ResultTable, name: &str, row: usize| {
+        let c = t.columns.iter().position(|c| c.names == [name]);
+        t.rows[row].cells[c.unwrap_or_else(|| panic!("{} {name}", t.id))].unwrap()
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-5, "{a} {b}");
+
+    // A person is named by the row in the file: the first one stands under the headings.
+    let answers = table("pls_answers");
+    assert_eq!(answers.rows.len(), 80);
+    assert_eq!(answers.rows[0].label.key, "row2");
+    assert_eq!(answers.columns.len(), 6);
+
+    // Scores have a mean of 0 and a spread of 1, and an item is its loading times the score and
+    // what is left of it.
+    let scores = table("pls_scores");
+    let axes: Vec<&str> = (scores.columns.iter())
+        .map(|c| c.names[0].as_str())
+        .collect();
+    let loading = |item: &str| {
+        let t = (res.tables.iter())
+            .find(|t| t.id == "pls_loadings" && t.rows.iter().any(|r| r.label.names == [item]));
+        let t = t.unwrap_or_else(|| panic!("{item}"));
+        let row = t.rows.iter().find(|r| r.label.names == [item]).unwrap();
+        row.cells[t.columns.iter().position(|c| c.key == "loading").unwrap()].unwrap()
+    };
+    for (axis, item) in [(axes[0], "a1"), (axes[1], "b2")] {
+        let x: Vec<f64> = (0..80).map(|i| of(scores, axis, i)).collect();
+        same(x.iter().sum::<f64>() / 80.0, 0.0);
+        same(x.iter().map(|v| v * v).sum::<f64>() / 80.0, 1.0);
+        for i in [0, 41, 79] {
+            let whole = of(table("pls_answers_standard"), item, i);
+            same(
+                whole,
+                loading(item) * x[i] + of(table("pls_item_left"), item, i),
+            );
+        }
+    }
+    // One arrow: the square of the axes holds its size.
+    let paths = res.tables.iter().find(|t| t.id == "pls_paths").unwrap();
+    let b = (paths.columns.iter()).position(|c| c.key == "b").unwrap();
+    same(
+        of(table("pls_joined"), axes[1], 0),
+        paths.rows[0].cells[b].unwrap(),
+    );
+
+    let settings = table("pls_settings");
+    let keys: Vec<&str> = (settings.rows.iter())
+        .map(|r| r.label.key.as_str())
+        .collect();
+    assert_eq!(keys[..3], ["most_rounds", "tolerance", "rounds"]);
+    assert_eq!(keys[3..6], ["boot_samples", "boot_used", "boot_seed"]);
+    assert_eq!(keys[6..], ["predict_parts", "predict_times"]);
+    let rounds = settings.rows[2].cells[0].unwrap();
+    assert_eq!(table("pls_rounds").rows.len() as f64, rounds + 1.0);
+}
+
+/// The map of the items is the map of the axes, shared out by weight, and predictions add up.
+#[test]
+fn pls_maps_the_items_and_predicts_people_it_has_not_seen() {
+    let Some(r) = rscript() else { return };
+    let (name, bytes) = number_checks::sample_questionnaire("en");
+    let data = load_built_in_csv(name, bytes).unwrap();
+    let all = names(&data);
+    let (ease, joy) = (three_of(&all, "Ease"), three_of(&all, "Satisfaction"));
+    let sides: [&[&str]; 2] = [&ease, &joy];
+    let res = run_analysis(&data, &structure_request(&data, &[[0, 1]], &sides), &r).unwrap();
+    let table = |id: &str| {
+        let found = (res.tables.iter().chain(&res.printout)).find(|t| t.id == id);
+        found.unwrap_or_else(|| panic!("{id}"))
+    };
+    let column = |id: &str, col: &str| -> Vec<f64> {
+        let t = table(id);
+        let c = t
+            .columns
+            .iter()
+            .position(|c| c.key == col || c.names == [col]);
+        let c = c.unwrap_or_else(|| panic!("{id} {col}"));
+        t.rows.iter().map(|r| r.cells[c].unwrap()).collect()
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-4, "{a} {b}");
+    let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
+
+    let shares = column("pls_item_levels", "weight_100");
+    same(shares[..3].iter().sum(), 1.0);
+    same(shares[3..].iter().sum(), 1.0);
+    let items = column("pls_item_importance", "importance");
+    assert_eq!(items.len(), 3);
+    let axes = table("pls_importance");
+    same(items.iter().sum(), axes.rows[0].cells[0].unwrap());
+    let levels = column("pls_axis_levels", "performance");
+    let names: Vec<&str> = (table("pls_scores_100").columns.iter())
+        .map(|c| c.names[0].as_str())
+        .collect();
+    same(mean(&column("pls_scores_100", names[0])), levels[0]);
+    same(
+        mean(&column("pls_answers_100", joy[1])),
+        column("pls_item_levels", "performance")[4],
+    );
+
+    // The loss is the square of the RMSE, and Q² compares it with that of the average.
+    let [rmse, lines, average, q2] =
+        ["rmse", "rmse_lm", "rmse_ia", "q2_predict"].map(|c| column("pls_predict", c));
+    let loss = column("pls_cvpat_items_average", "loss");
+    for i in 0..3 {
+        same(loss[i], rmse[i] * rmse[i]);
+        same(
+            column("pls_cvpat_items_average", "loss_other")[i],
+            average[i] * average[i],
+        );
+        same(
+            column("pls_cvpat_items_lines", "loss_other")[i],
+            lines[i] * lines[i],
+        );
+        same(q2[i], 1.0 - (rmse[i] / average[i]).powi(2));
+    }
+    let together = column("pls_cvpat_average", "loss");
+    assert_eq!(together.len(), 2);
+    same(together[1], mean(&loss));
+    // What was predicted for a person and its error make the answer.
+    for (answer, (given, left)) in (column("pls_answers", joy[0]).iter()).zip(
+        (column("pls_predict_items", joy[0]).iter()).zip(&column("pls_predict_items_left", joy[0])),
+    ) {
+        same(*answer, given + left);
+    }
+
+    // With one item on each side the model is the linear regression itself, so nothing is tested.
+    let one = structure_request(&data, &[[0, 1]], &[&ease[..1], &joy[..1]]);
+    let res = run_analysis(&data, &one, &r).unwrap();
+    let lines = res
+        .tables
+        .iter()
+        .find(|t| t.id == "pls_cvpat_lines")
+        .unwrap();
+    let t = lines.columns.iter().position(|c| c.key == "t").unwrap();
+    assert_eq!(lines.rows[0].cells[t], None);
+}
+
+#[test]
+fn pls_does_not_predict_from_too_few_people() {
+    let Some(r) = rscript() else { return };
+    let mut text = String::from("a1,a2,b1,b2\n");
+    for i in 0..24 {
+        let x = (i * 7 % 24) as f64;
+        let of = |k: usize| x + (i * k % 11) as f64;
+        text += &format!("{},{},{},{}\n", of(3), of(5), of(8), of(9));
+    }
+    let data = open_csv(&text);
+    let req = structure_request(&data, &[[0, 1]], &[&["a1", "a2"], &["b1", "b2"]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert!(res.tables.iter().all(|t| t.id != "pls_predict"));
+    assert!(res.notes.iter().any(|n| n.code == "predict_few"));
+}
+
 #[test]
 fn pls_explains_models_that_cannot_work() {
     let data = two_constructs();
@@ -1240,17 +1476,19 @@ const THREE_EACH: [&[&str]; 2] = [&["a1", "a2", "a3"], &["b1", "b2", "b3"]];
 const EASE: &str = "Ease 1: The platform is easy to use";
 const JOY: &str = "Satisfaction 1: I am satisfied with the experience";
 
+/// The first three items whose names start with this word.
+fn three_of<'a>(all: &[&'a str], word: &str) -> Vec<&'a str> {
+    let found = all.iter().filter(|n| n.starts_with(word));
+    found.copied().take(3).collect()
+}
+
 #[test]
 fn sem_tests_the_axes_with_and_without_arrows() {
     let Some(r) = rscript() else { return };
     let (name, bytes) = number_checks::sample_questionnaire("en");
     let data = load_built_in_csv(name, bytes).unwrap();
     let all = names(&data);
-    let starting = |word: &str| -> Vec<&str> {
-        let found = all.iter().filter(|n| n.starts_with(word));
-        found.map(|n| &**n).take(3).collect()
-    };
-    let (ease, joy) = (starting("Ease"), starting("Satisfaction"));
+    let (ease, joy) = (three_of(&all, "Ease"), three_of(&all, "Satisfaction"));
     let axes: [&[&str]; 2] = [&ease, &joy];
     let cfa = run_analysis(&data, &sem_request(&data, &[], &axes, &[]), &r).unwrap();
     let has = |res: &DataAnalysisResult, id: &str| res.tables.iter().any(|t| t.id == id);
@@ -1278,6 +1516,79 @@ fn sem_tests_the_axes_with_and_without_arrows() {
     };
     assert!((cell(&plain, "sem_paths", "beta") - cell(&cfa, "sem_joined", "r")).abs() < 1e-6);
     assert!((cell(&plain, "sem_test", "chi2") - cell(&cfa, "sem_test", "chi2")).abs() < 1e-6);
+}
+
+/// The printed report of a CB-SEM model: every table agrees with the others.
+#[test]
+fn sem_keeps_the_scores_and_the_matrices_for_the_page() {
+    let Some(r) = rscript() else { return };
+    let (name, bytes) = number_checks::sample_questionnaire("en");
+    let data = load_built_in_csv(name, bytes).unwrap();
+    let all = names(&data);
+    let (ease, joy) = (three_of(&all, "Ease"), three_of(&all, "Satisfaction"));
+    let axes: [&[&str]; 2] = [&ease, &joy];
+    let req = sem_request(&data, &[[0, 1]], &axes, &[[EASE, JOY]]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    assert!(res.tables.iter().all(|t| !t.id.starts_with("full/")));
+    let printed = |id: &str| {
+        let found = res.printout.iter().find(|t| t.id == id);
+        found.unwrap_or_else(|| panic!("{id}"))
+    };
+    let main = |id: &str| res.tables.iter().find(|t| t.id == id).unwrap();
+    let cell = |t: &ResultTable, row: usize, col: &str| {
+        let c = t.columns.iter().position(|c| c.key == col);
+        t.rows[row].cells[c.unwrap_or_else(|| panic!("{} {col}", t.id))]
+    };
+    let same = |a: f64, b: f64| assert!((a - b).abs() < 1e-5, "{a} {b}");
+
+    // The scores of ten Berge have the covariances that the model found for the axes.
+    let scores = printed("sem_scores_berge");
+    let n = res.rows_used as f64;
+    assert_eq!(scores.rows.len(), res.rows_used);
+    assert!(scores.rows[0].label.key.starts_with("row"));
+    let found = printed("sem_axes_covariance");
+    for (i, j) in [(0, 0), (0, 1), (1, 1)] {
+        let sum: f64 = (scores.rows.iter())
+            .map(|r| r.cells[i].unwrap() * r.cells[j].unwrap())
+            .sum();
+        same(sum / n, found.rows[i].cells[j].unwrap());
+    }
+    // What is left over is the answers minus the model.
+    for (i, j) in [(0, 0), (0, 3), (2, 5)] {
+        let at = |id: &str| printed(id).rows[i].cells[j].unwrap();
+        same(
+            at("sem_left"),
+            at("sem_items_covariance") - at("sem_items_given"),
+        );
+    }
+    // Robust errors go with the same estimates, and the scaled chi-square with the usual one.
+    let (usual, robust) = (main("sem_paths"), printed("sem_paths_robust"));
+    assert_eq!(cell(usual, 0, "b"), cell(robust, 0, "b"));
+    let error = cell(robust, 0, "se").unwrap() / cell(usual, 0, "se").unwrap();
+    assert!(error > 0.3 && error < 3.0 && error != 1.0, "{error}");
+    let fit = printed("sem_fit_all");
+    let row = |key: &str| fit.rows.iter().position(|r| r.label.key == key).unwrap();
+    let chi = |col: &str| cell(fit, row("chi2"), col).unwrap();
+    same(chi("model"), cell(main("sem_test"), 0, "chi2").unwrap());
+    same(
+        chi("model_scaled") * cell(fit, row("scaling"), "model_scaled").unwrap(),
+        chi("model"),
+    );
+    same(
+        cell(fit, row("chi2_n"), "model").unwrap(),
+        chi("model") * n / (n - 1.0),
+    );
+    // Two loadings of each axis are looked for, its first one is fixed.
+    let unknowns = printed("sem_unknowns").rows.len() as f64;
+    assert_eq!(cell(main("sem_test"), 0, "unknowns"), Some(unknowns));
+    assert_eq!(printed("sem_loadings_robust").rows.len(), 6);
+    assert_eq!(cell(printed("sem_loadings_robust"), 0, "se"), None);
+
+    // Without arrows there are no relationships to print.
+    let req = sem_request(&data, &[], &axes, &[]);
+    let cfa = run_analysis(&data, &req, &r).unwrap();
+    let ids: Vec<&str> = cfa.printout.iter().map(|t| t.id.as_str()).collect();
+    assert!(ids.contains(&"sem_scores_bartlett") && !ids.contains(&"sem_paths_robust"));
 }
 
 #[test]
@@ -1589,11 +1900,13 @@ fn two_reports(locale: &str) -> Vec<SimpleDoc> {
             headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
             rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
             numbers: vec![vec![Some(-0.7501234567), Some(value), None]],
+            ..Default::default()
         }],
         pictures: vec![],
         answer: false,
         footnotes: vec!["note".into()],
         blocks: vec![],
+        ..Default::default()
     };
     // Excel allows 31 letters in a sheet name, and neither these signs nor the same name twice.
     vec![
@@ -1785,6 +2098,7 @@ fn script_report() -> SimpleDoc {
                 headers: vec!["".into(), "p".into()],
                 rows: vec![vec!["1".into(), "1.5e-05".into()]],
                 numbers: vec![vec![Some(1.5e-5)]],
+                ..Default::default()
             }),
             SimpleBlock::Image {
                 data: picture(1600, 1100),
@@ -1799,6 +2113,7 @@ fn script_report() -> SimpleDoc {
                 tone: Default::default(),
             },
         ],
+        ..Default::default()
     }
 }
 

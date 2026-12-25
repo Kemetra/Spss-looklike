@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { drawPicture } from "../drawPicture";
 import type { AnalysisReport, ReportFigure } from "../types/dataAnalysis";
-import { figureTitle, saveReports } from "./saveReports";
+import { figureTitle, lookFor, saveReports } from "./saveReports";
 
 vi.mock("../api/client", () => ({ api: { exportReports: vi.fn() } }));
 vi.mock("../drawPicture", () => ({ drawPicture: vi.fn() }));
@@ -48,6 +48,24 @@ describe("saved files", () => {
     vi.mocked(drawPicture).mockRejectedValue(new Error("nothing to draw"));
     await expect(saveReports("a.docx", [report], look("app"))).rejects.toThrow();
     expect(api.exportReports).not.toHaveBeenCalled();
+  });
+
+  it("puts the detail in the page and the workbook, and keeps it out of what is printed", async () => {
+    const more = { tables: [{ ...table, title: "Detail" }], figures: [figure], notes: ["How."] };
+    for (const [dest, titles, drawings, notes] of [["a.html", ["T", "Detail"], 2, ["How.", "File"]], ["a.XLSX", ["T", "Detail"], 2, ["How.", "File"]], ["a.docx", ["T"], 1, ["File"]], ["a.pdf", ["T"], 1, ["File"]]] as const) {
+      vi.mocked(api.exportReports).mockClear();
+      await saveReports(dest, [{ ...report, footnotes: ["File"], blocks: [], more }], look("app"));
+      const [file] = vi.mocked(api.exportReports).mock.calls[0][1] as unknown as { tables: { title: string }[]; pictures: unknown[]; footnotes: string[]; more?: unknown }[];
+      expect(file.tables.map((t) => t.title)).toEqual(titles);
+      expect(file.pictures).toHaveLength(drawings);
+      expect(file.footnotes).toEqual(notes);
+      expect(file.more).toBeUndefined();
+    }
+  });
+
+  it("keeps the look of the page for the browser, whatever the look of the files", () => {
+    expect(lookFor("html", look("apa")).style).toBe("app");
+    expect(lookFor("docx", look("apa")).style).toBe("apa");
   });
 
   it("numbers a drawing only where tables are numbered", () => {

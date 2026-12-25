@@ -49,5 +49,6 @@ describe("the look of the tables", () => {
   it("keeps Arabic names in an English list in their order", () => {
     expect(listInOrder("Moderation: النوع, الرضا", "en")).toBe("Moderation: النوع,\u200e الرضا");
     expect(listInOrder("النوع, الرضا", "ar")).toBe("النوع, الرضا");
+    expect(listInOrder("“الأول” and “الثالث”; “Third” and “السنة 2”.", "en")).toBe("“الأول”\u200e and “الثالث”\u200e; “Third” and “السنة 2”\u200e.");
   });
 });

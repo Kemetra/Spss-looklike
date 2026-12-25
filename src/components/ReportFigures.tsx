@@ -10,6 +10,10 @@ import { useTerms } from "../views/thesisFiles";
 import { withTerms } from "../views/thesisWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
+import { LevelsFigure, SpreadFigure } from "./DetailFigures";
+import { WholeModelDiagram } from "./WholeModelDiagram";
+import { namePlaces } from "./namePlaces";
+import { ticks } from "./ticks";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
@@ -328,15 +332,6 @@ const SEPARATE = ["var(--line-1, #257de0)", "var(--line-2, #f47230)", "var(--lin
 const DASHES = [undefined, "9 5", "2 5", "12 4 2 4"];
 const namedLines = (lines: { name: string }[]): ChartKey[] => lines.map((l, i) => ({ name: l.name, colour: SEPARATE[i], dash: DASHES[i] }));
 
-function ticks(low: number, high: number): number[] {
-  const rough = (high - low || Math.abs(high) || 1) / 4;
-  const unit = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].map((k) => k * unit).find((s) => s >= rough) ?? 10 * unit;
-  const first = Math.floor(low / step + 1e-9);
-  const count = Math.max(1, Math.ceil(high / step - 1e-9) - first);
-  return Array.from({ length: count + 1 }, (_, i) => Number(((first + i) * step).toPrecision(12)));
-}
-
 const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
   const [w, h] = [560, 300];
   const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
@@ -583,17 +578,12 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
   const x = (v: number) => area.left + ((v - xs[0]) / (xs[xs.length - 1] - xs[0])) * (area.right - area.left);
   const y = (v: number) => area.bottom - (v / 100) * (area.bottom - area.top);
   const [mx, my] = [x(middle.importance), y(middle.performance)];
-  // Names are 16 apart at least where they would touch. A long one is cut, and pointing at it shows all.
-  const names: { x: number; y: number; end: boolean }[] = [];
-  const placed = [...points]
-    .sort((a, b) => b.performance - a.performance)
-    .map((p) => {
-      const end = x(p.importance) > (area.left + area.right) / 2;
-      const at = { x: x(p.importance) + (end ? -12 : 12), y: y(p.performance) + 4, end };
-      for (const other of names) if (other.end === end && Math.abs(other.x - at.x) < 170 && at.y - other.y < 16) at.y = other.y + 16;
-      names.push(at);
-      return { ...p, at };
-    });
+  const named = points.map((p) => ({ ...p, cut: short(p.name, 26) }));
+  const places = namePlaces(
+    named.map((p) => ({ x: x(p.importance), y: y(p.performance), wide: 8.5 * p.cut.length })),
+    area,
+    { x: mx, y: my },
+  );
   return (
     <Chart w={w} h={h} label={caption} x={importance} y={level}>
       <rect x={mx} y={my} width={area.right - mx} height={area.bottom - my} fill="var(--accent-soft)" />
@@ -612,12 +602,13 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
       ))}
       <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
       <path d={`M${mx} ${area.top}V${area.bottom}M${area.left} ${my}H${area.right}`} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="6 5" />
-      {placed.map((p) => (
+      {places.map((at, i) => at.line && <line key={i} x1={at.x} x2={at.x} y1={y(points[i].performance)} y2={at.y > y(points[i].performance) ? at.y - 12 : at.y + 4} stroke="var(--text-secondary)" />)}
+      {named.map((p, i) => (
         <g key={p.name}>
           <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
           {/* The page may read from the right; the side of a name must not turn with it. */}
-          <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
-            {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
+          <text className="priority-name" x={places[i].x} y={places[i].y} textAnchor={places[i].anchor} direction="ltr">
+            {p.cut}
             <title>{`${p.name}: ${p.importance.toFixed(3)} / ${p.performance.toFixed(1)}`}</title>
           </text>
         </g>
@@ -820,6 +811,7 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
     case "measurement":
       return <MeasurementDiagram constructs={figure.constructs} joined={figure.joined} label={figure.caption} />;
     case "structure":
+      if (figure.items) return <WholeModelDiagram constructs={figure.constructs} paths={figure.paths} items={figure.items} label={figure.caption} />;
       return <StructureDiagram constructs={figure.constructs} paths={figure.paths} label={figure.caption} />;
     case "map":
       return <DiagramCanvas nodes={figure.nodes} arrows={figure.arrows} label={figure.caption} />;
@@ -851,6 +843,10 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <TrendFigure figure={figure} />;
     case "corner":
       return <CornerFigure figure={figure} />;
+    case "levels":
+      return <LevelsFigure figure={figure} />;
+    case "spread":
+      return <SpreadFigure figure={figure} />;
     case "guesses":
       return <GuessFigure figure={figure} />;
   }

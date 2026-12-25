@@ -161,5 +161,6 @@ export const setText = (text: string) =>
     .replace(/\([^()\p{Script=Arabic}]{0,60}[=<>][^()\p{Script=Arabic}]{0,60}\)/gu, (part) => `\u2066${part.replace(/[\u200e\u200f]/g, "").replace(/،/g, ",").replace(/ /g, "\u00a0")}\u2069`)
     .replace(/(^|\s)(من|إلى) (?=\u200e?-?\d)/g, "$1$2\u00a0");
 
-/** An English line may begin with an Arabic name or list some: the names then still follow one another from left to right. */
-export const listInOrder = (text: string, locale: "ar" | "en") => (locale === "en" ? text.replace(/(\p{Script=Arabic}), /gu, "$1,\u200e ") : text);
+/** An English line may begin with an Arabic name or list some: the names then still follow one another from left to right, and each keeps its own quotation marks. */
+export const listInOrder = (text: string, locale: "ar" | "en") =>
+  locale === "en" ? text.replace(/(\p{Script=Arabic}), /gu, "$1,\u200e ").replace(/(\p{Script=Arabic}[^“”A-Za-z]*”)(?!\u200e)/gu, "$1\u200e") : text;

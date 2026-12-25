@@ -93,6 +93,21 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 4200})
             result.screenshot(path=SHOTS / "6-pls-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
+            # What only a careful reader asks for is folded, and opens in the same place.
+            more = result.locator(".disclosure", has_text="تفاصيل أكثر")
+            expect(more.locator("table")).to_have_count(0)
+            more.get_by_role("button", name="تفاصيل أكثر").click()
+            expect(more.locator(".whole-model")).to_have_count(1)
+            more.get_by_role("heading", name="هل كانت العينة كافية؟").wait_for()
+            # Beside the menu of a small window a wide table scrolls by itself, and the card holds everything else.
+            page.set_viewport_size({"width": 1024, "height": 860})
+            page.wait_for_timeout(300)
+            assert not overflow(), "the details are wider than the page"
+            wide = more.evaluate("m => [...m.querySelectorAll('figure, .table-scroll')].filter((e) => e.getBoundingClientRect().width > m.getBoundingClientRect().width + 1).length")
+            assert wide == 0, "the details are wider than their card"
+            page.set_viewport_size({"width": 1280, "height": 860})
+            shot("6-pls-more")
+            more.get_by_role("button", name="تفاصيل أكثر").click()
             arrows = result.locator("h3", has_text="العلاقات المباشرة").locator("..").locator("tbody tr")
             expect(arrows).to_have_count(3)
             expect(page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox").first).to_be_disabled()

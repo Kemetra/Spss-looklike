@@ -300,4 +300,14 @@ export function withTerms<T>(value: T, say: Say): T {
   return walk(value) as T;
 }
 /** A finished report in the supervisor's words. Its drawings get them when they are drawn. */
-export const reportWith = (report: AnalysisReport, say: Say): AnalysisReport => (say === AS_IS ? report : { ...withTerms({ ...report, figures: undefined }, say), figures: report.figures });
+export function reportWith(report: AnalysisReport, say: Say): AnalysisReport {
+  if (say === AS_IS) return report;
+  const { figures, more, printout, sources, ...rest } = report;
+  return {
+    ...withTerms(rest, say),
+    ...(sources ? { sources } : {}),
+    ...(figures ? { figures } : {}),
+    ...(more ? { more: { ...withTerms({ ...more, figures: [] }, say), figures: more.figures } } : {}),
+    ...(printout ? { printout: { ...withTerms({ ...printout, figures: [] }, say), figures: printout.figures } } : {}),
+  };
+}

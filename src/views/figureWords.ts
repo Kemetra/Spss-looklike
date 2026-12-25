@@ -11,11 +11,18 @@ export const howToRead = (locale: "en" | "ar") => (locale === "ar" ? "كيف ت�
 
 /** What a drawing shows, as its title, and how to read it. The caption of the figure says what is special about it. */
 export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title: string; reading: string[] } {
+  const words = wordsOf(figure, locale);
+  return figure.title ? { ...words, title: figure.title } : words;
+}
+
+function wordsOf(figure: ReportFigure, locale: "en" | "ar"): { title: string; reading: string[] } {
   const L = (en: string, ar: string) => (locale === "ar" ? ar : en);
   const own = [figure.caption];
   switch (figure.type) {
-    case "paths":
     case "structure":
+      if (figure.items) return { title: L("The whole model with its items", "النموذج كله بفقراته"), reading: own };
+      return { title: L("The model and the strength of each arrow", "النموذج وقوة كل سهم"), reading: own };
+    case "paths":
       return { title: L("The model and the strength of each arrow", "النموذج وقوة كل سهم"), reading: own };
     case "measurement":
       return { title: L("How strongly each item belongs to its axis", "مدى ارتباط كل فقرة بمحورها"), reading: own };
@@ -68,7 +75,7 @@ export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title:
         title: figure.x,
         reading: [
           ...(figure.caption === figure.x ? [L("The circle is the size, and the line around it is its 95% interval.", "الدائرة هي المقدار، والخط حولها هو فترة الثقة 95%.")] : own),
-          L(`The dashed line at ${figure.none} means no effect.`, `الخط المتقطع عند ${figure.none} يعني أنه لا يوجد أثر.`),
+          figure.guide ?? L(`The dashed line at ${figure.none} means no effect.`, `الخط المتقطع عند ${figure.none} يعني أنه لا يوجد أثر.`),
           ...marks,
         ],
       };
@@ -81,6 +88,13 @@ export function figureWords(figure: ReportFigure, locale: "en" | "ar"): { title:
       const [title, rest] = firstSentence(figure.caption);
       return { title, reading: rest };
     }
+    case "levels":
+      return {
+        title: figure.x,
+        reading: [...own, ...(figure.rows.some((r) => r.low) ? [L("A hollow bar lies below it.", "العمود المفرغ أقل من الحد.")] : [])],
+      };
+    case "spread":
+      return { title: L("How the path coefficients vary from sample to sample", "كيف تتغير معاملات المسار من عينة لأخرى"), reading: own };
     case "scree":
       return { title: L("How many axes are in the data?", "كم محورًا في البيانات؟"), reading: own };
     case "guesses":

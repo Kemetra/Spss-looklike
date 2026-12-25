@@ -448,6 +448,8 @@ export interface DataAnalysisResult {
   /** Regression only; missing in results of an older version. */
   factors?: Factor[];
   tables: ResultTable[];
+  /** Everything behind a PLS-SEM model, also the scores and answers of each person. Only the report page reads it. */
+  printout?: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
   /** Missing in results of an older version. */
@@ -487,15 +489,47 @@ export interface AnalysisReport {
     numbers?: (number | null)[][];
     /** Each row is one person of the file, so the table is never sent to the optional AI. */
     onePerRow?: boolean;
+    /** Where the table stands in the report that opens in a browser, and what it is about when several tables say the same about different things. */
+    place?: Place;
+    about?: string;
+    /** A matrix of many small numbers, drawn lightly. */
+    grid?: boolean;
+    /** For each cell of `numbers`: what is special about it. `legend` says it in words. */
+    marks?: (CellMark | null)[][];
+    legend?: string;
   }[];
   footnotes: string[];
+  /** The title in two lines, for the top of a page: what was done, and what it is about. */
+  heading?: { name: string; about: string };
+  /** What the file is and who is in it, for the top of a report. */
+  facts?: [name: string, value: string][];
+  /** Tables and drawings for the reader who asks for more. They have no numbers of their own, and stay out of Word, PDF and the chapter. */
+  more?: { tables: AnalysisReport["tables"]; figures: ReportFigure[]; notes: string[] };
+  /** Everything else that a printed report of a model has. Only the page for a browser has room for it. */
+  printout?: { tables: AnalysisReport["tables"]; figures: ReportFigure[]; notes: string[] };
+  /** Where the sentences stand in the page for a browser, when they do not come first. */
+  explained?: Place;
+  /** What to cite, for the end of the page. Always English; the part between two asterisks is in italics. */
+  sources?: string[];
   /** What a script showed, or the parts of a chapter, in their own order. Stands after the tables. */
   blocks?: ReportBlock[];
   /** Every number in them is also in a table. Files get them as pictures. */
   figures?: ReportFigure[];
 }
 
-type ReportTable = AnalysisReport["tables"][number];
+/** A part of the report, a card in it, and a tab of the card. What has no tab stands under the tabs. `at` puts them in order. */
+export interface Place {
+  part: string;
+  card: string;
+  /** The English name of the card in an Arabic report. */
+  term?: string;
+  tab?: string;
+  at: number;
+}
+/** A p-value below 0.05; one that is not, where that is about a relationship; a number that is as wished; and one below or above its usual guide. */
+export type CellMark = "clear" | "unclear" | "good" | "low" | "high";
+
+export type ReportTable = AnalysisReport["tables"][number];
 export type ReportBlock =
   | { type: "code"; text: string }
   /** `tone`: a decision stands out, and a note is smaller. */
@@ -524,7 +558,10 @@ export interface PathModel {
   serial: boolean;
 }
 
-export type ReportFigure =
+/** Every drawing of a report. `place`: where it stands in the report that opens in a browser. `title`: where its kind alone does not say what it is about. */
+export type ReportFigure = Drawing & { place?: Place; title?: string };
+
+type Drawing =
   | {
       type: "paths";
       caption: string;
@@ -538,6 +575,8 @@ export type ReportFigure =
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string }[];
       paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
+      items?: { makes: boolean; list: { name: string; text: string }[] }[];
     }
   | {
       type: "measurement";
@@ -600,11 +639,27 @@ export type ReportFigure =
       lines: { name: string; points: { value: number; low: number; high: number }[] }[];
     }
   | {
+      /** One number for each name, from zero, beside the usual guides. */
+      type: "levels";
+      caption: string;
+      x: string;
+      guides: { value: number; name: string }[];
+      rows: { name: string; value: number; text: string; low: boolean }[];
+    }
+  | {
+      /** How one number came out in the bootstrap samples: how many of them fell in each step. */
+      type: "spread";
+      caption: string;
+      of: { name: string; value: number; text: string; start: number; step: number; bars: number[] }[];
+    }
+  | {
       type: "forest";
       caption: string;
       x: string;
       /** The value that means no difference or no relationship; null for averages, which have none. */
       none: number | null;
+      /** `none` is a usual guide, and this is what it says. */
+      guide?: string;
       /** Ratios are drawn so that 0.5 and 2 lie equally far from 1. */
       ratio?: boolean;
       /** `weight`: the share of a study, shown by the size of its mark. `total`: all of them together, with the range of a new one. */

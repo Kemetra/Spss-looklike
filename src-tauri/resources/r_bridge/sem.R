@@ -110,8 +110,9 @@ sem_inverse <- function(J) {
 sem_distance <- function(S, root) sum(S * chol2inv(root)) + 2 * sum(log(diag(root)))
 
 # Fisher scoring. NULL when no solution is found. `inverse` is the inverted information at x, when
-# it is known; it is worked out again only when the steps stop shrinking quickly.
-sem_fit <- function(S, a, x, close = 1e-15, inverse = NULL, rounds = SEM_ROUNDS) {
+# it is known; it is worked out again only when the steps stop shrinking quickly. `track` is told
+# of each round, with the part of the step that led to it.
+sem_fit <- function(S, a, x, close = 1e-15, inverse = NULL, rounds = SEM_ROUNDS, track = NULL) {
   try_at <- function(x) {
     M <- tryCatch(sem_matrices(x, a), error = function(e) NULL)
     root <- if (!is.null(M) && all(is.finite(M$S))) tryCatch(chol(M$S), error = function(e) NULL)
@@ -122,8 +123,10 @@ sem_fit <- function(S, a, x, close = 1e-15, inverse = NULL, rounds = SEM_ROUNDS)
   if (is.null(now)) return(NULL)
   reuse <- !is.null(inverse)
   before <- Inf
+  part <- 0
   for (round in seq_len(rounds)) {
     g <- sem_slope(now$M, S, now$W, a$columns)
+    if (!is.null(track)) track(now, part, g)
     if (!reuse) inverse <- sem_inverse(sem_information(now$W, sem_directions(now$M, a$columns)))
     if (is.null(inverse)) return(NULL)
     step <- drop(inverse %*% g)
@@ -220,7 +223,7 @@ sem_rmsea <- function(chi, df, n) {
 # What the discrepancy would gain from freeing one more number (Sorbom, 1989), largest first.
 # `low` leaves the other numbers where they are, as AMOS does (Joreskog & Sorbom, 1984), so it is
 # never above `mi`.
-sem_changes <- function(M, S, W, u, more, n) {
+sem_changes <- function(M, S, W, u, more, n, above = 4, most = CHANGES_SHOWN) {
   if (nrow(more) == 0L) return(cbind(more, mi = numeric(), low = numeric(), change = numeric()))
   columns <- sem_columns(rbind(u, more), nrow(M$S), ncol(M$LI))
   J <- sem_information(W, sem_directions(M, columns))
@@ -233,8 +236,8 @@ sem_changes <- function(M, S, W, u, more, n) {
   # Without room the number cannot be told apart from those already in the model.
   ok <- room > 1e-6
   more <- cbind(more, mi = (n - 1) * g^2 / room, low = (n - 1) * g^2, change = -g / room / size[-old])[ok, ]
-  more <- more[more$mi > 4, ]
-  more[order(-more$mi), ][seq_len(min(CHANGES_SHOWN, nrow(more))), ]
+  more <- more[more$mi > above, ]
+  more[order(-more$mi), ][seq_len(min(most, nrow(more))), ]
 }
 
 sem <- function(data) {
@@ -443,6 +446,7 @@ sem <- function(data) {
   for (r in variances) row("sem_variances", if (u$kind[[r]] == "P") m$lv[[u$i[[r]]]] else keys[[u$i[[r]]]], r)
 
   # What could be added. These are only numbers: a reason has to come from the person.
+  open <- list()
   if (df > 0) {
     solo <- keys %in% unlist(m$items[!many])
     grid <- function(kind, rows, cols, keep) {
@@ -453,6 +457,7 @@ sem <- function(data) {
     known <- paste(u$kind, u$i, u$j)
     fresh <- function(g) g[!paste(g$kind, g$i, g$j) %in% known & !paste(g$kind, g$j, g$i) %in% known, , drop = FALSE]
     offer <- function(table, g, name) {
+      open[[sub("add", "all", table, fixed = TRUE)]] <<- g
       g <- sem_changes(M, R, fit$W, u, g, n)
       if (nrow(g) == 0L) return(invisible())
       shift <- g$change * sem_units(m, list(u = g), spread)
@@ -473,6 +478,7 @@ sem <- function(data) {
   kurtosis_z <- kurtosis / sqrt(8 * p * (p + 2) / n)
   put("sem_normality", "multivariate", kurtosis = kurtosis, z = kurtosis_z)
   if (kurtosis_z > 5) note("not_normal")
+  sem_printout(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0, df, open)
 
   if (enough) {
     note("boot_samples", samples)

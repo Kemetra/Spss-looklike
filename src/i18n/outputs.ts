@@ -44,6 +44,7 @@ const en = {
   show: "Show it in Output",
   exportAll: "Put the whole list in:",
   exportOne: "Put this one in:",
+  people: "Answers of each person in the HTML page",
   exportTitle: "Save the results",
   exported: (file: string) => `Saved: ${file}`,
   errors: {
@@ -110,6 +111,7 @@ const ar: typeof en = {
   show: "اعرضها في المخرجات",
   exportAll: "ضع القائمة كلها في:",
   exportOne: "ضع هذه وحدها في:",
+  people: "إجابات كل شخص في صفحة HTML",
   exportTitle: "احفظ النتائج",
   exported: (file) => `تم الحفظ: ${file}`,
   errors: {

@@ -12,6 +12,8 @@ export const PLS_MORE_TABLES: Record<string, Pair> = {
 
 export const PLS_MORE_WORDS: Record<string, Pair> = {
   importance: ["Importance (total effect)", "الأهمية (الأثر الكلي)"],
+  importance_std: ["Importance, standardised", "الأهمية بالقيم المعيارية"],
+  weight_100: ["Share in the score of its axis", "نصيبها في درجة المحور"],
   performance: ["Level out of 100", "المستوى من 100"],
   same_weights: ["Agreement of the axis (1 = the same)", "تطابق المحور (1 = متطابق)"],
   limit: ["Lowest agreement expected by chance (5%)", "أقل تطابق متوقع بالصدفة (5%)"],

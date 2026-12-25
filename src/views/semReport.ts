@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
+import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
 /** Words and sentences for models fitted to covariances (CFA and CB-SEM). What they share with PLS-SEM is in `analysisReport.ts`. */
 type Pair = readonly [en: string, ar: string];
@@ -24,6 +25,7 @@ export const SEM_TABLES: Record<string, Pair> = {
   sem_add_loadings: ["What is left over: an item with another axis (modification indices)", "ما لم يشرحه النموذج: فقرة مع محور آخر (مؤشرات التعديل)"],
   sem_add_paths: ["What is left over: arrows that are not in the model (modification indices)", "ما لم يشرحه النموذج: أسهم غير موجودة (مؤشرات التعديل)"],
   sem_normality: ["Are the answers normally distributed together? (Mardia)", "هل تتبع الإجابات معًا التوزيع الطبيعي؟ (مارديا)"],
+  ...SEM_PRINTOUT_TABLES,
 };
 
 export const SEM_WORDS: Record<string, Pair> = {
@@ -44,6 +46,7 @@ export const SEM_WORDS: Record<string, Pair> = {
   mi_low: ["M.I. as AMOS shows it", "M.I. كما يعرضه AMOS"],
   multivariate: ["All items together", "كل الفقرات معًا"],
   kurtosis: ["Multivariate kurtosis", "التفرطح متعدد المتغيرات"],
+  ...SEM_PRINTOUT_WORDS,
 };
 
 const HEADINGS: Record<string, Pair> = {
@@ -63,11 +66,11 @@ const RMSEA_CI: Record<string, Pair> = {
 };
 
 export const semHeading = (table: string, column: string): Pair | undefined =>
-  table === "sem_fit" ? (RMSEA_CI[column] ?? HEADINGS[column]) : table.startsWith("sem_") ? HEADINGS[column] : undefined;
+  table === "sem_fit" ? (RMSEA_CI[column] ?? HEADINGS[column]) : table.startsWith("sem_") ? (semPrintoutHeading(table, column) ?? HEADINGS[column]) : undefined;
 
 /** Rows that say "from one to the next", and rows that say "these two". */
-export const SEM_ARROWS = new Set(["sem_paths", "sem_indirect", "sem_total_indirect", "sem_total", "sem_add_paths", "sem_add_loadings"]);
-export const SEM_PAIRS = new Set(["sem_joined", "sem_errors", "sem_add_errors"]);
+export const SEM_ARROWS = new Set(["sem_paths", "sem_indirect", "sem_total_indirect", "sem_total", "sem_add_paths", "sem_add_loadings", ...SEM_PRINTOUT_ARROWS]);
+export const SEM_PAIRS = new Set(["sem_joined", "sem_errors", "sem_add_errors", ...SEM_PRINTOUT_PAIRS]);
 
 export interface SemTools {
   locale: "ar" | "en";

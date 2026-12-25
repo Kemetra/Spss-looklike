@@ -3,14 +3,14 @@ import { isAnswer, sharedHeadings } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { LookFrame } from "../components/LookFrame";
 import { drawPicture } from "../drawPicture";
-import { isNumbered, type Look } from "../look";
-import type { AnalysisReport, ReportBlock, ReportFigure } from "../types/dataAnalysis";
+import { isNumbered, listInOrder, type Look } from "../look";
+import type { AnalysisReport, Place, ReportBlock, ReportFigure } from "../types/dataAnalysis";
 import { figureWords, howToRead } from "./figureWords";
 import { WithTerms } from "./thesisFiles";
 import { AS_IS, reportWith, withTerms, type Say } from "./thesisWords";
 
 /** The files that hold results, in the order of their buttons. */
-export const FILE_KINDS = { docx: "Word", xlsx: "Excel", pdf: "PDF" } as const;
+export const FILE_KINDS = { docx: "Word", xlsx: "Excel", pdf: "PDF", html: "HTML" } as const;
 export type FileKind = keyof typeof FILE_KINDS;
 
 interface FilePicture {
@@ -19,6 +19,7 @@ interface FilePicture {
   height: number;
   title: string;
   reading: string[];
+  place?: Place;
 }
 
 /** The headings as the screen shows them, where two of them share one. */
@@ -31,9 +32,27 @@ export function figureTitle(name: string, n: number, look: Look, locale: "ar" | 
   return look.style === "apa" ? `${word} ${n}\n${name}` : `${word} (${n}): ${name}`;
 }
 
-/** Writes results to one Word, Excel or PDF file. Each drawing goes in as a picture. `before`: the drawings that stand before the first. `terms`: the supervisor's words. */
+/** The page for a browser has a look of its own, and no numbered tables: its menu finds them. */
+export const lookFor = (ext: FileKind, look: Look): Look => (ext === "html" ? { ...look, style: "app" } : look);
+
+/** A page in a browser and a workbook have room for everything; what is printed keeps to what a thesis shows. */
+const hasRoom = (dest: string) => /\.(html|xlsx)$/i.test(dest);
+function withMore({ more, printout, ...report }: AnalysisReport, dest: string): AnalysisReport {
+  if (!more || !hasRoom(dest)) return report;
+  return {
+    ...report,
+    tables: [...report.tables, ...more.tables, ...(printout?.tables ?? [])],
+    figures: [...(report.figures ?? []), ...more.figures, ...(printout?.figures ?? [])],
+    footnotes: [...more.notes, ...(printout?.notes ?? []), ...report.footnotes],
+  };
+}
+/** The whole model with its items needs more than the width of a page. */
+const WIDE = 960;
+
+/** Writes results to one Word, Excel or PDF file, or a page for a browser. Each drawing goes in as a picture. `before`: the drawings that stand before the first. `terms`: the supervisor's words. */
 export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0, terms: Say = AS_IS): Promise<void> {
   let n = before;
+  const page = /\.html$/i.test(dest);
   // In a chapter, a drawing has a name of its own, and the words under it do not speak to the reader.
   const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
     const drawn = await drawPicture(
@@ -45,16 +64,20 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
         </LookFrame>
       </WithTerms>,
       locale,
+      figure.type === "structure" && figure.items ? WIDE : undefined,
+      // A page for a browser may have dozens of drawings, and is sent by mail.
+      page ? 2 : undefined,
     );
     const { title, reading } = withTerms(figureWords(figure, locale), terms);
     return {
       ...drawn,
       title: name ? `${name}${look.style === "apa" ? "\n" : ": "}${title}` : figureTitle(title, ++n, look, locale),
       reading: reading.length > 0 ? [[...(name ? [] : [howToRead(locale)]), ...reading].join(" ")] : [],
+      ...(figure.place ? { place: withTerms(figure.place, terms) } : {}),
     };
   };
   const files = [];
-  for (const { figures = [], blocks = [], tables, ...report } of reports.map((r) => reportWith(r, terms))) {
+  for (const { figures = [], blocks = [], tables, ...report } of reports.map((r) => reportWith(withMore(r, dest), terms))) {
     const pictures: FilePicture[] = [];
     for (const figure of figures) pictures.push(await picture(figure, report.locale));
     const drawn: (Exclude<ReportBlock, { type: "figure" }> | ({ type: "picture" } & FilePicture))[] = [];
@@ -65,7 +88,10 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     }
     // What a person or a script wrote has no tables of its own, and no answer that the app found.
     const answer = tables.length > 0 && isAnswer(report.paragraphs);
-    files.push({ ...report, answer, tables: tables.map(withHeads), blocks: drawn, pictures });
+    const inOrder = (lines: string[]) => lines.map((l) => listInOrder(l, report.locale));
+    // A browser shows the numbers as they are written, and reads no others.
+    const written = page ? tables.map(({ numbers: _, ...t }) => t) : tables;
+    files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: written.map(withHeads), blocks: drawn, pictures });
   }
   await api.exportReports(dest, files, look);
 }

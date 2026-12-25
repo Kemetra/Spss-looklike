@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
-import { setText } from "../look";
+import { listInOrder, setText } from "../look";
 import type { AnalysisReport } from "../types/dataAnalysis";
+import { Disclosure } from "./Disclosure";
 import { LookFrame } from "./LookFrame";
 import { useTerms } from "../views/thesisFiles";
 import { reportWith } from "../views/thesisWords";
@@ -33,7 +34,7 @@ const TableTitle: React.FC<{ title: string; term?: string }> = ({ title, term })
 
 /** Headings that say the same thing twice, such as the two ends of an interval, share one heading above both. */
 export function sharedHeadings(headers: string[]): { text: string; parts: string[] }[] {
-  const split = (h: string) => /^(.+\d+%): (من|إلى)$/.exec(h) ?? /^(.+ CI), (Lower|Upper|low|high)$/.exec(h) ?? /^(.+) \((العدد|count|N)\)$/.exec(h) ?? /^(.+) (%)$/.exec(h);
+  const split = (h: string) => /^(فترة .+|.+\d+%): (من|إلى)$/.exec(h) ?? /^(.+ CI\b.*), (Lower|Upper|low|high)$/.exec(h) ?? /^(العدد المطلوب|People needed|القوة الإحصائية %|Power %): (.+)$/.exec(h) ?? /^(.+) \((العدد|count|N)\)$/.exec(h) ?? /^(.+) (%)$/.exec(h);
   const levene = /^(.+) \((Levene|ليفين)\)$/;
   const groups: { text: string; parts: string[]; from: string[] }[] = [];
   for (const h of headers) {
@@ -129,6 +130,28 @@ export function isAnswer([first, second]: string[]): boolean {
   return second !== undefined && frame(first) !== frame(second);
 }
 
+/** Tables and drawings for the reader who asks for more. */
+const MoreOfIt: React.FC<{ more: NonNullable<AnalysisReport["more"]>; locale: "ar" | "en" }> = ({ more: { tables, figures, notes }, locale }) => {
+  const ar = locale === "ar";
+  return (
+    <Disclosure title={ar ? "تفاصيل أكثر" : "More detail"} hint={ar ? "تظهر أيضًا في ملفي HTML وExcel" : "Also in the HTML and Excel files"}>
+      <div className="da-more">
+        <ReportFigures figures={figures} />
+        <div className="da-tables">
+          {tables.map((table) => (
+            <ReportTable key={table.title} table={table} />
+          ))}
+        </div>
+        <div className="sheet-meta da-notes">
+          {notes.map((n) => (
+            <p key={n}>{setText(n)}</p>
+          ))}
+        </div>
+      </div>
+    </Disclosure>
+  );
+};
+
 /** The sentences, drawings, tables and footnotes of one result. `tableId` gives each table an address to go to. */
 export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report: plain, tableId }) => {
   const terms = useTerms(plain.locale);
@@ -137,7 +160,7 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
     <LookFrame>
       <div className={`da-summary${isAnswer(report.paragraphs) ? " has-answer" : ""}`}>
         {report.paragraphs.map((p) => (
-          <p key={p}>{setText(p)}</p>
+          <p key={p}>{setText(listInOrder(p, report.locale))}</p>
         ))}
       </div>
       <ReportFigures figures={report.figures} />
@@ -147,11 +170,12 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
           <ReportTable key={table.title} table={table} id={tableId?.(n)} />
         ))}
       </div>
+      {report.more && <MoreOfIt more={report.more} locale={report.locale} />}
       <div className="sheet-meta da-notes">
         {report.footnotes.map((f, i) => (
           // The last one says where the numbers come from.
           <p key={f} className={i > 0 && i === report.footnotes.length - 1 && f.includes("Thesis Studio") ? "da-source" : undefined}>
-            {setText(f)}
+            {setText(listInOrder(f, report.locale))}
           </p>
         ))}
       </div>

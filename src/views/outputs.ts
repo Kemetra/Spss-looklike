@@ -177,6 +177,7 @@ function isResult(x: unknown): boolean {
     typeof x.completeRows === "boolean" &&
     Array.isArray(x.tables) &&
     x.tables.every(isTable) &&
+    (x.printout === undefined || (Array.isArray(x.printout) && x.printout.every(isTable))) &&
     Array.isArray(x.notes) &&
     x.notes.every((n) => isObject(n) && isText(n.code) && isLabel(n.detail)) &&
     Array.isArray(x.missingCodes) &&
