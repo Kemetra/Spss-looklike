@@ -9,6 +9,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::join::Joined;
 use crate::prepare::{Origin, Preparation};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
@@ -75,6 +76,8 @@ pub struct DatasetSummary {
     pub sha256: String,
     pub rows: usize,
     pub columns: Vec<ColumnSummary>,
+    /// Set when a row stands for a unit with two people instead of one person.
+    pub joined: Option<Joined>,
     pub preview: Vec<Vec<String>>,
 }
 
@@ -178,7 +181,7 @@ impl Dataset {
     /// Whether counting each value makes sense, as for gender codes or a 1 to 5 scale.
     pub fn is_categorical(&self, index: usize) -> bool {
         let col = &self.summary.columns[index];
-        if matches!(col.origin, Some(Origin::Score { .. })) {
+        if matches!(col.origin, Some(Origin::Score { .. } | Origin::Pair { .. })) {
             return false;
         }
         col.kind == ColumnKind::Text
@@ -532,6 +535,7 @@ pub(crate) fn build_dataset(
             sha256: sha256.clone(),
             rows: grid.len(),
             columns: summaries,
+            joined: None,
             preview: vec![],
         },
         columns,

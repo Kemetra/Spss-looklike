@@ -187,9 +187,32 @@ it("moves the preparation with the columns of a changed file, and never takes C2
   expect(moveChoices(saved, now).chosen).toEqual(["S1", "R2", "C3"]);
 });
 
+it("moves a joined pair and its columns with a changed file, and undoes the joining when its column is gone", () => {
+  const joined = { unit: "V1", role: "V2", first: "x", second: "y" };
+  const saved = session({ preparation: { ...prepared, joined }, choices: { ...NO_CHOICES, chosen: ["S1a", "C1b", "V3a", "V1"] } });
+  const now = file("t2", ["new", "b", "a"], "two");
+  expect(movePreparation(saved, now).joined).toEqual({ ...joined, unit: "V3", role: "V2" });
+  expect(moveChoices(saved, now).chosen).toEqual(["S1a", "C3b", "V3"]);
+  expect(movePreparation(saved, file("t2", ["a", "c"], "two")).joined).toBeNull();
+});
+
+it("saves the names of the file's columns, not those of the joined rows", async () => {
+  const joinedFile = {
+    ...file("t2"),
+    columns: [column("V1", "a"), column("V3a", "c (x)"), column("V3b", "c (y)")],
+    joined: { unit: "a", role: "b", roles: ["x", "y"] as [string, string], units: 2, leftOut: [], leftOutTotal: 0, otherRows: 0, fileColumns: ["a", "b", "c"] },
+  };
+  vi.spyOn(api, "prepareDataset").mockReset().mockResolvedValue(joinedFile);
+  const s = await opened();
+  await act(async () => expect(await s.current.prepare({ ...NO_PREPARATION, joined: { unit: "V1", role: "V2", first: "x", second: "y" } })).toBeNull());
+  act(() => s.current.change({ chosen: ["V3a"] }));
+  await wait(500);
+  expect(save.mock.lastCall![0]!.columns).toEqual(["a", "b", "c"]);
+});
+
 it("saves the preparation, restores it before the choices, and keeps what still fits", async () => {
   const prepare = vi.spyOn(api, "prepareDataset").mockReset();
-  const withScore = { ...file("t2"), columns: [...file("t2").columns, { ...column("S1", "x"), origin: { type: "score" as const, items: ["V1", "V2"], min: 1, max: 5, minAnswered: 1, partial: 0, unscored: 0 } }] };
+  const withScore = { ...file("t2"), columns: [...file("t2").columns, { ...column("S1", "x"), origin: { type: "score" as const, items: ["V1", "V2"], min: 1, max: 5, minAnswered: 1, total: false, partial: 0, unscored: 0 } }] };
   prepare.mockResolvedValue(withScore);
   const s = await opened();
   await act(async () => expect(await s.current.prepare(prepared)).toBeNull());

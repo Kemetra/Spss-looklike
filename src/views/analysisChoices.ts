@@ -1,4 +1,4 @@
-import type { AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisKind, Axis, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 
 export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
@@ -90,7 +90,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
     kind === "item_table"
       ? columns.filter((c) => c.origin?.type === "score")
       : kind === "reliability"
-        ? numeric.filter((c) => c.origin?.type !== "score")
+        ? numeric.filter((c) => !c.key.startsWith("S"))
         : kind === "correlation"
           ? numeric
           : columns;
@@ -160,7 +160,8 @@ function readPreparation(raw: unknown): Preparation {
   const usable =
     raw.missing.every((m) => isObject(m) && typeof m.column === "string" && typeof m.value === "number") &&
     raw.codings.every((c) => isObject(c) && isStrings(c.columns) && Array.isArray(c.answers)) &&
-    raw.axes.every((a) => isObject(a) && typeof a.key === "string" && isStrings(a.items) && isStrings(a.reversed));
+    raw.axes.every((a) => isObject(a) && typeof a.key === "string" && isStrings(a.items) && isStrings(a.reversed)) &&
+    (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
 }
 
@@ -176,12 +177,18 @@ export function readSession(raw: unknown): SavedSession | null {
   return { ...raw, choices: { ...NO_CHOICES, ...choices }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
 }
 
+/** A total averages the scores of axes instead of items. */
+export const isTotal = (axis: Axis) => axis.items.some((k) => k.startsWith("S"));
+
 /** The columns of the file itself, without those added during preparation. */
 export const fileColumns = (data: DatasetSummary) => data.columns.filter((c) => !c.origin);
 
+/** The names of the file's own columns, also when two people were joined into one row. */
+export const fileColumnNames = (data: DatasetSummary) => data.joined?.fileColumns ?? fileColumns(data).map((c) => c.name);
+
 export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
-  const columns = fileColumns(data);
-  return saved.sha256 === data.sha256 && saved.columns.length === columns.length && saved.columns.every((n, i) => n === columns[i].name);
+  const columns = fileColumnNames(data);
+  return saved.sha256 === data.sha256 && saved.columns.length === columns.length && saved.columns.every((n, i) => n === columns[i]);
 };
 
 /**
@@ -189,10 +196,12 @@ export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
  * file's column "V4" and move with it. Axis scores ("S1") are not tied to one column.
  */
 const keyMover = (saved: SavedSession, data: DatasetSummary) => (old: string): string => {
+  // "V3a" and "V3b" are the two people of a unit.
+  const side = /[ab]$/.exec(old)?.[0] ?? "";
   if (old.startsWith("S")) return old;
-  const name = saved.columns[Number(old.slice(1)) - 1];
+  const name = saved.columns[Number(old.slice(1, old.length - side.length)) - 1];
   const now = fileColumns(data).find((c) => c.name === name)?.key;
-  return now ? old[0] + now.slice(1) : "";
+  return now ? old[0] + now.slice(1) + side : "";
 };
 
 /** Moves the preparation to a changed file. Columns that are gone drop out; an axis needs two items to stay. */
@@ -205,6 +214,7 @@ export function movePreparation(saved: SavedSession, data: DatasetSummary): Prep
     missing: before.missing.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column),
     codings: before.codings.map((c) => ({ ...c, columns: all(c.columns) })).filter((c) => c.columns.length > 0),
     axes: before.axes.map((a) => ({ ...a, items: all(a.items), reversed: all(a.reversed) })).filter((a) => a.items.length > 1),
+    joined: before.joined && newKey(before.joined.unit) && newKey(before.joined.role) ? { ...before.joined, unit: newKey(before.joined.unit), role: newKey(before.joined.role) } : null,
   };
 }
 

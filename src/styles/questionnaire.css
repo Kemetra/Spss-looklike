@@ -113,3 +113,11 @@
   padding-top: 0;
   border-top: 0;
 }
+
+.qn-join > summary {
+  cursor: pointer;
+}
+
+.qn-join[open] > summary {
+  margin-block-end: var(--space-3, 12px);
+}

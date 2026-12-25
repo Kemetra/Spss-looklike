@@ -328,6 +328,8 @@ reliability <- function(data) {
 # reverse-worded item is already turned round; its counts are turned back to what people answered.
 item_table <- function(data) {
   axes <- opts[["axes"]]
+  # A total averages the scores of axes. It has no items of its own to count.
+  is_total <- axes %in% opts[["totals"]]
   option <- function(name, a) opts[[paste0(name, "_", a)]]
   ranges <- lapply(axes, function(a) as.numeric(option("range", a)))
   # Averages that are equal on paper must share a rank and a level.
@@ -341,9 +343,9 @@ item_table <- function(data) {
   }
   # The share of the highest possible mean has a meaning only when answers start at 1.
   weight_of <- function(m, lo, hi) if (lo == 1) 100 * m / hi else rep(NA_real_, length(m))
-  used <- unique(unlist(lapply(axes, function(a) option("items", a))))
+  used <- unique(c(axes[is_total], unlist(lapply(axes[!is_total], function(a) option("items", a)))))
   put("_n", "used", value = sum(rowSums(!is.na(data[used])) > 0L))
-  for (i in seq_along(axes)) {
+  for (i in which(!is_total)) {
     a <- axes[[i]]
     items <- option("items", a)
     reversed <- items %in% option("reversed", a)
@@ -373,8 +375,9 @@ item_table <- function(data) {
   }
   scores <- lapply(axes, function(a) data[[a]][!is.na(data[[a]])])
   m <- vapply(scores, mean, 0)
-  same_scale <- length(axes) > 1L && length(unique(ranges)) == 1L
-  rank <- if (same_scale) rank(-on_paper(m), ties.method = "min") else rep(NA_real_, length(m))
+  same_scale <- sum(!is_total) > 1L && length(unique(ranges[!is_total])) == 1L
+  rank <- rep(NA_real_, length(m))
+  if (same_scale) rank[!is_total] <- rank(-on_paper(m[!is_total]), ties.method = "min")
   for (i in seq_along(axes)) {
     r <- ranges[[i]]
     put("axis_scores", axes[[i]], n = length(scores[[i]]), mean = m[[i]], sd = sd(scores[[i]]),

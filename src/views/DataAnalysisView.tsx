@@ -12,7 +12,7 @@ import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, KINDS, fileColumns, groupOptions, isModel, type Role } from "./analysisChoices";
+import { EXAMPLES, KINDS, fileColumnNames, groupOptions, isModel, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
@@ -97,8 +97,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const columns = data?.columns ?? [];
-  const wordColumns = useMemo(() => (data ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
-  const axes = columns.flatMap((c) => (c.origin?.type === "score" ? [{ key: c.key, name: c.name, items: c.origin.items }] : []));
+  const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
+  const axes = columns.flatMap((c) => {
+    const o = c.origin;
+    // Axes, and their means of two people; a total has axes behind it instead of items.
+    const items = o?.type === "score" || o?.type === "pair" ? o.items : [];
+    return items.length > 0 && !items[0].startsWith("S") ? [{ key: c.key, name: c.name, items }] : [];
+  });
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
       <FolderOpen size={16} aria-hidden="true" />
@@ -553,7 +558,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             <strong>
               <bdi>{data.fileName}</bdi>
             </strong>
-            <span className="sheet-meta">{t.fileFacts(data.rows, fileColumns(data).length)}</span>
+            <span className="sheet-meta">{t.fileFacts(data.rows, fileColumnNames(data).length)}</span>
             {autosaved && <span className="sheet-meta">{t.work.saved}</span>}
             {data.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">

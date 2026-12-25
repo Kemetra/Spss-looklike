@@ -10,6 +10,7 @@ pub mod evidence;
 pub mod explainer;
 pub mod export_docs;
 pub mod gates;
+pub mod join;
 pub mod lineage;
 pub mod models;
 pub mod number_checks;

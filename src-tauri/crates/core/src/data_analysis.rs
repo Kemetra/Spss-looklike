@@ -495,7 +495,14 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 return Err(CoreError::data("too_many_columns", "30"));
             }
             push("axes", &variables);
-            for v in &variables {
+            let (totals, axes): (Vec<&String>, Vec<&String>) =
+                variables.iter().partition(|v| is_total(data, v));
+            push("totals", &totals);
+            for v in &totals {
+                let (_, min, max) = axis(data, v)?;
+                push(&format!("range_{v}"), &[&min.to_string(), &max.to_string()]);
+            }
+            for v in axes {
                 let (items, min, max) = axis(data, v)?;
                 let reversed: Vec<&String> =
                     items.iter().filter(|k| is_reversed(data, k)).collect();
@@ -581,6 +588,15 @@ fn axis<'a>(data: &'a Dataset, key: &str) -> CoreResult<(&'a Vec<String>, i64, i
     }
 }
 
+fn is_total(data: &Dataset, key: &str) -> bool {
+    data.index_of(key).is_some_and(|i| {
+        matches!(
+            data.summary.columns[i].origin,
+            Some(Origin::Score { total: true, .. })
+        )
+    })
+}
+
 fn is_reversed(data: &Dataset, key: &str) -> bool {
     data.index_of(key).is_some_and(|i| {
         matches!(
@@ -663,13 +679,20 @@ pub fn run_analysis(
     // Values left out for this analysis only, and those left out for every analysis.
     let everywhere = data.preparation.missing.iter();
     let mut missing_codes: Vec<NamedCode> = vec![];
-    for m in req
-        .missing_codes
-        .iter()
-        .chain(everywhere.filter(|m| sources.contains(&m.column)))
-    {
+    for m in req.missing_codes.iter().chain(everywhere.filter(|m| {
+        // With two people in a row, the column `V3` became `V3a` and `V3b`.
+        sources
+            .iter()
+            .any(|k| k.trim_end_matches(['a', 'b']) == m.column)
+    })) {
+        let file = data.base.as_deref().unwrap_or(data);
+        let from = if data.index_of(&m.column).is_some() {
+            data
+        } else {
+            file
+        };
         let code = NamedCode {
-            column: column_name(data, &m.column),
+            column: column_name(from, &m.column),
             value: m.value,
         };
         if !missing_codes.contains(&code) {

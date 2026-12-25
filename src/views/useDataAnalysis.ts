@@ -4,8 +4,9 @@ import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparati
 import {
   NO_CHOICES,
   NO_PREPARATION,
-  fileColumns,
+  fileColumnNames,
   isSameData,
+  isTotal,
   keepKnown,
   moveChoices,
   movePreparation,
@@ -24,18 +25,20 @@ export type DataTab = "check" | "prepare" | "analyse";
 
 /** Replays saved decisions one after another, so that one that no longer fits does not take the others with it. */
 async function replay(opened: DatasetSummary, wanted: Preparation) {
-  const all = wanted.missing.length + wanted.codings.length + wanted.axes.length;
+  const all = wanted.missing.length + wanted.codings.length + wanted.axes.length + (wanted.joined ? 1 : 0);
   if (all === 0) return { data: opened, preparation: wanted, lost: 0 };
   try {
     return { data: await api.prepareDataset(opened.token, wanted), preparation: wanted, lost: 0 };
   } catch {
     let data = opened;
-    let kept: Preparation = { ...wanted, missing: [], codings: [], axes: [] };
+    let kept: Preparation = { ...wanted, missing: [], codings: [], axes: [], joined: null };
     let lost = 0;
     const steps = [
       ...wanted.missing.map((m) => (p: Preparation) => ({ ...p, missing: [...p.missing, m] })),
       ...wanted.codings.map((c) => (p: Preparation) => ({ ...p, codings: [...p.codings, c] })),
-      ...wanted.axes.map((a) => (p: Preparation) => ({ ...p, axes: [...p.axes, a] })),
+      // A total needs its axes first.
+      ...[...wanted.axes].sort((a, b) => Number(isTotal(a)) - Number(isTotal(b))).map((a) => (p: Preparation) => ({ ...p, axes: [...p.axes, a] })),
+      ...(wanted.joined ? [(p: Preparation) => ({ ...p, joined: wanted.joined })] : []),
     ];
     for (const step of steps) {
       try {
@@ -292,7 +295,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
             sheet: data.sheet,
             encoding: data.encoding,
             sha256: data.sha256,
-            columns: fileColumns(data).map((c) => c.name),
+            columns: fileColumnNames(data),
             choices,
             preparation,
             showResult,
