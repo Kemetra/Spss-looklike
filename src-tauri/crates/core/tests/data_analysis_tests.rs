@@ -850,3 +850,53 @@ fn models_explain_choices_that_cannot_work() {
     assert_eq!(run("y", "g", "m"), "two_categories_only");
     assert_eq!(run("y", "x", "two"), "result_with_two_values");
 }
+
+#[test]
+fn output_files_are_replaced_whole_and_checked_when_opened() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let path = dir.path().join("مخرجات.tsout");
+    let path = path.to_str().unwrap();
+    let doc = |n: f64| json!({ "format": "thesis-studio-output", "v": 1, "items": [n] });
+    svc.save_output_file(path, &doc(0.1 + 0.2)).unwrap();
+    assert_eq!(svc.open_output_file(path).unwrap(), doc(0.1 + 0.2));
+    svc.save_output_file(path, &doc(2.0)).unwrap();
+    assert_eq!(svc.open_output_file(path).unwrap(), doc(2.0));
+    // No half-written copy stays behind.
+    let left = std::fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().contains("tsout"))
+        .count();
+    assert_eq!(left, 1);
+
+    let code = |r: Result<serde_json::Value, _>| match r {
+        Err(CoreError::Data { code, .. }) => code,
+        other => panic!("{other:?}"),
+    };
+    for (text, expected) in [
+        ("not json", "output_unreadable"),
+        ("{\"format\":\"other\",\"v\":1}", "output_unreadable"),
+        (
+            "{\"format\":\"thesis-studio-output\",\"v\":2}",
+            "output_newer",
+        ),
+    ] {
+        std::fs::write(path, text).unwrap();
+        assert_eq!(code(svc.open_output_file(path)), expected);
+    }
+    assert_eq!(
+        code(svc.open_output_file(&format!("{path}.missing"))),
+        "file_not_found"
+    );
+    // A data file can never be overwritten by mistake.
+    assert!(svc
+        .save_output_file(dir.path().join("data.sav").to_str().unwrap(), &doc(1.0))
+        .is_err());
+
+    assert_eq!(svc.load_outputs_draft().unwrap(), None);
+    svc.save_outputs_draft(&doc(3.0)).unwrap();
+    assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
+    assert_eq!(svc.load_analysis_session().unwrap(), None);
+}

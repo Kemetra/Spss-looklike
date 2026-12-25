@@ -34,6 +34,12 @@ describe("numbers for answers in words", () => {
     expect(numbers(column("V1", "a", { نعم: 9, لا: 9 }))).toEqual([{ نعم: 1, لا: 0 }]);
   });
 
+  it("never gives two different answers of one column the same number", () => {
+    expect(numbers(column("V1", "a", { Excellent: 9, "Very good": 8, Good: 7, Fair: 6, Poor: 5 }))).toEqual([{ Excellent: 5, "Very good": 4, Good: 3, Fair: 2, Poor: 1 }]);
+    expect(numbers(column("V1", "a", { ممتاز: 9, "جيد جدًا": 8, جيد: 7, مقبول: 6, ضعيف: 5 }))).toEqual([{ ممتاز: 5, "جيد جدًا": 4, جيد: 3, مقبول: 2, ضعيف: 1 }]);
+    expect(numbers(column("V1", "a", { موافق: 20, محايد: 9, "موافق إلى حد ما": 9, "غير موافق": 6 }))[0]).toMatchObject({ محايد: undefined, "موافق إلى حد ما": undefined });
+  });
+
   it("never gives “I don't know” the middle, and asks about a word it does not know", () => {
     expect(numbers(column("V1", "a", { نعم: 20, "إلى حد ما": 9, لا: 9, "لا أعرف": 4, نعمم: 1 }))).toEqual([
       { نعم: 3, "إلى حد ما": 2, لا: 1, "لا أعرف": null, نعمم: undefined },

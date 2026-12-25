@@ -10,6 +10,7 @@ use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::prepare::Preparation;
+use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::AppService;
 
 pub struct AppState {
@@ -471,6 +472,33 @@ fn load_analysis_session(state: State<'_, AppState>) -> Result<Option<serde_json
 }
 
 #[tauri::command(async)]
+fn save_outputs_draft(state: State<'_, AppState>, draft: serde_json::Value) -> Result<(), String> {
+    state.service.save_outputs_draft(&draft).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn load_outputs_draft(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+    state.service.load_outputs_draft().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn save_output_file(
+    state: State<'_, AppState>,
+    path: String,
+    doc: serde_json::Value,
+) -> Result<(), String> {
+    state
+        .service
+        .save_output_file(&path, &doc)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_output_file(state: State<'_, AppState>, path: String) -> Result<serde_json::Value, String> {
+    state.service.open_output_file(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberCheckResult, String> {
     state.service.run_number_check(&id).map_err(Into::into)
 }
@@ -495,6 +523,71 @@ fn export_analysis_docx(
     state
         .service
         .export_analysis_docx(&dest_path, &doc)
+        .map_err(Into::into)
+}
+
+// The person's own scripts and R libraries. A job runs on its own thread; the screen asks for its state.
+#[tauri::command(async)]
+fn start_script(
+    state: State<'_, AppState>,
+    code: String,
+    token: Option<String>,
+) -> Result<(), String> {
+    state
+        .service
+        .start_script(code, token.as_deref())
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn start_library_job(
+    state: State<'_, AppState>,
+    action: LibraryAction,
+    names: Vec<String>,
+) -> Result<(), String> {
+    state
+        .service
+        .start_library_job(action, names)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn get_r_job(state: State<'_, AppState>) -> Option<JobView> {
+    state.service.r_job()
+}
+
+#[tauri::command(async)]
+fn stop_r_job(state: State<'_, AppState>) {
+    state.service.stop_r_job();
+}
+
+#[tauri::command(async)]
+fn save_script_file(
+    state: State<'_, AppState>,
+    name: String,
+    dest_path: String,
+) -> Result<(), String> {
+    state
+        .service
+        .save_script_file(&name, &dest_path)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn list_libraries(state: State<'_, AppState>) -> Result<Vec<Library>, String> {
+    state.service.list_libraries().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn read_script_file(state: State<'_, AppState>, path: String) -> Result<String, String> {
+    state.service.read_script_file(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn write_script_file(state: State<'_, AppState>, path: String, code: String) -> Result<(), String> {
+    state
+        .service
+        .write_script_file(&path, &code)
         .map_err(Into::into)
 }
 
@@ -544,7 +637,12 @@ pub fn run() {
                     .join("r_bridge")
                     .join("invoke_approved.R")
             });
-            let service = Arc::new(AppService::open(&db_path, bridge)?);
+            let mut service = AppService::open(&db_path, bridge)?;
+            // Libraries are large, so they stay out of the folder that Windows may copy between computers.
+            if let Ok(local) = app.path().app_local_data_dir() {
+                service.set_library_root(local.join("r-library"));
+            }
+            let service = Arc::new(service);
             // Ask R early, so the first study opens without waiting for it.
             let early = service.clone();
             std::thread::spawn(move || early.get_runtime_snapshot(None));
@@ -558,6 +656,9 @@ pub fn run() {
                 if let Ok(Some(_active)) = state.service.active_run() {
                     // Block silent close while an owned analysis job is actively running.
                     api.prevent_close();
+                } else {
+                    // Nobody could see or stop a script after the window is gone.
+                    state.service.stop_r_job();
                 }
             }
         })
@@ -602,9 +703,21 @@ pub fn run() {
             check_dataset,
             save_analysis_session,
             load_analysis_session,
+            save_outputs_draft,
+            load_outputs_draft,
+            save_output_file,
+            open_output_file,
             run_number_check,
             run_data_analysis,
             export_analysis_docx,
+            start_script,
+            start_library_job,
+            get_r_job,
+            stop_r_job,
+            save_script_file,
+            list_libraries,
+            read_script_file,
+            write_script_file,
             ai_has_key,
             ai_save_key,
             ai_delete_key,

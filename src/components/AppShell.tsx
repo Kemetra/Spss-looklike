@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from "react";
 import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { outputsText } from "../i18n/outputs";
+import { scriptText } from "../i18n/scripts";
 import { shortNameById, shortName } from "../study/names";
 import {
   GROUP_LABELS,
@@ -27,6 +29,8 @@ interface AppShellProps {
   /** null while R has not answered yet. */
   rAvailable: boolean | null;
   onOpenMonitor: () => void;
+  /** Takes the place of the study contents at the side. */
+  sidebar?: { label: string; content: React.ReactNode };
   children: React.ReactNode;
 }
 
@@ -43,6 +47,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeRun,
   rAvailable,
   onOpenMonitor,
+  sidebar,
   children,
 }) => {
   const { locale, setLocale, t, tx } = useI18n();
@@ -71,6 +76,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   const navItems: { id: NavSection; label: string }[] = [
     { id: "research", label: t.nav.research },
     { id: "data", label: dataAnalysisText[locale].nav },
+    { id: "scripts", label: scriptText[locale].nav },
+    { id: "outputs", label: outputsText[locale].nav },
     { id: "analysis", label: t.nav.analysis },
     { id: "results", label: t.nav.results },
     { id: "evidence", label: t.nav.evidence },
@@ -126,75 +133,81 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </header>
 
-      <nav className="sidebar" aria-label={tx("Study contents", "محتويات الدراسة")}>
-        <button
-          type="button"
-          className="outline-item"
-          aria-current={activeSection === "research" ? "page" : undefined}
-          onClick={() => onSelectSection("research")}
-        >
-          <svg className="state-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 3.5h12M2 8h12M2 12.5h7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          {overview ? tx("Study summary", "ملخص الدراسة") : tx("Start", "البداية")}
-        </button>
+      {sidebar ? (
+        <nav className="sidebar" aria-label={sidebar.label}>
+          {sidebar.content}
+        </nav>
+      ) : (
+        <nav className="sidebar" aria-label={tx("Study contents", "محتويات الدراسة")}>
+          <button
+            type="button"
+            className="outline-item"
+            aria-current={activeSection === "research" ? "page" : undefined}
+            onClick={() => onSelectSection("research")}
+          >
+            <svg className="state-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 3.5h12M2 8h12M2 12.5h7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            {overview ? tx("Study summary", "ملخص الدراسة") : tx("Start", "البداية")}
+          </button>
 
-        {OUTLINE_GROUPS.map((group) => {
-          const items = outline.filter((i) => groupOf(i) === group);
-          const withHypotheses = group === "hypotheses" && hypTable;
-          if (items.length === 0 && !withHypotheses) return null;
-          return (
-            <React.Fragment key={group}>
-              <h2 className="outline-group">{GROUP_LABELS[group][locale]}</h2>
-              {withHypotheses && (
-                <button
-                  type="button"
-                  className="outline-item"
-                  aria-current={showsHypotheses ? "page" : undefined}
-                  onClick={() => onNavigate({ section: "results" })}
-                >
-                  <StateIcon state="review" />
-                  <span>{tx("Hypothesis results", "نتائج الفرضيات")}</span>
-                  <span className="sr-only">{STATE_LABELS.review[locale]}</span>
-                </button>
-              )}
-              {items.map((item) => {
-                const state = states.get(item.definition.id)!;
-                const opensResults = Boolean(item.latestRunId) && state !== "locked";
-                return (
+          {OUTLINE_GROUPS.map((group) => {
+            const items = outline.filter((i) => groupOf(i) === group);
+            const withHypotheses = group === "hypotheses" && hypTable;
+            if (items.length === 0 && !withHypotheses) return null;
+            return (
+              <React.Fragment key={group}>
+                <h2 className="outline-group">{GROUP_LABELS[group][locale]}</h2>
+                {withHypotheses && (
                   <button
-                    key={item.definition.id}
                     type="button"
                     className="outline-item"
-                    aria-current={currentAnalysis === item.definition.id ? "page" : undefined}
-                    onClick={() =>
-                      onNavigate({
-                        section: opensResults ? "results" : "analysis",
-                        analysisId: item.definition.id,
-                      })
-                    }
+                    aria-current={showsHypotheses ? "page" : undefined}
+                    onClick={() => onNavigate({ section: "results" })}
                   >
-                    <StateIcon state={state} />
-                    <span>{shortName(item.definition, locale)}</span>
-                    <span className="sr-only">{STATE_LABELS[state][locale]}</span>
+                    <StateIcon state="review" />
+                    <span>{tx("Hypothesis results", "نتائج الفرضيات")}</span>
+                    <span className="sr-only">{STATE_LABELS.review[locale]}</span>
                   </button>
-                );
-              })}
-            </React.Fragment>
-          );
-        })}
+                )}
+                {items.map((item) => {
+                  const state = states.get(item.definition.id)!;
+                  const opensResults = Boolean(item.latestRunId) && state !== "locked";
+                  return (
+                    <button
+                      key={item.definition.id}
+                      type="button"
+                      className="outline-item"
+                      aria-current={currentAnalysis === item.definition.id ? "page" : undefined}
+                      onClick={() =>
+                        onNavigate({
+                          section: opensResults ? "results" : "analysis",
+                          analysisId: item.definition.id,
+                        })
+                      }
+                    >
+                      <StateIcon state={state} />
+                      <span>{shortName(item.definition, locale)}</span>
+                      <span className="sr-only">{STATE_LABELS[state][locale]}</span>
+                    </button>
+                  );
+                })}
+              </React.Fragment>
+            );
+          })}
 
-        {outline.length > 0 && (
-          <div className="outline-key" aria-hidden="true">
-            {legend.map((s) => (
-              <span key={s}>
-                <StateIcon state={s} size={13} />
-                {STATE_LABELS[s][locale]}
-              </span>
-            ))}
-          </div>
-        )}
-      </nav>
+          {outline.length > 0 && (
+            <div className="outline-key" aria-hidden="true">
+              {legend.map((s) => (
+                <span key={s}>
+                  <StateIcon state={s} size={13} />
+                  {STATE_LABELS[s][locale]}
+                </span>
+              ))}
+            </div>
+          )}
+        </nav>
+      )}
 
       <div className="work-area">
         {activeRun && (

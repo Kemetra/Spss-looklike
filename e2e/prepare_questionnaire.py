@@ -21,7 +21,7 @@ from playwright.sync_api import expect, sync_playwright
 from data_analysis import ROOT, wait
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 14493, 14494
+BRIDGE, UI = 14495, 14496
 WORDS = {5: "موافق بشدة", 4: "موافق", 3: "محايد", 2: "غير موافق", 1: "غير موافق بشدة"}
 SATISFACTION = ["أنا راضٍ عن الموقع", "أنصح زملائي به", "حقق ما توقعته", "سأستخدمه مرة أخرى", "أجد الموقع مربكًا"]
 USE = ["الدخول إليه سهل", "التعليمات واضحة", "يعمل جيدًا على الهاتف", "أصل بسرعة إلى ما أريد"]

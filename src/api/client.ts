@@ -32,7 +32,9 @@ import type {
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, NumberCheckResult, Preparation } from "../types/dataAnalysis";
+import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
+import type { OutputFile, OutputsDraft } from "../views/outputs";
 
 declare global {
   interface Window {
@@ -83,13 +85,13 @@ export async function pickDirectoryDialog(title: string): Promise<string | null>
   return null;
 }
 
-export async function pickOpenFileDialog(title: string, ext: string): Promise<string | null> {
+export async function pickOpenFileDialog(title: string, ext: string, kind = ext.toUpperCase()): Promise<string | null> {
   if (isTauriRuntime()) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const chosen = await open({
       multiple: false,
       title,
-      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+      filters: [{ name: kind, extensions: [ext] }],
     });
     return typeof chosen === "string" ? chosen : null;
   }
@@ -107,13 +109,20 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
   return typeof chosen === "string" ? chosen : null;
 }
 
-export async function pickSaveFileDialog(title: string, defaultPath: string, ext: string): Promise<string | null> {
+export async function pickScriptDialog(title: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const chosen = await open({ multiple: false, title, filters: [{ name: "R", extensions: ["R", "r", "txt"] }] });
+  return typeof chosen === "string" ? chosen : null;
+}
+
+export async function pickSaveFileDialog(title: string, defaultPath: string, ext: string, kind = ext.toUpperCase()): Promise<string | null> {
   if (isTauriRuntime()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
     return save({
       title,
       defaultPath,
-      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+      filters: [{ name: kind, extensions: [ext] }],
     });
   }
   return null;
@@ -131,6 +140,10 @@ export const api = {
   checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
+  saveOutputsDraft: (draft: OutputsDraft) => callBackend<void>("save_outputs_draft", { draft }),
+  loadOutputsDraft: () => callBackend<unknown>("load_outputs_draft"),
+  saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
+  openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
@@ -244,6 +257,15 @@ export const api = {
     }),
   generateAdvisoryExplanation: (request: ExplainerRequest) =>
     callBackend<AdvisoryExplanation>("generate_advisory_explanation", { request }),
+  // The person's own R scripts and libraries. A job is started, then asked about until it has an outcome.
+  startScript: (code: string, token: string | null) => callBackend<null>("start_script", { code, token }),
+  startLibraryJob: (action: LibraryAction, names: string[]) => callBackend<null>("start_library_job", { action, names }),
+  getRJob: () => callBackend<RJob | null>("get_r_job"),
+  stopRJob: () => callBackend<null>("stop_r_job"),
+  saveScriptFile: (name: string, destPath: string) => callBackend<null>("save_script_file", { name, destPath }),
+  listLibraries: () => callBackend<RLibrary[]>("list_libraries"),
+  readScriptFile: (path: string) => callBackend<string>("read_script_file", { path }),
+  writeScriptFile: (path: string, code: string) => callBackend<null>("write_script_file", { path, code }),
   // The optional AI assistant. Only `aiModels` and `aiAsk` contact a service.
   aiHasKey: (provider: AiProvider) => callBackend<boolean>("ai_has_key", { provider }),
   aiSaveKey: (provider: AiProvider, key: string) => callBackend<null>("ai_save_key", { provider, key }),

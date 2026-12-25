@@ -41,6 +41,43 @@ async function analyseOwnFile(page) {
   console.log(`Analysed a data file with R ${result.rVersion}`);
 }
 
+// Runs a script on the file opened above and installs one small library from CRAN, as a person would.
+async function runScriptAndInstallLibrary(page) {
+  const job = async (command, args) => {
+    const done = await page.evaluate(
+      async ([command, args]) => {
+        const { invoke } = window.__TAURI_INTERNALS__;
+        await invoke(command, args);
+        for (;;) {
+          const job = await invoke("get_r_job");
+          if (job.outcome) return { outcome: job.outcome, libraries: await invoke("list_libraries") };
+          await new Promise((r) => setTimeout(r, 300));
+        }
+      },
+      [command, args],
+    );
+    if (done.outcome.type === "failed") throw new Error(`${command}: ${done.outcome.value}`);
+    return done;
+  };
+  const token = await page.evaluate(
+    (path) => window.__TAURI_INTERNALS__.invoke("open_dataset", { path, sheet: null }).then((d) => d.token),
+    path.join(os.tmpdir(), "بيانات.csv"),
+  );
+  const code = "aggregate(data$`الدرجة`, list(data$`النوع`), mean)\nplot(data$`الدرجة`)\nlibrary(praise)\n";
+  const first = (await job("start_script", { code, token })).outcome.value;
+  const kinds = first.blocks.map((b) => b.type).join();
+  if (kinds !== "table,plot,error" || first.blocks[0].rows[0][1] !== "أنثى" || first.blocks[2].missingLibrary !== "praise") {
+    throw new Error(`Unexpected script result: ${JSON.stringify(first).slice(0, 2000)}`);
+  }
+  const install = await job("start_library_job", { action: "install", names: ["praise"] });
+  if (!install.libraries.some((l) => l.name === "praise" && l.own)) {
+    throw new Error(`The library was not installed: ${JSON.stringify(install.outcome)}`);
+  }
+  const second = (await job("start_script", { code, token })).outcome.value;
+  if (second.status !== "finished") throw new Error(`Unexpected second run: ${JSON.stringify(second).slice(0, 2000)}`);
+  console.log(`Ran a script with R ${second.rVersion} and ${second.libraries.join(", ")}`);
+}
+
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await connect();
@@ -54,7 +91,14 @@ async function analyseOwnFile(page) {
   await page.locator(".track").waitFor({ timeout: 60000 });
   // The app opens in Arabic. The language button sits among the sections, so it is left out of the tour.
   // What each page exists to show. A page that opens without it is a failure, not a slow success.
-  const content = { 1: ".finding-value", 2: ".da-open .btn-primary", 4: ".forest-plot", 5: "#printable-preview-frame" };
+  const content = {
+    1: ".finding-value",
+    2: ".da-open .btn-primary",
+    3: "#rs-code",
+    4: ".da-open .btn-primary",
+    6: ".forest-plot",
+    7: "#printable-preview-frame",
+  };
   const sections = page.locator(".nav-item:not([data-language-switch])");
   for (const lang of ["ar", "en"]) {
     await page.locator(`html[lang="${lang}"]`).waitFor({ state: "attached" });
@@ -69,6 +113,7 @@ async function analyseOwnFile(page) {
     await page.locator("[data-language-switch]").click();
   }
   await analyseOwnFile(page);
+  await runScriptAndInstallLibrary(page);
   await browser.close();
 })().catch((e) => {
   console.error(e);

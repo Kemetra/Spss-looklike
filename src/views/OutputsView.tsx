@@ -1,0 +1,233 @@
+import React, { useState } from "react";
+import { ArrowDown, ArrowUp, FilePlus2, FolderOpen, Save, StickyNote, Trash2 } from "lucide-react";
+import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ReportBody } from "../components/ReportBody";
+import { useI18n } from "../i18n";
+import { explainOutputError, outputsText } from "../i18n/outputs";
+import { buildReport } from "./analysisReport";
+import { isOutOfDate, type OutputItem } from "./outputs";
+import type { useDataAnalysis } from "./useDataAnalysis";
+import type { useOutputs } from "./useOutputs";
+import "../styles/outputs.css";
+
+type Outputs = ReturnType<typeof useOutputs>;
+type Locale = "ar" | "en";
+const EXTENSION = "tsout";
+
+const tableId = (item: OutputItem, index: number) => `output-${item.id}-${index}`;
+
+function titleOf(item: OutputItem, locale: Locale): string {
+  if (item.title) return item.title;
+  if (item.kind === "analysis") return buildReport(item.result, locale).title;
+  return item.text.trim().split("\n")[0].slice(0, 60) || outputsText[locale].note;
+}
+
+/** The list at the side: every item, and the tables of the one that is open. */
+export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
+  const { locale } = useI18n();
+  const t = outputsText[locale];
+  const { items, selected, select } = outputs;
+  return (
+    <>
+      <h2 className="outline-group">{t.listTitle}</h2>
+      {items.map((item) => (
+        <React.Fragment key={item.id}>
+          <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => select(item.id)}>
+            <bdi>{titleOf(item, locale)}</bdi>
+          </button>
+          {item.id === selected?.id &&
+            item.kind === "analysis" &&
+            buildReport(item.result, locale).tables.map((table, i) => (
+              <button
+                key={i}
+                type="button"
+                className="outline-item out-table"
+                onClick={() => document.getElementById(tableId(item, i))?.scrollIntoView({ block: "start" })}
+              >
+                <bdi>{table.title}</bdi>
+              </button>
+            ))}
+        </React.Fragment>
+      ))}
+    </>
+  );
+};
+
+export const OutputsView: React.FC<{
+  outputs: Outputs;
+  analysis: ReturnType<typeof useDataAnalysis>;
+  onAnalyse: () => void;
+}> = ({ outputs, analysis, onAnalyse }) => {
+  const { locale } = useI18n();
+  const t = outputsText[locale];
+  const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
+  /** What waits until the person agrees to lose unsaved changes. */
+  const [asked, setAsked] = useState<(() => void) | null>(null);
+  const [dataMissing, setDataMissing] = useState(false);
+  const fileName = path?.split(/[\\/]/).pop() ?? "";
+  const index = items.findIndex((i) => i.id === selected?.id);
+
+  const save = async (again: boolean) => {
+    const dest = again && path ? path : await pickSaveFileDialog(t.save, path ?? `${t.defaultName}.${EXTENSION}`, EXTENSION, t.fileKind);
+    if (dest) await outputs.saveTo(dest, analysis.snapshot());
+  };
+  const openData = async (saved: NonNullable<typeof work>) => setDataMissing(!(await analysis.continueWith(saved)));
+  const open = async () => {
+    const file = await pickOpenFileDialog(t.open, EXTENSION, t.fileKind);
+    if (!file) return;
+    setDataMissing(false);
+    const found = await outputs.openFrom(file);
+    // Data that is open already, or work that waits to be continued, is never replaced without asking.
+    if (found && !analysis.data && !analysis.offer) await openData(found);
+  };
+  const orAsk = (action: () => void) => () => (unsaved && items.length > 0 ? setAsked(() => action) : action());
+
+  const openButton = api.isTauri() && (
+    <button type="button" className="btn" onClick={orAsk(open)} disabled={busy}>
+      <FolderOpen size={15} aria-hidden="true" />
+      {t.open}
+    </button>
+  );
+  const otherData = work && analysis.data?.sha256 !== work.sha256;
+
+  return (
+    <div className="stack stack-page">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">{t.title}</h1>
+          <p className="page-subtitle">{t.subtitle}</p>
+        </div>
+      </div>
+
+      {error !== null && (
+        <p className="callout callout-err" role="alert">
+          {explainOutputError(error, locale)}
+        </p>
+      )}
+      {dataMissing && <p className="callout callout-warn">{t.dataMissing}</p>}
+
+      {removed && (
+        <div className="callout row-wrap" role="status">
+          <span>{t.removed(titleOf(removed.item, locale))}</span>
+          <button type="button" className="btn btn-sm" onClick={outputs.undoRemove}>
+            {t.undo}
+          </button>
+        </div>
+      )}
+
+      {items.length === 0 ? (
+        <section className="sheet da-open">
+          <h2 className="sheet-title">{t.emptyTitle}</h2>
+          <p>{t.empty}</p>
+          <div className="row-wrap">
+            <button type="button" className="btn btn-primary" onClick={onAnalyse}>
+              {t.toData}
+            </button>
+            {openButton}
+          </div>
+        </section>
+      ) : (
+        <section className="sheet stack">
+          <div className="row-wrap">
+            {api.isTauri() && (
+              <button type="button" className="btn btn-primary" onClick={() => save(true)} disabled={busy}>
+                <Save size={15} aria-hidden="true" />
+                {busy ? t.saving : t.save}
+              </button>
+            )}
+            {api.isTauri() && path && (
+              <button type="button" className="btn" onClick={() => save(false)} disabled={busy}>
+                {t.saveAs}
+              </button>
+            )}
+            {openButton}
+            <button type="button" className="btn" onClick={() => outputs.addText()}>
+              <StickyNote size={15} aria-hidden="true" />
+              {t.addNote}
+            </button>
+            <button type="button" className="btn" onClick={orAsk(outputs.startEmpty)} disabled={busy}>
+              <FilePlus2 size={15} aria-hidden="true" />
+              {t.startEmpty}
+            </button>
+          </div>
+          <div className="sheet-meta">
+            <p role="status">{!path ? t.notInFile : unsaved ? t.changed(fileName) : t.inFile(fileName)}</p>
+            <p>{t.saveNote}</p>
+          </div>
+          {otherData && (
+            <div className="row-wrap sheet-meta">
+              <span>{t.dataFrom(work.fileName)}</span>
+              <button type="button" className="btn btn-sm" onClick={() => openData(work)} disabled={analysis.busy !== null}>
+                {t.openData}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {selected && (
+        <section className="sheet stack" aria-label={titleOf(selected, locale)} key={selected.id}>
+          <div className="out-head">
+            <input
+              className="input out-title"
+              aria-label={t.rename}
+              defaultValue={titleOf(selected, locale)}
+              key={`${titleOf(selected, locale)}`}
+              onBlur={(e) => {
+                if (e.target.value !== titleOf(selected, locale)) outputs.rename(selected.id, e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+            />
+            <button type="button" className="btn btn-sm" aria-label={t.up} title={t.up} onClick={() => outputs.move(selected.id, -1)} disabled={index === 0}>
+              <ArrowUp size={16} aria-hidden="true" />
+            </button>
+            <button type="button" className="btn btn-sm" aria-label={t.down} title={t.down} onClick={() => outputs.move(selected.id, 1)} disabled={index === items.length - 1}>
+              <ArrowDown size={16} aria-hidden="true" />
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => outputs.remove(selected.id)}>
+              <Trash2 size={15} aria-hidden="true" />
+              {t.remove}
+            </button>
+          </div>
+          {selected.kind === "text" ? (
+            <textarea
+              className="textarea"
+              rows={6}
+              aria-label={t.noteLabel}
+              placeholder={t.noteHint}
+              value={selected.text}
+              onChange={(e) => outputs.setText(selected.id, e.target.value)}
+            />
+          ) : (
+            <>
+              {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
+              <ReportBody report={buildReport(selected.result, locale)} tableId={(i) => tableId(selected, i)} />
+              {selected.aiDraft && (
+                <div>
+                  <p className="sheet-meta">{t.aiDraft}</p>
+                  <p className="ai-text ai-reply">{selected.aiDraft}</p>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      <ConfirmDialog
+        open={asked !== null}
+        title={t.replaceTitle}
+        description={t.replaceText}
+        confirmLabel={t.replaceConfirm}
+        tone="danger"
+        onCancel={() => setAsked(null)}
+        onConfirm={() => {
+          asked?.();
+          setAsked(null);
+        }}
+      />
+    </div>
+  );
+};
