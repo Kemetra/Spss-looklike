@@ -2,6 +2,7 @@ use crate::adapters::{AdapterRegistry, StudyAdapter};
 use crate::archive;
 use crate::comparison::reconcile_artifacts;
 use crate::data_analysis::{import_sav, run_analysis, DataAnalysisRequest, DataAnalysisResult};
+use crate::data_check::DataCheck;
 use crate::dataset::{extension, load_built_in_csv, load_table_file, Dataset, DatasetSummary};
 use crate::db::SqliteStore;
 use crate::error::{CoreError, CoreResult};
@@ -16,6 +17,7 @@ use crate::models::*;
 use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
+use crate::prepare::{prepare, Preparation};
 use crate::r_jobs::{
     library_folder_name, own_libraries, read_script, write_script, JobView, Library, LibraryAction,
     RJobs, CRAN,
@@ -44,6 +46,7 @@ use std::time::{Duration, Instant};
 
 const ANALYSIS_SESSION: &str = "data_analysis";
 const MAX_SESSION_BYTES: usize = 1024 * 1024;
+const OUTPUTS_DRAFT: &str = "outputs";
 
 pub struct AppService {
     db: Arc<Mutex<SqliteStore>>,
@@ -249,6 +252,45 @@ impl AppService {
         Ok(self.use_dataset(load_built_in_csv(name, bytes)?))
     }
 
+    fn open_data(&self) -> CoreResult<Arc<Dataset>> {
+        self.dataset
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| CoreError::data("file_changed", ""))
+    }
+
+    /// Replays the person's decisions about the answers on the open file. The new token tells
+    /// results of the prepared data from older ones.
+    pub fn prepare_dataset(
+        &self,
+        token: &str,
+        preparation: &Preparation,
+    ) -> CoreResult<DatasetSummary> {
+        let current = self.open_data()?;
+        let still_open = |d: &Dataset| d.summary.token == token;
+        if !still_open(&current) {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        let base = current.base.clone().unwrap_or(current);
+        let prepared = prepare(&base, preparation)?;
+        let summary = prepared.summary.clone();
+        let mut open = self.dataset.lock().unwrap_or_else(|e| e.into_inner());
+        if !open.as_deref().is_some_and(still_open) {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        *open = Some(Arc::new(prepared));
+        Ok(summary)
+    }
+
+    pub fn check_dataset(&self, token: &str) -> CoreResult<DataCheck> {
+        let data = self.open_data()?;
+        if data.summary.token != token {
+            return Err(CoreError::data("file_changed", ""));
+        }
+        Ok(crate::data_check::check(&data))
+    }
+
     pub fn save_analysis_session(&self, session: Option<&serde_json::Value>) -> CoreResult<()> {
         if session.is_some_and(|s| s.to_string().len() > MAX_SESSION_BYTES) {
             return Err(CoreError::InvalidArgument(
@@ -268,19 +310,36 @@ impl AppService {
             .load_state(ANALYSIS_SESSION)
     }
 
+    /// The list of results, so that nothing is lost when the app closes before it is saved to a file.
+    pub fn save_outputs_draft(&self, draft: &serde_json::Value) -> CoreResult<()> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .save_state(OUTPUTS_DRAFT, Some(draft))
+    }
+
+    pub fn load_outputs_draft(&self) -> CoreResult<Option<serde_json::Value>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load_state(OUTPUTS_DRAFT)
+    }
+
+    pub fn save_output_file(&self, path: &str, doc: &serde_json::Value) -> CoreResult<()> {
+        crate::output_file::save(Path::new(path), doc)
+    }
+
+    pub fn open_output_file(&self, path: &str) -> CoreResult<serde_json::Value> {
+        crate::output_file::open(Path::new(path))
+    }
+
     /// Repeats one published example with this computer's R.
     pub fn run_number_check(&self, id: &str) -> CoreResult<NumberCheckResult> {
         crate::number_checks::run(id, &self.rscript()?)
     }
 
     pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
-        let dataset = self
-            .dataset
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .ok_or_else(|| CoreError::data("file_changed", ""))?;
-        run_analysis(&dataset, req, &self.rscript()?)
+        run_analysis(&*self.open_data()?, req, &self.rscript()?)
     }
 
     /// R and the app's library folder for its version.

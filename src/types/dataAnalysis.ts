@@ -4,7 +4,10 @@ export type AnalysisKind =
   | "compare_groups"
   | "correlation"
   | "regression"
-  | "reliability";
+  | "reliability"
+  | "item_table"
+  | "mediation"
+  | "moderation";
 export type CorrelationMethod = "pearson" | "spearman";
 
 export interface DataColumn {
@@ -19,6 +22,57 @@ export interface DataColumn {
   categorical: boolean;
   labelled: boolean;
   suspectCodes: number[];
+  /** Every different answer with its count; empty when there are many. */
+  answers: { value: number; text: string; count: number }[];
+  /** How the app made this column; null for the columns of the file. */
+  origin: ColumnOrigin | null;
+}
+
+export interface CodedAnswer {
+  text: string;
+  /** null: this answer counts as no answer. */
+  value: number | null;
+}
+
+export type ColumnOrigin =
+  | { type: "coded"; from: string; answers: CodedAnswer[] }
+  | { type: "reversed"; from: string; min: number; max: number }
+  | { type: "score"; items: string[]; min: number; max: number; minAnswered: number; partial: number; unscored: number };
+
+export interface Axis {
+  /** "S1", "S2"...: also the key of the score column. */
+  key: string;
+  name: string;
+  items: string[];
+  reversed: string[];
+  min: number;
+  max: number;
+  minAnswered: number;
+}
+
+/** What the person decided about the answers. Mirrors `prepare.rs`. */
+export interface Preparation {
+  missing: { column: string; value: number }[];
+  codings: { columns: string[]; answers: CodedAnswer[] }[];
+  axes: Axis[];
+  words: { coded: string; reversed: string };
+}
+
+/** Mirrors `data_check.rs`. */
+export interface DataCheck {
+  token: string;
+  incomplete: { row: number; missing: number }[];
+  incompleteTotal: number;
+  countedColumns: number;
+  repeated: number[][];
+  repeatedTotal: number;
+  comparedColumns: number;
+  sameAnswer: { row: number; answer: string }[];
+  sameAnswerTotal: number;
+  items: number;
+  odd: { column: string; value: number; reason: "code" | "scale" | "far"; rows: number[]; count: number }[];
+  spellings: { column: string; texts: string[] }[];
+  smallGroups: { column: string; text: string; count: number }[];
 }
 
 export interface DatasetSummary {
@@ -34,6 +88,15 @@ export interface DatasetSummary {
   preview: string[][];
 }
 
+/** The parts of a mediation or moderation model: column keys in a request, names in a result. */
+export interface AnalysisModel {
+  focal: string;
+  mediators: string[];
+  moderator: string | null;
+  /** Each mediator may lead to the next one. */
+  serial: boolean;
+}
+
 export interface DataAnalysisRequest {
   token: string;
   analysis: AnalysisKind;
@@ -42,9 +105,11 @@ export interface DataAnalysisRequest {
   variables: string[];
   method: CorrelationMethod;
   completeRows: boolean;
+  /** Standard errors that allow uneven spread (HC3). */
   robust: boolean;
   categories: string[];
   missingCodes: { column: string; value: number }[];
+  model: AnalysisModel | null;
 }
 
 export interface ResultLabel {
@@ -64,11 +129,19 @@ export interface DataAnalysisResult {
   method: CorrelationMethod;
   outcome: string | null;
   group: string | null;
+  /** Missing in results of an older version. */
+  model?: AnalysisModel | null;
   tables: ResultTable[];
   notes: { code: string; detail: ResultLabel }[];
   completeRows: boolean;
-  robust: boolean;
+  /** Missing in results of an older version. */
+  robust?: boolean;
   missingCodes: { column: string; value: number }[];
+  preparation: {
+    codings: CodedAnswer[][];
+    reversed: { name: string; min: number; max: number }[];
+    scores: { name: string; items: number; min: number; max: number; minAnswered: number; partial: number; unscored: number }[];
+  };
   rowsUsed: number;
   rowsTotal: number;
   fileName: string;
@@ -86,7 +159,34 @@ export interface AnalysisReport {
   paragraphs: string[];
   tables: { title: string; headers: string[]; rows: string[][] }[];
   footnotes: string[];
+  /** Drawn on the screen only; every number in them is also in a table. */
+  figures?: ReportFigure[];
 }
+
+export interface PathModel {
+  focal: string;
+  mediators: string[];
+  outcome: string;
+  serial: boolean;
+}
+
+export type ReportFigure =
+  | {
+      type: "paths";
+      caption: string;
+      model: PathModel;
+      /** Places count from the factor (0) through the mediators to the result. */
+      paths: { from: number; to: number; text: string; clear: boolean }[];
+    }
+  | {
+      type: "lines";
+      caption: string;
+      x: string;
+      y: string;
+      /** Whether the lines stand for low, middle and high values or for separate groups. */
+      ordered: boolean;
+      lines: { name: string; from: [number, number]; to: [number, number] }[];
+    };
 
 /** One example from `checks.json`, repeated on this computer. */
 export interface NumberCheckResult {

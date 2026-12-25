@@ -7,6 +7,9 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::Path;
+use std::sync::Arc;
+
+use crate::prepare::{Origin, Preparation};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
@@ -15,6 +18,8 @@ pub const MAX_CELLS: usize = 5_000_000;
 const PREVIEW_ROWS: usize = 50;
 /// Numeric columns with at most this many different values can also be read as categories.
 pub const MAX_CATEGORY_CODES: usize = 10;
+/// The answers of a column are listed for the screen up to this many different ones.
+const MAX_LISTED_ANSWERS: usize = 15;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -43,6 +48,18 @@ pub struct ColumnSummary {
     pub labelled: bool,
     /// Values such as 99 or 999 that stand far from the rest and may mean "no answer".
     pub suspect_codes: Vec<f64>,
+    /// Every different answer with its count; empty when there are many.
+    pub answers: Vec<AnswerCount>,
+    /// How the app made this column; `None` for the columns of the file.
+    pub origin: Option<Origin>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerCount {
+    pub value: f64,
+    pub text: String,
+    pub count: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -73,11 +90,77 @@ pub struct Dataset {
     pub summary: DatasetSummary,
     pub columns: Vec<Column>,
     pub sha256: String,
+    /// Where each row stands in the file, counted as the spreadsheet (or SPSS) counts.
+    pub row_numbers: Vec<usize>,
+    /// What the person decided about the answers. `base` is the file without these decisions.
+    pub preparation: Preparation,
+    pub base: Option<Arc<Dataset>>,
 }
 
 impl Dataset {
+    /// Recounts everything the summary says about the values.
+    pub(crate) fn refresh(&mut self) {
+        for i in 0..self.columns.len() {
+            let mut counts: BTreeMap<u64, (f64, usize)> = BTreeMap::new();
+            for v in self.columns[i].values.iter().flatten() {
+                // Adding zero turns -0 into 0.
+                counts.entry((v + 0.0).to_bits()).or_insert((*v, 0)).1 += 1;
+            }
+            let mut counts: Vec<(f64, usize)> = counts.into_values().collect();
+            counts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let answers = if counts.len() <= MAX_LISTED_ANSWERS {
+                counts
+                    .iter()
+                    .map(|(value, count)| AnswerCount {
+                        value: *value,
+                        text: self.value_text(i, *value),
+                        count: *count,
+                    })
+                    .collect()
+            } else {
+                vec![]
+            };
+            let valid = counts.iter().map(|c| c.1).sum();
+            let suspects = match &self.summary.columns[i] {
+                c if c.kind == ColumnKind::Numeric && c.origin.is_none() => {
+                    suspect_codes(&self.columns[i].values)
+                }
+                _ => vec![],
+            };
+            let col = &mut self.summary.columns[i];
+            col.valid = valid;
+            col.missing = self.summary.rows - valid;
+            col.distinct = counts.len();
+            col.answers = answers;
+            col.suspect_codes = suspects;
+            let categorical = self.is_categorical(i);
+            self.summary.columns[i].categorical = categorical;
+        }
+        self.summary.preview = (0..self.summary.rows.min(PREVIEW_ROWS))
+            .map(|r| {
+                (0..self.columns.len())
+                    .map(|c| match self.columns[c].values[r] {
+                        Some(v) => self.value_text(c, v),
+                        None => String::new(),
+                    })
+                    .collect()
+            })
+            .collect();
+    }
+
     pub fn index_of(&self, key: &str) -> Option<usize> {
         self.summary.columns.iter().position(|c| c.key == key)
+    }
+
+    /// The name to print in results: numbers made from words keep the name of the question.
+    pub fn result_name(&self, index: usize) -> &str {
+        let col = &self.summary.columns[index];
+        match &col.origin {
+            Some(Origin::Coded { from, .. }) => self
+                .index_of(from)
+                .map_or(&col.name, |i| &self.summary.columns[i].name),
+            _ => &col.name,
+        }
     }
 
     /// Display text of one value of a column.
@@ -87,13 +170,17 @@ impl Dataset {
             .flatten();
         match label {
             Some(text) => text.clone(),
-            None => format!("{value}"),
+            // 3.3333333333333335 is noise to a reader; whole numbers and typed decimals stay as they are.
+            None => format!("{}", (value * 1e10).round() / 1e10),
         }
     }
 
     /// Whether counting each value makes sense, as for gender codes or a 1 to 5 scale.
     pub fn is_categorical(&self, index: usize) -> bool {
         let col = &self.summary.columns[index];
+        if matches!(col.origin, Some(Origin::Score { .. })) {
+            return false;
+        }
         col.kind == ColumnKind::Text
             || !self.columns[index].labels.is_empty()
             || (col.distinct <= MAX_CATEGORY_CODES
@@ -183,7 +270,8 @@ pub fn read_limited(path: &Path) -> CoreResult<Vec<u8>> {
     std::fs::read(path).map_err(|e| CoreError::data("file_unreadable", e.to_string()))
 }
 
-type Grid = Vec<Vec<String>>;
+/// The filled and empty rows of a file, each with its number in the spreadsheet.
+pub(crate) type Grid = Vec<(usize, Vec<String>)>;
 
 fn read_workbook(
     bytes: &[u8],
@@ -213,11 +301,15 @@ fn read_workbook(
         {
             return Err(CoreError::data("too_many_cells", ""));
         }
-        let grid: Grid = range
-            .rows()
-            .map(|row| row.iter().map(cell_text).collect())
+        let first = range.start().map_or(1, |(row, _)| row as usize + 1);
+        let grid: Grid = (first..)
+            .zip(range.rows())
+            .map(|(number, row)| (number, row.iter().map(cell_text).collect()))
             .collect();
-        if grid.iter().flatten().any(|c| !c.is_empty()) {
+        if grid
+            .iter()
+            .any(|(_, row)| row.iter().any(|c| !c.is_empty()))
+        {
             return Ok((grid, Some(name), sheets));
         }
     }
@@ -261,6 +353,8 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         .unwrap_or(b',');
     let mut grid = Vec::new();
     let mut cells = 0;
+    // A cell with several lines takes several lines of the file but one row of a spreadsheet.
+    let mut extra_lines = 0;
     for record in csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -268,12 +362,19 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         .from_reader(text.as_bytes())
         .records()
     {
-        let row: Vec<String> = record?.iter().map(|c| c.trim().to_string()).collect();
+        let record = record?;
+        let line = record.position().map_or(1, |p| p.line() as usize);
+        let number = line.saturating_sub(extra_lines);
+        extra_lines += record
+            .iter()
+            .map(|c| c.matches('\n').count())
+            .sum::<usize>();
+        let row: Vec<String> = record.iter().map(|c| c.trim().to_string()).collect();
         cells += row.len();
         if row.len() > MAX_COLUMNS || grid.len() > MAX_ROWS || cells > MAX_CELLS {
             return Err(CoreError::data("too_many_cells", ""));
         }
-        grid.push(row);
+        grid.push((number, row));
     }
     // Regional settings that separate columns with ";" write decimals with ",".
     Ok((grid, delimiter == b';', encoding.name()))
@@ -330,18 +431,19 @@ fn suspect_codes(values: &[Option<f64>]) -> Vec<f64> {
 }
 
 /// Turns a grid whose first filled row holds the headings into typed columns.
-pub fn build_dataset(
-    mut grid: Vec<Vec<String>>,
+pub(crate) fn build_dataset(
+    mut grid: Grid,
     file_name: String,
     sha256: String,
     decimal_comma: bool,
     spss: SpssLabels,
 ) -> CoreResult<Dataset> {
-    grid.retain(|row| row.iter().any(|c| !c.is_empty()));
+    grid.retain(|(_, row)| row.iter().any(|c| !c.is_empty()));
     if grid.len() < 2 {
         return Err(CoreError::data("file_empty", ""));
     }
-    let header = grid.remove(0);
+    let (_, header) = grid.remove(0);
+    let (row_numbers, grid): (Vec<usize>, Vec<Vec<String>>) = grid.into_iter().unzip();
     let width = grid
         .iter()
         .map(|r| r.len())
@@ -353,7 +455,6 @@ pub fn build_dataset(
     let mut used_names = BTreeSet::new();
     let mut summaries = Vec::new();
     let mut columns = Vec::new();
-    let mut kept = Vec::new();
     for i in 0..width {
         let heading = header.get(i).map(|h| h.trim()).unwrap_or_default();
         let cells: Vec<String> = grid.iter().map(|r| cell(r, i)).collect();
@@ -403,29 +504,20 @@ pub fn build_dataset(
             let labels = codes.into_iter().map(|(t, c)| (c, t.clone())).collect();
             (values, labels)
         };
-        let distinct = values
-            .iter()
-            .flatten()
-            .map(|v: &f64| v.to_bits())
-            .collect::<BTreeSet<_>>()
-            .len();
-        kept.push(i);
         summaries.push(ColumnSummary {
             key: format!("V{}", summaries.len() + 1),
             name,
             description: spss.descriptions.get(i).cloned().flatten(),
             kind,
-            valid,
-            missing: grid.len() - valid,
-            distinct,
+            valid: 0,
+            missing: 0,
+            distinct: 0,
             stray_text,
             categorical: false,
             labelled: kind == ColumnKind::Numeric && !labels.is_empty(),
-            suspect_codes: if kind == ColumnKind::Numeric {
-                suspect_codes(&values)
-            } else {
-                vec![]
-            },
+            suspect_codes: vec![],
+            answers: vec![],
+            origin: None,
         });
         columns.push(Column { values, labels });
     }
@@ -444,19 +536,10 @@ pub fn build_dataset(
         },
         columns,
         sha256,
+        row_numbers,
+        preparation: Preparation::default(),
+        base: None,
     };
-    for i in 0..dataset.columns.len() {
-        dataset.summary.columns[i].categorical = dataset.is_categorical(i);
-    }
-    dataset.summary.preview = (0..grid.len().min(PREVIEW_ROWS))
-        .map(|r| {
-            (0..kept.len())
-                .map(|c| match dataset.columns[c].values[r] {
-                    Some(v) => dataset.value_text(c, v),
-                    None => String::new(),
-                })
-                .collect()
-        })
-        .collect();
+    dataset.refresh();
     Ok(dataset)
 }

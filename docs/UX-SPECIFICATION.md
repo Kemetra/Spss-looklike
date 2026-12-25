@@ -22,7 +22,8 @@ One coloured frame (section bar, study outline, status line) holds one white wor
 | Section | Pages | Primary researcher job |
 |---|---|---|
 | **Study** | Start page, study summary, prepare a new folder | Open a study, see where it stands and the next step, search, read hypotheses and scales, check file integrity. |
-| **Analyse my data** | One page | Look at an Excel, CSV or SPSS file and open it, or try the fictional sample; choose an analysis and columns, read the result in words and tables, save it to Word. |
+| **Analyse my data** | One page, three steps: check, prepare, analyse | Look at an Excel, CSV or SPSS file and open it, or try the fictional sample; see what looks wrong in the data; turn answers into numbers and make the axes; choose an analysis and columns, read the result in words and tables, save it to Word. |
+| **Output** | One page, with the list at the side | Every analysis that was run, in one list: open, rename, reorder or delete a result, add a note, save the list to a file and open it again. |
 | **Analyses** | List, one page per analysis | See each state and what it waits for, read unmet conditions first, run with explicit confirmation, follow or cancel a run. |
 | **Results** | Results, all files, compare two sources | Read the hypothesis figure and values, open any aggregate file, check two sources number by number. Restricted files stay hidden. |
 | **Report** | Report, explain results, where results come from, backup or move | Preview and save the Word draft, get a plain explanation, trace a result, save or open a copy. |
@@ -31,6 +32,10 @@ One coloured frame (section bar, study outline, status line) holds one white wor
 **How we checked the numbers** opens from the status line on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
 
 Rules for a result under **Analyse my data**: it never stands beside choices that did not produce it. After the first Run, a changed choice updates it by itself; until then the old numbers are dimmed and cannot be saved. A new kind of analysis, a new file or an AI suggestion waits for Run. Choices are saved automatically and offered at the next start; if the file changed, nothing runs until the person has checked them.
+
+Rules for **Check the data** and **Prepare the questionnaire**: the app only points out and suggests. Nothing is deleted, reversed, filled in or turned into numbers until the person approves it, every step can be undone, and each result lists the steps behind it.
+
+Rules for **Output**: Run adds an entry; an automatic update changes the entry it belongs to. Numbers are never edited. An entry whose data file has changed says so and keeps its numbers. The list is also kept in the app, so closing it loses nothing. Replacing a list that has unsaved changes asks first, and a deleted entry can be brought back. Opening an output file opens its data only when no other data or saved work is waiting, and never runs an analysis.
 
 The status line always shows whether the data is fictional, that files stay local, and whether R was found. A running analysis shows a banner on every page.
 

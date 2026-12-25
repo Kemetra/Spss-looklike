@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api/client";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { isObject, type SavedSession } from "./analysisChoices";
+import { readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
+
+const SAVE_DELAY = 400;
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null };
+
+const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
+
+/** Every finished result, in one list that the person can arrange, save to a file and open again. */
+export function useOutputs() {
+  const [list, setList] = useState<OutputsDraft>(EMPTY);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ item: OutputItem; index: number } | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  // Results and file actions can follow each other faster than the page is drawn.
+  const now = useRef(list);
+
+  const put = useCallback((next: OutputsDraft) => {
+    now.current = next;
+    setList(next);
+  }, []);
+  const edit = useCallback(
+    (change: (items: OutputItem[]) => OutputItem[], liveId = now.current.liveId) =>
+      put({ ...now.current, items: change(now.current.items), liveId, unsaved: true }),
+    [put],
+  );
+
+  const add = useCallback(
+    (result: DataAnalysisResult, how: "new" | "update") => {
+      const { items, liveId } = now.current;
+      setRemoved(null);
+      if (how === "update" && items.some((i) => i.id === liveId)) {
+        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, aiDraft: null } : i)));
+        setSelectedId(liveId);
+        return;
+      }
+      const item: OutputItem = { ...stamp(), kind: "analysis", result, aiDraft: null };
+      edit((all) => [...all, item], item.id);
+      setSelectedId(item.id);
+    },
+    [edit],
+  );
+
+  const setDraft = useCallback(
+    (aiDraft: string | null) =>
+      edit((all) => all.map((i) => (i.id === now.current.liveId && i.kind === "analysis" ? { ...i, aiDraft } : i))),
+    [edit],
+  );
+
+  const addText = (text = "") => {
+    const item: OutputItem = { ...stamp(), kind: "text", text };
+    edit((all) => {
+      const at = all.findIndex((i) => i.id === selectedId);
+      return at < 0 ? [...all, item] : [...all.slice(0, at + 1), item, ...all.slice(at + 1)];
+    });
+    setSelectedId(item.id);
+  };
+
+  const setText = (id: string, text: string) => edit((all) => all.map((i) => (i.id === id && i.kind === "text" ? { ...i, text } : i)));
+
+  const rename = (id: string, title: string) => edit((all) => all.map((i) => (i.id === id ? { ...i, title: title.trim() || null } : i)));
+
+  const move = (id: string, by: -1 | 1) => {
+    const from = now.current.items.findIndex((i) => i.id === id);
+    const to = from + by;
+    if (from < 0 || to < 0 || to >= now.current.items.length) return;
+    edit((all) => {
+      const next = [...all];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+  };
+
+  const remove = (id: string) => {
+    const { items } = now.current;
+    const index = items.findIndex((i) => i.id === id);
+    if (index < 0) return;
+    setRemoved({ item: items[index], index });
+    edit((all) => all.filter((i) => i.id !== id));
+    setSelectedId((items[index + 1] ?? items[index - 1])?.id ?? null);
+  };
+
+  const undoRemove = () => {
+    if (!removed) return;
+    edit((all) => [...all.slice(0, removed.index), removed.item, ...all.slice(removed.index)]);
+    setSelectedId(removed.item.id);
+    setRemoved(null);
+  };
+
+  const startEmpty = () => {
+    put(EMPTY);
+    setSelectedId(null);
+    setRemoved(null);
+    setError(null);
+  };
+
+  const working = async <T,>(task: () => Promise<T>): Promise<T | undefined> => {
+    setBusy(true);
+    setError(null);
+    try {
+      return await task();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** `work` is the open data file; without one, the file keeps the one it came with. */
+  const saveTo = (path: string, work: SavedSession | null) =>
+    working(async () => {
+      const { items } = now.current;
+      const kept = work ?? now.current.work;
+      await api.saveOutputFile(path, { format: "thesis-studio-output", v: 1, savedAt: new Date().toISOString(), work: kept, items });
+      put({ ...now.current, path, work: kept, unsaved: now.current.items !== items });
+      return true;
+    });
+
+  /** Returns the data file the results came from, so that it can be opened too. */
+  const openFrom = (path: string) =>
+    working(async () => {
+      const file = readOutputs(await api.openOutputFile(path));
+      if (!file) throw "data_error|output_unreadable|";
+      put({ ...file, liveId: null, path, unsaved: false });
+      setSelectedId(file.items[0]?.id ?? null);
+      setRemoved(null);
+      return file.work;
+    });
+
+  useEffect(() => {
+    let current = true;
+    api.loadOutputsDraft().then(
+      (raw) => {
+        if (!current) return;
+        const kept = readOutputs(raw);
+        if (kept && isObject(raw)) {
+          const early = now.current;
+          put({
+            ...kept,
+            items: [...kept.items, ...early.items],
+            liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
+            path: typeof raw.path === "string" ? raw.path : null,
+            unsaved: raw.unsaved === true || early.items.length > 0,
+          });
+          setSelectedId((id) => id ?? kept.items.at(-1)?.id ?? null);
+        }
+        setLoaded(true);
+      },
+      // Saving stays off: it could replace a list that is only temporarily out of reach.
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [put]);
+
+  // Writes follow one another, so an older list can never land after a newer one.
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => {
+    if (!loaded) return;
+    const timer = setTimeout(() => {
+      writes.current = writes.current.then(() => api.saveOutputsDraft(list)).catch(setError);
+    }, SAVE_DELAY);
+    return () => clearTimeout(timer);
+  }, [loaded, list]);
+
+  return {
+    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, removed, error, busy,
+    selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
+    add, setDraft, addText, setText, rename, move, remove, undoRemove, startEmpty, saveTo, openFrom,
+  };
+}

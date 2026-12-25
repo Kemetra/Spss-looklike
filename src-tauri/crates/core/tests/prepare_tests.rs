@@ -1,0 +1,450 @@
+//! Questionnaire preparation and the data check. Expected numbers were worked out by hand or with
+//! scripts/reference_values.py, never copied from the app.
+
+use std::sync::Arc;
+use thesis_studio_core::data_analysis::{
+    run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
+    MissingCode,
+};
+use thesis_studio_core::data_check::{check, DataCheck};
+use thesis_studio_core::dataset::{load_table_file, Dataset};
+use thesis_studio_core::prepare::{prepare, Axis, CodedAnswer, Coding, Preparation};
+use thesis_studio_core::runtime::find_rscript_executable;
+use thesis_studio_core::{CoreError, CoreResult};
+
+fn open(text: &str) -> Arc<Dataset> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.csv");
+    std::fs::write(&path, text).unwrap();
+    Arc::new(load_table_file(&path, None, None).unwrap())
+}
+
+fn error<T>(result: CoreResult<T>) -> (String, String) {
+    match result.err().expect("expected an error") {
+        CoreError::Data { code, detail } => (code, detail),
+        other => panic!("not a data error: {other}"),
+    }
+}
+
+fn strings(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|k| k.to_string()).collect()
+}
+
+fn coding(columns: &[&str], answers: &[(&str, Option<i64>)]) -> Coding {
+    Coding {
+        columns: strings(columns),
+        answers: answers
+            .iter()
+            .map(|(text, value)| CodedAnswer {
+                text: text.to_string(),
+                value: *value,
+            })
+            .collect(),
+    }
+}
+
+fn axis(key: &str, name: &str, items: &[&str], reversed: &[&str], max: i64) -> Axis {
+    Axis {
+        key: key.into(),
+        name: name.into(),
+        items: strings(items),
+        reversed: strings(reversed),
+        min: 1,
+        max,
+        min_answered: 0.8,
+    }
+}
+
+fn values(data: &Dataset, key: &str) -> Vec<Option<f64>> {
+    data.columns[data.index_of(key).unwrap()].values.clone()
+}
+
+const WORDS: &str = "س1,س2,العمر
+موافق,غير موافق,20
+محايد,لا أعرف,21
+غير موافق,موافق,99
+,موافق,23
+";
+const AGREE: [(&str, Option<i64>); 4] = [
+    ("موافق", Some(3)),
+    ("محايد", Some(2)),
+    ("غير موافق", Some(1)),
+    ("لا أعرف", None),
+];
+
+#[test]
+fn words_become_numbers_only_as_the_person_decided() {
+    let file = open(WORDS);
+    let decisions = Preparation {
+        codings: vec![coding(&["V1", "V2"], &AGREE)],
+        ..Default::default()
+    };
+    let data = prepare(&file, &decisions).unwrap();
+    assert_eq!(values(&data, "C1"), [Some(3.0), Some(2.0), Some(1.0), None]);
+    // "I don't know" is a gap, not the midpoint.
+    assert_eq!(values(&data, "C2"), [Some(1.0), None, Some(3.0), Some(3.0)]);
+    assert_eq!(data.value_text(data.index_of("C1").unwrap(), 3.0), "موافق");
+    // The columns of the file stay in place, before the new ones.
+    assert_eq!(values(&data, "V1"), file.columns[0].values);
+    let keys: Vec<_> = data
+        .summary
+        .columns
+        .iter()
+        .map(|c| c.key.as_str())
+        .collect();
+    assert_eq!(keys, ["V1", "V2", "V3", "C1", "C2"]);
+    assert_ne!(data.summary.token, file.summary.token);
+
+    let forgotten = Preparation {
+        codings: vec![coding(&["V1", "V2"], &AGREE[..3])],
+        ..Default::default()
+    };
+    let expected = ("answer_without_number".into(), "لا أعرف".into());
+    assert_eq!(error(prepare(&file, &forgotten)), expected);
+    let twice = Preparation {
+        codings: vec![coding(&["V1"], &AGREE), coding(&["V1"], &AGREE)],
+        ..Default::default()
+    };
+    assert_eq!(error(prepare(&file, &twice)).0, "coded_twice");
+}
+
+/// Five people; the last item is worded in reverse.
+const ITEMS: &str = "a,b,c,d,e
+5,4,4,5,1
+4,4,,5,2
+3,3,,,3
+1,2,1,2,5
+,,,,
+2,2,3,1,4
+";
+
+#[test]
+fn an_axis_score_is_the_mean_of_enough_answers() {
+    let file = open(ITEMS);
+    let decide = |share: f64| Preparation {
+        axes: vec![Axis {
+            min_answered: share,
+            ..axis("S1", "المحور", &["V1", "V2", "V3", "V4", "V5"], &["V5"], 5)
+        }],
+        ..Default::default()
+    };
+    let data = prepare(&file, &decide(0.8)).unwrap();
+    let r = [5.0, 4.0, 3.0, 1.0, 2.0].map(Some);
+    assert_eq!(values(&data, "R5"), r);
+    // Person 2 answered 4 of 5 (80%), person 3 only 3 of 5.
+    let scores = [Some(4.6), Some(17.0 / 4.0), None, Some(1.4), Some(2.0)];
+    assert_eq!(values(&data, "S1"), scores);
+    assert_eq!(data.summary.columns.last().unwrap().name, "المحور");
+
+    let complete = prepare(&file, &decide(1.0)).unwrap();
+    assert_eq!(
+        values(&complete, "S1"),
+        [Some(4.6), None, None, Some(1.4), Some(2.0)]
+    );
+}
+
+#[test]
+fn an_answer_the_questionnaire_does_not_offer_stops_the_axis() {
+    let file = open("a,b\n5,4\n55,3\n1,2\n");
+    let mut decisions = Preparation {
+        axes: vec![axis("S1", "x", &["V1", "V2"], &[], 5)],
+        ..Default::default()
+    };
+    // Row 3 of the spreadsheet: the heading is row 1.
+    let expected = ("outside_scale".to_string(), "a = 55 (3)".to_string());
+    assert_eq!(error(prepare(&file, &decisions)), expected);
+    decisions.missing = vec![MissingCode {
+        column: "V1".into(),
+        value: 55.0,
+    }];
+    let data = prepare(&file, &decisions).unwrap();
+    assert_eq!(values(&data, "V1"), [Some(5.0), None, Some(1.0)]);
+    assert_eq!(values(&data, "S1"), [Some(4.5), None, Some(1.5)]);
+    assert_eq!(file.columns[0].values[1], Some(55.0));
+}
+
+#[test]
+fn unclear_axes_are_refused() {
+    let file = open(ITEMS);
+    let refused = |axes: Vec<Axis>| {
+        let decisions = Preparation {
+            axes,
+            ..Default::default()
+        };
+        error(prepare(&file, &decisions)).0
+    };
+    assert_eq!(
+        refused(vec![axis("S1", " ", &["V1", "V2"], &[], 5)]),
+        "axis_name"
+    );
+    assert_eq!(
+        refused(vec![axis("S1", "a", &["V1", "V2"], &[], 5)]),
+        "axis_name"
+    );
+    assert_eq!(
+        refused(vec![axis("S1", "x", &["V1"], &[], 5)]),
+        "axis_items"
+    );
+    assert_eq!(
+        refused(vec![axis("S1", "x", &["V1", "V1"], &[], 5)]),
+        "axis_items"
+    );
+    assert_eq!(
+        refused(vec![axis("S1", "x", &["V1", "V2"], &[], 1)]),
+        "axis_range"
+    );
+    let two_ways = vec![
+        axis("S1", "x", &["V1", "V5"], &["V5"], 5),
+        axis("S2", "y", &["V2", "V5"], &["V5"], 7),
+    ];
+    assert_eq!(refused(two_ways), "reversed_differently");
+}
+
+fn analyse(
+    data: &Dataset,
+    analysis: AnalysisKind,
+    variables: &[&str],
+) -> Option<DataAnalysisResult> {
+    let Some(rscript) = find_rscript_executable(None) else {
+        assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
+        return None;
+    };
+    let request = DataAnalysisRequest {
+        token: data.summary.token.clone(),
+        analysis,
+        outcome: None,
+        group: None,
+        variables: strings(variables),
+        method: CorrelationMethod::Pearson,
+        complete_rows: false,
+        robust: false,
+        categories: vec![],
+        missing_codes: vec![],
+        model: None,
+    };
+    Some(run_analysis(data, &request, &rscript).unwrap())
+}
+
+/// The rows of a table as "label: cells", rounded, without the headings.
+fn rows(result: &DataAnalysisResult, table: &str) -> Vec<String> {
+    let t = result.tables.iter().find(|t| t.id == table).unwrap();
+    t.rows
+        .iter()
+        .map(|r| {
+            let cells: Vec<String> = r
+                .cells
+                .iter()
+                .map(|c| c.map_or("-".into(), |v| format!("{}", (v * 1e4).round() / 1e4)))
+                .collect();
+            format!("{}: {}", r.label.names.join("|"), cells.join(" "))
+        })
+        .collect()
+}
+
+#[test]
+fn the_axis_table_counts_what_people_said_and_averages_what_it_means() {
+    let file = open("q1,q2,q3\nنعم,لا,نعم\nنعم,لا,أحيانا\nأحيانا,نعم,\nلا,نعم,لا\n");
+    let yes = [("نعم", Some(3)), ("أحيانا", Some(2)), ("لا", Some(1))];
+    let decisions = Preparation {
+        codings: vec![coding(&["V1", "V2", "V3"], &yes)],
+        axes: vec![
+            axis("S1", "الأول", &["C2", "C1"], &["C2"], 3),
+            Axis {
+                min_answered: 0.5,
+                ..axis("S2", "الثاني", &["C1", "C3"], &[], 3)
+            },
+        ],
+        ..Default::default()
+    };
+    let data = prepare(&file, &decisions).unwrap();
+    let Some(result) = analyse(&data, AnalysisKind::ItemTable, &["S1", "S2"]) else {
+        return;
+    };
+    let counts = &result.tables[0];
+    let headings: Vec<String> = counts
+        .columns
+        .iter()
+        .map(|c| format!("{} {}", c.key.split('|').next().unwrap(), c.names.join("|")))
+        .collect();
+    assert_eq!(
+        headings,
+        [
+            "count نعم",
+            "percent نعم",
+            "count أحيانا",
+            "percent أحيانا",
+            "count لا",
+            "percent لا"
+        ]
+    );
+    // Two people said yes and two said no to q2, which is worded in reverse: 1, 1, 3, 3 turned
+    // round is 3, 3, 1, 1.
+    assert_eq!(
+        rows(&result, "item_counts"),
+        ["q2 (reversed): 2 50 0 0 2 50", "q1: 2 50 1 25 1 25"]
+    );
+    // n, mean, SD, relative weight, rank, level. Bands of three options: 1.67 and 2.33.
+    assert_eq!(
+        rows(&result, "item_scores"),
+        [
+            "q2 (reversed): 4 2 1.1547 66.6667 2 2",
+            "q1: 4 2.25 0.9574 75 1 2"
+        ]
+    );
+    // Scores: 3, 3, 1.5, 1 and 3, 2.5, 2, 1.
+    assert_eq!(
+        rows(&result, "axis_scores"),
+        [
+            "الأول: 4 2.125 1.0308 70.8333 1 2",
+            "الثاني: 4 2.125 0.8539 70.8333 1 2"
+        ]
+    );
+    let made = &result.preparation;
+    assert_eq!((made.codings.len(), made.reversed.len()), (1, 1));
+    assert_eq!((made.scores[1].partial, made.scores[1].unscored), (1, 0));
+    assert_eq!(result.rows_used, 4);
+}
+
+#[test]
+fn a_mean_on_the_edge_of_a_band_belongs_to_the_lower_level() {
+    // Means of 1.8 and 1.9 on a scale of five: "very low" ends at 1.80.
+    let mut text = "a,b\n".to_string();
+    for i in 0..10 {
+        text += &format!(
+            "{},{}\n",
+            if i < 8 { 2 } else { 1 },
+            if i < 9 { 2 } else { 1 }
+        );
+    }
+    let decisions = Preparation {
+        axes: vec![axis("S1", "x", &["V1", "V2"], &[], 5)],
+        ..Default::default()
+    };
+    let data = prepare(&open(&text), &decisions).unwrap();
+    let Some(result) = analyse(&data, AnalysisKind::ItemTable, &["S1"]) else {
+        return;
+    };
+    let levels: Vec<String> = rows(&result, "item_scores")
+        .iter()
+        .map(|r| r.split(' ').next_back().unwrap().to_string())
+        .collect();
+    assert_eq!(levels, ["1", "2"]);
+}
+
+#[test]
+fn a_result_says_what_was_left_out_for_every_analysis() {
+    let file = open("a,b\n5,4\n99,3\n1,2\n2,2\n3,5\n");
+    let decisions = Preparation {
+        missing: vec![
+            MissingCode {
+                column: "V1".into(),
+                value: 99.0,
+            },
+            MissingCode {
+                column: "V2".into(),
+                value: 5.0,
+            },
+        ],
+        ..Default::default()
+    };
+    let data = prepare(&file, &decisions).unwrap();
+    let Some(result) = analyse(&data, AnalysisKind::Descriptives, &["V1"]) else {
+        return;
+    };
+    let codes: Vec<_> = result
+        .missing_codes
+        .iter()
+        .map(|m| (m.column.as_str(), m.value))
+        .collect();
+    assert_eq!(codes, [("a", 99.0)]);
+}
+
+/// Twenty-four people, ten items from 1 to 5, a name and a gender.
+fn messy() -> DataCheck {
+    let mut text = "الاسم,النوع,العمر".to_string();
+    for i in 1..=10 {
+        text += &format!(",س{i}");
+    }
+    text += "\n";
+    for p in 0..24usize {
+        let gender = ["أنثى", "ذكر"][p % 2];
+        let gender = if p == 7 { "ذكــر " } else { gender };
+        let gender = if p == 9 { "ذكر." } else { gender };
+        let age = if p == 5 { 230 } else { 20 + p % 5 };
+        text += &format!("شخص {p},{gender},{age}");
+        for i in 0..10usize {
+            let q = if p == 20 { 3 } else { p };
+            let answer = match (p, i) {
+                (11, _) => "4".to_string(),
+                (13, 0..=3) => String::new(),
+                (15, 2) => "55".into(),
+                _ => (1 + (q * 7 + i * (q % 4 + 1)) % 5).to_string(),
+            };
+            text += &format!(",{answer}");
+        }
+        text += "\n";
+        if p == 2 {
+            text += ",,,,,,,,,,,,\n";
+        }
+    }
+    check(&open(&text))
+}
+
+#[test]
+fn the_check_names_the_rows_as_the_spreadsheet_does() {
+    let found = messy();
+    // One empty row stands after person 2, so person 11 is on row 11 + 2 + 1.
+    let same: Vec<_> = (found.same_answer.iter())
+        .map(|s| (s.row, s.answer.as_str()))
+        .collect();
+    assert_eq!(same, [(14, "4")]);
+    let incomplete: Vec<_> = (found.incomplete.iter())
+        .map(|r| (r.row, r.missing))
+        .collect();
+    assert_eq!(incomplete, [(16, 4)]);
+    let odd: Vec<_> = (found.odd.iter())
+        .map(|o| (o.column.as_str(), o.value, o.reason, o.rows.clone()))
+        .collect();
+    assert_eq!(
+        odd,
+        [
+            ("V6", 55.0, "scale", vec![18]),
+            ("V3", 230.0, "far", vec![8])
+        ]
+    );
+    assert_eq!(found.items, 10);
+    assert_eq!(found.spellings.len(), 1);
+    assert_eq!(found.spellings[0].texts.len(), 3);
+}
+
+#[test]
+fn repeated_answers_are_found_in_spite_of_a_time_stamp() {
+    let mut text = "time".to_string();
+    for i in 1..=9 {
+        text += &format!(",q{i}");
+    }
+    text += "\n";
+    for p in 0..30usize {
+        let q = if p == 21 { 4 } else { p };
+        text += &format!("2026-01-01 10:{p}");
+        for i in 0..9usize {
+            text += &format!(",{}", 1 + (q / 5_usize.pow(i as u32 % 3) + i) % 5);
+        }
+        text += "\n";
+    }
+    let found = check(&open(&text));
+    assert_eq!(found.repeated, [vec![6, 23]]);
+    assert_eq!(found.compared_columns, 9);
+}
+
+#[test]
+fn a_clean_file_raises_no_alarm() {
+    let sample = include_bytes!("../../../resources/sample/questionnaire_ar.csv");
+    let data = thesis_studio_core::dataset::load_built_in_csv("sample", sample).unwrap();
+    let found = check(&data);
+    let codes: Vec<_> = found.odd.iter().map(|o| (&*o.column, o.value)).collect();
+    assert_eq!(codes, [("V2", 99.0)]);
+    assert_eq!(found.items, 13);
+    assert!(found.spellings.is_empty() && found.small_groups.is_empty());
+    assert!(found.incomplete.is_empty() && found.repeated.is_empty());
+}

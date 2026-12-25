@@ -1,4 +1,4 @@
-import type { AnalysisReport, DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -16,6 +16,9 @@ const TITLES: Record<string, Pair> = {
   correlation: ["Relationship between columns", "العلاقة بين الأعمدة"],
   regression: ["Linear regression", "الانحدار الخطي"],
   reliability: ["Questionnaire reliability", "ثبات الاستبيان"],
+  item_table: ["Items of the axes", "فقرات المحاور"],
+  mediation: ["Mediation", "الوساطة"],
+  moderation: ["Moderation", "المتغير المعدِّل"],
 };
 
 const TABLES: Record<string, Pair> = {
@@ -36,6 +39,22 @@ const TABLES: Record<string, Pair> = {
   robust_test: ["Test of the whole model, robust (HC3)", "اختبار النموذج كله بأخطاء متينة (HC3)"],
   reliability: ["Cronbach's alpha", "معامل ألفا كرونباخ"],
   items: ["Items", "الفقرات"],
+  item_counts: ["Answers to each item", "إجابات كل فقرة"],
+  item_scores: ["Mean and rank of each item", "متوسط كل فقرة وترتيبها"],
+  axis_scores: ["Axes as a whole", "المحاور ككل"],
+  model_fit: ["The equations of the model", "معادلات النموذج"],
+  effects: ["Total and direct relationship (total and direct effects)", "العلاقة الكلية والمباشرة (الأثر الكلي والمباشر)"],
+  indirect: ["Indirect relationships (indirect effects)", "العلاقات غير المباشرة (الأثر غير المباشر)"],
+  interaction: ["Does the relationship change? (interaction)", "هل تتغير العلاقة؟ (التفاعل)"],
+  conditional: ["The relationship at different values (conditional effects)", "العلاقة عند قيم مختلفة (الأثر المشروط)"],
+  lines: ["The points of the drawing", "نقاط الرسم"],
+  regions: ["Where the relationship is clear (Johnson-Neyman)", "أين تكون العلاقة واضحة (جونسون-نيمان)"],
+};
+
+/** Names of the bands of width (k-1)/k. A descriptive convention, used only for 3 and 5 options. */
+const LEVELS: Record<number, Pair[]> = {
+  3: [["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"]],
+  5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 
 const WORDS: Record<string, Pair> = {
@@ -88,10 +107,43 @@ const WORDS: Record<string, Pair> = {
   alpha_std: ["Standardised alpha", "ألفا المعيارية"],
   items: ["Items", "عدد الفقرات"],
   item_total_r: ["Corrected item-total correlation", "الارتباط المصحح بين الفقرة والدرجة الكلية"],
+  weight: ["Relative weight %", "الوزن النسبي %"],
+  rank: ["Rank", "الترتيب"],
+  level: ["Level", "المستوى"],
+  count: ["count", "العدد"],
+  std_effect: ["Standardised", "القيمة المعيارية"],
+  total_effect: ["Total", "الكلية"],
+  direct_effect: ["Direct", "المباشرة"],
+  total_indirect: ["All routes together", "كل المسارات معًا"],
+  boot_se: ["SE", "الخطأ المعياري"],
+  boot_low: ["95% CI, low", "فترة الثقة 95%: من"],
+  boot_high: ["95% CI, high", "فترة الثقة 95%: إلى"],
+  r2_change: ["Added R²", "الزيادة في معامل التحديد"],
+  w_value: ["At the value", "عند القيمة"],
+  p16: ["Low", "منخفض"],
+  p50: ["Middle", "متوسط"],
+  p84: ["High", "مرتفع"],
+  x_low: ["From: factor", "من: العامل"],
+  y_low: ["From: result", "من: النتيجة"],
+  x_high: ["To: factor", "إلى: العامل"],
+  y_high: ["To: result", "إلى: النتيجة"],
+  region1: ["Range 1", "المدى 1"],
+  region2: ["Range 2", "المدى 2"],
+  region3: ["Range 3", "المدى 3"],
+  from: ["From", "من"],
+  to: ["To", "إلى"],
+  direction: ["Relationship", "العلاقة"],
   alpha_if_deleted: ["Alpha if deleted", "ألفا عند حذف الفقرة"],
 };
 
-const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2"]);
+/** By the sign of the relationship; 0 stands for a relationship that is not clear. */
+const DIRECTIONS: Record<string, Pair> = {
+  "1": ["positive", "موجبة"],
+  "-1": ["negative", "سالبة"],
+  "0": ["not clear", "غير واضحة"],
+};
+
+const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count"]);
 const PROBABILITIES = new Set(["p", "p_holm"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
@@ -105,14 +157,24 @@ export function formatP(p: number): string {
   return shown.replace(/^0/, "");
 }
 
+/** Rounds halves away from zero: 3.4125 is stored as 3.41249999..., and `toFixed` alone would print 3.412. */
+function fixed(value: number, digits: number): string {
+  const text = String(Number(Math.abs(value).toPrecision(12)));
+  if (text.includes("e")) return value.toFixed(digits);
+  const rounded = Number(`${Math.round(Number(`${text}e${digits}`))}e-${digits}`).toFixed(digits);
+  return value < 0 ? `-${rounded}` : rounded;
+}
+
 export function formatNumber(key: string, value: number | null): string {
   if (value === null) return "";
+  // "count|V4=5": how many gave this answer.
+  key = key.split("|")[0];
   if (PROBABILITIES.has(key)) return formatP(value);
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
-  if (key === "percent" || key === "valid_percent") return value.toFixed(1);
+  if (key === "percent" || key === "valid_percent" || key === "weight") return fixed(value, 1);
   const size = Math.abs(value);
   if (size > 0 && size < 0.001) return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
-  const text = value.toFixed(size >= 100 ? 2 : 3);
+  const text = fixed(value, size >= 100 ? 2 : 3);
   return Number(text) === 0 ? text.replace("-", "") : text;
 }
 
@@ -120,6 +182,26 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
   const label = (l: ResultLabel) =>
     l.names.length > 0 ? l.names.join(" - ") : WORDS[l.key] ? L(WORDS[l.key]) : l.key;
+  /** The answer range of a score, by the name of its column. */
+  const scoreOf = (name: string) => result.preparation.scores.find((s) => s.name === name);
+  const levelText = (name: string, level: number | null) => {
+    const score = scoreOf(name);
+    const pair = score && level !== null ? LEVELS[score.max - score.min + 1]?.[level - 1] : undefined;
+    return pair ? L(pair) : "";
+  };
+  const heading = (l: ResultLabel) => {
+    const [kind, rest] = l.key.split("|");
+    if (!rest) return label(l);
+    return kind === "percent" ? `${label(l)} %` : `${label(l)} (${L(WORDS.count)})`;
+  };
+  // The marks keep the arrow and its order right when the names are in the other language.
+  const arrow = locale === "ar" ? " \u200f←\u200f " : " \u200e→\u200e ";
+  /** Rows of some tables join several columns: a route goes from one to the next, an interaction multiplies them. */
+  const rowLabel = (t: ResultTable, l: ResultLabel) => {
+    if (l.names.length > 1 && t.id === "indirect") return (locale === "ar" ? "\u200f" : "\u200e") + l.names.join(arrow);
+    if (l.names.length > 1 && (t.id === "coefficients" || t.id === "interaction")) return l.names.join(" × ");
+    return label(l);
+  };
   const find = (id: string) => result.tables.find((t) => t.id === id);
   const at = (t: ResultTable | undefined, row: number, col: string): number | null => {
     const c = t?.columns.findIndex((x) => x.key === col) ?? -1;
@@ -148,6 +230,30 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
         `The average of “${label(row.label)}” is ${m} (SD ${s || "not available"}).`,
         `متوسط «${label(row.label)}» هو ${m} بانحراف معياري ${s || "غير متاح"}.`,
       );
+    });
+  }
+
+  if (result.analysis === "item_table") {
+    const axes = find("axis_scores");
+    axes?.rows.forEach((row, i) => {
+      const name = label(row.label);
+      const top = scoreOf(name)?.max ?? 0;
+      const [m, weight, level] = [num("mean", at(axes, i, "mean")), at(axes, i, "weight"), levelText(name, at(axes, i, "level"))];
+      const share = weight === null ? "" : ltr(`${formatNumber("weight", weight)}%`, locale);
+      say(
+        `The mean of “${name}” is ${m} out of ${top}${share && `, a relative weight of ${share}`}${level && `, which is ${level}`}.`,
+        `متوسط محور «${name}» هو ${m} من ${top}${share && `، ووزنه النسبي ${share}`}${level && `، ومستواه ${level}`}.`,
+      );
+      const items = result.tables.find((t) => t.id === "item_scores" && t.subject?.key === row.label.key);
+      const means = items?.rows.map((r, j) => ({ name: label(r.label), mean: at(items, j, "mean") ?? 0 })) ?? [];
+      if (means.length > 1) {
+        const sorted = [...means].sort((a, b) => b.mean - a.mean);
+        const [high, low] = [sorted[0], sorted[sorted.length - 1]];
+        say(
+          `Its highest item is “${high.name}” (${num("mean", high.mean)}), and its lowest is “${low.name}” (${num("mean", low.mean)}).`,
+          `أعلى فقراته «${high.name}» (${num("mean", high.mean)})، وأقلها «${low.name}» (${num("mean", low.mean)}).`,
+        );
+      }
     });
   }
 
@@ -261,6 +367,122 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     }
   }
 
+  const figures: ReportFigure[] = [];
+  const model = result.model;
+
+  if (result.analysis === "mediation" && model) {
+    const t = find("indirect");
+    // With many routes, one sentence for all the unclear ones: the table has each of them.
+    const unclear = t?.rows.filter((row, i) => row.label.names.length > 0 && (at(t, i, "boot_low") ?? 0) <= 0 && (at(t, i, "boot_high") ?? 0) >= 0).length ?? 0;
+    if (unclear > 2) {
+      const [e, r] = notEnough(`an indirect relationship through ${unclear} of the ${(t?.rows.length ?? 1) - 1} routes`, `علاقة غير مباشرة في ${unclear} من أصل ${(t?.rows.length ?? 1) - 1} مسارات`);
+      say(`${e} Their intervals include zero.`, `${r} فترات الثقة لها تشمل الصفر.`);
+    }
+    t?.rows.forEach((row, i) => {
+      const [b, low, high] = ["b", "boot_low", "boot_high"].map((c) => at(t, i, c));
+      if (b === null || low === null || high === null) return;
+      if (unclear > 2 && row.label.names.length > 0 && low <= 0 && high >= 0) return;
+      const range = ltr(`[${formatNumber("b", low)}, ${formatNumber("b", high)}]`, locale);
+      const clear = low > 0 || high < 0;
+      const through = row.label.names.slice(1, -1).map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
+      const route = through.join(locale === "ar" ? " ثم " : " and then ");
+      if (through.length === 0) {
+        say(
+          `All routes together: ${num("b", b)}, 95% interval ${range}, which ${clear ? "does not include zero" : "includes zero"}.`,
+          `كل المسارات معًا: ${num("b", b)}، وفترة الثقة 95% ${range} ${clear ? "لا تشمل الصفر" : "تشمل الصفر"}.`,
+        );
+      } else if (clear) {
+        say(
+          `“${model.focal}” is related to “${outcome}” through ${route}. The indirect relationship is ${num("b", b)}, and its 95% interval ${range} does not include zero.`,
+          `يرتبط «${model.focal}» بـ«${outcome}» من خلال ${route}. العلاقة غير المباشرة ${num("b", b)}، وفترة الثقة 95% ${range} لا تشمل الصفر.`,
+        );
+      } else {
+        const [e, r] = notEnough(`an indirect relationship through ${route}`, `علاقة غير مباشرة من خلال ${route}`);
+        say(`${e} The value is ${num("b", b)}, and its 95% interval ${range} includes zero.`, `${r} القيمة ${num("b", b)}، وفترة الثقة 95% ${range} تشمل الصفر.`);
+      }
+    });
+    const effects = find("effects");
+    const [b, p] = [at(effects, 1, "b"), at(effects, 1, "p")];
+    if (b !== null && p !== null) {
+      if (p < 0.05) {
+        say(
+          `Apart from ${model.mediators.length > 1 ? "these routes" : "this route"}, “${model.focal}” is also related to “${outcome}” directly (B = ${num("b", b)}, ${pText(p)}).`,
+          `وبعيدًا عن ${model.mediators.length > 1 ? "هذه المسارات" : "هذا المسار"}، يرتبط «${model.focal}» بـ«${outcome}» مباشرة أيضًا (${ltr(`B = ${formatNumber("b", b)}`, locale)}، ${pText(p)}).`,
+        );
+      } else {
+        const [e, r] = notEnough("a direct relationship", "علاقة مباشرة");
+        say(`${e} (${pText(p)})`, `${r} (${pText(p)})`);
+      }
+    }
+    say(
+      "The order of the columns is your assumption. Answers collected at one time cannot show which came first or what causes what.",
+      "ترتيب الأعمدة افتراض منك. والإجابات التي جُمعت في وقت واحد لا تبين أيها حدث أولًا، ولا أيها السبب.",
+    );
+
+    // The rows of an equation: the constant, the factor, then the mediators that take part, then the rest.
+    const places = [model.focal, ...model.mediators, outcome];
+    // One equation for each mediator in order, then the result. Two columns may share a name, so names cannot find them.
+    const equations = result.tables.filter((t) => t.id === "coefficients");
+    const paths = places.flatMap((_, to) => {
+      const equation = to === 0 ? undefined : equations[to - 1];
+      const parts = to === places.length - 1 ? to : model.serial ? to : 1;
+      return equation
+        ? Array.from({ length: parts }, (_, from) => ({ from, to, text: formatNumber("b", at(equation, from + 1, "b")), clear: (at(equation, from + 1, "p") ?? 1) < 0.05 }))
+        : [];
+    });
+    figures.push({
+      type: "paths",
+      caption: L(["Numbers on the arrows are B values. A dashed arrow: not enough evidence of a relationship.", "الأرقام على الأسهم هي معاملات B. السهم المتقطع: لا توجد أدلة كافية على العلاقة."]),
+      model: { focal: model.focal, mediators: model.mediators, outcome, serial: model.serial },
+      paths,
+    });
+  }
+
+  if (result.analysis === "moderation" && model?.moderator) {
+    const w = model.moderator;
+    const test = find("interaction");
+    const conditional = find("conditional");
+    const p = at(test, 0, "p");
+    const change = at(test, 0, "r2_change");
+    const grouped = conditional?.rows.some((r) => r.label.names.length > 0) ?? false;
+    if (p !== null && change !== null) {
+      if (p < 0.05) {
+        const share = ltr(`${(100 * change).toFixed(1)}%`, locale);
+        say(
+          `The relationship between “${model.focal}” and “${outcome}” changes with “${w}” (${pText(p)}). This change accounts for a further ${share} of the differences in “${outcome}”.`,
+          `العلاقة بين «${model.focal}» و«${outcome}» تتغير حسب «${w}» (${pText(p)}). ويرتبط هذا التغير بنسبة إضافية ${share} من التباين في «${outcome}».`,
+        );
+      } else {
+        const [e, r] = notEnough(`a change in the relationship with “${w}”`, `تغير في العلاقة حسب «${w}»`);
+        say(`${e} (${pText(p)})`, `${r} (${pText(p)})`);
+      }
+    }
+    conditional?.rows.slice(0, 5).forEach((row, i) => {
+      const [b, rowP, value] = [at(conditional, i, "b"), at(conditional, i, "p"), at(conditional, i, "w_value")];
+      if (b === null || rowP === null) return;
+      const place = `${label(row.label)}${value === null ? "" : ` (${num("b", value)})`}`;
+      const direction = L(DIRECTIONS[String(rowP < 0.05 ? Math.sign(b) : 0)]);
+      say(
+        `When “${w}” is ${place}, the relationship is ${direction} (B = ${num("b", b)}, ${pText(rowP)}).`,
+        `عندما يكون «${w}» ${place}، تكون العلاقة ${direction} (${ltr(`B = ${formatNumber("b", b)}`, locale)}، ${pText(rowP)}).`,
+      );
+    });
+    say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");
+    const points = find("lines");
+    // More lines than this cannot be told apart.
+    if (points && points.rows.length > 1 && points.rows.length <= 4) {
+      const point = (i: number, end: string): [number, number] => [at(points, i, `x_${end}`) ?? 0, at(points, i, `y_${end}`) ?? 0];
+      figures.push({
+        type: "lines",
+        caption: L(["The expected result at each value, with the other columns at their averages.", "النتيجة المتوقعة عند كل قيمة، مع بقاء الأعمدة الأخرى عند متوسطاتها."]),
+        x: model.focal,
+        y: outcome,
+        ordered: !grouped,
+        lines: points.rows.map((r, i) => ({ name: `${w}: ${label(r.label)}`, from: point(i, "low"), to: point(i, "high") })),
+      });
+    }
+  }
+
   const noteNames = (code: string) =>
     result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
@@ -279,12 +501,20 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     if (names.length > 0) paragraphs.push(L(text(names.join(locale === "ar" ? "، " : ", "))));
   }
 
-  const tables = result.tables.map((t) => {
+  /** Columns with nothing in them, such as a relative weight for answers that start at 0, are left out. */
+  const filled = (t: ResultTable): ResultTable => {
+    const keep = t.columns.map((c, i) => !["weight", "rank", "level", "w_value"].includes(c.key) || t.rows.some((r) => r.cells[i] !== null));
+    return { ...t, columns: t.columns.filter((_, i) => keep[i]), rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]) })) };
+  };
+  const tables = result.tables.map(filled).map((t) => {
     const subject = t.subject ? `: ${label(t.subject)}` : "";
     return {
       title: `${TABLES[t.id] ? L(TABLES[t.id]) : t.id}${subject}`,
-      headers: ["", ...t.columns.map(label)],
-      rows: t.rows.map((row) => [label(row.label), ...row.cells.map((v, i) => formatNumber(t.columns[i].key, v))]),
+      headers: ["", ...t.columns.map(heading)],
+      rows: t.rows.map((row) => [
+        rowLabel(t, row.label),
+        ...row.cells.map((v, i) => (t.columns[i].key === "direction" ? L(DIRECTIONS[String(v ?? 0)]) : t.columns[i].key === "level" ? levelText(label(t.subject ?? row.label), v) : formatNumber(t.columns[i].key, v))),
+      ]),
     };
   });
 
@@ -309,7 +539,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       : L(["Each pair uses everyone who answered both.", "كل زوج محسوب لكل من أجاب عن العمودين."]);
     footnotes.push(`${name} ${rows}`);
   }
-  if (result.robust) {
+  if (result.robust && result.analysis === "regression") {
     footnotes.push(
       L([
         "The standard errors, t, p and intervals of the coefficients are robust (HC3), and allow the spread to differ between people. The analysis of variance table is the usual one.",
@@ -320,9 +550,112 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
   if (result.analysis === "descriptives" && find("descriptives")) {
     footnotes.push(L(["Quartiles use definition 6, the one SPSS documents.", "الربيعات محسوبة بالتعريف السادس، وهو المذكور في وثائق SPSS."]));
   }
+  if (model) {
+    const [samples] = noteNames("boot_samples");
+    if (samples) {
+      const [seed] = noteNames("boot_seed");
+      footnotes.push(
+        L([
+          `Standard errors and intervals of the indirect relationships: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
+          `الخطأ المعياري وفترات الثقة للعلاقات غير المباشرة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
+        ]),
+      );
+      const [dropped] = noteNames("boot_dropped");
+      if (dropped) {
+        footnotes.push(
+          L([
+            `${dropped} of these samples could not be calculated and were left out, usually because a group is very small.`,
+            `تعذر حساب ${ltr(dropped, locale)} من هذه العينات فتم استبعادها، والسبب في العادة أن إحدى المجموعات صغيرة جدًا.`,
+          ]),
+        );
+      }
+      footnotes.push(
+        noteNames("partly_standardised").length > 0
+          ? L(["Standardised values: in standard deviations of the result, because the factor has only two values.", "القيم المعيارية بوحدة الانحراف المعياري للنتيجة، لأن العامل له قيمتان فقط."])
+          : L(["Standardised values: in standard deviations of the factor and the result.", "القيم المعيارية بوحدة الانحراف المعياري للعامل والنتيجة."]),
+      );
+    }
+    const centred = noteNames("centred");
+    if (centred.length > 0) {
+      const names = centred.join(locale === "ar" ? "، " : ", ");
+      footnotes.push(
+        L([
+          `Measured from their mean inside the model: ${names}. This changes only the coefficients that stand alone, not the interaction.`,
+          `أعمدة حُسبت من متوسطها داخل النموذج: ${names}. هذا يغير المعاملات المنفردة فقط، ولا يغير التفاعل.`,
+        ]),
+      );
+    }
+    if (find("conditional")?.rows.some((r) => r.label.key.startsWith("p"))) {
+      footnotes.push(
+        L([
+          "Low, middle and high are the 16th, 50th and 84th percentiles.",
+          "منخفض ومتوسط ومرتفع هي المئينات 16 و50 و84.",
+        ]),
+      );
+    }
+    if (find("regions")) {
+      footnotes.push(L(["The ranges cover only the values that people in the file have.", "المدى يغطي فقط القيم الموجودة عند الناس في الملف."]));
+    }
+    footnotes.push(
+      result.robust
+        ? L(["Standard errors: HC3, which allow for unequal spread.", "الأخطاء المعيارية بطريقة HC3، وهي لا تفترض تساوي التشتت."])
+        : L(["Standard errors assume equal spread of the errors.", "الأخطاء المعيارية تفترض تساوي تشتت الأخطاء."]),
+    );
+  }
   if (result.missingCodes.length > 0) {
     const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
+  }
+  const comma = locale === "ar" ? "، " : ", ";
+  const { codings, reversed, scores } = result.preparation;
+  for (const answers of codings) {
+    const text = answers.map((a) => `${a.text} = ${a.value === null ? L(["no answer", "بلا إجابة"]) : ltr(String(a.value), locale)}`).join(comma);
+    footnotes.push(locale === "ar" ? `أرقام الإجابات: ${text}.` : `Numbers of the answers: ${text}.`);
+  }
+  if (reversed.length > 0) {
+    const names = reversed.map((r) => r.name).join(comma);
+    footnotes.push(
+      locale === "ar"
+        ? `فقرات عُكست درجاتها (أقل رقم + أعلى رقم - الإجابة): ${names}.`
+        : `Items whose answers were reversed (lowest + highest - answer): ${names}.`,
+    );
+    if (result.analysis === "item_table") {
+      footnotes.push(
+        L([
+          "For reversed items, the counts show what people answered; the mean, weight and level are calculated after reversing.",
+          "في الفقرات المعكوسة، التكرارات كما أجاب الناس، أما المتوسط والوزن النسبي والمستوى فمحسوبة بعد العكس.",
+        ]),
+      );
+    }
+  }
+  for (const s of scores) {
+    const share = ltr(`${Math.round(100 * s.minAnswered)}%`, locale);
+    footnotes.push(
+      locale === "ar"
+        ? `درجة «${s.name}»: متوسط ${s.items} فقرات لمن أجاب عن ${share} منها على الأقل. درجات محسوبة من بعض الفقرات: ${s.partial}. بلا درجة: ${s.unscored}.`
+        : `Score “${s.name}”: the mean of ${s.items} items for people who answered at least ${share} of them. Scores from part of the items: ${s.partial}. Without a score: ${s.unscored}.`,
+    );
+  }
+  if (result.analysis === "item_table") {
+    if (scores.some((s) => s.min === 1)) {
+      footnotes.push(
+        L([
+          "Relative weight: the mean as a percentage of the highest answer. Its lowest possible value is not 0%, because the lowest answer is 1.",
+          "الوزن النسبي: المتوسط كنسبة من أعلى إجابة. أقل قيمة ممكنة له ليست صفرًا، لأن أقل إجابة هي 1.",
+        ]),
+      );
+    }
+    for (const range of new Set(scores.map((s) => `${s.min},${s.max}`))) {
+      const [min, max] = range.split(",").map(Number);
+      const k = max - min + 1;
+      if (!LEVELS[k]) continue;
+      const bands = LEVELS[k].map((pair, i) => `${L(pair)} ${ltr(`≤ ${(min + ((i + 1) * (k - 1)) / k).toFixed(2)}`, locale)}`).join(comma);
+      footnotes.push(
+        locale === "ar"
+          ? `حدود المستويات (عُرف وصفي شائع، وليست اختبارًا): ${bands}.`
+          : `Limits of the levels (a common descriptive convention, not a test): ${bands}.`,
+      );
+    }
   }
   const sheet = result.sheet ? ` (${result.sheet})` : "";
   const day = result.ranAt.slice(0, 10);
@@ -333,6 +666,8 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       : `File: ${result.fileName}${sheet}, fingerprint ${hash}. Calculated with R ${result.rVersion} and Thesis Studio ${result.appVersion} on ${day}.`,
   );
 
-  const about = [result.outcome, result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");
-  return { locale, title: about ? `${L(TITLES[result.analysis])}: ${about}` : L(TITLES[result.analysis]), paragraphs, tables, footnotes };
+  const about = model
+    ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
+    : [result.outcome, result.group].filter(Boolean).join(locale === "ar" ? " حسب " : " by ");
+  return { locale, title: about ? `${L(TITLES[result.analysis])}: ${about}` : L(TITLES[result.analysis]), paragraphs, tables, footnotes, ...(figures.length > 0 ? { figures } : {}) };
 }

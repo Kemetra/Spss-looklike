@@ -1,4 +1,5 @@
 import type { AnalysisKind } from "../types/dataAnalysis";
+import { questionnaireText } from "./questionnaire";
 
 const en = {
   nav: "Analyse my data",
@@ -35,6 +36,8 @@ const en = {
       gender: "Does satisfaction differ between men and women?",
       year: "Does satisfaction differ between study years?",
       relationship: "Does satisfaction go with ease of use?",
+      mediation: "Is ease related to satisfaction through interaction?",
+      moderation: "Does that relationship differ between women and men?",
       reliability: "Are the interaction items reliable?",
     },
   },
@@ -63,9 +66,12 @@ const en = {
   step2: "2. Choose the columns",
   kinds: {
     descriptives: ["Means and percentages", "Describe your sample: averages, counts and percentages."],
+    item_table: ["Table of axis items", "Counts, mean, relative weight, rank and level of each item, and of the axis."],
     compare_groups: ["Compare groups", "Is the average different between two or more groups?"],
     correlation: ["Relationship between columns", "Do two or more measures go up and down together?"],
     regression: ["Several factors and one result (regression)", "How do several factors relate to one result, taken together?"],
+    mediation: ["Through what? (mediation)", "Is a factor related to a result by way of something in between?"],
+    moderation: ["When is it stronger or weaker? (moderation)", "Does the relationship between two columns change with a third one?"],
     reliability: ["Questionnaire reliability", "Do the items of one axis agree with each other? (Cronbach's alpha)"],
   } as Record<AnalysisKind, readonly [string, string]>,
   pick: {
@@ -75,6 +81,18 @@ const en = {
     predictors: "The factors",
     variables: "Columns",
     items: "The items of one axis",
+    axes: "Axes",
+  },
+  model: {
+    outcome: "The result (Y)",
+    focal: "The factor (X)",
+    mediators: "What may lie between them (mediators)",
+    mediatorHint: "Choose one or more, in their order.",
+    serial: "They follow one another: the first may lead to the second",
+    tooMany: (most: number) => `Choose at most ${most} here.`,
+    moderator: "What may change the relationship (moderator)",
+    covariates: "Hold other columns constant (optional)",
+    preview: "Your model",
   },
   choose: "Choose...",
   selected: (n: number) => `${n} chosen`,
@@ -128,10 +146,13 @@ const en = {
     too_many_groups: "This column has more than 20 groups:",
     group_too_small: "This group has fewer than two people:",
     too_few_rows: "There are too few complete rows for this analysis.",
-    too_many_columns: "Choose at most 60 columns.",
+    too_many_columns: "Too many columns were chosen. The most for this analysis is:",
     too_many_values: "This column has a different text in almost every row, so counting is not useful:",
     overlapping_predictors: "This factor repeats what the other factors already say. Remove it or one of the others:",
-    robust_unavailable: "Robust standard errors are not possible here: one person alone decides a coefficient, such as a group with one person in it. Turn the option off, or merge that group.",
+    two_categories_only: "This factor has more than two groups, and a model needs one number per path. Keep two of its groups, or use a regression:",
+    result_with_two_values: "This column has only two values, and this analysis needs a result that is an amount:",
+    perfect_fit: "One of these columns can be calculated exactly from the others, so there is nothing to estimate. Check that no column is a total of another.",
+    robust_unavailable: "These error estimates cannot be calculated here, because a column has a value that only one person has. Run it without this option.",
     save_failed: "The Word file could not be saved. If it is open in Word, close it and try again.",
   } as Record<string, string>,
   unknownError: "Something went wrong.",
@@ -172,6 +193,8 @@ const ar: typeof en = {
       gender: "هل يختلف الرضا بين الذكور والإناث؟",
       year: "هل يختلف الرضا بين السنوات الدراسية؟",
       relationship: "هل يرتبط الرضا بسهولة الاستخدام؟",
+      mediation: "هل ترتبط السهولة بالرضا من خلال التفاعل؟",
+      moderation: "هل تختلف هذه العلاقة بين الذكور والإناث؟",
       reliability: "هل فقرات محور التفاعل ثابتة؟",
     },
   },
@@ -200,9 +223,12 @@ const ar: typeof en = {
   step2: "٢. اختر الأعمدة",
   kinds: {
     descriptives: ["المتوسطات والنسب", "وصف العينة: المتوسطات والتكرارات والنسب المئوية."],
+    item_table: ["جدول فقرات المحور", "تكرارات كل فقرة ومتوسطها ووزنها النسبي وترتيبها ومستواها، وكذلك المحور كله."],
     compare_groups: ["المقارنة بين المجموعات", "هل يختلف المتوسط بين مجموعتين أو أكثر؟"],
     correlation: ["العلاقة بين الأعمدة", "هل يزيد مقياسان أو أكثر وينقصان معًا؟"],
     regression: ["العلاقة بين عدة عوامل ونتيجة (الانحدار)", "كيف ترتبط عدة عوامل معًا بنتيجة واحدة؟"],
+    mediation: ["من خلال ماذا؟ (الوساطة)", "هل يرتبط العامل بالنتيجة من خلال شيء بينهما؟"],
+    moderation: ["متى تقوى العلاقة أو تضعف؟ (المتغير المعدِّل)", "هل تتغير العلاقة بين عمودين حسب عمود ثالث؟"],
     reliability: ["ثبات الاستبيان", "هل تتفق فقرات المحور الواحد مع بعضها؟ (ألفا كرونباخ)"],
   },
   pick: {
@@ -212,6 +238,18 @@ const ar: typeof en = {
     predictors: "العوامل",
     variables: "الأعمدة",
     items: "فقرات محور واحد",
+    axes: "المحاور",
+  },
+  model: {
+    outcome: "النتيجة (المتغير التابع)",
+    focal: "العامل (المتغير المستقل)",
+    mediators: "ما قد يكون بينهما (المتغير الوسيط)",
+    mediatorHint: "اختر واحدًا أو أكثر، بترتيبها.",
+    serial: "بعضها يؤدي إلى بعض: الأول قد يؤدي إلى الثاني",
+    tooMany: (most) => `اختر ${most} على الأكثر هنا.`,
+    moderator: "ما قد يغيّر العلاقة (المتغير المعدِّل)",
+    covariates: "ثبّت أعمدة أخرى (اختياري)",
+    preview: "نموذجك",
   },
   choose: "اختر...",
   selected: (n) => `المختار: ${n}`,
@@ -264,10 +302,13 @@ const ar: typeof en = {
     too_many_groups: "هذا العمود فيه أكثر من 20 مجموعة:",
     group_too_small: "هذه المجموعة فيها أقل من شخصين:",
     too_few_rows: "عدد الصفوف المكتملة أقل من المطلوب لهذا التحليل.",
-    too_many_columns: "اختر 60 عمودًا على الأكثر.",
+    too_many_columns: "عدد الأعمدة المختارة كبير. الحد الأقصى لهذا التحليل:",
     too_many_values: "هذا العمود فيه نص مختلف في كل صف تقريبًا، فلا فائدة من عدّه:",
     overlapping_predictors: "هذا العامل يكرر ما تقوله العوامل الأخرى. احذفه أو احذف واحدًا منها:",
-    robust_unavailable: "لا يمكن حساب الأخطاء المتينة هنا، لأن شخصًا واحدًا يحدد أحد المعاملات وحده، مثل فئة فيها شخص واحد. ألغِ هذا الاختيار، أو ادمج هذه الفئة.",
+    two_categories_only: "هذا العامل فيه أكثر من مجموعتين، والنموذج يحتاج رقمًا واحدًا لكل مسار. اترك مجموعتين فقط، أو استخدم الانحدار:",
+    result_with_two_values: "هذا العمود فيه قيمتان فقط، وهذا التحليل يحتاج نتيجة تُقاس بمقدار:",
+    perfect_fit: "أحد هذه الأعمدة يمكن حسابه بالضبط من الأعمدة الأخرى، فلا يوجد ما يمكن تقديره. تأكد أنه لا يوجد عمود هو مجموع عمود آخر.",
+    robust_unavailable: "لا يمكن حساب هذا النوع من الأخطاء هنا، لأن في أحد الأعمدة قيمة عند شخص واحد فقط. شغّل التحليل بدون هذا الاختيار.",
     save_failed: "تعذر حفظ ملف Word. إذا كان مفتوحًا في Word فأغلقه وحاول مرة أخرى.",
   },
   unknownError: "حدث خطأ.",
@@ -280,8 +321,8 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const raw = error instanceof Error ? error.message : String(error);
   const t = dataAnalysisText[locale];
   const [marker, code, ...detail] = raw.split("|");
-  if (marker !== "data_error" || !t.errors[code]) return `${t.unknownError} ${raw}`;
-  const text = t.errors[code];
+  const text = t.errors[code] ?? questionnaireText[locale].errors[code];
+  if (marker !== "data_error" || !text) return `${t.unknownError} ${raw}`;
   const rest = detail.join("|").trim();
   // Technical details help only when there is no better explanation.
   return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small")

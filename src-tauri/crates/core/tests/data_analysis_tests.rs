@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
-    MissingCode,
+    MissingCode, Model,
 };
 use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
 use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
@@ -206,6 +206,7 @@ fn request(
         robust: false,
         categories: vec![],
         missing_codes: vec![],
+        model: None,
     }
 }
 
@@ -740,4 +741,187 @@ fn work_in_progress_survives_closing_the_app() {
     assert_eq!(svc.load_analysis_session().unwrap(), None);
     let huge = serde_json::json!("x".repeat(2 * 1024 * 1024));
     assert!(svc.save_analysis_session(Some(&huge)).is_err());
+}
+
+/// Columns of the model are given by name.
+fn model_request(
+    data: &Dataset,
+    outcome: &str,
+    focal: &str,
+    mediators: &[&str],
+    moderator: Option<&str>,
+) -> DataAnalysisRequest {
+    let key = |name: &str| {
+        let i = names(data).iter().position(|n| *n == name).unwrap();
+        data.summary.columns[i].key.clone()
+    };
+    let kind = match moderator {
+        Some(_) => AnalysisKind::Moderation,
+        None => AnalysisKind::Mediation,
+    };
+    let mut req = request(data, kind, outcome, "", &[]);
+    req.model = Some(Model {
+        focal: key(focal),
+        mediators: mediators.iter().map(|m| key(m)).collect(),
+        moderator: moderator.map(key),
+        ..Default::default()
+    });
+    req
+}
+
+// The expected values of these tests come from statsmodels, and the interval from 40,000 bootstrap
+// samples drawn and refitted in Python.
+#[test]
+fn mediation_matches_statsmodels_on_the_attitude_example() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv(ATTITUDE);
+    let mut req = model_request(&data, "rating", "complaints", &["learning"], None);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "indirect", 0, "b", 0.11109218);
+    let t = res.tables.iter().find(|t| t.id == "indirect").unwrap();
+    assert_eq!(
+        t.rows[0].label.names,
+        ["complaints", "learning", "rating"],
+        "the route in its order"
+    );
+    let cell = |col| t.rows[0].cells[t.columns.iter().position(|c| c.key == col).unwrap()].unwrap();
+    assert!((cell("boot_se") - 0.0833).abs() < 0.004);
+    assert!((cell("boot_low") + 0.0209).abs() < 0.012);
+    assert!((cell("boot_high") - 0.3061).abs() < 0.012);
+    assert_eq!(res.model.as_ref().unwrap().mediators, ["learning"]);
+
+    // The same people are drawn every time, so a report can be repeated exactly.
+    let again = run_analysis(&data, &req, &r).unwrap();
+    let boot = |r: &DataAnalysisResult| {
+        let t = r.tables.iter().find(|t| t.id == "indirect").unwrap();
+        t.rows[0].cells.clone()
+    };
+    assert_eq!(boot(&res), boot(&again));
+
+    let model = req.model.as_mut().unwrap();
+    model.mediators = vec!["V4".into(), "V5".into()];
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "indirect", 0, "b", 0.11608623);
+    close(&res, "indirect", 1, "b", -0.01496463);
+    close(&res, "indirect", 2, "b", 0.11608623 - 0.01496463);
+
+    let model = req.model.as_mut().unwrap();
+    model.serial = true;
+    req.robust = true;
+    let res = run_analysis(&data, &req, &r).unwrap();
+    close(&res, "indirect", 0, "b", 0.11608623);
+    close(&res, "indirect", 1, "b", -0.00997058);
+    close(&res, "indirect", 2, "b", -0.00499405);
+    close(&res, "effects", 1, "b", 0.65348822);
+    close(&res, "effects", 1, "se", 0.13969261);
+    close(&res, "effects", 1, "p", 7.86292807e-05);
+}
+
+#[test]
+fn moderation_reports_the_ranges_of_the_moderator() {
+    let Some(r) = rscript() else { return };
+    // y = x * w exactly, plus a small pattern: the slope changes sign at w = 0.
+    let mut csv = String::from("x,w,y,g\n");
+    for i in 0..60 {
+        let (x, w) = ((i % 7) as f64 - 3.0, (i % 11) as f64 - 5.0);
+        let wobble = if i % 3 == 0 { 0.4 } else { -0.2 };
+        let g = ["a", "b", "c"][i % 3];
+        csv.push_str(&format!("{x},{w},{},{g}\n", x * w + wobble));
+    }
+    let data = open_csv(&csv);
+    let res = run_analysis(&data, &model_request(&data, "y", "x", &[], Some("w")), &r).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "regions").unwrap();
+    let col = |name| t.columns.iter().position(|c| c.key == name).unwrap();
+    let directions: Vec<_> = t.rows.iter().map(|r| r.cells[col("direction")]).collect();
+    assert_eq!(directions, [Some(-1.0), Some(0.0), Some(1.0)]);
+    let people: f64 = t
+        .rows
+        .iter()
+        .map(|r| r.cells[col("percent")].unwrap())
+        .sum();
+    assert!((people - 100.0).abs() < 1e-9);
+
+    // A text moderator gives one relationship per group and no ranges.
+    let res = run_analysis(&data, &model_request(&data, "y", "x", &[], Some("g")), &r).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "conditional").unwrap();
+    let groups: Vec<_> = t.rows.iter().map(|r| r.label.names[0].as_str()).collect();
+    assert_eq!(groups, ["a", "b", "c"]);
+    assert!(res.tables.iter().all(|t| t.id != "regions"));
+}
+
+#[test]
+fn models_explain_choices_that_cannot_work() {
+    let data = open_csv(ATTITUDE);
+    let code = |req: &DataAnalysisRequest| error_code(run_analysis(&data, req, Path::new("none")));
+    let req = |mediators: &[&str], moderator| {
+        model_request(&data, "rating", "complaints", mediators, moderator)
+    };
+    assert_eq!(code(&req(&[], None)), "choose_columns");
+    assert_eq!(code(&req(&["complaints"], None)), "same_column_twice");
+    assert_eq!(code(&req(&[], Some("rating"))), "same_column_twice");
+    let mut wrong = req(&["learning"], None);
+    wrong.categories = vec!["V4".into()];
+    assert_eq!(code(&wrong), "not_numeric");
+
+    let Some(r) = rscript() else { return };
+    let data = open_csv("x,g,m,two,y\n1,a,2,1,3\n2,b,3,2,5\n3,c,5,1,4\n4,a,4,2,8\n5,b,7,1,6\n6,c,6,2,9\n7,a,9,1,8\n");
+    let run = |outcome, focal, m| {
+        error_code(run_analysis(
+            &data,
+            &model_request(&data, outcome, focal, &[m], None),
+            &r,
+        ))
+    };
+    assert_eq!(run("y", "g", "m"), "two_categories_only");
+    assert_eq!(run("y", "x", "two"), "result_with_two_values");
+}
+
+#[test]
+fn output_files_are_replaced_whole_and_checked_when_opened() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let path = dir.path().join("مخرجات.tsout");
+    let path = path.to_str().unwrap();
+    let doc = |n: f64| json!({ "format": "thesis-studio-output", "v": 1, "items": [n] });
+    svc.save_output_file(path, &doc(0.1 + 0.2)).unwrap();
+    assert_eq!(svc.open_output_file(path).unwrap(), doc(0.1 + 0.2));
+    svc.save_output_file(path, &doc(2.0)).unwrap();
+    assert_eq!(svc.open_output_file(path).unwrap(), doc(2.0));
+    // No half-written copy stays behind.
+    let left = std::fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().contains("tsout"))
+        .count();
+    assert_eq!(left, 1);
+
+    let code = |r: Result<serde_json::Value, _>| match r {
+        Err(CoreError::Data { code, .. }) => code,
+        other => panic!("{other:?}"),
+    };
+    for (text, expected) in [
+        ("not json", "output_unreadable"),
+        ("{\"format\":\"other\",\"v\":1}", "output_unreadable"),
+        (
+            "{\"format\":\"thesis-studio-output\",\"v\":2}",
+            "output_newer",
+        ),
+    ] {
+        std::fs::write(path, text).unwrap();
+        assert_eq!(code(svc.open_output_file(path)), expected);
+    }
+    assert_eq!(
+        code(svc.open_output_file(&format!("{path}.missing"))),
+        "file_not_found"
+    );
+    // A data file can never be overwritten by mistake.
+    assert!(svc
+        .save_output_file(dir.path().join("data.sav").to_str().unwrap(), &doc(1.0))
+        .is_err());
+
+    assert_eq!(svc.load_outputs_draft().unwrap(), None);
+    svc.save_outputs_draft(&doc(3.0)).unwrap();
+    assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
+    assert_eq!(svc.load_analysis_session().unwrap(), None);
 }

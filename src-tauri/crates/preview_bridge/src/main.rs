@@ -15,6 +15,7 @@ use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::{
     ComparisonSpec, ExplainerRequest, ManifestGenerationRequest, RunRequest,
 };
+use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::AppService;
 
 fn env_or(key: &str, default: &str) -> String {
@@ -353,6 +354,24 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "prepare_dataset" => {
+            let preparation: Preparation = serde_json::from_value(
+                args.get("preparation")
+                    .cloned()
+                    .ok_or("Missing preparation")?,
+            )
+            .map_err(|e| e.to_string())?;
+            serde_json::to_value(
+                svc.prepare_dataset(&req_s("token")?, &preparation)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
+        "check_dataset" => serde_json::to_value(
+            svc.check_dataset(&req_s("token")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
         "save_analysis_session" => svc
             .save_analysis_session(args.get("session").filter(|v| !v.is_null()))
             .map(|()| Value::Null)
@@ -360,6 +379,21 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         "load_analysis_session" => svc
             .load_analysis_session()
             .map(|v| v.unwrap_or(Value::Null))
+            .map_err(|e| e.to_string()),
+        "save_outputs_draft" => svc
+            .save_outputs_draft(args.get("draft").ok_or("Missing draft")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "load_outputs_draft" => svc
+            .load_outputs_draft()
+            .map(|v| v.unwrap_or(Value::Null))
+            .map_err(|e| e.to_string()),
+        "save_output_file" => svc
+            .save_output_file(&req_s("path")?, args.get("doc").ok_or("Missing doc")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "open_output_file" => svc
+            .open_output_file(&req_s("path")?)
             .map_err(|e| e.to_string()),
         "run_number_check" => serde_json::to_value(
             svc.run_number_check(&req_s("id")?)

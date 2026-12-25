@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import { NO_PREPARATION } from "./analysisChoices";
+import { blankCoding, guessRange, itemColumns, otherTextColumns, suggestAxes, suggestCodings } from "./questionnaire";
+
+const column = (key: string, name: string, answers: Record<string, number> | number[], patch: Partial<DataColumn> = {}): DataColumn => {
+  const list = Array.isArray(answers)
+    ? answers.map((value) => ({ value, text: String(value), count: 10 }))
+    : Object.entries(answers).map(([text, count], i) => ({ value: i + 1, text, count }));
+  return {
+    key, name, description: null, kind: Array.isArray(answers) ? "numeric" : "text", valid: list.reduce((n, a) => n + a.count, 0), missing: 0,
+    distinct: list.length, strayText: [], categorical: true, labelled: false, suspectCodes: [], answers: list, origin: null, ...patch,
+  };
+};
+const file = (...columns: DataColumn[]): DatasetSummary => ({
+  token: "t", sha256: "s", fileName: "f", sheet: null, sheets: [], encoding: null, rows: 50, preview: [], columns,
+});
+const numbers = (...columns: DataColumn[]) =>
+  suggestCodings(file(...columns), NO_PREPARATION).map((d) => Object.fromEntries(d.answers.map((a) => [a.text, a.value])));
+
+describe("numbers for answers in words", () => {
+  it("recognises the usual scales in either spelling", () => {
+    expect(numbers(column("V1", "a", { "موافق بشدة": 9, موافق: 8, محايد: 7, "غير موافق": 6, "غير موافق بشدة": 5 }))).toEqual([
+      { "موافق بشدة": 5, موافق: 4, محايد: 3, "غير موافق": 2, "غير موافق بشدة": 1 },
+    ]);
+    expect(numbers(column("V1", "a", { "أوافق": 9, "لا أوافق": 6, "أوافق إلى حدٍّ ما": 3 }))).toEqual([{ "أوافق": 3, "أوافق إلى حدٍّ ما": 2, "لا أوافق": 1 }]);
+    expect(numbers(column("V1", "a", { "دائمًا": 9, "أحياناً": 6, "أبدًا": 3 }))).toEqual([{ "دائمًا": 3, "أحياناً": 2, "أبدًا": 1 }]);
+    expect(numbers(column("V1", "a", { "بدرجة كبيرة جداً": 9, "بدرجة كبيرة": 9, "بدرجة متوسطة": 6, "بدرجة قليلة": 3, "بدرجة قليلة جداً": 1 }))).toEqual([
+      { "بدرجة كبيرة جداً": 5, "بدرجة كبيرة": 4, "بدرجة متوسطة": 3, "بدرجة قليلة": 2, "بدرجة قليلة جداً": 1 },
+    ]);
+    expect(numbers(column("V1", "a", { "Strongly agree": 9, Agree: 9, Disagree: 6, "Strongly disagree": 3 }))).toEqual([
+      { "Strongly agree": 4, Agree: 3, Disagree: 2, "Strongly disagree": 1 },
+    ]);
+    expect(numbers(column("V1", "a", { نعم: 9, لا: 9 }))).toEqual([{ نعم: 1, لا: 0 }]);
+  });
+
+  it("never gives two different answers of one column the same number", () => {
+    expect(numbers(column("V1", "a", { Excellent: 9, "Very good": 8, Good: 7, Fair: 6, Poor: 5 }))).toEqual([{ Excellent: 5, "Very good": 4, Good: 3, Fair: 2, Poor: 1 }]);
+    expect(numbers(column("V1", "a", { ممتاز: 9, "جيد جدًا": 8, جيد: 7, مقبول: 6, ضعيف: 5 }))).toEqual([{ ممتاز: 5, "جيد جدًا": 4, جيد: 3, مقبول: 2, ضعيف: 1 }]);
+    expect(numbers(column("V1", "a", { موافق: 20, محايد: 9, "موافق إلى حد ما": 9, "غير موافق": 6 }))[0]).toMatchObject({ محايد: undefined, "موافق إلى حد ما": undefined });
+  });
+
+  it("never gives “I don't know” the middle, and asks about a word it does not know", () => {
+    expect(numbers(column("V1", "a", { نعم: 20, "إلى حد ما": 9, لا: 9, "لا أعرف": 4, نعمم: 1 }))).toEqual([
+      { نعم: 3, "إلى حد ما": 2, لا: 1, "لا أعرف": null, نعمم: undefined },
+    ]);
+  });
+
+  it("keeps one scale for columns of one kind and names those without the outer answers", () => {
+    const [draft] = suggestCodings(
+      file(column("V1", "a", { "موافق بشدة": 9, موافق: 8, "غير موافق": 6 }), column("V2", "b", { موافق: 8, محايد: 7, "غير موافق": 6 }), column("V3", "النوع", { ذكر: 9, أنثى: 9 })),
+      NO_PREPARATION,
+    );
+    expect(draft.columns).toEqual(["V1", "V2"]);
+    expect(draft.answers.map((a) => a.value)).toEqual([5, 4, 3, 2]);
+    expect(draft.narrow).toEqual(["V2"]);
+  });
+
+  it("repairs a number column with a stray word, and leaves gender to the person", () => {
+    const data = file(column("V1", "a", { "1": 9, "٢": 8, "3": 7, خطأ: 1 }, { strayText: ["خطأ"] }), column("V2", "النوع", { ذكر: 9, أنثى: 9 }), column("V3", "x", { ذكر: 3 }));
+    const drafts = suggestCodings(data, NO_PREPARATION);
+    expect(drafts.map((d) => d.answers.map((a) => a.value))).toEqual([[3, 2, 1, undefined]]);
+    expect(otherTextColumns(data, NO_PREPARATION, drafts).map((c) => c.key)).toEqual(["V2"]);
+    expect(blankCoding(data, NO_PREPARATION, "V2").answers.every((a) => a.value === undefined)).toBe(true);
+  });
+});
+
+describe("axes", () => {
+  it("reads them from the column names", () => {
+    const five = [1, 2, 3, 4, 5];
+    const names = ["سهولة 1: المنصة سهلة", "سهولة 2: سريعة", "سهولة 3: واضحة", "Q2_1", "Q2_2", "Q2_3", "قيّم ما يلي [الشرح واضح]", "قيّم ما يلي [الوقت كافٍ]", "قيّم ما يلي [المكان مناسب]", "العمر"];
+    const data = file(...names.map((n, i) => column(`V${i + 1}`, n, five)));
+    expect(suggestAxes(data, NO_PREPARATION).map((a) => [a.name, a.items.length])).toEqual([["سهولة", 3], ["Q2", 3], ["قيّم ما يلي", 3]]);
+  });
+
+  it("starts from the options, not only from the answers seen", () => {
+    expect(guessRange([column("V1", "a", [2, 3, 4])])).toEqual([1, 5]);
+    const coded = column("C1", "a", [2, 3], { origin: { type: "coded", from: "V1", answers: [{ text: "x", value: 1 }, { text: "y", value: 3 }, { text: "z", value: null }] } });
+    expect(guessRange([coded])).toEqual([1, 3]);
+    expect(itemColumns(file(coded, column("V2", "b", [1.5, 2]), column("V3", "c", { a: 1 }))).map((c) => c.key)).toEqual(["C1"]);
+  });
+});
