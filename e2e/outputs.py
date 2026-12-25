@@ -121,8 +121,8 @@ def main():
             assert sav.startswith(b"$FL2") and "ROWMARKER39".encode() in sav and "الدرجة".encode() in sav
             shot("8-spss-data")
             nav("المخرجات")
-            button("احفظ المخرجات").click()
-            page.get_by_text("محفوظة في مخرجات.tsout").wait_for()
+            shell.file_menu(page, "save")
+            expect(page.locator(".top-thesis")).to_contain_text("محفوظة")
             text = saved.read_text(encoding="utf-8")
             assert "ROWMARKER" not in text and len(json.loads(text)["items"]) == 3
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
@@ -143,7 +143,7 @@ def main():
             page.goto(url)
             desktop()
             nav("المخرجات")
-            shell.more(page, "افتح ملف مخرجات")
+            shell.file_menu(page, "open")
             expect(entries).to_have_count(3)
             entries.first.click()
             assert numbers() == before
@@ -154,11 +154,11 @@ def main():
             # 5. Deleting can be undone. Unsaved changes are not lost without a question.
             nav("المخرجات")
             entries.first.click()
-            button("احذف").click()
+            shell.result_menu(page, "remove")
             expect(entries).to_have_count(2)
             button("تراجع").click()
             expect(entries.first).to_have_text("الفرق بين الذكور والإناث")
-            shell.more(page, "افتح ملف مخرجات")
+            shell.file_menu(page, "open")
             page.get_by_role("dialog").wait_for()
             shot("3-question")
             page.keyboard.press("Escape")
@@ -181,13 +181,13 @@ def main():
             data.unlink()
             desktop()
             nav("المخرجات")
-            shell.more(page, "افتح ملف مخرجات")
+            shell.file_menu(page, "open")
             button("أكمل دون حفظ").click()
             page.get_by_text("ملف بياناتها ليس في مكانه").wait_for()
             entries.first.click()
             assert numbers() == before
             saved.write_text("{}")
-            shell.more(page, "افتح ملف مخرجات")
+            shell.file_menu(page, "open")
             page.get_by_role("alert").filter(has_text="ليس ملف مخرجات").wait_for()
             expect(entries).to_have_count(3)
 
@@ -207,7 +207,7 @@ def main():
             script.get_by_text("plot(scores").wait_for()
             shot("7-script")
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
-                page.get_by_role("group", name="ضع هذه وحدها في:").get_by_role("button", name=name).click()
+                shell.export_one(page, name)
                 page.locator("[role=status]", has_text=f".{ending}").wait_for()
                 with zipfile.ZipFile(saved.with_suffix(f".{ending}")) as z:
                     assert [n for n in z.namelist() if n.endswith("media/image1.png")]

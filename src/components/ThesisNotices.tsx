@@ -1,69 +1,15 @@
 import React, { useEffect, useRef } from "react";
-import { FilePlus2, FolderOpen, Save, X } from "lucide-react";
 import { useI18n } from "../i18n";
-import { useNotKept } from "../keep";
 import { explainOutputError } from "../i18n/outputs";
 import { thesesText } from "../i18n/theses";
-import { forgetThesis, thesisName, useRecentTheses } from "../recentTheses";
+import { useNotKept } from "../keep";
 import type { useTheses } from "../views/useTheses";
 import "../styles/ease.css";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 type Theses = ReturnType<typeof useTheses>;
 
-/** The thesis that is open, and the way to another one. */
-export const ThesisBar: React.FC<{ theses: Theses }> = ({ theses }) => {
-  const { locale } = useI18n();
-  const t = thesesText[locale];
-  const recent = useRecentTheses();
-  const { name, path, hasWork, unsaved, busy } = theses;
-  if (!theses.can) return null;
-  const others = recent.filter((r) => r.path !== path);
-  return (
-    <section className="thesis-bar" aria-label={t.title}>
-      <div>
-        <h2 className="sheet-title"><bdi>{name ?? t.title}</bdi></h2>
-        <p className="sheet-meta">{name ? (unsaved ? t.changed : t.saved) : hasWork ? t.unnamed : ""} {t.what}</p>
-      </div>
-      <div className="row-wrap">
-        {(hasWork || path) && (
-          <>
-            <button type="button" className="btn" onClick={theses.save} disabled={theses.saving}>
-              <Save size={15} aria-hidden="true" />
-              {path ? t.saveChanges : t.save}
-            </button>
-            <button type="button" className="btn" onClick={theses.start} disabled={busy}>
-              <FilePlus2 size={15} aria-hidden="true" />
-              {t.start}
-            </button>
-          </>
-        )}
-        <button type="button" className="btn" onClick={theses.pick} disabled={busy}>
-          <FolderOpen size={15} aria-hidden="true" />
-          {t.open}
-        </button>
-      </div>
-      {others.length > 0 && (
-        <div>
-          <h3 className="field-label">{t.recent}</h3>
-          <ul className="recent">
-            {others.map((r) => (
-              <li key={r.path}>
-                <button type="button" className="link" title={r.path} onClick={() => theses.open(r.path)} disabled={busy}>
-                  <bdi>{thesisName(r.path)}</bdi>
-                </button>
-                <span className="sheet-meta">{t.last(new Date(r.at).toLocaleDateString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium" }))}</span>
-                <button type="button" className="btn btn-sm" aria-label={t.forget(thesisName(r.path))} title={t.forget(thesisName(r.path))} onClick={() => forgetThesis(r.path)}>
-                  <X size={15} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-};
+const PASSES = 12000;
 
 /** What came of the last move between theses, and the question before one. They stand on every page, because a file can be dropped on any. */
 export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindData: () => void }> = ({ theses, error, onFindData }) => {
@@ -71,12 +17,20 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
   const t = thesesText[locale];
   const { notice, setNotice, answer } = theses;
   const notKept = useNotKept();
+  const wrong = notice?.failed !== undefined || notice?.wrong === true;
   // A file can be dropped while the page is scrolled down.
   const box = useRef<HTMLDivElement | null>(null);
   // Braces: a new Chromium answers scrollIntoView with a promise, which is no clean-up for an effect.
   useEffect(() => {
     box.current?.scrollIntoView?.({ block: "nearest" });
   }, [notice]);
+  // Good news needs no answer, and would stand over the page. Everything else waits for the person.
+  const passing = notice !== null && !wrong && !notice.warn && !notice.dataMissing;
+  useEffect(() => {
+    if (!passing) return;
+    const timer = window.setTimeout(() => setNotice(null), PASSES);
+    return () => clearTimeout(timer);
+  }, [passing, notice, setNotice]);
   return (
     <>
       {notKept && theses.can && (
@@ -88,7 +42,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
         </div>
       )}
       {notice && !(notice.failed && error === null) && (
-        <div ref={box} className={`callout ${notice.failed ? "callout-err" : notice.dataMissing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={notice.failed ? "alert" : "status"}>
+        <div ref={box} className={`callout ${wrong ? "callout-err" : notice.dataMissing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={wrong ? "alert" : "status"}>
           <div>
             {notice.lines.map((line, i) => <p key={i}>{line(t)}</p>)}
             {notice.failed && <p>{explainOutputError(error, locale)}</p>}

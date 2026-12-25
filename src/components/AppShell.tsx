@@ -38,6 +38,8 @@ interface AppShellProps {
   /** The Analysis page and the My data page are two sides of one open file. */
   analysing: boolean;
   onOpenMenu: (id: MenuId) => void;
+  /** The File menu, the name of the open thesis and what is saved of it. */
+  fileMenu?: React.ReactNode;
   /** The open data file, shown on every page. */
   file: { name: string; facts: string } | null;
   /** How many saved results there are. */
@@ -74,6 +76,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeSection,
   analysing,
   onOpenMenu,
+  fileMenu,
   file,
   results,
   find,
@@ -156,6 +159,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </svg>
           <span dir="ltr">{t.appName}</span>
         </div>
+        {fileMenu}
         {file && (
           <button type="button" className="top-file" onClick={() => onOpenMenu("data")} title={tx("Open My data", "افتح صفحة بياناتي")}>
             <FileSpreadsheet size={17} aria-hidden="true" />

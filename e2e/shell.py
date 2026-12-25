@@ -53,12 +53,20 @@ def thesis(page, tool):
 
 def more(page, action):
     """An action of the More list on Output."""
-    page.locator(".main-content h1").first.wait_for(state="attached")
-    if not page.locator(".out-tools").count():
-        page.get_by_role("button", name=action, exact=True).click()
-        return
     page.locator(".out-tools .menu > button").last.click()
-    page.locator(".menu-list button", has_text=action).click()
+    page.locator(f'.out-tools .act-list [data-name="{action}"]').click()
+
+
+def file_menu(page, act):
+    """An entry of the File menu: new, open, save, save-as, docx, xlsx, pdf or spss."""
+    page.locator(".topbar .top-menu").click()
+    page.locator(f'.topbar .act-list [data-act="{act}"]').click()
+
+
+def result_menu(page, act):
+    """An entry of the menu of the open result: rename, note, code, up, down or remove."""
+    page.locator(".out-acts .menu-dots").click()
+    page.locator(f'.out-acts .act-list [data-act="{act}"]').click()
 
 
 def resume(page):
@@ -82,4 +90,10 @@ def side(page, name):
 def export_all(page, name):
     """Puts the whole list in Word or Excel."""
     page.locator(".out-tools .menu > button").first.click()
-    page.locator(".menu-list button", has_text=name).click()
+    page.locator(f'.out-tools .act-list [data-name="{name}"]').click()
+
+
+def export_one(page, name):
+    """Puts the open result alone in Word or Excel."""
+    page.locator(".out-acts .menu > button").first.click()
+    page.locator(f'.out-acts .act-list [data-name="{name}"]').click()

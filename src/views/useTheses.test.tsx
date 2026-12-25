@@ -75,3 +75,30 @@ it("never gives a thesis the data that was only looked at beside it", async () =
   expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", own);
   expect(openFrom).toHaveBeenCalledWith("/b.tsout");
 });
+
+it("goes on in a copy under a new name, and names a first file after its data", async () => {
+  const t = theses({ path: "C:\\رسائل\\a.tsout" }, { snapshot: session() });
+  await act(() => t.current.saveAs());
+  expect(pickPlace.mock.lastCall?.[1]).toBe("C:\\رسائل\\a - copy.tsout");
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", session());
+  const first = theses({}, { offer: session() });
+  await act(() => first.current.save());
+  expect(pickPlace.mock.lastCall?.[1]).toBe("f.tsout");
+});
+
+it("copies a thesis that is not open, and never over the open one", async () => {
+  const read = vi.spyOn(client.api, "openOutputFile").mockResolvedValue({ v: 1, items: ["x"] });
+  const write = vi.spyOn(client.api, "saveOutputFile").mockResolvedValue(undefined);
+  const t = theses({ path: "/open.tsout" }, {});
+  pickPlace.mockResolvedValueOnce("/open.tsout");
+  await act(() => t.current.duplicate("/b.tsout"));
+  expect(write).not.toHaveBeenCalled();
+  expect(t.current.notice?.warn).toBe(true);
+  await act(() => t.current.duplicate("/b.tsout"));
+  expect(pickPlace.mock.lastCall?.[1]).toBe("/b - copy.tsout");
+  expect(write).toHaveBeenCalledWith("/new.tsout", { v: 1, items: ["x"] });
+  expect(saveTo).not.toHaveBeenCalled();
+  read.mockRejectedValueOnce(new Error("file_not_found"));
+  await act(() => t.current.duplicate("/gone.tsout"));
+  expect(t.current.notice?.wrong).toBe(true);
+});

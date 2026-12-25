@@ -101,7 +101,7 @@ def main():
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
                 target = saved / f"theories.{ending}"
                 desktop(target)
-                page.get_by_role("group", name="ضع هذه وحدها في:").get_by_role("button", name=name).click()
+                shell.export_one(page, name)
                 page.locator("[role=status]", has_text=f".{ending}").wait_for()
                 with zipfile.ZipFile(target) as z:
                     inside = "".join(z.read(n).decode() for n in z.namelist() if n.endswith(".xml"))

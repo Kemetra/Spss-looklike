@@ -32,7 +32,7 @@ const NumberField: React.FC<{ label: string; value: number; min: number; max: nu
 };
 
 /** The looks as small samples, and the settings of the one that is chosen. */
-export const LookPicker: React.FC = () => {
+export const LookPicker: React.FC<{ /** What else belongs to the files, such as their language. */ children?: React.ReactNode }> = ({ children }) => {
   const { locale } = useI18n();
   const t = looksText[locale];
   const look = useSavedLook();
@@ -143,6 +143,7 @@ export const LookPicker: React.FC = () => {
           <p className="sheet-meta">{t.hint}</p>
           {look.style === "thesis" && <p className="sheet-meta">{t.thesisHint}</p>}
           {look.style !== "app" && <p className="sheet-meta">{t.wide}</p>}
+          {children}
         </fieldset>
       )}
     </details>

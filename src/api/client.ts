@@ -111,14 +111,27 @@ export async function pickOpenFileDialog(title: string, ext: string, kind = ext.
   return null;
 }
 
+export const DATA_EXTENSIONS = ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav", "zsav"];
+
 export async function pickDataFileDialog(title: string): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
   const chosen = await open({
     multiple: false,
     title,
-    filters: [{ name: "Excel, CSV, SPSS", extensions: ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav", "zsav"] }],
+    filters: [{ name: "Excel, CSV, SPSS", extensions: DATA_EXTENSIONS }],
   });
+  return typeof chosen === "string" ? chosen : null;
+}
+
+/** The old kind cannot be read. The app says so, and how to make the new kind of it. */
+export const SPSS_OUTPUT = ["spv", "spo"];
+
+/** Everything that the app opens. What a file is, is known by its name afterwards. */
+export async function pickAnyFileDialog(title: string, kind: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const chosen = await open({ multiple: false, title, filters: [{ name: kind, extensions: ["tsout", ...DATA_EXTENSIONS, ...SPSS_OUTPUT] }] });
   return typeof chosen === "string" ? chosen : null;
 }
 

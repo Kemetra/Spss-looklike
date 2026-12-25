@@ -111,7 +111,7 @@ def main():
             page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|save' || command === 'plugin:dialog|open'"), [f"http://127.0.0.1:{BRIDGE}", str(thesis)])
             nav("المخرجات")
             shell.thesis(page, "راجع أرقام رسالتي")
-            button("افتح ملف الوورد").click()
+            button("افتح ملف Word").click()
             page.get_by_text("جداول تحتاج مراجعة (1)").wait_for()
             finding = page.locator("article tbody tr")
             expect(finding).to_have_count(1)

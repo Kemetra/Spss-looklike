@@ -1,8 +1,8 @@
 import React from "react";
 import { ArrowLeft, ArrowRight, BookOpenText, ChartColumn, CircleHelp, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2 } from "lucide-react";
-import { api, pickDataFileDialog } from "../api/client";
+import { api } from "../api/client";
 import type { MenuId } from "../components/AppShell";
-import { ThesisBar } from "../components/ThesisBar";
+import { ThesisList } from "../components/ThesisList";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
@@ -22,10 +22,12 @@ export const HomeView: React.FC<{
   planning: ReturnType<typeof usePlanning>;
   onOpen: (id: MenuId) => void;
   onChooser: () => void;
+  /** Data, a thesis or an SPSS output: one window opens all of them. */
+  onOpenFile: () => void;
   /** How to get R, while it is missing. */
   rSetup?: React.ReactNode;
   theses: ReturnType<typeof useTheses>;
-}> = ({ analysis, outputs, planning, onOpen, onChooser, rSetup, theses }) => {
+}> = ({ analysis, outputs, planning, onOpen, onChooser, onOpenFile, rSetup, theses }) => {
   const { locale, tx, dir } = useI18n();
   const t = dataAnalysisText[locale];
   const { data, offer, busy } = analysis;
@@ -35,13 +37,7 @@ export const HomeView: React.FC<{
   const scales = planning.library?.length ?? 0;
   const file = data?.fileName ?? offer?.fileName;
 
-  const chooseFile = async () => {
-    if (!api.isTauri()) return onOpen("data");
-    const path = await pickDataFileDialog(t.openFile);
-    if (!path) return;
-    onOpen("data");
-    await analysis.lookAt(path);
-  };
+  const chooseFile = () => (api.isTauri() ? onOpenFile() : onOpen("data"));
   /** A file that cannot be found is asked for on the page of the analysis. */
   const resume = () => {
     onOpen("analyse");
@@ -98,7 +94,7 @@ export const HomeView: React.FC<{
 
       {rSetup}
 
-      <ThesisBar theses={theses} />
+      <ThesisList theses={theses} />
 
       <section>
         <h2 className="sheet-title">{tx("The steps of your work", "خطوات رسالتك")}</h2>

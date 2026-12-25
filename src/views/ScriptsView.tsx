@@ -149,7 +149,7 @@ export const ScriptsView: React.FC<{
                     </div>
                   )}
                 </div>
-                <RCodeEditor ref={editor} value={code} labelledBy="rs-code-label" onChange={edit} onRun={run} />
+                <RCodeEditor ref={editor} value={code} labelledBy="rs-code-label" onChange={edit} onRun={run} onSave={api.isTauri() ? saveScript : undefined} />
                 {data && (
                   <details className="da-preview">
                     <summary>{t.columns}</summary>

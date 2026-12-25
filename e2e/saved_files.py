@@ -115,20 +115,17 @@ def model_page(page, work):
     page.wait_for_timeout(200)
     expect(page.locator("section[aria-label='النتيجة']")).to_have_attribute("aria-busy", "false", timeout=60000)
     shell.go(page, "outputs")
-    box = page.get_by_role("checkbox", name="إجابات كل شخص في صفحة HTML")
-    expect(box).to_be_checked()
     out = work / "out.html"
     texts = []
-    for name in ("with", "without"):
+    for name, entry in (("with", "HTML مع إجابات كل شخص"), ("without", "HTML")):
         out.unlink(missing_ok=True)
-        shell.export_all(page, "HTML")
+        shell.export_all(page, entry)
         for _ in range(600):
             if out.exists() and out.read_text().rstrip().endswith("</html>"):
                 break
             page.wait_for_timeout(100)
         (work / "model").mkdir(exist_ok=True)
         texts.append(out.rename(work / "model" / f"ar-{name}.html").read_text())
-        box.uncheck()
     # A card that holds only the answers of people goes with them.
     for text, there in zip(texts, (True, False)):
         assert ("Indicator data (standardized)" in text) == there

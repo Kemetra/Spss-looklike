@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, BookOpen, ChartColumn, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
-import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
+import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
 import { AiPlanForm, PlanCard } from "./PlanPanel";
@@ -117,7 +117,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; onShowOutputs: () => void; /** The results chapter, to know what is in it already. */ chapter: Chapter | null; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, items, startChooser, rSetup, onChooseAnalysis, onShowOutputs, chapter, onPage }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; /** The results chapter, to know what is in it already. */ chapter: Chapter | null; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, items, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, chapter, onPage }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -225,24 +225,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   /** The names of the example's constructs, in the language of the page. */
   const named = (example: Choices): Choices => ({ ...example, constructs: example.constructs.map((c, i) => ({ ...c, name: t.sample.constructs[i] })) });
   const offering = offer !== null && !data && !look;
-
-  /** How saving the data went, shown beside its button on every tab until the data changes. */
-  const [savedData, setSavedData] = useState<{ token: string; file?: string; error?: unknown } | null>(null);
-  const saveData = async () => {
-    if (!data) return;
-    const dest = await pickSaveFileDialog(t.saveSpss, `${data.fileName.replace(/\.[^.]+$/, "")}.sav`, "sav", "SPSS");
-    if (!dest) return;
-    setBusy("save");
-    setSavedData(null);
-    try {
-      await api.saveDataset(data.token, dest);
-      setSavedData({ token: data.token, file: dest.split(/[\\/]/).pop() ?? dest });
-    } catch (e) {
-      setSavedData({ token: data.token, error: e });
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const save = async () => {
     if (!result || !fresh) return;
@@ -867,7 +849,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             )}
             {api.isTauri() && (
-              <button type="button" className="btn btn-sm" onClick={saveData} disabled={busy !== null}>
+              <button type="button" className="btn btn-sm" onClick={onSaveData} disabled={busy !== null}>
                 <FileDown size={14} aria-hidden="true" />
                 {t.saveSpss}
               </button>
@@ -880,16 +862,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             </button>
             <span className="sheet-meta">{tx("Or check and prepare the data below first.", "أو راجع البيانات وجهّزها أولًا من الأسفل.")}</span>
           </p>
-          {savedData?.token === data.token &&
-            (savedData.file ? (
-              <p className="sheet-meta" role="status">
-                {t.savedSpss(`\u2068${savedData.file}\u2069`)}
-              </p>
-            ) : (
-              <p className="callout callout-err" role="alert">
-                {explainError(savedData.error, locale)}
-              </p>
-            ))}
           {sampleNotice}
           {notices}
           <details className="da-preview">

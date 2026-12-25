@@ -54,14 +54,16 @@ export const RCodeEditor: React.FC<{
   labelledBy: string;
   onChange: (value: string) => void;
   onRun: () => void;
+  /** Ctrl+S while the script is written is for the script, not for the thesis. */
+  onSave?: () => void;
   ref?: React.Ref<RCodeEditorHandle>;
-}> = ({ value, labelledBy, onChange, onRun, ref }) => {
+}> = ({ value, labelledBy, onChange, onRun, onSave, ref }) => {
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
   // The editor is built once and reads the latest of these from here.
-  const latest = useRef({ value, onChange, onRun });
+  const latest = useRef({ value, onChange, onRun, onSave });
   useEffect(() => {
-    latest.current = { value, onChange, onRun };
+    latest.current = { value, onChange, onRun, onSave };
   });
 
   useEffect(() => {
@@ -77,6 +79,13 @@ export const RCodeEditor: React.FC<{
                 run: () => {
                   latest.current.onRun();
                   return true;
+                },
+              },
+              {
+                key: "Mod-s",
+                run: () => {
+                  latest.current.onSave?.();
+                  return latest.current.onSave !== undefined;
                 },
               },
             ]),

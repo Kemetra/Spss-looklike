@@ -101,11 +101,11 @@ def main():
             # 3. An old output file opens in the list, with its tables, and says what cannot be shown.
             nav("المخرجات")
             choose(old)
-            shell.more(page, "افتح مخرجات SPSS")
+            shell.file_menu(page, "open")
             page.get_by_role("alert").filter(has_text="SPSS 15").wait_for()
             shot("4-empty")
             choose(FILES / "reader.spv")
-            shell.more(page, "افتح مخرجات SPSS")
+            shell.file_menu(page, "open")
             expect(entries).to_have_count(1)
             expect(entries.first).to_have_text("reader")
             expect(page.get_by_role("alert")).to_have_count(0)
@@ -119,7 +119,7 @@ def main():
 
             # 4. Into Word and Excel, where the numbers stay numbers.
             for name, ending in (("Word", "docx"), ("Excel", "xlsx")):
-                page.get_by_role("group", name="ضع هذه وحدها في:").get_by_role("button", name=name).click()
+                shell.export_one(page, name)
                 page.get_by_text(f"تم الحفظ: reader.{ending}").wait_for()
             word, sheet = inside(work / "reader.docx"), inside(work / "reader.xlsx")
             assert "Pearson Correlation" in word and "NOSUCHCOMMAND" not in word
@@ -135,9 +135,9 @@ def main():
             nav("المخرجات")
             expect(tables).to_have_count(12)
             assert tables.all_inner_texts() == before
-            button("احفظ المخرجات").click()
-            page.get_by_text("محفوظة في المخرجات.tsout").wait_for()
-            saved = json.loads((work / "المخرجات.tsout").read_text(encoding="utf-8"))
+            shell.file_menu(page, "save")
+            expect(page.locator(".top-thesis")).to_contain_text("محفوظة")
+            saved = json.loads((work / "رسالتي.tsout").read_text(encoding="utf-8"))
             assert [i["kind"] for i in saved["items"]] == ["spss"]
 
             # 6. Both languages, every supported size.

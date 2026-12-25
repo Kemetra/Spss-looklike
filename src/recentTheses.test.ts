@@ -1,16 +1,24 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_SAVED, getSaved, lookToKeep, setLook, takeLook } from "./look";
-import { readRecent, thesisName } from "./recentTheses";
+import { readRecent, samePlace, thesisName } from "./recentTheses";
 import { droppedAs } from "./views/useFileDrop";
 
 describe("the last theses", () => {
-  it("are the newest of each file, eight at the most", () => {
-    const raw = [{ path: "a.tsout", at: "2" }, { path: "a.tsout", at: "1" }, null, { path: 3 }, ...Array.from({ length: 12 }, (_, i) => ({ path: `${i}.tsout`, at: "0" }))];
+  it("are the newest of each file, thirty at the most", () => {
+    const raw = [{ path: "a.tsout", at: "2" }, { path: "a.tsout", at: "1" }, null, { path: 3 }, ...Array.from({ length: 40 }, (_, i) => ({ path: `${i}.tsout`, at: "0" }))];
     const list = readRecent(raw);
-    expect(list).toHaveLength(8);
+    expect(list).toHaveLength(30);
     expect(list[0]).toEqual({ path: "a.tsout", at: "2" });
     expect(list.filter((t) => t.path === "a.tsout")).toHaveLength(1);
     expect(readRecent("x")).toEqual([]);
+  });
+
+  it("know a place on Windows however it is written, and two names on other systems", () => {
+    expect(samePlace("C:\\T\\Thesis.tsout", "c:/t/thesis.tsout")).toBe(true);
+    expect(samePlace("\\\\uni\\T.tsout", "//UNI/t.tsout")).toBe(true);
+    expect(samePlace("/home/A.tsout", "/home/a.tsout")).toBe(false);
+    expect(samePlace(null, "a")).toBe(false);
+    expect(readRecent([{ path: "C:\\A.tsout", at: "2" }, { path: "c:\\a.tsout", at: "1" }])).toHaveLength(1);
   });
 
   it("are called by the name of their file", () => {
