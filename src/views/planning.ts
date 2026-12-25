@@ -16,6 +16,12 @@ const whole = (text: string) => {
   return n !== null && Number.isInteger(n) ? n : null;
 };
 
+/** The people of the main sentence: for one's own size of effect, or else the medium one. */
+export function mainNumber(result: PlanResult | null): number | null {
+  const needed = result?.rows.filter((r) => r.table === "needed") ?? [];
+  return (needed.find((r) => r.row === "own") ?? needed.find((r) => r.row === "medium"))?.values.n ?? null;
+}
+
 // ---- How many people ----------------------------------------------------------------------------
 
 export const QUESTIONS: SampleQuestion[] = ["describe", "two_groups", "paired", "many_groups", "relationship", "regression", "categories"];

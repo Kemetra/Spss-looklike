@@ -22,6 +22,8 @@ pub enum Saved {
     Scales,
     Rehearsal,
     ChoiceQuestions,
+    /// Where the files of responses are, and what was added to them when. No answers.
+    Responses,
 }
 
 impl Saved {
@@ -30,6 +32,7 @@ impl Saved {
             Self::Scales => "scale_library",
             Self::Rehearsal => "study_rehearsal",
             Self::ChoiceQuestions => "choice_questions",
+            Self::Responses => "followed_responses",
         }
     }
 }

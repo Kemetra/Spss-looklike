@@ -5,7 +5,7 @@ import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
-import { MAX_REHEARSED, NO_STUDY, QUESTIONS, fieldsOf, readSample, sampleReport, type SampleForm } from "./planning";
+import { MAX_REHEARSED, NO_STUDY, QUESTIONS, fieldsOf, mainNumber, readSample, sampleReport, type SampleForm } from "./planning";
 import { numberTables, useLook } from "../look";
 import type { Planning } from "./usePlanning";
 
@@ -50,8 +50,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
   };
 
   // The number of the main sentence goes to the rehearsal.
-  const needed = sampled?.result.rows.filter((r) => r.table === "needed") ?? [];
-  const main = (needed.find((r) => r.row === "own") ?? needed.find((r) => r.row === "medium"))?.values.n ?? null;
+  const main = mainNumber(sampled?.result ?? null);
 
   return (
     <div className="stack stack-page">

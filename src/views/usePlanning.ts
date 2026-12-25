@@ -6,7 +6,7 @@ import { NO_CHOICE_DRAFT, makeSets, readChoiceDraft, readChoiceForm, type Choice
 import { readLibrary } from "./scales";
 
 const SAVE_DELAY = 400;
-export type PlanTab = "scales" | "sample" | "rehearsal" | "choices";
+export type PlanTab = "scales" | "sample" | "rehearsal" | "choices" | "responses";
 
 /** The scale library and the plans for a study. Lives in the app, so it survives a visit to another section. */
 export function usePlanning() {

@@ -153,6 +153,15 @@ const WorkspaceApp: React.FC = () => {
     setFocusTarget({ ...target });
   };
 
+  /** Opens the file of all responses. What was prepared in it before is used again. */
+  const analyseResponses = (path: string) => {
+    const before = [dataAnalysis.snapshot(), dataAnalysis.offer, ...history.steps.map((s) => s.work).reverse()];
+    const work = before.find((w) => w?.source.type === "file" && w.source.path === path);
+    if (work) dataAnalysis.continueWith(work);
+    else dataAnalysis.lookAt(path);
+    handleNavigate({ section: "data" });
+  };
+
   /** Pages about the output list. They keep the list at their side. */
   const besideOutputs = ["thesis", "chapter", "viva", "papers", "versions"].includes(activeSection);
   const showOutputs = () => handleNavigate({ section: "outputs" });
@@ -194,7 +203,7 @@ const WorkspaceApp: React.FC = () => {
         })
       }
     >
-      {activeSection === "plan" && <PlanView planning={planning} />}
+      {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
       {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
       {activeSection === "scripts" && (
         <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} onShowOutputs={() => handleNavigate({ section: "outputs" })} />

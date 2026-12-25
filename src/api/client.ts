@@ -34,12 +34,16 @@ import type {
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask } from "../types/ai";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
+import type { Added, Addition, Progress } from "../types/responses";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
 import type { SavedSession } from "../views/analysisChoices";
 import type { HistoryStep } from "../views/history";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
 import type { Deck } from "../views/slides";
+
+/** What the app keeps for studies in its own database. */
+type SavedPlan = "scales" | "rehearsal" | "choice_questions" | "responses";
 
 declare global {
   interface Window {
@@ -114,6 +118,18 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
   return typeof chosen === "string" ? chosen : null;
 }
 
+/** Exports of a form. Google gives a CSV file inside a zip. */
+export async function pickResponsesDialog(title: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const chosen = await open({
+    multiple: false,
+    title,
+    filters: [{ name: "Zip, CSV, Excel", extensions: ["zip", "csv", "xlsx", "xls", "xlsm", "xlsb", "ods", "tsv", "txt"] }],
+  });
+  return typeof chosen === "string" ? chosen : null;
+}
+
 export async function pickScriptDialog(title: string): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");
@@ -160,8 +176,8 @@ export const api = {
   writeThesisCopy: (path: string, dest: string, sha256: string, edits: ThesisEdit[]) => callBackend<void>("write_thesis_copy", { path, dest, sha256, edits }),
   runNumberCheck: (id: string) => callBackend<NumberCheckResult>("run_number_check", { id }),
   /** What the app keeps for the person, apart from any data file. */
-  savePlan: (kind: "scales" | "rehearsal" | "choice_questions", plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
-  loadPlan: (kind: "scales" | "rehearsal" | "choice_questions") => callBackend<unknown>("load_plan", { kind }),
+  savePlan: (kind: SavedPlan, plan: unknown) => callBackend<void>("save_plan", { kind, plan }),
+  loadPlan: (kind: SavedPlan) => callBackend<unknown>("load_plan", { kind }),
   planSampleSize: (plan: SamplePlan) => callBackend<PlanResult>("plan_sample_size", { plan }),
   rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
@@ -177,6 +193,9 @@ export const api = {
   exportReports: (destPath: string, docs: AnalysisReport[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   exportSlides: (destPath: string, deck: Deck) => callBackend<void>("export_slides", { destPath, deck }),
   /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
+  responsesProgress: (path: string, group: string | null) => callBackend<Progress>("responses_progress", { path, group }),
+  previewResponses: (addition: Addition) => callBackend<Added>("preview_responses", { addition }),
+  addResponses: (addition: Addition, seen: Added["look"]) => callBackend<{ sha256: string; added: Added }>("add_responses", { addition, seen }),
   compareVersions: (old: FileVersion, newer: FileVersion, by: string | null, locale: "ar" | "en") =>
     callBackend<VersionChanges>("compare_versions", { old, new: newer, by, locale }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
