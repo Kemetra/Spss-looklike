@@ -33,7 +33,10 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   const voice = (text: string) => keepTogether(inThesisVoice(text, locale));
   const blocks: ReportBlock[] = [];
   const heading = (level: 2 | 3, text: string) => blocks.push({ type: "heading", level, text });
-  const say = (text: string, tone?: "strong" | "note") => blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
+  const say = (text: string, tone?: "strong" | "note") => {
+    // A sentence that only advises the person leaves nothing behind in the voice of a thesis.
+    if (text) blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
+  };
 
   const before = resolve(chapter.before, items, "", locale);
   const parts = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale) }));
@@ -63,7 +66,7 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   /** Puts the tables of a result that are not in the chapter yet, and names all of them. */
   const show = ({ link, item }: Linked): { numbers: number[]; put: () => void } => {
     const report = buildReport(item.result, locale);
-    const about = item.result.analysis === "pls" ? "" : report.title.split(": ").slice(1).join(": ");
+    const about = ["pls", "sem"].includes(item.result.analysis) ? "" : report.title.split(": ").slice(1).join(": ");
     const wanted = tableKeys(item.result).flatMap((key, i) => (link.skip.includes(key) ? [] : [{ id: `${item.id}|${key}`, table: report.tables[i] }]));
     let next = tables;
     const numbers = wanted.map(({ id }) => placed.get(id) ?? ++next);
