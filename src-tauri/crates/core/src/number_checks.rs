@@ -31,6 +31,8 @@ pub struct NumberCheck {
     group: Option<String>,
     #[serde(default)]
     variables: Vec<String>,
+    #[serde(default)]
+    robust: bool,
     model: Option<Model>,
     #[serde(default)]
     ranks: bool,
@@ -150,7 +152,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             .collect::<CoreResult<_>>()?,
         method: check.method,
         complete_rows: false,
-        robust: false,
+        robust: check.robust,
         ranks: check.ranks,
         scheffe: check.scheffe,
         paired: check.paired,
@@ -166,6 +168,7 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
             }),
             None => None,
         },
+        question: None,
     };
     let result = run_analysis(&data, &request, rscript)?;
     let values = check

@@ -299,3 +299,31 @@ it("sends ranks and Scheffé only where they mean something", () => {
   expect(readChoices(data, { ...wish, kind: "repeated" }).request).toMatchObject({ ranks: true, variables: ["V3", "V1"] });
   expect(readChoices(data, { ...wish, kind: "repeated", chosen: ["V1"] }).request).toBeNull();
 });
+
+it("keeps an answer with the regression it was asked about, beside the other results", async () => {
+  const onResult = vi.fn();
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: () => {} }));
+  await wait(0);
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ kind: "regression", outcome: "V1", chosen: ["V2"] }));
+  await act(async () => s.current.run());
+
+  const question = { factor: "V2", from: 1, to: 3, matters: null };
+  await act(() => s.current.ask(question));
+  expect(run.mock.lastCall![0]).toMatchObject({ analysis: "ask", outcome: "V1", variables: ["V2"], question });
+  expect(onResult.mock.lastCall![1]).toBe("beside");
+  expect(s.current.answer).not.toBeNull();
+  // The same question again is not a second result.
+  await act(() => s.current.ask(question));
+  expect(run).toHaveBeenCalledTimes(2);
+
+  run.mockRejectedValueOnce("data_error|outside_seen|b");
+  await act(() => s.current.ask({ ...question, to: 99 }));
+  expect([s.current.answer, s.current.askError, s.current.error]).toEqual([null, "data_error|outside_seen|b", null]);
+
+  // Another regression: neither the old answer nor the old problem belongs to it.
+  act(() => s.current.change({ chosen: ["V2", "V3"] }));
+  await wait(700);
+  expect([s.current.fresh, s.current.answer, s.current.askError]).toEqual([true, null, null]);
+});

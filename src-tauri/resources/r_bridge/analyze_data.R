@@ -261,8 +261,11 @@ regression <- function(data) {
       if (length(levels) > 20L) fail("too_many_groups", v)
       for (l in levels[-1L]) X[[level_ref(v, l)]] <- as.numeric(x == l)
       note("reference_group", level_ref(v, levels[[1L]]))
+      for (l in levels) put("_seen", v, level = l)
     } else {
       X[[v]] <- x
+      q <- quantile(x, c(0, 0.25, 0.75, 1), type = 6, names = FALSE)
+      put("_seen", v, min = q[[1L]], q1 = q[[2L]], q3 = q[[3L]], max = q[[4L]])
     }
   }
   X <- do.call(cbind, X)
@@ -272,7 +275,21 @@ regression <- function(data) {
   fit <- lm(y ~ X)
   if (anyNA(coef(fit))) fail("overlapping_predictors", colnames(X)[which(is.na(coef(fit)[-1L]))[[1L]]])
   sm <- suppressWarnings(summary(fit))
+  estimates <- sm$coefficients
   ci <- confint(fit)
+  if (!is.null(opts$errors)) {
+    # HC3: each residual is divided by one minus its leverage before the usual sandwich.
+    # Leverage of one means that a single row fixes a coefficient, so its error is unknown.
+    free <- 1 - hatvalues(fit)
+    if (any(free < 1e-8)) fail("robust_unavailable")
+    # The rows of (X'X)^-1 X', each times its residual. lm keeps the column order at full rank.
+    parts <- backsolve(qr.R(fit$qr), t(qr.Q(fit$qr))) * rep(residuals(fit) / free, each = p + 1L)
+    se <- sqrt(rowSums(parts^2))
+    estimates[, 2L] <- se
+    estimates[, 3L] <- estimates[, 1L] / se
+    estimates[, 4L] <- 2 * pt(abs(estimates[, 3L]), n - p - 1L, lower.tail = FALSE)
+    ci <- estimates[, 1L] + outer(se * qt(0.975, n - p - 1L), c(-1, 1))
+  }
   put("model", "model", r = sqrt(sm$r.squared), r2 = sm$r.squared, adj_r2 = sm$adj.r.squared, see = sm$sigma, n = n)
   ss_total <- sum((y - mean(y))^2)
   ss_res <- sum(residuals(fit)^2)
@@ -281,13 +298,20 @@ regression <- function(data) {
     f = f[[1L]], p = pf(f[[1L]], p, n - p - 1L, lower.tail = FALSE))
   put("anova", "residual", ss = ss_res, df = n - p - 1L, ms = ss_res / (n - p - 1L), f = NA_real_, p = NA_real_)
   put("anova", "total", ss = ss_total, df = n - 1L, ms = NA_real_, f = NA_real_, p = NA_real_)
+  if (!is.null(opts$errors)) {
+    slopes <- estimates[-1L, 1L]
+    # Scaled to correlations first, because predictors can differ in size by many orders.
+    scaled <- parts[-1L, , drop = FALSE] / se[-1L]
+    wald <- tryCatch(sum(slopes / se[-1L] * solve(tcrossprod(scaled), slopes / se[-1L])) / p, error = function(e) NA_real_)
+    put("robust_test", "regression", f = wald, df1 = p, df2 = n - p - 1L, p = pf(wald, p, n - p - 1L, lower.tail = FALSE))
+  }
   vif <- if (p > 1L) diag(solve(cor(X))) else 1
   for (i in seq_len(p + 1L)) {
     row <- if (i == 1L) "constant" else colnames(X)[[i - 1L]]
     put("coefficients", row,
-      b = sm$coefficients[i, 1L], se = sm$coefficients[i, 2L],
-      beta = if (i == 1L) NA_real_ else sm$coefficients[i, 1L] * sd(X[, i - 1L]) / sd(y),
-      t = sm$coefficients[i, 3L], p = sm$coefficients[i, 4L],
+      b = estimates[i, 1L], se = estimates[i, 2L],
+      beta = if (i == 1L) NA_real_ else estimates[i, 1L] * sd(X[, i - 1L]) / sd(y),
+      t = estimates[i, 3L], p = estimates[i, 4L],
       ci_low = ci[i, 1L], ci_high = ci[i, 2L], vif = if (i == 1L) NA_real_ else vif[[i - 1L]]
     )
   }
@@ -415,7 +439,7 @@ import_sav <- function() {
 if (mode == "import_sav") {
   import_sav()
 } else {
-  if (mode %in% c("mediation", "moderation")) source("models.R", encoding = "UTF-8")
+  if (mode %in% c("mediation", "moderation", "ask")) source("models.R", encoding = "UTF-8")
   source("tests.R", encoding = "UTF-8")
   data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
   switch(mode,
@@ -432,6 +456,7 @@ if (mode == "import_sav") {
     item_table = item_table(data),
     mediation = mediation(data),
     moderation = moderation(data),
+    ask = ask(data),
     stop("Unknown mode: ", mode)
   )
 }

@@ -1,6 +1,7 @@
 import type { AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 
-export const KINDS: AnalysisKind[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "regression", "mediation", "moderation", "reliability"];
+/** The analyses to choose from. A question ("ask") is put to a result instead. */
+export const KINDS: Exclude<AnalysisKind, "ask">[] = ["descriptives", "item_table", "compare_groups", "repeated", "association", "correlation", "regression", "mediation", "moderation", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };
@@ -26,6 +27,7 @@ export interface Choices {
   /** Columns held constant in a model. */
   covariates: string[];
   serial: boolean;
+  /** HC3 standard errors. One choice for regression, mediation and moderation. */
   robust: boolean;
   /** Compare ranks instead of averages. */
   ranks: boolean;
@@ -144,7 +146,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
-          robust: Boolean(model) && choices.robust,
+          robust: (Boolean(model) || kind === "regression") && choices.robust,
           ranks: (kind === "compare_groups" || kind === "repeated") && choices.ranks,
           scheffe: kind === "compare_groups" && !choices.ranks && threeGroups && choices.scheffe,
           paired: maybeTwice && choices.askedTwice === true,
