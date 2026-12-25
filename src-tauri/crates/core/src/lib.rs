@@ -18,6 +18,7 @@ pub mod number_checks;
 pub mod onboarding;
 pub mod output_file;
 pub mod passport;
+pub mod planning;
 pub mod prepare;
 pub mod r_commands;
 pub mod r_jobs;

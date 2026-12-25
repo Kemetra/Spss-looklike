@@ -24,6 +24,8 @@ function written(text: string): { words: string; value: number } | null {
   return /\p{L}/u.test(words) && !/\p{N}/u.test(words) ? { words, value: western(digits) } : null;
 }
 const wordsOf = (text: string) => written(text)?.words ?? text;
+/** An answer without the number that the form wrote beside it. */
+export const answerWords = (text: string) => wordsOf(text).trim();
 
 /** Answers from the lowest to the highest. The third is the middle. */
 const FAMILIES: string[][][] = [
@@ -69,13 +71,16 @@ const NO_ANSWER = [
   "لا أعرف", "لا أعلم", "لا أدري", "لا ينطبق", "غير منطبق", "لا يوجد", "بدون إجابة", "لا إجابة", "غير مبين", "don't know", "i don't know", "not applicable", "no answer", "prefer not to say",
 ].map(plainText);
 
+/** Whether an answer says "I do not know" or something like it. */
+export const isNoAnswer = (text: string) => NO_ANSWER.includes(plainText(wordsOf(text)));
+
 const LEVELS = FAMILIES.map((family) => new Map(family.flatMap((texts, i) => texts.map((t) => [plainText(t), i + 1] as const))));
 
 const withoutDegree = (text: string) => plainText(wordsOf(text)).replace(/^(بدرجه|الي درجه|درجه) /, "");
 
 /** Position 1 to 5 of an answer in a family, "none" for "I don't know", or undefined. */
 function place(family: number, text: string): number | "none" | undefined {
-  if (NO_ANSWER.includes(plainText(wordsOf(text)))) return "none";
+  if (isNoAnswer(text)) return "none";
   return LEVELS[family].get(withoutDegree(text));
 }
 
@@ -93,7 +98,7 @@ function sharing(family: number, column: DataColumn): Set<string> {
 function isNumbered(column: DataColumn): boolean {
   const words = new Map<number, string>();
   return column.answers
-    .filter((a) => !NO_ANSWER.includes(plainText(wordsOf(a.text))))
+    .filter((a) => !isNoAnswer(a.text))
     .every((a) => {
       const own = written(a.text);
       if (!own) return false;
@@ -156,7 +161,7 @@ const sortDraft = (draft: CodingDraft): CodingDraft => ({
 const numberedDraft = (columns: DataColumn[]): CodingDraft =>
   sortDraft({
     columns: columns.map((c) => c.key),
-    answers: answersOf(columns).map((a) => ({ ...a, value: NO_ANSWER.includes(plainText(wordsOf(a.text))) ? null : written(a.text)?.value })),
+    answers: answersOf(columns).map((a) => ({ ...a, value: isNoAnswer(a.text) ? null : written(a.text)?.value })),
     narrow: [],
   });
 
