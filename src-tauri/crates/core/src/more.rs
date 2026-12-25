@@ -132,7 +132,7 @@ impl Asked<'_> {
     }
 
     /// The answer of a column that the question is about.
-    fn push_event(&mut self, key: &String) -> CoreResult<()> {
+    fn push_event(&mut self, key: &str) -> CoreResult<()> {
         let place = known_column(self.data, key)?;
         let event = (self.req.event)
             .filter(|e| self.data.columns[place].values.contains(&Some(*e)))
@@ -143,7 +143,7 @@ impl Asked<'_> {
     }
 
     /// The codes that people gave in a column, in order.
-    fn codes(&self, key: &String) -> CoreResult<Vec<f64>> {
+    fn codes(&self, key: &str) -> CoreResult<Vec<f64>> {
         let i = known_column(self.data, key)?;
         let mut codes: Vec<f64> = (self.data.columns[i].values.iter().flatten().copied())
             .filter(|v| !is_left_out(self.data, self.req, i, *v))
@@ -153,10 +153,13 @@ impl Asked<'_> {
         Ok(codes)
     }
 
-    fn push_order(&mut self, key: &String) -> CoreResult<()> {
+    fn push_order(&mut self, key: &str) -> CoreResult<()> {
         let codes = self.codes(key)?;
         if codes.len() > MOST_ANSWERS {
-            return Err(CoreError::data("too_many_answers", MOST_ANSWERS.to_string()));
+            return Err(CoreError::data(
+                "too_many_answers",
+                MOST_ANSWERS.to_string(),
+            ));
         }
         let order = &self.req.more.order;
         let mut sorted = order.clone();

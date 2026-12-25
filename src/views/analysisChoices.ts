@@ -630,7 +630,7 @@ export function readSession(raw: unknown): SavedSession | null {
     KINDS.some((k) => k === choices.kind) && isStrings(choices.chosen) && isObject(choices.roles) && isObject(choices.noAnswer) &&
     [choices.mediators, choices.covariates, choices.others].every((list) => list === undefined || isStrings(list)) && isStructure(choices) &&
     [choices.event, choices.second, choices.factorCount, choices.task, choices.known, choices.against].every((x) => x === undefined || typeof x === "string") &&
-    [undefined, ...RATING_TASKS].some((x) => x === choices.rating) && [choices.accepted, choices.order].every((list) => list === undefined || isStrings(list)) &&
+    [undefined, ...RATING_TASKS].some((x) => x === choices.rating) && [choices.accepted, choices.order].every((list) => list === undefined || isStrings(list)) && [undefined, true, false].includes(choices.orderSure as boolean | undefined) &&
     [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "varimax", "none"].some((x) => x === choices.rotation) &&
     [choices.times, choices.partners, choices.steps, choices.shares].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
     (choices.count === undefined || choices.count === null || (Number.isInteger(choices.count) && Number(choices.count) >= 2 && Number(choices.count) <= MAX_HIDDEN_GROUPS));

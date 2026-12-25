@@ -11,7 +11,7 @@ from itertools import combinations, permutations
 from pathlib import Path
 
 import numpy as np
-from scipy import optimize, stats
+from scipy import optimize, special, stats
 
 RESOURCES = Path(__file__).resolve().parent.parent / "src-tauri" / "resources"
 
@@ -1473,7 +1473,181 @@ def many_choices(rows, check):
     return out
 
 
+def coefficients(b, v):
+    """Coefficient, error, Wald's test and the ratio with its interval, one row for each."""
+    se = np.sqrt(np.diag(v))
+    half = stats.norm.ppf(0.975) * se
+    return [dict(b=b[i], se=se[i], wald=(b[i] / se[i]) ** 2, p=2 * stats.norm.sf(abs(b[i] / se[i])), ratio=np.exp(b[i]), low=np.exp(b[i] - half[i]), high=np.exp(b[i] + half[i])) for i in range(len(b))]
+
+
+def bend_of(f, x):
+    """Second derivatives of a function whose first ones are known, by differences of four points."""
+    out = []
+    for i in range(len(x)):
+        step = np.zeros(len(x))
+        step[i] = 1e-4 * max(1, abs(x[i]))
+        out.append((8 * (f(x + step) - f(x - step)) - f(x + 2 * step) + f(x - 2 * step)) / (12 * step[i]))
+    return np.array(out)
+
+
+def many_answers(rows, check):
+    """Does one slope fit every limit? Brant's test, from what each person adds to the slopes."""
+    names = sorted({r[check["outcome"]] for r in rows})
+    place = {names[int(code) - 1]: i for i, code in enumerate(check["more"]["order"])}
+    y = np.array([place[r[check["outcome"]]] for r in rows])
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    D = np.column_stack([np.ones(len(y)), (x - x.mean(axis=0)) / x.std(axis=0)])
+    b, inverse, p = [], [], []
+    for limit in range(1, len(names)):
+        above = (y >= limit).astype(float)
+        fit = optimize.root(lambda c: D.T @ (above - special.expit(D @ c)), np.zeros(D.shape[1]), tol=1e-13)
+        p.append(special.expit(D @ fit.x))
+        b.append(fit.x[1:])
+        inverse.append(np.linalg.inv(D.T @ (D * (p[-1] * (1 - p[-1]))[:, None])))
+    m, q = len(b), x.shape[1]
+    v = np.zeros((m * q, m * q))
+    for i in range(m):
+        for j in range(m):
+            both = p[max(i, j)] - p[i] * p[j]
+            v[i * q : (i + 1) * q, j * q : (j + 1) * q] = (inverse[i] @ (D.T @ (D * both[:, None])) @ inverse[j])[1:, 1:]
+    b, out = np.concatenate(b), {}
+    for row, which in enumerate([list(range(q))] + [[i] for i in range(q)]):
+        c = np.array([[(k == i) - (k == j * q + i) for k in range(m * q)] for j in range(1, m) for i in which], dtype=float)
+        chi2 = (c @ b) @ np.linalg.solve(c @ v @ c.T, c @ b)
+        out["same_slopes", row, "chi2"], out["same_slopes", row, "p"] = chi2, stats.chi2.sf(chi2, len(c))
+    return out
+
+
+def counts(rows, check):
+    """The spread and the coefficients in one search, with the errors that the coefficients then have."""
+    y = column(rows, check["outcome"])
+    by = np.array([r[check["variables"][0]] for r in rows])
+    x = column(rows, check["variables"][1])
+    size = np.log(column(rows, check["further"]["others"][0]))
+    D = np.column_stack([by == sorted(set(by))[1], (x - x.mean()) / x.std(), np.ones(len(y))]).astype(float)
+
+    def negative(p, X):
+        mu, k = np.exp(X @ p[:-1] + size), np.exp(-p[-1])
+        return -(special.gammaln(y + k) - special.gammaln(k) - special.gammaln(y + 1) + k * np.log(k / (k + mu)) + y * np.log(mu / (k + mu))).sum()
+
+    def slope(p, X):
+        mu, k = np.exp(X @ p[:-1] + size), np.exp(-p[-1])
+        spread = -k * (special.digamma(y + k) - special.digamma(k) + np.log(k / (k + mu)) + 1 - (y + k) / (k + mu)).sum()
+        return -np.r_[X.T @ ((y - mu) * k / (k + mu)), spread]
+
+    def best(X):
+        start = optimize.minimize(negative, np.r_[np.zeros(X.shape[1] - 1), np.log(y.sum() / np.exp(size).sum()), 0], args=(X,), jac=slope, method="BFGS").x
+        return optimize.root(slope, start, args=(X,), tol=1e-13).x
+
+    full, none = best(D), best(D[:, 2:])
+    mu, alpha = np.exp(D @ full[:-1] + size), np.exp(full[-1])
+    v = np.linalg.inv(D.T @ (D * (mu / (1 + alpha * mu))[:, None]))
+    back = np.array([[1, 0, 0], [0, 1 / x.std(), 0], [0, -x.mean() / x.std(), 1]])
+    out = {}
+    for row, c in enumerate(coefficients(back @ full[:-1], back @ v @ back.T)):
+        out.update({("count_coefficients", row, k): c[k] for k in ("b", "se", "wald", "p")})
+        out.update({("count_coefficients", row, k): c[j] for k, j in dict(rate_ratio="ratio", ratio_low="low", ratio_high="high").items()})
+    chi2 = 2 * (negative(none, D[:, 2:]) - negative(full, D))
+    out["count_model", 0, "chi2"], out["count_model", 0, "p"] = chi2, stats.chi2.sf(chi2, 2)
+    out["count_fit", 0, "minus2ll"], out["count_fit", 0, "alpha"] = 2 * negative(full, D), alpha
+    out["count_fit", 0, "aic"] = 2 * negative(full, D) + 2 * 4
+    out["count_fit", 0, "expected_zeros_percent"] = 100 * ((1 + alpha * mu) ** (-1 / alpha)).mean()
+    slim = optimize.root(lambda b: D.T @ (y - np.exp(D @ b + size)), full[:-1], tol=1e-13).x
+    level = np.exp(D @ slim + size)
+    out["count_fit", 1, "minus2ll"] = -2 * stats.poisson.logpmf(y, level).sum()
+    out["count_fit", 1, "pearson_df"] = ((y - level) ** 2 / level).sum() / (len(y) - 3)
+    for row in (0, 1):
+        same = D.copy()
+        same[:, 0] = row
+        out["count_scenes", row, "count"] = np.exp(same @ full[:-1] + size).mean()
+    return out
+
+
+def waiting(rows, check):
+    time = column(rows, check["outcome"])
+    status = [r[check["further"]["others"][0]] for r in rows]
+    happened = np.array([s == sorted(set(status))[int(check["event"]) - 1] for s in status])
+    by = np.array([r[check["group"]] for r in rows])
+    groups = sorted(set(by))
+    out = {}
+    for row, g in enumerate(groups):
+        curve = stats.ecdf(stats.CensoredData(uncensored=time[(by == g) & happened], right=time[(by == g) & ~happened])).sf
+        out["waiting_people", row, "median"] = curve.quantiles[curve.probabilities <= 0.5 + 1e-12][0]
+        limits = curve.confidence_interval(method="log-log")
+        if row == 0:
+            for place, t in ((1, 10), (3, 20)):
+                for name, c in (("still_percent", curve), ("low_percent", limits.low), ("high_percent", limits.high)):
+                    out["waiting_shares", place, name] = 100 * float(c.evaluate(t))
+    a, b = [stats.CensoredData(uncensored=time[(by == g) & happened], right=time[(by == g) & ~happened]) for g in groups]
+    test = stats.logrank(a, b)
+    out["logrank", 0, "chi2"], out["logrank", 0, "p"] = test.statistic**2, test.pvalue
+    x = (by == groups[1]).astype(float)
+
+    def cox(b, efron):
+        """The logarithm of the partial likelihood, person by person."""
+        total = 0
+        for t in sorted(set(time[happened])):
+            now = happened & (time == t)
+            total += b * x[now].sum()
+            for l in range(now.sum()):
+                part = l / now.sum() if efron else 0
+                total -= np.log(np.exp(b * x[time >= t]).sum() - part * np.exp(b * x[now]).sum())
+        return total
+
+    def slope(b, efron):
+        return (cox(b - 2e-3, efron) - 8 * cox(b - 1e-3, efron) + 8 * cox(b + 1e-3, efron) - cox(b + 2e-3, efron)) / 12e-3
+
+    b = optimize.brentq(slope, -5, 5, args=(True,), xtol=1e-14)
+    v = -12e-3 / (slope(b - 2e-3, True) - 8 * slope(b - 1e-3, True) + 8 * slope(b + 1e-3, True) - slope(b + 2e-3, True))
+    c = coefficients(np.array([b]), np.array([[v]]))[0]
+    out.update({("cox_coefficients", 0, k): c[k] for k in ("b", "se", "p")})
+    out.update({("cox_coefficients", 0, k): c[j] for k, j in dict(hazard_ratio="ratio", hazard_low="low", hazard_high="high").items()})
+    out["cox_coefficients", 0, "hazard_breslow"] = np.exp(optimize.brentq(slope, -5, 5, args=(False,), xtol=1e-14))
+    out["cox_model", 0, "chi2"] = 2 * (cox(b, True) - cox(0, True))
+    return out
+
+
+def weighted(rows, check):
+    """Averages and differences as weighted regressions, with the errors of a survey."""
+    shares = check["more"]["shares"]
+    columns = check["further"]["others"]
+    codes = {c: np.array([sorted({r[c] for r in rows}).index(r[c]) + 1 for r in rows]) for c in columns}
+    # The weights are products of one number for each group: solved at once instead of round after round.
+    use = [(s["column"], s["value"], s["percent"] / 100) for s in shares]
+    first = {c: next(u for u in use if u[0] == c) for c in columns}
+    free = [u for u in use if u != first[u[0]]]
+    A = np.column_stack([np.ones(len(rows))] + [codes[c] == v for c, v, _ in free]).astype(float)
+    goal = len(rows) * np.array([1] + [p for *_, p in free])
+    w = np.exp(A @ optimize.root(lambda b: A.T @ np.exp(A @ b) - goal, np.zeros(A.shape[1]), tol=1e-13).x)
+    n, y = len(rows), column(rows, check["variables"][0])
+    out = {("weight_summary", 0, "heaviest"): w.max(), ("weight_summary", 0, "design_effect"): 1 + w.var() / w.mean() ** 2}
+    by = np.array([r[check["group"]] for r in rows])
+    groups = sorted(set(by))
+
+    def regression(D, y):
+        """Weighted least squares with the errors of a survey."""
+        inverse = np.linalg.inv(D.T @ (D * w[:, None]))
+        b = inverse @ (D.T @ (w * y))
+        pull = (D * (w * (y - D @ b))[:, None]) @ inverse
+        return b, np.cov(pull.T).reshape(len(b), len(b)) * n
+
+    b, v = regression(np.ones((n, 1)), y)
+    half = stats.t.ppf(0.975, n - 1) * np.sqrt(v[0, 0])
+    out.update({("weighted_means", 0, k): x for k, x in dict(weighted_mean=b[0], se=np.sqrt(v[0, 0]), ci_low=b[0] - half, ci_high=b[0] + half).items()})
+    b, v = regression(np.column_stack([np.ones(n)] + [by == g for g in groups[1:]]).astype(float), y)
+    df = n - len(groups)
+    f = b[1:] @ np.linalg.solve(v[1:, 1:], b[1:]) / (len(groups) - 1)
+    out["weighted_tests", 0, "f"], out["weighted_tests", 0, "p"] = f, stats.f.sf(f, len(groups) - 1, df)
+    out["weighted_gaps", 0, "diff"], out["weighted_gaps", 0, "se_diff"] = -b[1], np.sqrt(v[1, 1])
+    out["weighted_gaps", 0, "p"] = 2 * stats.t.sf(abs(b[1]) / np.sqrt(v[1, 1]), df)
+    return out
+
+
 METHODS = {
+    "many_answers": many_answers,
+    "counts": counts,
+    "waiting": waiting,
+    "weighted": weighted,
     "steadiness": steadiness,
     "mixed_design": mixed_design,
     "blocks": blocks,

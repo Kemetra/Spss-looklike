@@ -28,7 +28,7 @@ export const LATER_TABLES: Record<string, Pair> = {
   count_spread: ["Do the counts spread more than Poisson allows?", "هل تشتت العدد أكبر مما يسمح به بواسون؟"],
   count_coefficients: ["What goes with a larger count", "ما يرتبط بعدد أكبر"],
   poisson_coefficients: ["The same with the Poisson model, for comparison", "نفس الشيء بنموذج بواسون، للمقارنة"],
-  expected_counts: ["The expected count", "العدد المتوقع"],
+  count_scenes: ["The expected count", "العدد المتوقع"],
   waiting_people: ["The people and their times", "الأشخاص والمدد"],
   waiting_shares: ["To how many it has not happened yet (Kaplan-Meier)", "نسبة من لم يحدث لهم بعد (كابلان-ماير)"],
   logrank: ["Do the groups differ? (log-rank)", "هل تختلف المجموعات؟ (لوج-رانك)"],
@@ -134,7 +134,7 @@ export function laterRow(id: string, l: ResultLabel, locale: Locale): string | n
   const ar = locale === "ar";
   const [a = "", b = "", c = ""] = l.names;
   const constant = ar ? "الثابت" : "constant";
-  if (id === "answer_chances" || id === "expected_counts") {
+  if (id === "answer_chances" || id === "count_scenes") {
     if (l.key.endsWith("|p16")) return `${a}: ${ar ? "منخفض" : "low"}`;
     if (l.key.endsWith("|p84")) return `${a}: ${ar ? "مرتفع" : "high"}`;
     return `${a}: ${b}`;
@@ -308,7 +308,7 @@ function describeCounts(p: Parts) {
   const clear = clearRows(t);
   const all = factorCount(t);
   const held = all > 1 ? [", with the other factors held constant", "، مع تثبيت باقي العوامل"] : ["", ""];
-  const expected = find("expected_counts");
+  const expected = find("count_scenes");
   for (const { row, i, group } of clear.slice(0, MOST_FACTORS)) {
     const name = quote(laterRow(t!.id, row.label, ar ? "ar" : "en") ?? row.label.names.join(" - "));
     const [ratio, interval, chance] = [num("rate_ratio", at(t, i, "rate_ratio")), range(t, i, "ratio_low", "ratio_high"), pText(at(t, i, "p") ?? 1)];
@@ -327,7 +327,9 @@ function describeCounts(p: Parts) {
     }
   }
   aboutFactors(p, clear.length, all, model);
-  if (wide) say("The counts spread more than the Poisson model allows, so the negative binomial model leads here. The Poisson numbers stand below it for comparison; their errors are too small.", "تشتت العدد أكبر مما يسمح به نموذج بواسون، لذلك النتيجة هنا من نموذج ذي الحدين السالب. أرقام بواسون معروضة تحته للمقارنة، وأخطاؤها أصغر من الحقيقة.");
+  // A little more spread can be chance; the wider model is right either way.
+  if (wide && (at(find("count_spread"), 0, "p") ?? 0) >= 0.05) say("The counts may spread a little more than the Poisson model allows. The negative binomial model makes room for that, so it leads here.", "ربما يكون تشتت العدد أكبر قليلًا مما يسمح به نموذج بواسون. نموذج ذي الحدين السالب يراعي ذلك، لذلك النتيجة هنا منه.");
+  else if (wide) say("The counts spread more than the Poisson model allows, so the negative binomial model leads here. The Poisson numbers stand below it for comparison; their errors are too small.", "تشتت العدد أكبر مما يسمح به نموذج بواسون، لذلك النتيجة هنا من نموذج ذي الحدين السالب. أرقام بواسون معروضة تحته للمقارنة، وأخطاؤها أصغر من الحقيقة.");
   if (notes("many_zeros").length > 0) {
     const fit = find("count_fit");
     say(

@@ -294,7 +294,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             <div className="da-kinds" role="radiogroup" aria-label={t.step1}>
               {KINDS.map((k) => (
                 <label key={k} className="da-kind">
-                  <input type="radio" name="analysis-kind" checked={kind === k} onChange={() => change({ kind: k })} />
+                  <input type="radio" name="analysis-kind" checked={kind === k} onChange={() => change({ kind: k, others: [] })} />
                   <span>
                     <strong>{t.kinds[k][0]}</strong>
                     <span className="sheet-meta">{t.kinds[k][1]}</span>

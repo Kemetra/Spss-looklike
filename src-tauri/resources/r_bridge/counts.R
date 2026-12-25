@@ -117,7 +117,7 @@ counts <- function(data) {
     mu <- exp(drop(D %*% best$b) + offset)
     slope <- drop(crossprod(D, mu)) / sum(mu)
     half <- qnorm(0.975) * sqrt(sum(slope * drop(best$V %*% slope)))
-    put("expected_counts", s$row, at_value = s$at, count = mean(mu), count_low = mean(mu) * exp(-half), count_high = mean(mu) * exp(half))
+    put("count_scenes", s$row, at_value = s$at, count = mean(mu), count_low = mean(mu) * exp(-half), count_high = mean(mu) * exp(half))
   }
 
   chance <- zero_chance(best)

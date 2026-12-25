@@ -51,7 +51,7 @@ const movedTarget = (target: string, move: (key: string) => string) => {
 };
 const moveShake = (shake: ShakeRecord, move: (key: string) => string): ShakeRecord => ({ ...shake, focal: shake.focal.map((f) => movedTarget(f, move)), debated: shake.debated.map(move) });
 
-function withKeys(request: DataAnalysisRequest, move: (key: string) => string): DataAnalysisRequest {
+export function withKeys(request: DataAnalysisRequest, move: (key: string) => string): DataAnalysisRequest {
   const all = (keys: string[]) => keys.map(move);
   const one = (key: string | null) => key && move(key);
   const { model, structure, map, question, shake } = request;

@@ -5829,5 +5829,1030 @@
         }
       }
     ]
+  },
+  {
+    "id": "spss_ordered",
+    "source": "spss",
+    "title": {
+      "en": "A result with three ordered answers",
+      "ar": "نتيجة بثلاث إجابات مرتبة"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/output/ordered-logistic-regression/",
+    "file": "hsb2",
+    "analysis": "many_answers",
+    "outcome": "ses",
+    "variables": [
+      "gender",
+      "science",
+      "socst"
+    ],
+    "more": {
+      "task": "ordered",
+      "order": [
+        2,
+        3,
+        1
+      ]
+    },
+    "values": [
+      {
+        "table": "answer_model",
+        "row": 0,
+        "col": "chi2",
+        "expected": "31.560",
+        "label": {
+          "en": "Chi-square of the model",
+          "ar": "مربع كاي للنموذج"
+        }
+      },
+      {
+        "table": "answer_fit",
+        "row": 0,
+        "col": "cox_snell",
+        "expected": "0.146",
+        "label": {
+          "en": "Cox and Snell R²",
+          "ar": "معامل كوكس وسنيل"
+        }
+      },
+      {
+        "table": "answer_fit",
+        "row": 0,
+        "col": "nagelkerke",
+        "expected": "0.166",
+        "label": {
+          "en": "Nagelkerke R²",
+          "ar": "معامل ناجلكيرك"
+        }
+      },
+      {
+        "table": "answer_fit",
+        "row": 0,
+        "col": "mcfadden",
+        "expected": "0.075",
+        "label": {
+          "en": "McFadden R²",
+          "ar": "معامل ماكفادن"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 0,
+        "col": "se",
+        "expected": "0.279",
+        "label": {
+          "en": "Gender: standard error",
+          "ar": "النوع: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 0,
+        "col": "wald",
+        "expected": "3.000",
+        "label": {
+          "en": "Gender: Wald",
+          "ar": "النوع: والد"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 0,
+        "col": "p",
+        "expected": "0.083",
+        "label": {
+          "en": "Gender: p-value",
+          "ar": "النوع: مستوى الدلالة"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "0.030",
+        "label": {
+          "en": "Science: estimate",
+          "ar": "العلوم: التقدير"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.016",
+        "label": {
+          "en": "Science: standard error",
+          "ar": "العلوم: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 1,
+        "col": "wald",
+        "expected": "3.584",
+        "label": {
+          "en": "Science: Wald",
+          "ar": "العلوم: والد"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 1,
+        "col": "p",
+        "expected": "0.058",
+        "label": {
+          "en": "Science: p-value",
+          "ar": "العلوم: مستوى الدلالة"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 2,
+        "col": "b",
+        "expected": "0.053",
+        "label": {
+          "en": "Social studies: estimate",
+          "ar": "الدراسات الاجتماعية: التقدير"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 2,
+        "col": "se",
+        "expected": "0.015",
+        "label": {
+          "en": "Social studies: standard error",
+          "ar": "الدراسات الاجتماعية: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 2,
+        "col": "wald",
+        "expected": "12.777",
+        "label": {
+          "en": "Social studies: Wald",
+          "ar": "الدراسات الاجتماعية: والد"
+        }
+      },
+      {
+        "table": "ordered_coefficients",
+        "row": 2,
+        "col": "p",
+        "expected": "0.000",
+        "label": {
+          "en": "Social studies: p-value",
+          "ar": "الدراسات الاجتماعية: مستوى الدلالة"
+        }
+      }
+    ]
+  },
+  {
+    "id": "spss_unordered",
+    "source": "spss",
+    "title": {
+      "en": "A result with three answers without an order",
+      "ar": "نتيجة بثلاث إجابات بلا ترتيب"
+    },
+    "url": "https://stats.oarc.ucla.edu/spss/output/multinomial-logistic-regression/",
+    "file": "hsb2",
+    "analysis": "many_answers",
+    "outcome": "ses",
+    "variables": [
+      "gender",
+      "science",
+      "socst"
+    ],
+    "more": {
+      "task": "unordered",
+      "order": [
+        3,
+        2,
+        1
+      ]
+    },
+    "values": [
+      {
+        "table": "answer_model",
+        "row": 0,
+        "col": "chi2",
+        "expected": "33.095",
+        "label": {
+          "en": "Chi-square of the model",
+          "ar": "مربع كاي للنموذج"
+        }
+      },
+      {
+        "table": "answer_fit",
+        "row": 0,
+        "col": "cox_snell",
+        "expected": "0.153",
+        "label": {
+          "en": "Cox and Snell R²",
+          "ar": "معامل كوكس وسنيل"
+        }
+      },
+      {
+        "table": "answer_fit",
+        "row": 0,
+        "col": "nagelkerke",
+        "expected": "0.174",
+        "label": {
+          "en": "Nagelkerke R²",
+          "ar": "معامل ناجلكيرك"
+        }
+      },
+      {
+        "table": "answer_fit",
+        "row": 0,
+        "col": "mcfadden",
+        "expected": "0.079",
+        "label": {
+          "en": "McFadden R²",
+          "ar": "معامل ماكفادن"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 0,
+        "col": "se",
+        "expected": "0.391",
+        "label": {
+          "en": "First answer, gender: standard error",
+          "ar": "الإجابة الأولى، النوع: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "-0.024",
+        "label": {
+          "en": "First answer, science: estimate",
+          "ar": "الإجابة الأولى، العلوم: التقدير"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.021",
+        "label": {
+          "en": "First answer, science: standard error",
+          "ar": "الإجابة الأولى، العلوم: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 2,
+        "col": "b",
+        "expected": "-0.039",
+        "label": {
+          "en": "First answer, social studies: estimate",
+          "ar": "الإجابة الأولى، الدراسات الاجتماعية: التقدير"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 2,
+        "col": "se",
+        "expected": "0.020",
+        "label": {
+          "en": "First answer, social studies: standard error",
+          "ar": "الإجابة الأولى، الدراسات الاجتماعية: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 2,
+        "col": "wald",
+        "expected": "3.978",
+        "label": {
+          "en": "First answer, social studies: Wald",
+          "ar": "الإجابة الأولى، الدراسات الاجتماعية: والد"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 2,
+        "col": "p",
+        "expected": "0.046",
+        "label": {
+          "en": "First answer, social studies: p-value",
+          "ar": "الإجابة الأولى، الدراسات الاجتماعية: مستوى الدلالة"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 2,
+        "col": "odds",
+        "expected": "0.962",
+        "label": {
+          "en": "First answer, social studies: odds ratio",
+          "ar": "الإجابة الأولى، الدراسات الاجتماعية: نسبة الأرجحية"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 4,
+        "col": "se",
+        "expected": "0.350",
+        "label": {
+          "en": "Second answer, gender: standard error",
+          "ar": "الإجابة الثانية، النوع: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 5,
+        "col": "b",
+        "expected": "0.023",
+        "label": {
+          "en": "Second answer, science: estimate",
+          "ar": "الإجابة الثانية، العلوم: التقدير"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 6,
+        "col": "b",
+        "expected": "0.043",
+        "label": {
+          "en": "Second answer, social studies: estimate",
+          "ar": "الإجابة الثانية، الدراسات الاجتماعية: التقدير"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 6,
+        "col": "se",
+        "expected": "0.020",
+        "label": {
+          "en": "Second answer, social studies: standard error",
+          "ar": "الإجابة الثانية، الدراسات الاجتماعية: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 6,
+        "col": "wald",
+        "expected": "4.675",
+        "label": {
+          "en": "Second answer, social studies: Wald",
+          "ar": "الإجابة الثانية، الدراسات الاجتماعية: والد"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 6,
+        "col": "p",
+        "expected": "0.031",
+        "label": {
+          "en": "Second answer, social studies: p-value",
+          "ar": "الإجابة الثانية، الدراسات الاجتماعية: مستوى الدلالة"
+        }
+      },
+      {
+        "table": "unordered_coefficients",
+        "row": 6,
+        "col": "odds",
+        "expected": "1.044",
+        "label": {
+          "en": "Second answer, social studies: odds ratio",
+          "ar": "الإجابة الثانية، الدراسات الاجتماعية: نسبة الأرجحية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_same_slopes",
+    "source": "python",
+    "title": {
+      "en": "Do the ordered answers fit one slope? Brant's test",
+      "ar": "هل يكفي ميل واحد للإجابات المرتبة؟ اختبار برانت"
+    },
+    "file": "hsb2",
+    "analysis": "many_answers",
+    "outcome": "ses",
+    "variables": [
+      "science",
+      "socst",
+      "write"
+    ],
+    "more": {
+      "task": "ordered",
+      "order": [
+        2,
+        3,
+        1
+      ]
+    },
+    "values": [
+      {
+        "table": "same_slopes",
+        "row": 0,
+        "col": "chi2",
+        "expected": "1.845302",
+        "label": {
+          "en": "Chi-square, all factors",
+          "ar": "مربع كاي، كل العوامل"
+        }
+      },
+      {
+        "table": "same_slopes",
+        "row": 0,
+        "col": "p",
+        "expected": "0.605127",
+        "label": {
+          "en": "Its p-value",
+          "ar": "مستوى دلالته"
+        }
+      },
+      {
+        "table": "same_slopes",
+        "row": 1,
+        "col": "chi2",
+        "expected": "0.512050",
+        "label": {
+          "en": "Chi-square, science",
+          "ar": "مربع كاي، العلوم"
+        }
+      },
+      {
+        "table": "same_slopes",
+        "row": 2,
+        "col": "chi2",
+        "expected": "0.111091",
+        "label": {
+          "en": "Chi-square, social studies",
+          "ar": "مربع كاي، الدراسات الاجتماعية"
+        }
+      },
+      {
+        "table": "same_slopes",
+        "row": 3,
+        "col": "chi2",
+        "expected": "1.759265",
+        "label": {
+          "en": "Chi-square, writing",
+          "ar": "مربع كاي، الكتابة"
+        }
+      },
+      {
+        "table": "same_slopes",
+        "row": 3,
+        "col": "p",
+        "expected": "0.184716",
+        "label": {
+          "en": "Its p-value",
+          "ar": "مستوى دلالته"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_counts",
+    "source": "python",
+    "title": {
+      "en": "Days absent, counted over different numbers of weeks",
+      "ar": "أيام الغياب على عدد مختلف من الأسابيع"
+    },
+    "file": "absences",
+    "analysis": "counts",
+    "outcome": "days absent",
+    "variables": [
+      "school",
+      "motivation"
+    ],
+    "further": {
+      "others": [
+        "weeks"
+      ]
+    },
+    "values": [
+      {
+        "table": "count_model",
+        "row": 0,
+        "col": "chi2",
+        "expected": "19.988010",
+        "label": {
+          "en": "Chi-square of the model",
+          "ar": "مربع كاي للنموذج"
+        }
+      },
+      {
+        "table": "count_model",
+        "row": 0,
+        "col": "p",
+        "expected": "0.000046",
+        "label": {
+          "en": "Its p-value",
+          "ar": "مستوى دلالته"
+        }
+      },
+      {
+        "table": "count_fit",
+        "row": 0,
+        "col": "minus2ll",
+        "expected": "595.284005",
+        "label": {
+          "en": "-2 Log likelihood",
+          "ar": "‎-2 Log likelihood‎"
+        }
+      },
+      {
+        "table": "count_fit",
+        "row": 0,
+        "col": "aic",
+        "expected": "603.284005",
+        "label": {
+          "en": "AIC",
+          "ar": "‎AIC‎"
+        }
+      },
+      {
+        "table": "count_fit",
+        "row": 0,
+        "col": "alpha",
+        "expected": "0.659319",
+        "label": {
+          "en": "Extra spread",
+          "ar": "التشتت الزائد"
+        }
+      },
+      {
+        "table": "count_fit",
+        "row": 0,
+        "col": "expected_zeros_percent",
+        "expected": "27.320012",
+        "label": {
+          "en": "Expected percentage of zeros",
+          "ar": "نسبة الأصفار المتوقعة"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 0,
+        "col": "b",
+        "expected": "-0.501188",
+        "label": {
+          "en": "School: estimate",
+          "ar": "المدرسة: التقدير"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 0,
+        "col": "se",
+        "expected": "0.174184",
+        "label": {
+          "en": "School: standard error",
+          "ar": "المدرسة: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 0,
+        "col": "rate_ratio",
+        "expected": "0.605811",
+        "label": {
+          "en": "School: rate ratio",
+          "ar": "المدرسة: نسبة المعدل"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 0,
+        "col": "ratio_low",
+        "expected": "0.430598",
+        "label": {
+          "en": "Its lower limit",
+          "ar": "حدها الأدنى"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 0,
+        "col": "ratio_high",
+        "expected": "0.852319",
+        "label": {
+          "en": "Its upper limit",
+          "ar": "حدها الأعلى"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "-0.226249",
+        "label": {
+          "en": "Motivation: estimate",
+          "ar": "الدافعية: التقدير"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.059157",
+        "label": {
+          "en": "Motivation: standard error",
+          "ar": "الدافعية: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 1,
+        "col": "p",
+        "expected": "0.000131",
+        "label": {
+          "en": "Motivation: p-value",
+          "ar": "الدافعية: مستوى الدلالة"
+        }
+      },
+      {
+        "table": "count_coefficients",
+        "row": 2,
+        "col": "b",
+        "expected": "-0.715490",
+        "label": {
+          "en": "Constant",
+          "ar": "الثابت"
+        }
+      },
+      {
+        "table": "count_scenes",
+        "row": 0,
+        "col": "count",
+        "expected": "3.188475",
+        "label": {
+          "en": "Expected count, first school",
+          "ar": "العدد المتوقع، المدرسة الأولى"
+        }
+      },
+      {
+        "table": "count_scenes",
+        "row": 1,
+        "col": "count",
+        "expected": "1.931612",
+        "label": {
+          "en": "Expected count, second school",
+          "ar": "العدد المتوقع، المدرسة الثانية"
+        }
+      },
+      {
+        "table": "count_fit",
+        "row": 1,
+        "col": "minus2ll",
+        "expected": "689.051376",
+        "label": {
+          "en": "Poisson: -2 Log likelihood",
+          "ar": "بواسون: ‎-2 Log likelihood‎"
+        }
+      },
+      {
+        "table": "count_fit",
+        "row": 1,
+        "col": "pearson_df",
+        "expected": "2.624187",
+        "label": {
+          "en": "Poisson: chi-square per degree of freedom",
+          "ar": "بواسون: مربع كاي لكل درجة حرية"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_waiting",
+    "source": "python",
+    "title": {
+      "en": "Weeks until an illness came back (data of Freireich and others, 1963)",
+      "ar": "أسابيع حتى عودة المرض (بيانات Freireich وآخرين، 1963)"
+    },
+    "file": "freireich",
+    "analysis": "waiting",
+    "outcome": "weeks",
+    "group": "treatment",
+    "event": 2,
+    "variables": [],
+    "further": {
+      "others": [
+        "came back"
+      ]
+    },
+    "values": [
+      {
+        "table": "waiting_people",
+        "row": 0,
+        "col": "median",
+        "expected": "23.000000",
+        "label": {
+          "en": "Median of the first group",
+          "ar": "وسيط المجموعة الأولى"
+        }
+      },
+      {
+        "table": "waiting_people",
+        "row": 1,
+        "col": "median",
+        "expected": "8.000000",
+        "label": {
+          "en": "Median of the second group",
+          "ar": "وسيط المجموعة الثانية"
+        }
+      },
+      {
+        "table": "waiting_shares",
+        "row": 1,
+        "col": "still_percent",
+        "expected": "75.294118",
+        "label": {
+          "en": "First group, still well after 10 weeks",
+          "ar": "المجموعة الأولى، من بقوا بعد 10 أسابيع"
+        }
+      },
+      {
+        "table": "waiting_shares",
+        "row": 1,
+        "col": "low_percent",
+        "expected": "50.319951",
+        "label": {
+          "en": "Its lower limit",
+          "ar": "حدها الأدنى"
+        }
+      },
+      {
+        "table": "waiting_shares",
+        "row": 1,
+        "col": "high_percent",
+        "expected": "88.936184",
+        "label": {
+          "en": "Its upper limit",
+          "ar": "حدها الأعلى"
+        }
+      },
+      {
+        "table": "waiting_shares",
+        "row": 3,
+        "col": "still_percent",
+        "expected": "62.745098",
+        "label": {
+          "en": "The same after 20 weeks",
+          "ar": "نفسها بعد 20 أسبوعًا"
+        }
+      },
+      {
+        "table": "logrank",
+        "row": 0,
+        "col": "chi2",
+        "expected": "16.792941",
+        "label": {
+          "en": "Log-rank test",
+          "ar": "اختبار لوج-رانك"
+        }
+      },
+      {
+        "table": "logrank",
+        "row": 0,
+        "col": "p",
+        "expected": "0.000042",
+        "label": {
+          "en": "Its p-value",
+          "ar": "مستوى دلالته"
+        }
+      },
+      {
+        "table": "cox_model",
+        "row": 0,
+        "col": "chi2",
+        "expected": "16.351691",
+        "label": {
+          "en": "Chi-square of Cox's model",
+          "ar": "مربع كاي لنموذج كوكس"
+        }
+      },
+      {
+        "table": "cox_coefficients",
+        "row": 0,
+        "col": "b",
+        "expected": "1.572125",
+        "label": {
+          "en": "Estimate",
+          "ar": "التقدير"
+        }
+      },
+      {
+        "table": "cox_coefficients",
+        "row": 0,
+        "col": "se",
+        "expected": "0.412397",
+        "label": {
+          "en": "Standard error",
+          "ar": "الخطأ المعياري"
+        }
+      },
+      {
+        "table": "cox_coefficients",
+        "row": 0,
+        "col": "hazard_ratio",
+        "expected": "4.816874",
+        "label": {
+          "en": "Hazard ratio",
+          "ar": "نسبة الخطر"
+        }
+      },
+      {
+        "table": "cox_coefficients",
+        "row": 0,
+        "col": "hazard_low",
+        "expected": "2.146508",
+        "label": {
+          "en": "Its lower limit",
+          "ar": "حدها الأدنى"
+        }
+      },
+      {
+        "table": "cox_coefficients",
+        "row": 0,
+        "col": "hazard_high",
+        "expected": "10.809311",
+        "label": {
+          "en": "Its upper limit",
+          "ar": "حدها الأعلى"
+        }
+      },
+      {
+        "table": "cox_coefficients",
+        "row": 0,
+        "col": "hazard_breslow",
+        "expected": "4.523072",
+        "label": {
+          "en": "Hazard ratio with Breslow's way, as in SPSS",
+          "ar": "نسبة الخطر بطريقة Breslow كما في SPSS"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_weighted",
+    "source": "python",
+    "title": {
+      "en": "A sample weighted to two known shares of the population",
+      "ar": "عينة موزونة على نسبتين معروفتين في المجتمع"
+    },
+    "file": "sample",
+    "analysis": "weighted",
+    "variables": [
+      "Mean satisfaction"
+    ],
+    "group": "Ease 5: It works well on my phone",
+    "more": {
+      "task": "shares",
+      "shares": [
+        {
+          "column": "Gender",
+          "value": 1,
+          "percent": 35
+        },
+        {
+          "column": "Gender",
+          "value": 2,
+          "percent": 65
+        },
+        {
+          "column": "Study year",
+          "value": 1,
+          "percent": 50
+        },
+        {
+          "column": "Study year",
+          "value": 2,
+          "percent": 30
+        },
+        {
+          "column": "Study year",
+          "value": 3,
+          "percent": 20
+        }
+      ]
+    },
+    "further": {
+      "others": [
+        "Gender",
+        "Study year"
+      ]
+    },
+    "values": [
+      {
+        "table": "weight_summary",
+        "row": 0,
+        "col": "heaviest",
+        "expected": "2.229302",
+        "label": {
+          "en": "Largest weight",
+          "ar": "أكبر وزن"
+        }
+      },
+      {
+        "table": "weight_summary",
+        "row": 0,
+        "col": "design_effect",
+        "expected": "1.335723",
+        "label": {
+          "en": "Design effect of the weights",
+          "ar": "أثر التصميم للأوزان"
+        }
+      },
+      {
+        "table": "weighted_means",
+        "row": 0,
+        "col": "weighted_mean",
+        "expected": "3.374663",
+        "label": {
+          "en": "Weighted average",
+          "ar": "المتوسط الموزون"
+        }
+      },
+      {
+        "table": "weighted_means",
+        "row": 0,
+        "col": "se",
+        "expected": "0.093662",
+        "label": {
+          "en": "Its standard error",
+          "ar": "خطؤه المعياري"
+        }
+      },
+      {
+        "table": "weighted_means",
+        "row": 0,
+        "col": "ci_low",
+        "expected": "3.189202",
+        "label": {
+          "en": "Its lower limit",
+          "ar": "حده الأدنى"
+        }
+      },
+      {
+        "table": "weighted_means",
+        "row": 0,
+        "col": "ci_high",
+        "expected": "3.560124",
+        "label": {
+          "en": "Its upper limit",
+          "ar": "حده الأعلى"
+        }
+      },
+      {
+        "table": "weighted_tests",
+        "row": 0,
+        "col": "f",
+        "expected": "8.134032",
+        "label": {
+          "en": "F of the groups",
+          "ar": "قيمة ف للمجموعات"
+        }
+      },
+      {
+        "table": "weighted_tests",
+        "row": 0,
+        "col": "p",
+        "expected": "0.000008",
+        "label": {
+          "en": "Its p-value",
+          "ar": "مستوى دلالتها"
+        }
+      },
+      {
+        "table": "weighted_gaps",
+        "row": 0,
+        "col": "diff",
+        "expected": "-0.150522",
+        "label": {
+          "en": "Difference between the first two groups",
+          "ar": "الفرق بين أول مجموعتين"
+        }
+      },
+      {
+        "table": "weighted_gaps",
+        "row": 0,
+        "col": "se_diff",
+        "expected": "0.520615",
+        "label": {
+          "en": "Its standard error",
+          "ar": "خطؤه المعياري"
+        }
+      },
+      {
+        "table": "weighted_gaps",
+        "row": 0,
+        "col": "p",
+        "expected": "0.773007",
+        "label": {
+          "en": "Its p-value",
+          "ar": "مستوى دلالته"
+        }
+      }
+    ]
   }
 ]
