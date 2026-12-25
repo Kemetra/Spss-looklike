@@ -67,7 +67,7 @@ const isQuestionRecord = (x: unknown) =>
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
-    [...KINDS, "ask"].some((k) => k === x.analysis) &&
+    [...KINDS, "ask", "prediction"].some((k) => k === x.analysis) &&
     (x.method === "pearson" || x.method === "spearman") &&
     [x.outcome, x.group, x.sheet].every(isTextOrNull) &&
     [x.fileName, x.fileSha256, x.rVersion, x.appVersion, x.ranAt].every(isText) &&

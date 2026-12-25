@@ -1,7 +1,7 @@
-import type { AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, FollowUpKind, Preparation } from "../types/dataAnalysis";
 
-/** The analyses to choose from. A question ("ask") is put to a result instead. */
-export const KINDS: Exclude<AnalysisKind, "ask">[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "reliability"];
+/** The analyses to choose from. A follow-up is put to a result instead. */
+export const KINDS: Exclude<AnalysisKind, FollowUpKind>[] = ["descriptives", "item_table", "compare_groups", "correlation", "regression", "mediation", "moderation", "reliability"];
 export const isModel = (kind: AnalysisKind): kind is "mediation" | "moderation" => kind === "mediation" || kind === "moderation";
 /** Mirrors the limits in `data_analysis.rs`. */
 export const MAX_MEDIATORS = { parallel: 10, serial: 4 };

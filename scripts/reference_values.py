@@ -157,6 +157,27 @@ def moderation(rows, check):
     return out
 
 
+def prediction(rows, check):
+    """Hides each person in turn and refits, where the app uses a formula instead."""
+    y = column(rows, check["outcome"])
+    x = np.column_stack([np.ones(len(y))] + [column(rows, v) for v in check["variables"]])
+    miss, plain, half = np.empty((3, len(y)))
+    for i in range(len(y)):
+        rest = np.arange(len(y)) != i
+        b, *_ = np.linalg.lstsq(x[rest], y[rest], rcond=None)
+        e, df = y[rest] - x[rest] @ b, rest.sum() - x.shape[1]
+        spread = np.sqrt(e @ e / df * (1 + x[i] @ np.linalg.inv(x[rest].T @ x[rest]) @ x[i]))
+        miss[i], plain[i], half[i] = y[i] - x[i] @ b, y[i] - y[rest].mean(), stats.t.ppf(0.975, df) * spread
+    return {
+        ("prediction", 1, "r2"): 1 - (miss**2).sum() / (plain**2).sum(),
+        ("prediction", 1, "mae"): abs(miss).mean(),
+        ("prediction", 1, "rmse"): np.sqrt((miss**2).mean()),
+        ("prediction", 3, "mae"): abs(plain).mean(),
+        ("prediction_range", 0, "half_width"): half.mean(),
+        ("prediction_range", 0, "inside"): 100 * (abs(miss) <= half).mean(),
+    }
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -165,6 +186,7 @@ METHODS = {
     "reliability": reliability,
     "mediation": mediation,
     "moderation": moderation,
+    "prediction": prediction,
 }
 
 

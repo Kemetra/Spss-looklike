@@ -5,6 +5,7 @@ import type { PathModel, ReportFigure } from "../types/dataAnalysis";
 type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
 type Change = Extract<ReportFigure, { type: "change" }>;
+type Guesses = Extract<ReportFigure, { type: "guesses" }>;
 type Point = readonly [x: number, y: number];
 
 const WIDTH = 720;
@@ -211,11 +212,86 @@ const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption,
   );
 };
 
+/** Guess against real value for groups of people, with the line where the two are equal. */
+const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption, x: guessLabel, y: realLabel, perfect } }) => {
+  const id = useId();
+  const [w, h] = [560, 340];
+  const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
+  const guesses = groups.map((g) => g.guess);
+  const reals = groups.flatMap((g) => [g.real, g.low ?? g.real, g.high ?? g.real]);
+  const xs = ticks(Math.min(...guesses), Math.max(...guesses));
+  const ys = ticks(Math.min(...reals), Math.max(...reals));
+  const [x0, x1] = [xs[0], xs[xs.length - 1]];
+  const x = (v: number) => area.left + ((v - x0) / (x1 - x0)) * (area.right - area.left);
+  const y = (v: number) => area.bottom + ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.top - area.bottom);
+  return (
+    <>
+      <div className="figure-keys">
+        <span>
+          <svg width="34" height="12" aria-hidden="true">
+            <path d="M0 6h34" stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />
+          </svg>
+          {perfect}
+        </span>
+      </div>
+      <p className="sheet-meta">
+        <bdi>{realLabel}</bdi>
+      </p>
+      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
+        <clipPath id={id}>
+          <rect x={area.left} y={area.top} width={area.right - area.left} height={area.bottom - area.top} />
+        </clipPath>
+        {ys.map((v) => (
+          <g key={v}>
+            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+              {v}
+            </text>
+          </g>
+        ))}
+        {xs.map((v) => (
+          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+            {v}
+          </text>
+        ))}
+        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+        <line x1={x(x0)} y1={y(x0)} x2={x(x1)} y2={y(x1)} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" clipPath={`url(#${id})`} />
+        {groups.map((g) => (
+          <g key={g.text}>
+            {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--accent)" strokeWidth={2} opacity={0.45} />}
+            <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--accent)" />
+            <circle cx={x(g.guess)} cy={y(g.real)} r={14} fill="transparent">
+              <title>{g.text}</title>
+            </circle>
+          </g>
+        ))}
+      </svg>
+      <p className="sheet-meta figure-x">
+        <bdi>{guessLabel}</bdi>
+      </p>
+    </>
+  );
+};
+
+/** The drawing of one figure, by its type. */
+const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
+  switch (figure.type) {
+    case "paths":
+      return <PathDiagram model={figure.model} paths={figure.paths} label={figure.caption} />;
+    case "lines":
+      return <LineFigure figure={figure} />;
+    case "change":
+      return <ChangeFigure figure={figure} />;
+    case "guesses":
+      return <GuessFigure figure={figure} />;
+  }
+};
+
 export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => (
   <>
     {figures.map((f) => (
       <figure key={f.caption} className="da-figure">
-        {f.type === "paths" ? <PathDiagram model={f.model} paths={f.paths} label={f.caption} /> : f.type === "lines" ? <LineFigure figure={f} /> : <ChangeFigure figure={f} />}
+        <Drawing figure={f} />
         <figcaption className="sheet-meta">{f.caption}</figcaption>
       </figure>
     ))}

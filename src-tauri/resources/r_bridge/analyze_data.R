@@ -437,7 +437,8 @@ import_sav <- function() {
 if (mode == "import_sav") {
   import_sav()
 } else {
-  if (mode %in% c("mediation", "moderation", "ask")) source("models.R", encoding = "UTF-8")
+  if (mode %in% c("mediation", "moderation", "ask", "prediction")) source("models.R", encoding = "UTF-8")
+  if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
   data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
   switch(mode,
     descriptives = descriptives(data),
@@ -449,6 +450,7 @@ if (mode == "import_sav") {
     mediation = mediation(data),
     moderation = moderation(data),
     ask = ask(data),
+    prediction = prediction(data),
     stop("Unknown mode: ", mode)
   )
 }

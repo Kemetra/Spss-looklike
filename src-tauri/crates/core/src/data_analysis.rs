@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 const SCRIPT: &str = include_str!("../../../resources/r_bridge/analyze_data.R");
 /// Mediation, moderation and questions about a regression, read by the script above.
 const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
+/// How well a regression predicts people it has not seen, read by the script above.
+const PREDICTION: &str = include_str!("../../../resources/r_bridge/prediction.R");
 const RUN_PREFIX: &str = "thesis-studio-run-";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 /// Folders of the person's own scripts. They have no time limit, so they count as left behind later.
@@ -37,6 +39,8 @@ pub enum AnalysisKind {
     Moderation,
     /// How different is the expected result at two values of one factor of a regression?
     Ask,
+    /// How well does a regression predict people it has not seen?
+    Prediction,
 }
 
 impl AnalysisKind {
@@ -51,6 +55,7 @@ impl AnalysisKind {
             Self::Mediation => "mediation",
             Self::Moderation => "moderation",
             Self::Ask => "ask",
+            Self::Prediction => "prediction",
         }
     }
 }
@@ -311,6 +316,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     let log = dir.join("r.log");
     fs::write(dir.join(script), SCRIPT)?;
     fs::write(dir.join("models.R"), MODELS)?;
+    fs::write(dir.join("prediction.R"), PREDICTION)?;
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
@@ -523,7 +529,7 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 }
             }
         }
-        AnalysisKind::Regression | AnalysisKind::Ask => {
+        AnalysisKind::Regression | AnalysisKind::Ask | AnalysisKind::Prediction => {
             at_least(1)?;
             let outcome = chosen(&req.outcome)?;
             quantity(&outcome)?;
@@ -541,7 +547,8 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
             push("outcome", &[&outcome]);
             push("predictors", &variables);
             push("categorical", &text);
-            if req.robust {
+            // Robust standard errors change no prediction.
+            if req.robust && req.analysis != AnalysisKind::Prediction {
                 push("errors", &[&"hc3".to_string()]);
             }
             if req.analysis == AnalysisKind::Ask {
