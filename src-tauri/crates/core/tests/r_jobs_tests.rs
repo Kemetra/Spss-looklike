@@ -387,3 +387,26 @@ fn opens_and_saves_script_files() {
     assert!(app.write_script_file(other.to_str().unwrap(), "1").is_err());
     assert!(app.read_script_file(other.to_str().unwrap()).is_err());
 }
+
+#[test]
+fn a_script_can_use_the_numbers_and_scores_of_a_prepared_questionnaire() {
+    let Some(app) = app() else { return };
+    let token = app.open("س1,س2,س3\nنعم,نعم,1\nلا,نعم,4\nلا,لا,5\n");
+    let preparation = serde_json::from_value(serde_json::json!({
+        "codings": [{ "columns": ["V1", "V2"], "answers": [{ "text": "نعم", "value": 5 }, { "text": "لا", "value": 1 }] }],
+        "axes": [{ "key": "S1", "name": "الرضا", "items": ["C1", "C2", "V3"], "reversed": ["V3"], "min": 1, "max": 5, "minAnswered": 1.0 }],
+        "words": { "coded": "رقم", "reversed": "معكوسة" },
+    }))
+    .unwrap();
+    let prepared = app.service.prepare_dataset(&token, &preparation).unwrap();
+    let result = app.run(
+        "cat(names(data), sep = '|')\ncat('\\n')\ncat(round(data$`الرضا`, 2), data$`س3 (معكوسة)`)",
+        Some(&prepared.token),
+    );
+    assert_eq!(result.status, ScriptStatus::Finished, "{result:?}");
+    // Scores: (5+5+5)/3, (1+5+2)/3 and (1+1+1)/3.
+    assert_eq!(
+        text(&result),
+        "س1|س2|س3|س1 (رقم)|س2 (رقم)|س3 (معكوسة)|الرضا\n5 2.67 1 5 2 1"
+    );
+}

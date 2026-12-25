@@ -380,6 +380,21 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .load_analysis_session()
             .map(|v| v.unwrap_or(Value::Null))
             .map_err(|e| e.to_string()),
+        "save_outputs_draft" => svc
+            .save_outputs_draft(args.get("draft").ok_or("Missing draft")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "load_outputs_draft" => svc
+            .load_outputs_draft()
+            .map(|v| v.unwrap_or(Value::Null))
+            .map_err(|e| e.to_string()),
+        "save_output_file" => svc
+            .save_output_file(&req_s("path")?, args.get("doc").ok_or("Missing doc")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "open_output_file" => svc
+            .open_output_file(&req_s("path")?)
+            .map_err(|e| e.to_string()),
         "run_number_check" => serde_json::to_value(
             svc.run_number_check(&req_s("id")?)
                 .map_err(|e| e.to_string())?,

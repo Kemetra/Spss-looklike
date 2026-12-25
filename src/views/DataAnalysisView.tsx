@@ -5,9 +5,11 @@ import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
+import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
+import { outputsText } from "../i18n/outputs";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { EXAMPLES, KINDS, fileColumns, groupOptions, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
@@ -67,7 +69,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis> }> = ({ session }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; onShowOutputs: () => void }> = ({ session, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -404,51 +406,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               )}
             </div>
           </div>
-          <div className="da-summary">
-            {report.paragraphs.map((p) => (
-              <p key={p}>{p}</p>
-            ))}
-          </div>
-          {report.tables.map((table) => (
-            <div key={table.title}>
-              <h3 className="da-table-title">{table.title}</h3>
-              <div className="table-scroll">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      {table.headers.map((h, i) => (
-                        <th key={i}>
-                          <bdi>{h}</bdi>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {table.rows.map((row, i) => (
-                      <tr key={i}>
-                        {row.map((cell, j) =>
-                          j === 0 ? (
-                            <td key={j}>
-                              <bdi>{cell}</bdi>
-                            </td>
-                          ) : (
-                            <td key={j} className="tabular">
-                              <bdi dir="ltr">{cell}</bdi>
-                            </td>
-                          ),
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ))}
-          <div className="sheet-meta">
-            {report.footnotes.map((f) => (
-              <p key={f}>{f}</p>
-            ))}
-          </div>
+          <p className="row-wrap sheet-meta">
+            {outputsText[locale].kept}
+            <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
+              {outputsText[locale].show}
+            </button>
+          </p>
+          <ReportBody report={report} />
         </section>
       )}
 
