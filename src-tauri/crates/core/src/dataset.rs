@@ -98,6 +98,8 @@ pub struct Dataset {
     /// What the person decided about the answers. `base` is the file without these decisions.
     pub preparation: Preparation,
     pub base: Option<Arc<Dataset>>,
+    /// With two people in a row: the rows of both in `base`.
+    pub pairs: Option<Vec<[usize; 2]>>,
 }
 
 impl Dataset {
@@ -208,7 +210,7 @@ pub fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Opens an Excel, OpenDocument or CSV file. SPSS files go through `data_analysis::import_sav`.
+/// Opens an Excel, OpenDocument or CSV file. SPSS files go through `spss_file::open_sav`.
 /// `encoding` replaces the automatic choice for a CSV file whose letters look wrong.
 pub fn load_table_file(
     path: &Path,
@@ -543,6 +545,7 @@ pub(crate) fn build_dataset(
         row_numbers,
         preparation: Preparation::default(),
         base: None,
+        pairs: None,
     };
     dataset.refresh();
     Ok(dataset)

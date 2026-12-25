@@ -111,3 +111,7 @@
 .rs-others {
   overflow-wrap: anywhere;
 }
+
+.rs-kept {
+  margin: 0 0 var(--sp-3);
+}

@@ -19,7 +19,8 @@ const result = (blocks: ScriptBlock[], status: ScriptResult["status"] = "finishe
 const finishWith = (outcome: JobOutcome) =>
   vi.spyOn(api, "getRJob").mockResolvedValue({ id: "1", kind: "script", seconds: 1, output: "", outcome });
 
-const Page = () => <ScriptsView session={useScripts()} data={null} onOpenData={() => {}} />;
+const added = vi.fn();
+const Page = () => <ScriptsView session={useScripts({ onResult: added })} onShowOutputs={() => {}} data={null} onOpenData={() => {}} />;
 const editor = () => EditorView.findFromDOM(screen.getByRole("textbox", { name: /R script/ }))!;
 const write = (code: string) =>
   act(() => editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: code } }));
@@ -42,6 +43,19 @@ describe("R scripts", () => {
     expect(screen.queryByText(/changed after this result/)).toBeNull();
     write("1 + 2");
     expect(screen.getByText(/changed after this result/)).toBeVisible();
+  });
+
+  it("hands each finished result over once, with the code that ran", async () => {
+    added.mockClear();
+    vi.spyOn(api, "startScript").mockResolvedValue(null);
+    finishWith(result([{ type: "text", text: "[1] 3", leftOut: 0 }]));
+    render(<Page />);
+    write("1 + 2");
+    fireEvent.click(screen.getByText("Run the script"));
+    write("1 + 9");
+    await screen.findByText("[1] 3");
+    expect(added.mock.calls.map(([code, r]) => [code, r.status])).toEqual([["1 + 2", "finished"]]);
+    expect(screen.getByText("Added to the output list.")).toBeVisible();
   });
 
   it("keeps the text between sessions", () => {

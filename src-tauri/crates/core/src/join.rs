@@ -257,6 +257,7 @@ pub fn join(people: &Dataset, wanted: &Join) -> CoreResult<Dataset> {
     data.summary.columns = summaries;
     data.columns = columns;
     data.row_numbers = pairs.iter().map(|p| people.row_numbers[p[0]]).collect();
+    data.pairs = Some(pairs);
     data.refresh();
     Ok(data)
 }

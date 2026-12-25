@@ -15,7 +15,7 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
       <div key={table.title} id={tableId?.(n)}>
         <h3 className="da-table-title">{table.title}</h3>
         <div className="table-scroll">
-          <table className="data-table">
+          <table className="data-table result-table">
             <thead>
               <tr>
                 {table.headers.map((h, i) => (

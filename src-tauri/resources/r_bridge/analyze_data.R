@@ -69,16 +69,23 @@ descriptives <- function(data) {
     x <- data[[v]]
     if (all(is.na(x))) fail("no_values", v)
     table_id <- paste0("frequencies:", v)
+    valid <- sum(!is.na(x))
+    do.call(put, c(list("statistics", "valid"), stats::setNames(list(valid), v)))
+    do.call(put, c(list("statistics", "missing"), stats::setNames(list(length(x) - valid), v)))
+    seen <- 0
     for (level in sort(unique(x[!is.na(x)]))) {
       n <- sum(x == level, na.rm = TRUE)
+      seen <- seen + n
       put(table_id, level_ref(v, level),
-        n = n, percent = 100 * n / length(x), valid_percent = 100 * n / sum(!is.na(x))
+        n = n, percent = 100 * n / length(x), valid_percent = 100 * n / valid,
+        cum_percent = 100 * seen / valid
       )
     }
     if (anyNA(x)) {
+      put(table_id, "valid_total", n = valid, percent = 100 * valid / length(x), valid_percent = 100)
       put(table_id, "missing", n = sum(is.na(x)), percent = 100 * sum(is.na(x)) / length(x), valid_percent = NA_real_)
     }
-    put(table_id, "total", n = length(x), percent = 100, valid_percent = 100)
+    put(table_id, "total", n = length(x), percent = 100, valid_percent = if (anyNA(x)) NA_real_ else 100)
   }
 }
 
@@ -98,9 +105,16 @@ compare_groups <- function(data) {
   m <- as.numeric(tapply(y, g, mean))
   s <- as.numeric(tapply(y, g, sd))
   if (is_constant(y) || all(s == 0)) fail("constant_column", yv)
-  for (i in seq_len(k)) {
-    put("group_stats", refs[[i]], n = n[[i]], mean = m[[i]], sd = s[[i]], se = s[[i]] / sqrt(n[[i]]))
+  describe <- function(row, x) {
+    cells <- list("group_stats", row, n = length(x), mean = mean(x), sd = sd(x), se = sd(x) / sqrt(length(x)))
+    if (k > 2L) {
+      half <- qt(0.975, length(x) - 1) * cells$se
+      cells <- c(cells, ci_low = cells$mean - half, ci_high = cells$mean + half, min = min(x), max = max(x))
+    }
+    do.call(put, cells)
   }
+  for (i in seq_len(k)) describe(refs[[i]], y[g == levels[[i]]])
+  if (k > 2L) describe("total", y)
   if (any(n < 5)) note("tiny_groups") else if (any(n < 10)) note("small_groups")
 
   # Levene's test around the group means, as in the SPSS t-test table. It is reported only:
@@ -113,7 +127,7 @@ compare_groups <- function(data) {
       tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = kind == "equal")
       put("t_test", kind,
         t = tt$statistic[[1L]], df = tt$parameter[[1L]], p = tt$p.value,
-        diff = m[[1L]] - m[[2L]], ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]]
+        diff = m[[1L]] - m[[2L]], se_diff = tt$stderr, ci_low = tt$conf.int[[1L]], ci_high = tt$conf.int[[2L]]
       )
     }
     # First group minus second, divided by the pooled standard deviation.
@@ -185,7 +199,8 @@ pairwise <- function(table_id, refs, m, se_df) {
       d <- m[[i]] - m[[j]]
       half <- qtukey(0.95, k, sd[[2L]]) * sd[[1L]]
       put(table_id, paste(refs[[i]], refs[[j]], sep = "|"),
-        diff = d, p = ptukey(abs(d) / sd[[1L]], k, sd[[2L]], lower.tail = FALSE), ci_low = d - half, ci_high = d + half
+        # ptukey works with the standard error divided by the square root of 2.
+        diff = d, se_diff = sd[[1L]] * sqrt(2), p = ptukey(abs(d) / sd[[1L]], k, sd[[2L]], lower.tail = FALSE), ci_low = d - half, ci_high = d + half
       )
     }
   }
@@ -197,6 +212,10 @@ correlation <- function(data) {
     data <- complete_rows(data[vars])
   } else {
     put("_n", "used", value = sum(rowSums(!is.na(data[vars])) >= 2L))
+  }
+  for (v in vars) {
+    x <- data[[v]][!is.na(data[[v]])]
+    put("correlation_descriptives", v, mean = mean(x), sd = sd(x), n = length(x))
   }
   r <- diag(length(vars))
   pairs <- list()
@@ -270,7 +289,21 @@ regression <- function(data) {
   fit <- lm(y ~ X)
   if (anyNA(coef(fit))) fail("overlapping_predictors", colnames(X)[which(is.na(coef(fit)[-1L]))[[1L]]])
   sm <- suppressWarnings(summary(fit))
+  estimates <- sm$coefficients
   ci <- confint(fit)
+  if (!is.null(opts$errors)) {
+    # HC3: each residual is divided by one minus its leverage before the usual sandwich.
+    # Leverage of one means that a single row fixes a coefficient, so its error is unknown.
+    free <- 1 - hatvalues(fit)
+    if (any(free < 1e-8)) fail("robust_unavailable")
+    # The rows of (X'X)^-1 X', each times its residual. lm keeps the column order at full rank.
+    parts <- backsolve(qr.R(fit$qr), t(qr.Q(fit$qr))) * rep(residuals(fit) / free, each = p + 1L)
+    se <- sqrt(rowSums(parts^2))
+    estimates[, 2L] <- se
+    estimates[, 3L] <- estimates[, 1L] / se
+    estimates[, 4L] <- 2 * pt(abs(estimates[, 3L]), n - p - 1L, lower.tail = FALSE)
+    ci <- estimates[, 1L] + outer(se * qt(0.975, n - p - 1L), c(-1, 1))
+  }
   put("model", "model", r = sqrt(sm$r.squared), r2 = sm$r.squared, adj_r2 = sm$adj.r.squared, see = sm$sigma, n = n)
   ss_total <- sum((y - mean(y))^2)
   ss_res <- sum(residuals(fit)^2)
@@ -279,14 +312,22 @@ regression <- function(data) {
     f = f[[1L]], p = pf(f[[1L]], p, n - p - 1L, lower.tail = FALSE))
   put("anova", "residual", ss = ss_res, df = n - p - 1L, ms = ss_res / (n - p - 1L), f = NA_real_, p = NA_real_)
   put("anova", "total", ss = ss_total, df = n - 1L, ms = NA_real_, f = NA_real_, p = NA_real_)
+  if (!is.null(opts$errors)) {
+    slopes <- estimates[-1L, 1L]
+    # Scaled to correlations first, because predictors can differ in size by many orders.
+    scaled <- parts[-1L, , drop = FALSE] / se[-1L]
+    wald <- tryCatch(sum(slopes / se[-1L] * solve(tcrossprod(scaled), slopes / se[-1L])) / p, error = function(e) NA_real_)
+    put("robust_test", "regression", f = wald, df1 = p, df2 = n - p - 1L, p = pf(wald, p, n - p - 1L, lower.tail = FALSE))
+  }
   vif <- if (p > 1L) diag(solve(cor(X))) else 1
   for (i in seq_len(p + 1L)) {
     row <- if (i == 1L) "constant" else colnames(X)[[i - 1L]]
     put("coefficients", row,
-      b = sm$coefficients[i, 1L], se = sm$coefficients[i, 2L],
-      beta = if (i == 1L) NA_real_ else sm$coefficients[i, 1L] * sd(X[, i - 1L]) / sd(y),
-      t = sm$coefficients[i, 3L], p = sm$coefficients[i, 4L],
-      ci_low = ci[i, 1L], ci_high = ci[i, 2L], vif = if (i == 1L) NA_real_ else vif[[i - 1L]]
+      b = estimates[i, 1L], se = estimates[i, 2L],
+      beta = if (i == 1L) NA_real_ else estimates[i, 1L] * sd(X[, i - 1L]) / sd(y),
+      t = estimates[i, 3L], p = estimates[i, 4L],
+      ci_low = ci[i, 1L], ci_high = ci[i, 2L], vif = if (i == 1L) NA_real_ else vif[[i - 1L]],
+      tolerance = if (i == 1L) NA_real_ else 1 / vif[[i - 1L]]
     )
   }
   if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", colnames(X)[[which.max(vif)]])
@@ -318,7 +359,8 @@ reliability <- function(data) {
     item_r <- if (is_constant(rest)) NA_real_ else cor(X[, i], rest)
     put("items", items[[i]],
       mean = mean(X[, i]), sd = sd(X[, i]), item_total_r = item_r,
-      alpha_if_deleted = if (k > 2L) alpha_of(X[, -i, drop = FALSE]) else NA_real_
+      alpha_if_deleted = if (k > 2L) alpha_of(X[, -i, drop = FALSE]) else NA_real_,
+      n = n, scale_mean = mean(rest), scale_var = var(rest)
     )
     if (!is.na(item_r) && item_r < 0.3) note(if (item_r < 0) "reversed_item" else "weak_item", items[[i]])
   }
@@ -385,50 +427,18 @@ item_table <- function(data) {
   }
 }
 
-import_sav <- function() {
-  data <- tryCatch(
-    suppressWarnings(foreign::read.spss("input.sav", use.value.labels = FALSE, to.data.frame = TRUE,
-      use.missings = TRUE, trim_values = TRUE, stringsAsFactors = FALSE)),
-    error = function(e) fail("sav_unreadable")
-  )
-  if (nrow(data) == 0L) fail("file_empty")
-  if (nrow(data) > 200000L || ncol(data) > 1000L || prod(dim(data)) > 5e6) fail("too_many_cells")
-  descriptions <- attr(data, "variable.labels")
-  for (i in seq_along(data)) {
-    v <- names(data)[[i]]
-    put("_column", as.character(i), name = v)
-    if (v %in% names(descriptions) && nzchar(descriptions[[v]])) {
-      put("_column", as.character(i), description = as.character(descriptions[[v]]))
-    }
-    labels <- attr(data[[v]], "value.labels")
-    if (is.numeric(data[[v]])) {
-      for (j in seq_along(labels)) {
-        put("_label", as.character(i), code = as.character(labels[[j]]), text = names(labels)[[j]])
-      }
-      data[[v]] <- ifelse(is.finite(data[[v]]), sprintf("%.17g", data[[v]]), "")
-    } else {
-      data[[v]] <- trimws(as.character(data[[v]]))
-    }
-  }
-  write.csv(data, "imported.csv", row.names = FALSE, na = "", fileEncoding = "UTF-8")
-}
-
-if (mode == "import_sav") {
-  import_sav()
-} else {
-  if (mode %in% c("mediation", "moderation")) source("models.R", encoding = "UTF-8")
-  data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
-  switch(mode,
-    descriptives = descriptives(data),
-    compare_groups = compare_groups(data),
-    correlation = correlation(data),
-    regression = regression(data),
-    reliability = reliability(data),
-    item_table = item_table(data),
-    mediation = mediation(data),
-    moderation = moderation(data),
-    stop("Unknown mode: ", mode)
-  )
-}
+if (mode %in% c("mediation", "moderation")) source("models.R", encoding = "UTF-8")
+data <- utils::read.csv("data.csv", colClasses = "numeric", na.strings = "NA")
+switch(mode,
+  descriptives = descriptives(data),
+  compare_groups = compare_groups(data),
+  correlation = correlation(data),
+  regression = regression(data),
+  reliability = reliability(data),
+  item_table = item_table(data),
+  mediation = mediation(data),
+  moderation = moderation(data),
+  stop("Unknown mode: ", mode)
+)
 put("_r", "version", value = as.character(getRversion()))
 write_result()

@@ -30,6 +30,7 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
   ],
   notes: [],
   completeRows: false,
+  robust: false,
   missingCodes: [],
   preparation: { codings: [], reversed: [], scores: [] },
   rowsUsed: 23,
@@ -40,6 +41,25 @@ const tTest = (p: number, d: number): DataAnalysisResult => ({
   rVersion: "4.6.2",
   appVersion: "0.1.0",
   ranAt: "2026-12-24T22:00:00Z",
+});
+
+describe("regression with robust standard errors", () => {
+  it("takes the overall p-value from the robust test and says so", () => {
+    const regression = (robust: boolean): DataAnalysisResult => ({
+      ...tTest(0.01, -0.9),
+      analysis: "regression",
+      robust,
+      tables: [
+        { id: "model", subject: null, columns: [word("r2")], rows: [{ label: word("model"), cells: [0.2] }] },
+        { id: "anova", subject: null, columns: [word("p")], rows: [{ label: word("regression"), cells: [0.01] }] },
+        { id: "robust_test", subject: null, columns: [word("p")], rows: [{ label: word("regression"), cells: [0.2] }] },
+      ],
+    });
+    expect(buildReport(regression(false), "en").paragraphs[0]).toContain("p = .010");
+    const report = buildReport(regression(true), "en");
+    expect(report.paragraphs[0]).toContain("p = .200");
+    expect(report.footnotes.join()).toContain("HC3");
+  });
 });
 
 describe("number formats", () => {
@@ -170,4 +190,12 @@ describe("mediation report", () => {
     expect(route("en")).toBe("\u200eX \u200e→\u200e M \u200e→\u200e Y");
     expect(route("ar")).toBe("\u200fX \u200f←\u200f M \u200f←\u200f Y");
   });
+});
+
+it("shows an English name beside the Arabic one only where SPSS has that table", () => {
+  const titles = buildReport(mediation(0.01, 0.52), "ar").tables.map((t) => t.title);
+  expect(titles[0]).toBe("معاملات الانحدار (Coefficients): M");
+  expect(titles.at(-1)).toBe("العلاقات غير المباشرة (الأثر غير المباشر)");
+  const items = { ...mediation(0.01, 0.52), analysis: "item_table" as const, tables: [table("item_counts", "S", ["n"], [cells("V1", ["Q1"], [5])])] };
+  expect(buildReport(items, "ar").tables[0].title).toBe("إجابات كل فقرة: S");
 });

@@ -82,7 +82,7 @@ def main():
             expect(result).to_have_attribute("aria-busy", "true")
             result.screenshot(path=SHOTS / "3-updating.png")
             expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
-            page.get_by_role("heading", name="اختبار ت لعينتين مستقلتين").wait_for()
+            page.get_by_role("heading", name="اختبار ت لعينتين مستقلتين (Independent Samples Test)").wait_for()
             page.get_by_label("حدّث النتيجة وحدها").uncheck()
             page.locator("#da-group").select_option("V3")
             expect(result).to_have_count(0)

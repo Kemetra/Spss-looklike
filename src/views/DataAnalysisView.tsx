@@ -80,7 +80,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     offer, restore, forget, fileChanged, autosaved,
     preparation, lostSteps, tab, setTab,
   } = session;
-  const { kind, outcome, group, method, completeRows, paired, roles, noAnswer } = choices;
+  const { kind, outcome, group, method, completeRows, robust, paired, roles, noAnswer } = choices;
   const [path, setPath] = useState("");
 
   const [ai] = useState(loadAiSettings);
@@ -144,6 +144,24 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     </p>
   );
   const offering = offer !== null && !data && !look;
+
+  /** How saving the data went, shown beside its button on every tab until the data changes. */
+  const [savedData, setSavedData] = useState<{ token: string; file?: string; error?: unknown } | null>(null);
+  const saveData = async () => {
+    if (!data) return;
+    const dest = await pickSaveFileDialog(t.saveSpss, `${data.fileName.replace(/\.[^.]+$/, "")}.sav`, "sav", "SPSS");
+    if (!dest) return;
+    setBusy("save");
+    setSavedData(null);
+    try {
+      await api.saveDataset(data.token, dest);
+      setSavedData({ token: data.token, file: dest.split(/[\\/]/).pop() ?? dest });
+    } catch (e) {
+      setSavedData({ token: data.token, error: e });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const save = async () => {
     if (!report || !fresh) return;
@@ -320,6 +338,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   <input type="checkbox" checked={completeRows} onChange={(e) => change({ completeRows: e.target.checked })} />
                   <span>{t.completeRows}</span>
                 </label>
+              </div>
+            )}
+
+            {kind === "regression" && (
+              <div className="stack" style={{ gap: 4 }}>
+                <label className="da-check">
+                  <input type="checkbox" checked={robust} aria-describedby="da-robust" onChange={(e) => change({ robust: e.target.checked })} />
+                  <span>{t.robust}</span>
+                </label>
+                <span id="da-robust" className="sheet-meta">{t.robustHelp}</span>
               </div>
             )}
 
@@ -570,7 +598,23 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </select>
               </label>
             )}
+            {api.isTauri() && (
+              <button type="button" className="btn btn-sm" onClick={saveData} disabled={busy !== null}>
+                <FileDown size={14} aria-hidden="true" />
+                {t.saveSpss}
+              </button>
+            )}
           </div>
+          {savedData?.token === data.token &&
+            (savedData.file ? (
+              <p className="sheet-meta" role="status">
+                {t.savedSpss(`\u2068${savedData.file}\u2069`)}
+              </p>
+            ) : (
+              <p className="callout callout-err" role="alert">
+                {explainError(savedData.error, locale)}
+              </p>
+            ))}
           {source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>}
           {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
           {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}

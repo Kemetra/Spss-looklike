@@ -415,6 +415,18 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }
+        "save_dataset" => svc
+            .save_dataset(&req_s("token")?, &req_s("destPath")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "export_reports" => {
+            let docs: Vec<SimpleDoc> =
+                serde_json::from_value(args.get("docs").cloned().ok_or("Missing docs")?)
+                    .map_err(|e| e.to_string())?;
+            svc.export_reports(&req_s("destPath")?, &docs)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
         other => Err(format!("Unknown bridge command: {other}")),
     };
     out

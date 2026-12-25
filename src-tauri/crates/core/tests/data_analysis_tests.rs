@@ -1,6 +1,7 @@
 //! "Analyse my data": opening files, and results checked against published values of R's own
 //! example data. Tests that need R are skipped where R is not installed.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,9 +10,10 @@ use thesis_studio_core::data_analysis::{
     run_analysis, AnalysisKind, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult,
     MissingCode, Model,
 };
-use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset};
-use thesis_studio_core::export_docs::{simple_docx, SimpleDoc, SimpleTable};
+use thesis_studio_core::dataset::{load_table_file, ColumnKind, Dataset, DatasetSummary};
+use thesis_studio_core::export_docs::{simple_docx, SimpleBlock, SimpleDoc, SimpleTable};
 use thesis_studio_core::runtime::find_rscript_executable;
+use thesis_studio_core::spss_file::open_sav;
 use thesis_studio_core::{AppService, CoreError, CoreResult};
 
 fn open_bytes(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
@@ -278,6 +280,31 @@ fn regression_matches_the_published_cars_example() {
     close(&res, "model", 0, "adj_r2", 0.6438);
     close(&res, "anova", 0, "f", 89.57);
 
+    // Python's statsmodels 0.14: OLS(...).fit(cov_type="HC3", use_t=True).
+    let robust = DataAnalysisRequest {
+        robust: true,
+        ..req.clone()
+    };
+    let res = run_analysis(&data, &robust, &r).unwrap();
+    assert!(res.robust);
+    close(&res, "coefficients", 0, "se", 5.93180332);
+    close(&res, "coefficients", 1, "b", 3.93240876);
+    close(&res, "coefficients", 1, "se", 0.42753722);
+    close(&res, "coefficients", 1, "ci_low", 3.07278757);
+    close(&res, "coefficients", 1, "ci_high", 4.79202995);
+    close(&res, "robust_test", 0, "f", 84.5998228);
+    close(&res, "anova", 0, "f", 89.57);
+
+    // The only person of a group has no spread to measure.
+    let alone = open_csv("y,city\n1,a\n2,a\n4,a\n3,b\n5,b\n9,c\n");
+    let mut req = request(&alone, AnalysisKind::Regression, "y", "", &["city"]);
+    run_analysis(&alone, &req, &r).unwrap();
+    req.robust = true;
+    assert_eq!(
+        error_code(run_analysis(&alone, &req, &r)),
+        "robust_unavailable"
+    );
+
     let req = request(&data, AnalysisKind::Correlation, "", "", &["speed", "dist"]);
     let res = run_analysis(&data, &req, &r).unwrap();
     close(&res, "correlation_pairs", 0, "r", 0.8068949);
@@ -542,11 +569,13 @@ fn the_word_file_reads_right_to_left_in_arabic() {
             title: "جدول".into(),
             headers: vec!["العدد".into()],
             rows: vec![vec!["5".into()]],
+            numbers: vec![],
         }],
         footnotes: vec![],
+        blocks: vec![],
     };
     let xml = |locale: &str| {
-        let bytes = simple_docx(&doc(locale)).unwrap();
+        let bytes = simple_docx(&[doc(locale)]).unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         let mut file = zip.by_name("word/document.xml").unwrap();
         let mut text = String::new();
@@ -899,4 +928,545 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));
     assert_eq!(svc.load_analysis_session().unwrap(), None);
+}
+
+/// The numbers that SPSS prints beside the ones above. Expected values: NumPy and SciPy.
+#[test]
+fn tables_carry_the_numbers_that_spss_prints_beside_them() {
+    let Some(r) = rscript() else { return };
+    let run = |csv: &str, kind, outcome: &str, group: &str, vars: &[&str]| {
+        let data = open_csv(csv);
+        run_analysis(&data, &request(&data, kind, outcome, group, vars), &r).unwrap()
+    };
+
+    let two = run(SLEEP, AnalysisKind::CompareGroups, "extra", "group", &[]);
+    close(&two, "t_test", 0, "se_diff", 0.8490910);
+    close(&two, "t_test", 1, "se_diff", 0.8490910);
+
+    let three = run(PLANT, AnalysisKind::CompareGroups, "weight", "group", &[]);
+    close(&three, "group_stats", 0, "ci_low", 4.6148816);
+    close(&three, "group_stats", 0, "ci_high", 5.4491184);
+    close(&three, "group_stats", 0, "max", 6.11);
+    close(&three, "group_stats", 3, "n", 30.0);
+    close(&three, "group_stats", 3, "sd", 0.7011918);
+    close(&three, "group_stats", 3, "ci_low", 4.8111707);
+    close(&three, "group_stats", 3, "min", 3.59);
+    close(&three, "tukey", 0, "se_diff", 0.2787816);
+    close(&three, "games_howell", 0, "se_diff", 0.3114349);
+
+    let items = &[
+        "rating",
+        "complaints",
+        "privileges",
+        "learning",
+        "raises",
+        "critical",
+        "advance",
+    ];
+    let scale = run(ATTITUDE, AnalysisKind::Reliability, "", "", items);
+    close(&scale, "items", 0, "n", 30.0);
+    close(&scale, "items", 0, "scale_mean", 358.4333333);
+    close(&scale, "items", 0, "scale_var", 2388.1160920);
+
+    let model = run(
+        ATTITUDE,
+        AnalysisKind::Regression,
+        "rating",
+        "",
+        &["complaints", "privileges"],
+    );
+    close(&model, "coefficients", 1, "tolerance", 0.6883143);
+
+    let related = run(ATTITUDE, AnalysisKind::Correlation, "", "", &items[..2]);
+    close(&related, "correlation_descriptives", 0, "mean", 64.6333333);
+    close(&related, "correlation_descriptives", 0, "sd", 12.1725619);
+    close(&related, "correlation_descriptives", 0, "n", 30.0);
+}
+
+#[test]
+fn frequencies_add_up_and_keep_missing_answers_apart() {
+    let Some(r) = rscript() else { return };
+    let data = open_csv("x,y\na,1\nb,1\nb,1\n,1\n");
+    let req = request(&data, AnalysisKind::Descriptives, "", "", &["x"]);
+    let res = run_analysis(&data, &req, &r).unwrap();
+    let t = res.tables.iter().find(|t| t.id == "frequencies").unwrap();
+    let rows: Vec<_> = t.rows.iter().map(|r| r.label.key.as_str()).collect();
+    assert_eq!(rows[2..], ["valid_total", "missing", "total"]);
+    close(&res, "frequencies", 0, "cum_percent", 100.0 / 3.0);
+    close(&res, "frequencies", 1, "cum_percent", 100.0);
+    close(&res, "frequencies", 2, "n", 3.0);
+    close(&res, "frequencies", 4, "n", 4.0);
+    let valid = t.columns.iter().position(|c| c.key == "valid_percent");
+    assert_eq!(t.rows[4].cells[valid.unwrap()], None);
+    close(&res, "statistics", 0, "V1", 3.0);
+    close(&res, "statistics", 1, "V1", 1.0);
+}
+
+fn two_reports(locale: &str) -> Vec<SimpleDoc> {
+    let doc = |title: &str, p: &str, value: f64| SimpleDoc {
+        locale: locale.into(),
+        title: title.into(),
+        paragraphs: vec!["=1+1".into()],
+        tables: vec![SimpleTable {
+            title: "T".into(),
+            headers: vec!["".into(), "Mean".into(), "Sig.".into(), "Name".into()],
+            rows: vec![vec!["a".into(), "-0.750".into(), p.into(), "Enter".into()]],
+            numbers: vec![vec![Some(-0.7501234567), Some(value), None]],
+        }],
+        footnotes: vec!["note".into()],
+        blocks: vec![],
+    };
+    // Excel allows 31 letters in a sheet name, and neither these signs nor the same name twice.
+    vec![
+        doc(
+            "نتيجة: هل [يختلف] المتوسط بين المجموعتين؟",
+            "< .001",
+            1.5e-9,
+        ),
+        doc("نتيجة: هل [يختلف] المتوسط بين المجموعتين؟", ".035", 0.0351),
+    ]
+}
+
+#[test]
+fn the_whole_list_goes_to_excel_as_numbers_that_look_like_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out.xlsx");
+    let svc = AppService::open_in_memory(None).unwrap();
+    svc.export_reports(path.to_str().unwrap(), &two_reports("ar"))
+        .unwrap();
+
+    let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
+    let names = calamine::Reader::sheet_names(&book);
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0], names[1]);
+    let sheet = calamine::Reader::worksheet_range(&mut book, &names[0]).unwrap();
+    let cells: Vec<_> = sheet.used_cells().map(|(_, _, c)| c.clone()).collect();
+    assert!(cells.contains(&calamine::Data::Float(-0.7501234567)));
+    assert!(cells.contains(&calamine::Data::Float(1.5e-9)));
+    assert!(cells.contains(&calamine::Data::String("=1+1".into())));
+    assert!(cells.contains(&calamine::Data::String("Enter".into())));
+
+    let part = |name: &str| {
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        std::io::read_to_string(zip.by_name(name).unwrap()).unwrap()
+    };
+    let styles = part("xl/styles.xml");
+    assert!(
+        styles.contains(r#"formatCode="&quot;&lt; .001&quot;""#),
+        "{styles}"
+    );
+    assert!(styles.contains(r#"formatCode=".000""#), "{styles}");
+    // Arabic beside an English name keeps its order only in a cell that reads from the right.
+    assert!(styles.contains(r#"readingOrder="2""#), "{styles}");
+    let sheet = part("xl/worksheets/sheet1.xml");
+    assert!(sheet.contains(r#"rightToLeft="1""#));
+    assert!(
+        !sheet.contains("<f>"),
+        "typed text must not become a formula"
+    );
+}
+
+#[test]
+fn the_whole_list_goes_to_one_word_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out.docx");
+    let svc = AppService::open_in_memory(None).unwrap();
+    svc.export_reports(path.to_str().unwrap(), &two_reports("en"))
+        .unwrap();
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+    let xml = std::io::read_to_string(zip.by_name("word/document.xml").unwrap()).unwrap();
+    assert_eq!(xml.matches("Heading1").count(), 2);
+    assert!(xml.contains("&lt; .001") && xml.contains(".035"));
+
+    let other = dir.path().join("out.exe");
+    let refused = svc.export_reports(other.to_str().unwrap(), &two_reports("en"));
+    assert!(refused.is_err() && !other.exists());
+}
+
+/// The smallest PNG header that says how large the picture is.
+fn picture(width: u32, height: u32) -> String {
+    use base64::Engine;
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    png.extend(width.to_be_bytes());
+    png.extend(height.to_be_bytes());
+    png.extend([8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    base64::engine::general_purpose::STANDARD.encode(png)
+}
+
+fn script_report() -> SimpleDoc {
+    SimpleDoc {
+        locale: "ar".into(),
+        title: "سكريبت".into(),
+        paragraphs: vec![],
+        tables: vec![],
+        footnotes: vec![],
+        blocks: vec![
+            SimpleBlock::Code {
+                text: format!("=2+2 <b>\nsecond\u{1b}[0m\n{}", "x".repeat(40_000)),
+            },
+            SimpleBlock::Table(SimpleTable {
+                title: String::new(),
+                headers: vec!["".into(), "p".into()],
+                rows: vec![vec!["1".into(), "1.5e-05".into()]],
+                numbers: vec![vec![Some(1.5e-5)]],
+            }),
+            SimpleBlock::Image {
+                data: picture(1600, 1100),
+                alt: "رسم".into(),
+            },
+            SimpleBlock::Image {
+                data: "not a picture".into(),
+                alt: "".into(),
+            },
+            SimpleBlock::Text { text: "end".into() },
+        ],
+    }
+}
+
+#[test]
+fn the_output_of_a_script_goes_to_word_in_its_order_with_its_plots() {
+    let bytes = simple_docx(&[script_report()]).unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut part = |name: &str| {
+        let mut data = Vec::new();
+        std::io::Read::read_to_end(&mut zip.by_name(name).unwrap(), &mut data).unwrap();
+        String::from_utf8_lossy(&data).into_owned()
+    };
+    let xml = part("word/document.xml");
+    let places: Vec<_> = ["=2+2 &lt;b&gt;", "1.5e-05", "<w:drawing>", ">end<"]
+        .iter()
+        .map(|x| xml.find(x).unwrap_or_else(|| panic!("{x} is missing")))
+        .collect();
+    assert!(places.is_sorted());
+    assert_eq!(xml.matches("<w:drawing>").count(), 1);
+    // The plot keeps its shape and fits between the margins.
+    let size = |name: &str| {
+        let at = xml.find("<wp:extent").unwrap();
+        let from = at + xml[at..].find(&format!("{name}=\"")).unwrap() + name.len() + 2;
+        xml[from..]
+            .split('"')
+            .next()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap()
+    };
+    assert!(size("cx") <= 5_731_510.0);
+    assert!((size("cx") / size("cy") - 1600.0 / 1100.0).abs() < 1e-3);
+    assert!(part("[Content_Types].xml").contains(r#"Extension="png""#));
+    assert!(part("word/_rels/document.xml.rels").contains("media/image1.png"));
+    assert!(part("word/media/image1.png").contains("PNG"));
+}
+
+#[test]
+fn the_output_of_a_script_goes_to_excel() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("out.xlsx");
+    let svc = AppService::open_in_memory(None).unwrap();
+    svc.export_reports(path.to_str().unwrap(), &[script_report()])
+        .unwrap();
+    let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
+    let sheet = calamine::Reader::worksheet_range_at(&mut book, 0)
+        .unwrap()
+        .unwrap();
+    let at = |wanted: &calamine::Data| sheet.used_cells().find(|c| c.2 == wanted).map(|c| c.0);
+    let text = |s: &str| calamine::Data::String(s.into());
+    assert!(at(&text("=2+2 <b>")).is_some());
+    assert!(at(&text("second")).is_some() || at(&text("second[0m")).is_some());
+    let number = at(&calamine::Data::Float(1.5e-5)).unwrap();
+    // The text after a plot starts below it.
+    assert!(at(&text("end")).unwrap() > number + 15);
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+    assert!(zip.by_name("xl/media/image1.png").is_ok());
+    let styles = std::io::read_to_string(zip.by_name("xl/styles.xml").unwrap()).unwrap();
+    assert!(styles.contains(r#"formatCode="0.0E+00""#), "{styles}");
+    // R writes from the left. In a sheet that starts at the right, its long lines would be cut off.
+    let xml = std::io::read_to_string(zip.by_name("xl/worksheets/sheet1.xml").unwrap()).unwrap();
+    assert!(!xml.contains("rightToLeft"));
+}
+
+#[test]
+fn a_list_too_large_to_open_again_is_not_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("big.tsout");
+    let path = path.to_str().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let doc = |n: usize| serde_json::json!({"format": "thesis-studio-output", "v": 1, "items": ["x".repeat(n)]});
+    svc.save_output_file(path, &doc(10)).unwrap();
+    let refused = svc.save_output_file(path, &doc(101 * 1024 * 1024));
+    assert_eq!(error_code(refused), "output_too_large");
+    assert_eq!(svc.open_output_file(path).unwrap(), doc(10));
+}
+
+/// Reads a file with R's own `foreign`, keeping the codes that stand for "no answer".
+fn seen_by_r(r: &Path, sav: &Path, code: &str) -> String {
+    let script = format!(
+        "x <- suppressWarnings(foreign::read.spss(commandArgs(TRUE)[1], use.value.labels = FALSE, use.missings = FALSE)); {code}"
+    );
+    let out = std::process::Command::new(r)
+        .args(["--vanilla", "-e", &script])
+        .arg(sav)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+const LONG_QUESTION: &str = "1. أشعر بالرضا عن الخدمات التي تقدمها الكلية للطلاب";
+
+/// A questionnaire with answers in words, a code for "no answer", a long question and a reversed item.
+fn prepared_questionnaire(dir: &Path) -> (AppService, DatasetSummary) {
+    let path = dir.join("answers.csv");
+    let long = "كلام ".repeat(120);
+    fs::write(
+        &path,
+        format!(
+            "age,النوع,with,{LONG_QUESTION},q2,q3,note\n\
+             21.5,ذكر,1,موافق,4,2,{long}\n\
+             99,أنثى,2,محايد,5,1,\n\
+             ,ذكر,3,موافق,3,3,x\n"
+        ),
+    )
+    .unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let opened = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    let preparation = serde_json::from_value(serde_json::json!({
+        "missing": [{"column": "V1", "value": 99.0}],
+        "codings": [{"columns": ["V4"], "answers": [{"text": "موافق", "value": 5}, {"text": "محايد", "value": 3}]}],
+        "axes": [{"key": "S1", "name": "الرضا", "items": ["C4", "V5", "V6"], "reversed": ["V6"], "min": 1, "max": 5, "minAnswered": 0.5}],
+    }))
+    .unwrap();
+    let summary = svc.prepare_dataset(&opened.token, &preparation).unwrap();
+    (svc, summary)
+}
+
+#[test]
+fn the_data_goes_to_an_spss_file_and_comes_back_the_same() {
+    let Some(r) = rscript() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let (svc, before) = prepared_questionnaire(dir.path());
+    let sav = dir.path().join("بيانات.sav");
+    svc.save_dataset(&before.token, sav.to_str().unwrap())
+        .unwrap();
+
+    let after = open_sav(&sav).unwrap().summary;
+    let names: Vec<_> = after.columns.iter().map(|c| c.name.as_str()).collect();
+    // WITH is a word of SPSS's own language, and a whole question is no name for a variable.
+    assert_eq!(
+        names,
+        [
+            "age",
+            "النوع",
+            "with_",
+            "V4",
+            "q2",
+            "q3",
+            "note",
+            "C4",
+            "R6",
+            "الرضا"
+        ]
+    );
+    let about = |i: usize| after.columns[i].description.as_deref();
+    assert_eq!(about(0), None);
+    assert_eq!(about(3), Some(LONG_QUESTION));
+    assert!(about(7).unwrap().starts_with(LONG_QUESTION));
+    assert_eq!(after.preview.len(), before.preview.len());
+    for (was, is) in before.preview.iter().zip(&after.preview) {
+        for (i, (a, b)) in was.iter().zip(is).enumerate() {
+            assert_eq!(a.trim(), b, "column {i}");
+        }
+    }
+
+    // 99 is still in the file, declared as "no answer". An empty cell is not 99.
+    let ages = seen_by_r(
+        &r,
+        &sav,
+        "cat(x[[1]]); cat('|', attr(x, 'missings')[[1]]$value)",
+    );
+    assert_eq!(ages.trim(), "21.5 99 NA| 99");
+}
+
+#[test]
+fn two_people_in_a_row_keep_their_own_no_answer_codes_in_an_spss_file() {
+    let Some(r) = rscript() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("families.csv");
+    // The rows of the file are in another order than the rows of the families.
+    fs::write(
+        &path,
+        "family,who,age,rooms,q1,q2\n\
+         F9,Mother,99,99,1,1\n\
+         F1,Father,41,3,4,4\n\
+         F2,Mother,99,99,5,3\n\
+         F2,Father,52,99,3,3\n\
+         F1,Mother,33,3,2,4\n",
+    )
+    .unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let opened = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    let preparation = serde_json::from_value(serde_json::json!({
+        "missing": [{"column": "V3", "value": 99.0}, {"column": "V4", "value": 99.0}],
+        "axes": [{"key": "S1", "name": "Care", "items": ["V5", "V6"], "reversed": [], "min": 1, "max": 5, "minAnswered": 1.0}],
+        "joined": {"unit": "V1", "role": "V2", "first": "Mother", "second": "Father"},
+    }))
+    .unwrap();
+    let data = svc.prepare_dataset(&opened.token, &preparation).unwrap();
+    let sav = dir.path().join("joined.sav");
+    svc.save_dataset(&data.token, sav.to_str().unwrap())
+        .unwrap();
+
+    let names: Vec<_> = open_sav(&sav)
+        .unwrap()
+        .summary
+        .columns
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
+    for name in ["Care", "Care_Mother", "Care_Father", "age_Mother", "rooms"] {
+        assert!(names.contains(&name.to_string()), "{name}: {names:?}");
+    }
+    assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
+    // Families in the order of the file: F1, then F2. The mean of two ages has no code.
+    let seen = seen_by_r(
+        &r,
+        &sav,
+        "for (v in c('V3', 'age_Mother', 'age_Father', 'rooms', 'Care')) cat(v, x[[v]], '')",
+    );
+    assert_eq!(
+        seen.trim(),
+        "V3 37 NA age_Mother 33 99 age_Father 41 52 rooms 3 99 Care 3.5 3.5"
+    );
+}
+
+#[test]
+fn names_that_spss_refuses_or_takes_for_the_same_are_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("names.csv");
+    fs::write(
+        &path,
+        "Q1,q1,2020,a b,$x,end.,(1),ALL\n1,2,3,4,5,6,7,8\n2,3,4,5,6,7,8,9\n",
+    )
+    .unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let token = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap()
+        .token;
+    let sav = dir.path().join("names.sav");
+    svc.save_dataset(&token, sav.to_str().unwrap()).unwrap();
+    let after = open_sav(&sav).unwrap().summary;
+    let names: Vec<_> = after.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["Q1", "q1_2", "V3", "a_b", "x", "end", "V7", "ALL_"]);
+    assert_eq!(after.columns[2].description.as_deref(), Some("2020"));
+    assert_eq!(after.preview[0], ["1", "2", "3", "4", "5", "6", "7", "8"]);
+}
+
+#[test]
+fn saving_the_data_never_replaces_the_file_it_came_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let (svc, data) = prepared_questionnaire(dir.path());
+    let sav = dir.path().join("original.sav");
+    let target = sav.to_str().unwrap();
+    svc.save_dataset(&data.token, target).unwrap();
+    let original = fs::read(&sav).unwrap();
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    let token = svc.open_dataset(target, None, None).unwrap().token;
+    assert_eq!(
+        error_code(svc.save_dataset(&token, target)),
+        "save_over_source"
+    );
+    assert_eq!(fs::read(&sav).unwrap(), original);
+    assert_eq!(
+        error_code(svc.save_dataset("another file", target)),
+        "file_changed"
+    );
+    assert!(svc
+        .save_dataset(&token, dir.path().join("x.csv").to_str().unwrap())
+        .is_err());
+}
+
+/// Writes a small SPSS file with the kinds of columns that this app itself never writes.
+fn foreign_sav(path: &Path) {
+    use ambers::{Compression, MissingSpec, SpssMetadata, Value};
+    use arrow::array::{
+        ArrayRef, Date32Array, DurationMicrosecondArray, Float64Array, StringArray,
+        TimestampMicrosecondArray,
+    };
+    use std::sync::Arc;
+    let moment = 1_525_601_410_000_000;
+    let columns: [(&str, ArrayRef); 5] = [
+        ("day", Arc::new(Date32Array::from(vec![Some(17_657), None]))),
+        (
+            "sent",
+            Arc::new(TimestampMicrosecondArray::from(vec![Some(moment), None])),
+        ),
+        (
+            "took",
+            Arc::new(DurationMicrosecondArray::from(vec![
+                36_610_000_000,
+                125_500_000,
+            ])),
+        ),
+        ("score", Arc::new(Float64Array::from(vec![0.1, 999.0]))),
+        ("city", Arc::new(StringArray::from(vec!["القاهرة", "-"]))),
+    ];
+    let batch = arrow::record_batch::RecordBatch::try_from_iter(columns).unwrap();
+    let mut meta = SpssMetadata::default();
+    let all_nines = MissingSpec::Range {
+        lo: 990.0,
+        hi: 999.0,
+    };
+    let missing = &mut meta.variable_missing_values;
+    missing.insert("score".into(), vec![all_nines]);
+    missing.insert("city".into(), vec![MissingSpec::StringValue("-".into())]);
+    let labels = [(Value::Numeric(999.0), "رفض الإجابة".to_string())];
+    meta.variable_value_labels
+        .insert("score".into(), labels.into_iter().collect());
+    ambers::write_sav(path, &batch, &meta, Compression::Zlib, None).unwrap();
+}
+
+#[test]
+fn an_spss_file_opens_without_r_with_its_dates_and_missing_codes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.zsav");
+    foreign_sav(&path);
+    let svc = AppService::open_in_memory(None).unwrap();
+    let opened = svc
+        .open_dataset(path.to_str().unwrap(), None, None)
+        .unwrap();
+    assert_eq!(
+        opened.preview,
+        [
+            [
+                "2018-05-06",
+                "2018-05-06 10:10:10",
+                "10:10:10",
+                "0.1",
+                "القاهرة"
+            ],
+            ["", "", "00:02:05.5", "", ""]
+        ]
+    );
+    assert!(opened.columns[3].labelled);
+}
+
+#[test]
+fn a_damaged_spss_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.sav");
+    foreign_sav(&path);
+    let whole = fs::read(&path).unwrap();
+    for bytes in [&whole[..200], b"not SPSS at all"] {
+        fs::write(&path, bytes).unwrap();
+        assert_eq!(error_code(open_sav(&path)), "sav_unreadable");
+    }
 }

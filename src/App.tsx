@@ -30,7 +30,7 @@ import { SettingsView } from "./views/SettingsView";
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
   const dataAnalysis = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
-  const scripts = useScripts();
+  const scripts = useScripts({ onResult: outputs.addScript });
   const { t, tx, tb, locale } = useI18n();
   const [activeSection, setActiveSection] = useState<NavSection>("research");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -168,7 +168,7 @@ const WorkspaceApp: React.FC = () => {
     >
       {activeSection === "data" && <DataAnalysisView session={dataAnalysis} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
       {activeSection === "scripts" && (
-        <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} />
+        <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => handleNavigate({ section: "data" })} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
       )}
       {activeSection === "outputs" && (
         <OutputsView outputs={outputs} analysis={dataAnalysis} onAnalyse={() => handleNavigate({ section: "data" })} />

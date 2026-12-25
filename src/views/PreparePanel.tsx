@@ -300,7 +300,8 @@ const JoinSection: React.FC<{ data: DatasetSummary; busy: boolean; apply: Apply 
         {roles.length > 0 &&
           [t.first, t.second].map((label, i) => (
             <React.Fragment key={label}>
-              {pick(label, people[i], roles.filter((r) => r !== people[1 - i]).map((r) => [r, r]), (v) => setPeople(people.map((p, n) => (n === i ? v : p))))}
+              {/* Choosing the other person's role swaps the two. */}
+              {pick(label, people[i], roles.map((r) => [r, r]), (v) => setPeople(people.map((p, n) => (n === i ? v : v !== "" && p === v ? people[i] : p))))}
             </React.Fragment>
           ))}
         <p className="sheet-meta">{t.gives}</p>

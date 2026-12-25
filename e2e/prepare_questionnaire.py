@@ -212,7 +212,7 @@ def main():
             button("الثبات").first.click()
             button("شغّل التحليل").click()
             done()
-            assert table("معامل ألفا كرونباخ")[0][1] == f"{alpha(rows, 3, 5, {4}):.3f}"
+            assert table("معامل الثبات (Reliability Statistics)")[0][1] == f"{alpha(rows, 3, 5, {4}):.3f}"
 
             # 6. The score works like any column, without a question about codes.
             page.get_by_role("radio", name="المقارنة بين المجموعات").check()
@@ -286,8 +286,10 @@ def main():
             page.get_by_text("٣. شخصان لكل وحدة").click()
             page.get_by_label("العمود الذي فيه اسم الوحدة أو رقمها").select_option("V1")
             page.get_by_label("العمود الذي يبيّن صفة الشخص").select_option("V2")
-            page.get_by_label("الشخص الأول").select_option(PEOPLE[0])
-            page.get_by_label("الشخص الثاني").select_option(PEOPLE[1])
+            # Both are filled in already; choosing the other person's role swaps them.
+            for first, second in (PEOPLE[::-1], PEOPLE):
+                page.get_by_label("الشخص الأول").select_option(first)
+                assert page.get_by_label("الشخص الثاني").input_value() == second
             shot("9-pair")
             button("اجمعهما في صف واحد").click()
             page.get_by_text("كل صف الآن وحدة واحدة من «المكتبة». عدد الوحدات: 27").wait_for()
