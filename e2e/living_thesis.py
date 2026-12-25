@@ -153,12 +153,10 @@ def main():
 
             # 6. The copy is checked in its turn.
             button("راجع النسخة").click()
-            
             page.get_by_text("لم نجد رقمًا يختلف عن نتيجة محفوظة").wait_for()
             page.get_by_text(copy.name, exact=True).wait_for()
 
             # 7. A thesis that was changed in Word after it was read.
-            button("افتح ملفًا آخر").click()
             page.evaluate(DESKTOP.replace("'plugin:dialog|save'", "'plugin:dialog|open'"), [f"http://127.0.0.1:{BRIDGE}", str(thesis)])
             button("افتح ملفًا آخر").click()
             page.get_by_role("button", name="علّم على كل الأرقام القديمة").click()

@@ -6,7 +6,7 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
 import { NEW_CHAPTER } from "./chapter";
-import { isOutOfDate, readOutputs, type OutputFile } from "./outputs";
+import { isItemOutOfDate, isOutOfDate, readOutputs, type OutputFile } from "./outputs";
 import { useOutputs } from "./useOutputs";
 
 const { api } = client;
@@ -250,6 +250,11 @@ it("marks a result whose file has changed since", () => {
   expect(isOutOfDate(answer("A"), { ...open, sha256: "one" })).toBe(false);
   expect(isOutOfDate(answer("A"), { ...open, fileName: "g.csv" })).toBe(false);
   expect(isOutOfDate(answer("A"), null)).toBe(false);
+  // Repeated on newer answers while the older file is still open: the entry is not the old one.
+  const before = { result: { ...answer("A"), fileSha256: "two" }, made: null, aiDraft: null, replacedAt: "x" };
+  expect(isItemOutOfDate({ result: answer("A"), earlier: [before] }, open)).toBe(false);
+  expect(isItemOutOfDate({ result: answer("A"), earlier: [before] }, { ...open, sha256: "three" })).toBe(true);
+  expect(isItemOutOfDate({ result: answer("A") }, open)).toBe(true);
 });
 
 it("loads the list once when React starts the page twice", async () => {

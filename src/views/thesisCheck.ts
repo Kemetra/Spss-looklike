@@ -1,5 +1,5 @@
 import type { DataAnalysisResult, DatasetSummary, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
-import { isOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import { renamed } from "./repeat";
 import { rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
@@ -388,7 +388,7 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
 
 type Saved = { names: string[][]; lines: Line[]; newer: Map<Line, Line>; pairs: Line[]; stale: Set<string> };
 
-function prepare(items: OutputItem[], data: Parameters<typeof isOutOfDate>[1]): Saved {
+function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1]): Saved {
   const lines = savedLines(items);
   const latest = new Map<string, Line>();
   for (const line of lines) {
@@ -408,7 +408,7 @@ function prepare(items: OutputItem[], data: Parameters<typeof isOutOfDate>[1]): 
     const [a, b] = [last.result, line.result];
     if (a.fileSha256 !== b.fileSha256 && a.fileName === b.fileName && a.sheet === b.sheet) newer.set(line, last);
   }
-  const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isOutOfDate(i.result, data) ? [i.id] : [])));
+  const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data) ? [i.id] : [])));
   const names = new Map(lines.flatMap((l) => [...l.names.filter((n) => n.length === 1).flat(), ...l.about]).map((n) => [n.join(" "), n]));
   return { names: [...names.values()], lines, newer, pairs: lines.filter((l) => l.tableId === "correlation_pairs"), stale };
 }

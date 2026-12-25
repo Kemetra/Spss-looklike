@@ -13,7 +13,7 @@ import { NEW_CHAPTER, decide, disagreements, kindOf, mixesVersions, parseHypothe
 import { buildChapter } from "./chapterReport";
 import { testName } from "./findings";
 import { titleOf } from "./outputExport";
-import { isOutOfDate, type AnalysisItem } from "./outputs";
+import { isItemOutOfDate, type AnalysisItem } from "./outputs";
 import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
 
@@ -259,7 +259,7 @@ export const ChapterView: React.FC<{
               <LinkEditor
                 key={one.item.id}
                 linked={one}
-                stale={isOutOfDate(one.item.result, data)}
+                stale={isItemOutOfDate(one.item, data)}
                 onShow={() => onShowResult(one.item.id)}
                 onRemove={() => edit(h.id, { results: h.results.filter((l) => l !== one.link) })}
                 onChange={(next) => edit(h.id, { results: h.results.map((l) => (l === one.link ? next : l)) })}

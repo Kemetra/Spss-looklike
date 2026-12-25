@@ -223,6 +223,10 @@ export function isFromNewerVersion(raw: unknown): boolean {
 export const isOutOfDate = (result: Pick<KeptScript, "fileName" | "sheet" | "fileSha256">, data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null) =>
   data !== null && result.fileName === data.fileName && result.sheet === data.sheet && result.fileSha256 !== data.sha256;
 
+/** The same for an entry of the list. After a repeat on newer answers, it is the open file that is old. */
+export const isItemOutOfDate = (item: Pick<AnalysisItem, "result" | "earlier">, data: Parameters<typeof isOutOfDate>[1]) =>
+  isOutOfDate(item.result, data) && !item.earlier?.some((e) => e.result.fileSha256 === data?.sha256);
+
 /** What a result is about, whatever its numbers are. Two results with the same text answer the same question in the same way. */
 export const questionOf = (r: DataAnalysisResult) =>
   JSON.stringify([

@@ -17,7 +17,7 @@ import { thesisText } from "../i18n/thesis";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
 import { reportsOf, tablesBefore, titleOf } from "./outputExport";
-import { isOutOfDate, type OutputItem } from "./outputs";
+import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import { RepeatPanel } from "./RepeatPanel";
@@ -293,7 +293,7 @@ export const OutputsView: React.FC<{
             </>
           ) : (
             <>
-              {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
+              {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
               <label className="da-field">
                 <span>{chapterText[locale].why}</span>
