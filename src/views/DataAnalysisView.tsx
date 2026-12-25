@@ -37,7 +37,9 @@ import { ratersText } from "../i18n/raters";
 import { ColumnTray, type DropPlace } from "../components/ColumnTray";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
+import { FileNotes, NamesRow, PracticeNotice } from "../components/FileNotes";
 import { dataFilesText } from "../i18n/dataFiles";
+import { importText } from "../i18n/import";
 import { isLinked } from "./chapter";
 import type { StepGoal, StepPage } from "./nextSteps";
 import "../styles/ease.css";
@@ -53,7 +55,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { listInOrder, numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, isMade, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import type { useHistory } from "./useHistory";
@@ -137,6 +139,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   } = session;
   const { kind, method, completeRows, robust, paired } = choices;
   const { items, chapter } = outputs;
+  const load = importText[locale];
   const acts = useDataActs(session, outputs);
   const entry = openEntry(outputs.shelf);
   const [path, setPath] = useState("");
@@ -266,6 +269,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const toggle = (key: string) =>
     change({ chosen: choices.chosen.includes(key) ? choices.chosen.filter((k) => k !== key) : [...choices.chosen, key] });
 
+  /** Axes stand apart from the columns of the file, and before them. Without axes there is one list and no titles. */
+  const inGroups = (list: DataColumn[], draw: (group: [string | null, DataColumn[]]) => React.ReactNode) => {
+    const [made, own] = [list.filter(isMade), list.filter((c) => !isMade(c))];
+    return made.length > 0 && own.length > 0 ? [draw([load.made, made]), draw([load.own, own])] : draw([null, list]);
+  };
   const columnSelect = (id: string, label: string, value: string, list: DataColumn[], field: "outcome" | "group") => (
     <div className="da-field" data-drop={field}>
       <label className="field-label" htmlFor={id}>
@@ -273,14 +281,21 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       </label>
       <select id={id} className="select" value={value} onChange={(e) => change({ [field]: e.target.value })}>
         <option value="">{t.choose}</option>
-        {list
-          .filter((c) => c.valid > 0)
-          .map((c) => (
+        {inGroups(list.filter((c) => c.valid > 0), ([title, columns]) => {
+          const options = columns.map((c) => (
             <option key={c.key} value={c.key}>
               {c.name}
               {c.description ? ` - ${c.description}` : ""}
             </option>
-          ))}
+          ));
+          return title ? (
+            <optgroup key={title} label={title}>
+              {options}
+            </optgroup>
+          ) : (
+            options
+          );
+        })}
       </select>
     </div>
   );
@@ -420,7 +435,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
             {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>}
-            {Object.keys(places).length > 0 && <ColumnTray columns={holds(columns)} places={places} onDrop={drop} />}
+            {Object.keys(places).length > 0 && <ColumnTray columns={madeFirst(holds(columns))} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", outcomeLabel, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
@@ -497,7 +512,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   </button>
                 </div>
                 <div className="da-columns">
-                  {form.options.map((c) => (
+                  {madeFirst(form.options).map((c) => (
                     <label key={c.key} className="da-check">
                       <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                       <span>
@@ -692,6 +707,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     <>
       {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
       {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
+      {session.foundBeside && <p className="callout">{load.foundBeside}</p>}
       <StrayText columns={columns} />
     </>
   );
@@ -745,6 +761,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     <div className="stack stack-page" ref={page}>
       {header}
       {!offering && errorMessage}
+      {busy === "open" && (data || look) && (
+        <p className="sheet-meta" role="status">
+          {t.opening}
+        </p>
+      )}
 
       {offering && (
         <section className="sheet da-open" aria-label={t.work.title}>
@@ -796,15 +817,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             </strong>{" "}
             <span className="sheet-meta">{t.fileFacts(look.summary.rows, look.summary.columns.length)}</span>
           </p>
+          <FileNotes session={session} />
           <div className="da-look">
             <DataTable data={look.summary} rows={LOOK_ROWS} />
           </div>
           <StrayText columns={look.summary.columns} />
           <div className="row-wrap">
+            <NamesRow session={session} />
             {look.summary.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">
                 {t.sheet}
-                <select className="select" value={look.summary.sheet ?? ""} disabled={busy !== null} onChange={(e) => lookAt(look.path, e.target.value)}>
+                <select className="select" value={look.summary.sheet ?? ""} disabled={busy !== null} onChange={(e) => lookAt(look.path, { sheet: e.target.value })}>
                   {look.summary.sheets.map((s) => (
                     <option key={s}>{s}</option>
                   ))}
@@ -818,7 +841,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   className="select"
                   value={look.summary.encoding}
                   disabled={busy !== null}
-                  onChange={(e) => lookAt(look.path, null, e.target.value)}
+                  onChange={(e) => lookAt(look.path, { encoding: e.target.value, reading: look.summary.reading ?? null })}
                 >
                   {[...new Set([...Object.keys(t.look.encodings), look.summary.encoding])].map((e) => (
                     <option key={e} value={e}>
@@ -873,8 +896,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             )}
           </div>
+          {source?.type === "file" && <PracticeNotice outputs={outputs} />}
+          {wordColumns > 0 && (
+            <p className="row-wrap">
+              <button type="button" className="btn btn-primary" onClick={() => setTab("prepare")} disabled={busy !== null}>
+                {q.goPrepare}
+              </button>
+              <span className="sheet-meta">{load.words(wordColumns)}</span>
+            </p>
+          )}
           <p className="row-wrap">
-            <button type="button" className="btn btn-primary" onClick={onChooseAnalysis} disabled={busy !== null}>
+            <button type="button" className={wordColumns > 0 ? "btn" : "btn btn-primary"} onClick={onChooseAnalysis} disabled={busy !== null}>
               <ChartColumn size={16} aria-hidden="true" />
               {tx("Choose the analysis", "اختر التحليل")}
             </button>

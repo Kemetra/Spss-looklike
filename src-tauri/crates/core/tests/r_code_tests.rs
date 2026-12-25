@@ -522,7 +522,7 @@ fn a_saved_script_runs_on_its_own_and_spares_other_files() {
     std::fs::write(&source, answers).unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
     let opened = svc
-        .open_dataset(source.to_str().unwrap(), None, None)
+        .open_dataset(source.to_str().unwrap(), None, None, None)
         .unwrap();
     let request = json!({"analysis": "compare_groups", "outcome": "V2", "group": "V1", "variables": [], "categories": []});
     let mut ask = ask(nothing(), request, "en");

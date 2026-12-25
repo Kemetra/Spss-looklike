@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useKeeper } from "../keep";
-import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ShakeRecord, ThemeSet } from "../types/dataAnalysis";
+import { samePlace } from "../recentTheses";
+import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetLook, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ReadAs, Reading, ShakeRecord, ThemeSet } from "../types/dataAnalysis";
 import {
+  NEW_FILE,
   NO_CHOICES,
   NO_PREPARATION,
   isSameData,
   isTotal,
   keepKnown,
   moveChoices,
+  isBlank,
   movePreparation,
+  readAsBefore,
   readChoices,
   readSession,
   sessionOf,
@@ -20,7 +24,7 @@ import {
 } from "./analysisChoices";
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
-import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, withCopy, withOpen, withPlace, type DataShelf, type EntryName } from "./dataShelf";
+import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
 import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
 
@@ -28,6 +32,9 @@ import { placeSet } from "./openAnswers";
 const UPDATE_DELAY = 600;
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
+
+/** Whether a new table needs no word from the person about how it is read. */
+const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma } }: DatasetLook) => namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma;
 
 /** Replays saved decisions one after another, so that one that no longer fits does not take the others with it. */
 async function replay(opened: DatasetSummary, wanted: Preparation) {
@@ -91,6 +98,12 @@ export interface ResultSink {
   onShelf?: (change: (shelf: DataShelf) => DataShelf) => DataShelf;
   /** Whether a data file was opened from this place before, on this computer. */
   knows?: (path: string) => boolean;
+  /** The file of the open thesis. Its data can stand beside it. */
+  thesis?: string | null;
+  /** The same data were found in another place, so what was made from them belongs to it there. */
+  onMoved?: (from: string, to: string, sha256: string) => void;
+  /** Another table of the same file was opened after this entry. */
+  onLeft?: (id: string) => void;
 }
 
 /** What the page says after another entry of the list was opened. */
@@ -106,7 +119,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [data, setData] = useState<DatasetSummary | null>(null);
   const [source, setSource] = useState<DataSource | null>(null);
   /** A file being looked at before it is opened. */
-  const [look, setLook] = useState<{ path: string; summary: DatasetSummary } | null>(null);
+  const [look, setLook] = useState<{ path: string; summary: DatasetLook } | null>(null);
   const [choices, setChoices] = useState<Choices>(NO_CHOICES);
   const [preparation, setPreparation] = useState<Preparation>(NO_PREPARATION);
   /** How many saved preparation steps no longer fit the file. */
@@ -150,6 +163,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [fileChanged, setFileChanged] = useState(false);
   const [autosaved, setAutosaved] = useState(false);
   const [switched, setSwitched] = useState<Switched | null>(null);
+  /** The data were not in their place, and the app found them beside the thesis. */
+  const [foundBeside, setFoundBeside] = useState(false);
 
   const form = useMemo(() => (data ? readChoices(data, choices) : null), [data, choices]);
   const key = keyOf(form?.request ?? null);
@@ -326,6 +341,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     shelf((now) => withOpen(now, work, into));
     sink.current?.onStep?.(back ? "back" : "open", work, back && { title: back.title });
     setSwitched(null);
+    setFoundBeside(false);
     startOver();
     open.current = { token: opened.token, preparation: prepared, file: open.current.file + 1 };
     setMain(null);
@@ -337,7 +353,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     // A file that was just opened stays on the page where it was opened. Work that comes back goes on with its analysis.
     if (next !== NO_CHOICES && !went.current) showTab("analyse");
     // Work that never came to an analysis begins with the list again.
-    setPicking(next.kind === NO_CHOICES.kind && !next.outcome && !next.group && next.chosen.length === 0);
+    setPicking(isBlank(next));
     setLook(null);
     setOffer(null);
     setFileChanged(false);
@@ -362,20 +378,33 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }
   };
 
-  const lookAt = (path: string, sheet?: string | null, encoding?: string | null) =>
-    opening(async () => setLook({ path, summary: await api.previewDataset(path, sheet, encoding) }));
+  /** Shows a file before it is used. Without `as.reading` it is read as it was before, or as the app proposes. */
+  const lookAt = (path: string, as: ReadAs = {}) =>
+    opening(async () => {
+      const read = (reading: Reading | null) => api.previewDataset(path, { ...as, reading });
+      // `null` is a decision too: the first row holds the names.
+      if (as.reading !== undefined) return setLook({ path, summary: await read(as.reading) });
+      const before = readBefore(shelf(), path, as.sheet);
+      setLook({ path, summary: await (before ? readAsBefore(read, before.work) : read(NEW_FILE)) });
+    });
 
   /** A file that is in the list already comes back with what was done in it. */
-  const openOrReturn = async (source: DataSource, { sheet, encoding }: Pick<DatasetSummary, "sheet" | "encoding">, open: () => Promise<DatasetSummary>) => {
-    const known = entryFor(park(), { source, sheet, encoding });
-    if (!known) return adopt(await open(), source);
-    await resume({ ...known.work, showResult: false }, { into: known });
-    if (isPrepared(known.work)) setSwitched({ what: "returned", name: nameOf(known), original: null });
+  const openOrReturn = async (path: string, seen: DatasetLook, before?: DataEntry) => {
+    const source: DataSource = { type: "file", path };
+    const { sheet, encoding, reading } = seen;
+    const now = park();
+    const left = openOf(now);
+    const known = before ?? entryFor(now, { source, sheet, encoding, reading });
+    if (known) {
+      await resume({ ...known.work, showResult: false }, { into: known });
+      if (isPrepared(known.work)) setSwitched({ what: "returned", name: nameOf(known), original: null });
+    } else adopt(await api.openPreviewedDataset(seen.token), source);
+    if (left && left.id !== known?.id && left.work.source.type === "file" && samePlace(left.work.source.path, path)) sink.current?.onLeft?.(left.id);
   };
 
   const openLooked = () =>
     opening(async () => {
-      if (look) await openOrReturn({ type: "file", path: look.path }, look.summary, () => api.openPreviewedDataset(look.summary.token));
+      if (look) await openOrReturn(look.path, look.summary);
     }, true);
 
   const cancelLook = () => {
@@ -385,7 +414,14 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const openSheet = (sheet: string) =>
     opening(async () => {
-      if (source?.type === "file") await openOrReturn(source, { sheet, encoding: data?.encoding ?? null }, () => api.openDataset(source.path, sheet));
+      if (source?.type !== "file") return;
+      const { path } = source;
+      const before = readBefore(park(), path, sheet);
+      const read = (reading: Reading | null) => api.previewDataset(path, { sheet, encoding: data?.encoding, reading });
+      const seen = await (before ? readAsBefore(read, before.work) : read(NEW_FILE));
+      // The person decides how a new table is read, if there is something to decide.
+      if (before || isPlain(seen)) await openOrReturn(path, seen, before);
+      else setLook({ path, summary: seen });
     }, true);
 
   const openSample = (locale: "ar" | "en") =>
@@ -473,28 +509,46 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const restore = (path?: string) =>
     opening(async () => {
       if (!offer) return;
-      const { source: old } = offer;
-      const same = await resume(offer, { path, into: entryFor(shelf(), offer) });
-      // Another file, chosen by mistake, takes no other entry with it.
-      if (same && path && old.type === "file") shelf((now) => withPlace(now, old.path, path));
+      await resume(offer, { path, into: entryFor(shelf(), offer) });
     });
 
-  /** Says whether the file still has the contents that the work was made for. */
+  /** Opens a file that saved work was made from, as it was read then. A thesis can have moved together with its data, so they are looked for beside it. */
+  const openAgain = async (path: string, saved: SavedSession, search: boolean) => {
+    let opened: DatasetSummary;
+    try {
+      opened = await readAsBefore((reading) => api.openDataset(path, { ...saved, reading }), saved);
+    } catch (e) {
+      const { thesis } = sink.current ?? {};
+      const near = thesis && thesis.replace(/[^\\/]+$/, "") + (path.split(/[\\/]/).pop() ?? "");
+      if (!search || !near || samePlace(near, path) || !String(e).includes("|file_not_found|")) throw e;
+      const seen = await api.previewDataset(near, saved).catch(() => null);
+      // Another file under the same name is for the person to judge.
+      if (seen?.sha256 !== saved.sha256) throw e;
+      return { opened: await api.openPreviewedDataset(seen.token), near };
+    }
+    return { opened, near: null };
+  };
+
   const resume = async (saved: SavedSession, { path, back, into }: { path?: string; back?: HistoryStep; into?: EntryName } = {}) => {
     const from: DataSource = path ? { type: "file", path } : saved.source;
-    const opened =
-      from.type === "file" ? await api.openDataset(from.path, saved.sheet, saved.encoding) : await api.openSampleDataset(from.locale);
+    const { opened, near } = from.type === "file" ? await openAgain(from.path, saved, path === undefined) : { opened: await api.openSampleDataset(from.locale), near: null };
     const same = isSameData(saved, opened);
     const { data: prepared, preparation: kept, lost } = await replay(opened, same ? (saved.preparation ?? NO_PREPARATION) : movePreparation(saved, opened));
     const next = keepKnown(same ? saved.choices : moveChoices(saved, opened), prepared);
-    adopt(prepared, from, next, kept, back, into);
+    const place: DataSource = near ? { type: "file", path: near } : from;
+    adopt(prepared, place, next, kept, back, into);
+    const { source: old } = saved;
+    if (same && old.type === "file" && place.type === "file" && !samePlace(old.path, place.path)) {
+      shelf((now) => withPlace(now, old.path, place.path));
+      sink.current?.onMoved?.(old.path, place.path, saved.sha256);
+      setFoundBeside(near !== null);
+    }
     setLostSteps(lost);
     setAutoUpdate(saved.autoUpdate);
     setFileChanged(!same);
     // The person had already run exactly this on exactly this file.
     const again = same && lost === 0 && saved.showResult ? readChoices(prepared, next).request : null;
-    if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, from, next, kept, true, saved.autoUpdate));
-    return same;
+    if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, place, next, kept, true, saved.autoUpdate));
   };
 
   /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. */
@@ -502,7 +556,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     wait(saved, id);
     // The page shows the place, and the person decides.
     if (farPlace(saved)) return false;
-    return opening(async () => void (await resume({ ...saved, showResult: false }, { into: shelf().all.find((e) => e.id === id) ?? entryFor(shelf(), saved) })), stay);
+    return opening(() => resume({ ...saved, showResult: false }, { into: shelf().all.find((e) => e.id === id) ?? entryFor(shelf(), saved) }), stay);
   };
 
   /** The data wait on the page until the person goes on with them. */
@@ -560,7 +614,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const list = park();
     // A copy that was taken out of the list comes back with its name, and never into its original.
     const into = list.all.find((e) => e.id === step.entry?.id) ?? (step.entry?.name ? step.entry : entryFor(list, work));
-    return opening(async () => void (await resume({ ...work, showResult: what === "run" || work.showResult, autoUpdate }, { back: step, into })));
+    return opening(() => resume({ ...work, showResult: what === "run" || work.showResult, autoUpdate }, { back: step, into }));
   };
 
   // A new name of the data reaches the result on the page too.
@@ -638,7 +692,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, farPlace: farPlace(offer), park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, autosaved,
+    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

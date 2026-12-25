@@ -1,3 +1,4 @@
+import { FILE_ERRORS } from "./import";
 import { spssFileError } from "./spssFiles";
 import type { AnalysisKind } from "../types/dataAnalysis";
 import { questionnaireText } from "./questionnaire";
@@ -11,7 +12,7 @@ const en = {
   subtitle: "Open your file, choose an analysis, and read the result. Your file is never changed and never leaves this computer.",
   openFile: "Open a file",
   openAnother: "Open another file",
-  openHint: "Excel, CSV or SPSS (.sav). The first row should hold the column names.",
+  openHint: "Excel, CSV or SPSS (.sav), also in a zip as Google Forms gives it. A row for each person and a column for each question.",
   pathLabel: "File path",
   open: "Open",
   opening: "Opening the file...",
@@ -278,11 +279,9 @@ const en = {
   saved: "Saved.",
   result: "Result",
   errors: {
-    unsupported_file: "This file type cannot be opened. Use Excel, CSV or SPSS (.sav).",
+    ...FILE_ERRORS.en,
     file_not_found: "The file was not found.",
     file_too_large: "The file is larger than 100 MB.",
-    file_unreadable: "The file could not be read. If it is open in Excel or has a password, close it or remove the password and try again.",
-    file_empty: "There is no data in this file. It needs a row of column names and at least one row below it.",
     too_many_cells: "The file is too big. The limit is 200,000 rows, 1,000 columns and 5 million cells.",
     sav_unreadable: "This SPSS file could not be read. Save it from SPSS as a normal .sav file, or as Excel.",
     r_missing: "R was not found on this computer. Install R, or choose its location in Settings.",
@@ -444,7 +443,7 @@ const ar: typeof en = {
   subtitle: "افتح ملفك، واختر التحليل، واقرأ النتيجة. ملفك لا يتغير ولا يخرج من جهازك.",
   openFile: "افتح ملفًا",
   openAnother: "افتح ملفًا آخر",
-  openHint: "ملف Excel أو CSV أو SPSS بامتداد sav. يجب أن يحتوي الصف الأول على أسماء الأعمدة.",
+  openHint: "ملف Excel أو CSV أو SPSS بامتداد sav، وأيضًا الملف المضغوط الذي يعطيه Google Forms. صف لكل شخص وعمود لكل سؤال.",
   pathLabel: "مكان الملف",
   open: "افتح",
   opening: "جارٍ فتح الملف...",
@@ -710,11 +709,9 @@ const ar: typeof en = {
   saved: "تم الحفظ.",
   result: "النتيجة",
   errors: {
-    unsupported_file: "لا يمكن فتح هذا النوع من الملفات. استخدم Excel أو CSV أو SPSS بامتداد sav.",
+    ...FILE_ERRORS.ar,
     file_not_found: "الملف غير موجود.",
     file_too_large: "حجم الملف أكبر من 100 ميجابايت.",
-    file_unreadable: "تعذرت قراءة الملف. إذا كان مفتوحًا في Excel أو عليه كلمة مرور، فأغلقه أو أزل كلمة المرور ثم حاول مرة أخرى.",
-    file_empty: "لا توجد بيانات في هذا الملف. يجب أن يحتوي على صف بأسماء الأعمدة وصف واحد تحته على الأقل.",
     too_many_cells: "الملف كبير جدًا. الحد الأقصى 200,000 صف و1,000 عمود و5 ملايين خلية.",
     sav_unreadable: "تعذرت قراءة ملف SPSS. احفظه من SPSS كملف sav عادي أو كملف Excel.",
     r_missing: "برنامج R غير موجود على هذا الجهاز. ثبّته، أو حدد مكانه من الإعدادات.",

@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation, ShakeRecord } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
   isObject,
@@ -24,8 +24,8 @@ export type Step = AnalysisItem & { made: Made };
 export const isStep = (item: OutputItem): item is Step => item.kind === "analysis" && item.made !== null;
 
 /** The file that an entry came from. Entries of different files are repeated apart. */
-export const placeOf = ({ source, sheet }: Pick<SavedSession, "source" | "sheet">) =>
-  JSON.stringify(source.type === "file" ? [source.path, sheet] : [source.locale]);
+export const placeOf = ({ source, sheet, reading }: Pick<SavedSession, "source" | "sheet" | "reading">) =>
+  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading ? [reading.header, reading.decimalComma] : [])] : [source.locale]);
 
 /** Column names of the old file, and what the same columns are called in the new one. */
 export type Renames = Record<string, string>;
@@ -180,8 +180,8 @@ export interface Reopened {
   token: string;
 }
 
-export async function reopen(source: DataSource, sheet: string | null, encoding: string | null): Promise<Reopened> {
-  const summary = await api.openRepeatDataset(source.type === "file" ? source.path : null, sheet, encoding, source.type === "sample" ? source.locale : "en");
+export async function reopen(source: DataSource, as: ReadAs): Promise<Reopened> {
+  const summary = await api.openRepeatDataset(source.type === "file" ? source.path : null, as, source.type === "sample" ? source.locale : "en");
   return { summary, source, token: summary.token };
 }
 

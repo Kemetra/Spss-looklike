@@ -3,8 +3,8 @@
 //! "no answer" stay in the file, declared as missing, which is how SPSS keeps them.
 
 use crate::dataset::{
-    build_dataset, extension, file_name, read_limited, ColumnKind, Dataset, SpssLabels, MAX_CELLS,
-    MAX_COLUMNS, MAX_ROWS,
+    build_dataset, extension, file_name, read_limited, ColumnKind, Commas, Dataset, SpssLabels,
+    MAX_CELLS, MAX_COLUMNS, MAX_ROWS,
 };
 use crate::error::{CoreError, CoreResult};
 use crate::output_file::replace;
@@ -67,7 +67,8 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
     // SPSS numbers its rows from 1, without a row for the names.
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
-    build_dataset(grid, file_name(path), sha256, false, labels)
+    let table = crate::table_file::split(grid, None)?;
+    build_dataset(table, file_name(path), sha256, (Commas::No, false), labels)
 }
 
 /// `None` when the file holds more than the app can open.

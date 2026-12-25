@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useKeeper } from "../keep";
 import { lookToKeep, takeLook } from "../look";
 import { rememberThesis, samePlace } from "../recentTheses";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
-import { NO_SHELF, hasNewWork, openEntry, type DataEntry, type DataShelf } from "./dataShelf";
+import { NO_SHELF, hasNewWork, isGlance, openEntry, type DataEntry, type DataShelf } from "./dataShelf";
 import { inOrder, isObject, type Made, type SavedSession } from "./analysisChoices";
 import { sameNumbers, type Renames } from "./repeat";
 import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
@@ -26,7 +26,7 @@ const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof
 
 /** The way back to the data changed, although the numbers did not. */
 const movedData = (a: Made | null, b: Made | null) => {
-  const place = (m: Made | null) => m && JSON.stringify([m.work.source, m.work.fileName, m.work.sheet, m.work.encoding], inOrder);
+  const place = (m: Made | null) => m && JSON.stringify([m.work.source, m.work.fileName, m.work.sheet, m.work.encoding, m.work.reading ?? null], inOrder);
   return place(a) !== place(b);
 };
 
@@ -36,7 +36,9 @@ const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date()
 export function useOutputs() {
   const [list, setList] = useState<OutputsDraft>(EMPTY);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<{ item: OutputItem; index: number } | null>(null);
+  const [removed, setRemoved] = useState<{ item: OutputItem; index: number }[] | null>(null);
+  /** The person wants the results of the made-up answers to stay beside their own. */
+  const [practiceKept, setPracticeKept] = useState(false);
   const [removedData, setRemovedData] = useState<{ entry: DataEntry; index: number; own: boolean } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -191,21 +193,40 @@ export function useOutputs() {
     });
   };
 
-  const remove = (id: string) => {
+  const removeAll = (ids: string[]) => {
     const { items } = now.current;
-    const index = items.findIndex((i) => i.id === id);
-    if (index < 0) return;
-    setRemoved({ item: items[index], index });
-    edit((all) => all.filter((i) => i.id !== id));
-    setSelectedId((items[index + 1] ?? items[index - 1])?.id ?? null);
+    const gone = items.map((item, index) => ({ item, index })).filter(({ item }) => ids.includes(item.id));
+    if (gone.length === 0) return;
+    const { index } = gone[0];
+    setRemoved(gone);
+    edit((all) => all.filter((i) => !ids.includes(i.id)));
+    setSelectedId((items.slice(index).find((i) => !ids.includes(i.id)) ?? items[index - 1])?.id ?? null);
   };
+  const remove = (id: string) => removeAll([id]);
 
   const undoRemove = () => {
     if (!removed) return;
-    edit((all) => [...all.slice(0, removed.index), removed.item, ...all.slice(removed.index)]);
-    setSelectedId(removed.item.id);
+    // From the first to the last, so that each finds its old place.
+    edit((all) => removed.reduce((list, { item, index }) => [...list.slice(0, index), item, ...list.slice(index)], all));
+    setSelectedId(removed[0].item.id);
     setRemoved(null);
   };
+
+  /** Results of the fictional sample, once the thesis has data of its own. */
+  const practice = useMemo(
+    () => (practiceKept || list.shelf.all.length === 0 ? [] : list.items.filter((i) => i.kind === "analysis" && i.made?.work.source.type === "sample").map((i) => i.id)),
+    [practiceKept, list.shelf.all.length, list.items],
+  );
+
+  /** The same data are in another place now, and everything that was made from them goes with them. */
+  const moveData = useCallback(
+    (from: string, to: string, sha256: string) => {
+      const isThere = (m: Made | null) => m?.work.source.type === "file" && samePlace(m.work.source.path, from) && m.work.sha256 === sha256;
+      if (!now.current.items.some((i) => i.kind === "analysis" && isThere(i.made))) return;
+      edit((all) => all.map((i) => (i.kind === "analysis" && i.made && isThere(i.made) ? { ...i, made: { ...i.made, work: { ...i.made.work, source: { type: "file", path: to } } } } : i)));
+    },
+    [edit],
+  );
 
   /** Which data are open, and what waits in the others. Opening another one is no change of the thesis. Preparing it is. */
   const changeShelf = useCallback(
@@ -231,6 +252,15 @@ export function useOutputs() {
     if (id === workId) put({ ...now.current, work: null, workId: null });
     changeShelf((s) => ({ open: s.open === id ? null : s.open, all: s.all.filter((e) => e.id !== id) }), true);
   };
+  /** A person goes through the sheets of a file to find the right one. The ones that were only opened do not stay in the list. */
+  const forgetGlance = (id: string) => {
+    const { items, shelf, workId } = now.current;
+    const entry = shelf.all.find((e) => e.id === id);
+    const used = shelf.all.some((e) => e.from === id) || items.some((i) => i.kind === "analysis" && i.made?.entry?.id === id);
+    if (!entry || used || shelf.open === id || !isGlance(entry)) return;
+    if (id === workId) put({ ...now.current, work: null, workId: null });
+    changeShelf((s) => ({ ...s, all: s.all.filter((e) => e.id !== id) }));
+  };
   const undoRemoveData = () => {
     if (!removedData) return;
     const { entry, index, own } = removedData;
@@ -244,6 +274,7 @@ export function useOutputs() {
   const startEmpty = () => {
     put(EMPTY);
     setRemovedData(null);
+    setPracticeKept(false);
     setSelectedId(null);
     setRemoved(null);
     setError(null);
@@ -353,6 +384,6 @@ export function useOutputs() {
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, undoRemove, changeShelf, renameData, removeData, undoRemoveData, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
+    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
   };
 }

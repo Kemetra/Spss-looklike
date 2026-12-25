@@ -21,6 +21,8 @@ pub struct FileVersion {
     pub path: Option<String>,
     pub sheet: Option<String>,
     pub encoding: Option<String>,
+    #[serde(default)]
+    pub reading: Option<crate::table_file::Reading>,
 }
 
 #[derive(Debug, Clone, Serialize)]

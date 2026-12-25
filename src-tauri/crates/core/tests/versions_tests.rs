@@ -5,7 +5,7 @@ use thesis_studio_core::versions::{compare_versions, RenamedColumn, VersionChang
 fn open(dir: &Path, name: &str, text: &str) -> Dataset {
     let path = dir.join(name);
     std::fs::write(&path, text).unwrap();
-    load_table_file(&path, None, None).unwrap()
+    load_table_file(&path, None, None, None).unwrap()
 }
 
 fn compare(old: &str, new: &str, by: Option<&str>) -> VersionChanges {

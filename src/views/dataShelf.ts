@@ -1,6 +1,7 @@
 import { DATA_EXTENSIONS } from "../api/client";
 import { samePlace } from "../recentTheses";
-import { NO_PREPARATION, inOrder, isObject, readSession, type DataSource, type SavedSession } from "./analysisChoices";
+import type { ReadAs, Reading } from "../types/dataAnalysis";
+import { NO_PREPARATION, inOrder, isBlank, isObject, readSession, type DataSource, type SavedSession } from "./analysisChoices";
 
 /** One data file of the thesis, or a copy of one, with a preparation and choices of its own. It holds no rows. */
 export interface DataEntry {
@@ -27,10 +28,11 @@ export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2
 /** Names the data that a result or a step came from. */
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
-type FilePlace = Pick<SavedSession, "sheet" | "encoding"> & { source: DataSource };
-/** Two sheets of one file are two tables, and so is a file that is read with other letters. */
+const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (a?.decimalComma ?? false) === (b?.decimalComma ?? false);
+type FilePlace = ReadAs & { source: DataSource };
+/** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>
-  a.source.type === "file" && b.source.type === "file" && samePlace(a.source.path, b.source.path) && (a.sheet ?? null) === (b.sheet ?? null) && (a.encoding ?? null) === (b.encoding ?? null);
+  a.source.type === "file" && b.source.type === "file" && samePlace(a.source.path, b.source.path) && (a.sheet ?? null) === (b.sheet ?? null) && (a.encoding ?? null) === (b.encoding ?? null) && sameReading(a.reading, b.reading);
 
 export const openEntry = (shelf: DataShelf) => shelf.all.find((e) => e.id === shelf.open);
 export const nameOf = (entry: DataEntry) => entry.name ?? entry.work.fileName;
@@ -40,6 +42,12 @@ export function entryFor(shelf: DataShelf, file: FilePlace): DataEntry | undefin
   const all = shelf.all.filter((e) => isSameFile(e.work, file));
   return all.find((e) => e.id === shelf.open) ?? all.find((e) => e.from === null) ?? all[0];
 }
+
+/** What was opened of a file before, whichever way it was read: the open entry, else the one that was added last. */
+export const readBefore = (shelf: DataShelf, path: string, sheet: string | null | undefined): DataEntry | undefined => {
+  const all = shelf.all.filter(({ from, work }) => from === null && work.source.type === "file" && samePlace(work.source.path, path) && (!sheet || work.sheet === sheet));
+  return all.find((e) => e.id === shelf.open) ?? all.at(-1);
+};
 
 /** The list with `work` as the open data: in the entry `into`, or in a new one, which takes the name that it had. */
 export function withOpen(shelf: DataShelf, work: SavedSession, into?: EntryName): DataShelf {
@@ -82,6 +90,8 @@ export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined 
 const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.preparation ?? NO_PREPARATION, inOrder) === JSON.stringify(b.preparation ?? NO_PREPARATION, inOrder);
 /** Whether the person did more with it than look. */
 const isWorkedOn = ({ name, from, work }: DataEntry) => name !== null || from !== null || isPrepared(work);
+/** Only opened, with nothing done in it and nothing decided about how it is read. */
+export const isGlance = (entry: DataEntry) => !isWorkedOn(entry) && !entry.work.reading && isBlank(entry.work.choices);
 /** Whether `now` holds preparation that `before` does not. */
 export const hasNewWork = (now: DataShelf, before: DataShelf) =>
   now !== before && now.all.some((e) => {

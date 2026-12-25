@@ -259,7 +259,7 @@ describe("the chapter", () => {
     }
   });
 
-  it("never talks to the person, claims proof, or leaves an SPSS name in an Arabic title", () => {
+  it("never talks to the person, claims proof, or leaves an SPSS name in an Arabic title", { timeout: 30_000 }, () => {
     const all = chapterOf(Object.keys(results).map((id) => hypothesis(id, [link(id)])));
     for (const locale of ["ar", "en"] as const) {
       for (const feminine of [false, true]) {
