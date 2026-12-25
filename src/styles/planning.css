@@ -1,5 +1,6 @@
 /* Before you collect: scale library, sample size and rehearsal */
-.pl-number {
+.input.input.pl-number {
+  flex: none;
   width: 12ch;
 }
 
@@ -72,7 +73,8 @@
   min-width: 20ch;
 }
 
-.pl-part.input {
+.input.input.pl-part {
+  flex: none;
   width: min(100%, 24ch);
 }
 

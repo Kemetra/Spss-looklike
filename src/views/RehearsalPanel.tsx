@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Plus, X } from "lucide-react";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
@@ -17,6 +17,13 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
   const { study, setStudy, rehearsed, rehearse, busy, failed, library } = planning;
   const [tried, setTried] = useState(false);
   const report = useMemo(() => (rehearsed ? rehearsalReport(rehearsed.study, rehearsed.tested, rehearsed.result, locale) : null), [rehearsed, locale]);
+  // The result opens below the form, so it comes into view; an old one does not when the tab opens again.
+  const place = useRef<HTMLElement>(null);
+  const shown = useRef(rehearsed);
+  useEffect(() => {
+    if (rehearsed && rehearsed !== shown.current) place.current?.scrollIntoView({ block: "start" });
+    shown.current = rehearsed;
+  }, [rehearsed]);
   if (!study) return null;
   const change = (patch: Partial<Study>) => setStudy({ ...study, ...patch });
   const setAxis = (id: string, patch: Partial<StudyAxis>) => change({ axes: replace(study.axes, id, patch) });
@@ -320,7 +327,7 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
       </section>
 
       {report && (
-        <section className={`sheet stack pl-invented${stale ? " da-stale" : ""}`} data-stamp={t.result.stamp} aria-label={report.title} aria-busy={busy === "rehearsal"}>
+        <section ref={place} className={`sheet stack pl-invented${stale ? " da-stale" : ""}`} data-stamp={t.result.stamp} aria-label={report.title} aria-busy={busy === "rehearsal"}>
           <h2 className="sheet-title">{report.title}</h2>
           <p className="callout callout-warn">{stale ? t.stale : t.notice}</p>
           <ReportBody report={report} />

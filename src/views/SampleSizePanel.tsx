@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, FileDown } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
 import { ReportBody } from "../components/ReportBody";
@@ -16,6 +16,13 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
   const [saveError, setSaveError] = useState<unknown>(null);
   const { plan, problem } = readSample(sample);
   const report = useMemo(() => (sampled ? sampleReport(sampled.plan, sampled.result, locale) : null), [sampled, locale]);
+  // The result opens below the form, so it comes into view; an old one does not when the tab opens again.
+  const place = useRef<HTMLElement>(null);
+  const shown = useRef(sampled);
+  useEffect(() => {
+    if (sampled && sampled !== shown.current) place.current?.scrollIntoView({ block: "start" });
+    shown.current = sampled;
+  }, [sampled]);
   const describe = sample.question === "describe";
   const error = saveError ?? (failed?.on === "sample" ? failed.error : null);
 
@@ -142,7 +149,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
         </p>
       )}
       {report && (
-        <section className="sheet stack" aria-label={report.title}>
+        <section ref={place} className="sheet stack" aria-label={report.title}>
           <div className="sheet-header da-result-header">
             <h2 className="sheet-title">{report.title}</h2>
             <div className="row-wrap">
