@@ -14,7 +14,7 @@ const table = (id: string, columns: string[], rows: Row[], subject: string | nul
 });
 let made = 0;
 const saved = (patch: Partial<DataAnalysisResult>): AnalysisItem => ({
-  id: `r${++made}`, title: null, addedAt: "", kind: "analysis", aiDraft: null,
+  id: `r${++made}`, title: null, addedAt: "", kind: "analysis", aiDraft: null, made: null,
   result: {
     analysis: "descriptives", method: "pearson", outcome: null, group: null, notes: [], completeRows: false, missingCodes: [],
     preparation: { codings: [], reversed: [], scores: [] }, rowsUsed: 120, rowsTotal: 120, fileName: "f.csv", sheet: null, fileSha256: "one",

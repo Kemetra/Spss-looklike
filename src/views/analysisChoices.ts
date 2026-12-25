@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, FollowUpKind, Preparation, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, FollowUpKind, Preparation, Structure } from "../types/dataAnalysis";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
@@ -311,6 +311,36 @@ export interface SavedSession {
   savedAt: string;
 }
 
+/** Everything that made one result, so that it can be made again. It holds no rows of the file. */
+export interface Made {
+  /** The data file, how it was prepared, and the choices, as they were when the analysis ran. */
+  work: SavedSession;
+  /** Set for something that was asked about a result; `work` then describes that result. */
+  followUp: { kind: FollowUpKind; question: AnalysisQuestion | null } | null;
+}
+
+/** The request that repeats a result on `data`, which must be prepared as `made.work` says. */
+export function requestAgain(data: DatasetSummary, { work, followUp }: Made): DataAnalysisRequest | null {
+  const { request } = readChoices(data, work.choices);
+  return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined } : request;
+}
+
+/** The open file and the choices, without any rows. */
+export const sessionOf = (data: DatasetSummary, source: DataSource, choices: Choices, preparation: Preparation, showResult: boolean, autoUpdate: boolean): SavedSession => ({
+  v: 1,
+  source,
+  fileName: data.fileName,
+  sheet: data.sheet,
+  encoding: data.encoding,
+  sha256: data.sha256,
+  columns: fileColumnNames(data),
+  choices,
+  preparation,
+  showResult,
+  autoUpdate,
+  savedAt: new Date().toISOString(),
+});
+
 export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const isStrings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === "string");
 
@@ -357,6 +387,19 @@ export function readSession(raw: unknown): SavedSession | null {
       (drawing.hold === null || isStrings(drawing.hold)));
   if (!known || !usable || !drawn || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
   return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices) }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
+}
+
+/** What made a result; null when it is not there or this version cannot repeat it. The result itself can still be shown. */
+export function readMade(raw: unknown): Made | null {
+  if (!isObject(raw)) return null;
+  const work = readSession(raw.work);
+  const { followUp } = raw;
+  if (!work || followUp === undefined) return null;
+  if (followUp === null) return { work, followUp };
+  if (!isObject(followUp)) return null;
+  const q = followUp.question;
+  const asked = isObject(q) && typeof q.factor === "string" && typeof q.from === "number" && typeof q.to === "number" && (q.matters === null || typeof q.matters === "number");
+  return (followUp.kind === "ask" && asked) || (followUp.kind === "prediction" && q === null) ? { work, followUp: followUp as unknown as Made["followUp"] } : null;
 }
 
 /** A total averages the scores of axes instead of items. */

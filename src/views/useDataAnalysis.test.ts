@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readSession, withoutConstruct, type SavedSession } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -324,7 +324,8 @@ it("reads a cause map, moves it with a changed file, and does not calculate agai
 
 it("tells the output list which results are new and which are updates", async () => {
   const seen: string[] = [];
-  const { result: s } = renderHook(() => useDataAnalysis({ onResult: (r, how) => seen.push(`${how} ${r.ranAt}`), onDraft: () => {} }));
+  const kept: string[][] = [];
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult: (r, how, made) => (seen.push(`${how} ${r.ranAt}`), kept.push(made!.work.choices.chosen)), onDraft: () => {} }));
   await wait(0);
   await act(() => s.current.lookAt("/f.csv"));
   await act(() => s.current.openLooked());
@@ -338,6 +339,7 @@ it("tells the output list which results are new and which are updates", async ()
   act(() => s.current.change({ chosen: ["V3"] }));
   await act(async () => s.current.run());
   expect(seen).toEqual(["new V1", "update V2", "update V2", "new V3"]);
+  expect(kept).toEqual([["V1"], ["V2"], ["V2"], ["V3"]]);
 });
 
 it("opens the data of an output file without running anything", async () => {
@@ -396,6 +398,14 @@ it("keeps an answer with the regression it was asked about, beside the other res
   await act(() => s.current.ask(question));
   expect(run.mock.lastCall![0]).toMatchObject({ analysis: "ask", outcome: "V1", variables: ["V2"], question });
   expect(onResult.mock.lastCall![1]).toBe("beside");
+  // What is kept with each result makes the same request again, also after the choices on the page change.
+  const [first, second] = onResult.mock.calls.map((c) => c[2] as Made);
+  const data = s.current.data!;
+  act(() => s.current.change({ chosen: ["V3"] }));
+  expect(requestAgain(data, first)).toEqual(run.mock.calls[0][0]);
+  expect(requestAgain(data, second)).toEqual(run.mock.calls[1][0]);
+  expect(second.work).toMatchObject({ source: { path: "/f.csv" }, columns: ["a", "b", "c"], choices: { chosen: ["V2"] } });
+  act(() => s.current.change({ chosen: ["V2"] }));
   expect(s.current.answer).not.toBeNull();
   // The same question again is not a second result.
   await act(() => s.current.ask(question));
