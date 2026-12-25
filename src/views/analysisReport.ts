@@ -156,6 +156,7 @@ const WORDS: Record<string, Pair> = {
   htmt: ["HTMT", "HTMT"],
   f2: ["f²", "حجم الأثر f²"],
   path_b: ["Path coefficient", "معامل المسار"],
+  route_b: ["Value (standardised)", "القيمة (معيارية)"],
   alpha_if_deleted: ["Alpha if deleted", "ألفا عند حذف الفقرة"],
 };
 
@@ -213,7 +214,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     return pair ? L(pair) : "";
   };
   const heading = (t: ResultTable, l: ResultLabel) => {
-    if (t.id.startsWith("pls_") && l.key === "b") return L(WORDS.path_b);
+    if (t.id.startsWith("pls_") && l.key === "b") return L(t.id === "pls_paths" ? WORDS.path_b : WORDS.route_b);
     const [kind, rest] = l.key.split("|");
     if (!rest) return label(l);
     return kind === "percent" ? `${label(l)} %` : `${label(l)} (${L(WORDS.count)})`;
