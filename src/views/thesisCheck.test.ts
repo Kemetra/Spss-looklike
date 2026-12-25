@@ -1,0 +1,298 @@
+import { describe, expect, it } from "vitest";
+import type { DataAnalysisResult, ResultTable, ThesisFile, ThesisTable } from "../types/dataAnalysis";
+import type { AnalysisItem } from "./outputs";
+import { checkThesis } from "./thesisCheck";
+import { agrees, readNumbers, statistics, usesDecimalComma } from "./thesisNumbers";
+
+// Every name and number here is invented.
+type Row = [key: string, names: string[], cells: (number | null)[]];
+const table = (id: string, columns: string[], rows: Row[], subject: string | null = null): ResultTable => ({
+  id,
+  subject: subject === null ? null : { key: "V9", names: [subject] },
+  columns: columns.map((key) => ({ key, names: [] })),
+  rows: rows.map(([key, names, cells]) => ({ label: { key, names }, cells })),
+});
+let made = 0;
+const saved = (patch: Partial<DataAnalysisResult>): AnalysisItem => ({
+  id: `r${++made}`, title: null, addedAt: "", kind: "analysis", aiDraft: null,
+  result: {
+    analysis: "descriptives", method: "pearson", outcome: null, group: null, notes: [], completeRows: false, missingCodes: [],
+    preparation: { codings: [], reversed: [], scores: [] }, rowsUsed: 120, rowsTotal: 120, fileName: "f.csv", sheet: null, fileSha256: "one",
+    rVersion: "4", appVersion: "0", ranAt: "2026-01-01T00:00:00Z", tables: [], ...patch,
+  },
+});
+const D = ["n", "mean", "sd"];
+const describeAll = (patch: Partial<DataAnalysisResult> = {}, shift = 0) =>
+  saved({
+    tables: [table("descriptives", D, [["V1", ["الرضا عن المنصة"], [120, 3.4124 + shift, 0.7218]], ["V2", ["سهولة الاستخدام"], [120, 3.8761 + shift, 0.6643]], ["V3", ["التفاعل"], [120, 2.9517 + shift, 0.9032]]])],
+    ...patch,
+  });
+const compare = (outcome: string, patch: Partial<DataAnalysisResult> = {}) =>
+  saved({
+    analysis: "compare_groups", outcome, group: "النوع",
+    tables: [
+      table("group_stats", [...D, "se"], [["V2=1", ["ذكر"], [48, 3.2145, 0.7011, 0.1012]], ["V2=2", ["أنثى"], [72, 3.5443, 0.7102, 0.0837]]]),
+      table("t_test", ["t", "df", "p", "diff"], [["welch", [], [-2.5113, 101.33, 0.01361, -0.3298]], ["equal", [], [-2.5046, 118, 0.01363, -0.3298]]]),
+      table("levene", ["f", "p"], [["levene", [], [0.31, 0.577]]]),
+    ],
+    ...patch,
+  });
+const relate = () =>
+  saved({
+    analysis: "correlation",
+    tables: [table("correlation_pairs", ["r", "p", "n"], [["V1|V2", ["الرضا", "السهولة"], [0.4532, 0.0000012, 120]], ["V1|V3", ["الرضا", "التفاعل"], [0.3871, 0.00001, 120]], ["V2|V3", ["السهولة", "التفاعل"], [0.2915, 0.0012, 120]]])],
+  });
+
+const word = (rows: string[][], title = "جدول (1)"): ThesisTable => ({
+  before: ["كلام سابق", title], after: null,
+  rows: rows.map((r) => r.map((text, column) => ({ text, column, span: 1, merged: false }))),
+});
+const check = (t: ThesisTable, items: AnalysisItem[], data: Parameters<typeof checkThesis>[2] = null) => {
+  const thesis: ThesisFile = { fileName: "رسالة.docx", tables: [t] };
+  return checkThesis(thesis, items, data)[0];
+};
+/** The states as a small picture of the table. */
+const LETTERS = { match: "=", differs: "x", old: "o", unknown: "?" };
+const picture = (t: ReturnType<typeof check>) => t.rows.map((r) => r.map((c) => c.numbers.map((n) => LETTERS[n.state]).join("") || ".").join(" "));
+
+describe("numbers", () => {
+  const one = (s: string) => readNumbers(s)?.map((n) => [n.bound, n.value, n.decimals]);
+  it("reads Arabic and English numbers", () => {
+    expect(one("٣٫٤١")).toEqual([[null, 3.41, 2]]);
+    expect(one("‎.45**")).toEqual([[null, 0.45, 2]]);
+    expect(one("−0.33")).toEqual([[null, -0.33, 2]]);
+    expect(one("0.33-")).toEqual([[null, -0.33, 2]]);
+    expect(one("1,234.5")).toEqual([[null, 1234.5, 1]]);
+    expect(one("3.41 (0.72)")).toEqual([[null, 3.41, 2], [null, 0.72, 2]]);
+    expect(one("3.41 ± 0.72")).toHaveLength(2);
+    expect(one("< .001")).toEqual([["<", 0.001, 3]]);
+    expect(one("0.001>")).toEqual([["<", 0.001, 3]]);
+    expect(one("3.41^1")).toEqual([[null, 3.41, 2]]);
+    expect(readNumbers("3,41", true)![0].value).toBe(3.41);
+    expect(readNumbers("40%")![0].percent).toBe(true);
+    expect(usesDecimalComma(["3,41"])).toBe(true);
+    expect(usesDecimalComma(["1,234"])).toBe(false);
+  });
+  it("leaves words, ranges and dates alone", () => {
+    for (const s of ["", "18-25", "1.80 – 2.60", "2024/2025", "النموذج 1", "2.1.3", "-", "12:30"]) expect(readNumbers(s), s).toBeNull();
+  });
+  it("accepts rounding and nothing more", () => {
+    const at = (s: string, x: number) => agrees(readNumbers(s)![0], x);
+    expect(at("3.41", 3.4124)).toBe(true);
+    expect(at("3.42", 3.4124)).toBe(false);
+    expect(at("3.45", 3.4449)).toBe(true); // shown as 3.445, then rounded by hand
+    expect(at(".000", 0.0000012)).toBe(true);
+    expect(at("< .001", 0.0000012)).toBe(true);
+    expect(at("< .001", 0.0136)).toBe(false);
+    expect(at("0.34", -0.34)).toBe(false);
+    expect(at("-2.5", -2.45)).toBe(true);
+  });
+  it("knows the headings of theses", () => {
+    const known: [string, string | null][] = [
+      ["المتوسط الحسابي", "mean"], ["م", "mean"], ["ع", "sd"], ["الانحراف المعيارى", "sd"], ["Std. Deviation", "sd"], ["قيمة (ت)", "t"], ["Sig. (2-tailed)", "p"],
+      ["مستوى الدلالة", "p"], ["متوسط المربعات", "ms"], ["R²", "r2"], ["R^2", "r2"], ["معامل التحديد المعدل", "adj_r2"], ["Std. Error of the Estimate", "see"], ["الخطأ المعياري", "se"],
+      ["النسبة المئوية", "percent"], ["%", "percent"], ["التكرار", "n"], ["الوزن النسبي", "weight"], ["ألفا كرونباخ", "alpha"], ["Cronbach's Alpha if Item Deleted", "alpha_if_deleted"],
+      ["درجات الحرية", "df"], ["β", "beta"], ["B", "b"], ["95% CI", "ci"], ["قيمة ت الجدولية", null], ["المحور", null], ["الفرق بين المتوسطين", "diff"], ["Adjusted R Square", "adj_r2"],
+    ];
+    for (const [heading, key] of known) expect(statistics(heading)?.[0] ?? null, heading).toBe(key);
+  });
+});
+
+describe("a table of means", () => {
+  const head = ["م", "المحور", "المتوسط", "الانحراف المعياري"];
+  it("marks what matches and what differs, and says the saved number", () => {
+    const t = check(word([head, ["1", "الرضا عن المنصة", "3.41", "0.72"], ["2", "سهولة الاستخدام", "3.78", "0.66"], ["3", "التفاعل", "2.95", "0.90"]]), [describeAll()]);
+    expect(picture(t)).toEqual([". . . .", ". . = =", ". . x =", ". . = ="]);
+    expect(t.rows[2][2].numbers[0]).toMatchObject({ saved: [3.8761], key: "mean" });
+    expect(t.rows[2][2]).toMatchObject({ rowName: "سهولة الاستخدام", columnName: "المتوسط" });
+    expect(t.counts).toEqual({ match: 5, differs: 1, old: 0, unknown: 0 });
+  });
+  it("finds a row whose numbers all changed, by its name", () => {
+    const t = check(word([head, ["1", "الرضا عن المنصة", "3.41", "0.72"], ["2", "سهولة الاستخدام", "4.11", "0.51"], ["3", "التفاعل", "2.95", "0.90"]]), [describeAll()]);
+    expect(picture(t)[2]).toBe(". . x x");
+  });
+  it("says so when the names fit and no number does", () => {
+    const t = check(word([head, ["1", "الرضا عن المنصة", "4.41", "0.52"], ["2", "سهولة الاستخدام", "4.11", "0.51"], ["3", "التفاعل", "4.95", "0.60"]]), [describeAll()]);
+    expect(t.allDiffer).toBe(true);
+    expect(t.counts.differs).toBe(6);
+  });
+  it("does not accept the number of the next row", () => {
+    const t = check(word([head, ["1", "الرضا عن المنصة", "3.88", "0.66"], ["2", "سهولة الاستخدام", "3.88", "0.66"], ["3", "التفاعل", "2.95", "0.90"]]), [describeAll()]);
+    expect(picture(t)[1]).toBe(". . x x");
+  });
+  it("does not call the numbers of another study wrong", () => {
+    const t = check(word([["الدراسة", "العينة", "المتوسط"], ["دراسة خيالية أولى", "120", "3.41"], ["دراسة خيالية ثانية", "300", "0.72"]]), [describeAll()]);
+    expect(t.counts).toEqual({ match: 0, differs: 0, old: 0, unknown: 4 });
+    expect(t.rows[1][2].numbers[0].hintItemId).not.toBeNull();
+  });
+  it("never compares a number under a heading it does not know", () => {
+    const t = check(word([["المحور", "المتوسط", "الانحراف المعياري", "درجة القطع"], ["الرضا عن المنصة", "3.41", "0.72", "2.50"]]), [describeAll()]);
+    expect(picture(t)[1]).toBe(". = = ?");
+  });
+  it("reads two numbers in one cell, and tables that stand on their side", () => {
+    const both = check(word([["Scale", "M (SD)"], ["التفاعل", "2.95 (0.80)"]]), [describeAll()]);
+    expect(picture(both)[1]).toBe(". =x");
+    const side = check(word([["", "الرضا عن المنصة", "التفاعل"], ["المتوسط", "3.41", "2.95"], ["الانحراف المعياري", "0.72", "0.91"]]), [describeAll()]);
+    expect(picture(side)).toEqual([". . .", ". = =", ". = x"]);
+  });
+});
+
+describe("a comparison of groups", () => {
+  const rows = (t: string, p: string) => [["النوع", "ن", "المتوسط", "الانحراف المعياري", "قيمة ت", "مستوى الدلالة"], ["ذكور", "48", "3.21", "0.70", t, p], ["إناث", "72", "3.54", "0.71", "", ""]];
+  it("takes the test beside the means from the same result, whichever group comes first", () => {
+    const items = [compare("القلق", { tables: [] }), compare("الرضا")];
+    expect(picture(check(word(rows("2.50", "0.014"), "جدول الفروق في الرضا"), items))).toEqual([". . . . . .", ". = = = = =", ". = = = . ."]);
+    expect(picture(check(word(rows("2.50", "0.041"), "جدول الفروق في الرضا"), items))[1]).toBe(". = = = = x");
+    const wrong = check(word(rows("3.90", "0.014"), "جدول الفروق في الرضا"), items);
+    expect(picture(wrong)[1]).toBe(". = = = x =");
+    expect(wrong.rows[1][4].numbers[0].saved).toEqual([-2.5113]);
+  });
+  it("does not compare an outcome that was never saved with one that was", () => {
+    const t = check(
+      word([["المتغير", "النوع", "المتوسط", "الانحراف المعياري", "العدد"], ["الرضا", "ذكور", "3.21", "0.70", "48"], ["الرضا", "إناث", "3.54", "0.71", "72"], ["القلق", "ذكور", "2.11", "0.55", "48"], ["القلق", "إناث", "2.36", "0.61", "72"]], "جدول الفروق في الرضا والقلق"),
+      [compare("الرضا")],
+    );
+    expect(picture(t)).toEqual([". . . . .", ". . = = =", ". . = = =", ". . ? ? ?", ". . ? ? ?"]);
+  });
+  it("reads groups side by side under two rows of headings", () => {
+    const cell = (text: string, column: number, span = 1, merged = false) => ({ text, column, span, merged });
+    const t: ThesisTable = {
+      before: ["جدول (4)"], after: null,
+      rows: [
+        [cell("المتغير", 0), cell("ذكور", 1, 2), cell("إناث", 3, 2), cell("ت", 5)],
+        [cell("", 0, 1, true), cell("م", 1), cell("ع", 2), cell("م", 3), cell("ع", 4), cell("", 5, 1, true)],
+        [cell("الرضا", 0), cell("3.21", 1), cell("0.70", 2), cell("3.45", 3), cell("0.71", 4), cell("2.50", 5)],
+      ],
+    };
+    expect(picture(check(t, [compare("الرضا")]))[2]).toBe(". = = x = =");
+  });
+});
+
+describe("correlations", () => {
+  it("reads a matrix with names or with numbers for its columns", () => {
+    const names = word([["المتغير", "الرضا", "السهولة", "التفاعل"], ["الرضا", "1", "", ""], ["السهولة", ".453**", "1", ""], ["التفاعل", ".387**", ".219**", "1"]], "مصفوفة الارتباط");
+    expect(picture(check(names, [relate()])).slice(1)).toEqual([". . . .", ". = . .", ". = x ."]);
+    const numbered = word([["Variable", "1", "2", "3"], ["1. الرضا", "1", "", ""], ["2. السهولة", ".453**", "1", ""], ["3. التفاعل", ".387**", ".292**", "1"]]);
+    expect(picture(check(numbered, [relate()])).slice(1)).toEqual([". . . .", ". = . .", ". = = ."]);
+  });
+  it("reads the table that SPSS prints", () => {
+    const t = word([["", "", "الرضا", "السهولة"], ["الرضا", "Pearson Correlation", "1", ".453**"], ["الرضا", "Sig. (2-tailed)", "", ".000"], ["الرضا", "N", "120", "120"]]);
+    expect(picture(check(t, [relate()])).map((r) => r.split(" ")[3])).toEqual([".", "=", "=", "="]);
+  });
+});
+
+describe("results that were run again", () => {
+  const thesis = word([["المحور", "المتوسط", "الانحراف المعياري"], ["الرضا عن المنصة", "3.41", "0.72"], ["التفاعل", "2.95", "0.90"]]);
+  const again = () => describeAll({ fileSha256: "two", ranAt: "2026-02-01T00:00:00Z" }, 0.1);
+  it("calls a number old when the newer data gives another", () => {
+    const t = check(thesis, [describeAll(), again()]);
+    expect(picture(t)[1]).toBe(". o =");
+    expect(t.rows[1][1].numbers[0].saved[0]).toBeCloseTo(3.5124);
+  });
+  it("calls it old when the open data has changed and the analysis was not run again", () => {
+    const t = check(thesis, [describeAll()], { fileName: "f.csv", sheet: null, sha256: "two" });
+    expect(t.counts).toEqual({ match: 0, differs: 0, old: 4, unknown: 0 });
+    expect(t.rows[1][1].numbers[0].saved).toEqual([]);
+  });
+  it("accepts either of two results of the same data", () => {
+    expect(check(thesis, [describeAll(), describeAll({ ranAt: "2026-02-01T00:00:00Z" }, 0.1)]).counts.match).toBe(4);
+  });
+});
+
+it("reads frequencies with several questions in one table", () => {
+  const f = saved({
+    tables: [
+      table("frequencies", ["n", "percent", "valid_percent"], [["V2=1", ["ذكر"], [48, 40, 40]], ["V2=2", ["أنثى"], [72, 60, 60]], ["total", [], [120, 100, 100]]], "النوع"),
+      table("frequencies", ["n", "percent", "valid_percent"], [["V4=1", ["18-25"], [81, 67.5, 67.5]], ["V4=2", ["26-35"], [39, 32.5, 32.5]], ["total", [], [120, 100, 100]]], "العمر"),
+    ],
+  });
+  const t = check(word([["المتغير", "الفئة", "العدد", "النسبة %"], ["النوع", "ذكور", "48", "40.0%"], ["النوع", "إناث", "72", "60.0%"], ["العمر", "18-25", "81", "67.5%"], ["العمر", "26-35", "39", "23.5%"]]), [f]);
+  expect(picture(t).slice(1)).toEqual([". . = =", ". . = =", ". . = =", ". . = x"]);
+});
+
+it("stays quick with a long thesis and many results", () => {
+  const items = Array.from({ length: 60 }, (_, i) => describeAll({}, i / 100));
+  const rows = Array.from({ length: 25 }, (_, i) => [`فقرة رقم ${i} من الاستبيان الخيالي`, String(1 + (i % 4) + 0.37), "0.81"]);
+  const thesis = { fileName: "x.docx", tables: Array.from({ length: 80 }, () => word([["الفقرة", "المتوسط", "الانحراف المعياري"], ...rows])) };
+  const before = performance.now();
+  checkThesis(thesis, items, null);
+  expect(performance.now() - before).toBeLessThan(4000);
+});
+
+it("works on an empty list", () => {
+  expect(check(word([["المحور", "المتوسط"], ["الرضا", "3.41"]]), []).counts.unknown).toBe(1);
+});
+
+describe("numbers that only look like saved ones are not called different", () => {
+  const model = saved({
+    analysis: "regression", outcome: "الرضا",
+    tables: [table("coefficients", ["b", "se", "beta", "t", "p"], [["V2", ["السهولة"], [0.3916, 0.0817, 0.3781, 4.7931, 4.8e-6]], ["V3", ["التفاعل"], [0.2203, 0.0633, 0.2743, 3.4803, 0.0007]]])],
+  });
+  const none = (t: ThesisTable, items: AnalysisItem[]) => expect(check(t, items).counts.differs).toBe(0);
+  it("another kind of mean", () =>
+    none(word([["المقياس", "Mean absolute", "Median absolute"], ["الرضا عن المنصة", "0.83", "0.67"], ["التفاعل", "0.84", "0.66"]]), [describeAll()]));
+  it("errors of another method", () =>
+    none(word([["المتغير", "B", "HC3 SE", "p"], ["السهولة", ".392", ".091", ".0021"], ["التفاعل", ".220", ".071", ".0090"]], "انحدار الرضا"), [model]));
+  it("robust errors are compared with a robust result only", () => {
+    const robust: AnalysisItem = { ...model, id: "robust", result: { ...model.result, robust: true } };
+    const t = (heading: string, p: string) => check(word([["المتغير", "B", heading, "p"], ["السهولة", ".392", ".082", p], ["التفاعل", ".220", ".063", ".001"]], "انحدار الرضا"), [robust]);
+    expect(t("HC3 SE", ".000").counts.match).toBe(6);
+    expect(t("HC3 SE", ".041").counts.differs).toBe(1);
+    expect(t("SE", ".041").counts.differs).toBe(0);
+  });
+  it("ordinary and robust errors beside each other come from two results", () => {
+    const robust = structuredClone(model);
+    Object.assign(robust, { id: "robust" });
+    robust.result.robust = true;
+    robust.result.tables[0].rows.forEach((r) => (r.cells = r.cells.map((c, i) => (i === 1 ? c! + 0.0111 : c))));
+    const t = check(word([["المتغير", "B", "OLS SE", "HC3 SE"], ["السهولة", ".3916", ".0817", ".0928"], ["التفاعل", ".2203", ".0633", ".0999"]], "انحدار الرضا"), [model, robust]);
+    expect(picture(t).slice(1)).toEqual([". = = =", ". = = ?"]);
+  });
+  it("a model of another outcome", () =>
+    none(word([["المتغير التابع", "المتغير", "B", "بيتا"], ["سهولة الاستخدام", "السهولة", ".392", ".101"], ["سهولة الاستخدام", "التفاعل", ".111", ".102"]], "انحدار الرضا وغيره"), [model, describeAll()]));
+  it("differences between two variables that also have a correlation", () =>
+    none(word([["المقارنة", "الفرق", "p"], ["الرضا - السهولة", "-0.048", "0.629"], ["الرضا - التفاعل", "-0.024", "0.797"]]), [relate()]));
+  it("very small p-values are read and compared", () => {
+    const t = (p: string) => check(word([["المتغير", "B", "بيتا", "p"], ["السهولة", ".392", ".378", p]], "انحدار الرضا"), [model]);
+    expect(t("4.80e-06").counts.match).toBe(3);
+    expect(t("4.8 × 10^-6").counts.match).toBe(3);
+    expect(t("9.10e-06").counts.differs).toBe(0); // both are "< .001"
+    expect(t("9.10e-03").counts.differs).toBe(1);
+  });
+});
+
+describe("one wrong number in a correct thesis", () => {
+  const model = saved({
+    analysis: "regression", outcome: "الرضا",
+    tables: [
+      table("model", ["r", "r2", "adj_r2", "see", "n"], [["model", [], [0.5431, 0.295, 0.2829, 0.6112, 120]]]),
+      table("anova", ["ss", "df", "ms", "f", "p"], [["regression", [], [18.2911, 2, 9.1456, 24.4811, 2e-9]], ["residual", [], [43.7088, 117, 0.3736, null, null]], ["total", [], [61.9999, 119, null, null, null]]]),
+      table("coefficients", ["b", "se", "beta", "t", "p", "vif"], [["constant", [], [1.2214, 0.3127, null, 3.906, 0.00016, null]], ["V2", ["السهولة"], [0.3916, 0.0817, 0.3781, 4.7931, 0.0000048, 1.093]], ["V3", ["التفاعل"], [0.2203, 0.0633, 0.2743, 3.4803, 0.0007, 1.093]]]),
+    ],
+  });
+  const items = [describeAll(), compare("الرضا"), relate(), model];
+  const correct: [string, ThesisTable][] = [
+    ["means", word([["م", "المحور", "المتوسط", "الانحراف المعياري"], ["1", "الرضا عن المنصة", "3.41", "0.72"], ["2", "سهولة الاستخدام", "3.88", "0.66"], ["3", "التفاعل", "2.95", "0.90"]])],
+    ["groups", word([["النوع", "ن", "المتوسط", "الانحراف المعياري", "ت", "الدلالة"], ["ذكور", "48", "3.21", "0.70", "2.50", "0.014"], ["إناث", "72", "3.54", "0.71", "", ""]], "الفروق في الرضا")],
+    ["matrix", word([["المتغير", "الرضا", "السهولة", "التفاعل"], ["الرضا", "1", "", ""], ["السهولة", ".453**", "1", ""], ["التفاعل", ".387**", ".292**", "1"]], "مصفوفة الارتباط")],
+    ["anova", word([["المصدر", "مجموع المربعات", "درجات الحرية", "متوسط المربعات", "ف", "الدلالة"], ["الانحدار", "18.291", "2", "9.146", "24.481", ".000"], ["البواقي", "43.709", "117", ".374", "", ""], ["المجموع", "62.000", "119", "", "", ""]], "تباين انحدار الرضا")],
+    ["coefficients", word([["المتغير", "B", "الخطأ المعياري", "بيتا", "ت", "الدلالة"], ["الثابت", "1.221", ".313", "", "3.906", ".000"], ["السهولة", ".392", ".082", ".378", "4.793", ".000"], ["التفاعل", ".220", ".063", ".274", "3.480", ".001"]], "معاملات انحدار الرضا")],
+  ];
+  it.each(correct)("is found in a table of %s, and no other number is blamed", (_, t) => {
+    const clean = check(t, items);
+    expect(clean.counts).toMatchObject({ differs: 0, old: 0, unknown: 0 });
+    const missed: string[] = [];
+    clean.rows.forEach((row, r) =>
+      row.forEach((cell, c) => {
+        if (cell.numbers.length === 0) return;
+        const [number] = readNumbers(cell.text)!;
+        const wrong = structuredClone(t);
+        wrong.rows[r][c].text = (number.value + (number.decimals === 0 ? 7 : 0.23)).toFixed(number.decimals);
+        const result = check(wrong, items);
+        expect(result.counts.differs + result.counts.unknown, cell.text).toBe(1);
+        if (result.rows[r][c].numbers[0].state !== "differs") missed.push(cell.text);
+      }),
+    );
+    expect(missed).toEqual([]);
+  });
+});

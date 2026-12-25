@@ -395,6 +395,11 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         "open_output_file" => svc
             .open_output_file(&req_s("path")?)
             .map_err(|e| e.to_string()),
+        "read_thesis" => serde_json::to_value(
+            svc.read_thesis(&req_s("path")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
         "run_number_check" => serde_json::to_value(
             svc.run_number_check(&req_s("id")?)
                 .map_err(|e| e.to_string())?,

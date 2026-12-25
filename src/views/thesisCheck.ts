@@ -1,0 +1,544 @@
+import type { DatasetSummary, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
+import { isOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
+
+/**
+ * match: the saved result has this number.
+ * differs: the place is known, and the saved result has another number there.
+ * old: it was right, but the data has changed since.
+ * unknown: no saved result was found for it. This does not mean that it is wrong.
+ */
+export type NumberState = "match" | "differs" | "old" | "unknown";
+
+export interface CheckedNumber {
+  text: string;
+  state: NumberState;
+  /** The saved values at this place, or the newer value of an old number. */
+  saved: number[];
+  /** Name of the statistic, for writing the saved value. */
+  key: string | null;
+  itemId: string | null;
+  tableId: string | null;
+  /** For an unknown number: a saved result that holds the same digits somewhere. */
+  hintItemId: string | null;
+}
+export interface CheckedCell extends ThesisCell {
+  numbers: CheckedNumber[];
+  /** Headings of the row and the column, to say where the number stands. */
+  rowName: string;
+  columnName: string;
+}
+export interface CheckedTable {
+  title: string;
+  rows: CheckedCell[][];
+  counts: Record<NumberState, number>;
+  /** The names fit a saved result, but not one number does. */
+  allDiffer: boolean;
+}
+
+/** One row of a saved table. */
+interface Line {
+  item: AnalysisItem;
+  tableKey: string;
+  tableId: string;
+  rowKey: string;
+  /** What the row is called, each name with its other spellings. */
+  names: string[][][];
+  /** Names that must be near the row, such as the outcome of a comparison. */
+  about: string[][];
+  group: string[];
+  cells: Map<string, number>;
+  signature: string;
+}
+interface Slot {
+  cell: CheckedCell;
+  index: number;
+  number: ThesisNumber;
+  keys: string[] | null;
+  /** The heading is the plain name of a statistic, so another number under it is a difference. */
+  sure: boolean;
+  /** The method that the heading, or else the table, names for the errors. */
+  errors: "ordinary" | "robust" | "other";
+  done: boolean;
+}
+/** Numbers of one thesis row that stand under the same heading, so they come from the same place. */
+interface Unit {
+  row: number;
+  own: string[][];
+  near: string[][];
+  /** Saved names that the row carries. */
+  known: string[][];
+  slots: Slot[];
+}
+interface Fit {
+  line: Line;
+  hits: { slot: Slot; key: string }[];
+  misses: { slot: Slot; key: string }[];
+  evidence: number;
+  named: boolean;
+  rowNamed: boolean;
+  /** The row itself names the outcome, not only the title of the table. */
+  placed: boolean;
+}
+
+const ROW_WORDS: Record<string, string[]> = {
+  total: ["المجموع", "الكلي", "الإجمالي", "total"],
+  constant: ["الثابت", "constant"],
+  between: ["بين المجموعات", "between groups"],
+  within: ["داخل المجموعات", "within groups"],
+  regression: ["الانحدار", "regression"],
+  residual: ["البواقي", "الخطأ", "residual"],
+};
+/** The group that is subtracted from the other is a matter of order, so the sign may be turned round. */
+const EITHER_SIGN = new Set(["t_test", "effect_size", "games_howell", "tukey"]);
+/** Tables that repeat numbers of others, or hold points of a drawing. */
+const NOT_A_SOURCE = new Set(["correlation_matrix", "lines", "regions"]);
+/** Where the test of a whole table is looked for, once its result is known. */
+const MAIN_TEST = new Set(["t_test", "welch_anova", "anova", "robust_test", "effect_size", "model", "reliability"]);
+/** Numbers that several tables of one result share say little about which table is meant. */
+const COUNT_KEYS = new Set(["n", "count", "missing", "items", "rank", "df", "df1", "df2"]);
+
+/** Numbers that depend on how the errors were calculated. */
+const ERROR_KEYS = new Set(["p", "p_holm", "se", "t", "f", "ci_low", "ci_high"]);
+
+const labelNames = (l: ResultLabel): string[][][] =>
+  l.names.length > 0 ? l.names.map((n) => [words(n)]).filter(([w]) => w.length > 0) : ROW_WORDS[l.key] ? [ROW_WORDS[l.key].map(words)] : [];
+
+function savedLines(items: OutputItem[]): Line[] {
+  const lines: Line[] = [];
+  for (const item of items) {
+    if (item.kind !== "analysis") continue;
+    const { result } = item;
+    result.tables.forEach((table, t) => {
+      if (NOT_A_SOURCE.has(table.id)) return;
+      const outcome = table.id === "group_stats" || !["descriptives", "correlation", "reliability", "item_table"].includes(result.analysis) ? result.outcome : null;
+      // Which axis an item belongs to is not needed to recognise the item.
+      const subject = table.id === "frequencies" ? (table.subject?.names ?? []) : [];
+      const about = [...(outcome ? [outcome] : []), ...subject].map(words).filter((w) => w.length > 0);
+      const place = JSON.stringify([result.analysis, result.method, result.outcome, result.group, table.id, table.subject, table.rows.map((r) => r.label)]);
+      for (const row of table.rows) {
+        // "count|V4=5" and "percent|V4=5" belong together: how many gave this answer.
+        const groups = new Map<string, { names: string[][][]; cells: Map<string, number> }>();
+        row.cells.forEach((value, c) => {
+          const column = table.columns[c];
+          const [key, answer = ""] = column.key.split("|");
+          if (value === null) return;
+          const group = groups.get(answer) ?? { names: answer ? labelNames(column) : [], cells: new Map() };
+          group.cells.set(key === "value" ? row.label.key : key, value);
+          groups.set(answer, group);
+        });
+        for (const [answer, group] of groups) {
+          const rowKey = `${row.label.key}|${answer}`;
+          lines.push({
+            item,
+            tableKey: `${item.id}/${t}`,
+            tableId: table.id,
+            rowKey,
+            names: [...labelNames(row.label), ...group.names],
+            about,
+            group: words(result.group ?? ""),
+            cells: group.cells,
+            signature: `${place}/${rowKey}`,
+          });
+        }
+      }
+    });
+  }
+  return lines;
+}
+
+/** Whether a text of the thesis carries this name, whole or shortened. */
+function carries(text: string[], name: string[]): boolean {
+  if (hasWords(text, name) || (text.length >= 3 && hasWords(name, text))) return true;
+  if (name.length < 4) return false;
+  const present = name.filter((w) => text.includes(w)).length;
+  return present / name.length >= 0.8;
+}
+
+const holds = (texts: string[][], name: string[]) => texts.some((t) => carries(t, name));
+
+function agreesAt(slot: Slot, line: Line, key: string): boolean {
+  const saved = line.cells.get(key)!;
+  if (agrees(slot.number, saved)) return true;
+  if (slot.number.percent && ["r2", "adj_r2", "r2_change"].includes(key)) return agrees(slot.number, saved * 100);
+  if (!EITHER_SIGN.has(line.tableId)) return false;
+  if (["t", "diff", "cohen_d"].includes(key)) return agrees(slot.number, -saved);
+  const other = key === "ci_low" ? line.cells.get("ci_high") : key === "ci_high" ? line.cells.get("ci_low") : undefined;
+  return other !== undefined && agrees(slot.number, -other);
+}
+
+const UNNAMED = { named: false, rowNamed: false, placed: false };
+
+function fit(unit: Unit, line: Line): Fit {
+  const hits: Fit["hits"] = [];
+  const misses: Fit["misses"] = [];
+  let evidence = 0;
+  for (const slot of unit.slots) {
+    const keys = slot.done ? [] : (slot.keys ?? []).filter((k) => line.cells.has(k));
+    if (keys.length === 0) continue;
+    const key = keys.find((k) => agreesAt(slot, line, k));
+    if (key) {
+      hits.push({ slot, key });
+      evidence += weight(slot.number, key);
+      // "ت" is short for the t value and for the count, so it can agree with a count but not differ from it.
+    } else if (!mayDiffer(slot, line, keys[0]) || (slot.keys!.includes("t") && !line.cells.has("t"))) continue;
+    else if (keys.length === 1 || keys[0] === "p" || keys[0] === "percent") misses.push({ slot, key: keys[0] });
+  }
+  if (hits.length + misses.length === 0) return { line, hits, misses, evidence, ...UNNAMED };
+  const rowText = line.names.length > 0 && line.names.every((n) => n.some((w) => holds(unit.own, w)));
+  const context = line.about.every((n) => holds(unit.own, n) || holds(unit.near, n));
+  // A row that also names another saved variable or group is about something else: another outcome, or only the men.
+  const mine = [...line.names.flat(), ...line.about, line.group];
+  const foreign = unit.known.some((n) => !mine.some((m) => hasWords(m, n)));
+  // Two variables in a row may also stand for their difference.
+  const pair = line.tableId !== "correlation_pairs" || unit.slots.some((s) => s.keys?.includes("r"));
+  const rowNamed = rowText && !foreign && pair;
+  const named = context && !foreign && pair && (rowNamed || (line.names.length === 0 && line.about.length > 0));
+  return { line, hits, misses, evidence, named, rowNamed, placed: rowNamed && line.about.length > 0 && line.about.every((n) => holds(unit.own, n)) };
+}
+
+/** Whether another number at this place is a difference, or may come from another way to calculate the errors. */
+const mayDiffer = (slot: Slot, line: Line, key: string) => {
+  // Below .001 the exact value depends on the program and says nothing more to the reader.
+  if (key.startsWith("p") && !key.startsWith("percent") && slot.number.value < 0.001 && line.cells.get(key)! < 0.001) return false;
+  return slot.sure && (!ERROR_KEYS.has(key) || slot.errors === (line.item.result.robust ? "robust" : "ordinary"));
+};
+
+const score = (f: Fit) => f.evidence + (f.named ? 2 : 0) - 0.5 * f.misses.length;
+const rowOf = (l: Line) => `${l.tableKey}/${l.rowKey}`;
+const isNewer = (a: Line, b: Line) => a.item.result.ranAt > b.item.result.ranAt;
+
+const emptyCheck = (text: string): CheckedNumber => ({ text, state: "unknown", saved: [], key: null, itemId: null, tableId: null, hintItemId: null });
+
+/** The table as text by row and column; a merged cell repeats its text. */
+interface Grid {
+  cells: (CheckedCell | null)[][];
+  text: string[][];
+}
+
+function toGrid(rows: CheckedCell[][]): Grid {
+  const width = Math.max(0, ...rows.flat().map((c) => c.column + c.span));
+  const cells: Grid["cells"] = [];
+  const text: string[][] = [];
+  rows.forEach((row, r) => {
+    cells.push(Array<CheckedCell | null>(width).fill(null));
+    text.push(Array<string>(width).fill(""));
+    for (const cell of row) {
+      cells[r][cell.column] = cell;
+      const shown = cell.merged && r > 0 ? text[r - 1][cell.column] : cell.text;
+      for (let c = cell.column; c < cell.column + cell.span; c++) text[r][c] = shown;
+    }
+  });
+  return { cells, text };
+}
+
+const isLetters = (s: string) => /\p{L}/u.test(s);
+
+const headingParts = (heading: string) => heading.split(/[()[\]±/]+/).filter((p) => p.trim());
+
+/** The statistics of a heading such as "M (SD)", one for each number in the cell. */
+function headingKeys(heading: string, count: number): (string[] | null)[] {
+  if (count > 1) {
+    if (count === 2 && statistics(heading)?.includes("ci")) return [["ci_low", "boot_low"], ["ci_high", "boot_high"]];
+    const parts = headingParts(heading);
+    if (parts.length === count && parts.every((p) => statistics(p))) return parts.map(statistics);
+    return Array<null>(count).fill(null);
+  }
+  return [statistics(heading)];
+}
+
+const isPlain = (heading: string) => isPlainHeading(heading) || (!statistics(heading)?.includes("ci") && headingParts(heading).every(isPlainHeading));
+
+/** Splits the table into units and gives every number its heading. */
+function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisNumber[]>): Unit[] {
+  const units: Unit[] = [];
+  const { cells, text } = grid;
+  const width = text[0]?.length ?? 0;
+  const isNumber = (r: number, c: number) => numbersOf.has(cells[r][c]!);
+  const startsPart = (r: number) => {
+    const shown = cells[r].filter((c): c is CheckedCell => c !== null && c.text !== "");
+    return shown.length > 1 && !shown.some((c) => numbersOf.has(c)) && shown.filter((c) => statistics(c.text)).length > 1;
+  };
+  let head: number[] = [];
+  let section = "";
+  let inHead = true;
+  /** The first row below the headings. */
+  let start = 0;
+  let serial = new Set<number>();
+  let order: number[] | null = null;
+  /** Units whose statistics stand below each other, so they run over several rows. */
+  const upright = new Map<string, Unit>();
+
+  for (let r = 0; r < cells.length; r++) {
+    const shown = cells[r].filter((c): c is CheckedCell => c !== null && c.text !== "");
+    if (shown.length === 0) continue;
+    const found = shown.filter((c) => numbersOf.has(c));
+    // Correlation tables often number their columns 1, 2, 3 instead of naming them again.
+    const counted = found.length > 1 && found.every((c, i) => c.text.trim() === numbersOf.get(c)![0].text && numbersOf.get(c)![0].value === i + 1);
+    if (!inHead && startsPart(r)) {
+      head = [];
+      order = null;
+      inHead = true;
+    }
+    if (inHead && (found.length === 0 || (counted && order === null))) {
+      if (shown.length === 1 && head.length > 0) section = shown[0].text;
+      else head.push(r);
+      if (counted) order = found.map((c) => c.column);
+      continue;
+    }
+    if (inHead) {
+      inHead = false;
+      start = r;
+      serial = new Set();
+      for (let c = 0; c < width; c++) {
+        const below = cells.slice(r).flatMap((row) => (row[c] && numbersOf.has(row[c]!) ? numbersOf.get(row[c]!)!.map((n) => n.value) : []));
+        if (isSerial(head.length > 0 ? text[head[head.length - 1]][c] : "", below)) serial.add(c);
+      }
+    }
+    if (found.length === 0) {
+      if (shown.length === 1) section = shown[0].text;
+      continue;
+    }
+
+    const headings = (c: number) => {
+      const at = order?.indexOf(c) ?? -1;
+      // The k-th numbered column stands for the k-th row.
+      if (at >= 0) return [text[start + at]?.find(isLetters) ?? ""];
+      return [...new Set(head.map((h) => text[h][c]).filter(Boolean))];
+    };
+    const rowTexts = [...new Set(text[r].filter((t, c) => t && isLetters(t) && !isNumber(r, c)))];
+    // Categories such as 18-25 have no letters but are names too.
+    const rowNames = [...new Set(text[r].filter((t, c) => t && !(cells[r][c] && isNumber(r, c)) && !readNumbers(t)))];
+    const rowStatistic = rowTexts.length > 1 || head.length > 0 ? ([...rowTexts].reverse().find((t) => statistics(t)) ?? null) : null;
+    // "HC3 Wald F" makes the plain "p" beside it a robust one too.
+    const around = [...new Set(head.flatMap((h) => text[h])), ...rowTexts, ...near.slice(0, 1)];
+    const methodOf = (texts: string[]): Slot["errors"] => (texts.some(namesRobustErrors) ? "robust" : texts.some(namesOtherErrors) ? "other" : "ordinary");
+    const methodOfTable = methodOf(around);
+    const byGroup = new Map<string, Unit>();
+
+    for (const cell of found) {
+      if (serial.has(cell.column) || cell.merged) continue;
+      const titles = headings(cell.column);
+      const numbers = numbersOf.get(cell)!;
+      const joined = titles.join(" ");
+      const several = numbers.length > 1 ? titles.find((t) => headingKeys(t, numbers.length).every(Boolean)) : undefined;
+      const ownHeading = several ?? (statistics(joined) && titles.length > 1 && !titles.some((t) => statistics(t)) ? joined : [...titles].reverse().find((t) => statistics(t)));
+      let keys = headingKeys(ownHeading ?? "", numbers.length);
+      let groupTitles = titles.filter((t) => t !== ownHeading && !(ownHeading === joined));
+      let names = rowNames;
+      let group = groupTitles.join("|");
+      if (!ownHeading && rowStatistic) {
+        keys = headingKeys(rowStatistic, numbers.length);
+        names = rowNames.filter((t) => t !== rowStatistic);
+        group = `${names.join("|")}|${cell.column}`;
+        groupTitles = titles;
+      }
+      cell.rowName = names.find(isLetters) ?? names[0] ?? "";
+      cell.columnName = titles.join(" - ");
+      cell.numbers = numbers.map((n) => emptyCheck(n.text));
+      // Ordinary and robust errors can stand side by side, and each comes from its own result.
+      const errors = titles.some(namesOrdinaryErrors) ? "ordinary" : titles.some(namesOtherErrors) ? methodOf(titles) : methodOfTable;
+      if (errors !== methodOfTable) group += `|${errors}`;
+      const slots = numbers.map((number, index) => ({ cell, index, number, keys: keys[index] ?? null, sure: isPlain(ownHeading ?? rowStatistic ?? ""), errors, done: false }));
+      // A variable against itself.
+      const itself = titles.length > 0 && names.some((n) => titles.some((t) => words(t).join(" ") === words(n).join(" ")));
+      if (itself && slots.every((s) => Math.abs(s.number.value) === 1)) {
+        cell.numbers = [];
+        continue;
+      }
+      const place = !ownHeading && rowStatistic ? upright : byGroup;
+      const unit = place.get(group) ?? {
+        row: r,
+        own: [...names, ...groupTitles].map(words).filter((w) => w.length > 0),
+        near: [section, ...near].map(words).filter((w) => w.length > 0),
+        known: [],
+        slots: [],
+      };
+      unit.slots.push(...slots);
+      place.set(group, unit);
+    }
+    units.push(...byGroup.values());
+  }
+  units.push(...upright.values());
+  return units;
+}
+
+type Saved = { names: string[][]; lines: Line[]; newer: Map<Line, Line>; pairs: Line[]; stale: Set<string> };
+
+function prepare(items: OutputItem[], data: Parameters<typeof isOutOfDate>[1]): Saved {
+  const lines = savedLines(items);
+  const latest = new Map<string, Line>();
+  for (const line of lines) {
+    const known = latest.get(line.signature);
+    if (!known || isNewer(line, known)) latest.set(line.signature, line);
+  }
+  const newer = new Map<Line, Line>();
+  for (const line of lines) {
+    const last = latest.get(line.signature)!;
+    const [a, b] = [last.item.result, line.item.result];
+    if (a.fileSha256 !== b.fileSha256 && a.fileName === b.fileName && a.sheet === b.sheet) newer.set(line, last);
+  }
+  const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isOutOfDate(i.result, data) ? [i.id] : [])));
+  const names = new Map(lines.flatMap((l) => [...l.names.filter((n) => n.length === 1).flat(), ...l.about]).map((n) => [n.join(" "), n]));
+  return { names: [...names.values()], lines, newer, pairs: lines.filter((l) => l.tableId === "correlation_pairs"), stale };
+}
+
+function settle(f: Fit, saved: Saved) {
+  const { line } = f;
+  const newer = saved.newer.get(line);
+  const put = ({ slot, key }: { slot: Slot; key: string }, hit: boolean) => {
+    slot.done = true;
+    const from = newer?.cells.has(key) ? newer : line;
+    const right = from === line ? hit : agreesAt(slot, from, key);
+    const old = hit && (from === line ? saved.stale.has(line.item.id) : !right);
+    slot.cell.numbers[slot.index] = {
+      ...slot.cell.numbers[slot.index],
+      state: old ? "old" : right ? "match" : "differs",
+      // An old number has a new value only when the analysis was run again.
+      saved: old && from === line ? [] : [from.cells.get(key)!],
+      key,
+      itemId: from.item.id,
+      tableId: line.tableId,
+    };
+  };
+  f.hits.forEach((h) => put(h, true));
+  f.misses.forEach((m) => put(m, false));
+}
+
+function checkUnits(units: Unit[], saved: Saved): boolean {
+  // Correlation tables name two variables and no statistic.
+  for (const unit of units) {
+    const bare = unit.slots.filter((s) => s.keys === null && Math.abs(s.number.value) <= 1 && s.number.decimals > 1);
+    if (bare.length > 0 && saved.pairs.some((l) => l.names.every((n) => n.some((w) => holds(unit.own, w))))) for (const slot of bare) [slot.keys, slot.sure] = [["r"], true];
+  }
+
+  const byWord = new Map<string, string[][]>();
+  for (const n of saved.names) byWord.set(n[0], [...(byWord.get(n[0]) ?? []), n]);
+  for (const unit of units) unit.known = unit.own.flatMap((t) => t.flatMap((w) => (byWord.get(w) ?? []).filter((n) => hasWords(t, n))));
+
+  const fits = units.map((unit) => saved.lines.map((line) => fit(unit, line)).filter((f) => f.hits.length + f.misses.length > 0));
+  // The number of one row can equal that of another row of the same saved table; the name decides.
+  fits.forEach((all, u) => {
+    const named = new Set(all.filter((f) => f.rowNamed).map((f) => f.line.tableKey));
+    fits[u] = all.filter((f) => f.rowNamed || !named.has(f.line.tableKey));
+  });
+  const accepted = new Map<number, Fit>();
+  const real = (f: Fit) => f.hits.filter((h) => !COUNT_KEYS.has(h.key)).length;
+  const best = (all: Fit[]) => all.reduce<Fit | null>((a, b) => (!a || score(b) > score(a) || (score(b) === score(a) && isNewer(b.line, a.line)) ? b : a), null);
+
+  const strong = (f: Fit) => (f.named && f.evidence >= (f.placed ? 1 : 2)) || (f.evidence >= 6 && real(f) >= 2 && f.hits.length > f.misses.length);
+  units.forEach((_, u) => {
+    const f = best(fits[u].filter(strong));
+    if (f) accepted.set(u, f);
+  });
+
+  // Rows of one thesis table usually come from one saved table.
+  const support = (enough: (f: Fit) => boolean) => {
+    const rows = new Map<string, Set<string>>();
+    units.forEach((_, u) => {
+      const tops = accepted.has(u) ? [accepted.get(u)!] : fits[u].filter(enough);
+      for (const f of tops) rows.set(f.line.tableKey, (rows.get(f.line.tableKey) ?? new Set()).add(f.line.rowKey));
+    });
+    return rows;
+  };
+  const alike = support((f) => f.evidence >= 4 && f.hits.length > f.misses.length);
+  units.forEach((_, u) => {
+    if (accepted.has(u)) return;
+    const f = best(fits[u].filter((x) => x.evidence >= 4 && x.hits.length > x.misses.length && (alike.get(x.line.tableKey)?.size ?? 0) >= 3));
+    if (f) accepted.set(u, f);
+  });
+  // A row with new numbers is known by its name, unless another row of the thesis is that saved row already:
+  // "male" and "female" return for every outcome, and the next outcome may not be saved.
+  const linked = support(() => false);
+  const taken = new Set([...accepted.values()].filter((f) => f.line.tableId !== "correlation_pairs").map((f) => rowOf(f.line)));
+  units.forEach((_, u) => {
+    if (accepted.has(u)) return;
+    // Three rows of a table are proof enough without the name of the outcome.
+    const f = best(fits[u].filter((x) => x.rowNamed && !taken.has(rowOf(x.line)) && (linked.get(x.line.tableKey)?.size ?? 0) >= (x.named ? 2 : 3)));
+    if (f) accepted.set(u, f);
+  });
+
+  // Every number changed: only the names are left to recognise the table by.
+  let allDiffer = false;
+  if (accepted.size === 0) {
+    const rows = new Map<string, Set<string>>();
+    const uses = new Map<string, number>();
+    const clear = (f: Fit) => f.named && f.rowNamed && f.misses.filter((m) => !COUNT_KEYS.has(m.key)).length >= 2;
+    for (const f of fits.flat().filter(clear)) {
+      rows.set(f.line.tableKey, (rows.get(f.line.tableKey) ?? new Set()).add(f.line.rowKey));
+      uses.set(rowOf(f.line), (uses.get(rowOf(f.line)) ?? 0) + 1);
+    }
+    units.forEach((_, u) => {
+      const f = best(fits[u].filter((x) => clear(x) && uses.get(rowOf(x.line)) === 1 && rows.get(x.line.tableKey)!.size >= 2));
+      if (f) accepted.set(u, f);
+    });
+    allDiffer = accepted.size > 0;
+  }
+  accepted.forEach((f) => settle(f, saved));
+
+  // What is left in a row, such as the test beside the means of its groups, comes from the same result.
+  const itemsOfRow = new Map<number, Set<string>>();
+  accepted.forEach((f, u) => itemsOfRow.set(units[u].row, (itemsOfRow.get(units[u].row) ?? new Set()).add(f.line.item.id)));
+  for (const unit of units) {
+    const near = itemsOfRow.get(unit.row);
+    if (!near) continue;
+    const lines = saved.lines.filter((l) => near.has(l.item.id));
+    for (;;) {
+      const f = best(lines.map((l) => fit(unit, l)).filter((x) => x.evidence >= 2));
+      if (!f) break;
+      settle(f, saved);
+    }
+    for (const slot of unit.slots) {
+      const keys = slot.keys;
+      if (slot.done || !keys || keys.every((k) => COUNT_KEYS.has(k))) continue;
+      const here = lines.flatMap((l) => (MAIN_TEST.has(l.tableId) ? keys.filter((k) => l.cells.has(k)).map((key) => ({ line: l, key })) : []));
+      const same = here.find(({ line, key }) => agreesAt(slot, line, key));
+      const values = [...new Set(here.map(({ line, key }) => line.cells.get(key)!))];
+      if (same) settle({ line: same.line, hits: [{ slot, key: same.key }], misses: [], evidence: 0, ...UNNAMED }, saved);
+      // The R of a model is not the r of one of its factors.
+      else if (here.length > 0 && values.length <= 2 && mayDiffer(slot, here[0].line, here[0].key) && !keys.includes("r")) {
+        settle({ line: here[0].line, hits: [], misses: [{ slot, key: here[0].key }], evidence: 0, ...UNNAMED }, saved);
+        if (!saved.newer.has(here[0].line)) slot.cell.numbers[slot.index].saved = values;
+      }
+    }
+  }
+
+  for (const unit of units) {
+    for (const slot of unit.slots) {
+      if (slot.done) continue;
+      const line = saved.lines.find((l) =>
+        [...l.cells].some(([key]) => (slot.keys ? slot.keys.includes(key) : true) && weight(slot.number, key) >= 3 && agreesAt(slot, l, key)),
+      );
+      if (line) slot.cell.numbers[slot.index].hintItemId = line.item.id;
+    }
+  }
+  return allDiffer;
+}
+
+const isTitle = (p: string) => /^(جدول|الجدول|table)(?!\p{L})/iu.test(p.trim());
+
+function titleOf(table: ThesisTable): string {
+  const before = [...table.before].reverse();
+  return before.find(isTitle) ?? (table.after && isTitle(table.after) ? table.after : (before[0] ?? ""));
+}
+
+function checkTable(table: ThesisTable, saved: Saved): CheckedTable {
+  const rows = table.rows.map((row) => row.map((cell): CheckedCell => ({ ...cell, numbers: [], rowName: "", columnName: "" })));
+  const comma = usesDecimalComma(rows.flat().map((c) => c.text));
+  const numbersOf = new Map<CheckedCell, ThesisNumber[]>();
+  for (const cell of rows.flat()) {
+    const numbers = cell.merged ? null : readNumbers(cell.text, comma);
+    if (numbers) numbersOf.set(cell, numbers);
+  }
+  const title = titleOf(table);
+  const allDiffer = checkUnits(toUnits(toGrid(rows), isTitle(title) ? [title] : table.before, numbersOf), saved);
+  const counts = { match: 0, differs: 0, old: 0, unknown: 0 };
+  for (const n of rows.flat().flatMap((c) => c.numbers)) counts[n.state]++;
+  return { title, rows, counts, allDiffer };
+}
+
+/** Compares every number in the tables of a thesis with the saved results. */
+export function checkThesis(thesis: ThesisFile, items: OutputItem[], data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null): CheckedTable[] {
+  const saved = prepare(items, data);
+  return thesis.tables.map((t) => checkTable(t, saved));
+}

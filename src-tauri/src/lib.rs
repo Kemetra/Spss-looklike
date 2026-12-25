@@ -499,6 +499,14 @@ fn open_output_file(state: State<'_, AppState>, path: String) -> Result<serde_js
 }
 
 #[tauri::command(async)]
+fn read_thesis(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<thesis_studio_core::thesis_file::ThesisFile, String> {
+    state.service.read_thesis(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberCheckResult, String> {
     state.service.run_number_check(&id).map_err(Into::into)
 }
@@ -731,6 +739,7 @@ pub fn run() {
             load_outputs_draft,
             save_output_file,
             open_output_file,
+            read_thesis,
             run_number_check,
             run_data_analysis,
             export_analysis_docx,

@@ -4070,6 +4070,7 @@ dependencies = [
  "encoding_rs",
  "hex",
  "libc",
+ "quick-xml",
  "rusqlite",
  "rust_xlsxwriter",
  "serde",
