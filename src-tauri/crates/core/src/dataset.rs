@@ -347,6 +347,31 @@ fn cell_text(cell: &Data) -> String {
     }
 }
 
+/// What separates the columns: the mark that cuts the rows into as many cells as the header has. A
+/// question may hold the other marks in its title, so counting them there is not enough.
+fn delimiter_of(text: &str) -> u8 {
+    let cells = |delimiter: u8| -> Vec<usize> {
+        (csv::ReaderBuilder::new().has_headers(false).flexible(true))
+            .delimiter(delimiter)
+            .from_reader(text.as_bytes())
+            .records()
+            .take(21)
+            .map_while(Result::ok)
+            .map(|r| r.len())
+            .collect()
+    };
+    (*b",;\t")
+        .into_iter()
+        .filter_map(|d| {
+            let cells = cells(d);
+            let (header, rows) = cells.split_first()?;
+            let even = rows.iter().filter(|n| *n == header).count();
+            (*header > 1).then_some(((even, *header, d == b','), d))
+        })
+        .max_by_key(|(fit, _)| *fit)
+        .map_or(b',', |(_, d)| d)
+}
+
 /// The rows, whether decimals use a comma, and the name of the encoding.
 fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, bool, &'static str)> {
     use encoding_rs::{Encoding, UTF_8, WINDOWS_1256};
@@ -361,14 +386,7 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         },
     };
     let text = encoding.decode_with_bom_removal(bytes).0;
-    let header = text
-        .lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or_default();
-    let delimiter = (*b",;\t")
-        .into_iter()
-        .max_by_key(|d| (header.bytes().filter(|b| b == d).count(), *d == b','))
-        .unwrap_or(b',');
+    let delimiter = delimiter_of(&text);
     let mut grid = Vec::new();
     let mut cells = 0;
     // A cell with several lines takes several lines of the file but one row of a spreadsheet.

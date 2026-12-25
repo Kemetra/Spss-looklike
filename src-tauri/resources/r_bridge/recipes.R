@@ -112,7 +112,7 @@ recipe_set <- function(x, v) {
   if (!is.null(code)) {
     s <- as.numeric(x == as.numeric(code))
     if (is_constant(s)) fail("constant_column", v)
-    put("recipe_sets", v, inside_n = sum(s), outside_n = sum(1 - s))
+    put("recipe_sets", paste0(v, "|", level_ref(v, as.numeric(code))), inside_n = sum(s), outside_n = sum(1 - s))
     return(s)
   }
   marks <- as.numeric(opts[[paste0("marks_", v)]])

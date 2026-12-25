@@ -7,7 +7,7 @@ Needs SciPy 1.15 or newer (Welch's ANOVA). Exits with 1 if a stored value is wro
 import csv
 import json
 import sys
-from itertools import combinations, permutations
+from itertools import combinations, permutations, product
 from pathlib import Path
 
 import numpy as np
@@ -1803,7 +1803,156 @@ def clusters(rows, check):
     return out
 
 
+def must_have(rows, check):
+    y = np.array([float(r[check["outcome"]]) for r in rows])
+    out = {}
+    for i, name in enumerate(check["variables"]):
+        x = np.array([float(r[name]) for r in rows])
+        low, top = y.min(), y.max()
+        whole = (x.max() - x.min()) * (top - low)
+        # Whole-number factors: the staircase changes at whole numbers only.
+        steps = [y[x <= t].max() for t in range(int(x.min()), int(x.max()))]
+        out["must_effects", i, "steps_d"] = sum(top - s for s in steps) / whole
+        corners = [(a, b) for a, b in sorted(zip(x, y)) if b == y[x <= a].max() and not (y[x < a] >= b).any()]
+        corners = sorted(set(corners))
+        slope, start = np.polyfit(*zip(*corners), 1)
+        t = np.linspace(x.min(), x.max(), 4_000_001)
+        out["must_effects", i, "line_d"] = np.trapezoid(top - np.clip(start + slope * t, low, top), t) / whole
+        for row, level in enumerate(range(0, 101, 10)):
+            enough = y >= low + level / 100 * (top - low) - 1e-9
+            out["must_levels", row, f"V{list(rows[0]).index(name) + 1}"] = x[enough].min()
+    return out
+
+
+def recipes(rows, check):
+    sets = {s["column"]: s for s in check["more"]["sets"]}
+
+    def member(name):
+        s = sets[name]
+        if "member" in s:
+            return np.array([1.0 if r[name] == "yes" else 0.0 for r in rows])
+        x = np.array([float(r[name]) for r in rows])
+        # Interpolated log odds: -ln 19, 0 and ln 19 at the marks, straight on beyond them.
+        a, b, c = s["marks"]
+        odds = np.where(x > b, (x - b) * np.log(19) / (c - b), (x - b) * np.log(19) / (b - a))
+        m = 1 / (1 + np.exp(-odds))
+        return np.where(np.isclose(m, 0.5), 0.501, m)
+
+    names, y, more = check["variables"], member(check["outcome"]), check["more"]
+    X = np.column_stack([member(n) for n in names])
+    k = len(names)
+
+    def of(term):
+        return np.min([X[:, j] if t else 1 - X[:, j] for j, t in enumerate(term) if t is not None], axis=0)
+
+    def fit(m):
+        both, neither = np.minimum(m, y), np.minimum(np.minimum(m, y), 1 - y)
+        return {"consistency": both.sum() / m.sum(), "pri": (both.sum() - neither.sum()) / (m.sum() - neither.sum()), "coverage": both.sum() / y.sum()}
+
+    corners = list(product([0, 1], repeat=k))
+    size = {c: int((of(c) > 0.5).sum()) for c in corners}
+    seen = [c for c in corners if size[c] >= more["least"]]
+    good = [c for c in seen if fit(of(c))["consistency"] >= more["cut"] and fit(of(c))["pri"] >= 0.5]
+    empty = [c for c in corners if c not in seen]
+
+    def covers(term, corner):
+        return all(t is None or t == c for t, c in zip(term, corner))
+
+    def shortest(free):
+        # Every pattern that covers no row against it, then the largest of them, then the smallest cover.
+        allowed = set(good) | set(free)
+        fine = [t for t in product([None, 0, 1], repeat=k) if any(t_ is not None for t_ in t) and all(c in allowed for c in corners if covers(t, c))]
+        area = {t: {c for c in corners if covers(t, c)} for t in fine}
+        prime = [t for t in fine if not any(area[t] < area[s] for s in fine)]
+        for count in range(1, len(prime) + 1):
+            found = [s for s in combinations(prime, count) if all(any(covers(t, c) for t in s) for c in good)]
+            if found:
+                return max(found, key=lambda s: fit(np.max([of(t) for t in s], axis=0))["coverage"])
+
+    long, short = shortest([]), shortest(empty)
+    expected = [n in more["expected"] for n in names]
+    easy = set()
+    for a in long:
+        for s in short:
+            if all(q is None or q == p for p, q in zip(a, s)):
+                loose = tuple(None if p == 0 and q is None and e else p for p, q, e in zip(a, s, expected))
+                easy |= {c for c in empty if covers(loose, c)}
+    middle = sorted(shortest(easy), key=lambda t: -fit(of(t))["coverage"])
+    out = {}
+    for i, t in enumerate(middle):
+        rest = [of(o) for o in middle if o != t]
+        joined = np.max([of(o) for o in middle], axis=0)
+        others = np.max(rest, axis=0) if rest else np.zeros(len(y))
+        for col, value in {**fit(of(t)), "unique_coverage": (np.minimum(joined, y).sum() - np.minimum(others, y).sum()) / y.sum()}.items():
+            out["recipes", i, col] = value
+    for col, value in fit(joined).items():
+        out["recipe_total", 0, col] = value
+    order = sorted(seen, key=lambda c: (c not in good, -size[c], -fit(of(c))["consistency"]))
+    for i, c in enumerate(order):
+        out["recipe_rows", i, "n"] = size[c]
+        for col, value in fit(of(c)).items():
+            out["recipe_rows", i, col] = value
+    return out
+
+
+def choices(rows, check):
+    questions = check["variables"]
+    design = []
+    for q in questions:
+        options = []
+        for text in q.split("|"):
+            name, _, rest = text.partition(":")
+            options.append((name.strip(), dict((p.strip() for p in piece.split("=")) for piece in rest.split(";")) if "=" in rest else None))
+        design.append(options)
+    parts = list(design[0][0][1])
+    levels = {p: list(dict.fromkeys(o[1][p] for options in design for o in options if o[1])) for p in parts}
+    for p in parts:
+        if all(l.isdigit() for l in levels[p]):
+            levels[p].sort(key=float)
+    columns = [(p, l) for p in parts for l in levels[p][1:]] + [None]
+    code = [np.array([[float(o[1] is None) if c is None else float(o[1] is not None and o[1][c[0]] == c[1]) for c in columns] for o in options]) for options in design]
+    picks = [[[n for n, _ in design[i]].index(r[q]) for i, q in enumerate(questions)] for r in rows]
+
+    picks = np.array(picks)
+
+    def like(b):
+        """The log likelihood of each person."""
+        return sum((c @ b - special.logsumexp(c @ b))[picks[:, i]] for i, c in enumerate(code))
+
+    b = optimize.minimize(lambda b: -like(b).sum(), np.zeros(len(columns)), method="BFGS", options={"gtol": 1e-7}).x
+
+    # Slopes by small steps, so that no formula is shared with the app.
+    def slopes(at, h=1e-4):
+        return np.array([(like(at + h * e) - like(at - h * e)) / (2 * h) for e in np.eye(len(b))]).T
+
+    scores = slopes(b)
+    H = np.linalg.inv(-np.array([(slopes(b + 1e-3 * e) - slopes(b - 1e-3 * e)).sum(axis=0) / 2e-3 for e in np.eye(len(b))]))
+    n = len(rows)
+    V = H @ scores.T @ scores @ H * n / (n - 1)
+    out, row = {}, 0
+    reach = {}
+    for p in parts:
+        row += 1
+        at = [i for i, c in enumerate(columns) if c and c[0] == p]
+        for i in at:
+            out["choice_effects", row, "b"], out["choice_effects", row, "se"] = b[i], np.sqrt(V[i, i])
+            out["choice_effects", row, "ratio"] = np.exp(b[i])
+            row += 1
+        reach[p] = np.ptp([0, *b[at]])
+        out["wald", p] = b[at] @ np.linalg.solve(V[np.ix_(at, at)], b[at])
+    out["choice_effects", row, "b"], out["choice_effects", row, "se"] = b[-1], np.sqrt(V[-1, -1])
+    for i, p in enumerate(sorted(parts, key=lambda p: -reach[p])):
+        out["choice_importance", i, "importance"] = 100 * reach[p] / sum(reach.values())
+        out["choice_importance", i, "chi_square"] = out["wald", p]
+    blind = -n * sum(np.log(len(d)) for d in design)
+    out["choice_fit", 0, "r2"] = 1 - like(b).sum() / blind
+    return out
+
+
 METHODS = {
+    "must_have": must_have,
+    "recipes": recipes,
+    "choices": choices,
     "many_answers": many_answers,
     "counts": counts,
     "waiting": waiting,

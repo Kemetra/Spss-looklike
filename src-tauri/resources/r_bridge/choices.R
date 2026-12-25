@@ -9,6 +9,8 @@ CHOICE_SEED <- 20261225L
 CHOICE_SAMPLES <- 2000L
 
 choices <- function(data) {
+  # A level alone, such as "one day", would not say which part it belongs to.
+  named <- function(part, code) paste0(part, "|", level_ref(part, code))
   d <- if (identical(opts$task, "titles")) choice_titles(data) else choice_rows(data)
   people <- length(unique(d$person))
   sets <- length(unique(d$set))
@@ -23,15 +25,15 @@ choices <- function(data) {
     codes <- sort(unique(d$levels[!is.na(d$levels[, a]), a]))
     if (length(codes) < 2L) fail("same_everywhere", parts[[a]])
     if (length(codes) > 12L) fail("too_many_levels", parts[[a]])
-    first[[a]] <- level_ref(parts[[a]], codes[[1L]])
+    first[[a]] <- named(parts[[a]], codes[[1L]])
     for (code in codes[-1L]) {
       X <- cbind(X, as.numeric(!is.na(d$levels[, a]) & d$levels[, a] == code))
       owner <- c(owner, a)
-      refs <- c(refs, level_ref(parts[[a]], code))
+      refs <- c(refs, named(parts[[a]], code))
     }
     for (code in codes) {
       at <- which(d$levels[, a] == code)
-      put("choice_counts", level_ref(parts[[a]], code), shown = length(at), chosen = sum(d$chosen[at]), percent = 100 * mean(d$chosen[at]))
+      put("choice_counts", named(parts[[a]], code), shown = length(at), chosen = sum(d$chosen[at]), percent = 100 * mean(d$chosen[at]))
     }
   }
   if (any(d$none)) {
@@ -131,7 +133,7 @@ choice_rows <- function(data) {
   parts <- opts$variables
   data <- data[!is.na(data[[opts$person]]) & !is.na(data[[opts$question]]) & !is.na(data[[opts$chosen]]), , drop = FALSE]
   if (nrow(data) == 0L) fail("no_full_sets")
-  chosen <- as.numeric(data[[opts$chosen]] == as.numeric(opts$chosen_value))
+  chosen <- as.numeric(data[[opts$chosen]] == as.numeric(opts$event))
   levels <- as.matrix(data[parts])
   blank <- rowSums(is.na(levels))
   none <- blank == length(parts)

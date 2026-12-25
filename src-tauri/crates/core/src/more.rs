@@ -31,6 +31,29 @@ pub struct More {
     /// A test: the code of the right answer of each item, in the order of `variables`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub right: Vec<f64>,
+    /// Recipes: who belongs to the set of each column. In a result, the columns are names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<Belonging>,
+    /// Recipes: the factors whose presence the person expects to help.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub expected: Vec<String>,
+    /// Recipes: how often a combination must lead to the result, from 0 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cut: Option<f64>,
+    /// Recipes: the fewest people that make a combination count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub least: Option<usize>,
+}
+
+/// Who belongs to the set of a column, such as "high satisfaction".
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Belonging {
+    pub column: String,
+    /// A quantity: fully outside, neither in nor out, fully inside.
+    pub marks: Vec<f64>,
+    /// A category: the code of the answer that belongs to the set.
+    pub member: Option<f64>,
 }
 
 /// The part of the population that one group makes up.
@@ -54,6 +77,12 @@ const MOST_TEST_ITEMS: usize = 150;
 const MOST_OPTIONS: usize = 12;
 /// Every two of the most options, asked once.
 const MOST_PAIRS: usize = 66;
+const MOST_NEEDED: usize = 10;
+/// Each condition doubles the combinations that people must fill.
+const MOST_CONDITIONS: usize = 7;
+const MOST_CHOICE_QUESTIONS: usize = 30;
+const MOST_CHOICE_OPTIONS: usize = 6;
+const MOST_CHOICE_PARTS: usize = 8;
 /// Windows takes about 32 000 characters on a command line.
 const LONGEST_ARGUMENTS: usize = 24_000;
 /// What can stand between the choices of one cell. The first one that appears is the one used.
@@ -70,6 +99,8 @@ fn tasks(kind: AnalysisKind) -> &'static [&'static str] {
         AnalysisKind::TestItems => &["wrong", "left_out"],
         AnalysisKind::Preferences => &["rank", "rank_last", "pairs"],
         AnalysisKind::TrendChange => &["none", "quarters", "months"],
+        AnalysisKind::MustHave | AnalysisKind::Recipes => &["high", "low"],
+        AnalysisKind::Choices => &["titles", "rows"],
         _ => &[],
     }
 }
@@ -92,18 +123,29 @@ pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
             | AnalysisKind::AnswerMap
             | AnalysisKind::TrendChange
             | AnalysisKind::Clusters
+            | AnalysisKind::MustHave
+            | AnalysisKind::Recipes
+            | AnalysisKind::Choices
     )
 }
 
 /// The choices as they are kept with the result.
 pub(crate) fn recorded(data: &Dataset, req: &DataAnalysisRequest) -> Option<More> {
+    let name = |key: &String| {
+        (data.index_of(key)).map_or_else(String::new, |i| data.result_name(i).to_string())
+    };
     let named = |s: &Share| Share {
-        column: (data.index_of(&s.column))
-            .map_or_else(String::new, |i| data.result_name(i).to_string()),
+        column: name(&s.column),
+        ..s.clone()
+    };
+    let belonging = |s: &Belonging| Belonging {
+        column: name(&s.column),
         ..s.clone()
     };
     is_ours(req.analysis).then(|| More {
         shares: req.more.shares.iter().map(named).collect(),
+        sets: req.more.sets.iter().map(belonging).collect(),
+        expected: req.more.expected.iter().map(name).collect(),
         ..req.more.clone()
     })
 }
@@ -191,6 +233,30 @@ impl Asked<'_> {
         }
         let order: Vec<String> = order.iter().map(f64::to_string).collect();
         self.push("order", &order);
+        Ok(())
+    }
+
+    /// Who belongs to the set of a column.
+    fn push_set(&mut self, key: &String) -> CoreResult<()> {
+        let set = self.req.more.sets.iter().find(|s| s.column == *key);
+        let name = self.name_of(key)?;
+        if self.is_category(key)? {
+            let codes = self.codes(key)?;
+            let member = (set.and_then(|s| s.member))
+                .filter(|m| codes.contains(m))
+                .ok_or_else(|| CoreError::data("choose_member", name))?;
+            self.push(&format!("is_{key}"), &[member.to_string()]);
+            return Ok(());
+        }
+        let marks: &[f64] = set.map_or(&[], |s| &s.marks);
+        let ordered = matches!(marks, [out, middle, inside]
+            if marks.iter().all(|m| m.is_finite())
+                && ((out < middle && middle < inside) || (out > middle && middle > inside)));
+        if !ordered {
+            return Err(CoreError::data("wrong_marks", name));
+        }
+        let marks: Vec<String> = marks.iter().map(f64::to_string).collect();
+        self.push(&format!("marks_{key}"), &marks);
         Ok(())
     }
 
@@ -483,9 +549,242 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 asked.push("count", &[count.to_string()]);
             }
         }
+        AnalysisKind::MustHave => {
+            count(1, MOST_NEEDED)?;
+            let outcome = chosen(&req.outcome)?;
+            for v in std::iter::once(outcome).chain(vars) {
+                asked.quantity(v)?;
+            }
+            asked.push("outcome", &[outcome]);
+            asked.push("predictors", vars);
+        }
+        AnalysisKind::Recipes => {
+            count(2, MOST_CONDITIONS)?;
+            let outcome = chosen(&req.outcome)?;
+            asked.push("outcome", &[outcome]);
+            asked.push("variables", vars);
+            for key in std::iter::once(outcome).chain(vars) {
+                asked.push_set(key)?;
+            }
+            if more.expected.iter().any(|e| !vars.contains(e)) {
+                return Err(CoreError::InvalidArgument("Unknown expectation".into()));
+            }
+            asked.push("expected", &more.expected);
+            // Below one half, a combination would lead away from the result more often than to it.
+            let cut = more.cut.unwrap_or(0.8);
+            if !(0.5..=1.0).contains(&cut) {
+                return Err(CoreError::data("wrong_cut", ""));
+            }
+            asked.push("cut", &[cut.to_string()]);
+            asked.push("least", &[more.least.unwrap_or(1).max(1).to_string()]);
+        }
+        AnalysisKind::Choices if task == "rows" => {
+            count(1, MOST_CHOICE_PARTS)?;
+            let picked = chosen(&req.outcome)?;
+            let [question] = &others[..] else {
+                return Err(CoreError::data("choose_columns", ""));
+            };
+            asked.push("person", &[chosen(&req.group)?]);
+            asked.push("question", &[question]);
+            asked.push("chosen", &[picked]);
+            asked.push_event(picked)?;
+            asked.push("variables", vars);
+        }
+        AnalysisKind::Choices => {
+            count(1, MOST_CHOICE_QUESTIONS)?;
+            push_design(&mut asked)?;
+        }
         _ => {}
     }
     Ok(asked.args)
+}
+
+/// The options of every question as its title describes them: the place of each level in the list of
+/// its part, or a zero for "none of these", and the code of the answer that picks each option.
+fn push_design(asked: &mut Asked) -> CoreResult<()> {
+    let design = Design::read(asked.data, asked.req)?;
+    asked.push("questions", &asked.req.variables);
+    asked.push("parts", &[design.parts.len().to_string()]);
+    for (v, options) in asked.req.variables.iter().zip(&design.questions) {
+        let levels: Vec<String> = (options.iter())
+            .map(|o| match &o.levels[..] {
+                [] => "0".to_string(),
+                levels => (levels.iter().map(usize::to_string).collect::<Vec<_>>()).join("."),
+            })
+            .collect();
+        asked.push(&format!("design_{v}"), &levels);
+        let answers = answers_of(asked.data, asked.req, v)?;
+        let mut codes = vec!["NA".to_string(); options.len()];
+        for (code, text) in answers {
+            if let Some(i) = options.iter().position(|o| o.is_said_by(&text)) {
+                // Two spellings of one answer would need two codes for one option.
+                if codes[i] != "NA" {
+                    return Err(CoreError::data("two_words_one_choice", asked.name_of(v)?));
+                }
+                codes[i] = code.to_string();
+            }
+        }
+        if codes.iter().all(|c| c == "NA") {
+            return Err(CoreError::data("answers_name_no_choice", asked.name_of(v)?));
+        }
+        asked.push(&format!("answers_{v}"), &codes);
+    }
+    Ok(())
+}
+
+struct ChoiceOption {
+    /// The letter or word that people pick.
+    name: String,
+    text: String,
+    /// The place of the level of each part, counting from 1. Empty for "none of these".
+    levels: Vec<usize>,
+}
+
+impl ChoiceOption {
+    fn is_said_by(&self, answer: &str) -> bool {
+        let answer = tidy(answer).to_lowercase();
+        let name = self.name.to_lowercase();
+        let before = answer.split(':').next().unwrap_or_default();
+        // "A", "Option A", "A: price = 100 ..." or the description alone.
+        let last = before.split(' ').next_back().unwrap_or_default();
+        last == name || answer == self.text.to_lowercase()
+    }
+}
+
+/// A choice experiment as the titles of its questions tell it, such as
+/// `A: price = 100; delivery = one day | B: price = 150; delivery = same day | C: none`.
+struct Design {
+    parts: Vec<(String, Vec<String>)>,
+    questions: Vec<Vec<ChoiceOption>>,
+}
+
+fn tidy(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+impl Design {
+    fn read(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Self> {
+        // First the words, because the levels get their places only when all of them are known.
+        type Said = (String, String, Vec<(String, String)>);
+        let mut said: Vec<Vec<Said>> = vec![];
+        let mut parts: Vec<(String, Vec<String>)> = vec![];
+        for v in &req.variables {
+            let title = &data.summary.columns[known_column(data, v)?].name;
+            let mut options: Vec<Said> = vec![];
+            for option in title.split('|') {
+                let head = &option[..option.find('=').unwrap_or(option.len())];
+                let Some(colon) = head.rfind(':') else {
+                    return Err(CoreError::data("no_design", title));
+                };
+                let name = tidy(&option[..colon]);
+                let name = name.split(' ').next_back().unwrap_or_default().to_string();
+                let text = tidy(&option[colon + 1..]);
+                let mut levels = vec![];
+                for piece in text.split([';', '؛']).filter(|_| text.contains('=')) {
+                    if piece.trim().is_empty() {
+                        continue;
+                    }
+                    let Some((part, level)) = piece.split_once('=') else {
+                        return Err(CoreError::data("no_design", title));
+                    };
+                    levels.push((tidy(part), tidy(level)));
+                }
+                if name.is_empty() || options.iter().any(|o| o.0 == name) {
+                    return Err(CoreError::data("no_design", title));
+                }
+                options.push((name, text, levels));
+            }
+            if !(2..=MOST_CHOICE_OPTIONS).contains(&options.len()) {
+                return Err(CoreError::data("no_design", title));
+            }
+            for (_, _, levels) in options.iter().filter(|o| !o.2.is_empty()) {
+                if parts.is_empty() {
+                    parts = levels.iter().map(|(p, _)| (p.clone(), vec![])).collect();
+                }
+                let known = parts
+                    .iter()
+                    .all(|(p, _)| levels.iter().any(|(q, _)| p == q));
+                if !known || parts.len() != levels.len() {
+                    return Err(CoreError::data("choice_parts_differ", title));
+                }
+                for (part, level) in levels {
+                    for (name, all) in &mut parts {
+                        if name == part && !all.contains(level) {
+                            all.push(level.clone());
+                        }
+                    }
+                }
+            }
+            said.push(options);
+        }
+        if parts.is_empty() {
+            return Err(CoreError::data("no_design", ""));
+        }
+        if parts.len() > MOST_CHOICE_PARTS {
+            return Err(CoreError::data(
+                "too_many_columns",
+                MOST_CHOICE_PARTS.to_string(),
+            ));
+        }
+        for (_, levels) in &mut parts {
+            // Prices and times read best from the lowest to the highest.
+            if levels.iter().all(|l| amount(l).is_some()) {
+                levels.sort_by(|a, b| amount(a).partial_cmp(&amount(b)).expect("numbers"));
+            }
+        }
+        let place = |(name, levels): &(String, Vec<String>), given: &[(String, String)]| {
+            let level = given.iter().find(|(p, _)| p == name).map(|(_, l)| l);
+            1 + (levels.iter().position(|l| Some(l) == level)).expect("collected above")
+        };
+        let questions = (said.into_iter())
+            .map(|options| {
+                (options.into_iter())
+                    .map(|(name, text, given)| ChoiceOption {
+                        name,
+                        text,
+                        levels: match given.is_empty() {
+                            true => vec![],
+                            false => parts.iter().map(|p| place(p, &given)).collect(),
+                        },
+                    })
+                    .collect()
+            })
+            .collect();
+        Ok(Self { parts, questions })
+    }
+
+    /// `A2` is the second part and `A2|A2=3` the same with its third level.
+    fn names(&self, reference: &str) -> Option<Vec<String>> {
+        let at = |n: &str| n.parse::<usize>().ok()?.checked_sub(1);
+        (reference.split('|'))
+            .map(|piece| {
+                let (part, level) = match piece.split_once('=') {
+                    Some((part, level)) => (part, Some(level)),
+                    None => (piece, None),
+                };
+                let (name, levels) = self.parts.get(at(part.strip_prefix('A')?)?)?;
+                match level {
+                    Some(level) => levels.get(at(level)?).cloned(),
+                    None => Some(name.clone()),
+                }
+            })
+            .collect()
+    }
+}
+
+/// The number that a level starts with, such as 100 in "100 pounds".
+fn amount(level: &str) -> Option<f64> {
+    let digit = |c: char| match c {
+        '٠'..='٩' => char::from_digit(c as u32 - '٠' as u32, 10),
+        '٫' => Some('.'),
+        '٬' | ',' => None,
+        c => Some(c),
+    };
+    let text: String = (level.chars())
+        .take_while(|c| c.is_numeric() || ".,٫٬-".contains(*c))
+        .filter_map(digit)
+        .collect();
+    text.parse().ok()
 }
 
 /// Questions that put two options against each other. The same option can have another code in each
@@ -587,6 +886,16 @@ fn parts_of(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<(String
     Ok(parts)
 }
 
+/// What an error of a choice experiment speaks about, when its design stands in the titles.
+pub(crate) fn part_names(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    key: &str,
+) -> Option<Vec<String>> {
+    let ours = req.analysis == AnalysisKind::Choices && req.more.task != "rows";
+    ours.then(|| Design::read(data, req).ok()?.names(key))?
+}
+
 /// R knows the choices of a list by their place; people know their names.
 pub(crate) fn name_parts<'a>(
     data: &Dataset,
@@ -594,11 +903,20 @@ pub(crate) fn name_parts<'a>(
     tables: &'a mut [ResultTable],
     notes: impl Iterator<Item = &'a mut ResultLabel>,
 ) -> CoreResult<()> {
+    let rows = (tables.iter_mut()).flat_map(|t| t.rows.iter_mut().map(|r| &mut r.label));
+    if req.analysis == AnalysisKind::Choices && req.more.task != "rows" {
+        let design = Design::read(data, req)?;
+        for label in rows.chain(notes) {
+            if let Some(names) = design.names(&label.key) {
+                label.names = names;
+            }
+        }
+        return Ok(());
+    }
     if req.analysis != AnalysisKind::ManyChoices || req.more.task != "list" {
         return Ok(());
     }
     let parts = parts_of(data, req)?;
-    let rows = (tables.iter_mut()).flat_map(|t| t.rows.iter_mut().map(|r| &mut r.label));
     for label in rows.chain(notes) {
         let place = (label.key.strip_prefix("part")).and_then(|n| n.parse::<usize>().ok());
         if let Some((name, _)) = place.and_then(|n| parts.get(n.checked_sub(1)?)) {
