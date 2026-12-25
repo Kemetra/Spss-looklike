@@ -57,7 +57,7 @@ export function vivaItems(items: OutputItem[], chapter: Chapter | null): Analysi
 export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, locale: Locale): VivaQuestion[] {
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
-  const ltr = (s: string) => (ar ? `\u200e${s}\u200e` : s);
+  const ltr = (s: string) => (ar && !s.startsWith("\u200e") ? `\u200e${s}\u200e` : s);
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
   const and = L(", ", "، ");
   const num = (key: string, v: number | null) => formatNumber(key, v);
@@ -471,6 +471,181 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       return [["same_people", L("The same people", "نفس الأشخاص")], ["new_people", L("People held out", "أشخاص تم إخفاؤهم")]].map(([row, name]) => `${name}: ${join(facts(is("R²", "r2", cell(t, row, "r2"))), named(L("mean error", "متوسط الخطأ"), num("mae", cell(t, row, "mae"))))}`);
     },
     [L("Why the second number is usually lower: a model learns some chance details of its own sample.", "لماذا يكون الرقم الثاني أقل عادة: النموذج يتعلم بعض تفاصيل عينته التي ظهرت بالصدفة."), L("The held-out people still come from the same sample, not from another place.", "الأشخاص الذين تم إخفاؤهم من نفس العينة، وليسوا من مكان آخر.")],
+  );
+  const noted = (r: DataAnalysisResult, code: string) => r.notes.find((n) => n.code === code)?.detail.key ?? null;
+  method(
+    "logistic",
+    kind("logistic"),
+    L("What does an odds ratio mean in your result, and how well does the model tell the two answers apart?", "ماذا تعني نسبة الأرجحية في نتيجتك؟ وما مدى قدرة النموذج على التمييز بين الإجابتين؟"),
+    (i) => {
+      const [counts, table, auc, hosmer] = ["logit_counts", "classification", "auc", "hosmer"].map((id) => find(i.result, id));
+      const sizes = counts?.rows.map((_, row) => cell(counts, row, "percent") ?? 0) ?? [];
+      const percent = (v: number | null) => (v === null ? null : `${num("percent", v)}%`);
+      return [
+        ...findingsOf(i.result, locale).map(said),
+        named(L("People the model places correctly", "نسبة من صنفهم النموذج تصنيفًا صحيحًا"), percent(cell(table, "total", "correct_percent"))),
+        named(L("Correct if everyone were given the more common answer", "النسبة الصحيحة لو أُعطي الجميع الإجابة الأكثر شيوعًا"), sizes.length > 0 ? percent(Math.max(...sizes)) : null),
+        named(L("Area under the ROC curve", "المساحة تحت منحنى ROC"), auc ? facts(num("value", cell(auc, 0, "value")), range(auc, 0, "value")) : null),
+        named(L("Hosmer and Lemeshow's test", "اختبار هوزمر وليمشو"), pIs(cell(hosmer, 0, "p"))),
+      ];
+    },
+    [
+      L("It compares odds, not chances: an odds ratio of 2 does not mean twice as likely.", "تقارن الأرجحية وليس الاحتمال: النسبة 2 لا تعني أن الاحتمال تضاعف."),
+      L("Correct placements mean little until they are compared with giving everyone the more common answer.", "نسبة التصنيف الصحيح لا تفيد وحدها، بل بعد مقارنتها بإعطاء الجميع الإجابة الأكثر شيوعًا."),
+      L("An area of 0.5 is no better than chance.", "المساحة 0.5 ليست أفضل من التخمين."),
+    ],
+  );
+  method(
+    "interaction",
+    has("simple_effects"),
+    L("You compared by two groupings together. What does that show that two separate comparisons would not?", "قارنت حسب تصنيفين معًا. ماذا يبين ذلك ولا تبينه مقارنتان منفصلتان؟"),
+    (i) => {
+      const t = find(i.result, "simple_effects")!;
+      const inside = t.rows.map(({ label }, row) => `${L(`${quote(label.names[0])} among ${quote(label.names[1])}`, `${quote(label.names[0])} داخل ${quote(label.names[1])}`)}: ${facts(pIs(cell(t, row, "p")))}`);
+      return [...stats(i), ...inside];
+    },
+    [
+      L("Whether the difference by one grouping changes from one group of the other to the next.", "هل يتغير الفرق حسب أحد التصنيفين من فئة إلى أخرى في التصنيف الآخر."),
+      L("When it changes, the difference has to be told for each group, not once for everyone.", "إذا كان يتغير، فيجب ذكر الفرق في كل فئة وليس مرة واحدة للجميع."),
+      L("One group with p below .05 and another above it does not show that the two differ. The test of the interaction asks that.", "وجود دلالة في فئة وعدم وجودها في أخرى لا يدل على اختلاف الفئتين، فاختبار التفاعل هو الذي يجيب عن ذلك."),
+    ],
+  );
+  method(
+    "covariate",
+    has("slopes_check"),
+    L("Why did you hold another measure constant, and was that allowed here?", "لماذا ثبّت متغيرًا آخر عند المقارنة؟ وهل كان ذلك مناسبًا لبياناتك؟"),
+    (i) => {
+      const [t, means] = [find(i.result, "slopes_check")!, find(i.result, "adjusted_means")];
+      const plain = find(i.result, "cell_stats");
+      return [
+        ...stats(i),
+        ...t.rows.map(({ label }, row) => `${L(`Does the line of ${quote(label.names[0])} differ between the groups?`, `هل يختلف ميل ${quote(label.names[0])} بين المجموعات؟`)} ${facts(pIs(cell(t, row, "p")))}`),
+        ...rows(means, (row) => {
+          const before = cell(plain, means!.rows[row].label.key, "mean");
+          return join(before === null ? null : named(L("mean", "المتوسط"), num("mean", before)), named(L("adjusted mean", "المتوسط المعدل"), num("mean", cell(means, row, "mean"))));
+        }),
+      ];
+    },
+    [
+      L("The measure was chosen from theory, before the results, and the grouping could not have changed it.", "المتغير المثبّت اختير من النظرية قبل النتائج، ولا يمكن أن يكون التصنيف قد أثر فيه."),
+      L("Its line should have about the same slope in every group. A p-value above .05 there is no sign of a problem, and not a guarantee.", "يجب أن يكون ميله متقاربًا في كل المجموعات. وعدم الدلالة هنا يعني عدم ظهور مشكلة، وليس ضمانًا."),
+      L("Holding a measure constant does not make groups equal that were not formed by chance.", "التثبيت لا يجعل المجموعات متكافئة إذا لم توزع عشوائيًا."),
+    ],
+  );
+  method(
+    "find_factors",
+    kind("find_factors"),
+    L("How did you decide the number of axes behind the items, and which item belongs where?", "كيف حددت عدد المحاور وراء الفقرات؟ وكيف عرفت إلى أي محور تنتمي كل فقرة؟"),
+    ({ result }) => {
+      const [kmo, variance, loadings] = ["kmo", "factor_variance", "factor_loadings"].map((id) => find(result, id));
+      const kept = loadings?.columns.filter((c) => /^factor\d+$/.test(c.key)).length ?? 0;
+      return [
+        kmo ? facts(is("KMO", "kmo", cell(kmo, 0, "kmo")), `Bartlett χ²(${num("df", cell(kmo, 0, "df"))}) = ${num("chi2", cell(kmo, 0, "chi2"))}`, pIs(cell(kmo, 0, "p"))) : null,
+        kept > 0 ? named(L("Axes kept", "عدد المحاور المستخرجة"), String(kept)) : null,
+        named(L("Suggested by parallel analysis", "العدد الذي يقترحه التحليل الموازي"), noted(result, "parallel_count")),
+        named(L("Eigenvalues above 1", "عدد الجذور الكامنة الأكبر من 1"), noted(result, "kaiser_count")),
+        kept > 0 && cell(variance, kept - 1, "extracted_cum_percent") !== null ? named(L("Variance explained by the axes together", "التباين الذي تفسره المحاور معًا"), `${num("percent", cell(variance, kept - 1, "extracted_cum_percent"))}%`) : null,
+      ];
+    },
+    [
+      L("Parallel analysis compares the data with random numbers. The rule of eigenvalues above 1 often keeps too many.", "التحليل الموازي يقارن البيانات بأرقام عشوائية، أما قاعدة الجذر الأكبر من 1 فكثيرًا ما تُبقي عددًا زائدًا."),
+      L("What was done with items that load on two axes, or on none.", "ماذا فعلت بالفقرات التي تشبعت على محورين أو لم تتشبع على أي محور."),
+      L("The names of the axes are the researcher's reading, and a new sample should confirm them.", "أسماء المحاور من تفسير الباحث، وينبغي تأكيدها على عينة جديدة."),
+    ],
+  );
+  method(
+    "checkup",
+    kind("checkup"),
+    L("Did you check the conditions of the regression, and does one person carry the result?", "هل تحققت من شروط الانحدار؟ وهل تعتمد النتيجة على شخص واحد؟"),
+    ({ result }) => {
+      const [checks, without] = [find(result, "assumption_checks"), find(result, "without_one")];
+      const name: Record<string, string> = { even_spread: L("Even spread of the errors", "تساوي تشتت الأخطاء"), straight_line: L("A straight line is enough", "كفاية الخط المستقيم"), bell_shape: L("Normal errors", "اعتدالية الأخطاء") };
+      return [
+        ...(checks?.rows.map(({ label }, i) => (name[label.key] ? named(name[label.key], pIs(cell(checks, i, "p"))) : null)) ?? []),
+        ...rows(without, (i) => L(`B between ${num("b", cell(without, i, "b_lowest"))} and ${num("b", cell(without, i, "b_highest"))} when any one person is left out`, `عند حذف أي شخص واحد تتراوح قيمة ${ltr("B")} بين ${ltr(num("b", cell(without, i, "b_lowest")))} و${ltr(num("b", cell(without, i, "b_highest")))}`)),
+      ];
+    },
+    [
+      L("A small p-value here is a sign of a problem. A large one is no sign of one, and not a guarantee.", "القيمة الاحتمالية الصغيرة هنا علامة على وجود مشكلة، والكبيرة تعني عدم ظهور مشكلة وليست ضمانًا."),
+      L("What was done about a condition that did not hold.", "ماذا فعلت إذا لم يتحقق أحد الشروط."),
+      L("Nobody is left out only because they pull the line.", "لا يُحذف أحد لمجرد أنه يؤثر في الخط."),
+    ],
+  );
+  method(
+    "nested",
+    kind("nested"),
+    L("Your people come from the same places. Why does an ordinary regression not suit them?", "أفراد عينتك ينتمون إلى أماكن مشتركة. لماذا لا يناسبهم الانحدار العادي؟"),
+    ({ result }) => {
+      const [places, share, plain] = ["places", "place_share", "nested_ordinary"].map((id) => find(result, id));
+      return [
+        join(named(L("Places", "عدد الأماكن"), num("n", cell(places, 0, "places"))), named(L("cases", "عدد الحالات"), num("n", cell(places, 0, "n")))),
+        facts(is("ICC", "icc", cell(share, 0, "icc")), range(share, 0, "icc"), pIs(cell(share, 0, "p"))),
+        ...rows(plain, (i) => join(named(L("standard error in an ordinary regression", "الخطأ المعياري في الانحدار العادي"), num("se", cell(plain, i, "se_plain"))), named(L("allowing for the place", "مع مراعاة المكان"), num("se", cell(plain, i, "se_nested"))))),
+      ];
+    },
+    [
+      L("People of one place are more alike, so each adds less new information than a person chosen alone.", "أفراد المكان الواحد أكثر تشابهًا، فيضيف كل منهم معلومات أقل ممن اختير منفردًا."),
+      L("ICC: the part of the differences that lies between the places.", "معنى ICC: الجزء الواقع بين الأماكن من مجموع الاختلافات."),
+      L("The number of places matters more than the number of people for what is said about places.", "عند الحديث عن الأماكن يهم عددها أكثر من عدد الأفراد."),
+    ],
+  );
+  method(
+    "growth",
+    kind("growth"),
+    L("Did everyone change in the same way, and is a straight line a fair picture of the change?", "هل تغير الجميع بنفس الطريقة؟ وهل يصف الخط المستقيم هذا التغير جيدًا؟"),
+    (i) => {
+      const [spread, line, people] = ["growth_spread", "growth_line", "growth_people"].map((id) => find(i.result, id));
+      const count = (key: string) => { const n = cell(people, "total", key); return n === null ? null : num("n", n); };
+      return [
+        ...findingsOf(i.result, locale).map(said),
+        named(L("Differences between people in the change", "اختلاف الأشخاص في مقدار التغير"), cell(spread, "step", "sd") === null ? null : [is("SD", "sd", cell(spread, "step", "sd")), pIs(cell(spread, "step", "p"))].filter(Boolean).join(", ")),
+        named(L("Test of the straight line", "اختبار كفاية الخط المستقيم"), pIs(cell(line, 0, "p"))),
+        join(named(L("Clearly up", "ارتفاع واضح"), count("up")), named(L("not clear", "غير واضح"), count("unclear")), named(L("clearly down", "انخفاض واضح"), count("down"))) || null,
+      ];
+    },
+    [
+      L("The average line can hide people who go the other way.", "الخط المتوسط قد يخفي أشخاصًا تغيروا في الاتجاه المعاكس."),
+      L("Without a comparison group, time itself or being measured again may explain the change.", "بدون مجموعة مقارنة قد يكون مرور الوقت أو تكرار القياس هو سبب التغير."),
+      L("What happened to people who missed one of the times.", "ماذا حدث لمن غاب عن أحد القياسات."),
+    ],
+  );
+  method(
+    "missing_answers",
+    kind("missing_answers"),
+    L("You filled in missing answers. Is that not inventing data?", "عوّضت الإجابات الناقصة. أليس هذا اختراعًا للبيانات؟"),
+    ({ result }) => {
+      const [columns, model, t, left, little] = ["missing_columns", "missing_model", "missing_coefficients", "missing_left_out", "little"].map((id) => find(result, id));
+      return [
+        ...(columns?.rows.map(({ label }, i) => (cell(columns, i, "gone") ? `${quote(label.names.join(" - "))}: ${join(L(`${num("n", cell(columns, i, "gone"))} missing`, `عدد الناقص ${num("n", cell(columns, i, "gone"))}`), ltr(`${num("percent", cell(columns, i, "gone_percent"))}%`))}` : null)) ?? []),
+        named(L("Copies of the filled-in data", "عدد نسخ التعويض"), noted(result, "copies")),
+        join(named(L("Cases with filling in", "الحالات مع التعويض"), num("n", cell(model, "filled", "n"))), named(L("without it", "بدون تعويض"), num("n", cell(model, "left_out", "n")))),
+        ...rows(t, (i) => join(named(L("with filling in", "مع التعويض"), facts(is("B", "b", cell(t, i, "b")), pIs(cell(t, i, "p")))), named(L("without it", "بدون تعويض"), facts(is("B", "b", cell(left, t!.rows[i].label.key, "b")), pIs(cell(left, t!.rows[i].label.key, "p")))))),
+        named(L("Little's test", "اختبار ليتل"), pIs(cell(little, 0, "p"))),
+      ];
+    },
+    [
+      L("The answers are filled in many times, and the differences between the copies make the result less certain, as they should.", "تُعوَّض الإجابات مرات كثيرة، ويزيد اختلاف النسخ من عدم اليقين في النتيجة كما ينبغي."),
+      L("The assumption: what is missing can be explained by the columns that were used.", "الافتراض: يمكن تفسير النقص بالأعمدة المستخدمة في التعويض."),
+      L("Whether the conclusion is the same without filling in.", "هل يبقى الاستنتاج كما هو بدون تعويض."),
+    ],
+  );
+  method(
+    "profiles",
+    kind("profiles"),
+    L("How do you know that these groups of people are real, and why this number of them?", "كيف تعرف أن هذه الأنواع من الأشخاص حقيقية؟ ولماذا هذا العدد بالذات؟"),
+    (i) => {
+      const [fit, sizes] = [find(i.result, "profile_fit"), find(i.result, "profile_sizes")];
+      return [
+        ...(fit?.rows.map((_, row) => `${L("Number of groups", "عدد الأنواع")} ${row + 1}: ${facts(is("BIC", "bic", cell(fit, row, "bic")), is("Entropy", "entropy", cell(fit, row, "entropy")))}`) ?? []),
+        ...stats(i),
+        sizes ? named(L("People in the smallest group", "عدد أفراد أصغر نوع"), num("n", Math.min(...sizes.rows.map((_, row) => cell(sizes, row, "n") ?? Infinity)))) : null,
+      ];
+    },
+    [
+      L("The method always finds groups. They are a summary of the answers, and may be parts of one gradual difference.", "الطريقة تجد أنواعًا دائمًا، فهي تلخيص للإجابات وقد تكون أجزاء من اختلاف متدرج واحد."),
+      L("The number rests on the lowest BIC, the test against one group fewer, the size of the smallest group, and whether the groups make sense.", "العدد مبني على أقل قيمة BIC، والمقارنة بعدد أقل بواحد، وحجم أصغر نوع، ووجود معنى واضح للأنواع."),
+      L("A new sample is needed to see whether the same groups come back.", "يلزم فحص عينة جديدة لمعرفة هل تظهر نفس الأنواع مرة أخرى."),
+    ],
   );
   const signs = used.filter((i) => i.result.analysis === "answer_signs");
   if (signs.length > 0) {
