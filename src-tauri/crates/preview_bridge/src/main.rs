@@ -79,6 +79,8 @@ fn dispatch_scripts(svc: &AppService, cmd: &str, args: &Value) -> Option<Result<
             "stop_r_job" => json!(svc.stop_r_job()),
             "save_script_file" => json!(svc.save_script_file(text("name"), text("destPath"))?),
             "list_libraries" => json!(svc.list_libraries()?),
+            "list_commands" => json!(svc.list_commands()?),
+            "command_forms" => json!(svc.command_forms(text("library"), text("name"))?),
             "read_script_file" => json!(svc.read_script_file(text("path"))?),
             _ => json!(svc.write_script_file(text("path"), text("code"))?),
         })
@@ -91,6 +93,8 @@ fn dispatch_scripts(svc: &AppService, cmd: &str, args: &Value) -> Option<Result<
             | "stop_r_job"
             | "save_script_file"
             | "list_libraries"
+            | "list_commands"
+            | "command_forms"
             | "read_script_file"
             | "write_script_file"
     )

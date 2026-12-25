@@ -18,6 +18,7 @@ use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
 use crate::prepare::{prepare, Preparation};
+use crate::r_commands::{self, Command as RCommand, CommandForm};
 use crate::r_jobs::{
     library_folder_name, own_libraries, read_script, write_script, JobView, Library, LibraryAction,
     RJobs, CRAN,
@@ -416,6 +417,18 @@ impl AppService {
             }
         }
         Ok(all)
+    }
+
+    /// Every documented command of every library, for the person to search.
+    pub fn list_commands(&self) -> CoreResult<Vec<RCommand>> {
+        let (rscript, library) = self.r_with_library()?;
+        r_commands::list(&rscript, &library)
+    }
+
+    /// The options of one command, for drawing its screen.
+    pub fn command_forms(&self, library: &str, name: &str) -> CoreResult<Vec<CommandForm>> {
+        let (rscript, folder) = self.r_with_library()?;
+        r_commands::forms(library, name, &rscript, &folder)
     }
 
     pub fn read_script_file(&self, path: &str) -> CoreResult<String> {

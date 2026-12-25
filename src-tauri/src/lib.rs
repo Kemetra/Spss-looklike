@@ -10,6 +10,7 @@ use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::prepare::Preparation;
+use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::AppService;
 
@@ -587,6 +588,23 @@ fn list_libraries(state: State<'_, AppState>) -> Result<Vec<Library>, String> {
 }
 
 #[tauri::command(async)]
+fn list_commands(state: State<'_, AppState>) -> Result<Vec<RCommand>, String> {
+    state.service.list_commands().map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn command_forms(
+    state: State<'_, AppState>,
+    library: String,
+    name: String,
+) -> Result<Vec<CommandForm>, String> {
+    state
+        .service
+        .command_forms(&library, &name)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn read_script_file(state: State<'_, AppState>, path: String) -> Result<String, String> {
     state.service.read_script_file(&path).map_err(Into::into)
 }
@@ -749,6 +767,8 @@ pub fn run() {
             stop_r_job,
             save_script_file,
             list_libraries,
+            list_commands,
+            command_forms,
             read_script_file,
             write_script_file,
             export_reports,

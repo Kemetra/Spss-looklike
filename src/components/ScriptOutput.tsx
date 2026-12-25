@@ -2,8 +2,10 @@ import React, { useState } from "react";
 import { FileDown } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
+import { outputsText } from "../i18n/outputs";
 import { scriptFacts, scriptText } from "../i18n/scripts";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
+import { keptScript } from "../views/outputs";
 import type { ShownScript } from "../views/useScripts";
 import { RText } from "./RText";
 
@@ -141,7 +143,8 @@ export const ScriptOutput: React.FC<{
   busy: boolean;
   onInstall: (name: string) => void;
   onError: (e: unknown) => void;
-}> = ({ shown, current, kept, busy, onInstall, onError }) => {
+  onShowOutputs: () => void;
+}> = ({ shown, current, kept, busy, onInstall, onError, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = scriptText[locale];
   const { result } = shown;
@@ -163,6 +166,14 @@ export const ScriptOutput: React.FC<{
 
   return (
     <section className="sheet stack" aria-label={t.result}>
+      {keptScript(shown.result) && (
+        <p className="row-wrap sheet-meta rs-kept">
+          <span>{outputsText[locale].kept}</span>
+          <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
+            {outputsText[locale].show}
+          </button>
+        </p>
+      )}
       <div>
         <h2 className="sheet-title">{t.result}</h2>
         <p className="sheet-meta">{t.fromScript}</p>
