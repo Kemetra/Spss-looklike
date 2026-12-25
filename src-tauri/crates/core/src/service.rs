@@ -440,6 +440,30 @@ impl AppService {
         crate::number_checks::run(id, &self.rscript()?)
     }
 
+    /// The invented people and the commands for the person's own SPSS, in one file.
+    pub fn save_trial_commands(&self, dest: &str) -> CoreResult<()> {
+        fs::write(dest, crate::spss_trial::commands()?)
+            .map_err(|e| CoreError::data("trial_save_failed", e.to_string()))
+    }
+
+    pub fn open_trial_output(&self, path: &str) -> CoreResult<crate::spss_trial::TrialFile> {
+        crate::spss_trial::open(Path::new(path))
+    }
+
+    /// One question of the trial, in the app and in the output that SPSS saved.
+    pub fn compare_with_spss(
+        &self,
+        path: &str,
+        id: &str,
+    ) -> CoreResult<crate::spss_trial::TrialResult> {
+        crate::spss_trial::compare(Path::new(path), id, &self.rscript()?)
+    }
+
+    /// An output file of SPSS. It is only read.
+    pub fn read_spss_output(&self, path: &str) -> CoreResult<crate::spv_file::SpssOutput> {
+        crate::spv_file::read(Path::new(path))
+    }
+
     /// Plans that belong to no data file: the scale library and the last rehearsal.
     pub fn save_plan(
         &self,

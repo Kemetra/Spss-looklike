@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, Files, GitCompare, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartNoAxesGantt, Code2, FileDown, FileInput, FilePlus2, FileSearch, FileText, FolderOpen, Files, GitCompare, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -8,6 +8,7 @@ import { Disclosure } from "../components/Disclosure";
 import { EffectForest } from "../components/EffectForest";
 import { RText } from "../components/RText";
 import { ReportBody } from "../components/ReportBody";
+import { SpssOutputBody } from "../components/SpssOutputBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
@@ -18,6 +19,7 @@ import { scriptText } from "../i18n/scripts";
 import { papersText } from "../i18n/papers";
 import { versionsText } from "../i18n/versions";
 import { vivaText } from "../i18n/viva";
+import { spssFilesText } from "../i18n/spssFiles";
 import { thesisText } from "../i18n/thesis";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
@@ -35,6 +37,13 @@ type Outputs = ReturnType<typeof useOutputs>;
 const EXTENSION = "tsout";
 
 const tableId = (item: OutputItem, index: number) => `output-${item.id}-${index}`;
+
+const tableTitles = (item: OutputItem, locale: "ar" | "en"): string[] =>
+  item.kind === "analysis"
+    ? buildReport(item.result, locale).tables.map((table) => table.title)
+    : item.kind === "spss"
+      ? item.output.parts.flatMap((p) => (p.type === "table" ? [p.title] : []))
+      : [];
 
 /** The list at the side: every item, and the tables of the one that is open. `onLeave`: the list stands beside another page. */
 export const OutputsList: React.FC<{ outputs: Outputs; onLeave?: () => void }> = ({ outputs, onLeave }) => {
@@ -54,15 +63,14 @@ export const OutputsList: React.FC<{ outputs: Outputs; onLeave?: () => void }> =
             <bdi>{titleOf(item, locale)}</bdi>
           </button>
           {item.id === selected?.id &&
-            item.kind === "analysis" &&
-            buildReport(item.result, locale).tables.map((table, i) => (
+            tableTitles(item, locale).map((title, i) => (
               <button
                 key={i}
                 type="button"
                 className="outline-item out-table"
                 onClick={() => document.getElementById(tableId(item, i))?.scrollIntoView({ block: "start" })}
               >
-                <bdi>{table.title}</bdi>
+                <bdi>{title}</bdi>
               </button>
             ))}
         </React.Fragment>
@@ -148,6 +156,16 @@ export const OutputsView: React.FC<{
       {t.open}
     </button>
   );
+  const openSpss = async () => {
+    const file = await pickOpenFileDialog(spssFilesText[locale].open, "spv", spssFilesText[locale].trial.outputKind);
+    if (file) await outputs.addSpss(file);
+  };
+  const spssButton = api.isTauri() && (
+    <button type="button" className="btn" onClick={openSpss} disabled={listBusy} title={spssFilesText[locale].openHint}>
+      <FileInput size={15} aria-hidden="true" />
+      {spssFilesText[locale].open}
+    </button>
+  );
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
@@ -184,7 +202,9 @@ export const OutputsView: React.FC<{
               {t.toData}
             </button>
             {openButton}
+            {spssButton}
           </div>
+          {api.isTauri() && <p className="sheet-meta">{spssFilesText[locale].openHint}</p>}
         </section>
       ) : (
         <section className="sheet stack">
@@ -201,6 +221,7 @@ export const OutputsView: React.FC<{
               </button>
             )}
             {openButton}
+            {spssButton}
             <button type="button" className="btn" onClick={() => outputs.addText()}>
               <StickyNote size={15} aria-hidden="true" />
               {t.addNote}
@@ -336,6 +357,8 @@ export const OutputsView: React.FC<{
               <ScriptBody code={selected.code} result={selected.result} />
               <ScriptFacts result={selected.result} />
             </>
+          ) : selected.kind === "spss" ? (
+            <SpssOutputBody output={selected.output} tableId={(i) => tableId(selected, i)} />
           ) : (
             <>
               {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}

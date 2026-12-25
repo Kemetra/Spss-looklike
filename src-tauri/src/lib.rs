@@ -16,6 +16,8 @@ use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
+use thesis_studio_core::spss_trial::{TrialFile, TrialResult};
+use thesis_studio_core::spv_file::SpssOutput;
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
 use thesis_studio_core::AppService;
@@ -580,6 +582,33 @@ fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberChec
 }
 
 #[tauri::command(async)]
+fn save_trial_commands(state: State<'_, AppState>, dest: String) -> Result<(), String> {
+    state.service.save_trial_commands(&dest).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn open_trial_output(state: State<'_, AppState>, path: String) -> Result<TrialFile, String> {
+    state.service.open_trial_output(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn compare_with_spss(
+    state: State<'_, AppState>,
+    path: String,
+    id: String,
+) -> Result<TrialResult, String> {
+    state
+        .service
+        .compare_with_spss(&path, &id)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn read_spss_output(state: State<'_, AppState>, path: String) -> Result<SpssOutput, String> {
+    state.service.read_spss_output(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn save_plan(
     state: State<'_, AppState>,
     kind: Saved,
@@ -907,6 +936,10 @@ pub fn run() {
             read_thesis,
             write_thesis_copy,
             run_number_check,
+            save_trial_commands,
+            open_trial_output,
+            compare_with_spss,
+            read_spss_output,
             save_plan,
             load_plan,
             plan_sample_size,

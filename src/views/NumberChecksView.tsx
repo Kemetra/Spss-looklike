@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Play } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
+import { SpssTrial } from "../components/SpssTrial";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { numberChecksText } from "../i18n/numberChecks";
@@ -101,6 +102,8 @@ export const NumberChecksView: React.FC = () => {
           </p>
         )}
       </section>
+
+      {api.isTauri() && <SpssTrial />}
 
       {SOURCES.map((source) => {
         const checks = CHECKS.filter((c) => c.source === source);

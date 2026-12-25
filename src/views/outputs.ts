@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
+import type { SpssOutput } from "../types/spssFiles";
 import { readChapter, type Chapter } from "./chapter";
 import { readViva, type Viva } from "./viva";
 import { readPapers, type Papers } from "./papers";
@@ -27,7 +28,9 @@ export type TextItem = Common & { kind: "text"; text: string };
 export type KeptScript = Omit<ScriptResult, "files">;
 /** `code` is what ran, not what the editor holds now. */
 export type ScriptItem = Common & { kind: "script"; code: string | null; result: KeptScript };
-export type OutputItem = AnalysisItem | TextItem | ScriptItem;
+/** An output file of SPSS, as it was when it was opened. */
+export type SpssItem = Common & { kind: "spss"; output: SpssOutput };
+export type OutputItem = AnalysisItem | TextItem | ScriptItem | SpssItem;
 
 /** The saved output file. It holds results and where the data is, never the rows. */
 export interface OutputFile {
@@ -68,6 +71,9 @@ export function keptScript({ files: _, ...result }: ScriptResult): KeptScript | 
   const blocks = result.blocks.filter((b) => b.type !== "plot" || (room -= b.image.length) >= 0);
   return { ...result, blocks, shortened: result.shortened || blocks.length < result.blocks.length };
 }
+
+/** What the list keeps of an SPSS file: SPSS itself hides the notes that it saves with every command. */
+export const keptSpss = (output: SpssOutput): SpssOutput => ({ ...output, parts: output.parts.filter((p) => p.type !== "table" || !(p.hidden || p.kind === "note")) });
 
 const isText = (x: unknown): x is string => typeof x === "string";
 const isTextOrNull = (x: unknown) => x === null || isText(x);
@@ -195,9 +201,26 @@ const isScript = (x: unknown) =>
   [x.scriptSha256, x.rVersion, x.ranAt].every(isText) &&
   areTexts(x.libraries);
 
+const SPSS_MISSING: unknown[] = ["chart", "old_table", "model", "damaged"];
+
+function isSpssPart(x: unknown): boolean {
+  if (!isObject(x)) return false;
+  if (x.type === "heading") return isText(x.text);
+  if (x.type === "text") return isText(x.text) && typeof x.log === "boolean";
+  if (x.type === "missing") return SPSS_MISSING.includes(x.what) && isText(x.title);
+  const { headers, rows, numbers, labelColumns } = x;
+  return (
+    x.type === "table" && isText(x.title) && isCount(labelColumns) && areTexts(headers) && areTexts(x.footnotes) &&
+    Array.isArray(rows) && rows.every(areTexts) &&
+    Array.isArray(numbers) && numbers.length === rows.length && numbers.every((r) => Array.isArray(r) && r.every((n) => n === null || isCount(n)))
+  );
+}
+const isSpss = (x: unknown) => isObject(x) && isText(x.fileName) && isText(x.version) && Array.isArray(x.parts) && x.parts.every(isSpssPart);
+
 function isItem(x: unknown): x is OutputItem {
   if (!isObject(x) || !isText(x.id) || !isTextOrNull(x.title) || !isText(x.addedAt)) return false;
   if (x.kind === "script") return isTextOrNull(x.code) && isScript(x.result);
+  if (x.kind === "spss") return isSpss(x.output);
   return x.kind === "text" ? isText(x.text) : x.kind === "analysis" && isTextOrNull(x.aiDraft) && (x.why === undefined || isText(x.why)) && isResult(x.result);
 }
 
@@ -224,7 +247,7 @@ export function isFromNewerVersion(raw: unknown): boolean {
   if (!isObject(raw) || !Array.isArray(raw.items)) return false;
   return raw.items.some((x) => {
     if (!isObject(x) || !isText(x.kind)) return false;
-    if (x.kind !== "analysis") return x.kind !== "text" && x.kind !== "script";
+    if (x.kind !== "analysis") return !["text", "script", "spss"].includes(x.kind);
     return isObject(x.result) && isText(x.result.analysis) && !KNOWN.includes(x.result.analysis);
   });
 }

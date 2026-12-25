@@ -58,3 +58,14 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
 }
+
+/* An output file of SPSS */
+.spss-heading {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--text-lg);
+}
+
+.spss-text {
+  white-space: pre-wrap;
+  text-align: start;
+}

@@ -453,6 +453,25 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "save_trial_commands" => svc
+            .save_trial_commands(&req_s("dest")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "open_trial_output" => serde_json::to_value(
+            svc.open_trial_output(&req_s("path")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "compare_with_spss" => serde_json::to_value(
+            svc.compare_with_spss(&req_s("path")?, &req_s("id")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
+        "read_spss_output" => serde_json::to_value(
+            svc.read_spss_output(&req_s("path")?)
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string()),
         "save_plan" => svc
             .save_plan(
                 serde_json::from_value(args["kind"].clone()).map_err(|e| e.to_string())?,

@@ -1,3 +1,4 @@
+import { spssFileError } from "./spssFiles";
 import type { AnalysisKind } from "../types/dataAnalysis";
 import { questionnaireText } from "./questionnaire";
 import { planningText } from "./planning";
@@ -804,7 +805,7 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const raw = error instanceof Error ? error.message : String(error);
   const t = dataAnalysisText[locale];
   const [marker, code, ...detail] = raw.split("|");
-  const text = t.errors[code] ?? questionnaireText[locale].errors[code] ?? planningText[locale].errors[code];
+  const text = t.errors[code] ?? questionnaireText[locale].errors[code] ?? planningText[locale].errors[code] ?? spssFileError(code, locale);
   if (marker !== "data_error" || !text) return `${t.unknownError} ${raw}`;
   const rest = detail.join("|").trim();
   // Technical details help only when there is no better explanation.
