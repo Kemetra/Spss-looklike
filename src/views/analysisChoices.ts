@@ -26,6 +26,7 @@ export interface Choices {
   /** Columns held constant in a model. */
   covariates: string[];
   serial: boolean;
+  /** HC3 standard errors. One choice for regression, mediation and moderation. */
   robust: boolean;
 }
 
@@ -120,7 +121,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
-          robust: Boolean(model) && choices.robust,
+          robust: (Boolean(model) || kind === "regression") && choices.robust,
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || null, serial: model.serial },

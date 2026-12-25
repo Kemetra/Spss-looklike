@@ -108,6 +108,8 @@ describe("tables in SPSS's order", () => {
     expect(tables.map((t) => t.title)).toEqual(["Variables Entered/Removed", "Model Summary", "ANOVA", "Coefficients"]);
     expect(tables[0].rows).toEqual([["1", "v1, v3", "", "Enter"]]);
     expect(tables[3].headers.slice(-2)).toEqual(["Tolerance", "VIF"]);
+    const robust = { ...r, robust: true, tables: [...r.tables, table("robust_test", ["f", "p"], [["regression", 4, 0.04]])] };
+    expect(buildReport(robust, "ar").tables.map((t) => t.title)[3]).toBe("اختبار النموذج كله بأخطاء متينة (HC3)");
   });
 
   it("splits the questionnaire items into SPSS's two tables", () => {

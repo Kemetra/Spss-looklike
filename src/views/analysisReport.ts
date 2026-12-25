@@ -43,6 +43,7 @@ const TABLES: Record<string, Pair> = {
   entered: ["Variables Entered/Removed", "العوامل الداخلة في النموذج"],
   model: ["Model Summary", "ملخص النموذج"],
   coefficients: ["Coefficients", "معاملات الانحدار"],
+  robust_test: ["Test of the whole model, robust (HC3)", "اختبار النموذج كله بأخطاء متينة (HC3)"],
   cases: ["Case Processing Summary", "ملخص الحالات"],
   reliability: ["Reliability Statistics", "معامل الثبات"],
   item_stats: ["Item Statistics", "إحصاءات الفقرات"],
@@ -66,7 +67,7 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set(["correlation_pairs", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions"]);
+const OUR_TABLES = new Set(["correlation_pairs", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions"]);
 
 const WORDS: Record<string, Pair> = {
   n: ["N", "العدد (N)"],
@@ -357,7 +358,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
 
   if (result.analysis === "regression") {
     const r2 = at(find("model"), 0, "r2");
-    const p = at(find("anova"), 0, "p");
+    const p = at(find(result.robust ? "robust_test" : "anova"), 0, "p");
     if (r2 !== null && p !== null) {
       const share = ltr(`${(100 * r2).toFixed(1)}%`, locale);
       if (p < 0.05) {
@@ -594,6 +595,14 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       ? L(["Only people who answered every chosen column are included.", "الحساب لمن أجاب عن كل الأعمدة المختارة فقط."])
       : L(["Each pair uses everyone who answered both.", "كل زوج محسوب لكل من أجاب عن العمودين."]);
     footnotes.push(`${name} ${rows}`);
+  }
+  if (result.robust && result.analysis === "regression") {
+    footnotes.push(
+      L([
+        "The standard errors, t, p and intervals of the coefficients are robust (HC3), and allow the spread to differ between people. The analysis of variance table is the usual one.",
+        "الأخطاء المعيارية وقيم ت والقيم الاحتمالية وفترات الثقة في جدول المعاملات متينة (HC3)، ولا تفترض تساوي التشتت بين الأشخاص. أما جدول تحليل التباين فهو الجدول المعتاد.",
+      ]),
+    );
   }
   if (result.analysis === "descriptives" && find("descriptives")) {
     footnotes.push(L(["Quartiles use definition 6, the one SPSS documents.", "الربيعات محسوبة بالتعريف السادس، وهو المذكور في وثائق SPSS."]));

@@ -31,6 +31,7 @@ const ORDER: Record<string, Pick[]> = {
   correlation_descriptives: ["mean", "sd", "n"],
   correlation_pairs: ["r", "ci_low", "ci_high", ["p", "p_two"], "p_holm", "n"],
   model: [["r", "model_r"], "r2", "adj_r2", "see", "n"],
+  robust_test: ["f", "df1", "df2", "p"],
   coefficients: ["b", "se", "beta", "t", "p", "ci_low", "ci_high", "tolerance", "vif"],
   reliability: ["alpha", "alpha_std", "items", "ci_low", "ci_high"],
 };
@@ -169,7 +170,7 @@ export function inSpssOrder(result: DataAnalysisResult): ShownTable[] {
   } else if (result.analysis === "regression") {
     const coefficients = result.tables.find((t) => t.id === "coefficients");
     if (coefficients) shown.push(factorsEntered(coefficients));
-    ["model", "anova", "coefficients"].forEach((id) => add(id));
+    ["model", "anova", "robust_test", "coefficients"].forEach((id) => add(id));
   } else if (result.analysis === "reliability") {
     shown.push(casesUsed(result));
     add("reliability");
