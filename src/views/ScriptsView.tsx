@@ -8,8 +8,10 @@ import { RJobProgress } from "../components/RJobProgress";
 import { RLibraries } from "../components/RLibraries";
 import { ScriptOutput } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
+import { outputsText } from "../i18n/outputs";
 import { explainScriptError, scriptText } from "../i18n/scripts";
 import type { DatasetSummary } from "../types/dataAnalysis";
+import { keptScript } from "./outputs";
 import type { ScriptSession } from "./useScripts";
 import "../styles/data-analysis.css";
 import "../styles/scripts.css";
@@ -24,7 +26,8 @@ export const ScriptsView: React.FC<{
   session: ScriptSession;
   data: DatasetSummary | null;
   onOpenData: () => void;
-}> = ({ session, data, onOpenData }) => {
+  onShowOutputs: () => void;
+}> = ({ session, data, onOpenData, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = scriptText[locale];
   const { setCode, savedCode, setSavedCode, fileName, setFileName, tab, setTab, job, running, shown, error, setError } = session;
@@ -170,6 +173,14 @@ export const ScriptsView: React.FC<{
               <div ref={output}>
               {running && <RJobProgress job={job} />}
 
+              {shown && !running && keptScript(shown.result) && (
+                <p className="row-wrap sheet-meta rs-kept">
+                  <span>{outputsText[locale].kept}</span>
+                  <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
+                    {outputsText[locale].show}
+                  </button>
+                </p>
+              )}
               {shown && !running && (
                 <ScriptOutput
                   key={shown.jobId}

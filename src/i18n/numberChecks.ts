@@ -33,7 +33,7 @@ const en = {
   limits: [
     "It shows agreement for the numbers in these tables. It does not show that every number in the app equals SPSS.",
     "Not yet compared with another program: p-values adjusted for several correlations (Holm), the variance inflation factor (VIF), standardised alpha, and frequency tables.",
-    "The app shows Games-Howell comparisons first, because they do not assume equal spread, and Tukey below them. Other theses may show Tukey only.",
+    "Tables follow SPSS's order and names. For more than two groups the app shows Tukey's comparisons, which assume equal spread, and then Games-Howell, which do not. The written sentence uses Games-Howell.",
     "Correct arithmetic does not mean the right analysis was chosen. That remains a decision for you and your supervisor.",
   ],
 };
@@ -71,7 +71,7 @@ const ar: typeof en = {
   limits: [
     "تثبت الصفحة تطابق الأرقام الموجودة في هذه الجداول، ولا تثبت أن كل رقم في البرنامج يساوي رقم SPSS.",
     "أرقام لم نقارنها ببرنامج آخر بعد: القيمة الاحتمالية المعدلة عند حساب عدة ارتباطات (هولم)، ومعامل تضخم التباين، وألفا المعيارية، وجداول التكرارات.",
-    "يعرض البرنامج مقارنات جيمس-هاول أولًا لأنها لا تفترض تساوي التباين، ثم توكي تحتها. قد ترى في رسائل أخرى توكي فقط.",
+    "ترتيب الجداول وأسماؤها كما في SPSS. مع أكثر من مجموعتين يعرض البرنامج مقارنات توكي، وهي تفترض تساوي التباين، ثم جيمس-هاول، وهي لا تفترضه. الجملة المكتوبة تعتمد على جيمس-هاول.",
     "صحة الحساب لا تعني أن التحليل المختار مناسب. هذا القرار لك ولمشرفك.",
   ],
 };

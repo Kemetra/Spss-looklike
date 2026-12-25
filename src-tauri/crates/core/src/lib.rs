@@ -9,6 +9,7 @@ pub mod error;
 pub mod evidence;
 pub mod explainer;
 pub mod export_docs;
+pub mod export_xlsx;
 pub mod gates;
 pub mod lineage;
 pub mod models;
@@ -24,6 +25,7 @@ pub mod runtime;
 pub mod search;
 pub mod security;
 pub mod service;
+pub mod spss_file;
 
 pub use error::{CoreError, CoreResult};
 pub use service::AppService;

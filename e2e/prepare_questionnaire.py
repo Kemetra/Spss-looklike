@@ -180,7 +180,7 @@ def main():
             button("الثبات").first.click()
             button("شغّل التحليل").click()
             done()
-            assert table("معامل ألفا كرونباخ")[0][1] == f"{alpha(rows, 3, 5, {4}):.3f}"
+            assert table("معامل الثبات (Reliability Statistics)")[0][1] == f"{alpha(rows, 3, 5, {4}):.3f}"
 
             # 6. The score works like any column, without a question about codes.
             page.get_by_role("radio", name="المقارنة بين المجموعات").check()

@@ -104,7 +104,7 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
   const chosen = await open({
     multiple: false,
     title,
-    filters: [{ name: "Excel, CSV, SPSS", extensions: ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav"] }],
+    filters: [{ name: "Excel, CSV, SPSS", extensions: ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav", "zsav"] }],
   });
   return typeof chosen === "string" ? chosen : null;
 }
@@ -137,6 +137,7 @@ export const api = {
   openPreviewedDataset: (token: string) => callBackend<DatasetSummary>("open_previewed_dataset", { token }),
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
+  saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),
   checkDataset: (token: string) => callBackend<DataCheck>("check_dataset", { token }),
   saveAnalysisSession: (session: SavedSession | null) => callBackend<void>("save_analysis_session", { session }),
   loadAnalysisSession: () => callBackend<unknown>("load_analysis_session"),
@@ -149,6 +150,8 @@ export const api = {
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
   exportAnalysisDocx: (destPath: string, doc: AnalysisReport) =>
     callBackend<void>("export_analysis_docx", { destPath, doc }),
+  /** One Word or Excel file, as the ending of the name says. */
+  exportReports: (destPath: string, docs: AnalysisReport[]) => callBackend<void>("export_reports", { destPath, docs }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),
   listDemoFixtures: () => callBackend<DemoFixture[]>("list_demo_fixtures"),
   registerWorkspace: (rootPath: string) => callBackend<WorkspaceOverview>("register_workspace", { rootPath }),
