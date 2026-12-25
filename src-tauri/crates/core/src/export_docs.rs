@@ -863,6 +863,26 @@ pub enum SimpleBlock {
         data: String,
         alt: String,
     },
+    /// A published source: always English, with the part between two asterisks in italics.
+    Source {
+        text: String,
+    },
+    Bars(Bars),
+}
+
+/// Lengths beside one another, drawn from zero to `max`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Bars {
+    pub caption: String,
+    pub max: f64,
+    pub bars: Vec<Bar>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Bar {
+    pub name: String,
+    pub value: f64,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, serde::Deserialize)]
@@ -946,6 +966,64 @@ fn w_code(text: &str) -> String {
     )
 }
 
+/// One entry of a list of references, with its second line further in.
+fn w_source(text: &str) -> String {
+    let runs: String = (text.split('*').enumerate())
+        .filter(|(_, part)| !part.is_empty())
+        .map(|(i, part)| {
+            let italic = if i % 2 == 1 {
+                "<w:rPr><w:i/><w:iCs/></w:rPr>"
+            } else {
+                ""
+            };
+            format!(
+                r#"<w:r>{italic}<w:t xml:space="preserve">{}</w:t></w:r>"#,
+                xml_escape(part)
+            )
+        })
+        .collect();
+    format!(r#"<w:p><w:pPr><w:ind w:left="720" w:hanging="720"/></w:pPr>{runs}</w:p>"#)
+}
+
+/// Each bar is two cells of a table, so that it can be edited and needs no picture.
+fn w_bars(bars: &Bars, rtl: bool) -> String {
+    /// Twentieths of a point: the name, the longest bar and the number.
+    const PARTS: (i64, i64, i64) = (2600, 5200, 1200);
+    let bidi = if rtl { "<w:bidiVisual/>" } else { "" };
+    let mut xml = w_p(&bars.caption, "Note", rtl, false, false);
+    for bar in &bars.bars {
+        let part = (bar.value / bars.max).clamp(0.0, 1.0);
+        let long = ((PARTS.1 as f64 * part) as i64).clamp(20, PARTS.1 - 20);
+        let widths = [PARTS.0, long, PARTS.1 - long, PARTS.2];
+        let grid: String = (widths.iter())
+            .map(|w| format!(r#"<w:gridCol w:w="{w}"/>"#))
+            .collect();
+        let cell = |width: i64, fill: &str, text: &str| {
+            let shade = match fill {
+                "" => String::new(),
+                _ => format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{fill}"/>"#),
+            };
+            format!(
+                r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{shade}<w:vAlign w:val="center"/></w:tcPr>{}</w:tc>"#,
+                w_p(text, "", rtl, false, false)
+            )
+        };
+        let cells = cell(widths[0], "", &bar.name)
+            + &cell(widths[1], "1F5F8B", "")
+            + &cell(widths[2], "E4EDF3", "")
+            + &cell(widths[3], "", &bar.text);
+        let _ = write!(
+            xml,
+            r#"<w:tbl><w:tblPr>{bidi}<w:tblW w:w="9000" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>{grid}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>{cells}</w:tr></w:tbl>"#
+        );
+        // Word joins two tables that touch, and their columns differ.
+        xml.push_str(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="80" w:lineRule="exact"/></w:pPr></w:p>"#,
+        );
+    }
+    xml
+}
+
 /// The picture stands in its own line. `n` is its number in the file.
 fn w_plot(plot: &Plot, n: usize, alt: &str) -> String {
     /// Word measures in EMU: 9525 for a pixel, 635 for a twentieth of a point.
@@ -1027,6 +1105,9 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
             }
             SimpleBlock::Table(table) if table.own => put_table(&mut body, table, rtl),
             SimpleBlock::Code { text } => body.push_str(&w_code(text)),
+            SimpleBlock::Source { text } => body.push_str(&w_source(text)),
+            SimpleBlock::Bars(bars) if bars.max > 0.0 => body.push_str(&w_bars(bars, rtl)),
+            SimpleBlock::Bars(_) => {}
             // R's own tables read from left to right in both languages, as on the screen.
             SimpleBlock::Table(table) => put_table(&mut body, table, false),
             SimpleBlock::Image { data, alt } => {

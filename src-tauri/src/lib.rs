@@ -7,6 +7,7 @@ use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult}
 use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
 use thesis_studio_core::export_docs::SimpleDoc;
+use thesis_studio_core::export_pptx::Deck;
 use thesis_studio_core::look::Look;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
@@ -16,6 +17,7 @@ use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::themes::WrittenAnswers;
+use thesis_studio_core::versions::{FileVersion, VersionChanges};
 use thesis_studio_core::AppService;
 
 pub struct AppState {
@@ -760,6 +762,28 @@ fn export_reports(
         .map_err(Into::into)
 }
 
+#[tauri::command(async)]
+fn export_slides(state: State<'_, AppState>, dest_path: String, deck: Deck) -> Result<(), String> {
+    state
+        .service
+        .export_slides(&dest_path, &deck)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn compare_versions(
+    state: State<'_, AppState>,
+    old: FileVersion,
+    new: FileVersion,
+    by: Option<String>,
+    locale: String,
+) -> Result<VersionChanges, String> {
+    state
+        .service
+        .compare_versions(&old, &new, by.as_deref(), &locale)
+        .map_err(Into::into)
+}
+
 // The optional AI assistant. It has its own state and never touches `AppService`.
 #[tauri::command(async)]
 fn ai_has_key(ai: State<'_, Assistant>, provider: Provider) -> Result<bool, String> {
@@ -903,6 +927,8 @@ pub fn run() {
             r_code,
             save_r_code,
             export_reports,
+            export_slides,
+            compare_versions,
             save_dataset,
             ai_has_key,
             ai_save_key,

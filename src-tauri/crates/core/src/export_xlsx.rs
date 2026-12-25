@@ -166,6 +166,18 @@ fn put_blocks(
                 }
             }
             SimpleBlock::Table(table) => at = put_table(sheet, at, table, &left)?,
+            SimpleBlock::Source { text } => {
+                let text = text.replace('*', "");
+                sheet.write_string_with_format(at, 0, cell_text(&text), &left.plain)?;
+            }
+            SimpleBlock::Bars(bars) => {
+                sheet.write_string_with_format(at, 0, cell_text(&bars.caption), &formats.plain)?;
+                for bar in &bars.bars {
+                    at += 1;
+                    sheet.write_string_with_format(at, 0, cell_text(&bar.name), &formats.plain)?;
+                    sheet.write_number(at, 1, bar.value)?;
+                }
+            }
             SimpleBlock::Image { data, alt } => {
                 if let Some(plot) = Plot::read(data) {
                     let (width, height) = plot.fit(640.0, 640.0);

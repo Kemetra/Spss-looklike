@@ -9,6 +9,7 @@ pub mod error;
 pub mod evidence;
 pub mod explainer;
 pub mod export_docs;
+pub mod export_pptx;
 pub mod export_xlsx;
 pub mod gates;
 pub mod join;
@@ -37,3 +38,4 @@ pub mod thesis_file;
 
 pub use error::{CoreError, CoreResult};
 pub use service::AppService;
+pub mod versions;

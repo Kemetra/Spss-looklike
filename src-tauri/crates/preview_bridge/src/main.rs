@@ -514,6 +514,27 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }
+        "export_slides" => {
+            let deck = serde_json::from_value(args.get("deck").cloned().ok_or("Missing deck")?)
+                .map_err(|e| e.to_string())?;
+            svc.export_slides(&req_s("destPath")?, &deck)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
+        "compare_versions" => {
+            let file = |name: &str| {
+                serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null))
+                    .map_err(|e| e.to_string())
+            };
+            svc.compare_versions(
+                &file("old")?,
+                &file("new")?,
+                args.get("by").and_then(Value::as_str),
+                &req_s("locale")?,
+            )
+            .map(|v| json!(v))
+            .map_err(|e| e.to_string())
+        }
         other => Err(format!("Unknown bridge command: {other}")),
     };
     out

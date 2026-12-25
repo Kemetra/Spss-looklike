@@ -1,0 +1,230 @@
+import type { Choices } from "./analysisChoices";
+import { KINDS } from "./analysisChoices";
+
+/** Plain questions that lead to an analysis. Fixed rules: the same answers always lead to the same place. */
+type Pair = readonly [en: string, ar: string];
+type Kind = (typeof KINDS)[number];
+
+export interface Advice {
+  kind: Kind;
+  /** Choices that the answers already settled. The person still picks the columns. */
+  set?: Partial<Omit<Choices, "kind">>;
+  why: Pair;
+  /** What to look out for, or another analysis that may fit better. */
+  also?: Pair;
+}
+export interface Question {
+  ask: Pair;
+  options: { text: Pair; example?: Pair; next: Question | Advice }[];
+}
+
+export const isAdvice = (x: Question | Advice): x is Advice => "kind" in x;
+
+const describe: Question = {
+  ask: ["What do you want to describe?", "ماذا تريد أن تصف؟"],
+  options: [
+    {
+      text: ["My sample, or the answers to some questions", "العينة، أو الإجابات على بعض الأسئلة"],
+      example: ["How many men and women, and the average age", "عدد الذكور والإناث، ومتوسط العمر"],
+      next: { kind: "descriptives", why: ["It counts the answers and gives averages. No test is needed to describe the people you asked.", "يعد الإجابات ويحسب المتوسطات. ولا تحتاج إلى اختبار كي تصف من سألتهم."] },
+    },
+    {
+      text: ["The items of an axis, one by one", "فقرات محور، واحدة واحدة"],
+      example: ["Which item has the highest average?", "أي فقرة لها أعلى متوسط؟"],
+      next: { kind: "item_table", why: ["It gives each item its mean, relative weight, rank and level, and the same for the axis.", "يعطي كل فقرة متوسطها ووزنها النسبي وترتيبها ومستواها، وكذلك المحور كله."], also: ["Make the axes first under “Prepare the questionnaire”.", "كوّن المحاور أولًا من «تجهيز الاستبيان»."] },
+    },
+    {
+      text: ["Kinds of people whose answers are alike", "أنواع من الأشخاص تتشابه إجاباتهم"],
+      example: ["Eager students, worried students, students who do not care", "طلاب متحمسون، وطلاب قلقون، وطلاب غير مهتمين"],
+      next: { kind: "profiles", why: ["It looks for groups that no column names, from the answers alone.", "يبحث من الإجابات وحدها عن أنواع لا يسميها أي عمود في الملف."], also: ["It needs many people, a few hundred if possible. With fewer, the kinds change from sample to sample.", "يحتاج إلى عدد كبير، بضع مئات إن أمكن. ومع عدد أقل تتغير الأنواع من عينة إلى أخرى."] },
+    },
+  ],
+};
+
+const tool: Question = {
+  ask: ["What do you want to know about your questionnaire?", "ماذا تريد أن تعرف عن الاستبيان؟"],
+  options: [
+    {
+      text: ["Whether the items of an axis go together", "هل تتفق فقرات المحور مع بعضها؟"],
+      example: ["Reliability, Cronbach's alpha", "الثبات، ألفا كرونباخ"],
+      next: { kind: "reliability", why: ["It shows how well the items of one axis agree, and what happens without each of them.", "يعرض مدى اتفاق فقرات المحور الواحد، وما يحدث عند حذف كل فقرة."], also: ["Do one axis at a time.", "حلل كل محور وحده."] },
+    },
+    {
+      text: ["Which axes lie behind the items: I do not know them yet", "ما المحاور التي وراء الفقرات؟ لا أعرفها بعد"],
+      example: ["A new questionnaire", "استبيان جديد"],
+      next: { kind: "find_factors", why: ["It finds which items belong together, without you saying so first.", "يكتشف أي الفقرات تنتمي إلى بعضها، من غير أن تحدد ذلك مسبقًا."] },
+    },
+    {
+      text: ["Whether the axes I planned fit the answers", "هل تناسب المحاور التي حددتها إجابات الناس؟"],
+      example: ["A known scale, or axes from earlier studies", "مقياس معروف، أو محاور من دراسات سابقة"],
+      next: { kind: "sem", set: { paths: [] }, why: ["Without arrows it is a confirmatory factor analysis: it tests the axes that you name.", "بدون أسهم يكون تحليلًا عامليًا توكيديًا: يختبر المحاور التي تحددها أنت."] },
+    },
+    {
+      text: ["Whether the items mean the same to two groups", "هل تعني الفقرات نفس الشيء لمجموعتين؟"],
+      example: ["Before comparing men and women, or two countries", "قبل المقارنة بين الذكور والإناث، أو بين بلدين"],
+      next: { kind: "fairness", why: ["If a question means something else to one group, a difference in averages says little. This checks it first.", "إذا فهمت إحدى المجموعتين سؤالًا بمعنى آخر، فالفرق بين المتوسطات لا يدل على الكثير. هذا التحليل يفحص ذلك أولًا."] },
+    },
+    {
+      text: ["What experts think of the items", "رأي الخبراء في الفقرات"],
+      example: ["Eight professors marked each item as suitable or not", "ثمانية أساتذة حكموا على كل فقرة: مناسبة أم لا"],
+      next: { kind: "raters", set: { rating: "experts" }, why: ["It counts how many experts found each item suitable, and compares that with guessing (content validity).", "يعد من وجد كل فقرة مناسبة من الخبراء، ويقارن ذلك بالتخمين (صدق المحتوى)."] },
+    },
+    {
+      text: ["Who answered without reading", "من أجاب من غير قراءة؟"],
+      next: { kind: "answer_signs", why: ["It points at answers that look careless, such as one answer all the way down. It removes nobody.", "يشير إلى الإجابات التي تبدو بلا اهتمام، مثل نفس الإجابة من أول الاستبيان إلى آخره. ولا يحذف أحدًا."] },
+    },
+  ],
+};
+
+const howGrouped: Question = {
+  ask: ["What divides the people into groups?", "ما الذي يقسم الأشخاص إلى مجموعات؟"],
+  options: [
+    {
+      text: ["One column", "عمود واحد"],
+      example: ["Men and women, or three faculties", "ذكور وإناث، أو ثلاث كليات"],
+      next: { kind: "compare_groups", set: { paired: false, ranks: false }, why: ["It compares averages, with a method that does not need the groups to be equally spread or equally large.", "يقارن المتوسطات بطريقة لا تشترط تساوي التشتت ولا تساوي الأعداد في المجموعات."] },
+    },
+    {
+      text: ["One column, but the groups are small and a few values are extreme", "عمود واحد، لكن المجموعات صغيرة وفيها قيم متطرفة"],
+      next: { kind: "compare_groups", set: { paired: false, ranks: true }, why: ["It compares ranks, so one extreme value cannot pull the answer (Mann-Whitney, Kruskal-Wallis).", "يقارن الرتب، فلا تستطيع قيمة متطرفة واحدة أن تغير النتيجة (مان ويتني، وكروسكال واليس)."], also: ["Choose by the shape of the data and before you see the results, not by which test gives the smaller p.", "اختر حسب شكل البيانات وقبل أن ترى النتائج، وليس حسب الاختبار الذي يعطي قيمة احتمالية أصغر."] },
+    },
+    {
+      text: ["Two columns together", "عمودان معًا"],
+      example: ["Gender and faculty, and whether one changes the other", "النوع والكلية، وهل يغير أحدهما أثر الآخر"],
+      next: { kind: "factorial", set: { covariates: [] }, why: ["Two-way analysis of variance shows each column, and whether the difference for one depends on the other.", "تحليل التباين الثنائي يعرض أثر كل عمود، وهل يتوقف الفرق في أحدهما على الآخر."] },
+    },
+    {
+      text: ["One column, with something to hold constant", "عمود واحد، مع شيء يجب تثبيته"],
+      example: ["Compare two classes, allowing for their marks before the course", "المقارنة بين فصلين مع مراعاة درجاتهم قبل البرنامج"],
+      next: { kind: "factorial", set: { second: "" }, why: ["Analysis of covariance compares the groups as if they had started from the same place.", "تحليل التباين المصاحب يقارن المجموعات كأنها بدأت من نفس النقطة."] },
+    },
+  ],
+};
+
+const difference: Question = {
+  ask: ["Who do you compare?", "بين من تقارن؟"],
+  options: [
+    {
+      text: ["Different people in each group", "أشخاص مختلفون في كل مجموعة"],
+      next: {
+        ask: ["What do you compare between them?", "ما الذي تقارنه بينهم؟"],
+        options: [
+          { text: ["One number for each person", "رقم واحد لكل شخص"], example: ["Satisfaction, or a mark", "الرضا، أو درجة"], next: howGrouped },
+          {
+            text: ["Several numbers for each person", "عدة أرقام لكل شخص"],
+            example: ["Marks in four subjects", "درجات أربع مواد"],
+            next: { kind: "outcomes", why: ["It repeats one comparison for every number in one table, and allows for how many were tried.", "يكرر نفس المقارنة لكل رقم في جدول واحد، ويراعي عدد المقارنات."] },
+          },
+          {
+            text: ["An answer in words", "إجابة بالكلمات"],
+            example: ["Do more women than men say yes?", "هل تقول «نعم» نسبة أكبر من الإناث؟"],
+            next: { kind: "association", set: { askedTwice: false }, why: ["Words have no average. It compares percentages instead (chi-square, or Fisher when counts are small).", "الكلمات ليس لها متوسط، لذلك يقارن النسب (مربع كاي، أو فيشر عندما تكون الأعداد صغيرة)."] },
+          },
+        ],
+      },
+    },
+    {
+      text: ["The same people, more than once", "نفس الأشخاص أكثر من مرة"],
+      example: ["Before and after a course", "قبل البرنامج وبعده"],
+      next: {
+        ask: ["What was measured each time?", "ما الذي قيس في كل مرة؟"],
+        options: [
+          { text: ["A number: did it change?", "رقم: هل تغير؟"], next: { kind: "repeated", set: { ranks: false }, why: ["Each person is compared with themselves, so differences between people do not get in the way.", "يقارن كل شخص بنفسه، فلا تؤثر الاختلافات بين الأشخاص."] } },
+          { text: ["A number, with few people or extreme values", "رقم، مع عدد قليل أو قيم متطرفة"], next: { kind: "repeated", set: { ranks: true }, why: ["It compares ranks for the same people (Wilcoxon, Friedman), so one extreme value cannot pull the answer.", "يقارن الرتب عند نفس الأشخاص (ويلكوكسون، وفريدمان)، فلا تغير قيمة متطرفة واحدة النتيجة."] } },
+          { text: ["A number, three times or more: who went up, and why?", "رقم، ثلاث مرات أو أكثر: من ارتفع؟ ولماذا؟"], next: { kind: "growth", why: ["It gives every person a line of their own, and shows what goes with a steeper one.", "يعطي كل شخص خطًا خاصًا به، ويعرض ما يرتبط بالارتفاع الأسرع."] } },
+          { text: ["Yes or no", "نعم أو لا"], next: { kind: "association", set: { askedTwice: true }, why: ["It counts who changed their answer, in each direction (McNemar).", "يعد من غيّر إجابته في كل اتجاه (ماكنيمار)."] } },
+        ],
+      },
+    },
+  ],
+};
+
+const severalFactors: Question = {
+  ask: ["What is the result like?", "ما شكل النتيجة؟"],
+  options: [
+    {
+      text: ["A number", "رقم"],
+      example: ["Satisfaction, or a mark", "الرضا، أو درجة"],
+      next: {
+        ask: ["Which of these describes your question best?", "أي وصف أقرب إلى سؤالك؟"],
+        options: [
+          { text: ["How each factor goes with the result, the others held constant", "ما علاقة كل عامل بالنتيجة مع تثبيت الباقي؟"], next: { kind: "regression", why: ["Multiple regression looks at all factors at once, so that each one is not credited with the work of another.", "الانحدار المتعدد ينظر إلى العوامل معًا، فلا يُنسب إلى عامل ما يعود إلى عامل آخر."] } },
+          { text: ["Which factor matters most", "أي العوامل أهم؟"], next: { kind: "importance", why: ["It shares what the factors explain together among them, and says how sure the order is.", "يوزع ما تفسره العوامل معًا عليها، ويوضح مدى الثقة في الترتيب."] } },
+          { text: ["The same, but many people left answers empty", "نفس السؤال، لكن كثيرين تركوا إجابات فارغة"], next: { kind: "missing_answers", why: ["It keeps the people with gaps and allows for the doubt that the gaps bring.", "يحتفظ بمن تركوا إجابات فارغة، ويراعي الشك الذي تسببه."] } },
+          { text: ["The people come from classes, schools or companies", "الأشخاص موزعون على فصول أو مدارس أو شركات"], next: { kind: "nested", why: ["People of one place are alike. Ignoring that makes results look surer than they are.", "أشخاص المكان الواحد يتشابهون، وتجاهل ذلك يجعل النتائج تبدو مؤكدة أكثر من حقيقتها."] } },
+        ],
+      },
+    },
+    {
+      text: ["One of two answers", "واحدة من إجابتين"],
+      example: ["Passed or failed", "نجح أو رسب"],
+      next: { kind: "logistic", why: ["Logistic regression is made for a result with two answers. It says how the chances change with each factor.", "الانحدار اللوجستي مصمم لنتيجة لها إجابتان، ويوضح كيف يتغير الاحتمال مع كل عامل."] },
+    },
+  ],
+};
+
+const special: Question = {
+  ask: ["What do you want to know about the relationship?", "ماذا تريد أن تعرف عن العلاقة؟"],
+  options: [
+    { text: ["Whether it passes through something in between", "هل تمر من خلال شيء بينهما؟"], example: ["Ease → satisfaction → staying", "السهولة ← الرضا ← الاستمرار"], next: { kind: "mediation", why: ["It separates the part that goes through the middle column from the rest.", "يفصل الجزء الذي يمر بالعمود الأوسط عن الباقي."], also: ["The order of the columns is your claim. Data from one point in time cannot settle it.", "ترتيب الأعمدة افتراض منك، ولا تكفي بيانات جُمعت مرة واحدة لحسمه."] } },
+    { text: ["Whether it is stronger for some people", "هل تكون أقوى عند بعض الناس؟"], example: ["Stronger for men than for women", "أقوى عند الذكور منها عند الإناث"], next: { kind: "moderation", why: ["It tests whether the relationship changes with a third column.", "يختبر هل تتغير العلاقة حسب عمود ثالث."] } },
+    { text: ["Whether it changes after some point", "هل تتغير بعد نقطة معينة؟"], example: ["More hours help, up to a limit", "زيادة الساعات تفيد حتى حد معين"], next: { kind: "turning", why: ["It looks for the point where the line bends, and tests whether there is one.", "يبحث عن النقطة التي ينحني عندها الخط، ويختبر هل توجد فعلًا."] } },
+    { text: ["Whether two people, or two measurements, have to agree", "هل يجب أن يتفق شخصان أو قياسان؟"], example: ["A manager's and a worker's view of the same work", "رأي المدير ورأي الموظف في نفس العمل"], next: { kind: "agreement", why: ["It asks whether the result is better when the two agree, without subtracting one from the other.", "يسأل هل تكون النتيجة أفضل عندما يتفق الاثنان، من غير طرح أحدهما من الآخر."] } },
+  ],
+};
+
+const wholeModel: Question = {
+  ask: ["What is the model for?", "ما الغرض من النموذج؟"],
+  options: [
+    { text: ["To test a theory: does the whole model fit the data?", "اختبار نظرية: هل يطابق النموذج كله البيانات؟"], example: ["As in AMOS", "كما في AMOS"], next: { kind: "sem", why: ["It tests the axes and the arrows together, and says how well the whole model fits.", "يختبر المحاور والأسهم معًا، ويوضح مدى مطابقة النموذج كله."], also: ["It needs a larger sample, usually 200 people or more.", "يحتاج إلى عينة أكبر، والمعتاد 200 شخص أو أكثر."] } },
+    { text: ["To explain and predict a result", "تفسير نتيجة والتنبؤ بها"], example: ["As in SmartPLS", "كما في SmartPLS"], next: { kind: "pls", why: ["It aims at explaining as much of the result as possible.", "هدفه أن يفسر أكبر قدر ممكن من النتيجة."] } },
+    { text: ["To find out what I should hold constant", "معرفة ما يجب تثبيته"], example: ["You draw what affects what", "ترسم أنت ما يؤثر في ماذا"], next: { kind: "cause_map", why: ["From your drawing, the app says which columns to hold constant and which to leave alone.", "من رسمك يحدد البرنامج الأعمدة التي يجب تثبيتها والتي يجب تركها."] } },
+  ],
+};
+
+const relationship: Question = {
+  ask: ["What goes together with what?", "ما الذي يرتبط بماذا؟"],
+  options: [
+    {
+      text: ["Two or more numbers, none of them a result of the others", "رقمان أو أكثر، ولا يوجد بينها نتيجة للباقي"],
+      example: ["Hours of study and marks", "ساعات المذاكرة والدرجات"],
+      next: {
+        ask: ["What do the numbers look like?", "ما شكل الأرقام؟"],
+        options: [
+          { text: ["Ordinary amounts or scores", "كميات أو درجات عادية"], next: { kind: "correlation", set: { method: "pearson" }, why: ["Pearson's correlation shows how closely two amounts follow a straight line.", "ارتباط بيرسون يوضح مدى اقتراب العلاقة بين كميتين من خط مستقيم."] } },
+          { text: ["Ranks, or a few extreme values", "رتب، أو فيها قيم متطرفة"], next: { kind: "correlation", set: { method: "spearman" }, why: ["Spearman's correlation uses the order only, so extreme values cannot pull it.", "ارتباط سبيرمان يعتمد على الترتيب فقط، فلا تؤثر فيه القيم المتطرفة."] } },
+        ],
+      },
+    },
+    { text: ["Two questions answered in words", "سؤالان إجاباتهما بالكلمات"], example: ["Gender and opinion", "النوع والرأي"], next: { kind: "association", set: { askedTwice: false }, why: ["It compares percentages, and says how strong the link is (chi-square and Cramér's V).", "يقارن النسب ويوضح قوة العلاقة (مربع كاي ومعامل كرامر)."] } },
+    { text: ["Several factors and one result", "عدة عوامل ونتيجة واحدة"], next: severalFactors },
+    { text: ["Two things, and a question about their relationship", "شيئان، وسؤال عن العلاقة بينهما"], example: ["Through what, for whom, until when", "من خلال ماذا، وعند من، وإلى أي حد"], next: special },
+    { text: ["Many things with arrows between them", "أشياء كثيرة بينها أسهم"], example: ["The model of the study", "نموذج الدراسة"], next: wholeModel },
+  ],
+};
+
+const judges: Question = {
+  ask: ["What did they give to each thing they judged?", "ماذا أعطى كل منهم لكل شيء حكم عليه؟"],
+  options: [
+    { text: ["A name without an order", "اسمًا بلا ترتيب"], example: ["The kind of a mistake", "نوع الخطأ"], next: { kind: "raters", set: { rating: "names" }, why: ["Kappa counts the agreement that is left after what guessing would give.", "معامل كابا يحسب الاتفاق بعد خصم ما قد ينتج عن الصدفة."] } },
+    { text: ["A level, from low to high", "مستوى من الأقل إلى الأعلى"], example: ["Weak, good, excellent", "ضعيف، جيد، ممتاز"], next: { kind: "raters", set: { rating: "ordered" }, why: ["It counts a near miss as less serious than a wide one.", "يعد الاختلاف القريب أقل خطورة من الاختلاف البعيد."] } },
+    { text: ["A mark or an amount", "درجة أو كمية"], next: { kind: "raters", set: { rating: "amounts" }, why: ["The intraclass correlation says how much of the marks comes from the thing itself and not from who judged it.", "معامل الارتباط داخل الفئات يوضح كم من الدرجة يعود إلى الشيء نفسه وليس إلى من حكم عليه."] } },
+    { text: ["Codes for written answers, by two readers", "رموزًا لإجابات مكتوبة، من قارئين"], example: ["Which ideas does each answer mention?", "أي الأفكار تذكرها كل إجابة؟"], next: { kind: "readers", why: ["It compares two readers idea by idea, several columns at once.", "يقارن بين القارئين فكرة فكرة، في عدة أعمدة مرة واحدة."] } },
+  ],
+};
+
+export const CHOOSER: Question = {
+  ask: ["What do you want to know?", "ماذا تريد أن تعرف؟"],
+  options: [
+    { text: ["What my data look like", "شكل بياناتي"], example: ["Counts, percentages, averages", "أعداد ونسب ومتوسطات"], next: describe },
+    { text: ["Whether there is a difference", "هل يوجد فرق؟"], example: ["Between groups, or before and after", "بين مجموعات، أو قبل وبعد"], next: difference },
+    { text: ["Whether things go together", "هل ترتبط الأشياء ببعضها؟"], example: ["Relationships, factors, a model", "علاقات، وعوامل، ونموذج"], next: relationship },
+    { text: ["Whether my questionnaire is good", "هل الاستبيان جيد؟"], example: ["Reliability, axes, opinion of experts", "الثبات، والمحاور، ورأي الخبراء"], next: tool },
+    { text: ["Whether people who judged the same things agree", "هل يتفق من حكموا على نفس الأشياء؟"], next: judges },
+    { text: ["Which of two theories fits better", "أي النظريتين أنسب للبيانات؟"], next: { kind: "theories", why: ["You write what each theory expects, and the app says which one the data support more, and by how much.", "تكتب ما تتوقعه كل نظرية، ويوضح البرنامج أيهما تؤيدها البيانات أكثر، وبأي قدر."] } },
+  ],
+};
+
+/** Where a list of answers leads, by their places. */
+export const follow = (answers: number[]): Question | Advice =>
+  answers.reduce<Question | Advice>((at, i) => (isAdvice(at) ? at : at.options[i].next), CHOOSER);

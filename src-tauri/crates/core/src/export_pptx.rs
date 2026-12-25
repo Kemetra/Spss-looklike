@@ -1,0 +1,535 @@
+//! Writes the slides of a defence as a PowerPoint file. Every text, table and bar can be edited there.
+
+use crate::export_docs::{xml_escape, Bars};
+use std::fmt::Write as _;
+use std::io::{Cursor, Write};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, DateTime, ZipWriter};
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Deck {
+    pub locale: String,
+    pub slides: Vec<Slide>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Slide {
+    pub title: String,
+    pub cover: bool,
+    pub lines: Vec<String>,
+    pub bars: Option<Bars>,
+    pub table: Option<SlideTable>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SlideTable {
+    pub headers: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+}
+
+/// A wide slide, in EMU: 13.333 by 7.5 inches.
+const WIDTH: i64 = 12_192_000;
+const HEIGHT: i64 = 6_858_000;
+const SIDE: i64 = 720_000;
+const ROOM: i64 = WIDTH - 2 * SIDE;
+const POINT: i64 = 12_700;
+
+const INK: &str = "1F2933";
+const MUTED: &str = "52606D";
+const ACCENT: &str = "1F5F8B";
+const PALE: &str = "E4EDF3";
+
+const MAIN: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
+const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const GROUP: &str = r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>"#;
+
+#[derive(Clone, Copy)]
+struct Area {
+    x: i64,
+    y: i64,
+    w: i64,
+    h: i64,
+}
+
+impl Area {
+    fn xfrm(&self, tag: &str) -> String {
+        format!(
+            r#"<{tag}:xfrm><a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/></{tag}:xfrm>"#,
+            self.x, self.y, self.w, self.h
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Letters {
+    /// In points.
+    size: i64,
+    color: &'static str,
+    bold: bool,
+}
+
+struct Page {
+    rtl: bool,
+    shapes: String,
+    next: usize,
+}
+
+impl Page {
+    fn new(rtl: bool) -> Self {
+        Page {
+            rtl,
+            shapes: String::new(),
+            next: 2,
+        }
+    }
+
+    fn id(&mut self) -> usize {
+        self.next += 1;
+        self.next - 1
+    }
+
+    fn paragraph(&self, text: &str, letters: Letters) -> String {
+        // In a right-to-left paragraph, PowerPoint still counts "r" from the page.
+        let algn = if self.rtl { "r" } else { "l" };
+        let Letters { size, color, bold } = letters;
+        format!(
+            r#"<a:p><a:pPr algn="{algn}" rtl="{}"/><a:r><a:rPr lang="{}" sz="{}" b="{}" dirty="0"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p>"#,
+            u8::from(self.rtl),
+            if self.rtl { "ar-EG" } else { "en-US" },
+            size * 100,
+            u8::from(bold),
+            xml_escape(text)
+        )
+    }
+
+    /// `role`: the title or the body of the slide, so that the outline and a screen reader know them.
+    fn text(
+        &mut self,
+        area: Area,
+        role: Option<&str>,
+        anchor: &str,
+        paragraphs: &[(String, Letters)],
+    ) {
+        let id = self.id();
+        let (name, holder) = match role {
+            Some("title") => ("Title", r#"<p:ph type="title"/>"#),
+            Some(_) => ("Body", r#"<p:ph type="body" idx="1"/>"#),
+            None => ("Text", ""),
+        };
+        let kind = if role.is_none() {
+            r#"<p:cNvSpPr txBox="1"/>"#
+        } else {
+            r#"<p:cNvSpPr/>"#
+        };
+        let mut body: String = (paragraphs.iter())
+            .map(|(text, letters)| self.paragraph(text, *letters))
+            .collect();
+        if body.is_empty() {
+            body.push_str("<a:p/>");
+        }
+        let _ = write!(
+            self.shapes,
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{name} {id}"/>{kind}<p:nvPr>{holder}</p:nvPr></p:nvSpPr><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="{anchor}"><a:normAutofit/></a:bodyPr><a:lstStyle/>{body}</p:txBody></p:sp>"#,
+            area.xfrm("a")
+        );
+    }
+
+    fn block(&mut self, area: Area, color: &str, name: &str) {
+        let id = self.id();
+        let _ = write!(
+            self.shapes,
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{}" descr="{0}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="{color}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>"#,
+            xml_escape(name),
+            area.xfrm("a")
+        );
+    }
+
+    /// The same place, measured from the side where the language starts.
+    fn from_start(&self, start: i64, w: i64) -> i64 {
+        if self.rtl {
+            WIDTH - start - w
+        } else {
+            start
+        }
+    }
+
+    fn bars(&mut self, bars: &Bars, area: Area) {
+        let small = |size, color| Letters {
+            size,
+            color,
+            bold: false,
+        };
+        let caption = Area { h: 330_000, ..area };
+        self.text(
+            caption,
+            None,
+            "t",
+            &[(bars.caption.clone(), small(16, MUTED))],
+        );
+        let count = bars.bars.len().max(1) as i64;
+        let step = ((area.h - 420_000) / count).min(760_000);
+        let (names, values) = (3_200_000, 900_000);
+        let longest = area.w - names - values - 240_000;
+        for (i, bar) in bars.bars.iter().enumerate() {
+            let y = area.y + 420_000 + step * i as i64;
+            let h = step * 7 / 10;
+            let part = (bar.value / bars.max).clamp(0.0, 1.0);
+            let length = ((longest as f64 * part) as i64).max(POINT);
+            let place = |x, w| Area { x, y, w, h };
+            let name = place(self.from_start(area.x, names), names);
+            let size = if step < 420_000 { 14 } else { 18 };
+            self.text(name, None, "ctr", &[(bar.name.clone(), small(size, INK))]);
+            let start = area.x + names + 120_000;
+            let whole = place(self.from_start(start, longest), longest);
+            self.block(whole, PALE, "");
+            let filled = place(self.from_start(start, length), length);
+            self.block(filled, ACCENT, &format!("{}: {}", bar.name, bar.text));
+            let value = place(self.from_start(start + longest + 120_000, values), values);
+            let strong = Letters {
+                bold: true,
+                ..small(size, INK)
+            };
+            self.text(value, None, "ctr", &[(bar.text.clone(), strong)]);
+        }
+    }
+
+    fn table(&mut self, table: &SlideTable, area: Area) {
+        let columns = table.headers.len().max(1);
+        // The question needs the most room, and "yes" or "no" the least.
+        let widths: Vec<i64> = match columns {
+            3 => vec![area.w * 46 / 100, area.w * 40 / 100, area.w * 14 / 100],
+            n => vec![area.w / n as i64; n],
+        };
+        let height = 480_000;
+        let cell = |text: &str, head: bool| {
+            let letters = Letters {
+                size: 15,
+                color: if head { "FFFFFF" } else { INK },
+                bold: head,
+            };
+            // "r = -0.2" keeps its order inside Arabic.
+            let plain = self.rtl && !text.chars().any(|c| ('\u{621}'..='\u{64a}').contains(&c));
+            let text = match plain {
+                true => format!("\u{200e}{}\u{200e}", text.trim_matches('\u{200e}')),
+                false => text.to_string(),
+            };
+            format!(
+                r#"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr anchor="ctr"><a:lnL w="0"><a:noFill/></a:lnL><a:lnR w="0"><a:noFill/></a:lnR><a:lnT w="0"><a:noFill/></a:lnT><a:lnB w="9525"><a:solidFill><a:srgbClr val="CBD2D9"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:tcPr></a:tc>"#,
+                self.paragraph(&text, letters),
+                if head { ACCENT } else { "FFFFFF" }
+            )
+        };
+        let row = |cells: String| format!(r#"<a:tr h="{height}">{cells}</a:tr>"#);
+        let mut rows = row(table.headers.iter().map(|h| cell(h, true)).collect());
+        for r in &table.rows {
+            let cells = (0..columns).map(|c| cell(r.get(c).map_or("", |t| t.as_str()), false));
+            rows.push_str(&row(cells.collect()));
+        }
+        let grid: String = (widths.iter())
+            .map(|w| format!(r#"<a:gridCol w="{w}"/>"#))
+            .collect();
+        let id = self.id();
+        let area = Area {
+            h: height * (table.rows.len() as i64 + 1),
+            ..area
+        };
+        let _ = write!(
+            self.shapes,
+            r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{id}" name="Table {id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>{}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" rtl="{}"/><a:tblGrid>{grid}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"#,
+            area.xfrm("p"),
+            u8::from(self.rtl)
+        );
+    }
+}
+
+fn slide_xml(slide: &Slide, rtl: bool) -> String {
+    let mut page = Page::new(rtl);
+    let letters = |size, color, bold| Letters { size, color, bold };
+    if slide.cover {
+        page.block(
+            Area {
+                x: page.from_start(0, 240_000),
+                y: 0,
+                w: 240_000,
+                h: HEIGHT,
+            },
+            ACCENT,
+            "",
+        );
+        let title = Area {
+            x: SIDE,
+            y: 1_700_000,
+            w: ROOM,
+            h: 1_900_000,
+        };
+        let large = letters(
+            if slide.title.chars().count() > 90 {
+                32
+            } else {
+                40
+            },
+            INK,
+            true,
+        );
+        page.text(title, Some("title"), "b", &[(slide.title.clone(), large)]);
+        let lines: Vec<_> = (slide.lines.iter())
+            .map(|l| (l.clone(), letters(22, MUTED, false)))
+            .collect();
+        let under = Area {
+            y: 3_850_000,
+            h: 1_400_000,
+            ..title
+        };
+        page.text(under, Some("body"), "t", &lines);
+    } else {
+        let title = Area {
+            x: SIDE,
+            y: 450_000,
+            w: ROOM,
+            h: 1_000_000,
+        };
+        let large = letters(
+            if slide.title.chars().count() > 70 {
+                24
+            } else {
+                30
+            },
+            ACCENT,
+            true,
+        );
+        page.text(title, Some("title"), "ctr", &[(slide.title.clone(), large)]);
+        let (top, bottom) = (1_650_000, 6_000_000);
+        let mut y = top;
+        if let Some(bars) = slide.bars.as_ref().filter(|b| b.max > 0.0) {
+            let h = 420_000 + 620_000 * (bars.bars.len() as i64).min(4);
+            let h = if slide.lines.is_empty() {
+                bottom - top
+            } else {
+                h
+            };
+            page.bars(
+                bars,
+                Area {
+                    x: SIDE,
+                    y,
+                    w: ROOM,
+                    h,
+                },
+            );
+            y += h + 200_000;
+        }
+        if let Some(table) = &slide.table {
+            page.table(
+                table,
+                Area {
+                    x: SIDE,
+                    y,
+                    w: ROOM,
+                    h: 0,
+                },
+            );
+            y += 480_000 * (table.rows.len() as i64 + 1) + 250_000;
+        }
+        if !slide.lines.is_empty() {
+            let size = if slide.lines.len() > 4 || y > top {
+                18
+            } else {
+                22
+            };
+            let lines: Vec<_> = (slide.lines.iter())
+                .map(|l| (l.clone(), letters(size, INK, false)))
+                .collect();
+            let area = Area {
+                x: SIDE,
+                y,
+                w: ROOM,
+                h: (bottom - y).max(400_000),
+            };
+            page.text(area, Some("body"), "t", &lines);
+        }
+        if !slide.note.is_empty() {
+            let area = Area {
+                x: SIDE,
+                y: 6_200_000,
+                w: ROOM,
+                h: 380_000,
+            };
+            page.text(
+                area,
+                None,
+                "ctr",
+                &[(slide.note.clone(), letters(13, MUTED, false))],
+            );
+        }
+    }
+    format!(
+        r#"{HEAD}<p:sld {MAIN}><p:cSld><p:spTree>{GROUP}{}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#,
+        page.shapes
+    )
+}
+
+fn relations(of: &[(String, String)]) -> String {
+    let all: String = (of.iter().enumerate())
+        .map(|(i, (kind, target))| {
+            format!(
+                r#"<Relationship Id="rId{}" Type="{REL}/{kind}" Target="{target}"/>"#,
+                i + 1
+            )
+        })
+        .collect();
+    format!(
+        r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{all}</Relationships>"#
+    )
+}
+
+/// One plain style for titles and text; every slide says its own sizes.
+fn holder(kind: &str, area: Area, id: usize) -> String {
+    let index = if kind == "body" { r#" idx="1""# } else { "" };
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{kind} {id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="{kind}"{index}/></p:nvPr></p:nvSpPr><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>"#,
+        area.xfrm("a")
+    )
+}
+
+fn theme() -> String {
+    let color =
+        |tag: &str, value: &str| format!(r#"<a:{tag}><a:srgbClr val="{value}"/></a:{tag}>"#);
+    let colors: String = [
+        ("dk1", INK),
+        ("lt1", "FFFFFF"),
+        ("dk2", MUTED),
+        ("lt2", PALE),
+        ("accent1", ACCENT),
+        ("accent2", "B45309"),
+        ("accent3", "2F7D5B"),
+        ("accent4", "7A4E9E"),
+        ("accent5", "A23E48"),
+        ("accent6", "5B6770"),
+        ("hlink", ACCENT),
+        ("folHlink", "7A4E9E"),
+    ]
+    .iter()
+    .map(|(tag, value)| color(tag, value))
+    .collect();
+    let font = r#"<a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface="Arial"/>"#;
+    let fill = r#"<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>"#;
+    let line = format!(r#"<a:ln w="9525">{fill}</a:ln>"#);
+    let effect = "<a:effectStyle><a:effectLst/></a:effectStyle>";
+    format!(
+        r#"{HEAD}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Thesis"><a:themeElements><a:clrScheme name="Thesis">{colors}</a:clrScheme><a:fontScheme name="Thesis"><a:majorFont>{font}</a:majorFont><a:minorFont>{font}</a:minorFont></a:fontScheme><a:fmtScheme name="Thesis"><a:fillStyleLst>{}</a:fillStyleLst><a:lnStyleLst>{}</a:lnStyleLst><a:effectStyleLst>{}</a:effectStyleLst><a:bgFillStyleLst>{}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"#,
+        fill.repeat(3),
+        line.repeat(3),
+        effect.repeat(3),
+        fill.repeat(3)
+    )
+}
+
+pub fn presentation(deck: &Deck) -> Result<Vec<u8>, String> {
+    let rtl = deck.locale.eq_ignore_ascii_case("ar");
+    let count = deck.slides.len();
+    let title = Area {
+        x: SIDE,
+        y: 450_000,
+        w: ROOM,
+        h: 1_000_000,
+    };
+    let body = Area {
+        y: 1_650_000,
+        h: 4_350_000,
+        ..title
+    };
+    let holders = holder("title", title, 2) + &holder("body", body, 3);
+    let background = r#"<p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"#;
+    let master = format!(
+        r#"{HEAD}<p:sldMaster {MAIN}><p:cSld>{background}<p:spTree>{GROUP}{holders}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr sz="3000" b="1"/></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr marL="0" indent="0"><a:spcBef><a:spcPts val="900"/></a:spcBef><a:buNone/><a:defRPr sz="2200"/></a:lvl1pPr></p:bodyStyle><p:otherStyle/></p:txStyles></p:sldMaster>"#
+    );
+    let layout = format!(
+        r#"{HEAD}<p:sldLayout {MAIN} type="obj" preserve="1"><p:cSld name="Title and text"><p:spTree>{GROUP}{holders}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>"#
+    );
+    let slide_ids: String = (0..count)
+        .map(|i| format!(r#"<p:sldId id="{}" r:id="rId{}"/>"#, 256 + i, i + 3))
+        .collect();
+    let main = format!(
+        r#"{HEAD}<p:presentation {MAIN} rtl="{}"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>{slide_ids}</p:sldIdLst><p:sldSz cx="{WIDTH}" cy="{HEIGHT}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"#,
+        u8::from(rtl)
+    );
+    let part = |name: &str, kind: &str| {
+        format!(
+            r#"<Override PartName="/ppt/{name}" ContentType="application/vnd.openxmlformats-officedocument.{kind}+xml"/>"#
+        )
+    };
+    let slides: String = (1..=count)
+        .map(|n| part(&format!("slides/slide{n}.xml"), "presentationml.slide"))
+        .collect();
+    let types = format!(
+        r#"{HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{}{}{}{}{slides}</Types>"#,
+        part("presentation.xml", "presentationml.presentation.main"),
+        part(
+            "slideMasters/slideMaster1.xml",
+            "presentationml.slideMaster"
+        ),
+        part(
+            "slideLayouts/slideLayout1.xml",
+            "presentationml.slideLayout"
+        ),
+        part("theme/theme1.xml", "theme"),
+    );
+    let to = |kind: &str, target: &str| (kind.to_string(), target.to_string());
+    let mut from_main = vec![
+        to("slideMaster", "slideMasters/slideMaster1.xml"),
+        to("theme", "theme/theme1.xml"),
+    ];
+    from_main.extend((1..=count).map(|n| to("slide", &format!("slides/slide{n}.xml"))));
+
+    let mut files: Vec<(String, String)> = vec![
+        ("[Content_Types].xml".into(), types),
+        (
+            "_rels/.rels".into(),
+            relations(&[to("officeDocument", "ppt/presentation.xml")]),
+        ),
+        ("ppt/presentation.xml".into(), main),
+        (
+            "ppt/_rels/presentation.xml.rels".into(),
+            relations(&from_main),
+        ),
+        ("ppt/slideMasters/slideMaster1.xml".into(), master),
+        (
+            "ppt/slideMasters/_rels/slideMaster1.xml.rels".into(),
+            relations(&[
+                to("slideLayout", "../slideLayouts/slideLayout1.xml"),
+                to("theme", "../theme/theme1.xml"),
+            ]),
+        ),
+        ("ppt/slideLayouts/slideLayout1.xml".into(), layout),
+        (
+            "ppt/slideLayouts/_rels/slideLayout1.xml.rels".into(),
+            relations(&[to("slideMaster", "../slideMasters/slideMaster1.xml")]),
+        ),
+        ("ppt/theme/theme1.xml".into(), theme()),
+    ];
+    for (i, slide) in deck.slides.iter().enumerate() {
+        let n = i + 1;
+        files.push((format!("ppt/slides/slide{n}.xml"), slide_xml(slide, rtl)));
+        files.push((
+            format!("ppt/slides/_rels/slide{n}.xml.rels"),
+            relations(&[to("slideLayout", "../slideLayouts/slideLayout1.xml")]),
+        ));
+    }
+
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut zip = ZipWriter::new(&mut cursor);
+        let options = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .last_modified_time(DateTime::default());
+        for (name, text) in &files {
+            zip.start_file(name, options)
+                .and_then(|()| Ok(zip.write_all(text.as_bytes())?))
+                .map_err(|e| format!("ZIP write error on {name}: {e}"))?;
+        }
+        zip.finish().map_err(|e| format!("ZIP finish error: {e}"))?;
+    }
+    Ok(cursor.into_inner())
+}

@@ -1,0 +1,198 @@
+import type { AnalysisReport, Bars, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
+import { buildReport, fixed } from "./analysisReport";
+import { cell, find, findingsOf } from "./findings";
+import type { AnalysisItem } from "./outputs";
+
+type Locale = "ar" | "en";
+
+/** More sentences or bars than this stop being short. */
+const MOST = 6;
+const USUAL_ALPHA = 0.7;
+
+/** One result for someone who has never studied statistics. */
+export interface Plain {
+  ask: string;
+  bars: Bars | null;
+  say: string[];
+  /** Whether the data answer clearly; null when the result has no test. */
+  clear: boolean | null;
+}
+
+/** No symbols, no p-values and no causes. What cannot be said plainly without losing its meaning says so. */
+export function explain(result: DataAnalysisResult, locale: Locale): Plain {
+  const ar = locale === "ar";
+  const L = (en: string, arabic: string) => (ar ? arabic : en);
+  const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
+  const ltr = (s: string) => (ar ? `\u200e${s}\u200e` : s);
+  const comma = L(", ", "، ");
+  const { analysis, outcome } = result;
+  const number = (v: number) => fixed(v, 2).replace(/\.?0+$/, "") || "0";
+  const main = findingsOf(result, locale).filter((f) => f.main);
+  const clear = main.length > 0 ? main.some((f) => f.clear) : null;
+  const say: string[] = [];
+  let bars: Bars | null = null;
+
+  const topOf = (names: string[]) => {
+    const tops = new Set(names.map((n) => result.preparation.scores.find((s) => s.name === n)?.max));
+    const [top] = tops;
+    return tops.size === 1 && top !== undefined ? top : null;
+  };
+  /** Lengths start at zero, so they are drawn only where zero is the bottom. */
+  const draw = (caption: string, rows: { name: string; value: number | null }[], top: number | null, unit = "") => {
+    if (rows.length < 1 || rows.length > 10 || rows.some((r) => r.value === null || r.value < 0)) return;
+    const values = rows.map((r) => r.value!);
+    const max = top ?? Math.max(...values) * 1.1;
+    if (max > 0) bars = { caption, max, bars: rows.map((r) => ({ name: r.name, value: r.value!, text: `${number(r.value!)}${unit}` })) };
+  };
+  const chance = L("Such a result would be rare if only chance were at work.", "ونتيجة كهذه نادرة لو كان الأمر مجرد مصادفة.");
+  const unclear = L("The answers do not show this clearly. That does not mean that there is nothing there.", "الإجابات لا تُظهر ذلك بوضوح. وهذا لا يعني أنه غير موجود.");
+  const together = L("Going together does not mean that one of them causes the other.", "ووجود علاقة لا يعني أن أحدهما سبب للآخر.");
+
+  let ask = buildReport(result, locale).title;
+
+  /** The rows that have a name of their own; a last row for everyone has none. */
+  const named = (t: ReturnType<typeof find>, column: string) => (t?.rows ?? []).flatMap((r, i) => (r.label.names.length > 0 ? [{ name: r.label.names.join(" - "), value: cell(t, i, column) }] : []));
+  /** Whole numbers are enough for "of every 100 people". */
+  const whole = (rows: { name: string; value: number | null }[]) => rows.map((r) => ({ ...r, value: r.value === null ? null : Number(fixed(r.value, 0)) }));
+
+  const compared = (table: string, column: string, what: string, first: string) => {
+    const t = find(result, table);
+    const rows = named(t, column);
+    const top = topOf(outcome ? [outcome] : rows.map((r) => r.name));
+    draw(L(`${what} ${first}${top !== null ? `, out of ${top}` : ""}`, `${what} ${first}${top !== null ? ` من ${ltr(String(top))}` : ""}`), rows, top);
+    const known = rows.filter((r): r is { name: string; value: number } => r.value !== null).sort((a, b) => b.value - a.value);
+    if (known.length < 2) return;
+    const [high, low] = [known[0], known.at(-1)!];
+    if (clear) {
+      say.push(L("There is a clear difference.", "يوجد فرق واضح."), chance);
+      // Two middle values can be equal although the people differ.
+      if (high.value > low.value) say.push(L(`The highest is ${quote(high.name)} (${number(high.value)}), and the lowest is ${quote(low.name)} (${number(low.value)}).`, `الأعلى ${quote(high.name)} (${number(high.value)})، والأقل ${quote(low.name)} (${number(low.value)}).`));
+      if (known.length > 2) say.push(L("This does not mean that each of them differs from every other.", "وهذا لا يعني أن كل واحد منها يختلف عن كل الباقين."));
+    } else say.push(unclear);
+  };
+  const [average, middle] = [L("The average", "متوسط"), L("The middle answer", "الإجابة الوسطى في")];
+
+  if (analysis === "compare_groups" && outcome) {
+    ask = L(`Does ${quote(outcome)} differ between the groups of ${quote(result.group ?? "")}?`, `هل يختلف ${quote(outcome)} بين مجموعات ${quote(result.group ?? "")}؟`);
+    if (find(result, "group_stats")) compared("group_stats", "mean", average, L(`of ${quote(outcome)}`, quote(outcome)));
+    else compared("group_ranks", "median", middle, L(`about ${quote(outcome)}`, quote(outcome)));
+  } else if (analysis === "repeated") {
+    const id = find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians";
+    const names = find(result, id)?.rows.map((r) => quote(r.label.names.join(" - "))) ?? [];
+    ask = L(`Do the same people differ between ${names.join(comma)}?`, `هل تختلف درجات الأشخاص أنفسهم بين ${names.join(comma)}؟`);
+    compared(id, id === "repeated_stats" ? "mean" : "median", id === "repeated_stats" ? average : middle, L("of the same people in each", "كل منها للأشخاص أنفسهم"));
+  } else if (analysis === "correlation") {
+    const names = [...new Set(main.flatMap((f) => f.names))].map(quote);
+    ask = names.length === 2 ? L(`Do ${names[0]} and ${names[1]} go together?`, `هل يرتبط ${names[0]} بـ${names[1]}؟`) : L(`Which of these go together: ${names.join(comma)}?`, `أي من هذه يرتبط بعضه ببعض: ${names.join(comma)}؟`);
+    const found = main.filter((f) => f.clear);
+    for (const f of found.slice(0, MOST)) {
+      const [a, b] = f.names.map(quote);
+      say.push(f.sign < 0 ? L(`People who are higher in ${a} tend to be lower in ${b}.`, `الأعلى في ${a} يميل إلى أن يكون أقل في ${b}.`) : L(`People who are higher in ${a} tend to be higher in ${b} too.`, `الأعلى في ${a} يميل إلى أن يكون أعلى في ${b} أيضًا.`));
+    }
+    if (found.length > MOST) say.push(L(`Other pairs that go together: ${found.length - MOST}.`, `أزواج أخرى ترتبط ببعضها: ${found.length - MOST}.`));
+    if (found.length === 0) say.push(unclear);
+    else {
+      if (main.length > found.length) say.push(L(`Pairs where the answers show nothing clear: ${main.length - found.length}.`, `أزواج لا تُظهر الإجابات فيها شيئًا واضحًا: ${main.length - found.length}.`));
+      say.push(together);
+    }
+  } else if (analysis === "association" && find(result, "crosstab") && !find(result, "mcnemar")) {
+    ask = L(`Do ${quote(outcome ?? "")} and ${quote(result.group ?? "")} go together?`, `هل يرتبط ${quote(outcome ?? "")} بـ${quote(result.group ?? "")}؟`);
+    const t = find(result, "crosstab")!;
+    const shares = t.columns.filter((c) => c.key.startsWith("percent|"));
+    if (shares.length === 2) {
+      draw(L(`${quote(shares[0].names[0])}: how many of every 100 people`, `${quote(shares[0].names[0])}: كم شخصًا من كل 100`), whole(named(t, shares[0].key)), 100);
+    }
+    say.push(...(clear ? [L("The answers are divided differently from one group to another.", "تتوزع الإجابات بشكل مختلف من مجموعة إلى أخرى."), chance, together] : [unclear]));
+  } else if (analysis === "regression") {
+    const factors = findingsOf(result, locale).filter((f) => !f.main);
+    const names = factors.map((f) => quote(f.names[0])).join(comma);
+    ask = L(`What goes together with ${quote(outcome ?? "")}?`, `ما الذي يرتبط بـ${quote(outcome ?? "")}؟`);
+    const share = cell(find(result, "model"), 0, "r2");
+    if (share !== null) {
+      draw(L(`How much of the differences between people in ${quote(outcome ?? "")} goes with ${names} together, out of 100`, `كم من الاختلاف بين الناس في ${quote(outcome ?? "")} يرتبط بـ${names} معًا، من 100`), [{ name: L("These together", "هذه معًا"), value: Number(fixed(100 * share, 0)) }, { name: L("Other things", "أشياء أخرى"), value: 100 - Number(fixed(100 * share, 0)) }], 100);
+    }
+    const found = factors.filter((f) => f.clear);
+    for (const f of found.slice(0, MOST)) {
+      const name = quote(f.names[0]);
+      // "V1=2": one group of a column, beside the group that all are compared with.
+      if (f.key.includes("=")) {
+        say.push(f.sign < 0 ? L(`The group ${name} tends to be lower than the group it is compared with.`, `المجموعة ${name} تميل إلى أن تكون أقل من المجموعة التي تُقارن بها.`) : L(`The group ${name} tends to be higher than the group it is compared with.`, `المجموعة ${name} تميل إلى أن تكون أعلى من المجموعة التي تُقارن بها.`));
+        continue;
+      }
+      say.push(
+        factors.length > 1
+          ? f.sign < 0 ? L(`Among people alike in the others, those higher in ${name} tend to be lower in ${quote(outcome ?? "")}.`, `بين المتشابهين في الباقي، الأعلى في ${name} يميل إلى أن يكون أقل في ${quote(outcome ?? "")}.`) : L(`Among people alike in the others, those higher in ${name} tend to be higher in ${quote(outcome ?? "")}.`, `بين المتشابهين في الباقي، الأعلى في ${name} يميل إلى أن يكون أعلى في ${quote(outcome ?? "")}.`)
+          : f.sign < 0 ? L(`Those higher in ${name} tend to be lower in ${quote(outcome ?? "")}.`, `الأعلى في ${name} يميل إلى أن يكون أقل في ${quote(outcome ?? "")}.`) : L(`Those higher in ${name} tend to be higher in ${quote(outcome ?? "")}.`, `الأعلى في ${name} يميل إلى أن يكون أعلى في ${quote(outcome ?? "")}.`),
+      );
+    }
+    const rest = factors.filter((f) => !f.clear);
+    if (rest.length > 0) say.push(L(`The answers show nothing clear for: ${rest.map((f) => quote(f.names[0])).join(comma)}.`, `لا تُظهر الإجابات شيئًا واضحًا عن: ${rest.map((f) => quote(f.names[0])).join(comma)}.`));
+    if (found.length > 0) say.push(together);
+  } else if (analysis === "reliability") {
+    ask = L("Do the items of the questionnaire agree with one another?", "هل تتفق فقرات الاستبيان مع بعضها؟");
+    const alpha = cell(find(result, "reliability"), 0, "alpha");
+    const items = cell(find(result, "reliability"), 0, "items");
+    if (alpha !== null) {
+      say.push(
+        alpha >= USUAL_ALPHA
+          ? L(`Yes, as far as is usually asked. The ${items} items seem to measure one thing.`, `نعم، بالقدر المطلوب عادة. ويبدو أن الفقرات، وعددها ${items}، تقيس شيئًا واحدًا.`)
+          : L(`Less than is usually asked. The average of these ${items} items is therefore less dependable.`, `أقل من القدر المطلوب عادة. ولذلك فمتوسط هذه الفقرات، وعددها ${items}، أقل دقة.`),
+      );
+    }
+  } else if (analysis === "descriptives" || analysis === "item_table") {
+    ask = analysis === "item_table" ? L("How did people answer the items?", "كيف أجاب الناس عن الفقرات؟") : L("What do the answers look like?", "كيف تبدو الإجابات؟");
+    const t = find(result, analysis === "item_table" ? "item_scores" : "descriptives");
+    const rows = named(t, "mean").filter((r): r is { name: string; value: number } => r.value !== null);
+    const tops = new Set(result.preparation.scores.map((s) => s.max));
+    const top = analysis === "item_table" ? (tops.size === 1 ? [...tops][0] : null) : topOf(rows.map((r) => r.name));
+    const sorted = [...rows].sort((a, b) => b.value - a.value);
+    if (top !== null) draw(L(`The average answer, out of ${top}`, `متوسط الإجابات من ${ltr(String(top))}`), sorted.slice(0, 10), top);
+    if (sorted.length > 1 && top !== null) say.push(L(`The highest average is ${quote(sorted[0].name)}, and the lowest is ${quote(sorted.at(-1)!.name)}.`, `أعلى متوسط ${quote(sorted[0].name)}، وأقل متوسط ${quote(sorted.at(-1)!.name)}.`));
+    else for (const r of rows.slice(0, MOST)) say.push(L(`The average of ${quote(r.name)} is ${number(r.value)}${top !== null ? ` out of ${top}` : ""}.`, `متوسط ${quote(r.name)} هو ${number(r.value)}${top !== null ? ` من ${ltr(String(top))}` : ""}.`));
+    const counts = result.tables.find((x) => x.id === "frequencies" && x.rows.filter((r) => r.label.names.length > 0).length > 1 && x.rows.length <= 10);
+    if (counts && !bars) draw(L(`${quote(counts.subject?.names[0] ?? "")}: how many of every 100 people`, `${quote(counts.subject?.names[0] ?? "")}: كم شخصًا من كل 100`), whole(named(counts, "valid_percent")), 100);
+    say.push(L("These describe the people who answered.", "وهذا وصف لمن أجابوا."));
+  } else if (analysis === "raters" && clear !== null) {
+    const names = [...new Set(main.flatMap((f) => f.names))].map(quote).join(comma);
+    ask = names ? L(`Do ${names} agree?`, `هل يتفق ${names}؟`) : ask;
+    say.push(...(clear && main[0].sign >= 0 ? [L("They agree more often than chance alone would give.", "يتفقون أكثر مما تعطيه المصادفة وحدها."), L("That alone does not mean that they agree well.", "وهذا وحده لا يعني أن اتفاقهم كبير.")] : [unclear]));
+  } else if (main.length > 0 && analysis !== "profiles") {
+    for (const f of main.slice(0, MOST)) {
+      const [a, b] = f.names.map(quote);
+      if (f.clear && f.names.length === 2 && f.directions?.[1] === L("They go up together", "علاقة طردية")) {
+        say.push(f.sign < 0 ? L(`Those higher in ${a} tend to be lower in ${b}.`, `الأعلى في ${a} يميل إلى أن يكون أقل في ${b}.`) : L(`Those higher in ${a} tend to be higher in ${b}.`, `الأعلى في ${a} يميل إلى أن يكون أعلى في ${b}.`));
+        continue;
+      }
+      const what = f.clear ? (f.directions && f.sign !== 0 ? f.directions[f.sign < 0 ? 0 : 1] : L("the answers show this clearly", "تُظهر الإجابات ذلك بوضوح")) : L("the answers show nothing clear", "لا تُظهر الإجابات شيئًا واضحًا");
+      say.push(`${f.label}: ${what}.`);
+    }
+    if (main.length > MOST) say.push(L(`Other questions in this result: ${main.length - MOST}.`, `أسئلة أخرى في هذه النتيجة: ${main.length - MOST}.`));
+    if (main.some((f) => !f.clear)) say.push(L("Nothing clear does not mean that there is nothing there.", "وعدم الوضوح لا يعني أنه غير موجود."));
+    if (main.some((f) => f.clear && f.names.length === 2)) say.push(together);
+  } else {
+    say.push(L("This part has no short answer that keeps its meaning. Its details are in the thesis.", "ليس لهذا الجزء إجابة قصيرة تحفظ معناه، وتفاصيله في الرسالة."));
+  }
+  return { ask, bars, say, clear: analysis === "profiles" ? null : clear };
+}
+
+/** The chosen results on a page or two, for the family, the school or the workplace where the study was done. */
+export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale): AnalysisReport {
+  const ar = locale === "ar";
+  const L = (en: string, arabic: string) => (ar ? arabic : en);
+  const blocks: ReportBlock[] = [];
+  const say = (text: string, tone?: "note") => blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
+  if (study.trim()) say(L(`This page is about the study “${study.trim()}”.`, `هذه الصفحة عن دراسة «${study.trim()}».`));
+  const people = Math.max(0, ...chosen.filter((i) => i.result.analysis !== "published").map((i) => i.result.rowsTotal));
+  if (people > 0) say(L(`People who took part: ${people}.`, `عدد المشاركين: ${people}.`));
+  say(L("[Why this study matters, in one or two sentences]", "[أهمية هذه الدراسة في جملة أو جملتين]"));
+  for (const { result } of chosen) {
+    const plain = explain(result, locale);
+    blocks.push({ type: "heading", level: 2, text: plain.ask });
+    if (plain.bars) blocks.push({ type: "bars", ...plain.bars });
+    plain.say.forEach((text) => say(text));
+  }
+  if (chosen.some((i) => findingsOf(i.result, locale).length > 0)) {
+    say(L("“Clear” here means: if there were really nothing there, chance alone would give such a result less than 5 times in every 100.", "المقصود بكلمة «واضح»: لو لم يكن هناك شيء في الحقيقة، لظهرت نتيجة كهذه بالمصادفة أقل من 5 مرات في كل 100 مرة."), "note");
+  }
+  return { locale, title: L("The study in plain words", "الدراسة بكلام بسيط"), paragraphs: [], tables: [], footnotes: [], blocks };
+}
