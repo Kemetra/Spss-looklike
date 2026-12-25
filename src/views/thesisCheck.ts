@@ -101,7 +101,7 @@ const MAIN_TEST = new Set(["t_test", "welch_anova", "anova", "robust_test", "eff
 const COUNT_KEYS = new Set(["n", "count", "missing", "items", "rank", "df", "df1", "df2"]);
 
 /** Numbers that depend on how the errors were calculated. */
-const ERROR_KEYS = new Set(["p", "p_holm", "se", "t", "f", "ci_low", "ci_high"]);
+const ERROR_KEYS = new Set(["p", "p_holm", "p_bonferroni", "se", "t", "f", "ci_low", "ci_high"]);
 
 const labelNames = (l: ResultLabel): string[][][] =>
   l.names.length > 0 ? l.names.map((n) => [words(n)]).filter(([w]) => w.length > 0) : ROW_WORDS[l.key] ? [ROW_WORDS[l.key].map(words)] : [];

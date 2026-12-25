@@ -270,7 +270,7 @@ const DIRECTIONS: Record<string, Pair> = {
 
 const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count", "times"]);
 const ONE_DECIMAL = new Set(["weight", "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone"]);
-const PROBABILITIES = new Set(["p", "p_holm", "p_exact", "same_p", "mean_p", "spread_p"]);
+const PROBABILITIES = new Set(["p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
 const ltr = (s: string, locale: Locale) => (locale === "ar" ? `\u200e${s}\u200e` : s);
