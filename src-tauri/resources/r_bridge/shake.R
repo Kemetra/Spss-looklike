@@ -1,0 +1,240 @@
+# Thesis Studio: "shake the result". The main analysis again under every other choice that a
+# careful researcher could defend. Read by analyze_data.R, which describes the contract.
+#
+# The choices and their order are fixed here, before any number is seen: each way of testing, with
+# each rule for values that are far from the rest and, in a regression, each set of the factors that
+# the person called debatable. Every way is put out, also when it could not be calculated. The
+# order never depends on a result, and nothing here picks a way.
+
+ALPHA <- 0.05
+
+# Outside the box plot's whiskers: `times` lengths of the box beyond its ends. A box without
+# length says nothing about what is far.
+outside_box <- function(x, times) {
+  q <- quantile(x, c(0.25, 0.75), type = 6, names = FALSE)
+  if (q[[2L]] - q[[1L]] <= 1e-10 * max(abs(x))) return(rep(FALSE, length(x)))
+  reach <- times * (q[[2L]] - q[[1L]]) * (1 + 1e-10)
+  x < q[[1L]] - reach | x > q[[2L]] + reach
+}
+
+# One way: its number, the 95% interval, p, and the direction (1, -1, or 0 when there is none).
+way <- function(estimate = NA_real_, low = NA_real_, high = NA_real_, p = NA_real_, direction = 0) {
+  list(estimate = estimate, ci_low = low, ci_high = high, p = p, direction = direction)
+}
+
+# The typical difference between a person of one group and a person of the other (Hodges and
+# Lehmann), with the interval that belongs to the rank test.
+typical_difference <- function(a, b) {
+  # All pairs of very large groups do not fit in memory; evenly spaced people stand for them.
+  thin <- function(x) if (length(x) > 4000L) quantile(x, (seq_len(4000L) - 0.5) / 4000, type = 6, names = FALSE) else x
+  gaps <- sort(as.vector(outer(thin(a), thin(b), "-")))
+  ranks <- rank(on_paper(c(a, b)))
+  total <- length(ranks)
+  pairs <- length(a) * length(b)
+  spread <- pairs / total * (total * (total + 1) / 12 - tie_sum(ranks) / (12 * (total - 1)))
+  # The share of all pairs left outside at each end.
+  cut <- max(0, (pairs / 2 - qnorm(0.975) * sqrt(spread)) / pairs)
+  at <- max(1L, floor(cut * length(gaps)))
+  c(median(gaps), gaps[[at]], gaps[[length(gaps) + 1L - at]])
+}
+
+shake_groups <- function(data) {
+  yv <- opts$outcome
+  gv <- opts$group
+  data <- complete_rows(data[c(yv, gv)])
+  y <- data[[yv]]
+  levels <- sort(unique(data[[gv]]))
+  k <- length(levels)
+  if (k < 2L) fail("need_two_groups", gv)
+  if (k > 20L) fail("too_many_groups", gv)
+  if (is_constant(y)) fail("constant_column", yv)
+  g <- factor(data[[gv]], levels = levels)
+  if (any(table(g) < 2)) fail("group_too_small", level_ref(gv, levels[[which(table(g) < 2)[[1L]]]]))
+  if (k == 2L) note("compared", paste(level_ref(gv, levels[[1L]]), level_ref(gv, levels[[2L]]), sep = "|"))
+  far <- function(times) as.logical(ave(as.numeric(y), g, FUN = function(x) outside_box(x, times)))
+  tests <- if (identical(opts$ranks, "yes")) c("ranks", "welch", "equal") else c("welch", "equal", "ranks")
+
+  try_way <- function(test, keep, dropped) {
+    y <- y[keep]
+    g <- g[keep]
+    n <- as.numeric(table(g))
+    if (any(n < 2) || is_constant(y)) return(way())
+    if (test == "ranks") {
+      y <- on_paper(y)
+      ranks <- rank(y)
+      total <- sum(n)
+      spread <- total * (total + 1) / 12 - tie_sum(ranks) / (12 * (total - 1))
+      sums <- as.numeric(tapply(ranks, g, sum))
+      if (k > 2L) {
+        h <- sum(n * (sums / n - (total + 1) / 2)^2) / spread
+        return(way(h / (total - 1), p = pchisq(h, k - 1, lower.tail = FALSE)))
+      }
+      pairs <- n[[1L]] * n[[2L]]
+      above <- sums[[1L]] - n[[1L]] * (n[[1L]] + 1) / 2 - pairs / 2
+      p <- if (total <= EXACT_LIMIT) exact_rank_sum(ranks, n[[1L]], sums[[1L]]) else two_sided(above / sqrt(spread * pairs / total))
+      typical <- typical_difference(y[g == levels[[1L]]], y[g == levels[[2L]]])
+      return(way(typical[[1L]], typical[[2L]], typical[[3L]], p, sign(above)))
+    }
+    s <- as.numeric(tapply(y, g, function(x) if (is_constant(x)) 0 else sd(x)))
+    if (all(s == 0)) return(way())
+    if (k == 2L) {
+      tt <- t.test(y[g == levels[[1L]]], y[g == levels[[2L]]], var.equal = test == "equal")
+      gap <- tt$estimate[[1L]] - tt$estimate[[2L]]
+      return(way(gap, tt$conf.int[[1L]], tt$conf.int[[2L]], tt$p.value, sign(gap)))
+    }
+    if (test == "welch" && any(s == 0)) return(way())
+    a <- anova(lm(y ~ g))
+    p <- if (test == "equal") a[["Pr(>F)"]][[1L]] else oneway.test(y ~ g, var.equal = FALSE)$p.value
+    way(a[["Sum Sq"]][[1L]] / sum(a[["Sum Sq"]]), p = p)
+  }
+  put_ways(tests, list(all = rep(TRUE, length(y)), no_extreme = !far(3), no_far = !far(1.5)), list(character()), try_way)
+}
+
+shake_pair <- function(data) {
+  vars <- opts$variables
+  pair <- opts$focal
+  if (identical(opts$rows, "complete")) data <- data[stats::complete.cases(data[vars]), , drop = FALSE]
+  data <- complete_rows(data[pair])
+  x <- data[[1L]]
+  y <- data[[2L]]
+  if (length(x) < 3L) fail("too_few_rows", paste(pair, collapse = "|"))
+  for (v in pair) if (is_constant(data[[v]])) fail("constant_column", v)
+  far <- function(times) outside_box(x, times) | outside_box(y, times)
+
+  try_way <- function(method, keep, dropped) {
+    x <- x[keep]
+    y <- y[keep]
+    n <- length(x)
+    if (n < 3L || is_constant(x) || is_constant(y)) return(way())
+    if (method == "spearman") {
+      x <- rank(on_paper(x))
+      y <- rank(on_paper(y))
+    }
+    ct <- suppressWarnings(cor.test(x, y, method = method, exact = FALSE))
+    r <- max(-1, min(1, ct$estimate[[1L]]))
+    if (1 - abs(r) < 1e-12) return(way(r, p = 0, direction = sign(r)))
+    ci <- c(NA_real_, NA_real_)
+    if (n > 3L) {
+      se <- if (method == "pearson") 1 / sqrt(n - 3) else sqrt((1 + r^2 / 2) / (n - 3))
+      ci <- tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se)
+    }
+    way(r, ci[[1L]], ci[[2L]], ct$p.value, sign(r))
+  }
+  put_ways(unique(c(opts$method, "pearson", "spearman")), list(all = rep(TRUE, length(x)), no_extreme = !far(3), no_far = !far(1.5)), list(character()), try_way)
+}
+
+shake_regression <- function(data) {
+  yv <- opts$outcome
+  xs <- opts$predictors
+  data <- complete_rows(data[c(yv, xs)])
+  y <- data[[yv]]
+  if (length(y) < 3L) fail("too_few_rows")
+  if (is_constant(y)) fail("constant_column", yv)
+  # The columns of the model, and the factor that each belongs to.
+  X <- list()
+  from <- character()
+  for (v in xs) {
+    x <- data[[v]]
+    if (is_constant(x)) fail("constant_column", v)
+    if (v %in% opts$categorical) {
+      levels <- sort(unique(x))
+      if (length(levels) > 20L) fail("too_many_groups", v)
+      for (l in levels[-1L]) X[[level_ref(v, l)]] <- as.numeric(x == l)
+      if (startsWith(opts$focal, paste0(v, "="))) note("compared", paste(opts$focal, level_ref(v, levels[[1L]]), sep = "|"))
+      from <- c(from, rep(v, length(levels) - 1L))
+    } else {
+      X[[v]] <- x
+      from <- c(from, v)
+    }
+  }
+  X <- do.call(cbind, X)
+  if (length(y) <= ncol(X) + 1L) fail("too_few_rows")
+  focal <- opts$focal
+  if (!focal %in% colnames(X)) fail("choose_columns")
+  whole <- lm(y ~ X)
+  if (anyNA(coef(whole))) fail("overlapping_predictors", colnames(X)[which(is.na(coef(whole)[-1L]))[[1L]]])
+  # Judged once, in the main model, so that every set of factors is tried on the same people.
+  outer <- unname(rstudent(whole))
+  pull <- unname(cooks.distance(whole))
+  people <- list(
+    all = rep(TRUE, length(y)),
+    no_residual = !(is.finite(outer) & abs(outer) > 3),
+    no_pull = !(is.finite(pull) & pull > 4 / length(y))
+  )
+  debated <- opts$debated
+  sets <- list(character())
+  for (v in debated) sets <- c(sets, lapply(sets, function(s) c(s, v)))
+  sets <- sets[order(lengths(sets))]
+
+  try_way <- function(errors, keep, dropped) {
+    y <- y[keep]
+    X <- X[keep, !from %in% dropped, drop = FALSE]
+    # A group that nobody is left in has no column.
+    X <- X[, colnames(X) == focal | apply(X, 2L, function(x) !is_constant(x)), drop = FALSE]
+    df <- length(y) - ncol(X) - 1L
+    if (df < 1L || is_constant(y) || is_constant(X[, focal])) return(way())
+    fit <- lm(y ~ X)
+    if (anyNA(coef(fit))) return(way())
+    e <- residuals(fit)
+    if (sum(e^2) <= 1e-20 * sum((y - mean(y))^2)) return(way())
+    at <- match(focal, colnames(X)) + 1L
+    b <- coef(fit)[[at]]
+    # The row of (X'X)^-1 X' that gives this coefficient.
+    weights <- backsolve(qr.R(fit$qr), t(qr.Q(fit$qr)))[at, ]
+    se <- if (errors == "usual") sqrt(sum(weights^2) * sum(e^2) / df) else {
+      free <- 1 - hatvalues(fit)
+      if (any(free < 1e-8)) return(way())
+      sqrt(sum((weights * e / free)^2))
+    }
+    half <- qt(0.975, df) * se
+    way(b, b - half, b + half, 2 * pt(-abs(b / se), df), sign(b))
+  }
+  put_ways(if (identical(opts$errors, "hc3")) c("hc3", "usual") else c("usual", "hc3"), people, sets, try_way)
+}
+
+# Every way, the main one first, then what they say together and for each choice. `try_way` gets a
+# test, the people who stay, and the factors left out.
+put_ways <- function(tests, people, sets, try_way) {
+  # A rule that leaves nobody out, or the same people as another, is not another way.
+  for (rule in names(people)[-1L]) {
+    note(paste0("far_", rule), sum(!people[[rule]]))
+    others <- people[seq_len(match(rule, names(people)) - 1L)]
+    if (any(vapply(others, identical, TRUE, people[[rule]]))) people[[rule]] <- NULL
+  }
+  ways <- list()
+  for (set in sets) for (rule in names(people)) for (test in tests) {
+    keep <- people[[rule]]
+    found <- try_way(test, keep, set)
+    if (!is.finite(found$p)) found$p <- NA_real_
+    ways[[length(ways) + 1L]] <- c(found, list(test = test, rule = rule, set = paste(set, collapse = "|"), n = sum(keep)))
+  }
+  get <- function(name) unlist(lapply(ways, `[[`, name))
+  p <- get("p")
+  clear <- p < ALPHA
+  if (is.na(clear[[1L]])) fail("main_not_calculated")
+  towards <- get("direction")
+  # The same conclusion as the main analysis: a clear result in the same direction, or no clear one.
+  same <- if (clear[[1L]]) clear & towards == towards[[1L]] else !clear
+  against <- clear & (towards * towards[[1L]] < 0)
+  for (i in seq_along(ways)) {
+    w <- ways[[i]]
+    put("shake", paste(c(w$test, w$rule, if (nzchar(w$set)) c("without", w$set)), collapse = "|"),
+      estimate = w$estimate, ci_low = w$ci_low, ci_high = w$ci_high, p = w$p, n = w$n, same = as.numeric(same[[i]]))
+  }
+  count <- function(row, these) {
+    put("shake_choices", row, ways = sum(these), same_result = sum(same[these], na.rm = TRUE),
+      other_result = sum(!same[these], na.rm = TRUE), not_calculated = sum(is.na(same[these])))
+  }
+  count("all_ways", rep(TRUE, length(ways)))
+  if (length(tests) > 1L) for (test in tests) count(test, get("test") == test)
+  if (length(people) > 1L) for (rule in names(people)) count(rule, get("rule") == rule)
+  if (length(sets) > 1L) for (set in sets) {
+    name <- paste(set, collapse = "|")
+    count(if (nzchar(name)) paste0("without|", name) else "all_factors", get("set") == name)
+  }
+  if (any(against, na.rm = TRUE)) note("opposite_ways", sum(against, na.rm = TRUE))
+}
+
+shake <- function(data) {
+  switch(opts$base, compare_groups = shake_groups(data), correlation = shake_pair(data), regression = shake_regression(data))
+}

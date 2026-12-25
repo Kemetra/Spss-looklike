@@ -30,9 +30,10 @@ export type AnalysisKind =
   | "published"
   | "ask"
   | "prediction"
-  | "checkup";
-/** Asked about a regression on the page rather than chosen from the list. */
-export type FollowUpKind = "ask" | "prediction" | "checkup";
+  | "checkup"
+  | "shake";
+/** Asked about a result on the page rather than chosen from the list. */
+export type FollowUpKind = "ask" | "prediction" | "checkup" | "shake";
 /** What judges gave: answers without an order, with one, amounts, or opinions of experts on items. */
 export type RatingTask = "names" | "ordered" | "amounts" | "experts";
 export interface Rating {
@@ -252,6 +253,8 @@ export interface DataAnalysisRequest {
   further: Further;
   /** Only when `analysis` is "ask". */
   question?: AnalysisQuestion;
+  /** Only when `analysis` is "shake". */
+  shake?: ShakeRecord;
   /** The smallest difference, or correlation, that matters to the person. Changes no number. */
   matters: number | null;
   /** Logistic regression: the answer whose chances are asked about. */
@@ -303,6 +306,17 @@ export interface AnalysisQuestion {
   matters: number | null;
 }
 
+/** The main analysis that is tried in other ways, and why it was chosen. Column keys in a request, names in a result. */
+export interface ShakeRecord {
+  base: "compare_groups" | "correlation" | "regression";
+  /** A correlation: its two columns. A regression: a factor; in a result, a group stands after its column. */
+  focal: string[];
+  /** Factors that could be in the model or not. */
+  debated: string[];
+  /** Written before the other ways were calculated. */
+  reason: string;
+}
+
 /** The values of one factor among the people in a regression. */
 export interface Factor {
   key: string;
@@ -340,6 +354,8 @@ export interface DataAnalysisResult {
   further?: Further;
   /** The question as people read it. */
   question?: { factor: string; from: string; to: string; matters: number | null; groups: boolean; others: string[] } | null;
+  /** Missing in results of an older version. */
+  shake?: ShakeRecord | null;
   /** Missing in results of an older version. */
   matters?: number | null;
   /** The second grouping column. Missing in results of an older version, as is the next one. */
@@ -464,6 +480,18 @@ export type ReportFigure =
       x: string;
       y: string;
       points: { name: string; value: number; low: number; high: number }[];
+    }
+  | {
+      /** One analysis done in several ways, in the order given. */
+      type: "ways";
+      caption: string;
+      x: string;
+      /** The word beside the first way, which is the main analysis. */
+      main: string;
+      /** The word for a way that could not be calculated. */
+      lost: string;
+      /** `group` is a heading above the way. */
+      ways: { name: string; group: string | null; estimate: number | null; low: number | null; high: number | null; clear: boolean }[];
     }
   | {
       type: "means";

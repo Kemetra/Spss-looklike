@@ -588,6 +588,109 @@ def turning(rows, check):
     }
 
 
+def shake(rows, check):
+    """Every way of each main analysis, in the order of the choices: factors, people, test."""
+    groups = check["shake"]["base"] == "compare_groups"
+    if groups:
+        parts = by_group(rows, check)
+        far = lambda times: [~outside(g, times) for g in parts]
+        tests = ["ranks", "welch", "equal"] if check.get("ranks") else ["welch", "equal", "ranks"]
+        people = [[np.ones(len(g), bool) for g in parts], far(3), far(1.5)]
+        way = lambda test, keep, left_out: compare_once([g[k] for g, k in zip(parts, keep)], test)
+        size = lambda keep: sum(k.sum() for k in keep)
+        same = lambda a, b: all((p == q).all() for p, q in zip(a, b))
+        sets = [()]
+    elif check["shake"]["base"] == "correlation":
+        pair = [column(rows, v) for v in check["shake"]["focal"]]
+        far = lambda times: ~(outside(pair[0], times) | outside(pair[1], times))
+        tests = ["spearman", "pearson"] if check.get("method") == "spearman" else ["pearson", "spearman"]
+        people = [np.ones(len(rows), bool), far(3), far(1.5)]
+        way = lambda test, keep, left_out: correlate_once(*(x[keep] for x in pair), test)
+        size, same, sets = np.sum, np.array_equal, [()]
+    else:
+        y, names = column(rows, check["outcome"]), check["variables"]
+        X = np.column_stack([np.ones(len(y))] + [column(rows, v) for v in names])
+        # Everyone left out in turn, which is what the studentized residual and Cook's distance describe.
+        whole = np.linalg.lstsq(X, y, rcond=None)[0]
+        mse = ((y - X @ whole) ** 2).sum() / (len(y) - X.shape[1])
+        outer, pull = np.zeros(len(y)), np.zeros(len(y))
+        for i in range(len(y)):
+            rest = np.arange(len(y)) != i
+            b = np.linalg.lstsq(X[rest], y[rest], rcond=None)[0]
+            s2 = ((y[rest] - X[rest] @ b) ** 2).sum() / (rest.sum() - X.shape[1])
+            outer[i] = (y[i] - X[i] @ b) / np.sqrt(s2 * (1 + X[i] @ np.linalg.solve(X[rest].T @ X[rest], X[i])))
+            pull[i] = ((X @ (whole - b)) ** 2).sum() / (X.shape[1] * mse)
+        people = [np.ones(len(y), bool), abs(outer) <= 3, pull <= 4 / len(y)]
+        tests = ["hc3", "usual"] if check.get("robust") else ["usual", "hc3"]
+        size, same = np.sum, np.array_equal
+        debated = check["shake"].get("debated", [])
+        sets = [s for size_of in range(len(debated) + 1) for s in combinations(debated, size_of)]
+
+        def way(errors, keep, left_out):
+            inside = [v for v in names if v not in left_out]
+            Z = np.column_stack([X[keep, 0]] + [X[keep, 1 + names.index(v)] for v in inside])
+            at, bread, df = 1 + inside.index(check["shake"]["focal"][0]), np.linalg.inv(Z.T @ Z), keep.sum() - Z.shape[1]
+            b = bread @ Z.T @ y[keep]
+            e = y[keep] - Z @ b
+            spread = np.diag(np.full(len(e), e @ e / df)) if errors == "usual" else np.diag((e / (1 - np.diag(Z @ bread @ Z.T))) ** 2)
+            se = np.sqrt((bread @ Z.T @ spread @ Z @ bread)[at, at])
+            half = stats.t.ppf(0.975, df) * se
+            return b[at], b[at] - half, b[at] + half, 2 * stats.t.sf(abs(b[at] / se), df), np.sign(b[at])
+
+    kept = [k for i, k in enumerate(people) if not any(same(k, other) for other in people[:i])]
+    out, ways = {}, []
+    for left_out in sets:
+        for keep in kept:
+            for test in tests:
+                found = way(test, keep, left_out)
+                for col, v in zip(("estimate", "ci_low", "ci_high", "p"), found):
+                    out["shake", len(ways), col] = v
+                out["shake", len(ways), "n"] = size(keep)
+                ways.append(found)
+    main = ways[0]
+    agree = sum((w[3] < 0.05 and w[4] == main[4]) if main[3] < 0.05 else w[3] >= 0.05 for w in ways)
+    out["shake_choices", 0, "ways"], out["shake_choices", 0, "same_result"] = len(ways), agree
+    return out
+
+
+def outside(x, times):
+    q1, q3 = np.percentile(x, [25, 75], method="weibull")
+    reach = times * (q3 - q1)
+    return ((x < q1 - reach - 1e-9) | (x > q3 + reach + 1e-9)) & (q3 > q1)
+
+
+def compare_once(parts, test):
+    """The difference (or, with more than two groups, the share of the spread) with its interval, p and direction."""
+    if len(parts) > 2:
+        if test == "ranks":
+            h, p = stats.kruskal(*parts)
+            return h / (sum(map(len, parts)) - 1), None, None, p, 0
+        everyone = np.concatenate(parts)
+        between = sum(len(g) * (g.mean() - everyone.mean()) ** 2 for g in parts)
+        return between / ((everyone - everyone.mean()) ** 2).sum(), None, None, stats.f_oneway(*parts, equal_var=test == "equal")[1], 0
+    a, b = parts
+    if test != "ranks":
+        t = stats.ttest_ind(a, b, equal_var=test == "equal")
+        ci = t.confidence_interval()
+        return a.mean() - b.mean(), ci.low, ci.high, t.pvalue, np.sign(t.statistic)
+    u = stats.mannwhitneyu(a, b, use_continuity=False, method="asymptotic")
+    gaps, pairs, n = np.sort([p - q for p in a for q in b]), len(a) * len(b), len(a) + len(b)
+    ties = np.unique(np.concatenate([a, b]), return_counts=True)[1]
+    reach = stats.norm.ppf(0.975) * np.sqrt(pairs / 12 * (n + 1 - (ties**3 - ties).sum() / (n * (n - 1))))
+    cut = max(int(np.floor(pairs / 2 - reach)), 1)
+    return np.median(gaps), gaps[cut - 1], gaps[pairs - cut], u.pvalue, np.sign(u.statistic - pairs / 2)
+
+
+def correlate_once(x, y, test):
+    n = len(x)
+    if test == "spearman":
+        x, y = stats.rankdata(x), stats.rankdata(y)
+    r = np.corrcoef(x, y)[0, 1]
+    se = np.sqrt((1 + r**2 / 2 if test == "spearman" else 1) / (n - 3))
+    low, high = (np.tanh(np.arctanh(r) + side * stats.norm.ppf(0.975) * se) for side in (-1, 1))
+    return r, low, high, 2 * stats.t.sf(abs(r) * np.sqrt((n - 2) / (1 - r**2)), n - 2), np.sign(r)
+
+
 def pls_more(rows, check):
     """What matters most for the last construct, and the model in each of two groups."""
     parts, arrows = check["structure"]["constructs"], check["structure"]["paths"]
@@ -1073,6 +1176,7 @@ METHODS = {
     "agreement": agreement,
     "importance": importance,
     "turning": turning,
+    "shake": shake,
     "logistic": logistic,
     "factorial": factorial,
     "find_factors": find_factors,
@@ -1090,7 +1194,7 @@ def main():
     for check in json.loads((RESOURCES / "checks" / "checks.json").read_text(encoding="utf-8")):
         if check["source"] != "python":
             continue
-        methods = RANK_METHODS if check.get("ranks") else METHODS
+        methods = RANK_METHODS if check.get("ranks") and check["analysis"] != "shake" else METHODS
         method = pls_more if check["analysis"] == "pls" and check.get("group") else methods[check["analysis"]]
         values = method(read(check["file"]), check)
         for v in check["values"]:

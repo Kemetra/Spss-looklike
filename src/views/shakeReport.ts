@@ -1,0 +1,249 @@
+import type { DataAnalysisResult, ReportFigure, ResultLabel, ShakeRecord } from "../types/dataAnalysis";
+import type { ShownTable } from "./spssOrder";
+
+/** "Shake the result": the main analysis beside every other defensible choice, always in the same order. */
+type Locale = "ar" | "en";
+type Pair = readonly [en: string, ar: string];
+
+export const SHAKE_TITLE: Pair = ["The result under other choices", "النتيجة مع اختيارات أخرى"];
+
+export const SHAKE_TABLES: Record<string, Pair> = {
+  shake: ["Every way that was tried", "كل الطرق التي جُرّبت"],
+  shake_choices: ["The result by each choice", "النتيجة مع كل اختيار"],
+};
+
+export const SHAKE_WORDS: Record<string, Pair> = {
+  ways: ["Ways", "عدد الطرق"],
+  same: ["Beside the main analysis", "مقارنة بالأساسي"],
+  same_result: ["Same result", "نفس النتيجة"],
+  other_result: ["Another result", "نتيجة أخرى"],
+  not_calculated: ["Not calculated", "تعذر حسابها"],
+};
+
+const TESTS: Record<"two" | "many" | "other", Record<string, Pair>> = {
+  two: { welch: ["Welch's t-test", "اختبار ولش"], equal: ["Ordinary t-test", "اختبار ت المعتاد"], ranks: ["Mann-Whitney, by ranks", "مان ويتني بالرتب"] },
+  many: { welch: ["Welch's ANOVA", "تحليل التباين بطريقة ولش"], equal: ["Ordinary ANOVA", "تحليل التباين المعتاد"], ranks: ["Kruskal-Wallis, by ranks", "كروسكال واليس بالرتب"] },
+  other: {
+    pearson: ["Pearson", "ارتباط بيرسون"],
+    spearman: ["Spearman, by ranks", "ارتباط سبيرمان بالرتب"],
+    usual: ["Usual errors", "أخطاء معيارية معتادة"],
+    hc3: ["Robust errors (HC3)", "أخطاء معيارية متينة (HC3)"],
+  },
+};
+
+const PEOPLE: Record<string, Pair> = {
+  all: ["everyone", "كل الأشخاص"],
+  no_extreme: ["without extreme values", "بدون القيم المتطرفة"],
+  no_far: ["without far values", "بدون القيم البعيدة"],
+  no_residual: ["without people far from the model", "بدون البعيدين عن النموذج"],
+  no_pull: ["without influential people", "بدون الأكثر تأثيرًا على النتيجة"],
+};
+
+export const testsOf = (base: ShakeRecord["base"], groups: number) =>
+  Object.entries(base === "compare_groups" ? TESTS[groups === 2 ? "two" : "many"] : TESTS.other)
+    .filter(([key]) => base === "compare_groups" || ["pearson", "spearman"].includes(key) === (base === "correlation"));
+export const peopleOf = (base: ShakeRecord["base"]) =>
+  Object.entries(PEOPLE).filter(([key]) => key === "all" || ["no_residual", "no_pull"].includes(key) === (base === "regression"));
+
+/** Two groups are named in a note, because the number is the first minus the second. */
+const pairOf = (result: DataAnalysisResult) => result.notes.find((n) => n.code === "compared")?.detail.names ?? null;
+
+function wordsOf(result: DataAnalysisResult, locale: Locale) {
+  const at = locale === "ar" ? 1 : 0;
+  const base = result.shake!.base;
+  const kinds = base === "compare_groups" ? TESTS[pairOf(result) ? "two" : "many"] : TESTS.other;
+  const without = (names: string[]) => (locale === "ar" ? `بدون ${names.join(" و")}` : `without ${names.join(" and ")}`);
+  /** A way ("hc3|all|without|V2"), one choice ("hc3") or a set of factors ("without|V2"). */
+  const parts = ({ key, names }: ResultLabel) => {
+    const [first, second] = key.split("|");
+    if (first === "without") return { test: "", people: "", factors: without(names) };
+    return { test: kinds[first]?.[at] ?? "", people: (PEOPLE[second] ?? PEOPLE[first])?.[at] ?? "", factors: names.length > 0 ? without(names) : "" };
+  };
+  const name = (l: ResultLabel) => {
+    if (l.key === "all_ways") return ["All the ways", "كل الطرق"][at];
+    if (l.key === "all_factors") return ["With all the factors", "مع كل العوامل"][at];
+    const { test, people, factors } = parts(l);
+    const text = [test, people, factors].filter(Boolean).join(locale === "ar" ? "، " : ", ");
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+  const number: Pair =
+    base === "correlation" ? ["Correlation (r)", "الارتباط (r)"]
+      : base === "regression" ? ["Coefficient B", "معامل الانحدار B"]
+        : pairOf(result) ? ["Difference", "الفرق"] : ["Effect size", "حجم الأثر"];
+  return { at, parts, name, number: number[at] };
+}
+
+const word = (text: string): ResultLabel[] => [{ key: text, names: [text] }];
+
+/** The tables with the choices in words. How many people each rule leaves out goes to the notes below. */
+export function shapeShake(result: DataAnalysisResult, t: ShownTable, locale: Locale): ShownTable {
+  if (!result.shake || !(t.id in SHAKE_TABLES)) return t;
+  const { at, name, number } = wordsOf(result, locale);
+  const same = t.columns.findIndex((c) => c.format === "same");
+  const verdict = (v: unknown) => word(SHAKE_WORDS[v === 1 ? "same_result" : v === 0 ? "other_result" : "not_calculated"][at]);
+  return {
+    ...t,
+    columns: t.columns.map((c) => (c.format === "estimate" ? { ...c, label: { ...c.label, names: [number] } } : c)),
+    rows: t.rows.map((r, i) => ({
+      label: { ...r.label, names: [t.id === "shake" && i === 0 ? `${name(r.label)} (${["main analysis", "التحليل الأساسي"][at]})` : name(r.label)] },
+      cells: r.cells.map((v, c) => (c !== same ? v : i === 0 ? word(["Main", "الأساسي"][at]) : verdict(v))),
+    })),
+  };
+}
+
+interface Tools {
+  locale: Locale;
+  num: (key: string, v: number | null) => string;
+  pText: (p: number) => string;
+}
+
+const clear = (p: number | null) => p !== null && p < 0.05;
+
+export function describeShake(result: DataAnalysisResult, { locale, num, pText }: Tools) {
+  const paragraphs: string[] = [];
+  const footnotes: string[] = [];
+  const figures: ReportFigure[] = [];
+  const shake = result.shake;
+  const table = (id: string) => result.tables.find((t) => t.id === id);
+  const [ways, choices] = [table("shake"), table("shake_choices")];
+  if (result.analysis !== "shake" || !shake || !ways?.rows.length || !choices?.rows.length) return { paragraphs, footnotes, figures };
+
+  const { at, parts, name, number } = wordsOf(result, locale);
+  const say = (en: string, ar: string) => void paragraphs.push(locale === "ar" ? ar : en);
+  const foot = (en: string, ar: string) => void footnotes.push(locale === "ar" ? ar : en);
+  const cell = (t: typeof ways, row: number, col: string) => t.rows[row].cells[t.columns.findIndex((c) => c.key === col)] ?? null;
+  const all = ways.rows.map((r, i) => {
+    const [estimate, low, high, p, n] = ["estimate", "ci_low", "ci_high", "p", "n"].map((c) => cell(ways, i, c));
+    return { label: r.label, estimate, low, high, p, n };
+  });
+  const main = all[0];
+  const [b, p] = [main.estimate ?? 0, main.p ?? 1];
+  const y = result.outcome ?? "";
+  const pair = pairOf(result);
+  const list = (names: string[]) => names.join(locale === "ar" ? "، " : ", ");
+
+  const interval = main.low === null || main.high === null ? "" : locale === "ar" ? `، فترة الثقة 95% من ${num("b", main.low)} إلى ${num("b", main.high)}\u200f` : `, 95% interval ${num("b", main.low)} to ${num("b", main.high)}`;
+  const stats = `${number} = ${num("b", b)}${interval}${locale === "ar" ? "، " : ", "}${pText(p)}`;
+  const [first, second] = shake.base === "correlation" ? shake.focal : (pair ?? []);
+  const factor = shake.focal[0];
+  const found: Pair =
+    shake.base === "correlation"
+      ? b > 0 ? [`“${first}” and “${second}” go up together`, `العلاقة بين «${first}» و«${second}» طردية`] : [`“${first}” and “${second}” move in opposite directions`, `العلاقة بين «${first}» و«${second}» عكسية`]
+      : pair
+        ? b === 0
+          ? [`“${y}” differs between “${first}” and “${second}”`, `يختلف «${y}» بين «${first}» و«${second}»`]
+          : [`“${y}” is ${b > 0 ? "higher" : "lower"} in “${first}” than in “${second}”`, `«${y}» ${b > 0 ? "أعلى" : "أقل"} في «${first}» من «${second}»`]
+        : shake.base === "compare_groups"
+          ? [`“${y}” differs between the groups of “${result.group}”`, `يختلف «${y}» بين مجموعات «${result.group}»`]
+          : [`“${factor}” has a ${b > 0 ? "positive" : "negative"} relationship with “${y}”`, `العلاقة بين «${factor}» و«${y}» ${b > 0 ? "موجبة" : "سالبة"}`];
+  const sought: Pair = shake.base === "compare_groups" ? ["a difference", "فرق"] : ["a relationship", "علاقة"];
+  const unclear: Pair = [`There is no sufficient evidence of ${sought[0]}`, `لا توجد أدلة كافية على وجود ${sought[1]}`];
+  const finding = (clear(p) ? found : unclear)[at];
+  say(`Main analysis (${name(main.label)}): ${finding} (${stats}).`, `التحليل الأساسي (${name(main.label)}): ${finding} (${stats}).`);
+  say(`The reason for this analysis, written before the other ways were calculated: “${shake.reason}”`, `سبب اختيار هذا التحليل، وهو مكتوب قبل حساب الطرق الأخرى: «${shake.reason}»`);
+
+  const [total, same, other, lost] = ["ways", "same_result", "other_result", "not_calculated"].map((c) => cell(choices, 0, c) ?? 0);
+  if (other === 0 && lost === 0) {
+    say(`Number of ways: ${total}, the main one included. All of them lead to the same result.`, `عدد الطرق: ${total}، منها التحليل الأساسي. كلها تصل إلى نفس النتيجة.`);
+  } else {
+    say(
+      `Number of ways: ${total}, the main one included. The same result: ${same}. Another result: ${other}.${lost > 0 ? ` Not calculated: ${lost}.` : ""}`,
+      `عدد الطرق: ${total}، منها التحليل الأساسي. نفس النتيجة: ${same}. نتيجة أخرى: ${other}.${lost > 0 ? ` تعذر حسابها: ${lost}.` : ""}`,
+    );
+  }
+  if (other > 0) {
+    // The choices where another result is more common than among all the ways.
+    const where = choices.rows.flatMap((r, i) => {
+      const [of, differ] = [cell(choices, i, "ways") ?? 0, cell(choices, i, "other_result") ?? 0];
+      return i > 0 && differ / of > other / total ? [locale === "ar" ? `${name(r.label)} (${differ} من ${of})` : `${name(r.label)} (${differ} of ${of})`] : [];
+    });
+    if (where.length > 0) say(`Another result appears most with: ${where.join("; ")}.`, `تظهر النتيجة الأخرى أكثر مع: ${where.join("؛ ")}.`);
+    const against = Number(result.notes.find((n) => n.code === "opposite_ways")?.detail.key ?? 0);
+    if (against > 0) say(`Ways with a clear result in the opposite direction: ${against}.`, `طرق نتيجتها واضحة لكن في الاتجاه المعاكس: ${against}.`);
+    if (clear(p)) {
+      say("So the result depends on these choices, and any report of it has to name them.", "إذن النتيجة تتأثر بهذه الاختيارات، ويجب ذكر ذلك معها.");
+    } else {
+      say(
+        "Some ways give p below .05. This can happen by chance when many ways are tried, so they do not replace the main result.",
+        "بعض الطرق أعطت قيمة احتمالية أقل من .05. قد يحدث هذا بالصدفة عند تجربة طرق كثيرة، فهي لا تحل محل النتيجة الأساسية.",
+      );
+    }
+  }
+  const estimates = all.flatMap((w) => (w.estimate === null ? [] : [w.estimate]));
+  // Effect sizes of the three tests for many groups are not one measure.
+  if (main.low !== null) {
+    const [from, to] = [Math.min(...estimates), Math.max(...estimates)].map((v) => num("b", v));
+    say(`Across all the ways, the number is between ${from} and ${to}.`, `في كل الطرق، يقع الرقم بين ${from} و${to}.`);
+  }
+  say(
+    "All the ways use the same people, so their count is not a probability and adds no new evidence. The main analysis stays the one that was chosen first.",
+    "كل الطرق تستخدم الأشخاص أنفسهم، فعددها ليس احتمالًا ولا يضيف دليلًا جديدًا. ويبقى التحليل الأساسي هو الذي اختير أولًا.",
+  );
+
+  if (pair) foot(`The number is “${pair[0]}” minus “${pair[1]}”.`, `الرقم هو «${pair[0]}» ناقص «${pair[1]}».`);
+  foot(
+    "The ways and their order are fixed before anything is calculated, and all of them are shown. The same result means: p on the same side of .05, and when it is below, the same direction.",
+    "الطرق وترتيبها ثابتة قبل أي حساب، وكلها معروضة. نفس النتيجة تعني أن القيمة الاحتمالية على نفس الجانب من .05، وإن كانت أقل منه فالاتجاه واحد أيضًا.",
+  );
+  const rules = result.notes.filter((n) => n.code.startsWith("far_")).map((n) => ({ rule: n.code.slice(4), people: n.detail.key }));
+  const left = (rule: string) => rules.find((r) => r.rule === rule)?.people ?? "0";
+  if (shake.base === "regression") {
+    foot(
+      `People far from the model: a deleted studentized residual beyond 3 (${left("no_residual")}). Influential people: Cook's distance above 4/n (${left("no_pull")}). Both are judged once, in the main model.`,
+      `البعيدون عن النموذج: من تتجاوز بواقيهم المعيارية المحذوفة 3 (عددهم ${left("no_residual")}). الأكثر تأثيرًا: من تزيد مسافة كوك لديهم عن 4 مقسومة على عدد الأشخاص (عددهم ${left("no_pull")}). ويُحسب الاثنان مرة واحدة في النموذج الأساسي.`,
+    );
+    if (shake.debated.length > 0) {
+      foot(
+        `Factors that could be in the model or not, as named before the calculation: ${list(shake.debated)}. Every way uses the people who answered all the factors.`,
+        `عوامل يمكن أن تكون في النموذج أو خارجه، كما حُددت قبل الحساب: ${list(shake.debated)}. وكل الطرق تشمل من أجابوا عن كل العوامل.`,
+      );
+    }
+  } else {
+    const inside: Pair = shake.base === "compare_groups" ? [" of their group", " في مجموعتها"] : [" of either column", " في أي من العمودين"];
+    foot(
+      `Extreme values: more than 3 times the interquartile range beyond the quartiles${inside[0]} (${left("no_extreme")} people). Far values: more than 1.5 times, as in a box plot (${left("no_far")} people).`,
+      `القيم المتطرفة: تبعد عن الربيعين${inside[1]} أكثر من 3 أمثال المدى الربيعي (عدد أصحابها ${left("no_extreme")}). القيم البعيدة: أكثر من 1.5 مثل، كما في رسم الصندوق (عدد أصحابها ${left("no_far")}).`,
+    );
+  }
+  const used = new Set(ways.rows.map((r) => r.label.key.split("|")[1]));
+  const skipped = rules.filter((r) => !used.has(r.rule)).map((r) => name({ key: r.rule, names: [] }));
+  if (skipped.length > 0) {
+    foot(
+      `Not a separate way here, because it leaves out nobody or the same people as another rule: ${list(skipped)}.`,
+      `لم تُحسب كطريقة منفصلة، لأنها لا تنطبق على أحد أو تنطبق على نفس أشخاص قاعدة أخرى: ${list(skipped)}.`,
+    );
+  }
+  if (shake.base === "compare_groups") {
+    if (pair) foot("By ranks, the difference is the typical one between a person of each group (Hodges-Lehmann), with its own interval.", "في الطريقة بالرتب، الفرق هو الفرق المعتاد بين شخص من كل مجموعة (هودجز-ليمان)، وله فترة ثقة خاصة به.");
+    else foot("Effect size: eta squared, and epsilon squared by ranks. The two are not the same measure.", "حجم الأثر: مربع إيتا، ومربع إبسلون في الطريقة بالرتب. وهما مقياسان مختلفان.");
+  }
+  foot(
+    "People who were left out while preparing the data are not in any of these ways. The idea is known as multiverse analysis (Steegen et al., 2016).",
+    "من استُبعدوا عند تجهيز البيانات ليسوا في أي من هذه الطرق. وتُعرف الفكرة باسم Multiverse analysis (Steegen et al., 2016).",
+  );
+
+  const headed = shake.debated.length > 0;
+  figures.push({
+    type: "ways",
+    caption: [
+      "Each row is one way, in a fixed order. The line is the 95% interval. A filled dot means p below .05. The dashed line is the main analysis.",
+      "كل صف طريقة واحدة، بترتيب ثابت. الخط الأفقي هو فترة الثقة 95%. الدائرة الممتلئة تعني قيمة احتمالية أقل من .05. والخط المتقطع هو التحليل الأساسي.",
+    ][at],
+    x: shake.base === "regression" && pair ? `${number}: ${pair.join(locale === "ar" ? " ناقص " : " minus ")}` : number,
+    main: ["Main", "الأساسي"][at],
+    lost: SHAKE_WORDS.not_calculated[at],
+    ways: all.map((w, i) => {
+      const { test, people, factors } = parts(w.label);
+      const before = i > 0 ? parts(all[i - 1].label).factors : null;
+      const group = factors ? factors.charAt(0).toUpperCase() + factors.slice(1) : name({ key: "all_factors", names: [] });
+      return { name: `${test}${locale === "ar" ? "، " : ", "}${people}`, group: headed && before !== factors ? group : null, estimate: w.estimate, low: w.low, high: w.high, clear: clear(w.p) };
+    }),
+  });
+  return { paragraphs, footnotes, figures };
+}
+
+/** What a saved result says it was about. */
+export const shakeAbout = (result: DataAnalysisResult): string[] => {
+  const { base, focal } = result.shake!;
+  return base === "correlation" ? focal : [result.outcome, base === "regression" ? focal.join(": ") : result.group].filter((x): x is string => Boolean(x));
+};

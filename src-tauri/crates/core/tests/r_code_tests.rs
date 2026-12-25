@@ -252,6 +252,8 @@ fn newer_questions() {
         json!({"analysis": "importance", "outcome": "V19", "variables": ["V17", "V18"]}),
         json!({"analysis": "turning", "outcome": "V19", "variables": [], "model": {"focal": "V17"}}),
         json!({"analysis": "answer_signs", "variables": ["V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"]}),
+        json!({"analysis": "shake", "outcome": "V19", "variables": ["V17", "V18"], "shake": {"base": "regression", "focal": ["V17"], "debated": ["V18"], "reason": "سبب"}}),
+        json!({"analysis": "shake", "outcome": "V19", "group": "V1", "variables": [], "shake": {"base": "compare_groups", "reason": "سبب"}}),
         json!({"analysis": "logistic", "outcome": "V1", "event": 2, "variables": ["V17", "V3"]}),
         json!({"analysis": "factorial", "outcome": "V19", "group": "V3", "second": "V1", "variables": ["V17"], "robust": true}),
         json!({"analysis": "find_factors", "variables": ["V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"], "factoring": {}}),

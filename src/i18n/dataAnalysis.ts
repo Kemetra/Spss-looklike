@@ -112,6 +112,7 @@ const en = {
     ask: ["Ask the result", "How different is the result at two values of one factor?"],
     checkup: ["Check-up of the regression", "Does it suit the data, and does one person turn the answer?"],
     prediction: ["Prediction for new people", "How close is the regression for people it has not seen?"],
+    shake: ["Shake the result", "Does the result hold under the other choices that could be defended?"],
   } as Record<AnalysisKind, readonly [string, string]>,
   pick: {
     outcomeCompare: "The number to compare",
@@ -285,6 +286,8 @@ const en = {
     two_answers_needed: "This comparison needs a column with exactly two answers:",
     same_answers_needed: "The two columns need the same two answers, written in the same way.",
     outside_seen: "Nobody in your data has this value, so the model cannot answer:",
+    no_reason: "Write why you chose the main analysis first.",
+    main_not_calculated: "The main analysis has no p-value here, so there is nothing to compare the other ways with.",
     incomplete_question: "Choose a factor and two different values.",
     too_few_to_hide: "There are too few people for this test. It needs at least 20 with complete answers, and more when there are many factors.",
     cannot_hide_person: "This test cannot hide one of the people, because nobody else has the same group or value. Join small groups together or leave that column out.",
@@ -434,6 +437,7 @@ const ar: typeof en = {
     ask: ["اسأل النتيجة", "كم تختلف النتيجة عند قيمتين لعامل واحد؟"],
     checkup: ["كشف على الانحدار", "هل يناسب البيانات؟ وهل شخص واحد يقلب النتيجة؟"],
     prediction: ["التوقع لأشخاص جدد", "ما مدى قرب الانحدار من الحقيقة لأشخاص لم يرهم؟"],
+    shake: ["رج النتيجة", "هل تثبت النتيجة مع الاختيارات الأخرى المقبولة علميًا؟"],
   },
   pick: {
     outcomeCompare: "الرقم الذي نقارنه",
@@ -616,6 +620,8 @@ const ar: typeof en = {
     two_answers_needed: "هذه المقارنة تحتاج إلى عمود فيه إجابتان فقط:",
     same_answers_needed: "يجب أن يحتوي العمودان على نفس الإجابتين، مكتوبتين بنفس الطريقة.",
     outside_seen: "لا يوجد أحد في بياناتك عنده هذه القيمة، فلا يمكن للنموذج أن يجيب:",
+    no_reason: "اكتب أولًا سبب اختيارك للتحليل الأساسي.",
+    main_not_calculated: "التحليل الأساسي ليس له قيمة احتمالية هنا، فلا يوجد ما تُقارن به الطرق الأخرى.",
     incomplete_question: "اختر عاملًا وقيمتين مختلفتين.",
     too_few_to_hide: "عدد الأشخاص قليل لهذا الاختبار. يحتاج إلى 20 شخصًا على الأقل بإجابات كاملة، وأكثر من ذلك إذا كانت العوامل كثيرة.",
     cannot_hide_person: "لا يمكن إخفاء أحد الأشخاص في هذا الاختبار، لأنه وحده في مجموعته أو له قيمة ليست عند غيره. ادمج المجموعات الصغيرة أو اترك هذا العمود.",

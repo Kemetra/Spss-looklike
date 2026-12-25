@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Factoring, FollowUpKind, Preparation, RatingTask, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Factoring, FollowUpKind, Preparation, RatingTask, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
@@ -489,7 +489,7 @@ export interface Made {
   /** What R was asked, without the token of the file. A repeat must ask the same. */
   request: DataAnalysisRequest;
   /** Set for something that was asked about a result; `work` then describes that result. */
-  followUp: { kind: FollowUpKind; question: AnalysisQuestion | null } | null;
+  followUp: { kind: FollowUpKind; question: AnalysisQuestion | null; shake?: ShakeRecord } | null;
   /** Rows of the file that this one result was calculated without. */
   leaveOut?: number[];
 }
@@ -498,7 +498,7 @@ export interface Made {
 export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }: Omit<Made, "request">): DataAnalysisRequest | null {
   const { request } = readChoices(data, work.choices);
   if (request && leaveOut) return { ...request, leaveOut };
-  return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined } : request;
+  return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined, ...(followUp.shake && { shake: followUp.shake }) } : request;
 }
 
 /** The open file and the choices, without any rows. */
@@ -536,6 +536,9 @@ function readPreparation(raw: unknown): Preparation {
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
 }
+
+export const isShakeRecord = (x: unknown): x is ShakeRecord =>
+  isObject(x) && ["compare_groups", "correlation", "regression"].some((b) => b === x.base) && isStrings(x.focal) && isStrings(x.debated) && typeof x.reason === "string";
 
 const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
 
@@ -584,7 +587,9 @@ export function readMade(raw: unknown): Made | null {
   if (!isObject(followUp)) return null;
   const q = followUp.question;
   const asked = isObject(q) && typeof q.factor === "string" && typeof q.from === "number" && typeof q.to === "number" && (q.matters === null || typeof q.matters === "number");
-  return (followUp.kind === "ask" && asked) || ((followUp.kind === "prediction" || followUp.kind === "checkup") && q === null) ? { work, request, followUp: followUp as unknown as Made["followUp"] } : null;
+  const { shake } = followUp;
+  const shaken = followUp.kind === "shake" && q === null && isShakeRecord(shake);
+  return (followUp.kind === "ask" && asked) || ((followUp.kind === "prediction" || followUp.kind === "checkup") && q === null) || shaken ? { work, request, followUp: followUp as unknown as Made["followUp"] } : null;
 }
 
 /** A total averages the scores of axes instead of items. */

@@ -8,6 +8,7 @@ import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSi
 import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, raterWords } from "./ratersReport";
 import { CLASSIC_COUNTS, CLASSIC_PROBABILITIES, CLASSIC_TABLES, CLASSIC_TITLES, CLASSIC_WORDS, OWN_CLASSIC_TABLES, classicRow, classicTable, classicWords, describeClassic } from "./classicReport";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
+import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 
 import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
@@ -47,6 +48,7 @@ const TITLES: Record<string, Pair> = {
   theories: ["Two theories", "مواجهة نظريتين"],
   ask: ["Question about the result", "سؤال عن النتيجة"],
   prediction: ["Prediction for new people", "التوقع لأشخاص جدد"],
+  shake: SHAKE_TITLE,
 };
 
 /** SPSS's own table names, so that a result can be compared with a book or another thesis. */
@@ -105,6 +107,7 @@ const TABLES: Record<string, Pair> = {
   pls_total_indirect: ["All indirect routes together (total indirect effects)", "مجموع العلاقات غير المباشرة"],
   pls_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
   ...PLS_MORE_TABLES,
+  ...SHAKE_TABLES,
   ...FURTHER_TABLES,
   theory_support: ["How well each explanation fits", "مدى ملاءمة كل تفسير للبيانات"],
   theory_ratio: ["One theory against the other (Bayes factor)", "كل نظرية مقابل الأخرى (معامل بايز)"],
@@ -126,7 +129,7 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
@@ -136,6 +139,7 @@ const WORDS: Record<string, Pair> = {
   ...CLASSIC_WORDS,
   ...SEM_WORDS,
   ...PLS_MORE_WORDS,
+  ...SHAKE_WORDS,
   ...FURTHER_WORDS,
   n: ["N", "العدد (N)"],
   frequency: ["Frequency", "التكرار"],
@@ -288,7 +292,7 @@ const DIRECTIONS: Record<string, Pair> = {
   "0": ["not clear", "غير واضحة"],
 };
 
-const COUNTS = new Set(["n", "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...FURTHER_COUNTS]);
+const COUNTS = new Set(["n", "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...FURTHER_COUNTS]);
 const ONE_DECIMAL = new Set(["weight", "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...FURTHER_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", ...CLASSIC_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
@@ -796,6 +800,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
   const six = describeSix(result, tools);
   paragraphs.push(...six.paragraphs);
   figures.push(...six.figures);
+  const shaken = describeShake(result, tools);
+  paragraphs.push(...shaken.paragraphs);
+  figures.push(...shaken.figures);
   const classic = describeClassic(result, { ...tools, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...classic.paragraphs);
   figures.push(...classic.figures);
@@ -951,7 +958,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
     const [en, ar] = name;
     return locale === "en" ? en : OUR_TABLES.has(id) ? ar : `${ar} (${en})`;
   };
-  const tables = inSpssOrder(result).map((t) => filled(shapeSix(t, locale))).map((t) => {
+  const tables = inSpssOrder(result).map((t) => filled(shapeShake(result, shapeSix(t, locale), locale))).map((t) => {
     const isLevel = (i: number) => t.columns[i].format === "level";
     const isWord = (i: number) => isLevel(i) || t.columns[i].format === "direction";
     const subject = t.subject ? `: ${label(t.subject)}` : "";
@@ -1177,6 +1184,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
       );
     }
   }
+  footnotes.push(...shaken.footnotes);
   if (result.missingCodes.length > 0) {
     const codes = result.missingCodes.map((m) => `${m.column} (${ltr(String(m.value), locale)})`).join(locale === "ar" ? "، " : ", ");
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
@@ -1289,6 +1297,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale): Analysis
       ? [map.nodes[map.focal].name, outcome].join(comma)
       : model
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
+    : result.analysis === "shake" && result.shake
+      ? shakeAbout(result).join(comma)
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
       : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by "));
