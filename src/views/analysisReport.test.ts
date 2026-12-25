@@ -189,3 +189,42 @@ it("shows an English name beside the Arabic one only where SPSS has that table",
   const items = { ...mediation(0.01, 0.52), analysis: "item_table" as const, tables: [table("item_counts", "S", ["n"], [cells("V1", ["Q1"], [5])])] };
   expect(buildReport(items, "ar").tables[0].title).toBe("إجابات كل فقرة: S");
 });
+
+describe("a question about a regression", () => {
+  const cells = (cols: string[], rows: [string, number[]][]) => ({ columns: cols.map(word), rows: rows.map(([k, c]) => ({ label: word(k), cells: c })) });
+  const asked = (diff: number, low: number, high: number, matters: number | null): DataAnalysisResult => ({
+    ...tTest(0.01, -0.9),
+    analysis: "ask",
+    outcome: "Satisfaction",
+    group: null,
+    question: { factor: "Training", from: "2", to: "4", matters, groups: false, others: ["Age"] },
+    tables: [
+      { id: "answer", subject: null, ...cells(["diff", "se", "ci_low", "ci_high"], [["difference", [diff, 0.1, low, high]]]) },
+      { id: "expected", subject: null, ...cells(["expected", "se", "ci_low", "ci_high"], [["from", [3, 0.1, 2.8, 3.2]], ["to", [3 + diff, 0.1, 2.9 + diff, 3.2 + diff]]]) },
+    ],
+  });
+  const words = (r: DataAnalysisResult) => buildReport(r, "en").paragraphs.join(" ");
+
+  it("says how large the difference is, with its interval and without a cause", () => {
+    const text = words(asked(0.6, 0.4, 0.8, null));
+    expect(text).toContain("is 4 instead of 2, with the other factors alike");
+    expect(text).toContain("higher by 0.600 (95% interval of the difference: 0.400 to 0.800)");
+    expect(text).toContain("does not show that changing the factor would change the result");
+    expect(text).not.toContain("care about");
+    expect(words(asked(-0.6, -0.8, -0.4, null))).toContain("lower by 0.600");
+  });
+
+  it("judges the whole interval against the smallest difference that matters", () => {
+    expect(words(asked(0.6, 0.4, 0.8, 0.3))).toContain("The difference matters");
+    expect(words(asked(-0.6, -0.8, -0.4, 0.3))).toContain("The difference matters");
+    expect(words(asked(0.1, 0.02, 0.18, 0.3))).toContain("too small to matter");
+    expect(words(asked(0.1, -0.2, 0.4, 0.3))).toMatch(/includes zero.*not enough information/);
+  });
+
+  it("draws both averages and names the values in the table", () => {
+    const report = buildReport(asked(0.6, 0.4, 0.8, null), "en");
+    expect(report.figures).toMatchObject([{ type: "change", points: [{ name: "2", value: 3 }, { name: "4", value: 3.6 }] }]);
+    expect(report.tables[1].rows.map((r) => r[0])).toEqual(["Training: 2", "Training: 4"]);
+    expect(buildReport(asked(0.6, 0.4, 0.8, null), "ar").tables.map((t) => t.title).join()).not.toContain("(");
+  });
+});

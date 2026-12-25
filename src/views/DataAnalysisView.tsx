@@ -6,6 +6,7 @@ import { AiResult } from "../components/AiResult";
 import { PageTabs } from "../components/PageTabs";
 import { AiSuggest, type Suggestion } from "../components/AiSuggest";
 import { ReportBody } from "../components/ReportBody";
+import { AskPanel } from "./AskPanel";
 import { ModelPicker } from "./ModelPicker";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -446,6 +447,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <ReportBody report={report} />
         </section>
       )}
+
+      {result?.analysis === "regression" && result.factors && result.factors.length > 0 && <AskPanel factors={result.factors} result={result} session={session} />}
 
       {report && result && fresh && ai.on && (
         <AiResult
