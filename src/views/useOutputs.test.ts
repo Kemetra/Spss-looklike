@@ -25,6 +25,7 @@ const made: Made = {
   request: {
     token: "", analysis: "descriptives", outcome: null, group: null, variables: ["V1"], method: "pearson", completeRows: false, robust: false, ranks: false,
     scheffe: false, paired: false, categories: [], missingCodes: [], model: null, structure: null, theories: [], map: null, matters: null,
+    further: { split: false, times: [], others: [], count: null },
   },
 };
 

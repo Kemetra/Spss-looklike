@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resultForAi } from "../ai";
 import { DEFAULT_SAVED, lookOf } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
@@ -242,6 +243,20 @@ describe("the chapter", () => {
     const chapter = buildChapter(chapterOf([hypothesis("a", [link("welch", { skip: [first] })])]), list, look, "en");
     expect(tablesOf(chapter).some((t) => t.title.includes("Group Statistics"))).toBe(false);
     expect(textOf(chapter)).toContain("Reason for choosing it: My supervisor asked for it.");
+  });
+
+  it("leaves out tables with a row for each person, as what the AI gets does", () => {
+    for (const [name, id] of [["checkup", "pulling_people"], ["answer_signs", "signed_people"], ["growth", "growth_up"]]) {
+      const ids = results[name].tables.map((t) => t.id);
+      expect(ids).toContain(id);
+      const report = buildReport(results[name], "en");
+      const hidden = report.tables.filter((t) => t.onePerRow).map((t) => t.title);
+      expect(hidden, name).toHaveLength(1);
+      expect(resultForAi(report, "f.csv").tables, name).toHaveLength(ids.length - 1);
+      const chapter = buildChapter(chapterOf([hypothesis("a", [link(name)])]), [item(name)], look, "en");
+      expect(tablesOf(chapter).some((t) => t.title.includes(hidden[0])), name).toBe(false);
+      expect(textOf(chapter).join("\n"), name).not.toMatch(/last table|table shows the first/);
+    }
   });
 
   it("never talks to the person, claims proof, or leaves an SPSS name in an Arabic title", () => {

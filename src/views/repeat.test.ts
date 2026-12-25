@@ -71,6 +71,12 @@ describe("repeating one result", () => {
     expect(run.mock.lastCall![0].structure).toMatchObject({ constructs: [{ items: ["V4", "V3", "V2"] }], errors: [["V4", "V2"]] });
   });
 
+  it("moves the reasons for a change with their columns, and keeps the times", async () => {
+    now = file(["unused", "extra", "score", "age"], "new");
+    await again(step({ kind: "growth", chosen: ["V1", "V2", "V3"], others: ["V4"], times: { V2: "2", V3: "5" } }));
+    expect(run.mock.lastCall![0]).toMatchObject({ variables: ["V4", "V3", "V2"], further: { times: [0, 2, 5], others: ["V1"] } });
+  });
+
   it("stops instead of running with fewer columns or another question", async () => {
     now = file(["age", "extra"], "new");
     await expect(again(step({ chosen: ["V1", "V2", "V3"] }))).rejects.toMatchObject({ code: "columns_gone", detail: "score" });

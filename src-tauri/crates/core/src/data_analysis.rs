@@ -28,6 +28,12 @@ const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 const TESTS: &str = include_str!("../../../resources/r_bridge/tests.R");
 /// The cause map, which also uses the models.
 const CAUSE_MAP: &str = include_str!("../../../resources/r_bridge/cause_map.R");
+/// People inside places, and change over time.
+const MIXED: &str = include_str!("../../../resources/r_bridge/mixed.R");
+/// A regression with missing answers.
+const MISSING: &str = include_str!("../../../resources/r_bridge/missing.R");
+/// Groups that are hidden in the answers.
+const PROFILES: &str = include_str!("../../../resources/r_bridge/profiles.R");
 /// Two people, shares of factors, turning points and careless answers, read after the models.
 const EXTRAS: &str = include_str!("../../../resources/r_bridge/extras.R");
 /// Numbers typed from the tables of a published study, read by the script above.
@@ -41,7 +47,7 @@ const CHECKUP: &str = include_str!("../../../resources/r_bridge/checkup.R");
 /// The axes behind a set of items.
 const FACTORS: &str = include_str!("../../../resources/r_bridge/factors.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 14] = [
+pub(crate) const PARTS: [(&str, &str); 17] = [
     ("models.R", MODELS),
     ("prediction.R", PREDICTION),
     ("pls.R", PLS),
@@ -56,6 +62,9 @@ pub(crate) const PARTS: [(&str, &str); 14] = [
     ("factorial.R", FACTORIAL),
     ("checkup.R", CHECKUP),
     ("factors.R", FACTORS),
+    ("mixed.R", MIXED),
+    ("missing.R", MISSING),
+    ("profiles.R", PROFILES),
 ];
 pub(crate) const RUN_PREFIX: &str = "thesis-studio-run-";
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(120);
@@ -116,6 +125,14 @@ pub enum AnalysisKind {
     Prediction,
     /// Does a regression suit the data, and does one person turn its answer?
     Checkup,
+    /// A regression on people inside places: `group` says which place.
+    Nested,
+    /// How the same people change over three or more times. `variables` are the times in order.
+    Growth,
+    /// A regression that fills the missing answers many times instead of leaving people out.
+    MissingAnswers,
+    /// Hidden groups of people with alike answers to `variables`.
+    Profiles,
 }
 
 impl AnalysisKind {
@@ -146,6 +163,10 @@ impl AnalysisKind {
             Self::Factorial => "factorial",
             Self::FindFactors => "find_factors",
             Self::Checkup => "checkup",
+            Self::Nested => "nested",
+            Self::Growth => "growth",
+            Self::MissingAnswers => "missing_answers",
+            Self::Profiles => "profiles",
         }
     }
 }
@@ -210,6 +231,9 @@ pub struct DataAnalysisRequest {
     /// `Ask` only, beside the columns of the regression it is about.
     #[serde(default)]
     pub question: Option<Question>,
+    /// People inside places, change over time, missing answers and hidden groups.
+    #[serde(default)]
+    pub further: Further,
     /// The smallest difference, or correlation, that matters to the person. Changes no number.
     #[serde(default)]
     pub matters: Option<f64>,
@@ -253,6 +277,23 @@ pub enum Rotation {
     Varimax,
     None,
 }
+
+/// Choices of the later analyses: `others` by key in a request, by name in a result.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Further {
+    /// Places: separate the average of a place from the distance of a person from it.
+    pub split: bool,
+    /// Change over time: when each column was measured, such as months.
+    pub times: Vec<f64>,
+    /// What may explain the change; the columns that help to fill gaps; or the columns to compare
+    /// hidden groups on.
+    pub others: Vec<String>,
+    /// How many hidden groups. Without it, as many as fit best.
+    pub count: Option<u8>,
+}
+
+const MOST_HIDDEN_GROUPS: u8 = 8;
 
 /// The constructs of a PLS-SEM or CB-SEM model and its arrows: items by key in a request, by name in a result.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -432,6 +473,7 @@ impl DataAnalysisRequest {
                 .flat_map(|s| s.constructs.iter().flat_map(|c| &c.items)),
         )
         .chain(self.map.iter().flat_map(CauseMap::columns))
+        .chain(&self.further.others)
     }
 }
 
@@ -488,6 +530,7 @@ pub struct DataAnalysisResult {
     pub theories: Vec<Theory>,
     pub map: Option<CauseMap>,
     pub question: Option<NamedQuestion>,
+    pub further: Further,
     pub matters: Option<f64>,
     pub second: Option<String>,
     pub factoring: Option<Factoring>,
@@ -1198,6 +1241,84 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 push(&format!("check{i}"), &keys.collect::<CoreResult<Vec<_>>>()?);
             }
         }
+        AnalysisKind::Nested
+        | AnalysisKind::Growth
+        | AnalysisKind::MissingAnswers
+        | AnalysisKind::Profiles => {
+            let further = &req.further;
+            let growth = req.analysis == AnalysisKind::Growth;
+            let columns = further.others.len() + variables.len();
+            if columns > 30 {
+                return Err(CoreError::data("too_many_columns", "30"));
+            }
+            let mut seen: Vec<&String> = Vec::new();
+            for v in req.columns() {
+                known_column(data, v)?;
+                if seen.contains(&v) {
+                    return Err(CoreError::data("same_column_twice", ""));
+                }
+                seen.push(v);
+            }
+            match req.analysis {
+                AnalysisKind::Growth => {
+                    at_least(3)?;
+                    let rising = further.times.windows(2).all(|t| t[0] < t[1]);
+                    if further.times.len() != variables.len()
+                        || !rising
+                        || !further.times.iter().all(|t| t.is_finite())
+                    {
+                        return Err(CoreError::data("wrong_times", ""));
+                    }
+                }
+                AnalysisKind::Profiles => at_least(2)?,
+                AnalysisKind::MissingAnswers => at_least(1)?,
+                _ => {}
+            }
+            if growth || req.analysis == AnalysisKind::Profiles {
+                for v in &variables {
+                    quantity(v)?;
+                }
+                push("variables", &variables);
+            } else {
+                let outcome = chosen(&req.outcome)?;
+                quantity(&outcome)?;
+                push("outcome", &[&outcome]);
+                push("predictors", &variables);
+            }
+            if req.analysis == AnalysisKind::Nested {
+                push("group", &[&chosen(&req.group)?]);
+                if further.split {
+                    push("split", &[&"yes".to_string()]);
+                }
+            } else {
+                push("others", &further.others.iter().collect::<Vec<_>>());
+            }
+            let times: Vec<String> = further.times.iter().map(f64::to_string).collect();
+            if growth {
+                push("times", &times.iter().collect::<Vec<_>>());
+            }
+            if let Some(count) = further
+                .count
+                .filter(|_| req.analysis == AnalysisKind::Profiles)
+            {
+                if !(2..=MOST_HIDDEN_GROUPS).contains(&count) {
+                    return Err(CoreError::data("choose_columns", ""));
+                }
+                push("count", &[&count.to_string()]);
+            }
+            let text: Vec<&String> = variables
+                .iter()
+                .copied()
+                .chain(&further.others)
+                .filter(|v| {
+                    req.categories.contains(v)
+                        || data
+                            .index_of(v)
+                            .is_some_and(|i| data.summary.columns[i].kind == ColumnKind::Text)
+                })
+                .collect();
+            push("categorical", &text);
+        }
     }
     Ok(args)
 }
@@ -1609,6 +1730,12 @@ pub fn run_analysis(
         question: (req.question.as_ref())
             .filter(|_| req.analysis == AnalysisKind::Ask)
             .map(|q| named_question(data, req, q)),
+        further: Further {
+            others: (req.further.others.iter())
+                .map(|k| column_name(data, k))
+                .collect(),
+            ..req.further.clone()
+        },
         matters: req.matters,
         second: (req.second.as_deref())
             .filter(|_| req.analysis == AnalysisKind::Factorial)
@@ -1649,6 +1776,20 @@ pub fn run_analysis(
             "_seen" => add_seen(data, &mut result.factors, &row, &col, &value),
             "_n" => result.rows_used = value.parse().unwrap_or(0),
             "_r" => result.r_version = value,
+            // R counts the rows it was given; people know the rows of their file.
+            "growth_up" | "growth_down" => {
+                let place = row.parse::<usize>().ok().and_then(|r| r.checked_sub(1));
+                let number = place.and_then(|r| data.row_numbers.get(r));
+                let row = number.map_or(row.clone(), |n| n.to_string());
+                add_cell(
+                    |r| ResultLabel {
+                        key: r.to_string(),
+                        names: vec![],
+                    },
+                    &mut result.tables,
+                    [&table, &row, &col, &value],
+                );
+            }
             _ => add_cell(
                 |r| resolve(data, constructs, r),
                 &mut result.tables,

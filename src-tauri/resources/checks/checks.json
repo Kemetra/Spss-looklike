@@ -3953,5 +3953,376 @@
         }
       }
     ]
+  },
+  {
+    "id": "python_nested",
+    "source": "python",
+    "title": {
+      "en": "Measurements inside children (Potthoff and Roy, 1964)",
+      "ar": "قياسات داخل أطفال (بوتهوف وروي، 1964)"
+    },
+    "url": "https://doi.org/10.2307/2334137",
+    "file": "potthoff_long",
+    "analysis": "nested",
+    "outcome": "distance",
+    "group": "child",
+    "variables": [
+      "age",
+      "sex"
+    ],
+    "values": [
+      {
+        "table": "place_share",
+        "row": 0,
+        "col": "icc",
+        "expected": "0.4322",
+        "label": {
+          "en": "Share of the place (ICC)",
+          "ar": "نصيب المكان (ICC)"
+        }
+      },
+      {
+        "table": "nested_coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "0.6602",
+        "label": {
+          "en": "Age: coefficient B",
+          "ar": "العمر: معامل الانحدار B"
+        }
+      },
+      {
+        "table": "nested_coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.0616",
+        "label": {
+          "en": "Age: standard error",
+          "ar": "العمر: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "nested_coefficients",
+        "row": 2,
+        "col": "b",
+        "expected": "-2.3210",
+        "label": {
+          "en": "Sex: coefficient B",
+          "ar": "النوع: معامل الانحدار B"
+        }
+      },
+      {
+        "table": "nested_coefficients",
+        "row": 2,
+        "col": "se",
+        "expected": "0.7614",
+        "label": {
+          "en": "Sex: standard error",
+          "ar": "النوع: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "nested_variance",
+        "row": 0,
+        "col": "after",
+        "expected": "3.2668",
+        "label": {
+          "en": "Variance between places",
+          "ar": "التباين بين الأماكن"
+        }
+      },
+      {
+        "table": "nested_variance",
+        "row": 1,
+        "col": "after",
+        "expected": "2.0495",
+        "label": {
+          "en": "Variance inside places",
+          "ar": "التباين داخل الأماكن"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_growth",
+    "source": "python",
+    "title": {
+      "en": "Growth of 27 children, four times (Potthoff and Roy, 1964)",
+      "ar": "نمو 27 طفلًا في أربع مرات (بوتهوف وروي، 1964)"
+    },
+    "url": "https://doi.org/10.2307/2334137",
+    "file": "potthoff_wide",
+    "analysis": "growth",
+    "variables": [
+      "age8",
+      "age10",
+      "age12",
+      "age14"
+    ],
+    "further": {
+      "times": [
+        8,
+        10,
+        12,
+        14
+      ],
+      "others": [
+        "sex"
+      ]
+    },
+    "values": [
+      {
+        "table": "growth_coefficients",
+        "row": 1,
+        "col": "b",
+        "expected": "0.7844",
+        "label": {
+          "en": "Change for each year: coefficient B",
+          "ar": "التغير في السنة: معامل الانحدار B"
+        }
+      },
+      {
+        "table": "growth_coefficients",
+        "row": 1,
+        "col": "se",
+        "expected": "0.0860",
+        "label": {
+          "en": "Change for each year: standard error",
+          "ar": "التغير في السنة: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "growth_coefficients",
+        "row": 3,
+        "col": "b",
+        "expected": "-0.3048",
+        "label": {
+          "en": "Difference of girls in the change: coefficient B",
+          "ar": "فرق البنات في التغير: معامل الانحدار B"
+        }
+      },
+      {
+        "table": "growth_coefficients",
+        "row": 3,
+        "col": "se",
+        "expected": "0.1347",
+        "label": {
+          "en": "Difference of girls in the change: standard error",
+          "ar": "فرق البنات في التغير: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "growth_spread",
+        "row": 0,
+        "col": "sd",
+        "expected": "2.406",
+        "label": {
+          "en": "Spread of the start",
+          "ar": "انحراف البدايات"
+        }
+      },
+      {
+        "table": "growth_spread",
+        "row": 1,
+        "col": "sd",
+        "expected": "0.180",
+        "label": {
+          "en": "Spread of the change",
+          "ar": "انحراف التغير"
+        }
+      },
+      {
+        "table": "growth_spread",
+        "row": 2,
+        "col": "sd",
+        "expected": "1.310",
+        "label": {
+          "en": "Spread around the lines",
+          "ar": "الانحراف حول الخطوط"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_missing",
+    "source": "python",
+    "title": {
+      "en": "Missing answers: the parts without chance",
+      "ar": "الإجابات الناقصة: الأجزاء التي لا صدفة فيها"
+    },
+    "file": "gaps",
+    "analysis": "missing_answers",
+    "outcome": "satisfaction",
+    "variables": [
+      "stress",
+      "support"
+    ],
+    "further": {
+      "others": [
+        "hours"
+      ]
+    },
+    "values": [
+      {
+        "table": "little",
+        "row": 0,
+        "col": "chi2",
+        "expected": "25.8125",
+        "label": {
+          "en": "Little's test: chi-square",
+          "ar": "اختبار ليتل: مربع كاي"
+        }
+      },
+      {
+        "table": "little",
+        "row": 0,
+        "col": "df",
+        "expected": "15",
+        "label": {
+          "en": "Little's test: df",
+          "ar": "اختبار ليتل: درجات الحرية"
+        }
+      },
+      {
+        "table": "little",
+        "row": 0,
+        "col": "p",
+        "expected": "0.0400",
+        "label": {
+          "en": "Little's test: Sig.",
+          "ar": "اختبار ليتل: القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "missing_left_out",
+        "row": 1,
+        "col": "b",
+        "expected": "-0.4649",
+        "label": {
+          "en": "Stress, incomplete people left out: coefficient B",
+          "ar": "الضغط، باستبعاد غير المكتملين: معامل الانحدار B"
+        }
+      },
+      {
+        "table": "missing_left_out",
+        "row": 1,
+        "col": "se",
+        "expected": "0.2491",
+        "label": {
+          "en": "Stress, incomplete people left out: standard error",
+          "ar": "الضغط، باستبعاد غير المكتملين: الخطأ المعياري"
+        }
+      },
+      {
+        "table": "missing_left_out",
+        "row": 2,
+        "col": "b",
+        "expected": "0.7388",
+        "label": {
+          "en": "Support, incomplete people left out: coefficient B",
+          "ar": "الدعم، باستبعاد غير المكتملين: معامل الانحدار B"
+        }
+      },
+      {
+        "table": "missing_left_out",
+        "row": 2,
+        "col": "se",
+        "expected": "0.2066",
+        "label": {
+          "en": "Support, incomplete people left out: standard error",
+          "ar": "الدعم، باستبعاد غير المكتملين: الخطأ المعياري"
+        }
+      }
+    ]
+  },
+  {
+    "id": "python_profiles",
+    "source": "python",
+    "title": {
+      "en": "Two hidden groups",
+      "ar": "نوعان من الناس"
+    },
+    "file": "sample",
+    "analysis": "profiles",
+    "variables": [
+      "Mean ease",
+      "Mean interaction",
+      "Mean satisfaction"
+    ],
+    "further": {
+      "count": 2
+    },
+    "values": [
+      {
+        "table": "profile_fit",
+        "row": 0,
+        "col": "bic",
+        "expected": "913.173",
+        "label": {
+          "en": "BIC, one group",
+          "ar": "BIC لمجموعة واحدة"
+        }
+      },
+      {
+        "table": "profile_fit",
+        "row": 1,
+        "col": "loglik",
+        "expected": "-422.919",
+        "label": {
+          "en": "Log-likelihood, two groups",
+          "ar": "لوغاريتم الاحتمال لنوعين"
+        }
+      },
+      {
+        "table": "profile_fit",
+        "row": 1,
+        "col": "bic",
+        "expected": "893.713",
+        "label": {
+          "en": "BIC, two groups",
+          "ar": "BIC لنوعين"
+        }
+      },
+      {
+        "table": "profile_fit",
+        "row": 2,
+        "col": "bic",
+        "expected": "884.067",
+        "label": {
+          "en": "BIC, three groups",
+          "ar": "BIC لثلاثة أنواع"
+        }
+      },
+      {
+        "table": "profile_sizes",
+        "row": 0,
+        "col": "estimated_percent",
+        "expected": "65.55",
+        "label": {
+          "en": "Size of the first group, %",
+          "ar": "حجم النوع الأول %"
+        }
+      },
+      {
+        "table": "profile_means",
+        "row": 0,
+        "col": "group1",
+        "expected": "3.839",
+        "label": {
+          "en": "Mean ease, first group",
+          "ar": "Mean ease، النوع الأول"
+        }
+      },
+      {
+        "table": "profile_means",
+        "row": 0,
+        "col": "group2",
+        "expected": "2.652",
+        "label": {
+          "en": "Mean ease, second group",
+          "ar": "Mean ease، النوع الثاني"
+        }
+      }
+    ]
   }
 ]

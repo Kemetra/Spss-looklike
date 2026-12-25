@@ -1,0 +1,92 @@
+import React from "react";
+import { useI18n } from "../i18n";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { furtherText } from "../i18n/further";
+import type { DataColumn } from "../types/dataAnalysis";
+import { MAX_HIDDEN_GROUPS, timeOf, type Choices, type FurtherKind, type readChoices } from "./analysisChoices";
+
+const SECOND_LIST = { growth: "reasons", missing_answers: "helpers", profiles: "compare" } as const;
+
+/** What the later analyses ask besides the result and the first list of columns. */
+export const FurtherPicker: React.FC<{
+  kind: FurtherKind;
+  form: NonNullable<ReturnType<typeof readChoices>["further"]>;
+  variables: string[];
+  columns: DataColumn[];
+  choices: Choices;
+  change: (next: Partial<Choices>) => void;
+}> = ({ kind, form, variables, columns, choices, change }) => {
+  const { locale } = useI18n();
+  const t = furtherText[locale];
+  const common = dataAnalysisText[locale];
+  const nameOf = (key: string) => columns.find((c) => c.key === key)?.name ?? key;
+  const toggle = (key: string) => change({ others: form.others.includes(key) ? form.others.filter((k) => k !== key) : [...form.others, key] });
+
+  return (
+    <>
+      {kind === "nested" && variables.length > 0 && (
+        <div className="stack" style={{ gap: 4 }}>
+          <label className="da-check">
+            <input type="checkbox" checked={choices.split} aria-describedby="da-split" onChange={(e) => change({ split: e.target.checked })} />
+            <span>{t.split}</span>
+          </label>
+          <span id="da-split" className="sheet-meta">{t.splitHint}</span>
+        </div>
+      )}
+
+      {kind === "growth" && variables.length > 0 && (
+        <fieldset className="da-question">
+          <legend>{t.times}</legend>
+          <p className="sheet-meta" id="da-times">{t.timesHint}</p>
+          {variables.map((key, i) => (
+            <label key={key} className="da-time">
+              <bdi>{nameOf(key)}</bdi>
+              <input
+                className="input"
+                dir="ltr"
+                inputMode="decimal"
+                aria-describedby="da-times"
+                value={timeOf(choices.times, key, i)}
+                onChange={(e) => change({ times: { ...choices.times, [key]: e.target.value } })}
+              />
+            </label>
+          ))}
+          {form.timesWrong && <p className="callout callout-warn">{t.timesWrong}</p>}
+        </fieldset>
+      )}
+
+      {kind === "profiles" && (
+        <div className="da-field">
+          <label className="field-label" htmlFor="da-count">{t.count}</label>
+          <select id="da-count" className="select" value={choices.count ?? ""} onChange={(e) => change({ count: e.target.value === "" ? null : Number(e.target.value) })}>
+            <option value="">{t.auto}</option>
+            {Array.from({ length: MAX_HIDDEN_GROUPS - 1 }, (_, i) => (
+              <option key={i} value={i + 2}>{i + 2}</option>
+            ))}
+          </select>
+          <p className="sheet-meta">{t.caution}</p>
+        </div>
+      )}
+
+      {kind !== "nested" && variables.length > 0 && (
+        <fieldset className="da-field">
+          <legend className="field-label">{t[SECOND_LIST[kind]]}</legend>
+          {kind === "missing_answers" && <p className="sheet-meta">{t.helpersHint}</p>}
+          <p className="sheet-meta">{common.selected(form.others.length)}</p>
+          <div className="da-columns">
+            {form.options.map((c) => (
+              <label key={c.key} className="da-check">
+                <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => toggle(c.key)} />
+                <span>
+                  <bdi>{c.name}</bdi>
+                  {c.description && <span className="sheet-meta"> {c.description}</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {form.tooMany && <p className="callout callout-warn">{t.tooMany}</p>}
+    </>
+  );
+};

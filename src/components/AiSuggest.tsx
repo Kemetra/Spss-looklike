@@ -4,12 +4,13 @@ import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import type { AiReply, AiTask } from "../types/ai";
 import type { AnalysisKind, DataColumn, FollowUpKind } from "../types/dataAnalysis";
+import type { FurtherKind } from "../views/analysisChoices";
 import { AiSend } from "./AiSend";
 
 export type Suggestion = Extract<AiReply, { type: "suggestion" }>;
 
 /** A model has parts that a suggestion cannot name yet. */
-type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "sem" | "theories" | "cause_map" | "agreement" | "turning" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "published" | FollowUpKind>;
+type SuggestedKind = Exclude<AnalysisKind, "mediation" | "moderation" | "pls" | "sem" | "theories" | "cause_map" | FurtherKind | "agreement" | "turning" | "answer_signs" | "logistic" | "factorial" | "find_factors" | "published" | FollowUpKind>;
 
 const NEEDS: Record<SuggestedKind, { needsOutcome: boolean; needsGroup: boolean; minVariables: number }> = {
   descriptives: { needsOutcome: false, needsGroup: false, minVariables: 1 },

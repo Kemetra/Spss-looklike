@@ -67,6 +67,7 @@ function withKeys(request: DataAnalysisRequest, move: (key: string) => string): 
       }),
     })),
     map: map && { ...map, nodes: map.nodes.map((n) => (n.hidden ? n : { ...n, name: move(n.name) })) },
+    further: { ...request.further, others: all(request.further?.others ?? []) },
     ...(question && { question: { ...question, factor: move(question.factor) } }),
   };
 }
