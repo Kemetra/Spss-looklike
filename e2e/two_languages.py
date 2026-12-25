@@ -145,7 +145,7 @@ def main():
             shell.go(page, "outputs")
             entries.first.click()
             pick(save=work / "نتيجة.docx")
-            page.locator(".out-head ~ .row-wrap button", has_text="Word").first.click()
+            shell.export_one(page, "Word")
             page.get_by_text("تم الحفظ").wait_for()
             files = sorted(work.glob("*.docx"))
             assert len(files) == 2, files
@@ -179,17 +179,17 @@ def main():
             settled()
             shell.go(page, "home")
             pick(save=second)
-            button("احفظها في ملف").click()
-            expect(page.locator(".thesis-bar h2")).to_have_text("Second thesis")
+            shell.file_menu(page, "save")
+            expect(page.locator(".top-thesis bdi")).to_have_text("Second thesis")
 
             # 6. Back to the first: the changes of this one are saved first, and data, results and names come together.
             shell.thesis(page, "الأسماء والكلمات")
             page.get_by_label("بالعربية: mark", exact=True).fill("الدرجة النهائية")
             shell.go(page, "home")
             shot("recent")
-            page.locator(".recent .link", has_text="رسالة الرضا").click()
+            page.locator(".recent-open", has_text="رسالة الرضا").click()
             expect(page.locator(".thesis-notice")).to_contain_text("حُفظت التغييرات في Second thesis")
-            expect(page.locator(".thesis-bar h2")).to_have_text("رسالة الرضا")
+            expect(page.locator(".top-thesis bdi")).to_have_text("رسالة الرضا")
             expect(page.locator(".home-file")).to_contain_text("رضا.csv")
             assert "الدرجة النهائية" in second.read_text(encoding="utf-8")
             shell.go(page, "outputs")
@@ -206,11 +206,11 @@ def main():
             broken.write_text("{}", encoding="utf-8")
             drag_files("drop", broken)
             expect(page.locator(".thesis-notice[role=alert]")).to_be_visible()
-            expect(page.locator(".thesis-bar h2")).to_have_text("Second thesis")
+            expect(page.locator(".top-thesis bdi")).to_have_text("Second thesis")
             kept = json.loads(second.read_text(encoding="utf-8"))
             assert kept["work"]["source"]["path"] == str(two), kept["work"]
-            page.locator(".recent .link", has_text="رسالة الرضا").click()
-            expect(page.locator(".thesis-bar h2")).to_have_text("رسالة الرضا")
+            page.locator(".recent-open", has_text="رسالة الرضا").click()
+            expect(page.locator(".top-thesis bdi")).to_have_text("رسالة الرضا")
 
             # Its place is gone, such as a memory stick: the person hears it, and can still go on.
             stick.rename(work / "away")
@@ -218,7 +218,7 @@ def main():
             page.get_by_role("dialog").wait_for()
             expect(page.locator(".thesis-notice[role=alert]")).to_be_visible()
             button("تراجع").click()
-            expect(page.locator(".thesis-bar h2")).to_have_text("رسالة الرضا")
+            expect(page.locator(".top-thesis bdi")).to_have_text("رسالة الرضا")
             (work / "away").rename(stick)
 
             # 8. In English, and in a small window.

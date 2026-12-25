@@ -114,7 +114,7 @@ def main():
             nav("التحليل")
             nav("المخرجات")
             shell.thesis(page, "راجع أرقام رسالتي")
-            button("افتح ملف الوورد").click()
+            button("افتح ملف Word").click()
             wanted = write(new)
             changed = sum(a != b for x, y in zip(rows, wanted) for a, b in zip(x, y))
             picks = page.locator("article .th-pick input")

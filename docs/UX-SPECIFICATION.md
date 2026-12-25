@@ -27,18 +27,18 @@ The menu follows the order of the work. Its names are the `data-menu` values tha
 
 | Menu | Pages | Primary researcher job |
 |---|---|---|
-| **Start** (`home`) | One page | Continue the saved work or open a file; save this thesis, start a new one or go back to an earlier one; see the five steps with what is ready in each. |
+| **Start** (`home`) | One page | Continue the saved work or open a file; go back to an earlier thesis, copy it or take it out of the list; see the five steps with what is ready in each. |
 | **Plan** (`plan`) | Scales, sample size, rehearsal, choice questions, following responses | Prepare the study before it is sent out, and watch the answers arrive. |
 | **My data** (`data`) | Check, prepare, go back in time | Open an Excel, CSV or SPSS file or the fictional sample; see what looks wrong; turn answers into numbers and make the axes; save the prepared data as an SPSS file. |
 | **Analysis** (`analyse`) | The list of all analyses, then one work page per analysis | Find an analysis by group, by name in either language or by question; choose the columns at the side and read the result beside them. |
-| **Output** (`outputs`) | One page with the list beside it; comparing two versions of the data | Every analysis that was run: open, rename, reorder or delete a result, add a note, save the list, put it in Word, Excel, PDF or one report page (HTML, with or without the answers of each person), choose the look of the tables. |
+| **Output** (`outputs`) | One page with the list beside it; comparing two versions of the data | Every analysis that was run: open, rename, reorder or delete a result, add a note, put the list or one result in Word, Excel, PDF or one report page (HTML, with or without the answers of each person), choose the look of the tables. |
 | **Thesis** (`writing`) | One list in three groups, each tool on its own page | **Write:** results chapter, papers of the thesis, earlier studies, names and words. **Check:** numbers in the thesis, the supervisor's comments. **Defend:** viva questions, slides. |
 | **R scripts** (`scripts`) | One page | Write and run a script, install R libraries, make a screen for a command. |
 | **Study in a folder** (`study`) | Summary, analyses, results, report, each with its study outline | The gated studies: see each state and what it waits for, run with explicit confirmation, read results, save the report. |
 | **How we checked the numbers** (`checks`) | One page | See below. |
 | **Settings** (`settings`) | One page | Language, text size, location of R, package check, the optional AI, the app inside Claude. |
 
-The menu folds to its icons for a wider page, and the app remembers it; each icon then says its name when it is pointed at. The bar above shows the open file on every page, the box that finds any page, analysis or saved result (Ctrl K), and the language switch.
+The menu folds to its icons for a wider page, and the app remembers it; each icon then says its name when it is pointed at. The bar above has the **File** menu, the name of the open thesis with what is saved of it, the open data file, the box that finds any page, analysis or saved result (Ctrl K), and the language switch, on every page.
 
 Rules for the **list of analyses**: every analysis has one place in `src/views/catalogue.ts`, with a short name and search words in both languages; one without a place does not compile. The whole list is one screen on an ordinary laptop. Rare choices of an analysis are folded under "More choices", which says so when one of them is in use.
 
@@ -50,7 +50,9 @@ Rules for **Check the data** and **Prepare the questionnaire**: the app only poi
 
 Rules for **Output**: Run adds an entry, and what was asked for with Run is never replaced by a result about other columns. An automatic update changes the entry on the page only when another option of the same question was chosen, or when a table of separate columns got more of them; otherwise it adds one. The same choices again on the same data add nothing. Numbers are never edited. An entry whose data file has changed says so and keeps its numbers. The list is also kept in the app, so closing it loses nothing. When it cannot be kept, every page says so until it can. An entry that this version cannot read stays in the file and is counted on the page. Replacing a list that has unsaved changes asks first, and a deleted entry can be brought back. Opening an output file opens its data only when no other data or saved work is waiting, and never runs an analysis. Tables follow the order and names of SPSS, with the SPSS name beside the Arabic one; the row for equal variances comes first, and a footnote names the row that the sentence uses. The order never decides which test is reported. The whole list, or one entry, goes to Word, Excel or PDF as it is on the screen, with its drawings and how to read them; in Excel each entry has a sheet, and numbers keep all their digits. What only a careful reader asks for is folded under "More details"; it goes to the report page and to Excel, and not to the files that are handed in. Every run of an R script that showed something is an entry of its own, with the code that ran and the note that the app did not check its numbers. Opening it never runs it.
 
-Rules for **moving between theses**: a thesis is one `.tsout` file with its results, chapter, names, words, look and the place of its data, never the rows. Going to another one saves the changes of the open one in its own file first; without a file yet, or when its place is gone, the person is asked, and another place is offered. Results, words, preparation, choices and the place of the data all count as changes. An empty list comes from a new thesis, never from emptying the open one. A file that cannot be read leaves the open thesis as it is. When the data file has moved, the results still open and the page asks where it is.
+Rules for **menus**: File holds everything about the thesis as a file, and a button elsewhere does the same through the same code. A menu keeps an entry that cannot be used now and says why under its name; it never hides it. The rare actions on one thing (a result, a thesis in the list) are in its "⋯", and the same list opens with the right mouse button. The browser's own list is closed everywhere but in fields and on marked text, because its "Refresh" and "Save as" know nothing of the thesis. The file of a thesis is called a thesis, never a project, workspace or output file.
+
+Rules for **moving between theses**: a thesis is one `.tsout` file with its results, chapter, names, words, look and the place of its data, never the rows. Going to another one saves the changes of the open one in its own file first; without a file yet, or when its place is gone, the person is asked, and another place is offered. Results, words, preparation, choices and the place of the data all count as changes. An empty list comes from a new thesis, never from emptying the open one. A file that cannot be read leaves the open thesis as it is. When the data file has moved, the results still open and the page asks where it is. **Save as** goes on in the new file; **Make a copy** writes the file of a thesis a second time and stays where the person is; the open thesis has to be saved first, because the copy is made of its file. Taking a thesis out of the list never touches its file. Nothing moves while an analysis runs.
 
 Rules for **What do I do now?**: at most three steps under a result, from `src/views/nextSteps.ts`; a new kind of analysis does not compile without its rule. A step reads, checks or writes. None suggests another test because a difference was not found; there the first step is to keep the result as it is.
 
@@ -91,6 +93,9 @@ The foot of the menu always says that files stay local and whether R was found. 
 | Component | Domain Contracts Consumed | Required States |
 |---|---|---|
 | `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Menu, open file, study outline, running banner, language switch on every page |
+| `FileMenu` | `useTheses`, recent theses, `useExport` | Nothing yet, not saved in a file, saved, changed, saving, running analysis; an entry that waits says why |
+| `ActionMenu` | `Act`, `Entry` | Closed, open under its button or at the pointer, entry that cannot be used with its reason, entry that deletes; works with the keyboard alone |
+| `ThesisList` | Recent theses | Open thesis marked, others with their "⋯", empty list not shown |
 | `FindBox` | Pages, analyses, saved results | Closed, found in groups, nothing found; works with the keyboard alone |
 | `StatusBadge` | `ProcessStatus`, `ScientificStatus`, `GateStatus`, `ComparabilityCategory` | Never uses success green for merely finished process (`FinishedProcess` ≠ `Verified`) |
 | `GateCard` | `GateEvaluation` | `pass`, `blocked`, `review_required`, `unknown`, `disabled`; shows blocker, timestamp, next action, human owner |
@@ -131,6 +136,8 @@ The foot of the menu always says that files stay local and whether R was found. 
 ### Text size, keyboard and screen readers
 - Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the top bar may take two lines, and the menu scrolls on its own.
 - The first Tab stop is a link that skips to the page. When a button replaces its own part of the page, focus goes to the new heading (`Chooser.tsx`).
+- Keys: Ctrl+N new thesis, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+K find. In Output, F2 renames the open result and Alt+↑ or Alt+↓ moves it. They go by the place of the key, so they work while the keyboard writes Arabic. Ctrl+S on the R scripts page saves the script. F5, Ctrl+R and Ctrl+P do nothing, because they would load the screen again or print its buttons.
+- In a menu the arrows, Home, End, the first letter, Enter, Escape and Tab work as in Windows, and focus goes back to the button.
 - Every picture made of bars writes its number beside the bar, and column headers of result tables carry `scope="col"`.
 
 ## 8. Visual & Usability Test Record

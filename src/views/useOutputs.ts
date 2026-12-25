@@ -134,10 +134,10 @@ export function useOutputs() {
     [edit],
   );
 
-  const addText = (text = "", title: string | null = null) => {
+  const addText = (text = "", title: string | null = null, after = selectedId) => {
     const item: OutputItem = { ...stamp(), title, kind: "text", text };
     edit((all) => {
-      const at = all.findIndex((i) => i.id === selectedId);
+      const at = all.findIndex((i) => i.id === after);
       return at < 0 ? [...all, item] : [...all.slice(0, at + 1), item, ...all.slice(at + 1)];
     });
     setSelectedId(item.id);

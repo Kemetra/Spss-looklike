@@ -13,6 +13,7 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**.
 6. اختر الأسئلة واضغط **شغّل التحليل**. تظهر النتيجة بجانب الاختيارات.
 7. اضغط **احفظ في Word** واختر مكان الملف.
+8. افتح قائمة **ملف** فوق واضغط **احفظ الرسالة**، واكتب اسمًا لرسالتك. كل رسالة ملف وحدها، والقائمة نفسها تفتح رسالة أخرى أو تبدأ واحدة جديدة.
 
 شغلك محفوظ: في المرة التالية اضغط **أكمل التحليل** في الصفحة الأولى. ولتثبيت نسخة جديدة شغّل ملفها فوق القديمة.
 
@@ -25,6 +26,7 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 5. Press **Open a file**, choose your Excel file, use it, and choose the analysis.
 6. Choose the questions and run. The result appears beside the choices.
 7. Save the result in Word.
+8. Open the **File** menu at the top, press **Save the thesis** and give your thesis a name. Each thesis is a file of its own, and the same menu opens another one or starts a new one.
 
 Your work is kept: next time, continue from the first page. To update, run the new installer over the old one.
 

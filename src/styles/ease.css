@@ -52,12 +52,31 @@
 }
 .drop-window strong { font-size: var(--text-lg); }
 
-.thesis-bar { display: grid; gap: var(--sp-3); }
-.thesis-bar .sheet-title { overflow-wrap: anywhere; }
-.recent { margin: 0; padding: 0; list-style: none; }
-.recent li { display: flex; gap: var(--sp-3); align-items: center; border-top: 1px solid var(--border-subtle); }
-.recent li > .link { flex: 1; min-width: 0; padding: var(--sp-3) 0; overflow-wrap: anywhere; text-align: start; }
-.recent li > .link:disabled { color: inherit; text-decoration: none; }
+/* The person's theses on the start page */
+.theses { display: grid; gap: var(--sp-3); justify-items: start; }
+.theses-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); width: 100%; }
+.theses-head > div { flex: 1 1 24rem; }
+.recent {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-lg);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-card);
+  list-style: none;
+}
+.recent li { display: flex; gap: var(--sp-3); align-items: center; min-height: 56px; padding: 6px 16px; }
+.recent li + li { border-top: 1px solid var(--border-subtle); }
+.recent li > svg { flex: none; color: var(--text-muted); }
+.recent li[aria-current] > svg { color: var(--accent); }
+.recent li > strong, .recent-open { flex: 1; min-width: 0; line-height: 1.7; overflow-wrap: anywhere; text-align: start; }
+.recent li > strong { font-weight: 650; }
+.recent-open { align-self: stretch; padding: 6px 0; border: 0; background: none; color: inherit; font-size: inherit; cursor: pointer; }
+.recent-open:hover:not(:disabled) { color: var(--accent); }
+.recent-open:disabled { cursor: default; }
+.recent .btn { background: none; box-shadow: none; }
 
-.thesis-notice { margin-bottom: var(--sp-4); }
+/* It stays in sight while the page is scrolled, because a file can be saved from far down. */
+.thesis-notice { position: sticky; z-index: 30; top: calc(10px - var(--page-top)); margin-bottom: var(--sp-4); box-shadow: var(--shadow-card); }
 .thesis-notice > div { flex: 1; }

@@ -146,7 +146,7 @@ def main():
             shot("3-all", True)
 
             # 5. The table in Word.
-            button("احفظ جدول الردود في وورد").click()
+            button("احفظ جدول الردود في Word").click()
             page.get_by_text("تم الحفظ: replies.docx").wait_for()
             tables = Document(replies).tables
             assert len(tables) == 1 and len(tables[0].rows) == 7, [len(t.rows) for t in tables]
@@ -219,7 +219,7 @@ def main():
 
             # 9. The Word file, then everything again after a restart.
             dialogs(prior, first)
-            button("احفظ في وورد").click()
+            button("احفظ في Word").click()
             page.get_by_text("تم الحفظ: earlier-studies.docx").wait_for()
             doc = Document(prior)
             assert [len(t.rows) for t in doc.tables] == [4, 3], [len(t.rows) for t in doc.tables]

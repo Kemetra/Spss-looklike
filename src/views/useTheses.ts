@@ -1,16 +1,28 @@
 import { useMemo, useState } from "react";
-import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
+import { api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
-import { outputsText } from "../i18n/outputs";
+import { explainOutputError } from "../i18n/outputs";
 import { thesesText, type ThesesText } from "../i18n/theses";
-import { thesisName } from "../recentTheses";
+import { rememberThesis, samePlace, thesisName } from "../recentTheses";
 import { sameState } from "./history";
+import type { OutputFile } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
 const EXTENSION = "tsout";
 /** Kept as a question to the texts, so it follows a change of the language. */
 type Line = (t: ThesesText) => string;
+
+/** What the app says above every page until the person closes it. */
+export interface Notice {
+  lines: Line[];
+  dataMissing?: boolean;
+  warn?: boolean;
+  /** Something did not work, and the lines say what. */
+  wrong?: boolean;
+  /** The error is in the list of results. */
+  failed?: "save" | "open";
+}
 
 /** Moving between theses: each one is a file with its results, its chapter, its words and the place of its data. */
 export function useTheses({ outputs, analysis, blocked, onSwitched }: {
@@ -23,10 +35,11 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
 }) {
   const { locale } = useI18n();
   const t = thesesText[locale];
-  const words = outputsText[locale];
   /** What waits until the person says what happens to the open thesis. */
   const [asked, setAsked] = useState<{ next: () => Promise<void>; elsewhere: boolean } | null>(null);
-  const [notice, setNotice] = useState<{ lines: Line[]; dataMissing?: boolean; warn?: boolean; failed?: "save" | "open" } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  /** Results are being written in a file to hand in. */
+  const [exporting, setExporting] = useState(false);
   const { path } = outputs;
   const hasWork = outputs.items.length > 0 || outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0 || analysis.source?.type === "file" || analysis.offer !== null;
   const busy = blocked || outputs.busy || analysis.busy !== null;
@@ -46,13 +59,18 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     setNotice(done ? null : { lines: [], failed: "save" });
     return done;
   };
-  const saveNew = async (asked: boolean): Promise<boolean> => {
+  /** The first name that a thesis gets, until the person gives it a better one. */
+  const suggested = (analysis.source?.type === "file" ? analysis.data?.fileName : analysis.offer?.source.type === "file" ? analysis.offer.fileName : undefined)?.replace(/\.[^.]+$/, "") ?? t.defaultName;
+  const saveNew = async (asked: boolean, first = path ?? `${suggested}.${EXTENSION}`): Promise<boolean> => {
     // Work that still waits on the start page belongs to this thesis as well.
-    const dest = await pickSaveFileDialog(t.save, path ?? `${words.defaultName}.${EXTENSION}`, EXTENSION, words.fileKind);
+    const dest = await pickSaveFileDialog(t.save, first, EXTENSION, t.fileKind);
     return dest !== null && (await saveIn(dest, asked));
   };
   /** Also the way out when the place of the thesis is gone, such as a memory stick. */
   const saveElsewhere = () => saveNew(true);
+  const copyOf = (file: string) => file.replace(/[^\\/]+$/, () => `${t.copyName(thesisName(file))}.${EXTENSION}`);
+  /** The work goes on in the new file, and the first one keeps what was last saved in it. */
+  const saveAs = () => saveNew(true, path ? copyOf(path) : undefined);
   const save = () => (path ? saveIn(path, true) : saveElsewhere());
 
   // The preparation and the choices are in the file too, and they change without passing through the list.
@@ -95,15 +113,25 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   };
 
   const open = async (file: string) => {
-    if (file !== path || busy) return leave((before) => show(file, before));
+    if (!samePlace(file, path) || busy) return leave((before) => show(file, before));
     // The same file again may be a wish to go back to it, so the changes are never saved over it unasked.
     setNotice(null);
     if (unsaved) setAsked({ next: show(file, []), elsewhere: false });
     else await show(file, [])();
   };
-  const pick = async () => {
-    const file = await pickOpenFileDialog(t.open, EXTENSION, words.fileKind);
-    if (file) await open(file);
+  /** A second file with everything in it, for another try at the same thesis. This one and the open one stay as they are. */
+  const duplicate = async (from: string) => {
+    const dest = await pickSaveFileDialog(t.copyIt, copyOf(from), EXTENSION, t.fileKind);
+    if (!dest || samePlace(dest, from)) return;
+    // The open thesis would lose its file without a word.
+    if (samePlace(dest, path)) return setNotice({ lines: [(w) => w.inUse(thesisName(dest))], warn: true });
+    try {
+      await api.saveOutputFile(dest, (await api.openOutputFile(from)) as OutputFile);
+      rememberThesis(dest);
+      setNotice({ lines: [(w) => w.copied(thesisName(dest))] });
+    } catch (e) {
+      setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true });
+    }
   };
   const start = () => leave(empty);
 
@@ -116,5 +144,5 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     await now.next();
   };
 
-  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), save, saveElsewhere, open, pick, start, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
+  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, start, duplicate, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
 }

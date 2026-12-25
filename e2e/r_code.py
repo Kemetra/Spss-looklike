@@ -44,6 +44,13 @@ def main():
             result = page.locator("section[aria-label='النتيجة']")
             settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
             panel = page.locator(".rc-panel")
+
+            def code():
+                """The code of the result, read again when it is open already."""
+                if panel.count():
+                    panel.get_by_role("button", name=re.compile("^(إغلاق|Close)$")).click()
+                shell.result_menu(page, "code")
+
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
 
             if part == "every_kind":
@@ -60,7 +67,7 @@ def main():
                 readable = 0
                 for i in range(len(names)):
                     entries.nth(i).click()
-                    button("كود R").click()
+                    code()
                     panel.get_by_text(re.compile(r"وكل الأرقام \(\d+\) هي نفسها")).wait_for(timeout=60000)
                     expect(panel.get_by_text("يحسب البرنامج الآن أرقامًا غير")).to_have_count(0)
                     readable += panel.get_by_text("دوال الحساب الخاصة بالبرنامج").count() == 0
@@ -72,7 +79,7 @@ def main():
                 # 2. English comments and headings.
                 entries.nth(1).click()
                 page.locator("[data-language-switch]").click()
-                button("R code").click()
+                code()
                 panel.get_by_text(re.compile(r"all \d+ numbers are the same")).wait_for(timeout=60000)
                 assert "# ---- " in panel.locator("pre").inner_text()
                 shot("2-english")
@@ -90,17 +97,16 @@ def main():
                 button("شغّل التحليل").click()
                 settled()
                 button("اعرضها في المخرجات").click()
-                button("كود R").click()
+                code()
                 panel.get_by_text("هي نفسها التي في البرنامج").wait_for(timeout=60000)
-                button("كود R").click()
+                code()
                 answers.write_text(answers.read_text(encoding="utf-8") + "ذكر,99\n", encoding="utf-8")
-                button("كود R").click()
+                code()
                 panel.get_by_text("تغيّر ملف البيانات بعد هذه النتيجة").wait_for()
                 expect(panel.locator("pre")).to_have_count(0)
                 shot("3-changed")
                 answers.unlink()
-                button("كود R").click()
-                button("كود R").click()
+                code()
                 panel.get_by_text("ليس في مكانه").wait_for()
                 shot("4-missing")
                 page.set_viewport_size({"width": 390, "height": 800})

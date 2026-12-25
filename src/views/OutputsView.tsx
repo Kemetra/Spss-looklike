@@ -1,7 +1,7 @@
-import React, { useState } from "react";
-import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, Ellipsis, FileDown, FileInput, FolderOpen, GitCompare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
-import { Menu } from "../components/Menu";
-import { api, pickOpenFileDialog } from "../api/client";
+import React, { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
+import { ActionMenu, type Entry } from "../components/ActionMenu";
+import { api } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
@@ -13,19 +13,18 @@ import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
 import { explainOutputError, outputsText } from "../i18n/outputs";
-import { rCodeText } from "../i18n/rCode";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
+import { thesesText } from "../i18n/theses";
 import { versionsText } from "../i18n/versions";
-import { spssFilesText } from "../i18n/spssFiles";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
-import { itemsIn, setName } from "./thesisWords";
-import { FILE_KINDS, lookFor, saveReports, type FileKind } from "./saveReports";
-import { cleanFileName, figuresBefore, hasPeople, reportsOf, tablesBefore, titleOf } from "./outputExport";
+import { setName } from "./thesisWords";
+import { tablesBefore, titleOf } from "./outputExport";
 import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
+import { shortKinds, useExport } from "./useExport";
 import type { useOutputs } from "./useOutputs";
 import { RCodePanel } from "./RCodePanel";
 import { NextSteps } from "../components/NextSteps";
@@ -49,13 +48,68 @@ const tableTitles = (item: OutputItem, locale: "ar" | "en"): string[] =>
       ? item.output.parts.flatMap((p) => (p.type === "table" ? [p.title] : []))
       : [];
 
+const TITLE = "out-title";
+/** The title of the result is a field, so changing it starts there. */
+const toTitle = () =>
+  // A result that was only chosen now is on the page by then.
+  setTimeout(() => {
+    const title = document.getElementById(TITLE) as HTMLInputElement | null;
+    title?.focus();
+    title?.select();
+  }, 0);
+
+/** The result whose R code is open. */
+export interface CodeShown {
+  of: string | null;
+  show: (id: string | null) => void;
+}
+
+/** What can be done with one result: the same list beside its title, and under a right-click on it or on its name at the side. */
+function useItemActs(outputs: Outputs, theses: ReturnType<typeof useTheses>, code: CodeShown) {
+  const { locale } = useI18n();
+  const t = outputsText[locale];
+  const exports = useExport(outputs.items, theses);
+  return (item: OutputItem): Entry[] => {
+    const index = outputs.items.findIndex((i) => i.id === item.id);
+    return [
+      { id: "rename", label: t.renameAct, icon: PencilLine, keys: "F2", run: () => (outputs.select(item.id), toTitle()) },
+      { id: "note", label: t.addAfter, icon: StickyNote, run: () => outputs.addText("", null, item.id) },
+      // Numbers typed from a published study have no answers behind them.
+      ...(item.kind === "analysis" && item.result.analysis !== "published" ? [{ id: "code", label: t.code, icon: Code2, run: () => (outputs.select(item.id), code.show(item.id)) }] : []),
+      "line",
+      { id: "up", label: t.up, icon: ArrowUp, keys: "Alt+↑", off: index === 0 && t.first, run: () => outputs.move(item.id, -1) },
+      { id: "down", label: t.down, icon: ArrowDown, keys: "Alt+↓", off: index === outputs.items.length - 1 && t.lastOne, run: () => outputs.move(item.id, 1) },
+      ...(theses.can ? (["line", { head: t.exportOne, acts: shortKinds(exports.one(item)) }] satisfies Entry[]) : []),
+      "line",
+      { id: "remove", label: t.remove, icon: Trash2, danger: true, run: () => outputs.remove(item.id) },
+    ];
+  };
+}
+
+/** One name in the list at the side. */
+const ListRow: React.FC<{ item: OutputItem; name: string; current: boolean; entries: Entry[]; onSelect: () => void }> = ({ item, name, current, entries, onSelect }) => {
+  const { locale } = useI18n();
+  const row = useRef<HTMLDivElement | null>(null);
+  const Icon = item.kind === "text" ? StickyNote : item.kind === "script" ? Code2 : ChartColumn;
+  return (
+    <div ref={row}>
+      <button type="button" className="outline-item" aria-current={current ? "page" : undefined} onClick={onSelect}>
+        <Icon size={15} aria-hidden="true" />
+        <bdi>{name}</bdi>
+      </button>
+      <ActionMenu label={outputsText[locale].acts} entries={entries} area={row} onArea={onSelect} bare />
+    </div>
+  );
+};
+
 /** The list at the side: every item, and the tables of the one that is open. */
-export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
+export const OutputsList: React.FC<{ outputs: Outputs; theses: ReturnType<typeof useTheses>; code: CodeShown }> = ({ outputs, theses, code }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { select, selected } = outputs;
   const items = useItemsShown(outputs.items);
   const terms = useTerms(locale);
+  const acts = useItemActs(outputs, theses, code);
   return (
     <>
       <div className="out-list-head">
@@ -65,12 +119,9 @@ export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
           {tx("Note", "ملاحظة")}
         </button>
       </div>
-      {items.map((item) => (
+      {items.map((item, i) => (
         <React.Fragment key={item.id}>
-          <button type="button" className="outline-item" aria-current={item.id === selected?.id ? "page" : undefined} onClick={() => select(item.id)}>
-            {item.kind === "text" ? <StickyNote size={15} aria-hidden="true" /> : item.kind === "script" ? <Code2 size={15} aria-hidden="true" /> : <ChartColumn size={15} aria-hidden="true" />}
-            <bdi>{terms(titleOf(item, locale))}</bdi>
-          </button>
+          <ListRow item={item} name={terms(titleOf(item, locale))} current={item.id === selected?.id} entries={acts(outputs.items[i])} onSelect={() => select(item.id)} />
           {item.id === selected?.id &&
             tableTitles(item, locale).map((title, i) => (
               <button
@@ -88,23 +139,6 @@ export const OutputsList: React.FC<{ outputs: Outputs }> = ({ outputs }) => {
   );
 };
 
-/** Whether the page for a browser also shows the answers and scores of each person. Remembered on this computer. */
-const PEOPLE_KEY = "thesis-studio-page-people";
-const withPeople = () => {
-  try {
-    return localStorage.getItem(PEOPLE_KEY) !== "no";
-  } catch {
-    return true;
-  }
-};
-const keepPeople = (yes: boolean) => {
-  try {
-    localStorage.setItem(PEOPLE_KEY, yes ? "yes" : "no");
-  } catch {
-    // It holds until the program closes.
-  }
-};
-
 export const OutputsView: React.FC<{
   outputs: Outputs;
   analysis: ReturnType<typeof useDataAnalysis>;
@@ -112,30 +146,24 @@ export const OutputsView: React.FC<{
   onAnalyse: () => void;
   onVersions: () => void;
   onPage: (page: StepPage) => void;
-  /** Opening another file changes the thesis, with its data. */
   theses: ReturnType<typeof useTheses>;
-}> = ({ outputs, analysis, repeat, onAnalyse, onVersions, onPage, theses }) => {
+  code: CodeShown;
+  /** Opens a thesis or an SPSS output that was saved before. */
+  onOpenFile: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onVersions, onPage, theses, code, onOpenFile }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
-  const { items, selected, removed, path, error, busy, work, unread } = outputs;
+  const { items, selected, removed, error, work, unread } = outputs;
   const [repeating, setRepeating] = useState(repeat.state !== "idle");
   const [effects, setEffects] = useState(false);
-  /** Repeated results still go to this list, so another list must not take its place. */
-  const listBusy = busy || repeat.state === "running";
-  const [dataMissing, setDataMissing] = useState(false);
-  const fileName = path?.split(/[\\/]/).pop() ?? "";
-  const index = items.findIndex((i) => i.id === selected?.id);
+  /** The work whose data file was not found. Another thesis has work of its own. */
+  const [missing, setMissing] = useState<typeof work>(null);
   const look = useLook();
 
-  const openData = async (saved: NonNullable<typeof work>) => setDataMissing(!(await analysis.continueWith(saved)));
-  /** Work that stays when the list has no result. */
-  const hasOtherWork = outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0;
-
-  /** The entry whose R code is open. */
-  const [codeOf, setCodeOf] = useState<string | null>(null);
-  const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const [people, setPeople] = useState(withPeople);
+  const openData = async (saved: NonNullable<typeof work>) => setMissing((await analysis.continueWith(saved)) ? null : saved);
+  const exports = useExport(items, theses);
+  const acts = useItemActs(outputs, theses, code);
+  const section = useRef<HTMLElement | null>(null);
   const files = useThesisFiles();
   const terms = useTerms(locale);
   const shownItems = useItemsShown(items);
@@ -148,60 +176,30 @@ export const OutputsView: React.FC<{
     if (item.title && pair?.[locale] && title.trim()) outputs.setWords(setName(files.words, item.title, locale, title.trim()));
     else outputs.rename(item.id, title);
   };
-  const exportTo = async (which: OutputItem[], name: (locale: "ar" | "en") => string, ext: FileKind) => {
-    setExporting(true);
-    try {
-      const file = await files.save({
-        title: t.exportTitle,
-        name: (l) => cleanFileName(name(l)) || outputsText[l].defaultName,
-        ext,
-        write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people), lookFor(ext, look), figuresBefore(items, which[0].id, l), say),
-      });
-      if (file) setExported({ file });
-    } catch (e) {
-      setExported({ error: e });
-    } finally {
-      setExporting(false);
-    }
-  };
-  const exportButtons = (label: string, which: OutputItem[], name: (locale: "ar" | "en") => string) =>
-    api.isTauri() && (
-      <div className="row-wrap" role="group" aria-label={label}>
-        <span className="sheet-meta">{label}</span>
-        {(Object.keys(FILE_KINDS) as FileKind[]).map((ext) => (
-          <button key={ext} type="button" className="btn btn-sm" onClick={() => exportTo(which, name, ext)} disabled={exporting}>
-            <FileDown size={15} aria-hidden="true" />
-            {FILE_KINDS[ext]}
-          </button>
-        ))}
-      </div>
-    );
 
-  const openButton = api.isTauri() && (
-    <button type="button" className="btn" onClick={() => {
-        setDataMissing(false);
-        theses.pick();
-      }} disabled={listBusy}>
-      <FolderOpen size={15} aria-hidden="true" />
-      {t.open}
-    </button>
-  );
-  const openSpss = async () => {
-    const file = await pickOpenFileDialog(spssFilesText[locale].open, "spv", spssFilesText[locale].trial.outputKind);
-    if (file) await outputs.addSpss(file);
-  };
-  const spssButton = api.isTauri() && (
-    <button type="button" className="btn" onClick={openSpss} disabled={listBusy} title={spssFilesText[locale].openHint}>
-      <FileInput size={15} aria-hidden="true" />
-      {spssFilesText[locale].open}
-    </button>
-  );
-  const saveButton = api.isTauri() && (
-    <button type="button" className="btn btn-primary" onClick={theses.save} disabled={busy} title={t.saveNote}>
-      <Save size={15} aria-hidden="true" />
-      {busy ? t.saving : t.save}
-    </button>
-  );
+  const keys = useRef({ selected, move: outputs.move });
+  keys.current = { selected, move: outputs.move };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { selected, move } = keys.current;
+      if (!selected || e.defaultPrevented || e.ctrlKey || e.metaKey || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      if (e.key === "F2" && !e.altKey) toTitle();
+      // In a list, Alt and the arrow open it.
+      else if (e.target instanceof Element && e.target.closest("input, select, textarea")) return;
+      else if (e.altKey && e.key === "ArrowUp") move(selected.id, -1);
+      else if (e.altKey && e.key === "ArrowDown") move(selected.id, 1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const more: Entry[] = [
+    { id: "effects", label: t.effects.open, icon: ChartNoAxesGantt, run: () => setEffects(true) },
+    { id: "repeat", label: repeatText[locale].open, icon: Repeat, run: () => setRepeating(true) },
+    { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
+  ];
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
@@ -219,7 +217,7 @@ export const OutputsView: React.FC<{
           {explainOutputError(error, locale)}
         </p>
       )}
-      {dataMissing && <p className="callout callout-warn">{t.dataMissing}</p>}
+      {missing && missing === work && <p className="callout callout-warn">{t.dataMissing}</p>}
       {unread > 0 && <p className="callout callout-warn">{t.unread(unread)}</p>}
 
       {removed && (
@@ -239,66 +237,21 @@ export const OutputsView: React.FC<{
             <button type="button" className="btn btn-primary" onClick={onAnalyse}>
               {t.toData}
             </button>
-            {openButton}
-            {spssButton}
+            {theses.can && (
+              <button type="button" className="btn" onClick={onOpenFile} disabled={theses.busy}>
+                <FolderOpen size={15} aria-hidden="true" />
+                {thesesText[locale].openAny}
+              </button>
+            )}
           </div>
-          {api.isTauri() && <p className="sheet-meta">{spssFilesText[locale].openHint}</p>}
-          {hasOtherWork && saveButton && <div className="row-wrap">{saveButton}</div>}
         </section>
       ) : (
         <section className="stack out-tools">
           <div className="row-wrap">
-            {saveButton}
-            {api.isTauri() && path && (
-              <button type="button" className="btn" onClick={theses.saveElsewhere} disabled={busy}>
-                {t.saveAs}
-              </button>
-            )}
-            {api.isTauri() && (
-              <Menu icon={<FileDown size={15} aria-hidden="true" />} label={tx("Export all", "صدّر الكل")}>
-                {(Object.keys(FILE_KINDS) as FileKind[]).map((ext) => (
-                  <button key={ext} type="button" className="btn" disabled={exporting} onClick={() => exportTo(items, (l) => fileName.replace(/\.[^.]+$/, "") || outputsText[l].defaultName, ext)}>
-                    <FileDown size={15} aria-hidden="true" />
-                    {FILE_KINDS[ext]}
-                  </button>
-                ))}
-              </Menu>
-            )}
-            {api.isTauri() && hasPeople(items) && (
-              <label className="check-row">
-                <input type="checkbox" checked={people} onChange={(e) => (setPeople(e.target.checked), keepPeople(e.target.checked))} />
-                {t.people}
-              </label>
-            )}
-            <Menu icon={<Ellipsis size={16} aria-hidden="true" />} label={tx("More", "المزيد")}>
-              {openButton}
-              {spssButton}
-              {items.some((i) => i.kind === "analysis") && (
-                <>
-                  <button type="button" className="btn" onClick={() => setEffects(true)} disabled={effects}>
-                    <ChartNoAxesGantt size={15} aria-hidden="true" />
-                    {t.effects.open}
-                  </button>
-                  <button type="button" className="btn" onClick={() => setRepeating(true)} disabled={repeating}>
-                    <Repeat size={15} aria-hidden="true" />
-                    {repeatText[locale].open}
-                  </button>
-                  <button type="button" className="btn" onClick={onVersions}>
-                    <GitCompare size={15} aria-hidden="true" />
-                    {versionsText[locale].open}
-                  </button>
-                </>
-              )}
-            </Menu>
-            <LookPicker />
-            {api.isTauri() && <FileLanguagePicker />}
-            <span className="sheet-meta out-saved" role="status">{!path ? t.notInFile : theses.unsaved ? t.changed(fileName) : t.inFile(fileName)}</span>
+            {theses.can && <ActionMenu label={t.exportAll} icon={FileDown} entries={exports.all()} className="btn btn-primary" />}
+            {items.some((i) => i.kind === "analysis") && <ActionMenu label={tx("More", "المزيد")} entries={more} />}
+            <LookPicker>{api.isTauri() && <FileLanguagePicker />}</LookPicker>
           </div>
-          {exported && ("file" in exported ? (
-            <p className="sheet-meta" role="status">{t.exported(exported.file)}</p>
-          ) : (
-            <p className="callout callout-err" role="alert">{explainOutputError(exported.error, locale)}</p>
-          ))}
           {otherData && (
             <div className="row-wrap sheet-meta">
               <span>{t.dataFrom(work.fileName)}</span>
@@ -314,9 +267,10 @@ export const OutputsView: React.FC<{
       {repeating && items.length > 0 && <RepeatPanel items={items} repeat={repeat} onClose={() => setRepeating(false)} />}
 
       {selected && (
-        <section className="sheet stack" aria-label={shownTitle} key={selected.id}>
+        <section className="sheet stack" aria-label={shownTitle} key={selected.id} ref={section}>
           <div className="out-head">
             <input
+              id={TITLE}
               className="input out-title"
               aria-label={t.rename}
               defaultValue={terms(shownTitle)}
@@ -329,27 +283,11 @@ export const OutputsView: React.FC<{
               }}
             />
             <div className="out-acts">
-              <button type="button" className="btn btn-sm" aria-label={t.up} title={t.up} onClick={() => outputs.move(selected.id, -1)} disabled={index === 0}>
-                <ArrowUp size={16} aria-hidden="true" />
-              </button>
-              <button type="button" className="btn btn-sm" aria-label={t.down} title={t.down} onClick={() => outputs.move(selected.id, 1)} disabled={index === items.length - 1}>
-                <ArrowDown size={16} aria-hidden="true" />
-              </button>
-              {/* Numbers typed from a published study have no answers behind them. */}
-              {selected.kind === "analysis" && selected.result.analysis !== "published" && (
-                <button type="button" className="btn btn-sm" aria-expanded={codeOf === selected.id} onClick={() => setCodeOf(codeOf === selected.id ? null : selected.id)}>
-                  <Code2 size={15} aria-hidden="true" />
-                  {rCodeText[locale].open}
-                </button>
-              )}
-              <button type="button" className="btn btn-sm" onClick={() => outputs.remove(selected.id)}>
-                <Trash2 size={15} aria-hidden="true" />
-                {t.remove}
-              </button>
+              {theses.can && <ActionMenu label={t.exportOne} icon={FileDown} entries={exports.one(selected)} end className="btn btn-sm" />}
+              <ActionMenu label={t.acts} entries={acts(selected)} dots end className="btn btn-sm" area={section} />
             </div>
           </div>
-          {exportButtons(t.exportOne, [selected], (l) => titleOf(itemsIn([selected], files.words, l)[0], l))}
-          {selected.kind === "analysis" && codeOf === selected.id && <RCodePanel item={selected} title={shownTitle} onClose={() => setCodeOf(null)} />}
+          {selected.kind === "analysis" && code.of === selected.id && <RCodePanel item={selected} title={shownTitle} onClose={() => code.show(null)} />}
           {selected.kind === "text" ? (
             <textarea
               className="textarea"

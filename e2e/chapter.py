@@ -104,7 +104,7 @@ def main():
             page.get_by_role("heading", name="ملخص القرارات").wait_for()
             expect(page.locator(".title-term")).to_have_count(0)
             whole("3-preview")
-            button("احفظه في وورد").click()
+            button("احفظه في Word").click()
             page.get_by_text("تم الحفظ: chapter.docx").wait_for()
             doc = Document(saved)
             text = [MARKS.sub("", x.text) for x in doc.paragraphs]
@@ -137,7 +137,7 @@ def main():
 
             # 5. A deleted result is named, and nothing breaks.
             page.locator(".ch-link .link").first.click()
-            page.locator(".out-head").get_by_role("button", name="احذف").click()
+            shell.result_menu(page, "remove")
             shell.thesis(page, "اكتب فصل النتائج")
             expect(cards.nth(0)).to_contain_text("نتيجة مرتبطة حُذفت من القائمة")
 

@@ -5,6 +5,7 @@ Needs R, Playwright for Python, and a debug build of preview_bridge. SHOW=folder
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,7 +50,7 @@ def main():
             drop = lambda file: page.evaluate("(f) => window.dropped('drop', [f])", str(file))
             settled = lambda: expect(page.locator(".an-answer section[aria-busy]")).to_have_attribute("aria-busy", "false", timeout=60000)
             entries = page.locator(".sidepanel .outline-item:not(.out-table)")
-            state = page.locator(".out-saved")
+            state = page.locator(".top-thesis")
             saved = lambda file: json.loads(file.read_text(encoding="utf-8"))
 
             def begin():
@@ -93,20 +94,20 @@ def main():
 
             # 3. Saved, then only a look at it: nothing changed. A change of the preparation counts.
             pick(save=thesis)
-            button("احفظ المخرجات").click()
-            expect(state).to_contain_text("محفوظة في رسالتي.tsout")
+            shell.file_menu(page, "save")
+            expect(state).to_contain_text(re.compile("رسالتي.*محفوظة"))
             page.wait_for_timeout(700)
             begin()
             shell.resume(page)
             settled()
             shell.go(page, "outputs")
-            expect(state).to_contain_text("محفوظة في رسالتي.tsout")
+            expect(state).to_contain_text(re.compile("رسالتي.*محفوظة"))
             expect(entries).to_have_count(2)
             shell.go(page, "analyse")
             page.locator("#da-outcome").wait_for()
             page.locator("#da-outcome").select_option("")
             shell.go(page, "outputs")
-            expect(state).to_contain_text("تغيّرت")
+            expect(state).to_contain_text("احفظ التغييرات")
             shell.go(page, "analyse")
             page.locator("#da-outcome").select_option("V1")
             settled()
@@ -116,7 +117,7 @@ def main():
             begin()
             shell.go(page, "outputs")
             thesis.unlink()
-            button("احفظ المخرجات").click()
+            shell.file_menu(page, "save")
             expect(state).to_contain_text("محفوظة")
             assert saved(thesis)["work"]["source"]["path"] == str(data), "the file lost its data"
 
@@ -149,7 +150,7 @@ def main():
             # 7. When the app cannot keep the work, every page says so, and says when it works again.
             page.evaluate("window.failing = ['save_outputs_draft']")
             pick(open=elsewhere)
-            shell.more(page, "افتح ملف مخرجات")
+            shell.file_menu(page, "open")
             expect(entries).to_have_count(3)
             strip = page.locator(".thesis-notice[role=alert]")
             expect(strip).to_contain_text("لا يُحفظ على هذا الجهاز")

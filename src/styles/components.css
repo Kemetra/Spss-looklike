@@ -52,7 +52,7 @@
 }
 
 .top-file bdi {
-  padding-block: 2px;
+  line-height: 1.9;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -477,19 +477,26 @@
   position: relative;
 }
 
-.menu-list {
+.act-list {
   position: absolute;
-  z-index: 20;
+  z-index: 40;
   inset-block-start: calc(100% + 6px);
   inset-inline-start: 0;
-  display: grid;
-  min-width: 240px;
+  width: calc(300px * var(--text-scale, 1));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - var(--header-height) - 14px);
   padding: 6px;
+  overflow-y: auto;
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
-  background: #fff;
+  background: var(--surface-paper);
   box-shadow: var(--shadow-list);
+  color: var(--text-primary);
   animation: list-in 140ms var(--ease);
+}
+
+.menu-end > .act-list {
+  inset-inline: auto 0;
 }
 
 @keyframes list-in {
@@ -499,17 +506,192 @@
   }
 }
 
-.menu-list .btn {
-  justify-content: flex-start;
+.act-list hr {
+  height: 1px;
+  margin: 6px 10px;
   border: 0;
-  box-shadow: none;
-  background: none;
-  color: var(--text-primary);
-  font-weight: 400;
+  background: var(--border-subtle);
 }
 
-.menu-list .btn:hover:not(:disabled) {
+.act-head {
+  margin: 0;
+  padding: 8px 12px 4px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.act {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.act > svg {
+  color: var(--accent);
+}
+
+/* The line is high enough for the tails of Arabic letters. */
+.act > span {
+  grid-column: 2;
+  overflow: hidden;
+  line-height: 1.9;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.act small {
+  grid-column: 2 / -1;
+  padding-bottom: 4px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.act kbd {
+  direction: ltr;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.6875rem;
+}
+
+.act:focus {
+  outline: 0;
   background: var(--accent-soft);
+}
+
+.act:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--border-focus);
+}
+
+.act-danger,
+.act-danger > svg {
+  color: var(--state-err-fg);
+}
+
+.act[aria-disabled="true"],
+.act[aria-disabled="true"] > svg {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.act-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px 8px 6px;
+}
+
+.act-row .btn {
+  min-height: 38px;
+  padding-inline: 8px;
+  box-shadow: none;
+}
+
+.act-row .btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.menu-dots {
+  padding-inline: 10px;
+}
+
+/* The File menu, the open thesis and its state */
+.topbar .menu > .top-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.topbar .menu > .top-menu:hover {
+  background: var(--shell-hover);
+}
+
+.topbar .menu > .top-menu[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.topbar .act-list {
+  width: calc(348px * var(--text-scale, 1));
+}
+
+.top-thesis {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.top-thesis bdi {
+  max-width: 17rem;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  line-height: 1.9;
+  text-overflow: ellipsis;
+}
+
+.top-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--shell-soft);
+  font-size: var(--text-xs);
+}
+
+.top-save {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--accent-tint);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.top-save:hover {
+  border-color: var(--accent);
+}
+
+.top-line {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  background: var(--shell-line);
 }
 
 /* Work surface */
@@ -2062,6 +2244,28 @@ ul.prose {
 .result-table td:first-child {
   background: #fff;
   font-weight: 500;
+}
+
+/* The name of the thesis and the File menu need the room more than the counts and the name of the app do. */
+@media (max-width: 1500px) {
+  .top-file span {
+    display: none;
+  }
+
+  .find {
+    width: calc(270px * var(--text-scale, 1));
+  }
+}
+
+@media (max-width: 1180px) {
+  .brand {
+    width: auto;
+  }
+
+  .brand > span,
+  .top-line {
+    display: none;
+  }
 }
 
 /* A very narrow window: the menu becomes one line that slides sideways. */

@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api/client";
+import { DATA_EXTENSIONS, SPSS_OUTPUT, api } from "../api/client";
 
 export type DroppedAs = "data" | "thesis" | "spss";
-const DATA = ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav", "zsav"];
 
-/** What a file dropped on the window is, by its name. */
+/** What a file is, by its name: one that was dropped on the window or chosen in the window for all files. */
 export function droppedAs(path: string): DroppedAs | null {
   const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase() ?? "";
-  return extension === "tsout" ? "thesis" : extension === "spv" ? "spss" : DATA.includes(extension) ? "data" : null;
+  return extension === "tsout" ? "thesis" : SPSS_OUTPUT.includes(extension) ? "spss" : DATA_EXTENSIONS.includes(extension) ? "data" : null;
 }
 
 /** Files dropped on the window from outside. Returns whether some are held over it now. */

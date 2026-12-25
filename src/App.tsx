@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { loadAiSettings } from "./ai";
-import { api } from "./api/client";
+import { api, pickAnyFileDialog } from "./api/client";
 import type {
   AdapterSummary,
   DemoFixture,
@@ -15,6 +15,7 @@ import type {
 } from "./types/domain";
 import { AppShell, STUDY_SECTIONS, type MenuId } from "./components/AppShell";
 import { RSetup } from "./components/RSetup";
+import { FileMenu } from "./components/FileMenu";
 import { FindBox, type Place } from "./components/FindBox";
 import { DataAnalysisView } from "./views/DataAnalysisView";
 import { NumberChecksView } from "./views/NumberChecksView";
@@ -40,11 +41,12 @@ import { answerCall } from "./views/claudeTools";
 import { useClaudeLink } from "./views/useClaudeLink";
 import { ThesisNamesProvider } from "./views/thesisFiles";
 import { itemsIn } from "./views/thesisWords";
-import { ThesisNotices } from "./components/ThesisBar";
+import { ThesisNotices } from "./components/ThesisNotices";
 import { useClosing } from "./views/useClosing";
 import { droppedAs, useFileDrop } from "./views/useFileDrop";
 import { useTheses } from "./views/useTheses";
 import { thesesText } from "./i18n/theses";
+import { useDataForSpss } from "./views/useDataForSpss";
 import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
 import { outputsText } from "./i18n/outputs";
@@ -301,13 +303,8 @@ const WorkspaceApp: React.FC = () => {
     },
   });
   useClosing(() => theses.setNotice({ lines: [(w) => w.running], warn: true }));
-  const held = useFileDrop((paths) => {
-    if (theses.asking) return;
-    if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
-    const path = paths.find((p) => droppedAs(p) !== null);
-    const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
-    if (!path) return theses.setNotice({ lines: [(w) => w.dropUnknown(nameOf(paths[0]))], warn: true });
-    theses.setNotice(paths.length > 1 ? { lines: [(w) => w.dropFirst(nameOf(path))] } : null);
+  /** What a file is, is known by its name, so there is one way in for all of them. */
+  const openFile = (path: string) => {
     const kind = droppedAs(path);
     if (kind === "thesis") theses.open(path);
     else if (kind === "spss") {
@@ -317,7 +314,30 @@ const WorkspaceApp: React.FC = () => {
       openMenu("data");
       dataAnalysis.lookAt(path);
     }
-  });
+  };
+  const takeFiles = (paths: string[]) => {
+    if (theses.asking) return;
+    if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
+    const path = paths.find((p) => droppedAs(p) !== null);
+    const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
+    if (!path) return theses.setNotice({ lines: [(w) => w.dropUnknown(nameOf(paths[0]))], warn: true });
+    theses.setNotice(paths.length > 1 ? { lines: [(w) => w.dropFirst(nameOf(path))] } : null);
+    openFile(path);
+  };
+  const held = useFileDrop(takeFiles);
+  /** As it is when the window of files closes, not when it opened. */
+  const taking = useRef(takeFiles);
+  taking.current = takeFiles;
+  const chooseFile = async () => {
+    if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
+    const { openAny, anyKind } = thesesText[locale];
+    const path = await pickAnyFileDialog(openAny, anyKind);
+    if (path) taking.current([path]);
+  };
+  const saveForSpss = useDataForSpss(dataAnalysis, theses);
+  /** The result whose R code is open, from its menu on the page or in the list at the side. */
+  const [codeOf, setCodeOf] = useState<string | null>(null);
+  const code = { of: codeOf, show: setCodeOf };
 
   const needsStudy = STUDY_SECTIONS.includes(activeSection) || activeSection === "settings";
 
@@ -356,6 +376,7 @@ const WorkspaceApp: React.FC = () => {
     <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
       <AppShell
         activeSection={activeSection}
+        fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} />}
         analysing={analysing}
         onOpenMenu={openMenu}
         file={data && { name: data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
@@ -371,7 +392,7 @@ const WorkspaceApp: React.FC = () => {
         rAvailable={runtime?.rAvailable ?? null}
         sidebar={
           activeSection === "outputs" && outputs.items.length > 0
-            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} /> }
+            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={outputs} theses={theses} code={code} /> }
             : undefined
         }
         onOpenMonitor={() =>
@@ -401,17 +422,17 @@ const WorkspaceApp: React.FC = () => {
             <span>{thesesText[locale].dropHint}</span>
           </div>
         )}
-        {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} theses={theses} rSetup={rSetup ?? rReady} />}
+        {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} />}
         {activeSection === "writing" && (
           <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} chapter={outputs.chapter} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} chapter={outputs.chapter} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} />}
         {activeSection === "scripts" && (
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
         {activeSection === "outputs" && (
-          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} />
+          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} />
         )}
         {activeSection === "thesis" && (
           <ThesisView
