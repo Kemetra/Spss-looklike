@@ -18,7 +18,9 @@ use crate::models::*;
 use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
 use crate::passport::{attach_renv_metadata, build_passport, compare_passports};
+use crate::planning::{PlanResult, RehearsalPlan, SamplePlan};
 use crate::prepare::{prepare, Preparation};
+use crate::published::PublishedRequest;
 use crate::r_commands::{self, Command as RCommand, CommandForm};
 use crate::r_jobs::{
     library_folder_name, own_libraries, read_script, write_script, JobView, Library, LibraryAction,
@@ -64,6 +66,8 @@ pub struct AppService {
     smoke_step_delay: Duration,
     /// The file opened under "Analyse my data". Kept in memory only.
     dataset: Mutex<Option<Arc<Dataset>>>,
+    /// The file that earlier analyses are repeated on, so that the open one stays open.
+    repeated: Mutex<Option<Arc<Dataset>>>,
     /// The person's own scripts and the libraries they need.
     r_jobs: RJobs,
     /// Holds one folder of R libraries for each R version.
@@ -140,6 +144,7 @@ impl AppService {
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
             smoke_step_delay: Duration::from_millis(260),
             dataset: Mutex::new(None),
+            repeated: Mutex::new(None),
             r_jobs: RJobs::default(),
             library_root: db_path.with_file_name("r-library"),
             library_source: CRAN.into(),
@@ -163,6 +168,7 @@ impl AppService {
             tailers: Arc::new(Mutex::new(BTreeMap::new())),
             smoke_step_delay: Duration::from_millis(20),
             dataset: Mutex::new(None),
+            repeated: Mutex::new(None),
             r_jobs: RJobs::default(),
             library_root: std::env::temp_dir().join("thesis-studio-r-library"),
             library_source: CRAN.into(),
@@ -254,6 +260,38 @@ impl AppService {
         Ok(self.use_dataset(load_built_in_csv(name, bytes)?))
     }
 
+    /// Reads a data file to repeat earlier analyses on, beside the open one. Without a path it is the sample.
+    pub fn open_repeat_dataset(
+        &self,
+        path: Option<&str>,
+        sheet: Option<&str>,
+        encoding: Option<&str>,
+        locale: &str,
+    ) -> CoreResult<DatasetSummary> {
+        let dataset = match path {
+            Some(path) => self.read_dataset(path, sheet, encoding)?,
+            None => {
+                let (name, bytes) = sample_questionnaire(locale);
+                load_built_in_csv(name, bytes)?
+            }
+        };
+        let summary = dataset.summary.clone();
+        *self.repeated.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(dataset));
+        Ok(summary)
+    }
+
+    /// The file that `token` names, and where it is kept.
+    #[allow(clippy::type_complexity)]
+    fn data_of(&self, token: &str) -> CoreResult<(&Mutex<Option<Arc<Dataset>>>, Arc<Dataset>)> {
+        for place in [&self.dataset, &self.repeated] {
+            let data = place.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            if let Some(data) = data.filter(|d| d.summary.token == token) {
+                return Ok((place, data));
+            }
+        }
+        Err(CoreError::data("file_changed", ""))
+    }
+
     fn open_data(&self) -> CoreResult<Arc<Dataset>> {
         self.dataset
             .lock()
@@ -269,15 +307,12 @@ impl AppService {
         token: &str,
         preparation: &Preparation,
     ) -> CoreResult<DatasetSummary> {
-        let current = self.open_data()?;
+        let (place, current) = self.data_of(token)?;
         let still_open = |d: &Dataset| d.summary.token == token;
-        if !still_open(&current) {
-            return Err(CoreError::data("file_changed", ""));
-        }
         let base = current.base.clone().unwrap_or(current);
         let prepared = prepare(&base, preparation)?;
         let summary = prepared.summary.clone();
-        let mut open = self.dataset.lock().unwrap_or_else(|e| e.into_inner());
+        let mut open = place.lock().unwrap_or_else(|e| e.into_inner());
         if !open.as_deref().is_some_and(still_open) {
             return Err(CoreError::data("file_changed", ""));
         }
@@ -354,8 +389,43 @@ impl AppService {
         crate::number_checks::run(id, &self.rscript()?)
     }
 
+    /// Plans that belong to no data file: the scale library and the last rehearsal.
+    pub fn save_plan(
+        &self,
+        kind: crate::planning::Saved,
+        plan: &serde_json::Value,
+    ) -> CoreResult<()> {
+        if plan.to_string().len() > crate::planning::MAX_SAVED_BYTES {
+            return Err(CoreError::data("plan_too_large", ""));
+        }
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .save_state(kind.key(), Some(plan))
+    }
+
+    pub fn load_plan(&self, kind: crate::planning::Saved) -> CoreResult<Option<serde_json::Value>> {
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .load_state(kind.key())
+    }
+
+    pub fn plan_sample_size(&self, plan: &SamplePlan) -> CoreResult<PlanResult> {
+        crate::planning::sample_size(plan, &self.rscript()?)
+    }
+
+    pub fn rehearse_study(&self, plan: &RehearsalPlan) -> CoreResult<PlanResult> {
+        crate::planning::rehearse(plan, &self.rscript()?)
+    }
+
     pub fn run_data_analysis(&self, req: &DataAnalysisRequest) -> CoreResult<DataAnalysisResult> {
-        run_analysis(&*self.open_data()?, req, &self.rscript()?)
+        run_analysis(&self.data_of(&req.token)?.1, req, &self.rscript()?)
+    }
+
+    /// Analyses numbers typed from a published study. No file needs to be open.
+    pub fn analyse_published(&self, req: &PublishedRequest) -> CoreResult<DataAnalysisResult> {
+        crate::published::analyse_published(req, &self.rscript()?)
     }
 
     /// R and the app's library folder for its version.

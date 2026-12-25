@@ -37,9 +37,9 @@ def main():
             overflow = lambda: page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
             result = page.locator("section[aria-label='النتيجة']")
 
-            def settled():
+            def settled(timeout=30_000):
                 page.wait_for_timeout(700)
-                expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
+                expect(result).to_have_attribute("aria-busy", "false", timeout=timeout)
                 expect(page.get_by_role("alert")).to_have_count(0)
 
             page.goto(url)
@@ -124,7 +124,33 @@ def main():
             result.screenshot(path=SHOTS / "7-pls-groups.png")
             page.set_viewport_size({"width": 1280, "height": 860})
 
-            # 5. The choices come back after a restart.
+            # 5. The same axes as a confirmatory factor analysis, then with an arrow and a pair of items.
+            button("هل تقيس الفقرات محاورها الثلاثة فعلًا؟").click()
+            settled(60_000)
+            expect(result.locator(".path-construct")).to_have_count(3)
+            expect(result.locator(".path-item")).to_have_count(12)
+            page.get_by_role("heading", name="مؤشرات جودة المطابقة").wait_for()
+            expect(result.locator("h3", has_text="العلاقات المباشرة")).to_have_count(0)
+            shot("8-cfa")
+            page.set_viewport_size({"width": 1280, "height": 5200})
+            result.screenshot(path=SHOTS / "8-cfa-result.png")
+            page.set_viewport_size({"width": 1280, "height": 860})
+            page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="السهولة").check()
+            settled(60_000)
+            expect(arrows).to_have_count(1)
+            expect(result.locator(".path-construct")).to_have_count(6)
+            page.get_by_text("فقرتان متشابهتان (اختياري)").click()
+            for n in (1, 2):
+                page.get_by_label(f"الفقرة {n} من الزوج").select_option(index=n)
+            button("أضف الزوج").click()
+            settled(60_000)
+            page.get_by_role("heading", name="فقرات بين أخطائها ارتباط").wait_for()
+            page.locator(".da-construct").first.locator("xpath=ancestor::fieldset/..").screenshot(path=SHOTS / "9-sem-form.png")
+            page.set_viewport_size({"width": 1280, "height": 5200})
+            result.screenshot(path=SHOTS / "9-sem-result.png")
+            page.set_viewport_size({"width": 1280, "height": 860})
+
+            # 6. The choices come back after a restart.
             numbers = result.locator("table").all_inner_texts()
             page.wait_for_timeout(800)
             page.goto(url)
@@ -132,19 +158,19 @@ def main():
             settled()
             assert result.locator("table").all_inner_texts() == numbers
 
-            # 6. English, and a small window.
+            # 7. English, and a small window.
             page.locator("[data-language-switch]").click()
             result = page.locator("section[aria-label='Result']")
             page.set_viewport_size({"width": 1024, "height": 680})
             page.get_by_role("heading", name="Discriminant validity: HTMT").wait_for()
             assert not overflow()
-            shot("8-english-small")
+            shot("10-english-small")
             button("Is ease related to satisfaction through interaction?").click()
             settled()
             page.get_by_role("group", name="What may lie between them").get_by_role("checkbox").last.check()
             settled()
             assert not overflow()
-            shot("9-english-mediation")
+            shot("11-english-mediation")
             assert not errors, errors
         print("Models: all checks passed. Screenshots:", SHOTS)
     finally:

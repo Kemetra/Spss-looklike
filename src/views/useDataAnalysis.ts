@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation } from "../types/dataAnalysis";
+import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetSummary, FollowUpKind, Preparation, PublishedRequest } from "../types/dataAnalysis";
 import {
   NO_CHOICES,
   NO_PREPARATION,
@@ -17,6 +17,7 @@ import {
   type Made,
   type SavedSession,
 } from "./analysisChoices";
+import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
@@ -66,6 +67,13 @@ interface FollowUp {
   error: unknown;
 }
 
+/** The person's last analysis other than the search for careless answers, to repeat without some people. */
+interface MainRun {
+  request: DataAnalysisRequest;
+  result: DataAnalysisResult;
+  work: SavedSession | null;
+}
+
 /** Where finished results go. An update belongs to the result before it; a new one stands beside it. */
 export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. */
@@ -88,13 +96,22 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [shown, setShown] = useState<{ key: string; result: DataAnalysisResult } | null>(null);
   /** What came of the latest question of each kind about the shown result, and the exact request it came from. */
   const [followUps, setFollowUps] = useState<Partial<Record<FollowUpKind, FollowUp>>>({});
+  const [main, setMain] = useState<MainRun | null>(null);
+  /** The main analysis without some people, and the runs it stands beside. */
+  const [apart, setApart] = useState<{ main: MainRun; about: string; result: DataAnalysisResult | null; error: unknown } | null>(null);
+  /** Numbers typed from a published study. They belong to no file. */
+  const [published, setPublished] = useState<PublishedDraft>(NO_PUBLISHED);
+  const [publishedResult, setPublishedResult] = useState<DataAnalysisResult | null>(null);
+  const [publishedError, setPublishedError] = useState<unknown>(null);
+  /** Goes up when the typed numbers change, so an answer about older ones is dropped. */
+  const typed = useRef(0);
   /** The request that last failed. It is not tried again until something changes. */
   const [failed, setFailed] = useState<string | null>(null);
   /** On after the person has run an analysis themselves; a new kind of analysis starts with Run again. */
   const [live, setLive] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "save" | null>(null);
+  const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "published" | "save" | null>(null);
   const [saved, setSaved] = useState(false);
   /** An AI draft that the person chose to put in the Word file. */
   const [aiDraft, setAiDraft] = useState<string | null>(null);
@@ -131,7 +148,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const change = (patch: Partial<Choices>) => {
     if (patch.kind && patch.kind !== choices.kind) startOver();
-    setChoices((prev) => ({ ...prev, ...patch }));
+    // A smallest difference is in the units of one result, so it does not go to another.
+    const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
+    setChoices((prev) => ({ ...prev, ...(other && { matters: "" }), ...patch }));
     setAiDraft(null);
     setError(null);
     setFailed(null);
@@ -149,8 +168,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.runDataAnalysis(request);
       if (mine !== round.current) return;
       setShown({ key: asked, result });
+      if (request.analysis !== "answer_signs") setMain({ request, result, work });
       setLive(true);
-      sink.current?.onResult(result, how, work && { work, followUp: null });
+      sink.current?.onResult(result, how, work && { work, request: { ...request, token: "" }, followUp: null });
     } catch (e) {
       // A failure belongs to its own choices only.
       if (mine !== round.current || latestKey.current !== asked) return;
@@ -181,7 +201,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.runDataAnalysis(wanted);
       if (mine !== round.current || latestKey.current !== key) return;
       settle({ result });
-      sink.current?.onResult(result, "beside", work && { work, followUp: { kind, question: question ?? null } });
+      sink.current?.onResult(result, "beside", work && { work, request: { ...wanted, token: "" }, followUp: { kind, question: question ?? null } });
     } catch (error) {
       if (mine === round.current) settle({ error });
     } finally {
@@ -192,6 +212,44 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const ask = (question: AnalysisQuestion) => followUp("ask", question);
   /** Tests the regression on people it has not seen. */
   const predict = () => followUp("prediction");
+  /** Repeats the main analysis without these rows of the file. The data themselves stay as they are. */
+  const compareWithout = async (rows: number[]) => {
+    if (!main || !key || !fresh) return;
+    const mine = round.current;
+    setBusy("without");
+    setApart(null);
+    try {
+      const result = await api.runDataAnalysis({ ...main.request, leaveOut: rows });
+      if (mine !== round.current || latestKey.current !== key) return;
+      setApart({ main, about: key, result, error: null });
+      sink.current?.onResult(result, "beside", main.work && { work: main.work, request: { ...main.request, token: "", leaveOut: rows }, followUp: null, leaveOut: rows });
+    } catch (error) {
+      if (mine === round.current) setApart({ main, about: key, result: null, error });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const beside = fresh && apart?.about === key && apart.main === main ? apart : null;
+
+  const analysePublished = async (request: PublishedRequest) => {
+    const mine = typed.current;
+    setBusy("published");
+    setPublishedError(null);
+    try {
+      const result = await api.analysePublished(request);
+      if (mine !== typed.current) return;
+      setPublishedResult(result);
+      // No file stands behind typed numbers.
+      sink.current?.onResult(result, "beside", null);
+    } catch (e) {
+      if (mine !== typed.current) return;
+      setPublishedResult(null);
+      setPublishedError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   /** An outcome belongs to the result it was asked about. */
   const about = (kind: FollowUpKind) => (fresh && followUps[kind]?.about === key ? followUps[kind] : undefined);
 
@@ -203,6 +261,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION) => {
     startOver();
+    setMain(null);
     setData(opened);
     setSource(from);
     setChoices(next);
@@ -259,6 +318,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     try {
       const prepared = await api.prepareDataset(data.token, next);
       setData(prepared);
+      setMain(null);
       setPreparation(next);
       setChoices((prev) => keepKnown(prev, prepared));
       setAiDraft(null);
@@ -360,6 +420,15 @@ export function useDataAnalysis(outputs?: ResultSink) {
     result: showResult ? (shown?.result ?? null) : null, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
+    main, compareWithout, without: beside?.result ?? null, withoutError: beside?.error ?? null,
+    published, publishedResult, publishedError, analysePublished,
+    /** The result of other numbers would be misleading beside the new ones. */
+    setPublished: (next: PublishedDraft) => {
+      typed.current += 1;
+      setPublished(next);
+      setPublishedResult(null);
+      setPublishedError(null);
+    },
     runExample, startOver,
     lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, snapshot, forget, fileChanged, autosaved,
     preparation, prepare, lostSteps, tab, setTab,

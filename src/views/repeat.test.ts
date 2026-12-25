@@ -1,0 +1,164 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { NO_CHOICES, NO_PREPARATION, readChoices, sessionOf, type Choices } from "./analysisChoices";
+import { changedTables } from "./compareResults";
+import { columnsOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
+import { questionsFor, useRepeat } from "./useRepeat";
+
+const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
+  key, name, description: null, kind: "numeric", valid: 90, missing: 0, distinct: 60, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
+});
+const file = (names: string[], sha256: string, patch: Record<string, Partial<DataColumn>> = {}): DatasetSummary => ({
+  token: `t-${sha256}`, fileName: `${sha256}.csv`, sheet: null, sheets: [], encoding: "UTF-8", sha256, rows: 90, columns: names.map((n, i) => column(`V${i + 1}`, n, patch[n])), preview: [],
+});
+const source = { type: "file", path: "/f.csv" } as const;
+
+const answerTo = (request: DataAnalysisRequest, patch: Partial<DataAnalysisResult> = {}): DataAnalysisResult => ({
+  analysis: request.analysis, method: "pearson", outcome: null, group: null, notes: [], completeRows: false, missingCodes: [], preparation: { codings: [], reversed: [], scores: [] },
+  rowsUsed: 9, rowsTotal: 9, fileName: "f.csv", sheet: null, fileSha256: "x", rVersion: "4", appVersion: "0", ranAt: "2026-01-01T00:00:00Z",
+  tables: [{ id: "t", subject: null, columns: [{ key: "mean", names: [] }], rows: [{ label: { key: "V1", names: [request.variables.join()] }, cells: [1] }] }], ...patch,
+});
+
+const old = file(["age", "score", "extra", "unused"], "old");
+function step(patch: Partial<Choices>, preparation: Preparation = NO_PREPARATION, data = old, result: Partial<DataAnalysisResult> = {}): Step {
+  const choices = { ...NO_CHOICES, kind: "correlation" as const, chosen: ["V1", "V2"], ...patch };
+  const request = readChoices(data, choices).request!;
+  return {
+    id: "1", title: null, addedAt: "x", kind: "analysis", aiDraft: null, result: answerTo(request, result),
+    made: { work: sessionOf(data, source, choices, preparation, true, true), request: { ...request, token: "" }, followUp: null },
+  };
+}
+
+const openFile = vi.spyOn(api, "openRepeatDataset");
+const prepare = vi.spyOn(api, "prepareDataset");
+const run = vi.spyOn(api, "runDataAnalysis");
+let now: DatasetSummary;
+beforeEach(() => {
+  let n = 0;
+  openFile.mockReset().mockImplementation(async () => now);
+  prepare.mockReset().mockImplementation(async () => ({ ...now, token: `p${++n}` }));
+  run.mockReset().mockImplementation(async (request) => answerTo(request));
+});
+const again = async (s: Step, renames = {}) => repeatStep(s, await reopen(source, null, null), renames);
+
+describe("repeating one result", () => {
+  it("asks exactly the same of the same file", async () => {
+    now = old;
+    const s = step({});
+    const { made, notices } = await again(s);
+    expect(run.mock.lastCall![0]).toEqual({ ...s.made.request, token: "p1" });
+    expect(made.request).toEqual(s.made.request);
+    expect(notices).toEqual([]);
+  });
+
+  it("follows columns to another place and another name", async () => {
+    now = file(["new", "Score", "age"], "new");
+    const s = step({});
+    const { made } = await again(s, { score: "Score" });
+    expect(run.mock.lastCall![0].variables).toEqual(["V3", "V2"]);
+    expect(made.work).toMatchObject({ sha256: "new", columns: ["new", "Score", "age"], choices: { chosen: ["V3", "V2"] } });
+    // The outcome can be repeated in its turn.
+    now = old;
+    await again({ ...s, made }, { Score: "score" });
+    expect(run.mock.lastCall![0].variables).toEqual(["V1", "V2"]);
+  });
+
+  it("moves the items and the pairs of a covariance model with their columns", async () => {
+    now = file(["unused", "extra", "score", "age"], "new");
+    await again(step({ kind: "sem", constructs: [{ name: "X", items: ["V1", "V2", "V3"], formative: false }], errors: [["V1", "V3"]] }));
+    expect(run.mock.lastCall![0].structure).toMatchObject({ constructs: [{ items: ["V4", "V3", "V2"] }], errors: [["V4", "V2"]] });
+  });
+
+  it("stops instead of running with fewer columns or another question", async () => {
+    now = file(["age", "extra"], "new");
+    await expect(again(step({ chosen: ["V1", "V2", "V3"] }))).rejects.toMatchObject({ code: "columns_gone", detail: "score" });
+    now = file(["age", "score", "extra"], "new", { extra: { kind: "text" } });
+    await expect(again(step({ chosen: ["V1", "V2", "V3"] }))).rejects.toMatchObject({ code: "other_question" });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("treats a column as an amount when it was one before, and says which values may be codes", async () => {
+    now = file(["age", "score"], "new", { score: { categorical: true, suspectCodes: [99] } });
+    const { notices } = await again(step({}));
+    expect(run.mock.lastCall![0].categories).toEqual([]);
+    expect(notices).toEqual([{ code: "new_code", detail: "score: 99" }]);
+  });
+
+  it("does not accept a question about answers that are others in the new file", async () => {
+    now = old;
+    const said = { factor: "group", from: "A", to: "B", matters: null, groups: true, others: [] };
+    run.mockImplementation(async (r) => answerTo(r, { question: { ...said, to: "C" } }));
+    await expect(again(step({}, NO_PREPARATION, old, { question: said }))).rejects.toMatchObject({ code: "answers_gone" });
+  });
+
+  it("keeps preparation that matters and leaves out only what does not", async () => {
+    now = file(["age", "score"], "new");
+    const s = step({}, {
+      ...NO_PREPARATION,
+      excluded: [{ type: "rows", rows: [3] }, { type: "answer", column: "V1", text: "no" }],
+      missing: [{ column: "V1", value: 99 }, { column: "V3", value: 98 }],
+    });
+    prepare.mockRejectedValueOnce("data_error|answer_unknown|no");
+    const { notices, made } = await again(s);
+    expect(notices.map((n) => n.code)).toEqual(["rows_kept", "answer_absent"]);
+    expect(made.work.preparation).toMatchObject({ excluded: [], missing: [{ column: "V1", value: 99 }] });
+    prepare.mockReset().mockRejectedValue("data_error|not_numeric|age");
+    await expect(again(s)).rejects.toBe("data_error|not_numeric|age");
+  });
+
+  it("repeats a result without some rows as it was, and with everyone on another file", async () => {
+    const s = step({});
+    s.made = { ...s.made, request: { ...s.made.request, leaveOut: [2, 5] }, leaveOut: [2, 5] };
+    now = old;
+    const here = await again(s);
+    expect(run.mock.lastCall![0].leaveOut).toEqual([2, 5]);
+    expect(here).toMatchObject({ notices: [], made: { leaveOut: [2, 5] } });
+    now = file(["age", "score"], "new");
+    const there = await again(s);
+    expect(run.mock.lastCall![0].leaveOut).toBeUndefined();
+    expect(there.made.leaveOut).toBeUndefined();
+    expect(there.notices).toEqual([{ code: "rows_kept", detail: "" }]);
+  });
+});
+
+it("knows the columns behind a score", () => {
+  const axes = [{ key: "S1", name: "Axis", items: ["V3", "C4"], reversed: [], min: 1, max: 5, minAnswered: 2 }];
+  const data = { ...old, columns: [...old.columns, column("S1", "Axis")] };
+  const s = step({ chosen: ["V1", "S1"] }, { ...NO_PREPARATION, axes }, data);
+  expect(columnsOf(s.made)).toEqual(["age", "extra", "unused"]);
+});
+
+it("suggests names that are alike, each only once", () => {
+  expect(suggestRenames(["العمر", "الدرجة الكلية", "Q1"], ["عمر", "الدرجه الكليه", "income"])).toEqual({ "العمر": "عمر", "الدرجة الكلية": "الدرجه الكليه", Q1: "" });
+  expect(suggestRenames(["score 1", "score one"], ["Score 1"])).toEqual({ "score 1": "Score 1", "score one": "" });
+  now = file(["Age", "score"], "new");
+  expect(questionsFor([step({})], { summary: now, source, token: "" })).toEqual({ gone: ["age"], free: ["Age"], suggested: { age: "Age" } });
+});
+
+it("stops where a step fails, keeps what is done, and can go on without it", async () => {
+  now = old;
+  const done: string[] = [];
+  const { result: r } = renderHook(() => useRepeat((id) => done.push(id)));
+  await act(() => r.current.open(source, null, null));
+  const steps = ["a", "b", "c"].map((id) => ({ step: { ...step({}), id }, title: id }));
+  run.mockImplementationOnce(async (q) => answerTo(q)).mockRejectedValueOnce("data_error|too_few_rows|");
+  await act(async () => r.current.start({ steps, renames: {}, inPlace: true }));
+  expect([r.current.state, r.current.at, r.current.error]).toEqual(["stopped", 1, "data_error|too_few_rows|"]);
+  expect(done).toEqual(["a"]);
+  await act(async () => void (await r.current.goOn(true)));
+  expect([r.current.state, r.current.done.map((d) => d.id)]).toEqual(["finished", ["a", "c"]]);
+  expect(done).toEqual(["a", "c"]);
+});
+
+it("pairs the cells of two reports by name, also when rows were added or the names changed", () => {
+  const report = (rows: string[][]): AnalysisReport => ({ locale: "en", title: "", paragraphs: [], footnotes: [], tables: [{ title: "T", headers: ["", "n"], rows }] });
+  expect(changedTables(report([["a", "1"]]), report([["a", "1"]]))).toEqual([]);
+  const cell = (before: string | null, after: string | null) => [{ before, after }];
+  expect(changedTables(report([["a", "1"], ["b", "2"]]), report([["c", "3"], ["a", "1"], ["b", "4"]]))[0].rows).toEqual([
+    { label: "c", cells: cell(null, "3") }, { label: "a", cells: cell("1", "1") }, { label: "b", cells: cell("2", "4") },
+  ]);
+  expect(changedTables(report([["old", "1"]]), report([["new", "2"]]))[0].rows).toEqual([{ label: "new", cells: cell("1", "2") }]);
+  expect(renamed({ x: ["age", "age (number)", "ages"] }, { age: "Age" })).toEqual({ x: ["Age", "Age (number)", "ages"] });
+});

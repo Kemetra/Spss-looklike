@@ -26,3 +26,28 @@
   border-color: var(--border-strong);
   padding-inline: 12px;
 }
+
+.out-grow {
+  flex: 1;
+}
+
+/* The old number above the new one. */
+.cmp-old,
+.cmp-new {
+  display: block;
+}
+
+.cmp-old {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.cmp-new {
+  font-weight: 600;
+}
+
+.cmp-said {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--sp-4);
+}

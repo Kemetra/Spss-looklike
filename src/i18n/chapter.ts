@@ -1,0 +1,192 @@
+import type { Decision } from "../views/chapter";
+
+/** Texts of the page that builds the results chapter, and of the chapter itself. */
+const en = {
+  open: "Write the results chapter",
+  title: "Results chapter",
+  subtitle: "Write your hypotheses and link each one to its results. You get a Word file with the tables, the interpretation and the decision for each hypothesis.",
+  back: "Back to Output",
+  noResults: "Your output list is empty. Run your analyses first, then come back: the chapter is built from saved results only.",
+  setup: "The chapter",
+  chapterTitle: "Title",
+  chapterNumber: "Chapter number",
+  numberHint: "Tables are numbered from it, such as Table 4-1.",
+  word: "Your university says",
+  words: { masculine: "الفرض", feminine: "الفرضية" },
+  before: "Before the hypotheses",
+  beforeHint: "Results that describe the sample or the questionnaire, such as counts and reliability.",
+  addTitle: "Add your hypotheses",
+  addHint: "Copy them from your proposal, one to a line. Research questions work too.",
+  addPlaceholder: "There is a relationship between ease of use and satisfaction\nMale and female students differ in satisfaction",
+  add: "Add",
+  hypothesisText: "Text",
+  kind: "It says that",
+  kinds: { research: "there is a difference or a relationship", null: "there is none (null hypothesis)", question: "it is a question, with no decision" },
+  results: "Its results",
+  noLink: "Link at least one result, so that a decision can be reached.",
+  suggested: "These saved results mention the same columns:",
+  link: "Link",
+  linkOther: "Link another saved result",
+  choose: "Choose a result...",
+  unlink: "Remove the link",
+  decidedBy: "The decision rests on",
+  noFinding: "This result has no test, so it stands in the chapter without a decision.",
+  direction: "Direction in the hypothesis",
+  noDirection: "Not stated",
+  tables: "Tables in the chapter",
+  comment: "Your interpretation",
+  commentHint: "Why do you think the result came out this way? Compare it with earlier studies in your own words.",
+  up: "Move up",
+  down: "Move down",
+  remove: "Delete",
+  undo: "Undo",
+  removed: "The hypothesis was deleted.",
+  outOfDate: "The data file has changed since this result. Run the analysis again before you use it.",
+  gone: "A linked result was deleted from the list.",
+  forget: "Remove the link",
+  disagree: "Another saved result answers the same question the other way. Choose the test that fits your data, not the answer you prefer, and say why in the thesis:",
+  mixed: "The chapter has results from different versions of the data file. Run the older ones again.",
+  preview: "See the chapter",
+  save: "Save it in Word",
+  saving: "Saving...",
+  saved: (file: string) => `Saved: ${file}`,
+  inWord: "In Word, References can make a table of contents and a list of tables from this file by itself.",
+  untested: (n: number) => `Hypotheses without a result yet: ${n}. They stand in the chapter with a line to complete.`,
+  why: "Why did you choose this analysis? (optional)",
+  whyHint: "For example: my supervisor asked for it, or the scores have extreme values. It is kept with the result and goes into the results chapter.",
+};
+
+const ar: typeof en = {
+  open: "اكتب فصل النتائج",
+  title: "فصل النتائج",
+  subtitle: "اكتب فروضك واربط كل فرض بنتائجه، وستحصل على ملف وورد فيه جداول كل فرض وتفسيرها والقرار.",
+  back: "ارجع إلى المخرجات",
+  noResults: "قائمة المخرجات فارغة. شغّل تحليلاتك أولًا ثم ارجع، فالفصل يُبنى من النتائج المحفوظة فقط.",
+  setup: "الفصل",
+  chapterTitle: "العنوان",
+  chapterNumber: "رقم الفصل",
+  numberHint: "تُرقَّم الجداول به، مثل جدول (4-1).",
+  word: "جامعتك تكتب",
+  words: { masculine: "الفرض", feminine: "الفرضية" },
+  before: "قبل الفروض",
+  beforeHint: "نتائج تصف العينة أو الاستبيان، مثل الأعداد والثبات.",
+  addTitle: "أضف فروضك",
+  addHint: "انسخها من خطة البحث، كل فرض في سطر. وأسئلة البحث تصلح أيضًا.",
+  addPlaceholder: "توجد علاقة بين سهولة الاستخدام والرضا\nتوجد فروق في الرضا بين الذكور والإناث",
+  add: "أضف",
+  hypothesisText: "النص",
+  kind: "ماذا يقول؟",
+  kinds: { research: "يوجد فرق أو علاقة", null: "لا يوجد فرق أو علاقة (فرض صفري)", question: "هو سؤال، ولا قرار له" },
+  results: "نتائجه",
+  noLink: "اربطه بنتيجة واحدة على الأقل ليظهر القرار.",
+  suggested: "نتائج محفوظة فيها نفس الأعمدة:",
+  link: "اربط",
+  linkOther: "اربط نتيجة محفوظة أخرى",
+  choose: "اختر نتيجة...",
+  unlink: "ألغِ الربط",
+  decidedBy: "القرار مبني على",
+  noFinding: "ليس في هذه النتيجة اختبار، فستظهر في الفصل بدون قرار.",
+  direction: "الاتجاه المذكور في الفرض",
+  noDirection: "غير مذكور",
+  tables: "الجداول التي تظهر في الفصل",
+  comment: "تفسيرك",
+  commentHint: "لماذا خرجت النتيجة هكذا في رأيك؟ قارنها بالدراسات السابقة بكلامك.",
+  up: "انقل لأعلى",
+  down: "انقل لأسفل",
+  remove: "احذف",
+  undo: "تراجع",
+  removed: "تم حذف الفرض.",
+  outOfDate: "تغيّر ملف البيانات بعد هذه النتيجة. شغّل التحليل مرة أخرى قبل أن تستخدمها.",
+  gone: "نتيجة مرتبطة حُذفت من القائمة.",
+  forget: "ألغِ الربط",
+  disagree: "نتيجة محفوظة أخرى تجيب عن نفس السؤال بالعكس. حدد الاختبار المناسب لبياناتك وليس للنتيجة التي تفضلها، واذكر السبب في الرسالة:",
+  mixed: "في الفصل نتائج من نسخ مختلفة من ملف البيانات. شغّل القديم منها مرة أخرى.",
+  preview: "شاهد الفصل",
+  save: "احفظه في وورد",
+  saving: "جارٍ الحفظ...",
+  saved: (file) => `تم الحفظ: ${file}`,
+  inWord: "يستطيع الوورد أن يصنع من هذا الملف فهرس المحتويات وقائمة الجداول وحده، من تبويب «مراجع».",
+  untested: (n) => `فروض بلا نتيجة حتى الآن: ${n}. تظهر في الفصل بسطر تكمله أنت.`,
+  why: "لماذا اخترت هذا التحليل؟ (اختياري)",
+  whyHint: "مثلًا: طلبه المشرف، أو في الدرجات قيم متطرفة. يُحفظ السبب مع النتيجة ويظهر في فصل النتائج.",
+};
+
+export const chapterText = { en, ar };
+
+const ORDINALS = {
+  masculine: ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر", "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر", "الثامن عشر", "التاسع عشر", "العشرون"],
+  feminine: ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة", "الحادية عشرة", "الثانية عشرة", "الثالثة عشرة", "الرابعة عشرة", "الخامسة عشرة", "السادسة عشرة", "السابعة عشرة", "الثامنة عشرة", "التاسعة عشرة", "العشرون"],
+};
+
+/** The words inside the Word file. `f`: whether Arabic says الفرضية. */
+export function documentText(locale: "ar" | "en", f: boolean) {
+  const ar = locale === "ar";
+  const L = (english: string, arabic: string) => (ar ? arabic : english);
+  const it = f ? "الفرضية" : "الفرض";
+  const level = L("at the 0.05 level", "عند مستوى دلالة \u200e0.05\u200e");
+  const share = ({ good, total }: Decision) => L(`${good} of ${total}`, `${good} من ${total}`);
+  return {
+    title: L("Results", "نتائج الدراسة"),
+    methods: L("Statistical methods", "الأساليب الإحصائية"),
+    methodsIntro: L("The following statistical methods were used:", "استُخدمت الأساليب الإحصائية التالية:"),
+    level: L("The significance level is 0.05.", "مستوى الدلالة المعتمد هو \u200e0.05\u200e."),
+    before: L("Description of the study data", "وصف بيانات الدراسة"),
+    tests: L("Results of the hypotheses", `نتائج اختبار ${f ? "الفرضيات" : "الفروض"}`),
+    questions: L("Results of the study questions", "الإجابة عن أسئلة الدراسة"),
+    both: L("Results of the hypotheses and questions", `نتائج ${f ? "الفرضيات" : "الفروض"} وأسئلة الدراسة`),
+    hypothesis: (n: number) => L(`Hypothesis ${n}`, `${it} ${ORDINALS[f ? "feminine" : "masculine"][n - 1] ?? `رقم ${n}`}`),
+    question: (n: number) => L(`Question ${n}`, `السؤال ${ORDINALS.masculine[n - 1] ?? `رقم ${n}`}`),
+    says: (kind: "hypothesis" | "question", text: string) =>
+      kind === "question" ? L(`The question: ${text}`, `نص السؤال: ${text}`) : L(`The hypothesis: ${text}`, `${f ? "تنص الفرضية" : "ينص الفرض"} على: ${text}`),
+    usedFor: (tests: string, tables: string) =>
+      tables ? L(`Test used: ${tests}. The results are shown in ${tables}.`, `الاختبار المستخدم: ${tests}. وتظهر النتائج في ${tables}.`) : L(`Test used: ${tests}.`, `الاختبار المستخدم: ${tests}.`),
+    shownIn: (tables: string) => L(`The results are shown in ${tables}.`, `تظهر النتائج في ${tables}.`),
+    why: (reason: string) => L(`Reason for choosing it: ${reason}`, `سبب اختياره: ${reason}`),
+    result: L("Test result", "نتيجة الاختبار"),
+    clear: L("statistically significant", "دالة إحصائيًا"),
+    unclear: L("not statistically significant", "غير دالة إحصائيًا"),
+    interpretation: L("Interpretation", "التفسير"),
+    decisionLabel: L("Decision", "القرار"),
+    toWrite: L("[Your interpretation and comparison with earlier studies go here]", "[اكتب هنا تفسيرك ومقارنة النتيجة بالدراسات السابقة]"),
+    toTest: L("[No result is linked to this hypothesis yet]", "[لم تُربط نتيجة بهذا الجزء بعد]"),
+    summary: L("Summary of the decisions", "ملخص القرارات"),
+    summaryTable: L("Decisions on the hypotheses", f ? "القرارات الخاصة بالفرضيات" : "القرارات الخاصة بالفروض"),
+    range: (from: string, to: string) => L(`Tables ${from} to ${to}`, `الجداول من \u200e(${from})\u200e إلى \u200e(${to})\u200e`),
+    summaryHeads: [L("Hypothesis", it), L("Test", "الاختبار"), L("Result", "النتيجة"), L("Decision", "القرار")],
+    notes: L("Notes on the calculations", "ملاحظات على الحسابات"),
+    decision: (d: Decision): string => {
+      switch (d.kind) {
+        case "supported":
+          return L(`The results support the hypothesis ${level}.`, `تدعم النتائج ${it} ${level}.`);
+        case "partly":
+          return L(`The results support the hypothesis in part ${level}: ${share(d)} results agree with it.`, `تدعم النتائج ${it} جزئيًا ${level}: النتائج التي تتفق ${f ? "معها" : "معه"} ${share(d)}.`);
+        case "unsupported":
+          return L(`There is no sufficient evidence for the hypothesis ${level}. This does not prove that it is false.`, `لا توجد أدلة كافية تدعم ${it} ${level}. وهذا لا يثبت عدم ${f ? "صحتها" : "صحته"}.`);
+        case "opposite":
+          return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
+        case "rejected":
+          return L(`The null hypothesis is rejected ${level}.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level}.`);
+        case "partly_rejected":
+          return L(`The null hypothesis is rejected ${level} in ${share(d)} results.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level} في ${share(d)} من النتائج.`);
+        case "not_rejected":
+          return L(`The null hypothesis cannot be rejected ${level}. This does not prove that it is true.`, `لا يمكن رفض ${f ? "الفرضية الصفرية" : "الفرض الصفري"} ${level}. وهذا لا يثبت ${f ? "صحتها" : "صحته"}.`);
+        case "untested":
+          return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
+        case "question":
+          return "";
+      }
+    },
+    short: (d: Decision): string =>
+      ({
+        supported: L("Supported", f ? "مدعومة" : "مدعوم"),
+        partly: L(`Supported in part (${share(d)})`, `${f ? "مدعومة" : "مدعوم"} جزئيًا (${share(d)})`),
+        unsupported: L("No sufficient evidence", "لا توجد أدلة كافية"),
+        opposite: L("Opposite direction", "عكس الاتجاه المتوقع"),
+        rejected: L("Null hypothesis rejected", f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"),
+        partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
+        not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
+        untested: L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
+        question: "",
+      })[d.kind],
+  };
+}

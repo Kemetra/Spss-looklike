@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
-import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
+import { NEW_CHAPTER } from "./chapter";
 import { isOutOfDate, readOutputs, type OutputFile } from "./outputs";
 import { useOutputs } from "./useOutputs";
 
@@ -18,6 +19,13 @@ const answer = (outcome: string, patch: Partial<DataAnalysisResult> = {}): DataA
 const work: SavedSession = {
   v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"],
   choices: NO_CHOICES, preparation: NO_PREPARATION, showResult: true, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z",
+};
+const made: Made = {
+  work, followUp: null,
+  request: {
+    token: "", analysis: "descriptives", outcome: null, group: null, variables: ["V1"], method: "pearson", completeRows: false, robust: false, ranks: false,
+    scheffe: false, paired: false, categories: [], missingCodes: [], model: null, structure: null, theories: [], map: null, matters: null,
+  },
 };
 
 const saveDraft = vi.spyOn(api, "saveOutputsDraft");
@@ -52,6 +60,48 @@ it("adds a result for every Run, and lets an automatic update replace the one it
   expect(outcomes(o.current)).toEqual(["A", "C"]);
   expect(o.current.items[1]).toMatchObject({ id, title: "My title" });
   expect(o.current.selected?.id).toBe(id);
+});
+
+it("keeps a result that the person wrote about or put in the chapter when the update is another analysis", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new", null));
+  const id = o.current.items[0].id;
+  act(() => o.current.setWhy(id, "My reason"));
+  // The same question with new numbers: the reason still holds.
+  act(() => o.current.add(answer("A", { fileSha256: "two", rowsUsed: 10 }), "update", null));
+  expect(o.current.items).toHaveLength(1);
+  expect(o.current.items[0]).toMatchObject({ why: "My reason", result: { rowsUsed: 10 } });
+  act(() => o.current.add(answer("B"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "B"]);
+  // The new entry is the one that automatic updates belong to now.
+  act(() => o.current.add(answer("C"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "C"]);
+
+  act(() => o.current.setChapter({ ...NEW_CHAPTER, before: [{ itemId: o.current.items[1].id, findings: null, expected: null, skip: [] }] }));
+  act(() => o.current.add(answer("D"), "update", null));
+  expect(outcomes(o.current)).toEqual(["A", "C", "D"]);
+});
+
+it("saves the chapter and the reasons with the list, and an empty list has none", async () => {
+  const o = await started();
+  act(() => o.current.add(answer("A"), "new", null));
+  act(() => o.current.setWhy(o.current.items[0].id, "My reason"));
+  const chapter = { ...NEW_CHAPTER, title: "Results", hypotheses: [{ id: "h", text: "x", kind: "research" as const, results: [], comment: "" }] };
+  act(() => o.current.setChapter(chapter));
+  expect(o.current.unsaved).toBe(true);
+  await act(() => o.current.saveTo("/a.tsout", null));
+  expect(o.current.unsaved).toBe(false);
+  const file = JSON.parse(JSON.stringify(writeFile.mock.calls[0][1]));
+  await wait(1000);
+  expect(saveDraft.mock.lastCall?.[0]).toMatchObject({ chapter });
+  act(() => o.current.startEmpty());
+  expect(o.current.chapter).toBeNull();
+  readFile.mockResolvedValue(file);
+  await act(() => o.current.openFrom("/a.tsout"));
+  expect(o.current.chapter).toEqual(chapter);
+  expect(o.current.items[0]).toMatchObject({ why: "My reason" });
+  // A chapter that cannot be read never keeps the results from opening.
+  expect(readOutputs({ ...file, chapter: "?" })).toMatchObject({ chapter: null, items: [{ why: "My reason" }] });
 });
 
 it("adds an automatic update again when its item was deleted", async () => {
@@ -118,7 +168,7 @@ it("never writes over a list that could not be loaded, and keeps results that ca
 
 it("saves to a file with the work it belongs to, and opens it with the same full numbers", async () => {
   const o = await started();
-  act(() => o.current.add(answer("A"), "new", { work, followUp: null }));
+  act(() => o.current.add(answer("A"), "new", made));
   act(() => o.current.addText("note"));
   await act(() => o.current.saveTo("/x.tsout", work));
   expect([o.current.unsaved, o.current.path]).toEqual([false, "/x.tsout"]);
@@ -142,12 +192,14 @@ it("shows a result whose origin is missing or cannot be read, without that origi
     return item.kind === "analysis" ? item.made : undefined;
   };
   const question = { factor: "V1", from: 1, to: 2, matters: null };
+  const { request } = made;
+  expect(origin({ work, followUp: null })).toBeNull();
   expect(origin(undefined)).toBeNull();
-  expect(origin({ work: { ...work, v: 2 }, followUp: null })).toBeNull();
-  expect(origin({ work, followUp: { kind: "ask", question: null } })).toBeNull();
-  expect(origin({ work, followUp: { kind: "later", question: null } })).toBeNull();
-  expect(origin({ work, followUp: { kind: "prediction", question: null } })).toEqual({ work, followUp: { kind: "prediction", question: null } });
-  expect(origin({ work, followUp: { kind: "ask", question } })).toEqual({ work, followUp: { kind: "ask", question } });
+  expect(origin({ work: { ...work, v: 2 }, request, followUp: null })).toBeNull();
+  expect(origin({ work, request, followUp: { kind: "ask", question: null } })).toBeNull();
+  expect(origin({ work, request, followUp: { kind: "later", question: null } })).toBeNull();
+  expect(origin({ work, request, followUp: { kind: "prediction", question: null } })).toEqual({ work, request, followUp: { kind: "prediction", question: null } });
+  expect(origin({ work, request, followUp: { kind: "ask", question } })).toEqual({ work, request, followUp: { kind: "ask", question } });
 });
 
 it("remembers the data of an opened file when it is saved with no data open", async () => {
@@ -280,4 +332,29 @@ describe("results of the person's own scripts", () => {
     expect(readOutputs(item({ ...good, status: "odd" }))).toBeNull();
     expect(readOutputs(item({ ...good, blocks: [{ type: "table", headers: ["a"], rows: [[1]], totalRows: 1, totalColumns: 1 }] }))).toBeNull();
   });
+});
+
+it("puts a repeated result in its place with the old numbers, or beside it", async () => {
+  const o = await started();
+  const other = (n: number) => answer("A", { rowsUsed: n });
+  act(() => o.current.add(other(9), "new", made));
+  act(() => o.current.setDraft("words"));
+  const { id } = o.current.items[0];
+  act(() => o.current.rename(id, "Mine"));
+  // The same numbers again leave nothing to keep, and the text written about them still fits.
+  act(() => o.current.addRepeated(id, other(9), made, {}, null));
+  expect(o.current.items[0]).toMatchObject({ id, title: "Mine", aiDraft: "words" });
+  expect(o.current.items[0]).not.toHaveProperty("earlier");
+  act(() => o.current.addRepeated(id, other(8), made, { a: "b" }, null));
+  expect(o.current.items[0]).toMatchObject({ id, title: "Mine", aiDraft: null, result: { rowsUsed: 8 }, earlier: [{ result: { rowsUsed: 9 }, made, aiDraft: "words", names: { a: "b" } }] });
+  act(() => o.current.addRepeated(id, other(7), made, {}, "Mine (g.csv)"));
+  expect(o.current.items.map((i) => i.title)).toEqual(["Mine", "Mine (g.csv)"]);
+  // The analysis page still shows the first data, so its update does not touch the repeated result.
+  act(() => o.current.add(other(5), "update", null));
+  expect(o.current.items).toHaveLength(3);
+  // It comes back from a file; an earlier result that cannot be read is left out alone.
+  const [item] = JSON.parse(JSON.stringify(o.current.items));
+  item.earlier.push({ result: {}, replacedAt: "x" });
+  const back = readOutputs({ items: [item] })!.items[0];
+  expect(back).toEqual(o.current.items[0]);
 });
