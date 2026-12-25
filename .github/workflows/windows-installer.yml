@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "src-tauri/**"
       - "e2e/installed_app_smoke.cjs"
+      - "e2e/windows/**"
       - ".github/workflows/windows-installer.yml"
   workflow_dispatch:
 
@@ -39,10 +40,16 @@ jobs:
       - name: Build installer
         run: pnpm tauri build --bundles nsis
 
-      - uses: actions/upload-artifact@v4
+      - name: Give it a simple name
+        run: |
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe Thesis-Studio-Setup.exe
+          ls -l Thesis-Studio-Setup.exe
+
+      # Not zipped, so the person gets a program to open and not a folder to unpack.
+      - uses: actions/upload-artifact@v7
         with:
-          name: thesis-studio-windows-installer
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          path: Thesis-Studio-Setup.exe
+          archive: false
           if-no-files-found: error
 
       - name: Install silently
@@ -85,4 +92,41 @@ jobs:
         with:
           name: installed-app-screenshots
           path: ${{ runner.temp }}/smoke/shots
+          if-no-files-found: ignore
+
+  # A computer without R and without WebView2, used the way a person uses it.
+  first-journey:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Thesis-Studio-Setup.exe
+          path: setup
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Take R and WebView2 away
+        shell: pwsh
+        run: ./e2e/windows/bare_computer.ps1
+
+      - name: From the installer to a table in Word
+        shell: pwsh
+        run: |
+          python -m pip install --quiet openpyxl python-docx
+          Set-Location e2e/windows
+          npm install --no-save --no-package-lock --prefix . playwright-core@1.56.1
+          node first_journey.cjs ../../setup/Thesis-Studio-Setup.exe "$env:RUNNER_TEMP/journey"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-journey-pictures
+          path: ${{ runner.temp }}/journey
           if-no-files-found: ignore

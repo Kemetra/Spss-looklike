@@ -1,0 +1,114 @@
+# The hands of a person at the computer: presses the buttons of the installer, fills the file windows of
+# Windows and takes pictures of the whole screen. Playwright only reaches inside the app's own window.
+param(
+  [Parameter(Mandatory)][ValidateSet('wizard', 'file', 'message', 'shot')][string]$Do,
+  [string]$Program,   # wizard: the installer to run
+  [string]$Path,      # file: what to write in the file window
+  [string]$Process = 'thesis-studio',
+  [string]$Shots,
+  [string]$Name = 'shot'
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Hands {
+  delegate bool Each(IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr w);
+  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w, int id);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, string text);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+  static string Class(IntPtr w) { var s = new StringBuilder(256); GetClassName(w, s, 256); return s.ToString(); }
+  public static string Text(IntPtr w) { var s = new StringBuilder(2048); GetWindowText(w, s, 2048); return s.ToString(); }
+  public static IntPtr Dialog(int[] pids) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((w, l) => { uint p; GetWindowThreadProcessId(w, out p);
+      if (Array.IndexOf(pids, (int)p) >= 0 && IsWindowVisible(w) && Class(w) == "#32770") { found = w; return false; } return true; }, IntPtr.Zero);
+    return found;
+  }
+  public static string Words(IntPtr d) {
+    var all = new List<string>(); all.Add(Text(d));
+    EnumChildWindows(d, (w, l) => { if (IsWindowVisible(w) && Text(w).Length > 0) all.Add(Text(w)); return true; }, IntPtr.Zero);
+    return string.Join(" | ", all);
+  }
+  public static IntPtr FileName(IntPtr d) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(d, (w, l) => { if (Class(w) == "Edit" && IsWindowVisible(w) && Class(GetParent(w)).StartsWith("ComboBox")) { found = w; return false; } return true; }, IntPtr.Zero);
+    return found;
+  }
+  public static void Write(IntPtr w, string text) { SendMessage(w, 0x000C, IntPtr.Zero, text); }
+  public static void Press(IntPtr w) { PostMessage(w, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+}
+'@
+
+function Shot([string]$name) {
+  $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $bmp.Save((Join-Path $Shots "$name.png"))
+}
+
+function Wait-Dialog([int]$seconds) {
+  for ($i = 0; $i -lt $seconds * 5; $i++) {
+    $ids = @(Get-Process $Process -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+    if ($ids.Count) {
+      $d = [Hands]::Dialog([int[]]$ids)
+      if ($d -ne [IntPtr]::Zero) { return $d }
+    }
+    Start-Sleep -Milliseconds 200
+  }
+  Shot "no-window"
+  throw "No window of $Process appeared"
+}
+
+switch ($Do) {
+  'shot' { Shot $Name }
+  'message' {
+    $d = Wait-Dialog 30
+    Start-Sleep -Milliseconds 500
+    Shot $Name
+    Write-Output ([Hands]::Words($d))
+    # No, so that no browser opens.
+    [Hands]::Press([Hands]::GetDlgItem($d, 7))
+  }
+  'file' {
+    $d = Wait-Dialog 20
+    $box = [IntPtr]::Zero
+    for ($i = 0; $i -lt 50 -and $box -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $box = [Hands]::FileName($d) }
+    if ($box -eq [IntPtr]::Zero) { Shot "$Name-no-box"; throw "The file window has no place for a name: $([Hands]::Words($d))" }
+    Start-Sleep -Milliseconds 500
+    [Hands]::Write($box, $Path)
+    Start-Sleep -Milliseconds 300
+    Shot $Name
+    [Hands]::Press([Hands]::GetDlgItem($d, 1))
+  }
+  'wizard' {
+    $setup = Start-Process $Program -PassThru
+    $seen = ''; $page = 0
+    $end = (Get-Date).AddMinutes(12)
+    while (-not $setup.HasExited) {
+      if ((Get-Date) -gt $end) { Shot "$Name-stuck"; throw 'The installer did not finish' }
+      $d = [Hands]::Dialog([int[]]@($setup.Id))
+      if ($d -ne [IntPtr]::Zero) {
+        $next = [Hands]::GetDlgItem($d, 1)
+        if ($next -ne [IntPtr]::Zero -and [Hands]::IsWindowEnabled($next)) {
+          Start-Sleep -Milliseconds 700
+          $words = [Hands]::Words($d)
+          if ($words -ne $seen) { $page++; Shot "$Name-$page"; Write-Output "page ${page}: $words"; $seen = $words }
+          [Hands]::Press($next)
+        }
+      }
+      Start-Sleep -Milliseconds 800
+    }
+    Write-Output "installer finished with code $($setup.ExitCode)"
+    if ($setup.ExitCode -ne 0) { throw 'The installer failed' }
+  }
+}

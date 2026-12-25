@@ -26,7 +26,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -36,6 +38,26 @@
     "resources": {
       "resources/r_bridge/invoke_approved.R": "resources/r_bridge/invoke_approved.R",
       "../fixtures/v38_fictional/": "demo/v38_fictional/"
+    },
+    "publisher": "Thesis Studio",
+    "shortDescription": "Statistics for a thesis, in Arabic and English",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Arabic",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "customLanguageFiles": {
+          "Arabic": "installer/Arabic.nsh",
+          "English": "installer/English.nsh"
+        }
+      }
     }
   }
 }

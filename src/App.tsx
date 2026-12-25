@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { api } from "./api/client";
@@ -13,6 +13,7 @@ import type {
   WorkspaceOverview,
 } from "./types/domain";
 import { AppShell, STUDY_SECTIONS, type MenuId } from "./components/AppShell";
+import { RSetup } from "./components/RSetup";
 import { FindBox, type Place } from "./components/FindBox";
 import { DataAnalysisView } from "./views/DataAnalysisView";
 import { NumberChecksView } from "./views/NumberChecksView";
@@ -50,10 +51,13 @@ import { dataAnalysisText } from "./i18n/dataAnalysis";
 import { papersText } from "./i18n/papers";
 import { planningText } from "./i18n/planning";
 import { priorText } from "./i18n/priorStudies";
+import { rSetupText, shortVersion } from "./i18n/rSetup";
 import { scriptText } from "./i18n/scripts";
 import { thesisText } from "./i18n/thesis";
 import { versionsText } from "./i18n/versions";
 import { vivaText } from "./i18n/viva";
+
+const R_LOOK_EVERY = 5000;
 
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
@@ -128,6 +132,50 @@ const WorkspaceApp: React.FC = () => {
   useEffect(() => {
     api.getRuntimeSnapshot().then((rt) => setRuntime((known) => known ?? rt)).catch(() => {});
   }, []);
+
+  /** R was missing and is here now, so the person is told. */
+  const [rArrived, setRArrived] = useState(false);
+  const rMissing = runtime !== null && !runtime.rAvailable;
+  const { error: analysisError, setError: setAnalysisError } = dataAnalysis;
+  const adapterId = overview?.workspace.adapterId;
+  const changeRuntime = useCallback(
+    (rt: RuntimeSnapshot) => {
+      if (rMissing && rt.rAvailable) {
+        setRArrived(true);
+        // The complaint of the last run is no longer true.
+        if (String(analysisError).includes("|r_missing|")) setAnalysisError(null);
+        if (adapterId) return void api.getRuntimeSnapshot(adapterId).then(setRuntime, () => setRuntime(rt));
+      }
+      setRuntime(rt);
+    },
+    [rMissing, analysisError, setAnalysisError, adapterId],
+  );
+  // While R is missing the app keeps looking, so that installing it is enough.
+  const seeRuntime = useRef(changeRuntime);
+  seeRuntime.current = changeRuntime;
+  useEffect(() => {
+    if (!rMissing) return;
+    let live = true;
+    let timer = 0;
+    const look = () =>
+      api
+        .getRuntimeSnapshot()
+        .then((rt) => live && seeRuntime.current(rt), () => {})
+        .finally(() => {
+          if (live) timer = window.setTimeout(look, R_LOOK_EVERY);
+        });
+    timer = window.setTimeout(look, R_LOOK_EVERY);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [rMissing]);
+  const rSetup = rMissing ? <RSetup runtime={runtime} onRuntimeChange={changeRuntime} /> : null;
+  const rReady = rArrived && runtime?.rAvailable && (
+    <p className="callout callout-ok" role="status">
+      {rSetupText[locale].ready(shortVersion(runtime.rVersion))}
+    </p>
+  );
 
   // Keep persistent active-job status synchronized across all views.
   useEffect(() => {
@@ -273,12 +321,12 @@ const WorkspaceApp: React.FC = () => {
         })
       }
     >
-      {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} />}
+      {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} rSetup={rSetup ?? rReady} />}
       {activeSection === "writing" && (
         <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
       )}
       {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} startChooser={startChooser} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
+      {activeSection === "data" && <DataAnalysisView session={dataAnalysis} history={history} planning={planning} items={outputs.items} startChooser={startChooser} rSetup={rSetup ?? rReady} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />}
       {activeSection === "scripts" && (
         <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
       )}
@@ -365,7 +413,8 @@ const WorkspaceApp: React.FC = () => {
           runtime={runtime}
           adapters={adapters}
           activeWorkspace={overview?.workspace ?? null}
-          onRuntimeChange={setRuntime}
+          rSetup={rSetup ?? rReady}
+          onRuntimeChange={changeRuntime}
         />
       )}
     </AppShell>

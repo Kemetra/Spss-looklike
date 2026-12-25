@@ -37,7 +37,7 @@ use crate::runner::{
 };
 use crate::runtime::{
     audit_workspace_environment, detect_r_runtime, find_rscript_executable, measure_host_telemetry,
-    probe_r, read_renv_lock, recommend_workers, RProbe,
+    probe_r, read_renv_lock, recommend_workers, rscript_at, RProbe,
 };
 use crate::search::search_workspace_evidence;
 use crate::security::{
@@ -134,15 +134,23 @@ fn owned_output_dirs(run: &RunRecord) -> Vec<String> {
     dirs
 }
 
+/// The name under which the place of R that the person chose is saved.
+const R_PLACE: &str = "r_place";
+
 const R_PROBE_LIFETIME: Duration = Duration::from_secs(300);
 
 impl AppService {
     pub fn open(db_path: &Path, bridge_script_path: Option<PathBuf>) -> CoreResult<Self> {
         let store = SqliteStore::open(db_path)?;
+        // If the chosen R is gone, for example after an update of R, the app looks for another itself.
+        let place = store
+            .load_state(R_PLACE)?
+            .and_then(|v| v.as_str().map(PathBuf::from))
+            .filter(|p| rscript_at(p).is_some());
         let svc = Self {
             db: Arc::new(Mutex::new(store)),
             registry: Arc::new(AdapterRegistry::new()),
-            rscript_override: Arc::new(Mutex::new(None)),
+            rscript_override: Arc::new(Mutex::new(place)),
             r_probe: Arc::new(Mutex::new(None)),
             launch_guard: Arc::new(Mutex::new(())),
             bridge_script_path,
@@ -685,6 +693,15 @@ impl AppService {
             Some(s) if !s.trim().is_empty() => Some(PathBuf::from(s.trim())),
             _ => None,
         };
+        // Only a place where R really is survives a restart.
+        let keep = p
+            .as_deref()
+            .filter(|p| rscript_at(p).is_some())
+            .map(|p| serde_json::json!(p.to_string_lossy()));
+        self.db
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .save_state(R_PLACE, keep.as_ref())?;
         *self
             .rscript_override
             .lock()

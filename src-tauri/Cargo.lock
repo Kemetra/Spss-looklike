@@ -4043,6 +4043,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "thesis-studio-ai",
  "thesis-studio-core",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

@@ -96,7 +96,7 @@ export const en = {
   settings: {
     title: "Settings",
     rRuntime: "R",
-    rPathLabel: "Location of Rscript.exe",
+    rPathLabel: "The folder of R, if you want a certain one",
     rescan: "Find R",
     envDoctorTitle: "R packages this study needs",
     reaudit: "Check again",

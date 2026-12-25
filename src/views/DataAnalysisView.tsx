@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
+import { ArrowRight, BookOpen, ChartColumn, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -106,7 +106,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; onShowOutputs: () => void }> = ({ session, history, planning, items, startChooser, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; onShowOutputs: () => void }> = ({ session, history, planning, items, startChooser, rSetup, onChooseAnalysis, onShowOutputs }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -670,7 +670,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             </div>
           </section>
       <div className="stack an-answer">
-            <div ref={answer}>{errorMessage}</div>
+            <div ref={answer}>{rSetup && String(error).includes("|r_missing|") ? null : errorMessage}</div>
+            {rSetup}
 
       {!report && error === null && <p className="an-empty">{busy === "run" ? t.running : tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>}
       {report && (
@@ -904,6 +905,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             )}
           </div>
+          <p className="row-wrap">
+            <button type="button" className="btn btn-primary" onClick={onChooseAnalysis} disabled={busy !== null}>
+              <ChartColumn size={16} aria-hidden="true" />
+              {tx("Choose the analysis", "اختر التحليل")}
+            </button>
+            <span className="sheet-meta">{tx("Or check and prepare the data below first.", "أو راجع البيانات وجهّزها أولًا من الأسفل.")}</span>
+          </p>
           {savedData?.token === data.token &&
             (savedData.file ? (
               <p className="sheet-meta" role="status">

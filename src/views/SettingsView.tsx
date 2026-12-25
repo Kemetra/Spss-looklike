@@ -3,6 +3,7 @@ import { Copy } from "lucide-react";
 import type { AdapterSummary, EnvironmentAuditReport, RuntimeSnapshot, Workspace } from "../types/domain";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
+import { shortVersion } from "../i18n/rSetup";
 import { Disclosure } from "../components/Disclosure";
 import { AiSettings } from "../components/AiSettings";
 import { MetricCard } from "../components/MetricCard";
@@ -14,11 +15,13 @@ export const SettingsView: React.FC<{
   runtime: RuntimeSnapshot | null;
   adapters: AdapterSummary[];
   activeWorkspace: Workspace | null;
+  /** How to get R, while it is missing. */
+  rSetup?: React.ReactNode;
   onRuntimeChange: (rt: RuntimeSnapshot) => void;
-}> = ({ runtime, adapters, activeWorkspace, onRuntimeChange }) => {
+}> = ({ runtime, adapters, activeWorkspace, rSetup, onRuntimeChange }) => {
   const { locale, setLocale, t, tx, tb } = useI18n();
   const [size, setSize] = useState(savedTextSize);
-  const [customPath, setCustomPath] = useState(runtime?.rscriptPath ?? "");
+  const [customPath, setCustomPath] = useState("");
   const [audit, setAudit] = useState<EnvironmentAuditReport | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
@@ -44,7 +47,6 @@ export const SettingsView: React.FC<{
     try {
       const rt = await api.setRscriptPath(customPath.trim() || null);
       onRuntimeChange(rt);
-      if (rt.rscriptPath) setCustomPath(rt.rscriptPath);
     } catch (e) {
       setRuntimeError(String(e));
     }
@@ -115,14 +117,16 @@ export const SettingsView: React.FC<{
             <>
               <StateIcon state={runtime.rAvailable ? "verified" : "locked"} />
               <span>
-                {runtime.rAvailable && runtime.rVersion ? `R ${runtime.rVersion}. ` : ""}
+                {runtime.rAvailable && runtime.rVersion ? `R ${shortVersion(runtime.rVersion)}. ` : ""}
                 {tb(runtime.detectionNote)}
+                {runtime.rAvailable && runtime.rscriptPath && <bdi dir="ltr" className="sheet-meta"> {runtime.rscriptPath}</bdi>}
               </span>
             </>
           ) : (
             t.common.loading
           )}
         </p>
+        {rSetup}
         <div>
           <label htmlFor="rscript-path" className="field-label">
             {t.settings.rPathLabel}
@@ -131,11 +135,11 @@ export const SettingsView: React.FC<{
             <input
               id="rscript-path"
               className="input mono grow"
-              placeholder="C:\Program Files\R\R-4.6.2\bin\Rscript.exe"
+              placeholder="C:\Program Files\R\R-4.6.2"
               value={customPath}
               onChange={(e) => setCustomPath(e.target.value)}
             />
-            <button type="button" className={runtime?.rAvailable ? "btn" : "btn btn-primary"} onClick={handleRescan}>
+            <button type="button" className="btn" onClick={handleRescan}>
               {t.settings.rescan}
             </button>
           </div>

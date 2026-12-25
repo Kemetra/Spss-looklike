@@ -1565,3 +1565,43 @@ fn t26_local_llm_reply_from_a_server_that_streams_long_answers() {
         .plain_explanation
         .starts_with("Long local explanation."));
 }
+
+#[test]
+fn the_place_of_r_that_the_person_chose_survives_a_restart() {
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("db.sqlite");
+    let home = tmp.path().join("R-4.6.2");
+    fs::create_dir_all(home.join("bin")).unwrap();
+    let rscript = home.join("bin").join(if cfg!(windows) {
+        "Rscript.exe"
+    } else {
+        "Rscript"
+    });
+    fs::write(&rscript, "").unwrap();
+    let place = || {
+        AppService::open(&db, None)
+            .unwrap()
+            .get_runtime_snapshot(None)
+            .rscript_path
+    };
+    let found = Some(rscript.display().to_string());
+
+    AppService::open(&db, None)
+        .unwrap()
+        .set_rscript_path(Some(home.display().to_string()))
+        .unwrap();
+    assert_eq!(place(), found);
+
+    // A wrong place is not kept, and a place that is gone does not hide another R.
+    AppService::open(&db, None)
+        .unwrap()
+        .set_rscript_path(Some(tmp.path().join("absent").display().to_string()))
+        .unwrap();
+    assert_ne!(place(), found);
+    AppService::open(&db, None)
+        .unwrap()
+        .set_rscript_path(Some(home.display().to_string()))
+        .unwrap();
+    fs::remove_dir_all(&home).unwrap();
+    assert_ne!(place(), found);
+}
