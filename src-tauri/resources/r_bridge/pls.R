@@ -173,7 +173,9 @@ pls <- function(data) {
       indirect = s$total[between] - s$B[between], total = s$total[reached], htmt = s$htmt[pairs]
     )
   }
-  samples <- boot_samples(n)
+  # The time grows with the people and with the square of the items: 20,000 people and 40 items
+  # with 5,000 samples took longer than the two minutes that the app waits.
+  samples <- if (n * length(keys)^2 > 1.2e7) 1000L else boot_samples(n)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
   for (i in seq_len(samples)) {

@@ -47,6 +47,8 @@ export interface Choices extends TheoryChoices {
   /** The parts of a PLS-SEM model. */
   constructs: Construct[];
   paths: Structure["paths"];
+  /** Two groups whose PLS-SEM models are compared; empty for one model of everybody. */
+  modelGroup: string;
   /** Compare ranks instead of averages. */
   ranks: boolean;
   scheffe: boolean;
@@ -73,6 +75,7 @@ export const NO_CHOICES: Choices = {
   robust: false,
   constructs: [],
   paths: [],
+  modelGroup: "",
   theoryAbout: "groups",
   theories: [NO_THEORY, NO_THEORY],
   ranks: false,
@@ -122,7 +125,7 @@ export function leadsTo(paths: Structure["paths"], from: number, to: number): bo
 }
 
 /** The PLS-SEM model of the form: only columns that can be items, each in one construct. */
-function readStructure(columns: DataColumn[], { constructs, paths }: Choices) {
+function readStructure(columns: DataColumn[], { constructs, paths, modelGroup, noAnswer }: Choices) {
   const options = columns.filter((c) => c.kind === "numeric" && c.valid > 0 && c.distinct > 1);
   const taken = new Set<string>();
   const usable = constructs.map((c) => {
@@ -130,11 +133,17 @@ function readStructure(columns: DataColumn[], { constructs, paths }: Choices) {
     items.forEach((k) => taken.add(k));
     return { ...c, name: c.name.trim(), items };
   });
+  // Columns with two answers, not counting codes that may stand for no answer.
+  const groups = categoryColumns(columns).filter((c) => {
+    const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
+    return real.length === 2 && !taken.has(c.key);
+  });
+  const group = groups.some((c) => c.key === modelGroup) ? modelGroup : "";
   const unfinished = usable.some((c) => c.items.length === 0 || c.name === "");
   const alone = usable.filter((_, i) => !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
   const sameName = new Set(names).size < names.length;
-  return { constructs: usable, paths, options, unfinished, alone, sameName, complete: usable.length > 1 && !unfinished && alone.length === 0 && !sameName };
+  return { constructs: usable, paths, options, groups, group, unfinished, alone, sameName, complete: usable.length > 1 && !unfinished && alone.length === 0 && !sameName };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
@@ -221,7 +230,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           : columns;
   const options = listed.filter((c) => c.valid > 0 && !(asRegression && c.key === outcome));
   const variables = cause ? (cause.chosen?.hold ?? []) : model ? model.covariates : many ? chosen.filter((k) => options.some((c) => c.key === k)) : [];
-  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...(structure ? structure.constructs.flatMap((c) => c.items) : []), ...(cause ? cause.graph.nodes : variables)]
+  const used = [...((single || model) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator] : []), ...(grouped && group ? [group] : []), ...(structure ? [...structure.constructs.flatMap((c) => c.items), structure.group] : []), ...(cause ? cause.graph.nodes : variables)]
     .map((k) => byKey.get(k))
     .filter((c): c is DataColumn => c !== undefined);
 
@@ -262,7 +271,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           token: data.token,
           analysis: kind,
           outcome: single || model || cause ? outcome : null,
-          group: grouped ? group : null,
+          group: grouped ? group : structure?.group || null,
           variables,
           method,
           completeRows: kind === "correlation" && completeRows,
@@ -322,11 +331,13 @@ function readPreparation(raw: unknown): Preparation {
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
 }
 
+const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
+
 const isStructure = ({ constructs, paths }: Record<string, unknown>) =>
   (constructs === undefined && paths === undefined) ||
   (Array.isArray(constructs) &&
     Array.isArray(paths) &&
-    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean") &&
+    constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range)) &&
     paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length)));
 
 /** Saved work that this version of the app cannot read counts as no saved work. */
@@ -411,6 +422,7 @@ export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices 
     ...choices,
     outcome: newKey(choices.outcome),
     group: newKey(choices.group),
+    modelGroup: newKey(choices.modelGroup),
     chosen: choices.chosen.map(newKey).filter(Boolean),
     focal: newKey(choices.focal),
     mediators: choices.mediators.map(newKey).filter(Boolean),
@@ -436,6 +448,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     ...choices,
     outcome: keep(choices.outcome),
     group: keep(choices.group),
+    modelGroup: keep(choices.modelGroup),
     chosen: all(choices.chosen),
     focal: keep(choices.focal),
     mediators: all(choices.mediators),

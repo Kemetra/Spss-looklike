@@ -285,6 +285,15 @@ it("builds a model of constructs, and keeps it whole when columns or constructs 
   const moved = moveChoices(session({ choices: pls }), file("t2", ["x", "b", "a"], "two"));
   expect(moved.constructs.map((c) => c.items)).toEqual([["V3", "V2"], [], []]);
   expect(keepKnown({ ...pls, constructs: [{ ...x, items: ["S1", "V2"] }] }, data).constructs[0].items).toEqual(["V2"]);
+  // Only a column with two answers that is not an item can split the people.
+  const two = data.columns.map((c) => (c.key === "V4" ? { ...c, categorical: true, distinct: 3, suspectCodes: [99], answers: [1, 2, 99].map((value) => ({ value, text: String(value), count: 5 })) } : c));
+  const split = { ...pls, constructs: [x, m], paths: [[0, 1]] as [number, number][], modelGroup: "V4" };
+  expect(readChoices({ ...data, columns: two }, split).request).toMatchObject({ group: "V4" });
+  expect(readChoices(data, split).request).toMatchObject({ group: null });
+  expect(readChoices({ ...data, columns: two }, { ...pls, modelGroup: "V4" }).request).toMatchObject({ group: null });
+  const ranged = (range: unknown) => readSession(session({ choices: { ...pls, constructs: [{ ...x, range } as typeof x, m, y] } }));
+  expect(ranged([1, 5])?.choices.constructs[0].range).toEqual([1, 5]);
+  expect(ranged([5, 1])).toBeNull();
   // An arrow to a construct that is not there would break the page.
   expect(readSession(session({ choices: pls }))?.choices.paths).toHaveLength(2);
   expect(readSession(session({ choices: { ...pls, paths: [[0, 7]] } }))).toBeNull();

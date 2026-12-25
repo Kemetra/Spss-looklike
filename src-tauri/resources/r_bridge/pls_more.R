@@ -65,16 +65,14 @@ pls_groups <- function(X, group, key, s, m) {
     for (v in colnames(X)) if (is_constant(X[group == levels[[i]], v])) fail("constant_in_group", paste(v, refs[[i]], sep = "|"))
   }
 
-  correlations <- function(D) {
-    S <- crossprod(D) / nrow(D) - tcrossprod(colMeans(D))
+  # Everything a sample needs is a sum over its people, so the second group is what is left of the
+  # total. With many people that takes half the time.
+  sums <- function(D) list(n = nrow(D), one = colSums(D), two = crossprod(D))
+  rest <- function(all, part) Map(`-`, all, part)
+  solve_sums <- function(a) {
+    S <- a$two / a$n - tcrossprod(a$one / a$n)
     v <- sqrt(pmax(diag(S), 0))
-    if (any(v < 1e-8)) NULL else S / tcrossprod(v)
-  }
-  solve_both <- function(D, rows) {
-    lapply(list(rows, !rows), function(r) {
-      R <- correlations(D[r, , drop = FALSE])
-      if (!is.null(R)) pls_solve(R, m, s$W)
-    })
+    if (!any(v < 1e-8)) pls_solve(S / tcrossprod(v), m, s$W)
   }
   arrows <- which(m$P == 1, arr.ind = TRUE)
   arrows <- arrows[order(arrows[, 2L], arrows[, 1L]), , drop = FALSE]
@@ -93,17 +91,25 @@ pls_groups <- function(X, group, key, s, m) {
     colSums(a$W * (R %*% b$W)) / sqrt(colSums(a$W * (R %*% a$W)) * colSums(b$W * (R %*% b$W)))
   }
   scores <- Z %*% s$W
+  squares <- scores^2
+  all_scores <- list(n = n, one = colSums(scores), two = colSums(squares))
+  all_items <- sums(within)
+  # `rows`: the places of the people in the first group.
   moments <- function(rows) {
-    a <- scores[rows, , drop = FALSE]
-    b <- scores[!rows, , drop = FALSE]
-    spread <- function(x) colSums(sweep(x, 2L, colMeans(x))^2) / (nrow(x) - 1)
-    c(colMeans(a) - colMeans(b), log(spread(a) / spread(b)))
+    a <- list(n = length(rows), one = colSums(scores[rows, , drop = FALSE]), two = colSums(squares[rows, , drop = FALSE]))
+    b <- rest(all_scores, a)
+    spread <- function(x) (x$two - x$one^2 / x$n) / (x$n - 1)
+    c(a$one / a$n - b$one / b$n, log(spread(a) / spread(b)))
   }
-  both <- solve_both(within, first)
+  solve_both <- function(rows) {
+    a <- sums(within[rows, , drop = FALSE])
+    list(solve_sums(a), solve_sums(rest(all_items, a)))
+  }
+  both <- solve_both(which(first))
   if (any(vapply(both, is.null, NA))) fail("no_solution")
   change <- function(pair) pair[[1L]]$B[arrows] - pair[[2L]]$B[arrows]
   same <- agreement(both[[1L]], both[[2L]])
-  moved <- moments(first)
+  moved <- moments(which(first))
   gaps <- change(both)
 
   # Under chance the groups are only labels, so people change places at random.
@@ -113,10 +119,9 @@ pls_groups <- function(X, group, key, s, m) {
   moved_by_chance <- matrix(NA_real_, PERMUTATIONS, 2L * k)
   gaps_by_chance <- matrix(NA_real_, PERMUTATIONS, nrow(arrows))
   for (i in seq_len(PERMUTATIONS)) {
-    rows <- logical(n)
-    rows[sample.int(n, sizes[[1L]])] <- TRUE
+    rows <- sample.int(n, sizes[[1L]])
     moved_by_chance[i, ] <- moments(rows)
-    pair <- solve_both(within, rows)
+    pair <- solve_both(rows)
     if (any(vapply(pair, is.null, NA))) next
     same_by_chance[i, ] <- agreement(pair[[1L]], pair[[2L]])
     gaps_by_chance[i, ] <- change(pair)
