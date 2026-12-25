@@ -412,6 +412,17 @@ impl AppService {
         crate::thesis_file::read(Path::new(path))
     }
 
+    /// A new copy of the thesis with some numbers replaced. The thesis itself never changes.
+    pub fn write_thesis_copy(
+        &self,
+        path: &str,
+        dest: &str,
+        sha256: &str,
+        edits: &[crate::thesis_file::ThesisEdit],
+    ) -> CoreResult<()> {
+        crate::thesis_file::write_copy(Path::new(path), Path::new(dest), sha256, edits)
+    }
+
     /// Repeats one published example with this computer's R.
     pub fn run_number_check(&self, id: &str) -> CoreResult<NumberCheckResult> {
         crate::number_checks::run(id, &self.rscript()?)

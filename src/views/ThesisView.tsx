@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
-import { ArrowLeft, ArrowRight, Check, FileSearch, History, RefreshCw, TriangleAlert } from "lucide-react";
-import { api, pickOpenFileDialog } from "../api/client";
+import { ArrowLeft, ArrowRight, Check, FileDown, FileSearch, History, RefreshCw, TriangleAlert } from "lucide-react";
+import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Disclosure } from "../components/Disclosure";
 import { useI18n } from "../i18n";
 import { explainThesisError, thesisText } from "../i18n/thesis";
@@ -9,6 +9,7 @@ import { formatNumber } from "./analysisReport";
 import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
 import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
+import { changesOf, mentionsOf } from "./thesisUpdate";
 import type { useThesis } from "./useThesis";
 import "../styles/thesis.css";
 
@@ -69,13 +70,26 @@ export const ThesisView: React.FC<{
 }> = ({ session, items, data, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
   const t = thesisText[locale];
-  const { thesis, path, busy, error, read } = session;
+  const { thesis, path, busy, error, read, picked, pick, copy, writeCopy } = session;
   const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data) : []), [thesis, items, data]);
+  const changes = useMemo(() => (thesis ? changesOf(thesis, tables) : new Map<string, never>()), [thesis, tables]);
+  // A tick belongs to one new number. When the result changes again, the number is no longer ticked.
+  const chosen = useMemo(() => [...changes.values()].filter((c) => picked.has(c.id)), [changes, picked]);
+  const mentions = useMemo(() => (thesis ? mentionsOf(thesis, chosen) : []), [thesis, chosen]);
+  const edits = [...chosen.map((c) => c.edit), ...mentions.flatMap((m) => (m.edit && picked.has(m.id) ? [m.edit] : []))];
+  const sure = [...changes.values()].filter((c) => c.sure);
   const hasResults = items.some((i) => i.kind === "analysis");
 
   const open = async () => {
     const file = await pickOpenFileDialog(t.choose, "docx", t.fileKind);
     if (file) await read(file);
+  };
+  const save = async () => {
+    if (!thesis || !path) return;
+    const [, name, ext] = /^(.*)\.([^.]+)$/.exec(thesis.fileName) ?? ["", thesis.fileName, "docx"];
+    const folder = path.endsWith(thesis.fileName) ? path.slice(0, -thesis.fileName.length) : "";
+    const dest = await pickSaveFileDialog(t.copyTitle, `${folder}${name} - ${t.copyName}.${ext}`, ext, t.fileKind);
+    if (dest) await writeCopy(dest, edits);
   };
   const totals = STATES.map((state) => ({ state, count: tables.reduce((n, table) => n + table.counts[state], 0) }));
   // Tables of words alone have nothing to check.
@@ -101,7 +115,7 @@ export const ThesisView: React.FC<{
   };
   const savedText = (n: CheckedNumber) =>
     n.saved.length === 0 ? t.runAgain : n.saved.map((v) => formatNumber(n.key ?? "", v)).join(t.or);
-  const finding = (cell: CheckedCell, n: CheckedNumber, key: string) => (
+  const finding = (cell: CheckedCell, n: CheckedNumber, key: string, change: ReturnType<typeof changes.get>) => (
     <tr key={key}>
       <td>
         <bdi>{cell.rowName}</bdi>
@@ -118,6 +132,18 @@ export const ThesisView: React.FC<{
         <Mark state={n.state}>{t.states[n.state]}</Mark>
       </td>
       <td>{resultLink(n.itemId)}</td>
+      <td>
+        {change ? (
+          <label className="da-check th-pick">
+            <input type="checkbox" checked={picked.has(change.id)} onChange={(e) => pick([change.id], e.target.checked)} aria-label={`${t.use} ${change.edit.new}: ${cell.rowName} / ${cell.columnName}`} />
+            <bdi dir="ltr" className="tabular">
+              {change.edit.new}
+            </bdi>
+          </label>
+        ) : (
+          n.saved.length > 0 && <span className="sheet-meta">{t.byHand}</span>
+        )}
+      </td>
     </tr>
   );
   const hints = (table: CheckedTable) => {
@@ -225,10 +251,10 @@ export const ThesisView: React.FC<{
               </div>
               {table.allDiffer && <p className="callout callout-warn">{t.allDiffer}</p>}
               <div className="table-scroll">
-                <table className="data-table">
+                <table className="data-table th-found">
                   <thead>
                     <tr>
-                      {[t.place, t.inThesis, t.inResult, t.state, t.source].map((h) => (
+                      {[t.place, t.inThesis, t.inResult, t.state, t.source, t.inCopy].map((h) => (
                         <th key={h}>{h}</th>
                       ))}
                     </tr>
@@ -236,7 +262,7 @@ export const ThesisView: React.FC<{
                   <tbody>
                     {table.rows.flatMap((row, r) =>
                       row.flatMap((cell, c) =>
-                        cell.numbers.flatMap((n, i) => (n.state === "differs" || n.state === "old" ? [finding(cell, n, `${r}-${c}-${i}`)] : [])),
+                        cell.numbers.flatMap((n, i) => (n.state === "differs" || n.state === "old" ? [finding(cell, n, `${r}-${c}-${i}`, changes.get(`${index}/${r}/${c}/${i}`))] : [])),
                       ),
                     )}
                   </tbody>
@@ -247,6 +273,74 @@ export const ThesisView: React.FC<{
               </Disclosure>
             </article>
           ))}
+        </section>
+      )}
+      {changes.size > 0 && (
+        <section className="sheet stack" aria-label={t.copyTitle}>
+          <div>
+            <h2 className="sheet-title">{t.copyTitle}</h2>
+            <p className="sheet-meta">{t.copyHint}</p>
+          </div>
+          <div className="row-wrap">
+            {sure.length > 0 && (
+              <button type="button" className="btn btn-sm" onClick={() => pick(sure.map((c) => c.id), true)} disabled={sure.every((c) => picked.has(c.id))} title={t.oldHint}>
+                <Check size={14} aria-hidden="true" />
+                {t.pickOld(sure.length)}
+              </button>
+            )}
+            {edits.length > 0 && (
+              <button type="button" className="btn btn-sm" onClick={() => pick([...picked], false)}>
+                {t.pickNone}
+              </button>
+            )}
+          </div>
+          {mentions.length > 0 && (
+            <div className="stack">
+              <div>
+                <h3 className="da-table-title">{t.mentions(mentions.length)}</h3>
+                <p className="sheet-meta">{t.mentionsHint}</p>
+              </div>
+              <ul className="th-mentions">
+                {mentions.map((m) => (
+                  <li key={m.id}>
+                    <label className="da-check">
+                      <input type="checkbox" disabled={!m.edit} checked={m.edit !== null && picked.has(m.id)} onChange={(e) => pick([m.id], e.target.checked)} />
+                      <span>
+                        <bdi>
+                          {m.before}
+                          <mark>
+                            <bdi dir="ltr">{m.old}</bdi>
+                          </mark>
+                          {m.after}
+                        </bdi>
+                        <span className="sheet-meta th-became">
+                          {t.became}: <bdi dir="ltr">{m.now.join(t.or)}</bdi>
+                          {!m.edit && `. ${t.byHand}`}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {api.isTauri() && (
+            <div>
+              <button type="button" className="btn btn-primary" onClick={save} disabled={busy || edits.length === 0}>
+                <FileDown size={15} aria-hidden="true" />
+                {busy ? t.saving : t.saveCopy(edits.length)}
+              </button>
+            </div>
+          )}
+          {copy && (
+            <div className="callout row-wrap" role="status">
+              <span>{t.copied(copy.path.split(/[\\/]/).at(-1)!, copy.count)}</span>
+              <button type="button" className="btn btn-sm" onClick={() => read(copy.path)}>
+                {t.readCopy}
+              </button>
+            </div>
+          )}
+          <p className="sheet-meta">{t.notInCopy}</p>
         </section>
       )}
       {folded(t.fine, fine)}

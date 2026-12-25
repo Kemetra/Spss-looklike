@@ -546,6 +546,20 @@ fn read_thesis(
 }
 
 #[tauri::command(async)]
+fn write_thesis_copy(
+    state: State<'_, AppState>,
+    path: String,
+    dest: String,
+    sha256: String,
+    edits: Vec<thesis_studio_core::thesis_file::ThesisEdit>,
+) -> Result<(), String> {
+    state
+        .service
+        .write_thesis_copy(&path, &dest, &sha256, &edits)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberCheckResult, String> {
     state.service.run_number_check(&id).map_err(Into::into)
 }
@@ -853,6 +867,7 @@ pub fn run() {
             save_output_file,
             open_output_file,
             read_thesis,
+            write_thesis_copy,
             run_number_check,
             save_plan,
             load_plan,
