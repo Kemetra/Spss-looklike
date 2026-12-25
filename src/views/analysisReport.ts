@@ -1396,7 +1396,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       );
     }
   }
-  const sheet = result.sheet ? ` (${result.sheet})` : "";
+  const copy = result.dataName ? L([`, called “${result.dataName}”`, `، باسم «${result.dataName}»`]) : "";
+  const sheet = (result.sheet ? ` (${result.sheet})` : "") + copy;
   // The day and the hour of the person, who may be hours away from the clock that the core writes. Swedish dates are 2026-12-25.
   const ran = new Date(result.ranAt);
   const day = Number.isNaN(ran.getTime()) ? result.ranAt.slice(0, 10) : ran.toLocaleDateString("sv-SE");

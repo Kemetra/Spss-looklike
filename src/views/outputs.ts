@@ -8,6 +8,7 @@ import { readPapers, type Papers } from "./papers";
 import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
 import { readWords, type ThesisWords } from "./thesisWords";
+import { entryFor, readShelf, withOpen, type DataShelf } from "./dataShelf";
 import { KINDS, inOrder, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
@@ -39,10 +40,13 @@ export type OutputItem = AnalysisItem | TextItem | ScriptItem | SpssItem;
 /** The saved output file. It holds results and where the data is, never the rows. */
 export interface OutputFile {
   format: "thesis-studio-output";
-  v: 1;
+  /** 2: with more than one data file. A version that knows only one refuses it and does not lose the others. */
+  v: 1 | 2;
   savedAt: string;
   /** The open data file and its choices, as in the automatic saving. */
   work: SavedSession | null;
+  /** Every data file with its own preparation. The open one says the same as `work`, which older versions know. */
+  data?: DataShelf;
   items: OutputItem[];
   /** The results chapter that is built from the list. */
   chapter?: Chapter | null;
@@ -66,7 +70,10 @@ export interface OutputsDraft {
   liveId: string | null;
   path: string | null;
   unsaved: boolean;
+  /** The data of the thesis as they were last saved, and their entry in the list of data files. */
   work: SavedSession | null;
+  workId: string | null;
+  shelf: DataShelf;
   chapter: Chapter | null;
   viva: Viva;
   papers: Papers;
@@ -83,7 +90,7 @@ export interface Unread {
 }
 export const NOTHING_UNREAD: Unread = { items: [], parts: {} };
 /** Everything a file or the automatic saving can hold, as far as this version knows. */
-const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "look", "liveId", "path", "unsaved"];
+const PARTS = ["format", "v", "savedAt", "work", "items", "chapter", "viva", "papers", "comments", "prior", "words", "look", "liveId", "path", "unsaved", "data", "shelf", "workId"];
 /** The list as it is written, with what could not be shown. */
 export const withUnread = <T extends { items: OutputItem[] }>(list: T, { items, parts }: Unread): T => ({ ...parts, ...list, items: [...list.items, ...(items as OutputItem[])] });
 
@@ -259,7 +266,7 @@ const readEarlier = (raw: unknown): EarlierResult[] =>
     .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
     .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
 
-type SavedList = Pick<OutputsDraft, "items" | "work" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "unread">;
+type SavedList = Pick<OutputsDraft, "items" | "work" | "workId" | "shelf" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "unread">;
 /** The list in a file or in the automatic saving; null when it is neither. One entry that cannot be shown leaves the others as they are. */
 export function readOutputs(raw: unknown): SavedList | null {
   if (!isObject(raw) || !Array.isArray(raw.items)) return null;
@@ -270,12 +277,21 @@ export function readOutputs(raw: unknown): SavedList | null {
   const items = known.map((i) => (ids.has(i.id) ? { ...i, id: crypto.randomUUID() } : (ids.add(i.id), i))).map((i) =>
     i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
-  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), unread };
+  const work = readSession(raw.work);
+  const saved = readShelf(raw.data ?? raw.shelf, work);
+  // In a file the open entry says the same as `work`. An older version changed only `work`, perhaps to another file.
+  const shelf = raw.data && work ? withOpen(saved, work, entryFor(saved, work)) : saved;
+  const workId = typeof raw.workId === "string" ? raw.workId : work && shelf.open;
+  return { items, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), unread };
 }
 
 /** Whether a list holds an entry or an analysis that only a later version knows. */
 export function isFromNewerVersion(raw: unknown): boolean {
   if (!isObject(raw) || !Array.isArray(raw.items)) return false;
+  // Data with a kind of analysis that is not known would be lost with the next saving.
+  const entries = [raw.data, raw.shelf].flatMap((list) => (isObject(list) && Array.isArray(list.all) ? list.all : []));
+  const waits = (e: unknown) => isObject(e) && isObject(e.work) && isObject(e.work.choices) && isText(e.work.choices.kind) && !KINDS.some((k) => k === (e.work as { choices: { kind: string } }).choices.kind);
+  if ([{ work: raw.work }, ...entries].some(waits)) return true;
   return raw.items.some((x) => {
     if (!isObject(x) || !isText(x.kind)) return false;
     if (x.kind !== "analysis") return !["text", "script", "spss"].includes(x.kind);

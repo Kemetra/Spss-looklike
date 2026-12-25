@@ -7,6 +7,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
 import { planningText } from "../i18n/planning";
+import { openEntry } from "./dataShelf";
 import { titleOf } from "./outputExport";
 import { useItemsShown } from "./thesisFiles";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -35,13 +36,14 @@ export const HomeView: React.FC<{
   const last = useItemsShown(outputs.items).filter((i) => i.kind === "analysis").at(-1);
   const axes = data?.columns.filter((c) => c.origin?.type === "score").length ?? 0;
   const scales = planning.library?.length ?? 0;
-  const file = data?.fileName ?? offer?.fileName;
+  const file = data || offer ? (openEntry(outputs.shelf)?.name ?? data?.fileName ?? offer?.fileName) : undefined;
 
   const chooseFile = () => (api.isTauri() ? onOpenFile() : onOpen("data"));
   /** A file that cannot be found is asked for on the page of the analysis. */
   const resume = () => {
     onOpen("analyse");
-    if (!data) analysis.restore();
+    // Data on another computer are opened only where their place is shown.
+    if (!data && !analysis.farPlace) analysis.restore();
   };
 
   const steps: { id: MenuId; icon: typeof Table2; name: string; what: string; state: string }[] = [

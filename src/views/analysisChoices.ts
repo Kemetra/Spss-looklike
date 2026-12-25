@@ -558,6 +558,8 @@ export interface SavedSession {
   showResult: boolean;
   autoUpdate: boolean;
   savedAt: string;
+  /** People in the data as prepared. Missing in work saved before there was a list of files. */
+  rows?: number;
 }
 
 /** Everything that made one result, so that it can be made again. It holds no rows of the file. */
@@ -570,6 +572,8 @@ export interface Made {
   followUp: { kind: FollowUpKind; question: AnalysisQuestion | null; shake?: ShakeRecord } | null;
   /** Rows of the file that this one result was calculated without. */
   leaveOut?: number[];
+  /** The data file of the thesis, or the copy of one, that was open. Missing in older results. */
+  entry?: { id: string };
 }
 
 /** The request that repeats a result on `data`, which must be prepared as `made.work` says. */
@@ -593,6 +597,7 @@ export const sessionOf = (data: DatasetSummary, source: DataSource, choices: Cho
   showResult,
   autoUpdate,
   savedAt: new Date().toISOString(),
+  rows: data.rows,
 });
 
 export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -670,14 +675,15 @@ export function readMade(raw: unknown): Made | null {
   if (!work || followUp === undefined || !isObject(raw.request) || typeof raw.request.analysis !== "string" || !Array.isArray(raw.request.variables)) return null;
   const request = raw.request as unknown as DataAnalysisRequest;
   const rows = raw.leaveOut;
+  const entry = isObject(raw.entry) && typeof raw.entry.id === "string" ? { entry: { id: raw.entry.id } } : {};
   if (rows !== undefined && !(followUp === null && Array.isArray(rows) && rows.length > 0 && rows.every((r) => Number.isInteger(r)))) return null;
-  if (followUp === null) return { work, request, followUp, ...(rows !== undefined && { leaveOut: rows as number[] }) };
+  if (followUp === null) return { work, request, followUp, ...(rows !== undefined && { leaveOut: rows as number[] }), ...entry };
   if (!isObject(followUp)) return null;
   const q = followUp.question;
   const asked = isObject(q) && typeof q.factor === "string" && typeof q.from === "number" && typeof q.to === "number" && (q.matters === null || typeof q.matters === "number");
   const { shake } = followUp;
   const shaken = followUp.kind === "shake" && q === null && isShakeRecord(shake);
-  return (followUp.kind === "ask" && asked) || ((followUp.kind === "prediction" || followUp.kind === "checkup") && q === null) || shaken ? { work, request, followUp: followUp as unknown as Made["followUp"] } : null;
+  return (followUp.kind === "ask" && asked) || ((followUp.kind === "prediction" || followUp.kind === "checkup") && q === null) || shaken ? { work, request, followUp: followUp as unknown as Made["followUp"], ...entry } : null;
 }
 
 /** A total averages the scores of axes instead of items. */

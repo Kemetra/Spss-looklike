@@ -20,6 +20,7 @@ import {
 } from "./analysisChoices";
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
+import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, withCopy, withOpen, withPlace, type DataShelf, type EntryName } from "./dataShelf";
 import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
 
@@ -86,6 +87,18 @@ export interface ResultSink {
   onDraft: (text: string | null) => void;
   /** The person did something that they may want to return to. */
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
+  /** Changes the list of the data files of the thesis, and gives the new one. */
+  onShelf?: (change: (shelf: DataShelf) => DataShelf) => DataShelf;
+  /** Whether a data file was opened from this place before, on this computer. */
+  knows?: (path: string) => boolean;
+}
+
+/** What the page says after another entry of the list was opened. */
+export interface Switched {
+  what: "copied" | "returned";
+  name: string;
+  /** The entry that a copy was made of. */
+  original: string | null;
 }
 
 /** Lives in the app, not in the page, so an open file and its result survive a visit to another section. */
@@ -136,6 +149,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** The file is not the one the saved choices were made for. */
   const [fileChanged, setFileChanged] = useState(false);
   const [autosaved, setAutosaved] = useState(false);
+  const [switched, setSwitched] = useState<Switched | null>(null);
 
   const form = useMemo(() => (data ? readChoices(data, choices) : null), [data, choices]);
   const key = keyOf(form?.request ?? null);
@@ -158,6 +172,23 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** The data as the backend knows it, also between a save and the next drawing of the page. */
   const open = useRef({ token: "", preparation: NO_PREPARATION, file: 0 });
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+
+  const shelf = (change: (now: DataShelf) => DataShelf = (now) => now) => sink.current?.onShelf?.(change) ?? NO_SHELF;
+  /** Two exports of one result name the same data. */
+  const nameNow = () => openOf(shelf())?.name ?? undefined;
+  const dataName = nameNow();
+  const named = (result: DataAnalysisResult): DataAnalysisResult => (nameNow() ? { ...result, dataName: nameNow() } : result);
+  /** The place of data that the person did not choose on this computer, and that would mean a sign-in to another one. */
+  const farPlace = (saved: SavedSession | null | undefined) => (saved?.source.type === "file" && isFar(saved.source) && sink.current?.knows?.(saved.source.path) === false ? saved.source.path : null);
+
+  /** What is open goes to its place in the list before something else is opened, so nothing done in it is lost. */
+  const park = () => {
+    const work = snapshot() ?? offer ?? null;
+    return shelf((now) => parked(now, work));
+  };
+
+  const naming = useRef(named);
+  naming.current = named;
 
   const startOver = () => {
     round.current += 1;
@@ -185,8 +216,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setAiDraft(null);
     setSaved(false);
     try {
-      const result = await api.runDataAnalysis(request);
+      const raw = await api.runDataAnalysis(request);
       if (mine !== round.current) return;
+      const result = naming.current(raw);
       setShown({ key: asked, result });
       if (request.analysis !== "answer_signs") setMain({ request, result, work });
       setLive(true);
@@ -219,7 +251,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setBusy(kind);
     setFollowUps((all) => ({ ...all, [kind]: all[kind] && { ...all[kind], error: null } }));
     try {
-      const result = await api.runDataAnalysis(wanted);
+      const raw = await api.runDataAnalysis(wanted);
+      const result = named(raw);
       if (mine !== round.current || latestKey.current !== key) return false;
       settle({ result });
       sink.current?.onResult(result, "beside", work && { work, request: { ...wanted, token: "" }, followUp: { kind, question: question ?? null, ...(shake && { shake }) } });
@@ -246,7 +279,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setBusy("without");
     setApart(null);
     try {
-      const result = await api.runDataAnalysis({ ...main.request, leaveOut: rows });
+      const raw = await api.runDataAnalysis({ ...main.request, leaveOut: rows });
+      const result = named(raw);
       if (mine !== round.current || latestKey.current !== key) return;
       setApart({ main, about: key, result, error: null });
       sink.current?.onResult(result, "beside", main.work && { work: main.work, request: { ...main.request, token: "", leaveOut: rows }, followUp: null, leaveOut: rows });
@@ -287,8 +321,11 @@ export function useDataAnalysis(outputs?: ResultSink) {
     return () => clearTimeout(timer);
   }, [updating, request, busy, tab, execute, snapshot]);
 
-  const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION, back?: HistoryStep) => {
-    sink.current?.onStep?.(back ? "back" : "open", sessionOf(opened, from, next, prepared, false, autoUpdate), back && { title: back.title });
+  const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION, back?: HistoryStep, into?: EntryName) => {
+    const work = sessionOf(opened, from, next, prepared, false, autoUpdate);
+    shelf((now) => withOpen(now, work, into));
+    sink.current?.onStep?.(back ? "back" : "open", work, back && { title: back.title });
+    setSwitched(null);
     startOver();
     open.current = { token: opened.token, preparation: prepared, file: open.current.file + 1 };
     setMain(null);
@@ -309,8 +346,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setSaved(false);
   };
 
-  const opening = async (work: () => Promise<void>) => {
-    went.current = false;
+  /** `stay`: the person works on the page of the data, and the file does not take them away from it. */
+  const opening = async (work: () => Promise<void>, stay = false) => {
+    went.current = stay;
     setBusy("open");
     setError(null);
     try {
@@ -327,10 +365,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const lookAt = (path: string, sheet?: string | null, encoding?: string | null) =>
     opening(async () => setLook({ path, summary: await api.previewDataset(path, sheet, encoding) }));
 
+  /** A file that is in the list already comes back with what was done in it. */
+  const openOrReturn = async (source: DataSource, { sheet, encoding }: Pick<DatasetSummary, "sheet" | "encoding">, open: () => Promise<DatasetSummary>) => {
+    const known = entryFor(park(), { source, sheet, encoding });
+    if (!known) return adopt(await open(), source);
+    await resume({ ...known.work, showResult: false }, { into: known });
+    if (isPrepared(known.work)) setSwitched({ what: "returned", name: nameOf(known), original: null });
+  };
+
   const openLooked = () =>
     opening(async () => {
-      if (look) adopt(await api.openPreviewedDataset(look.summary.token), { type: "file", path: look.path });
-    });
+      if (look) await openOrReturn({ type: "file", path: look.path }, look.summary, () => api.openPreviewedDataset(look.summary.token));
+    }, true);
 
   const cancelLook = () => {
     setLook(null);
@@ -339,11 +385,14 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const openSheet = (sheet: string) =>
     opening(async () => {
-      if (source?.type === "file") adopt(await api.openDataset(source.path, sheet), source);
-    });
+      if (source?.type === "file") await openOrReturn(source, { sheet, encoding: data?.encoding ?? null }, () => api.openDataset(source.path, sheet));
+    }, true);
 
   const openSample = (locale: "ar" | "en") =>
-    opening(async () => adopt(await api.openSampleDataset(locale), { type: "sample", locale }));
+    opening(async () => {
+      park();
+      adopt(await api.openSampleDataset(locale), { type: "sample", locale });
+    });
 
   /** Applies the person's decisions about the answers. Returns the problem, or null when it worked. */
   const prepare = async (next: Preparation): Promise<unknown> => {
@@ -404,8 +453,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
         if (!wanted) continue;
         on.start(place);
         try {
-          const result = await api.runDataAnalysis(wanted);
+          const raw = await api.runDataAnalysis(wanted);
           if (left()) break;
+          const result = named(raw);
           const work = sessionOf(data, source, step, preparation, true, autoUpdate);
           sink.current?.onStep?.("run", work, { request: wanted, result });
           const entry = sink.current?.onResult(result, "beside", { work, request: { ...wanted, token: "" }, followUp: null });
@@ -422,34 +472,84 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** Continues the saved work, optionally with the file at another place. */
   const restore = (path?: string) =>
     opening(async () => {
-      if (offer) await resume(offer, path);
+      if (!offer) return;
+      const { source: old } = offer;
+      const same = await resume(offer, { path, into: entryFor(shelf(), offer) });
+      // Another file, chosen by mistake, takes no other entry with it.
+      if (same && path && old.type === "file") shelf((now) => withPlace(now, old.path, path));
     });
 
-  const resume = async (saved: SavedSession, path?: string, back?: HistoryStep) => {
+  /** Says whether the file still has the contents that the work was made for. */
+  const resume = async (saved: SavedSession, { path, back, into }: { path?: string; back?: HistoryStep; into?: EntryName } = {}) => {
     const from: DataSource = path ? { type: "file", path } : saved.source;
     const opened =
       from.type === "file" ? await api.openDataset(from.path, saved.sheet, saved.encoding) : await api.openSampleDataset(from.locale);
     const same = isSameData(saved, opened);
     const { data: prepared, preparation: kept, lost } = await replay(opened, same ? (saved.preparation ?? NO_PREPARATION) : movePreparation(saved, opened));
     const next = keepKnown(same ? saved.choices : moveChoices(saved, opened), prepared);
-    adopt(prepared, from, next, kept, back);
+    adopt(prepared, from, next, kept, back, into);
     setLostSteps(lost);
     setAutoUpdate(saved.autoUpdate);
     setFileChanged(!same);
     // The person had already run exactly this on exactly this file.
     const again = same && lost === 0 && saved.showResult ? readChoices(prepared, next).request : null;
     if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, from, next, kept, true, saved.autoUpdate));
+    return same;
   };
 
   /** Opens the data that an output file belongs to. Its results are in the list already, so nothing runs. */
-  const continueWith = (saved: SavedSession) => {
+  const continueWith = async (saved: SavedSession, id: string | null = null, stay = false) => {
+    wait(saved, id);
+    // The page shows the place, and the person decides.
+    if (farPlace(saved)) return false;
+    return opening(async () => void (await resume({ ...saved, showResult: false }, { into: shelf().all.find((e) => e.id === id) ?? entryFor(shelf(), saved) })), stay);
+  };
+
+  /** The data wait on the page until the person goes on with them. */
+  const wait = (saved: SavedSession, id: string | null) => {
     const work = { ...saved, showResult: false };
+    // A copy has the file of its original, so the list has to know which of them waits.
+    shelf((now) => ({ ...now, open: id }));
+    setSwitched(null);
     // If the file cannot be found, the page asks where it is.
     setData(null);
     setOffer(work);
     // After a restart this work waits, and not the one before it.
     keep(work);
-    return opening(() => resume(work));
+  };
+
+  /** Goes to other work, and leaves what is open in its place in the list. */
+  const openWork = (saved: SavedSession, id?: string | null) => {
+    const now = park();
+    const entry = now.all.find((e) => e.id === id) ?? entryFor(now, saved);
+    // Its entry is newer than any copy of the work somewhere else.
+    return continueWith(entry?.work ?? saved, entry?.id ?? null);
+  };
+  const openEntry = async (id: string) => {
+    const entry = park().all.find((e) => e.id === id);
+    return entry ? continueWith(entry.work, id, true) : false;
+  };
+
+  /** A second working copy of the open data or of another entry. The file itself is not copied. */
+  const duplicate = async (id: string, name: string, clean: boolean) => {
+    const now = park();
+    const original = now.all.find((e) => e.id === id);
+    if (!original) return;
+    const work: SavedSession = { ...original.work, showResult: false, ...(clean && { preparation: NO_PREPARATION, choices: NO_CHOICES }) };
+    const made = withCopy(now, id, name, work);
+    let opened: boolean;
+    if (now.open === id && data && source) {
+      // The answers are in memory already.
+      opened = await opening(async () => {
+        const plain = clean ? await api.prepareDataset(open.current.token, NO_PREPARATION) : data;
+        shelf(() => made.shelf);
+        adopt(plain, source, work.choices, work.preparation, undefined, { id: made.id, name });
+      }, true);
+    } else {
+      shelf(() => made.shelf);
+      opened = await continueWith(work, made.id, true);
+    }
+    if (opened) setSwitched({ what: "copied", name, original: id });
   };
 
   /** Returns to an earlier step. What is on the page now becomes a step too, so nothing is lost. */
@@ -457,8 +557,14 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const { what, work } = step;
     const now = snapshot();
     if (now) sink.current?.onStep?.("choices", now);
-    return opening(() => resume({ ...work, showResult: what === "run" || work.showResult, autoUpdate }, undefined, step));
+    const list = park();
+    // A copy that was taken out of the list comes back with its name, and never into its original.
+    const into = list.all.find((e) => e.id === step.entry?.id) ?? (step.entry?.name ? step.entry : entryFor(list, work));
+    return opening(async () => void (await resume({ ...work, showResult: what === "run" || work.showResult, autoUpdate }, { back: step, into })));
   };
+
+  // A new name of the data reaches the result on the page too.
+  const result = useMemo(() => (showResult && shown ? { ...shown.result, dataName } : null), [showResult, shown, dataName]);
 
   const { keep, now: keepNow } = useKeeper((session: SavedSession | null) => api.saveAnalysisSession(session));
 
@@ -517,7 +623,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     /** Where the open file is; empty for the sample, which is not a file on this computer. */
     path: source?.type === "file" ? source.path : "",
     source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft: acceptDraft,
-    result: showResult ? (shown?.result ?? null) : null, fresh, updating, autoUpdate, setAutoUpdate, run,
+    result, fresh, updating, autoUpdate, setAutoUpdate, run,
     ask, answer: about("ask")?.result ?? null, askError: about("ask")?.error ?? null,
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
     shake, shaken: about("shake")?.result ?? null, shakeError: about("shake")?.error ?? null,
@@ -532,7 +638,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, goBackTo, snapshot, forget, close, fileChanged, autosaved,
+    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, farPlace: farPlace(offer), park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }
