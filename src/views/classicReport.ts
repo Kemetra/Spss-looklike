@@ -96,11 +96,10 @@ export const CLASSIC_WORDS: Record<string, Pair> = {
   statistic: ["Statistic", "الإحصائي"],
   errors: ["Errors", "الأخطاء"],
   skewness: ["Skewness", "الالتواء"],
-  kurtosis: ["Kurtosis", "التفرطح"],
   durbin_watson: ["Durbin-Watson", "دربن-واتسون"],
   far_from_line: ["Far from what the regression expects", "بعيد عما يتوقعه الانحدار"],
   strong_pull: ["Strong pull (Cook's distance above 1)", "تأثير قوي (مسافة كوك أكبر من 1)"],
-  some_pull: ["More pull than most (Cook's distance above 4/n)", "تأثير أكبر من المعتاد (مسافة كوك أكبر من 4/n)"],
+  some_pull: ["More pull than most (Cook's distance above 4/n)", "تأثير أكبر من المعتاد (مسافة كوك أكبر من ‎4/n‎)"],
   b_lowest: ["B, lowest", "أقل B"],
   b_highest: ["B, highest", "أعلى B"],
   p_lowest: ["Sig., lowest", "أقل قيمة احتمالية"],
@@ -123,8 +122,16 @@ const columnOf = (t: ResultTable | undefined, key: string) => t?.columns.findInd
 const at = (t: ResultTable | undefined, row: number, col: string): number | null => t?.rows[row]?.cells[columnOf(t, col)] ?? null;
 const factorName = (key: string, locale: Locale) => (locale === "ar" ? `المحور ${key.slice(6)}` : `Axis ${key.slice(6)}`);
 
+const CHECKUP_WORDS: Record<string, Pair> = {
+  kurtosis: ["Kurtosis", "التفرطح"],
+  actual: ["Real value", "القيمة الحقيقية"],
+  predicted: ["Expected value", "القيمة المتوقعة"],
+};
+
 /** Column and row words that depend on the result. */
 export function classicWords({ analysis, tables }: DataAnalysisResult, locale: Locale): Record<string, string> {
+  // Elsewhere in the app these words speak of averages, or of several columns together.
+  if (analysis === "checkup") return Object.fromEntries(Object.entries(CHECKUP_WORDS).map(([k, pair]) => [k, pair[locale === "ar" ? 1 : 0]]));
   if (analysis !== "find_factors") return {};
   const keys = tables.flatMap((t) => [...t.columns.map((c) => c.key), ...t.rows.map((r) => r.label.key)]).filter((k) => /^factor\d+$/.test(k));
   return Object.fromEntries(keys.map((k) => [k, factorName(k, locale)]));
@@ -256,7 +263,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         `إحدى الإجابتين قليلة بالنسبة إلى عدد العوامل. القاعدة الشائعة تطلب ${ltr(few)} شخصًا تقريبًا أعطوا الإجابة الأقل، لذلك قد تكون الأرقام غير مستقرة.`,
       );
     }
-    say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");
+    if (p !== null && p < 0.05) say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");
     foot(
       `Binary logistic regression by maximum likelihood, all factors entered together. The numbers describe the answer “${event}”, against “${other}”. Odds are the chance of it divided by the chance of the other, so an odds ratio is not a ratio of chances.`,
       `انحدار لوجستي ثنائي بطريقة الإمكان الأعظم، مع إدخال كل العوامل معًا. الأرقام تصف الإجابة «${event}» مقابل «${other}». الأرجحية هي احتمال الإجابة مقسومًا على احتمال الأخرى، لذلك فنسبة الأرجحية ليست نسبة بين احتمالين.`,
@@ -483,8 +490,12 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
     } else {
       turning.slice(0, 5).forEach(({ name, n }) =>
         say(
-          `The conclusion about “${name}” hangs on single people: taking away any one of ${n} would turn it. Say so in the thesis.`,
-          `الحكم على «${name}» معلق بأشخاص بعينهم: إبعاد واحد فقط من ${n} يكفي ليقلبه. اذكر ذلك في الرسالة.`,
+          n === 1
+            ? `The conclusion about “${name}” hangs on one person: taking them away would turn it. Say so in the thesis.`
+            : `The conclusion about “${name}” hangs on single people: taking away any one of ${n} would turn it. Say so in the thesis.`,
+          n === 1
+            ? `الحكم على «${name}» معلق بشخص واحد: إبعاده وحده يكفي ليقلبه. اذكر ذلك في الرسالة.`
+            : `الحكم على «${name}» معلق بأشخاص بعينهم: إبعاد أي واحد من ${n} يكفي ليقلبه. اذكر ذلك في الرسالة.`,
         ),
       );
     }

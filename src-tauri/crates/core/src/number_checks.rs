@@ -59,6 +59,8 @@ pub enum CheckSource {
     Nist,
     /// Printed by SPSS, in a comparison published by the JASP team.
     Spss,
+    /// Printed in the user's guide of IBM SPSS Amos.
+    Amos,
     /// Calculated by `scripts/reference_values.py`, which does not use R.
     Python,
 }
@@ -110,6 +112,15 @@ fn example_file(name: &str) -> Option<&'static [u8]> {
         "hays_groups" => include_bytes!("../../../resources/checks/hays_groups.csv"),
         "hays_trials" => include_bytes!("../../../resources/checks/hays_trials.csv"),
         "hsb2" => include_bytes!("../../../resources/checks/hsb2.csv"),
+        "wheaton" => include_bytes!("../../../resources/checks/wheaton.csv"),
+        "hays_ranks" => include_bytes!("../../../resources/checks/hays_ranks.csv"),
+        "hays_treatments" => include_bytes!("../../../resources/checks/hays_treatments.csv"),
+        "hays_pairs" => include_bytes!("../../../resources/checks/hays_pairs.csv"),
+        "hays_couples" => include_bytes!("../../../resources/checks/hays_couples.csv"),
+        "hays_blocks" => include_bytes!("../../../resources/checks/hays_blocks.csv"),
+        "hays_books" => include_bytes!("../../../resources/checks/hays_books.csv"),
+        "ucla_repeated" => include_bytes!("../../../resources/checks/ucla_repeated.csv"),
+        "pdx_recall" => include_bytes!("../../../resources/checks/pdx_recall.csv"),
         "sample" => sample_questionnaire("en").1,
         _ => return None,
     })
@@ -181,6 +192,9 @@ pub fn run(id: &str, rscript: &Path) -> CoreResult<NumberCheckResult> {
         structure: match check.structure {
             Some(mut s) => {
                 for item in s.constructs.iter_mut().flat_map(|c| &mut c.items) {
+                    *item = key(&data, item)?;
+                }
+                for item in s.errors.iter_mut().flatten() {
                     *item = key(&data, item)?;
                 }
                 Some(s)

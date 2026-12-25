@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
+import { readChapter, type Chapter } from "./chapter";
 import { KINDS, isObject, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
 
 interface Common {
@@ -8,8 +9,17 @@ interface Common {
   title: string | null;
   addedAt: string;
 }
-/** `made` is null for results of an older version. */
-export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null; made: Made | null };
+/** `made` is null for results of an older version. `why`: the person's reason for choosing this analysis. */
+export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null; made: Made | null; why?: string; earlier?: EarlierResult[] };
+/** What an entry held before it was repeated on changed data; oldest first. */
+export interface EarlierResult {
+  result: DataAnalysisResult;
+  made: Made | null;
+  aiDraft: string | null;
+  replacedAt: string;
+  /** Columns that had another name then. */
+  names?: Record<string, string>;
+}
 export type TextItem = Common & { kind: "text"; text: string };
 /** Files that a script wrote are kept only until the next run, so they are not part of the entry. */
 export type KeptScript = Omit<ScriptResult, "files">;
@@ -25,6 +35,8 @@ export interface OutputFile {
   /** The open data file and its choices, as in the automatic saving. */
   work: SavedSession | null;
   items: OutputItem[];
+  /** The results chapter that is built from the list. */
+  chapter?: Chapter | null;
 }
 
 /** The list as it is kept on this computer between two starts of the app. */
@@ -35,6 +47,7 @@ export interface OutputsDraft {
   path: string | null;
   unsaved: boolean;
   work: SavedSession | null;
+  chapter: Chapter | null;
 }
 
 /** A script can draw 40 large plots, and the whole list is saved after every change. */
@@ -94,13 +107,14 @@ function isPreparationRecord(x: unknown): boolean {
 const isModelRecord = (x: unknown) =>
   isObject(x) && isText(x.focal) && Array.isArray(x.mediators) && x.mediators.every(isText) && isTextOrNull(x.moderator) && typeof x.serial === "boolean";
 
-/** The constructs and arrows of a PLS-SEM result. */
+/** The constructs and arrows of a PLS-SEM or CB-SEM result. */
 const isStructureRecord = (x: unknown) => {
   if (!isObject(x) || !Array.isArray(x.constructs) || !Array.isArray(x.paths)) return false;
   const count = x.constructs.length;
   return (
     x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean") &&
-    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count))
+    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count)) &&
+    (x.errors === undefined || (Array.isArray(x.errors) && x.errors.every((p) => Array.isArray(p) && p.length === 2 && p.every(isText))))
   );
 };
 const isTheory = (x: unknown) =>
@@ -142,7 +156,7 @@ function isResult(x: unknown): boolean {
     (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : true) &&
     (x.matters === undefined || x.matters === null || isCount(x.matters)) &&
     (x.leftOut === undefined || (Array.isArray(x.leftOut) && x.leftOut.every(isCount))) &&
-    (x.analysis === "pls" ? isStructureRecord(x.structure) : true) &&
+    (x.analysis === "pls" || x.analysis === "sem" ? isStructureRecord(x.structure) : true) &&
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
@@ -174,17 +188,25 @@ const isScript = (x: unknown) =>
 function isItem(x: unknown): x is OutputItem {
   if (!isObject(x) || !isText(x.id) || !isTextOrNull(x.title) || !isText(x.addedAt)) return false;
   if (x.kind === "script") return isTextOrNull(x.code) && isScript(x.result);
-  return x.kind === "text" ? isText(x.text) : x.kind === "analysis" && isTextOrNull(x.aiDraft) && isResult(x.result);
+  return x.kind === "text" ? isText(x.text) : x.kind === "analysis" && isTextOrNull(x.aiDraft) && (x.why === undefined || isText(x.why)) && isResult(x.result);
 }
 
+const withPreparation = (result: DataAnalysisResult): DataAnalysisResult => ({ ...result, preparation: result.preparation ?? { codings: [], reversed: [], scores: [] } });
+
+/** Earlier results are an extra: one that cannot be read is left out, and the entry stays. */
+const readEarlier = (raw: unknown): EarlierResult[] =>
+  (Array.isArray(raw) ? raw : [])
+    .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
+    .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
+
 /** The list in a file or in the automatic saving; null when this version of the app cannot show all of it. */
-export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null } | null {
+export function readOutputs(raw: unknown): { items: OutputItem[]; work: SavedSession | null; chapter: Chapter | null } | null {
   if (!isObject(raw) || !Array.isArray(raw.items) || !raw.items.every(isItem)) return null;
   if (new Set(raw.items.map((i) => i.id)).size !== raw.items.length) return null;
   const items = raw.items.map((i) =>
-    i.kind === "analysis" ? { ...i, made: readMade(i.made), result: { ...i.result, preparation: i.result.preparation ?? { codings: [], reversed: [], scores: [] } } } : i,
+    i.kind === "analysis" ? { ...i, made: readMade(i.made), result: withPreparation(i.result), ...(i.earlier !== undefined && { earlier: readEarlier(i.earlier) }) } : i,
   );
-  return { items, work: readSession(raw.work) };
+  return { items, work: readSession(raw.work), chapter: readChapter(raw.chapter) };
 }
 
 /** Whether a list that `readOutputs` refused holds an entry or an analysis that only a later version knows. */
@@ -200,3 +222,11 @@ export function isFromNewerVersion(raw: unknown): boolean {
 /** Whether the open file is the one the result came from, but with other contents. */
 export const isOutOfDate = (result: Pick<KeptScript, "fileName" | "sheet" | "fileSha256">, data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null) =>
   data !== null && result.fileName === data.fileName && result.sheet === data.sheet && result.fileSha256 !== data.sha256;
+
+/** What a result is about, whatever its numbers are. Two results with the same text answer the same question in the same way. */
+export const questionOf = (r: DataAnalysisResult) =>
+  JSON.stringify([
+    r.analysis, r.method, r.outcome, r.group, r.robust === true, r.completeRows, r.model ?? null, r.structure ?? null, r.theories ?? [], r.question ?? null,
+    r.map ? [r.map.nodes.map((n) => [n.name, n.hidden]), r.map.arrows, r.map.focal, r.map.outcome, r.map.held] : null,
+    r.tables.map((t) => [t.id, t.subject?.names ?? null, t.columns.map((c) => c.key), t.rows.map((row) => row.label.names)]),
+  ]);

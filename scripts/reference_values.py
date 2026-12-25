@@ -440,6 +440,100 @@ def cause_map(rows, check):
     out["hidden_cause", 1, "b"], out["hidden_cause", 1, "ci_low"] = with_cause(twice_x, twice_y)
     return out
 
+def sem(rows, check):
+    """CB-SEM with a general minimiser. Slopes come from complex steps (the app uses written-out derivatives and Fisher scoring)."""
+    parts, arrows = check["structure"]["constructs"], sorted(check["structure"]["paths"], key=lambda a: (a[1], a[0]))
+    items = [i for c in parts for i in c["items"]]
+    pairs = [[items.index(i) for i in e] for e in check["structure"].get("errors", [])]
+    x = np.column_stack([column(rows, i) for i in items])
+    n, p, k = len(x), len(items), len(parts)
+    s = np.cov(x.T, ddof=0)  # as AMOS does with answers of people; chi-square then takes n - 1
+    owner = [j for j, c in enumerate(parts) for _ in c["items"]]
+    free = [i for i in range(p) if i and owner[i] == owner[i - 1]]
+    outer = [j for j in range(k) if j not in {t for _, t in arrows}]
+    joined = list(combinations(outer, 2))
+    sizes = [len(free), len(arrows), k, len(joined), p, len(pairs)]
+    cuts = np.cumsum(sizes)[:-1]
+
+    def model(q):
+        load, slope, spread, both, error, shared = np.split(q, cuts)
+        lam, beta = np.zeros((p, k), q.dtype), np.zeros((k, k), q.dtype)
+        lam[range(p), owner] = 1
+        lam[free, [owner[i] for i in free]] = load
+        for (f, t), v in zip(arrows, slope):
+            beta[t, f] = v
+        psi, theta = np.diag(spread), np.diag(error)
+        for (a, b), v in zip(joined, both):
+            psi[a, b] = psi[b, a] = v
+        for (a, b), v in zip(pairs, shared):
+            theta[a, b] = theta[b, a] = v
+        way = np.linalg.inv(np.eye(k) - beta)
+        phi = way @ psi @ way.T
+        return lam @ phi @ lam.T + theta, phi, lam
+
+    def distance(q):
+        sigma = model(q)[0]
+        return np.log(np.linalg.det(sigma)) + np.trace(np.linalg.solve(sigma, s)) - np.linalg.slogdet(s)[1] - p
+
+    steps = 1e-30j * np.eye(sum(sizes))
+    slope_of = lambda q: np.array([distance(q + h).imag for h in steps]) / 1e-30
+
+    def information(q):
+        inverse = np.linalg.inv(model(q)[0])
+        turns = [inverse @ (model(q + h)[0].imag / 1e-30) for h in steps]
+        return np.array([[np.trace(a @ b) for b in turns] for a in turns]) / 2
+
+    var = np.diag(s)
+    q = np.concatenate([np.ones(len(free)), np.zeros(len(arrows)), [var[owner.index(j)] / 2 for j in range(k)], np.zeros(len(joined)), var / 2, np.zeros(len(pairs))])
+    q = optimize.minimize(distance, q, jac=slope_of, method="BFGS", options={"gtol": 1e-6}).x
+    # The minimiser stops a little early where the scales of the items are far apart: finish with Newton's steps.
+    for _ in range(20):
+        width = 1e-5 * np.maximum(np.abs(q), 1e-2)
+        bend = np.array([(slope_of(q + h) - slope_of(q - h)) / (2 * w) for w, h in zip(width, np.diag(width))])
+        step = np.linalg.solve(bend, slope_of(q))
+        q = q - step
+        if np.abs(step / width).max() < 1e-4:
+            break
+    else:
+        raise SystemExit("sem: no solution")
+    se = np.sqrt(np.diag(np.linalg.inv(information(q) * (n - 1))))
+    load, slope, spread, both, error, shared = np.split(q, cuts)
+    _, slope_se, _, both_se, _, shared_se = np.split(se, cuts)
+    sigma, phi, lam = model(q)
+    chi2, df = distance(q) * (n - 1), p * (p + 1) // 2 - len(q)
+    chi0, df0 = -np.linalg.slogdet(np.corrcoef(x.T))[1] * (n - 1), p * (p - 1) // 2
+    ratio = np.linalg.solve(sigma, s)
+    gfi = 1 - np.trace((ratio - np.eye(p)) @ (ratio - np.eye(p))) / np.trace(ratio @ ratio)
+    d = np.sqrt(var)
+    gap = ((s - sigma) / np.outer(d, d))[np.tril_indices(p)]
+    out = {("sem_test", 0, "chi2"): chi2, ("sem_test", 0, "df"): df, ("sem_test", 0, "p"): stats.chi2.sf(chi2, df)}
+    out["cfi"] = 1 - max(chi2 - df, 0) / max(chi2 - df, chi0 - df0, 0)
+    out["tli"] = (chi0 / df0 - chi2 / df) / (chi0 / df0 - 1)
+    out["rmsea"] = np.sqrt(max(chi2 - df, 0) / df / (n - 1))
+    out["srmr"], out["gfi"] = np.sqrt((gap**2).mean()), gfi
+    out["upper"] = np.sqrt(optimize.brentq(lambda c: stats.ncx2.cdf(chi2, df, c) - 0.05, 1e-9, 500) / df / (n - 1))
+    for row, (name, col) in {0: ("cfi", "value"), 1: ("tli", "value"), 2: ("rmsea", "value"), 4: ("srmr", "value"), 5: ("gfi", "value")}.items():
+        out["sem_fit", row, col] = out[name]
+    out["sem_fit", 2, "ci_high"] = out["upper"]
+    spread_of = np.sqrt(np.diag(phi))
+    unit = lam * spread_of / np.sqrt(np.diag(sigma))[:, None]
+    for j in range(k):
+        own = [i for i in range(p) if owner[i] == j]
+        apart = (sigma - lam @ phi @ lam.T) / np.sqrt(np.outer(np.diag(sigma), np.diag(sigma)))
+        out["sem_quality", j, "alpha"] = alpha(x[:, own])
+        out["sem_quality", j, "ave"] = (unit[own, j] ** 2).mean()
+        out["sem_quality", j, "rho_c"] = unit[own, j].sum() ** 2 / (unit[own, j].sum() ** 2 + apart[np.ix_(own, own)].sum())
+    for row, (f, t) in enumerate(arrows):
+        out["sem_paths", row, "b"], out["sem_paths", row, "se"] = slope[row], slope_se[row]
+        out["sem_paths", row, "z"], out["sem_paths", row, "beta"] = slope[row] / slope_se[row], slope[row] * spread_of[f] / spread_of[t]
+    for row, t in enumerate(j for j in range(k) if j not in outer):
+        out["sem_r2", row, "r2"] = 1 - spread[t] / phi[t, t]
+    for row, (a, b) in enumerate(joined):
+        out["sem_joined", row, "b"], out["sem_joined", row, "se"], out["sem_joined", row, "r"] = both[row], both_se[row], both[row] / spread_of[a] / spread_of[b]
+    for row, (a, b) in enumerate(pairs):
+        out["sem_errors", row, "b"], out["sem_errors", row, "se"], out["sem_errors", row, "r"] = shared[row], shared_se[row], shared[row] / np.sqrt(error[a] * error[b])
+    return out
+
 
 def agreement(rows, check):
     """Second-degree regression on two people, read by rotating the axes instead of adding coefficients."""
@@ -730,6 +824,7 @@ METHODS = {
     "moderation": moderation,
     "prediction": prediction,
     "pls": pls,
+    "sem": sem,
     "theories": theories,
     "cause_map": cause_map,
     "agreement": agreement,

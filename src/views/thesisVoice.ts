@@ -1,0 +1,163 @@
+type Rule = readonly [RegExp | string, string];
+
+/** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
+const ENGLISH: Rule[] = [
+  // Two answers, two groupings, axes behind items, and the check-up of a regression.
+  [/Take one person with (“[^”]*”) and one with (“[^”]*”): the model gives the first a higher chance in (\S+) of such pairs\. Guessing blindly gives 50%\./, "Out of all pairs of one person with $1 and one with $2, the model gives the first a higher chance in $3. Guessing gives 50%."],
+  [" So read each group on its own, not the averages of one column alone.", " The groups are therefore read one by one, not by the averages of one column alone."],
+  [/^Careful: the relationship/, "The relationship"],
+  [" If the spread differs much between groups, choose the robust option.", ""],
+  [" The app stopped here, because axes from such items would mean nothing.", " No axes were looked for, because axes from such items would mean nothing."],
+  [" Start with the lowest ones: check their wording and their coding.", ""],
+  [", so read the axes with care.", ", so the axes are uncertain."],
+  [" One axis is shown so that you can look at it, not because the data ask for it.", " The one axis shown is for information only."],
+  [/^You asked for (\d+) ax[ie]s\./, "Number of axes set in advance: $1."],
+  [/^You asked for /, "Number of axes set in advance: "],
+  [", so do not choose by it alone.", "."],
+  ["so try a smaller number: ", "so a smaller number may suit the data better: "],
+  ["The app groups the items; naming an axis is yours, from what its items say.", "The calculation groups the items; an axis is named by what its items say."],
+  [": take anyone away, and each factor keeps the same conclusion.", ": with any one person taken away, each factor keeps the same conclusion."],
+  [" Say so in the thesis.", ""],
+  ["The robust errors you chose already allow for that.", "The robust errors used here allow for that."],
+  [" Run the regression again with robust standard errors (HC3) and compare.", " The usual standard errors are therefore uncertain."],
+  [" “Turning point” and “moderation” can look for that.", ""],
+  ["The last table lists the rows of your file that pull the most. Look for typing mistakes there. Do not leave someone out only because the result would look better.", "The last table lists the rows of the data file that pull the most."],
+  ["The last tables show what the model leaves over.", "The tables of what is left over show what the model does not account for."],
+  ["Do not rely on this solution yet: ", "This solution is not dependable yet: "],
+  [" Read the relationships with care until the model fits.", " Until the model fits, its relationships are uncertain."],
+  ["so read it with the measures above", "so it is read together with the fit measures"],
+  ["Trust the 95% intervals more than the P column.", "The 95% intervals are more dependable here than the P column."],
+  [
+    "Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
+    "A change to the model needs a reason in the theory or in the wording of the items, and a change made after seeing the data has to be stated.",
+  ],
+  ["so do not rely on their shares", "so their shares are not dependable"],
+  [" Honest people can show one too, and the app removes nobody.", " Honest people can show one too."],
+  ["See whether the study says that it used one: ", "It is not known here whether the study used one: "],
+  [" If the question allows lower or higher ones, write them beside the axis.", ""],
+  [/No \S+, or not enough information\? (The real .*?) If all of these are small to you, .*? not enough to tell\./, "$1"],
+  [/To get an answer, write the smallest .*? that matters to you beside the columns\./, ""],
+  [/^The (\S+) matters: the whole interval is beyond (.*?), the smallest that matters to you\./, "The $1 is large enough to matter: the whole interval is beyond $2, the smallest value set as important."],
+  [/There is no (\S+) that matters to you/, "There is no $1 of the size set as important"],
+  ["it is too small to matter to you", "it is smaller than the size set as important"],
+  [/, the smallest that matters to you: /, ", the smallest value set as important: "],
+  ["Too small to matter to you: ", "Smaller than the size set as important: "],
+  [" Judge whether it matters in practice.", ""],
+  ["The order of the columns is your assumption.", "The order of the variables is an assumption of the study."],
+  ["The direction of the arrows is your assumption.", "The direction of the arrows is an assumption of the study."],
+  [", so review the lowest loadings.", "."],
+  ["the smallest difference you care about", "the smallest difference set as important"],
+  ["Use this result as a description only.", "This result is a description only."],
+  ["They may be worded in reverse, so check their text.", "They may be worded in reverse."],
+  [" Review their meaning.", ""],
+  [/ If they are worded in reverse, reverse them first in “[^”]*”\./, " They may be worded in reverse."],
+  ["Check that these people are not different from the rest.", "These people may differ from the rest."],
+  ["The sentence about pairs uses", "The statement about pairs uses"],
+  ["the sentences above use it", "the statements in the text use it"],
+  [/\b(the|The) sentence uses/g, "$1 interpretation uses"],
+  ["is calculated and used in the sentence", "is calculated and used in the interpretation"],
+  ["If we take one person from each group at random", "If one person is taken from each group at random"],
+  ["See the last table, and do not rely on it alone.", "It is not dependable on its own."],
+  [", so treat these numbers as rough.", ", so these numbers are rough."],
+  ["so do not rely on comparing its relationships", "so a comparison of its relationships is not dependable"],
+  ["as strong as a column you held is missing", "as strong as a column that was held constant is missing"],
+  ["If your map is right, ", "If the assumed map of causes is right, "],
+  ["Your map says that", "The assumed map of causes says that"],
+  ["The map is your opinion. The app cannot prove that it is right, or that nothing is missing from it.", "The map of causes is an assumption of the study. The data cannot prove that it is right, or that nothing is missing from it."],
+  ["in your file", "in the data file"],
+  [/\byour data\b/g, "the data"],
+  [/\bYour data\b/g, "The data"],
+];
+
+const ARABIC: Rule[] = [
+  // نتيجة لها إجابتان، وعمودا مجموعات، ومحاور الفقرات، والكشف على الانحدار.
+  [/خذ شخصًا إجابته («[^»]*») وآخر إجابته («[^»]*»): يعطي النموذج الأول احتمالًا أعلى في (.*?) من هذه الأزواج\./, "من بين كل زوج من شخصين، أحدهما إجابته $1 والآخر إجابته $2، يعطي النموذج الأول احتمالًا أعلى في $3 من الأزواج."],
+  [" لذلك اقرأ كل مجموعة وحدها، ولا تكتفِ بمتوسطات عمود واحد.", " لذلك تُقرأ كل مجموعة وحدها، ولا تكفي متوسطات عمود واحد."],
+  [/^انتبه: العلاقة/, "العلاقة"],
+  [" إذا كان التشتت مختلفًا كثيرًا بين المجموعات، فاختر الأخطاء المتينة.", ""],
+  ["أقل من أن نبحث فيه عن محاور", "أقل من أن يكفي للبحث عن محاور"],
+  [" توقف البرنامج هنا، لأن المحاور من فقرات كهذه لا معنى لها.", " ولم يُبحث عن محاور، لأن المحاور من فقرات كهذه لا معنى لها."],
+  [" ابدأ بالأقل: راجع صياغتها وترقيم إجاباتها.", ""],
+  ["، فاقرأ المحاور بحذر.", "، لذلك فالمحاور غير مؤكدة."],
+  [" المعروض محور واحد لتطلع عليه فقط، وليس لأن البيانات تدل عليه.", " والمحور المعروض للعلم فقط."],
+  ["العدد الذي طلبته: ", "عدد المحاور المحدد مسبقًا: "],
+  ["تخطئ في العدد، فلا تعتمد عليها وحدها.", "تخطئ في العدد."],
+  ["، فجرّب عددًا أقل: ", "، وقد يكون عدد أقل أنسب للبيانات: "],
+  ["البرنامج يجمع الفقرات، أما اسم المحور فمنك أنت حسب معنى فقراته.", "الحساب يجمع الفقرات، أما اسم المحور فيُحدد حسب معنى فقراته."],
+  [": لو أبعدت أي شخص، يبقى الحكم", ": عند إبعاد أي شخص يبقى الحكم"],
+  [" اذكر ذلك في الرسالة.", ""],
+  ["والأخطاء المتينة التي اخترتها تراعي ذلك بالفعل.", "والأخطاء المتينة المستخدمة هنا تراعي ذلك."],
+  [" أعد الانحدار بالأخطاء المعيارية المتينة (HC3) وقارن.", " لذلك فالأخطاء المعيارية المعتادة غير مؤكدة."],
+  [" تحليلا «نقطة التحول» و«المتغير المعدِّل» يساعدانك في البحث عن ذلك.", ""],
+  ["الجدول الأخير يعرض صفوف ملفك الأكثر تأثيرًا. ابحث فيها عن أخطاء كتابة. ولا تستبعد أحدًا لمجرد أن النتيجة ستبدو أفضل.", "الجدول الأخير يعرض صفوف ملف البيانات الأكثر تأثيرًا."],
+  ["الجداول الأخيرة تعرض ما لم يشرحه النموذج.", "تعرض جداول مؤشرات التعديل ما لم يشرحه النموذج."],
+  ["لا تعتمد على هذه النتيجة بعد: ", "هذه النتيجة لا يُعتمد عليها بعد: "],
+  [" اقرأ العلاقات بحذر حتى تتحسن المطابقة.", " وتبقى العلاقات غير مؤكدة حتى تتحسن المطابقة."],
+  ["فاقرأه مع المؤشرات السابقة", "لذلك يُقرأ مع مؤشرات المطابقة"],
+  ["اعتمد على فترات الثقة 95% أكثر من عمود القيمة الاحتمالية.", "لذلك ففترات الثقة 95% أدق هنا من عمود القيمة الاحتمالية."],
+  [
+    "لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
+    "وتعديل النموذج يحتاج إلى سبب من النظرية أو من صياغة الفقرات، وأي تعديل بعد رؤية البيانات يجب ذكره.",
+  ],
+  ["فلا تعتمد على أنصبتها", "فلا يُعتمد على أنصبتها"],
+  ["العلامة سبب للمراجعة وليست دليلًا. قد تظهر عند شخص أجاب بصدق، والبرنامج لا يحذف أحدًا.", "العلامة سبب للفحص وليست دليلًا، فقد تظهر عند شخص أجاب بصدق."],
+  ["على الجملة وعكسها", "على العبارة وعكسها"],
+  ["، فانظر هل ذكر البحث أنه استخدمه: ", "، ولا يُعرف هنا هل استخدمه البحث: "],
+  [" إذا كان السؤال يسمح بإجابات أقل أو أعلى، فاكتبها عند المحور.", ""],
+  [/هل لا \S+ \S+، أم أن المعلومات لا تكفي؟ (.*?) إذا كانت كل هذه القيم صغيرة في نظرك، .*? لا يكفون للحكم\./, "$1"],
+  [/لتحصل على حكم واضح، اكتب أصغر .*? بجانب اختيار الأعمدة\./, ""],
+  [/^([^:]+): فترة الثقة كلها أبعد من (.*?)، وهو أصغر ما يهمك\./, "$1: فترة الثقة كلها أبعد من $2، وهو أصغر قدر اعتُبر مهمًا."],
+  [/(?<!أصغر )(علاقة|فرق) [تي]همك/, "$1 بالقدر الذي اعتُبر مهمًا"],
+  ["لكنها أصغر من أن تهمك", "لكنها أصغر من القدر الذي اعتُبر مهمًا"],
+  ["لكنه أصغر من أن يهمك", "لكنه أصغر من القدر الذي اعتُبر مهمًا"],
+  ["، وهو أصغر ما يهمك: ", "، وهو أصغر قدر اعتُبر مهمًا: "],
+  [/^أصغر من أن يهمك: /, "أصغر من القدر الذي اعتُبر مهمًا: "],
+  ["لكن الفرق صغير، فاحكم على أهميته العملية.", "لكن الفرق صغير."],
+  ["ترتيب الأعمدة افتراض منك.", "ترتيب المتغيرات افتراض من الدراسة."],
+  ["اتجاه الأسهم افتراض منك.", "اتجاه الأسهم افتراض من الدراسة."],
+  ["، فراجع أقل التشبعات.", "."],
+  ["الفرق أصغر من أن يهمك", "الفرق أصغر من أن تكون له أهمية"],
+  ["أصغر فرق يهمك", "أصغر فرق اعتُبر مهمًا"],
+  ["استخدم النتيجة للوصف فقط.", "لذلك فالنتيجة للوصف فقط."],
+  ["قد تكون صياغتها عكسية، فراجع نصها.", "قد تكون صياغتها عكسية."],
+  [" راجع معناها.", ""],
+  [/ إذا كانت صياغتها عكسية، فاعكس درجاتها أولًا من «[^»]*»\./, " قد تكون صياغتها عكسية."],
+  ["تأكد أن أصحابها لا يختلفون عن الباقين.", "وقد يختلف أصحابها عن الباقين."],
+  ["الجملة المكتوبة تعتمد على", "يعتمد التفسير على"],
+  ["جملة الأزواج تعتمد على", "يعتمد ما ذُكر عن الأزواج على"],
+  ["وعليها تعتمد الجمل السابقة", "وعليها يعتمد التفسير"],
+  [/لذلك تعتمد الجملة على|تعتمد الجملة على/g, "يعتمد التفسير على"],
+  ["وتعتمد عليها الجملة", "ويعتمد عليها التفسير"],
+  ["الجملة تعتمد على", "يعتمد التفسير على"],
+  ["إذا أخذنا شخصًا عشوائيًا من كل مجموعة", "إذا اختير شخص عشوائيًا من كل مجموعة"],
+  ["راجع الجدول الأخير، ولا تعتمد عليها وحدها.", "ولا يُعتمد عليها وحدها."],
+  ["، فاعتبر هذه الأرقام تقريبية.", "، فهذه الأرقام تقريبية."],
+  ["نعتبرها هنا غير واضحة", "تُعتبر هنا غير واضحة"],
+  ["فلا تعتمد على مقارنة علاقاته", "فلا يُعتمد على مقارنة علاقاته"],
+  ["إذا كانت خريطتك صحيحة", "إذا كانت خريطة الأسباب المفترضة صحيحة"],
+  ["خريطتك تقول إنه", "خريطة الأسباب المفترضة تقول إنه"],
+  ["الخريطة رأيك أنت. لا يستطيع البرنامج أن يثبت أنها صحيحة", "خريطة الأسباب افتراض من الدراسة. لا تستطيع البيانات أن تثبت أنها صحيحة"],
+  ["ولا يخبرنا شيئًا عن", "ولا يدل على شيء عن"],
+  ["يشبهون من في ملفك", "يشبهون أفراد العينة"],
+  ["في ملفك", "في ملف البيانات"],
+  ["بياناتك", "البيانات"],
+];
+
+const NAMES = /(“[^”]*”|«[^»]*»)/;
+const spans = (from: RegExp | string) => /[“«]/.test(typeof from === "string" ? from : from.source);
+const swap = (text: string, [from, to]: Rule) => (typeof from === "string" ? text.replaceAll(from, to) : text.replace(from, to));
+
+/** A sentence of the result page as it can stand in a thesis. Numbers and quoted names stay as they are. */
+export function inThesisVoice(text: string, locale: "ar" | "en"): string {
+  const rules = locale === "ar" ? ARABIC : ENGLISH;
+  const whole = rules.filter(([from]) => spans(from)).reduce(swap, text);
+  const inPart = rules.filter(([from]) => !spans(from));
+  return whole
+    .split(NAMES)
+    .map((part, i) => (i % 2 === 1 ? part : inPart.reduce(swap, part)))
+    .join("");
+}
+
+/** Words that talk to the person. The test looks for them in every sentence that the app can write. */
+export const TO_THE_PERSON =
+  /بياناتك|خريطتك|ملفك|منك(?![\u0621-\u064a])|يهمك|راجع|احكم|تأكد|(?<![\u0621-\u064a])(ف?لا )?تعتمد عليها وحدها|لا تعتمد|فاعتبر|استخدم |فاعكس|أخذنا|نعتبر|رأيك|نظرك|الجملة|الجمل |(?<![\u0621-\u064a])(ف?(?:اعتمد|اقرأ|اكتب|انظر|تهمك)|لا تعدّل|لتحصل|واذكر)|تكتفِ|طلبته|اخترتها|أبعدت|فجرّب|فاختر |ابدأ ب|ابحث |تستبعد |لتطلع|يساعدانك|خذ شخص|أعد الانحدار|اذكر ذلك|نبحث|انتبه|\b([Yy]ours?|[Yy]ou|[Jj]udge|[Cc]heck that|check their|[Rr]eview|[Uu]se this|[Ss]ee the|we|treat these|[Dd]o not rely|[Rr]ead the relationships|so read it|[Tt]rust the|[Cc]hange the model|write (?:them|the)|[Ss]ee whether|[Tt]he sentences?|sentences above|[Tt]ake (?:one person|anyone)|[Ss]o read|read the axes|Careful|choose (?:by|the robust)|[Ss]tart with|[Ss]ay so|[Rr]un the|[Ll]ook for typing|[Dd]o not leave|[Ss]o try)\b/;

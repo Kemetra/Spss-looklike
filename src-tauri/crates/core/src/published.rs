@@ -3,7 +3,7 @@
 
 use crate::data_analysis::{
     add_cell, fill_rows, run_script, AnalysisKind, CorrelationMethod, DataAnalysisResult,
-    ResultLabel, ResultNote, WorkDir, RUN_PREFIX,
+    ResultLabel, ResultNote, WorkDir, RUN_PREFIX, TIME_LIMIT,
 };
 use crate::error::{CoreError, CoreResult};
 use serde::Deserialize;
@@ -400,7 +400,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
     let label = |reference: &str| resolve(&req.numbers, &names, reference);
-    for [table, row, col, value] in run_script(rscript, &work, &args)? {
+    for [table, row, col, value] in run_script(rscript, &work, &args, TIME_LIMIT)? {
         match table.as_str() {
             "_error" => return Err(CoreError::data(&row, label(&value).names.join(" - "))),
             "_note" => result.notes.push(ResultNote {

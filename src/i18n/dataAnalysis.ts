@@ -1,5 +1,6 @@
 import type { AnalysisKind } from "../types/dataAnalysis";
 import { questionnaireText } from "./questionnaire";
+import { planningText } from "./planning";
 
 const en = {
   nav: "Analyse my data",
@@ -40,6 +41,7 @@ const en = {
       cause_map: "Does ease of use raise satisfaction? Draw it",
       moderation: "Does that relationship differ between women and men?",
       pls: "How do the three axes and their items fit in one model?",
+      sem: "Do the items measure their three axes?",
       theories: "What matters more for satisfaction: ease or interaction?",
       reliability: "Are the interaction items reliable?",
       repeated: "Do the same students rate ease and interaction differently?",
@@ -87,6 +89,7 @@ const en = {
     mediation: ["Through what? (mediation)", "Is a factor related to a result by way of something in between?"],
     moderation: ["When is it stronger or weaker? (moderation)", "Does the relationship between two columns change with a third one?"],
     pls: ["A model of several axes (PLS-SEM)", "Axes with their items, and what leads to what, estimated together as in SmartPLS."],
+    sem: ["Test the axes as in AMOS (CFA and CB-SEM)", "Do the items measure their axes, and does your model fit the data? With or without arrows."],
     theories: ["Two theories face to face", "Which of two theories do your data support more, and by how much?"],
     cause_map: ["Draw the causes (cause map)", "Draw what affects what. The app tells you what to hold constant and what could overturn the result."],
     reliability: ["Questionnaire reliability", "Do the items of one axis agree with each other? (Cronbach's alpha)"],
@@ -143,6 +146,12 @@ const en = {
     unfinished: "Each axis needs a name and at least one item.",
     sameName: "Two axes have the same name. Change one of them.",
     alone: (names: string) => `Still without an arrow: ${names}`,
+    itemsNeeded: "Three items or more for each axis are best. An axis with one item is taken as measured without error.",
+    arrowsOptional: "Leave this empty to test only the axes and their items (confirmatory factor analysis). Add arrows to test your hypotheses too.",
+    pairs: "Two items that resemble each other (optional)",
+    pairsHint: "Lets the errors of two items be correlated, for example when their wording is almost the same. Do it only with a reason, and report it in the thesis.",
+    pairItem: (n: number) => `Item ${n} of the pair`,
+    pairAdd: "Add the pair",
     range: "Lowest and highest answer the question allows (optional)",
     rangeHint: "For example 1 and 5. They set each axis's level out of 100. Left empty, the answers that people gave are used.",
     low: (name: string) => `Lowest answer of “${name}”`,
@@ -225,7 +234,7 @@ const en = {
     too_many_cells: "The file is too big. The limit is 200,000 rows, 1,000 columns and 5 million cells.",
     sav_unreadable: "This SPSS file could not be read. Save it from SPSS as a normal .sav file, or as Excel.",
     r_missing: "R was not found on this computer. Install R, or choose its location in Settings.",
-    r_timeout: "The calculation took more than two minutes and was stopped. Try fewer columns.",
+    r_timeout: "The calculation took too long and was stopped. Try fewer columns.",
     r_failed: "R could not finish the calculation.",
     file_changed: "Open the file again, then run the analysis.",
     choose_columns: "Choose the columns first.",
@@ -254,6 +263,8 @@ const en = {
     model_group_too_small: "This group has too few people for the model:",
     constant_in_group: "Everyone in one of the two groups gave the same answer to this item, so the groups cannot be compared:",
     construct_alone: "No arrow starts or ends at this axis. Join it to another one or remove it:",
+    too_many_unknowns: "The model asks for more numbers than these items can answer. Add items, or remove an arrow or a pair. Asked / available:",
+    not_identified: "This model has more than one answer, so none can be chosen. Give each axis at least three items, or join the axes that have two to other axes.",
     no_solution: "The calculation did not settle on an answer for this model. Check for items that repeat each other, or try a simpler model.",
     too_many_theory_groups: "Theories can be compared for at most 10 groups. This column has more:",
     group_missing: "Nobody with complete answers is in this group, so a theory about it cannot be compared:",
@@ -338,6 +349,7 @@ const ar: typeof en = {
       cause_map: "هل تزيد السهولة من الرضا؟ ارسمها",
       moderation: "هل تختلف هذه العلاقة بين الذكور والإناث؟",
       pls: "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟",
+      sem: "هل تقيس الفقرات محاورها الثلاثة فعلًا؟",
       theories: "أيهما أهم للرضا: السهولة أم التفاعل؟",
       reliability: "هل فقرات محور التفاعل ثابتة؟",
     },
@@ -377,6 +389,7 @@ const ar: typeof en = {
     mediation: ["من خلال ماذا؟ (الوساطة)", "هل يرتبط العامل بالنتيجة من خلال شيء بينهما؟"],
     moderation: ["متى تقوى العلاقة أو تضعف؟ (المتغير المعدِّل)", "هل تتغير العلاقة بين عمودين حسب عمود ثالث؟"],
     pls: ["نموذج من عدة محاور (PLS-SEM)", "المحاور وفقراتها، وما الذي يؤدي إلى ماذا، في حساب واحد مثل SmartPLS."],
+    sem: ["اختبار المحاور مثل AMOS (التوكيدي CFA والبنائي CB-SEM)", "هل تقيس الفقرات محاورها، وهل يطابق نموذجك البيانات؟ بأسهم أو بدونها."],
     theories: ["مواجهة نظريتين", "أي النظريتين تؤيدها بياناتك أكثر؟ وبأي قدر؟"],
     cause_map: ["ارسم الأسباب (خريطة الأسباب)", "ارسم ما يؤثر في ماذا، وسيخبرك البرنامج بما تثبّته وبما قد يقلب النتيجة."],
     reliability: ["ثبات الاستبيان", "هل تتفق فقرات المحور الواحد مع بعضها؟ (ألفا كرونباخ)"],
@@ -433,6 +446,12 @@ const ar: typeof en = {
     unfinished: "كل محور يحتاج إلى اسم وفقرة واحدة على الأقل.",
     sameName: "يوجد محوران بنفس الاسم. غيّر اسم أحدهما.",
     alone: (names) => `بدون أسهم حتى الآن: ${names}`,
+    itemsNeeded: "الأفضل ثلاث فقرات أو أكثر لكل محور. والمحور الذي له فقرة واحدة يُعامل كأنه مقيس بلا خطأ.",
+    arrowsOptional: "اتركها فارغة لاختبار المحاور وفقراتها فقط (التحليل العاملي التوكيدي)، أو أضف أسهمًا لاختبار فروضك أيضًا.",
+    pairs: "فقرتان متشابهتان (اختياري)",
+    pairsHint: "يسمح بارتباط أخطاء فقرتين، مثلًا إذا كانت صياغتهما شبه واحدة. لا تفعل ذلك إلا لسبب، واذكره في الرسالة.",
+    pairItem: (n) => `الفقرة ${n} من الزوج`,
+    pairAdd: "أضف الزوج",
     range: "أقل وأعلى إجابة يسمح بها السؤال (اختياري)",
     rangeHint: "مثال: 1 و5. منهما يُحسب مستوى المحور من 100. إذا تركتهما فارغين، نستخدم الإجابات التي ظهرت.",
     low: (name) => `أقل إجابة في «${name}»`,
@@ -514,7 +533,7 @@ const ar: typeof en = {
     too_many_cells: "الملف كبير جدًا. الحد الأقصى 200,000 صف و1,000 عمود و5 ملايين خلية.",
     sav_unreadable: "تعذرت قراءة ملف SPSS. احفظه من SPSS كملف sav عادي أو كملف Excel.",
     r_missing: "برنامج R غير موجود على هذا الجهاز. ثبّته، أو حدد مكانه من الإعدادات.",
-    r_timeout: "استغرق الحساب أكثر من دقيقتين فتم إيقافه. جرّب عددًا أقل من الأعمدة.",
+    r_timeout: "استغرق الحساب وقتًا أطول من اللازم فتم إيقافه. جرّب عددًا أقل من الأعمدة.",
     r_failed: "لم يتمكن R من إكمال الحساب.",
     file_changed: "افتح الملف مرة أخرى ثم شغّل التحليل.",
     choose_columns: "اختر الأعمدة أولًا.",
@@ -553,6 +572,8 @@ const ar: typeof en = {
     model_group_too_small: "عدد الأشخاص في هذه المجموعة لا يكفي للنموذج:",
     constant_in_group: "كل من في إحدى المجموعتين أجاب بنفس الإجابة عن هذه الفقرة، فلا يمكن مقارنة المجموعتين:",
     construct_alone: "هذا المحور لا يبدأ منه سهم ولا يصل إليه. اربطه بمحور آخر أو احذفه:",
+    too_many_unknowns: "النموذج يطلب قيمًا أكثر مما تستطيع هذه الفقرات أن تجيب عنه. أضف فقرات، أو احذف سهمًا أو زوجًا. المطلوب / المتاح:",
+    not_identified: "لهذا النموذج أكثر من حل، فلا يمكن اختيار واحد منها. اجعل لكل محور ثلاث فقرات على الأقل، أو اربط المحور الذي له فقرتان بمحاور أخرى.",
     no_solution: "لم يصل الحساب إلى نتيجة ثابتة لهذا النموذج. تأكد أن الفقرات لا تكرر بعضها، أو جرّب نموذجًا أبسط.",
     too_many_theory_groups: "يمكن مقارنة النظريات في 10 مجموعات على الأكثر. هذا العمود فيه أكثر:",
     group_missing: "لا يوجد في هذه المجموعة أحد إجاباته مكتملة، فلا يمكن مقارنة نظرية عنها:",
@@ -587,11 +608,11 @@ export function explainError(error: unknown, locale: "ar" | "en"): string {
   const raw = error instanceof Error ? error.message : String(error);
   const t = dataAnalysisText[locale];
   const [marker, code, ...detail] = raw.split("|");
-  const text = t.errors[code] ?? questionnaireText[locale].errors[code];
+  const text = t.errors[code] ?? questionnaireText[locale].errors[code] ?? planningText[locale].errors[code];
   if (marker !== "data_error" || !text) return `${t.unknownError} ${raw}`;
   const rest = detail.join("|").trim();
   // Technical details help only when there is no better explanation.
-  return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small")
+  return rest && (text.endsWith(":") || code === "r_failed" || code === "group_too_small" || code === "truths_too_strong")
     ? `${text} ${rest}`
     : text;
 }

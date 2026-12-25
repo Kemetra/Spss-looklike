@@ -24,12 +24,14 @@ import { sixQuestionsText } from "../i18n/sixQuestions";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
+import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { EXAMPLES, KINDS, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, groupOptions, needsForm, questionOf, type Choices, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
+import type { Planning } from "./usePlanning";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
 import "../styles/diagram.css";
@@ -84,7 +86,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; onShowOutputs: () => void }> = ({ session, onShowOutputs }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; planning: Planning; onShowOutputs: () => void }> = ({ session, planning, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -101,6 +103,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const [showPublished, setShowPublished] = useState(false);
 
   const [ai] = useState(loadAiSettings);
+  const tableLook = useLook();
   const report = useMemo(() => (result ? buildReport(result, locale) : null), [result, locale]);
 
   const chooseFile = async () => {
@@ -191,7 +194,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setBusy("save");
     setError(null);
     try {
-      await api.exportAnalysisDocx(dest, aiDraft ? { ...report, paragraphs: [...report.paragraphs, aiDraft] } : report);
+      const shown = numberTables(report, tableLook);
+      await api.exportAnalysisDocx(dest, aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, aiDraft] } : shown, tableLook);
       setSaved(true);
     } catch (e) {
       setError(e);
@@ -763,7 +767,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           onSelect={setTab}
         >
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
-          {tab === "prepare" && <PreparePanel session={session} />}
+          {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab === "analyse" && <div className="stack stack-page">{analysePanel}</div>}
         </PageTabs>
       )}

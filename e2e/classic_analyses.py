@@ -98,6 +98,7 @@ def main():
             page.locator("#da-outcome").select_option("V6")
             page.locator("#da-group").select_option("V2")
             page.locator("#da-second").select_option("V3")
+            page.get_by_label("لا، أشخاص مختلفون").check()
             page.locator(".da-preview summary", has_text="ثبّت أعمدة أرقام").click()
             pick("الدرجة قبل")
             run("2-factorial", "الطريقة", "الدرجة قبل")
@@ -114,7 +115,7 @@ def main():
             expect(result).to_contain_text("3")
 
             # 4. One person makes the relationship, and the check-up under the regression says so.
-            kind("الانحدار الخطي")
+            kind("العلاقة بين عدة عوامل ونتيجة (الانحدار)")
             page.locator("#da-outcome").select_option("V8")
             pick("القلق")
             run("4-regression", "القلق")

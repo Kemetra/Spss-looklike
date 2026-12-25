@@ -7,8 +7,10 @@ use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult}
 use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
 use thesis_studio_core::export_docs::SimpleDoc;
+use thesis_studio_core::look::Look;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
+use thesis_studio_core::planning::{PlanResult, RehearsalPlan, SamplePlan, Saved};
 use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
@@ -429,6 +431,25 @@ fn open_previewed_dataset(
 }
 
 #[tauri::command(async)]
+fn open_repeat_dataset(
+    state: State<'_, AppState>,
+    path: Option<String>,
+    sheet: Option<String>,
+    encoding: Option<String>,
+    locale: String,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .open_repeat_dataset(
+            path.as_deref(),
+            sheet.as_deref(),
+            encoding.as_deref(),
+            &locale,
+        )
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn open_sample_dataset(
     state: State<'_, AppState>,
     locale: String,
@@ -513,6 +534,30 @@ fn run_number_check(state: State<'_, AppState>, id: String) -> Result<NumberChec
 }
 
 #[tauri::command(async)]
+fn save_plan(
+    state: State<'_, AppState>,
+    kind: Saved,
+    plan: serde_json::Value,
+) -> Result<(), String> {
+    state.service.save_plan(kind, &plan).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn load_plan(state: State<'_, AppState>, kind: Saved) -> Result<Option<serde_json::Value>, String> {
+    state.service.load_plan(kind).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn plan_sample_size(state: State<'_, AppState>, plan: SamplePlan) -> Result<PlanResult, String> {
+    state.service.plan_sample_size(&plan).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn rehearse_study(state: State<'_, AppState>, plan: RehearsalPlan) -> Result<PlanResult, String> {
+    state.service.rehearse_study(&plan).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_data_analysis(
     state: State<'_, AppState>,
     request: DataAnalysisRequest,
@@ -539,10 +584,11 @@ fn export_analysis_docx(
     state: State<'_, AppState>,
     dest_path: String,
     doc: SimpleDoc,
+    look: Look,
 ) -> Result<(), String> {
     state
         .service
-        .export_analysis_docx(&dest_path, &doc)
+        .export_analysis_docx(&dest_path, &doc, &look)
         .map_err(Into::into)
 }
 
@@ -645,10 +691,11 @@ fn export_reports(
     state: State<'_, AppState>,
     dest_path: String,
     docs: Vec<SimpleDoc>,
+    look: Look,
 ) -> Result<(), String> {
     state
         .service
-        .export_reports(&dest_path, &docs)
+        .export_reports(&dest_path, &docs, &look)
         .map_err(Into::into)
 }
 
@@ -759,6 +806,7 @@ pub fn run() {
             open_dataset,
             preview_dataset,
             open_previewed_dataset,
+            open_repeat_dataset,
             open_sample_dataset,
             prepare_dataset,
             check_dataset,
@@ -770,6 +818,10 @@ pub fn run() {
             open_output_file,
             read_thesis,
             run_number_check,
+            save_plan,
+            load_plan,
+            plan_sample_size,
+            rehearse_study,
             run_data_analysis,
             analyse_published,
             export_analysis_docx,

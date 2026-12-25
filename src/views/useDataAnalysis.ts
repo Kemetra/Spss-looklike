@@ -170,7 +170,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setShown({ key: asked, result });
       if (request.analysis !== "answer_signs") setMain({ request, result, work });
       setLive(true);
-      sink.current?.onResult(result, how, work && { work, followUp: null });
+      sink.current?.onResult(result, how, work && { work, request: { ...request, token: "" }, followUp: null });
     } catch (e) {
       // A failure belongs to its own choices only.
       if (mine !== round.current || latestKey.current !== asked) return;
@@ -201,7 +201,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.runDataAnalysis(wanted);
       if (mine !== round.current || latestKey.current !== key) return;
       settle({ result });
-      sink.current?.onResult(result, "beside", work && { work, followUp: { kind, question: question ?? null } });
+      sink.current?.onResult(result, "beside", work && { work, request: { ...wanted, token: "" }, followUp: { kind, question: question ?? null } });
     } catch (error) {
       if (mine === round.current) settle({ error });
     } finally {
@@ -224,7 +224,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const result = await api.runDataAnalysis({ ...main.request, leaveOut: rows });
       if (mine !== round.current || latestKey.current !== key) return;
       setApart({ main, about: key, result, error: null });
-      sink.current?.onResult(result, "beside", main.work && { work: main.work, followUp: null, leaveOut: rows });
+      sink.current?.onResult(result, "beside", main.work && { work: main.work, request: { ...main.request, token: "", leaveOut: rows }, followUp: null, leaveOut: rows });
     } catch (error) {
       if (mine === round.current) setApart({ main, about: key, result: null, error });
     } finally {
