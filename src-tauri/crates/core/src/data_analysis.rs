@@ -17,6 +17,8 @@ const MODELS: &str = include_str!("../../../resources/r_bridge/models.R");
 const PREDICTION: &str = include_str!("../../../resources/r_bridge/prediction.R");
 /// Models of constructs measured by several items (PLS-SEM), read by the script above.
 const PLS: &str = include_str!("../../../resources/r_bridge/pls.R");
+/// What matters most in such a model, and whether two groups share it.
+const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Two theories against the same data, read after the models.
 const THEORIES: &str = include_str!("../../../resources/r_bridge/theories.R");
 /// Rank tests, repeated measures and tests for categories, read by the script above.
@@ -161,6 +163,9 @@ pub struct Construct {
     /// The items make up the construct instead of reflecting it.
     #[serde(default)]
     pub formative: bool,
+    /// The lowest and highest answer that the items allow. Without it, those that were given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<[f64; 2]>,
 }
 
 /// How R refers to a construct. Column keys start with other letters.
@@ -459,6 +464,7 @@ fn run_script(rscript: &Path, work: &WorkDir, args: &[String]) -> CoreResult<Vec
     fs::write(dir.join("models.R"), MODELS)?;
     fs::write(dir.join("prediction.R"), PREDICTION)?;
     fs::write(dir.join("pls.R"), PLS)?;
+    fs::write(dir.join("pls_more.R"), PLS_MORE)?;
     fs::write(dir.join("theories.R"), THEORIES)?;
     fs::write(dir.join("tests.R"), TESTS)?;
     fs::write(dir.join("cause_map.R"), CAUSE_MAP)?;
@@ -754,6 +760,18 @@ fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Stri
                 .map(|[from, to]| format!("{}:{}", keys[*from], keys[*to]))
                 .collect();
             push("paths", &paths.iter().collect::<Vec<_>>());
+            for (key, c) in keys.iter().zip(&structure.constructs) {
+                if let Some([low, high]) = c.range {
+                    push(
+                        &format!("range_{key}"),
+                        &[&low.to_string(), &high.to_string()],
+                    );
+                }
+            }
+            if let Some(group) = &req.group {
+                known_column(data, group)?;
+                push("group", &[group]);
+            }
         }
         AnalysisKind::Theories => {
             let outcome = chosen(&req.outcome)?;
@@ -981,8 +999,16 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
             return Err(CoreError::data("too_many_columns", limit.to_string()));
         }
     }
-    if (1..items.len()).any(|i| items[..i].contains(&items[i])) {
+    let grouped = req.group.as_ref().is_some_and(|g| items.contains(&g));
+    if grouped || (1..items.len()).any(|i| items[..i].contains(&items[i])) {
         return Err(CoreError::data("same_column_twice", ""));
+    }
+    for c in &s.constructs {
+        if c.range
+            .is_some_and(|[low, high]| !(low.is_finite() && high.is_finite() && low < high))
+        {
+            return Err(CoreError::data("wrong_range", &c.name));
+        }
     }
     for (i, [from, to]) in s.paths.iter().enumerate() {
         if from == to || *from >= count || *to >= count || s.paths[..i].contains(&[*from, *to]) {

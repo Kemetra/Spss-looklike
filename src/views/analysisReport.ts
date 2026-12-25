@@ -4,6 +4,7 @@ import { inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 
 import { mapFigure, mapParagraphs } from "./causeMapReport";
+import { PLS_MORE_NOTES, PLS_MORE_TABLES, PLS_MORE_WORDS, describePlsMore } from "./plsMoreReport";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -88,6 +89,7 @@ const TABLES: Record<string, Pair> = {
   pls_indirect: ["Indirect relationships by route (specific indirect effects)", "العلاقات غير المباشرة لكل مسار"],
   pls_total_indirect: ["All indirect routes together (total indirect effects)", "مجموع العلاقات غير المباشرة"],
   pls_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
+  ...PLS_MORE_TABLES,
   theory_support: ["How well each explanation fits", "مدى ملاءمة كل تفسير للبيانات"],
   theory_ratio: ["One theory against the other (Bayes factor)", "كل نظرية مقابل الأخرى (معامل بايز)"],
   theory_factors: ["Strength of the factors", "قوة العوامل"],
@@ -108,12 +110,13 @@ const LEVELS: Record<number, Pair[]> = {
   5: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["medium", "متوسط"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...OWN_TEST_TABLES, "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...OWN_TEST_TABLES, ...Object.keys(PLS_MORE_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
 const WORDS: Record<string, Pair> = {
   ...TEST_WORDS,
+  ...PLS_MORE_WORDS,
   n: ["N", "العدد (N)"],
   frequency: ["Frequency", "التكرار"],
   valid: ["Valid", "الصالح"],
@@ -266,8 +269,8 @@ const DIRECTIONS: Record<string, Pair> = {
 };
 
 const COUNTS = new Set(["n", "missing", "items", "df", "df1", "df2", "rank", "count", "times"]);
-const ONE_DECIMAL = new Set(["weight", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone"]);
-const PROBABILITIES = new Set(["p", "p_holm", "p_exact"]);
+const ONE_DECIMAL = new Set(["weight", "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone"]);
+const PROBABILITIES = new Set(["p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p"]);
 
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
 const ltr = (s: string, locale: Locale) => (locale === "ar" ? `\u200e${s}\u200e` : s);
@@ -701,6 +704,10 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     });
   }
 
+  const plsMore = describePlsMore(result, { locale, label, num, pText, ltr: (s) => ltr(s, locale) });
+  paragraphs.push(...plsMore.paragraphs);
+  figures.push(...plsMore.figures);
+
   const theory = theories && theoryReport(result, locale);
   if (theory) {
     paragraphs.push(...theory.paragraphs);
@@ -823,6 +830,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
     result.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] ?? n.detail.key);
   const NOTES: Record<string, (names: string) => Pair> = {
     ...TEST_NOTES,
+    ...PLS_MORE_NOTES,
     tiny_groups: () => ["A group has fewer than 5 people. Use this result as a description only.", "توجد مجموعة فيها أقل من 5 أشخاص. استخدم النتيجة للوصف فقط."],
     small_groups: () => ["A group has fewer than 10 people. The confidence interval matters more than the p-value.", "توجد مجموعة فيها أقل من 10 أشخاص. فترة الثقة هنا أهم من القيمة الاحتمالية."],
     group_without_spread: (x) => [`Everyone in “${x}” has the same value, so Welch's test is not available.`, `كل القيم في مجموعة «${x}» متساوية، لذلك لا يتوفر اختبار ولش.`],
@@ -989,6 +997,7 @@ export function buildReport(result: DataAnalysisResult, locale: Locale): Analysi
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
+  footnotes.push(...plsMore.footnotes);
   if (model) {
     const [samples] = noteNames("boot_samples");
     if (samples) {

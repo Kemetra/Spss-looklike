@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
-import { isObject, type SavedSession } from "./analysisChoices";
+import { isObject, type Made, type SavedSession } from "./analysisChoices";
 import { isFromNewerVersion, keptScript, readOutputs, type OutputItem, type OutputsDraft } from "./outputs";
 
 const SAVE_DELAY = 400;
@@ -32,15 +32,15 @@ export function useOutputs() {
   );
 
   const add = useCallback(
-    (result: DataAnalysisResult, how: "new" | "update" | "beside") => {
+    (result: DataAnalysisResult, how: "new" | "update" | "beside", made: Made | null) => {
       const { items, liveId } = now.current;
       setRemoved(null);
       if (how === "update" && items.some((i) => i.id === liveId)) {
-        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, aiDraft: null } : i)));
+        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, aiDraft: null } : i)));
         setSelectedId(liveId);
         return;
       }
-      const item: OutputItem = { ...stamp(), kind: "analysis", result, aiDraft: null };
+      const item: OutputItem = { ...stamp(), kind: "analysis", result, made, aiDraft: null };
       edit((all) => [...all, item], how === "beside" ? liveId : item.id);
       setSelectedId(item.id);
     },
