@@ -40,7 +40,7 @@ import { sixQuestionsText } from "../i18n/sixQuestions";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
-import { numberTables, useLook } from "../look";
+import { listInOrder, numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { EXAMPLES, KINDS, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, groupOptions, needsForm, questionOf, type Choices, type FurtherKind, type Role } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
@@ -676,8 +676,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {!report && error === null && <p className="an-empty">{busy === "run" ? t.running : tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>}
       {report && (
         <div className="an-result-head">
-          <h2 className="an-result-title">{report.title}</h2>
-          <p className="row-wrap sheet-meta">
+          <h2 className="an-result-title">{listInOrder(report.title, locale)}</h2>
+        </div>
+      )}
+      {report && (
+        <PageTabs<ResultTab>
+          label={tx("The result and what to ask about it", "النتيجة وما يمكن أن تسأله عنها")}
+          tabs={[{ id: "result", label: t.result }, ...aboutResult]}
+          current={shownTab}
+          onSelect={setResultTab}
+          end={
+          <p className="row-wrap sheet-meta an-kept">
             <span role="status">{updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}</span>
             <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
               {outputsText[locale].show}
@@ -689,14 +698,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             )}
           </p>
-        </div>
-      )}
-      {report && (
-        <PageTabs<ResultTab>
-          label={tx("The result and what to ask about it", "النتيجة وما يمكن أن تسأله عنها")}
-          tabs={[{ id: "result", label: t.result }, ...aboutResult]}
-          current={shownTab}
-          onSelect={setResultTab}
+          }
         >
           <div className="stack" hidden={shownTab !== "result"}>
         <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>

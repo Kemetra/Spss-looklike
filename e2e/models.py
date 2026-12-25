@@ -120,7 +120,7 @@ def main():
                 first.get_by_label(name).blur()
             settled()
             importance = result.locator("h3", has_text="الأهمية والمستوى").first.locator("..").locator("tbody")
-            expect(importance).to_contain_text("10.000")
+            expect(importance.get_by_text("10", exact=True)).to_be_visible()
             page.set_viewport_size({"width": 1280, "height": 7000})
             result.screenshot(path=SHOTS / "7-pls-groups.png")
             page.set_viewport_size({"width": 1280, "height": 860})

@@ -92,6 +92,21 @@ The foot of the menu always says that files stay local and whether R was found. 
 | `ProvenanceLink` | Entity kind (`hypothesis`, `plan`, `analysis`, `run`, `artifact`, `report`) + ID | Direct cross-section navigation preserving stable IDs |
 | `EmptyState` | Loading / Empty / Error / Unknown / Restricted | Clear next safe action, never blank screen |
 
+### Result tables and drawings
+- The app's own look has thin lines between all rows and columns, shaded headings, and every second row shaded. The first column, which names the row, is set off by a stronger line and stays in sight when a wide table slides. SPSS, APA and thesis looks keep their own rules.
+- Two headings that say the same thing twice, such as the ends of an interval, share one heading above both (`sharedHeadings`).
+- A lowest, middle or highest answer is written without ".000" when its whole column is made of whole numbers.
+- Every drawing is one SVG made with `Chart.tsx`: the names of its lines, sides and values are inside it. `figureWords.ts` writes its title and the "How to read it" sentences, which never say more than the test does. A new kind of drawing needs both.
+
+### Text of a result
+- IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. Alexandria is for the interface and page titles.
+- Sizes: answer 1.125 rem, explanation 1.0625, title of a drawing or table 1, English name and cells 0.875, headings and notes 0.8125. No others.
+- More space before a title (32 px) than between it and its table (8 px). Lines stay near 80 letters and are never justified.
+- Order: answer, explanation, drawing, how to read it, tables, notes, and last the line that says where the numbers come from.
+- The first sentence stands out as the answer, unless it is only the first line of a list (`isAnswer`).
+- An English name stands on a line of its own without brackets; the brackets stay in the text for screen readers and copying (`.bracket`).
+- p stands inside its sentence, before the full stop. A bracket of numbers is one left-to-right piece that never breaks (`setText`).
+
 ## 7. Bilingual EN/AR & RTL Rules
 - The first launch is Arabic. The switch is in the top bar on every page and the choice is remembered.
 - Interface copy lives in `src/i18n/en.ts` and `ar.ts`, or beside its element through `tx(english, arabic)`.

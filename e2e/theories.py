@@ -52,7 +52,7 @@ def main():
             # 1. Factors, from the ready question.
             shell.example(page, "أيهما أهم للرضا: السهولة أم التفاعل؟")
             settled()
-            expect(result.locator(".share-value")).to_have_count(3)
+            expect(result.locator(".share-bars .chart-value")).to_have_count(3)
             shot("1-factors")
 
             # 2. Groups. Nothing runs until both theories say something different.

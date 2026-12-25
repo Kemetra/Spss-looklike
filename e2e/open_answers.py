@@ -104,7 +104,7 @@ def main():
             button("عدّ الأفكار").click()
             button("شغّل التحليل").click()
             settled()
-            result.get_by_text(re.compile(r"من \W*30\W* إجابة مقروءة")).wait_for()
+            result.get_by_text(re.compile(r"من\s\W*30\W* إجابة مقروءة")).wait_for()
             result.get_by_text(re.compile(r"«السعر» \W*15")).first.wait_for()
             shot("2-counts", result)
             shell.pick(page, "compare_groups")

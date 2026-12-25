@@ -19,6 +19,7 @@
 
   /* Lines */
   --border-subtle: #dbe4e5;
+  --table-line: #c9d8d9;
   --border-strong: #6f8a8d;
   --border-focus: #00747d;
 
@@ -47,6 +48,8 @@
 
   /* Type */
   --font-sans: "Alexandria Variable", "Segoe UI", Tahoma, system-ui, sans-serif;
+  /* For what is read: sentences, tables and drawings of a result. Narrower, with digits of one width. */
+  --font-read: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;

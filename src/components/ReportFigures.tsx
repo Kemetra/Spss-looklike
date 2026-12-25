@@ -1,8 +1,11 @@
+import { listInOrder } from "../look";
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
+import { Chart, type ChartKey } from "./Chart";
 import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
 import type { PathModel, ReportFigure } from "../types/dataAnalysis";
+import { figureWords } from "../views/figureWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 
@@ -113,6 +116,11 @@ function ratioTicks(low: number, high: number): number[] {
   return [from, ...(between.length > 5 ? between.filter((v) => /^1|^0\.0*1/.test(String(v))) : between), to];
 }
 
+/** A long name is cut, and pointing at it shows all of it. */
+const short = (name: string, most: number) => (name.length > most ? `${name.slice(0, most - 1)}…` : name);
+/** Signs without a shape that keep numbers in order inside a sentence. A number on its own does not need them. */
+const MARKS = /[\u200e\u200f\u2066-\u2069]/g;
+
 /** One line for each result: its size and interval, with a mark where there is no effect. */
 const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: about, none, ratio, rows } }) => {
   const { locale } = useI18n();
@@ -126,50 +134,49 @@ const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: abou
   const heaviest = Math.max(...rows.map((r) => r.weight ?? 0));
   const ar = locale === "ar";
   return (
-    <>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {xs.map((v) => (
-          <g key={v}>
-            <line x1={x(v)} x2={x(v)} y1={0} y2={area.bottom} stroke="var(--border-subtle)" />
-            <text x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
-              {v}
+    <Chart w={w} h={h} label={caption} x={about}>
+      {xs.map((v) => (
+        <g key={v}>
+          <line x1={x(v)} x2={x(v)} y1={0} y2={area.bottom} stroke="var(--border-subtle)" />
+          <text x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+            {v}
+          </text>
+        </g>
+      ))}
+      {none !== null && <line x1={x(none)} x2={x(none)} y1={0} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />}
+      {rows.map((r, i) => {
+        const y = i * ROW + 32;
+        const [low, high] = [r.low ?? r.value, r.high ?? r.value];
+        // The text begins with the name, which stands on the line already.
+        const numbers = (r.text.startsWith(`${r.name}: `) ? r.text.slice(r.name.length + 2) : r.text).replace(MARKS, "");
+        const size = r.weight === undefined ? 6 : 3 + 6 * Math.sqrt(r.weight / (heaviest || 1));
+        return (
+          <g key={i}>
+            <text className="priority-name" x={ar ? area.right - 8 : area.left + 8} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
+              {short(r.name, 60 - numbers.length)}
+              <title>{r.name}</title>
             </text>
+            <text className="chart-value" x={ar ? area.left + 8 : area.right - 8} y={y - 14} textAnchor={ar ? "start" : "end"} direction="ltr">
+              {numbers}
+            </text>
+            {r.total ? (
+              <>
+                {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={1.5} />}
+                <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 9}L${x(high)} ${y}L${x(r.value)} ${y + 9}Z`} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
+              </>
+            ) : (
+              <>
+                {r.low !== null && r.high !== null && <line x1={x(low)} x2={x(high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={3} opacity={0.55} />}
+                <circle cx={x(r.value)} cy={y} r={size} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
+              </>
+            )}
+            <circle cx={x(r.value)} cy={y} r={14} fill="transparent">
+              <title>{r.text}</title>
+            </circle>
           </g>
-        ))}
-        {none !== null && <line x1={x(none)} x2={x(none)} y1={0} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />}
-        {rows.map((r, i) => {
-          const y = i * ROW + 32;
-          const [low, high] = [r.low ?? r.value, r.high ?? r.value];
-          const size = r.weight === undefined ? 6 : 3 + 6 * Math.sqrt(r.weight / (heaviest || 1));
-          return (
-            <g key={i}>
-              <text className="priority-name" x={ar ? area.right : area.left} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
-                {r.name.length > 70 ? `${r.name.slice(0, 69)}…` : r.name}
-              </text>
-              {r.total ? (
-                <>
-                  {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={1.5} />}
-                  <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 9}L${x(high)} ${y}L${x(r.value)} ${y + 9}Z`} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
-                </>
-              ) : (
-                <>
-                  {r.low !== null && r.high !== null && <line x1={x(low)} x2={x(high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={3} opacity={0.55} />}
-                  <circle cx={x(r.value)} cy={y} r={size} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
-                </>
-              )}
-              <circle cx={x(r.value)} cy={y} r={14} fill="transparent">
-                <title>{r.text}</title>
-              </circle>
-            </g>
-          );
-        })}
-      </svg>
-      {about !== caption && (
-        <p className="sheet-meta figure-x">
-          <bdi>{about}</bdi>
-        </p>
-      )}
-    </>
+        );
+      })}
+    </Chart>
   );
 };
 
@@ -203,36 +210,18 @@ const PlacesFigure: React.FC<{ figure: Places }> = ({ figure: { caption, x: acro
     return second ? <path d={`M${cx} ${cy - 7}L${cx + 7} ${cy + 6}H${cx - 7}Z`} {...look} /> : <circle cx={cx} cy={cy} r={6} {...look} />;
   };
   return (
-    <>
-      <div className="figure-keys">
-        {keys.map((k, i) => (
-          <span key={i}>
-            <svg width="18" height="16" aria-hidden="true">
-              {mark(i === 1, true, 9, 8)}
-            </svg>
-            <bdi>{k}</bdi>
-          </span>
-        ))}
-      </div>
-      <p className="sheet-meta">
-        <bdi>{up}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${W} ${h}`} role="img" aria-label={caption}>
-        <path d={`M${x(0)} 0V${h}M0 ${y(0)}H${W}`} stroke="var(--border-strong)" strokeDasharray="6 5" />
-        {placed.map((p, i) => (
-          <g key={i}>
-            {mark(p.second, p.clear, x(p.x), y(p.y))}
-            <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
-              {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
-              <title>{`${p.name}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`}</title>
-            </text>
-          </g>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{across}</bdi>
-      </p>
-    </>
+    <Chart w={W} h={h} label={caption} x={across} y={up} keys={keys.map((name, i) => ({ name, colour: SEPARATE[i], mark: i ? "triangle" : "dot" }))}>
+      <path d={`M${x(0)} 0V${h}M0 ${y(0)}H${W}`} stroke="var(--border-strong)" strokeDasharray="6 5" />
+      {placed.map((p, i) => (
+        <g key={i}>
+          {mark(p.second, p.clear, x(p.x), y(p.y))}
+          <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
+            {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
+            <title>{`${p.name}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`}</title>
+          </text>
+        </g>
+      ))}
+    </Chart>
   );
 };
 
@@ -250,56 +239,32 @@ const TrendFigure: React.FC<{ figure: Trend }> = ({ figure: { caption, x: time, 
   const every = Math.ceil(points.length / 8);
   const [real, line, old] = keys;
   return (
-    <>
-      <div className="figure-keys">
-        <span>
-          <svg width="14" height="12" aria-hidden="true">
-            <circle cx={7} cy={6} r={4} fill="var(--text-secondary)" />
-          </svg>
-          <bdi>{real}</bdi>
-        </span>
-        {[line, old].map((k, i) => (
-          <span key={k}>
-            <svg width="34" height="12" aria-hidden="true">
-              <path d="M0 6h34" stroke={i ? SEPARATE[1] : SEPARATE[0]} strokeWidth={3} strokeDasharray={i ? "9 5" : undefined} />
-            </svg>
-            <bdi>{k}</bdi>
-          </span>
-        ))}
-      </div>
-      <p className="sheet-meta">
-        <bdi>{outcome}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {all.filter((p) => p.i % every === 0).map((p) => (
-          <text key={p.i} x={x(p.i)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
-            {p.time}
+    <Chart w={w} h={h} label={caption} x={time} y={outcome} keys={[{ name: real, colour: "var(--text-secondary)", mark: "dot" }, { name: line, colour: SEPARATE[0] }, { name: old, colour: SEPARATE[1], dash: DASHES[1] }]}>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+            {v}
           </text>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        <line x1={x(change - 0.5)} x2={x(change - 0.5)} y1={area.top} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={1.5} />
-        <path d={`M${path(all.slice(change).map((p) => ({ i: p.i, v: p.expected })))}`} fill="none" stroke={SEPARATE[1]} strokeWidth={2.5} strokeDasharray="9 5" />
-        {[all.slice(0, change), all.slice(change)].map((part, i) => (
-          <path key={i} d={`M${path(part.map((p) => ({ i: p.i, v: p.fitted })))}`} fill="none" stroke={SEPARATE[0]} strokeWidth={2.5} />
-        ))}
-        {all.map((p) => (
-          <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={points.length > 60 ? 2.5 : 4} fill="var(--text-secondary)">
-            <title>{`${p.time}: ${p.value}`}</title>
-          </circle>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{time}</bdi>
-      </p>
-    </>
+        </g>
+      ))}
+      {all.filter((p) => p.i % every === 0).map((p) => (
+        <text key={p.i} x={x(p.i)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+          {p.time}
+        </text>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      <line x1={x(change - 0.5)} x2={x(change - 0.5)} y1={area.top} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={1.5} />
+      <path d={`M${path(all.slice(change).map((p) => ({ i: p.i, v: p.expected })))}`} fill="none" stroke={SEPARATE[1]} strokeWidth={2.5} strokeDasharray="9 5" />
+      {[all.slice(0, change), all.slice(change)].map((part, i) => (
+        <path key={i} d={`M${path(part.map((p) => ({ i: p.i, v: p.fitted })))}`} fill="none" stroke={SEPARATE[0]} strokeWidth={2.5} />
+      ))}
+      {all.map((p) => (
+        <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={points.length > 60 ? 2.5 : 4} fill="var(--text-secondary)">
+          <title>{`${p.time}: ${p.value}`}</title>
+        </circle>
+      ))}
+    </Chart>
   );
 };
 
@@ -328,48 +293,30 @@ const CornerFigure: React.FC<{ figure: Corner }> = ({ figure: { caption, x: fact
   const ends = line && line.slope !== 0 ? [...xRange, ...yRange.map((v) => (v - line.intercept) / line.slope)].filter((v) => v >= xRange[0] - 1e-9 && v <= xRange[1] + 1e-9 && line.intercept + line.slope * v >= yRange[0] - 1e-9 && line.intercept + line.slope * v <= yRange[1] + 1e-9) : [];
   const [from, to] = [Math.min(...ends), Math.max(...ends)];
   return (
-    <>
-      <div className="figure-keys">
-        {keys.slice(0, line ? 2 : 1).map((k, i) => (
-          <span key={k}>
-            <svg width="34" height="12" aria-hidden="true">
-              <path d="M0 6h34" stroke={SEPARATE[i]} strokeWidth={3} strokeDasharray={i ? "9 5" : undefined} />
-            </svg>
-            <bdi>{k}</bdi>
-          </span>
-        ))}
-      </div>
-      <p className="sheet-meta">
-        <bdi>{outcome}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={up(v)} y2={up(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={up(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {xs.map((v) => (
-          <text key={v} x={across(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+    <Chart w={w} h={h} label={caption} x={factor} y={outcome} keys={keys.slice(0, line ? 2 : 1).map((name, i) => ({ name, colour: SEPARATE[i], dash: DASHES[i] }))}>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={up(v)} y2={up(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={up(v) + 4} textAnchor="end" direction="ltr">
             {v}
           </text>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        <path d={`M${shape}Z`} fill={SEPARATE[1]} fillOpacity={0.14} />
-        {cells.map((c) => (
-          <circle key={`${c.x} ${c.y}`} cx={across(c.x)} cy={up(c.y)} r={3 + 5 * Math.sqrt(c.n / most)} fill="var(--text-secondary)" fillOpacity={0.55}>
-            <title>{`${c.x}, ${c.y}: ${c.n}`}</title>
-          </circle>
-        ))}
-        <path d={`M${border.map(([a, b]) => `${across(a)} ${up(b)}`).join("L")}`} fill="none" stroke={SEPARATE[0]} strokeWidth={2.5} />
-        {line && ends.length > 1 && <line x1={across(from)} x2={across(to)} y1={up(line.intercept + line.slope * from)} y2={up(line.intercept + line.slope * to)} stroke={SEPARATE[1]} strokeWidth={2.5} strokeDasharray="9 5" />}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{factor}</bdi>
-      </p>
-    </>
+        </g>
+      ))}
+      {xs.map((v) => (
+        <text key={v} x={across(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+          {v}
+        </text>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      <path d={`M${shape}Z`} fill={SEPARATE[1]} fillOpacity={0.14} />
+      {cells.map((c) => (
+        <circle key={`${c.x} ${c.y}`} cx={across(c.x)} cy={up(c.y)} r={3 + 5 * Math.sqrt(c.n / most)} fill="var(--text-secondary)" fillOpacity={0.55}>
+          <title>{`${c.x}, ${c.y}: ${c.n}`}</title>
+        </circle>
+      ))}
+      <path d={`M${border.map(([a, b]) => `${across(a)} ${up(b)}`).join("L")}`} fill="none" stroke={SEPARATE[0]} strokeWidth={2.5} />
+      {line && ends.length > 1 && <line x1={across(from)} x2={across(to)} y1={up(line.intercept + line.slope * from)} y2={up(line.intercept + line.slope * to)} stroke={SEPARATE[1]} strokeWidth={2.5} strokeDasharray="9 5" />}
+    </Chart>
   );
 };
 
@@ -377,6 +324,7 @@ const CornerFigure: React.FC<{ figure: Corner }> = ({ figure: { caption, x: fact
 const ORDERED = ["var(--step-1, #5fa9ae)", "var(--step-2, #00747d)", "var(--step-3, #003a40)"];
 const SEPARATE = ["var(--line-1, #257de0)", "var(--line-2, #f47230)", "var(--line-3, #00b894)", "var(--line-4, #f2a600)"];
 const DASHES = [undefined, "9 5", "2 5", "12 4 2 4"];
+const namedLines = (lines: { name: string }[]): ChartKey[] => lines.map((l, i) => ({ name: l.name, colour: SEPARATE[i], dash: DASHES[i] }));
 
 function ticks(low: number, high: number): number[] {
   const rough = (high - low || Math.abs(high) || 1) / 4;
@@ -397,52 +345,33 @@ const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
   const y = (v: number) => scale(v, ys, area.bottom, area.top);
   const colour = (i: number) => (figure.ordered ? ORDERED[figure.lines.length === 2 ? i + 1 : i] : SEPARATE[i]);
   return (
-    <>
-      <div className="figure-keys">
-        {figure.lines.map((l, i) => (
-          <span key={l.name}>
-            <svg width="34" height="12" aria-hidden="true">
-              <path d="M0 6h34" stroke={colour(i)} strokeWidth={3} strokeDasharray={DASHES[i]} />
-            </svg>
-            <bdi>{l.name}</bdi>
-          </span>
-        ))}
-      </div>
-      <p className="sheet-meta">
-        <bdi>{figure.y}</bdi>
-      </p>
-      {/* Numbers grow to the right in both languages, as in every statistics program. */}
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={figure.caption}>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {xs.map((v) => (
-          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+    <Chart w={w} h={h} label={figure.caption} x={figure.x} y={figure.y} keys={figure.lines.length > 1 ? figure.lines.map((l, i) => ({ name: l.name, colour: colour(i), dash: DASHES[i] })) : []}>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
             {v}
           </text>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        {figure.lines.map((l, i) => {
-          const shape = { x1: x(l.from[0]), y1: y(l.from[1]), x2: x(l.to[0]), y2: y(l.to[1]) };
-          return (
-            <g key={l.name}>
-              <line {...shape} stroke={colour(i)} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
-              <line {...shape} stroke="transparent" strokeWidth={16}>
-                <title>{`${l.name}: ${l.from[1].toFixed(2)} → ${l.to[1].toFixed(2)}`}</title>
-              </line>
-            </g>
-          );
-        })}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{figure.x}</bdi>
-      </p>
-    </>
+        </g>
+      ))}
+      {xs.map((v) => (
+        <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+          {v}
+        </text>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      {figure.lines.map((l, i) => {
+        const shape = { x1: x(l.from[0]), y1: y(l.from[1]), x2: x(l.to[0]), y2: y(l.to[1]) };
+        return (
+          <g key={l.name}>
+            <line {...shape} stroke={colour(i)} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
+            <line {...shape} stroke="transparent" strokeWidth={16}>
+              <title>{`${l.name}: ${l.from[1].toFixed(2)} → ${l.to[1].toFixed(2)}`}</title>
+            </line>
+          </g>
+        );
+      })}
+    </Chart>
   );
 };
 
@@ -458,65 +387,65 @@ const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, column
   // Arabic reads the columns from the right.
   const x = (i: number) => (locale === "ar" ? area.right - step * (i + 0.5) : area.left + step * (i + 0.5));
   return (
-    <>
-      <div className="figure-keys">
-        {lines.map((l, i) => (
-          <span key={l.name}>
-            <svg width="34" height="12" aria-hidden="true">
-              <path d="M0 6h34" stroke={SEPARATE[i]} strokeWidth={3} strokeDasharray={DASHES[i]} />
-            </svg>
-            <bdi>{l.name}</bdi>
-          </span>
-        ))}
-      </div>
-      <p className="sheet-meta">{scale}</p>
-      <svg className="line-figure profile-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {lines.map((l, i) => (
-          <g key={l.name}>
-            <polyline points={l.values.map((v, j) => `${x(j)},${y(v)}`).join(" ")} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
-            {l.values.map((v, j) => (
-              <circle key={j} cx={x(j)} cy={y(v)} r={5} fill={SEPARATE[i]}>
-                <title>{`${l.name}, ${columns[j]}: ${v.toFixed(2)}`}</title>
-              </circle>
-            ))}
-          </g>
-        ))}
-        {columns.map((name, i) => (
-          <foreignObject key={i} x={x(i) - step / 2 + 3} y={area.bottom + 8} width={step - 6} height={48}>
-            <div className="profile-name" title={name}>
-              <bdi>{name}</bdi>
-            </div>
-          </foreignObject>
-        ))}
-      </svg>
-    </>
+    <Chart w={w} h={h} label={caption} y={scale} keys={namedLines(lines)} className="profile-figure">
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+            {v}
+          </text>
+        </g>
+      ))}
+      {lines.map((l, i) => (
+        <g key={l.name}>
+          <polyline points={l.values.map((v, j) => `${x(j)},${y(v)}`).join(" ")} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
+          {l.values.map((v, j) => (
+            <circle key={j} cx={x(j)} cy={y(v)} r={5} fill={SEPARATE[i]}>
+              <title>{`${l.name}, ${columns[j]}: ${v.toFixed(2)}`}</title>
+            </circle>
+          ))}
+        </g>
+      ))}
+      {columns.map((name, i) => (
+        <foreignObject key={i} x={x(i) - step / 2 + 3} y={area.bottom + 8} width={step - 6} height={48}>
+          <div className="profile-name" title={name}>
+            <bdi>{name}</bdi>
+          </div>
+        </foreignObject>
+      ))}
+    </Chart>
   );
 };
 
-/** One bar for each explanation, on one scale from 0 to 100%. */
-const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }> = ({ figure }) => (
-  <div className="share-bars" role="img" aria-label={`${figure.caption}: ${figure.bars.map((b) => `${b.name} ${b.text}`).join(", ")}`}>
-    {figure.bars.map((b, i) => (
-      <React.Fragment key={i}>
-        <bdi>{b.name}</bdi>
-        <div className="share-track" title={`${b.name}: ${b.text}`}>
-          <div className={`share-fill${b.other ? " share-other" : ""}`} style={{ width: `${b.percent}%` }} />
-        </div>
-        <bdi className="share-value" dir="ltr">
-          {b.text}
-        </bdi>
-      </React.Fragment>
-    ))}
-  </div>
-);
+/** One bar for each part, on one scale from 0 to 100%. */
+const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }> = ({ figure: { caption, bars } }) => {
+  const { locale } = useI18n();
+  const ar = locale === "ar";
+  const [w, row, names, values] = [560, 34, 190, 64];
+  const long = w - names - values - 20;
+  // Arabic reads the bars from the right.
+  const side = (start: number, width = 0) => (ar ? w - start - width : start);
+  return (
+    <Chart w={w} h={bars.length * row} label={`${caption}: ${bars.map((b) => `${b.name} ${b.text}`).join(", ")}`} className="share-bars">
+      {bars.map((b, i) => {
+        const [top, length] = [i * row + 6, Math.max(2, (b.percent / 100) * long)];
+        return (
+          <g key={i}>
+            <text className="chart-name" x={side(0)} y={top + 16} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
+              {short(b.name, 26)}
+              <title>{b.name}</title>
+            </text>
+            <rect x={side(names, long)} y={top} width={long} height={22} fill="var(--surface-subtle)" />
+            <rect x={side(names, length)} y={top} width={length} height={22} fill={b.other ? "var(--border-strong)" : "var(--accent)"} />
+            <text className="chart-value" x={side(names + length + 8)} y={top + 16} textAnchor={ar ? "end" : "start"} direction="ltr">
+              {b.text}
+            </text>
+          </g>
+        );
+      })}
+    </Chart>
+  );
+};
 
 /** Two expected averages with their intervals. The first value is on the left in both languages. */
 const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption, x: factor, y: outcome } }) => {
@@ -526,38 +455,30 @@ const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption,
   const y = (v: number) => area.bottom + ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.top - area.bottom);
   const x = (i: number) => area.left + (area.right - area.left) * (i === 0 ? 0.27 : 0.73);
   return (
-    <>
-      <p className="sheet-meta">
-        <bdi>{outcome}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        <line x1={x(0)} x2={x(1)} y1={y(points[0].value)} y2={y(points[1].value)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 5" />
-        {points.map((p, i) => (
-          <g key={i} stroke="var(--accent)" strokeWidth={2.5}>
-            <path d={`M${x(i)} ${y(p.low)}V${y(p.high)}M${x(i) - 9} ${y(p.low)}h18M${x(i) - 9} ${y(p.high)}h18`} fill="none" />
-            <circle cx={x(i)} cy={y(p.value)} r={6} fill="var(--accent)" />
-            <text className="change-number" x={x(i) + (i === 0 ? -18 : 18)} y={y(p.value) + 5} textAnchor={i === 0 ? "end" : "start"} direction="ltr">
-              {p.value.toFixed(2)}
-            </text>
-            <text x={x(i)} y={area.bottom + 22} stroke="none" textAnchor="middle">
-              {p.name}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{factor}</bdi>
-      </p>
-    </>
+    <Chart w={w} h={h} label={caption} x={factor} y={outcome}>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+            {v}
+          </text>
+        </g>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      <line x1={x(0)} x2={x(1)} y1={y(points[0].value)} y2={y(points[1].value)} stroke="var(--accent)" strokeWidth={2} strokeDasharray="6 5" />
+      {points.map((p, i) => (
+        <g key={i} stroke="var(--accent)" strokeWidth={2.5}>
+          <path d={`M${x(i)} ${y(p.low)}V${y(p.high)}M${x(i) - 9} ${y(p.low)}h18M${x(i) - 9} ${y(p.high)}h18`} fill="none" />
+          <circle cx={x(i)} cy={y(p.value)} r={6} fill="var(--accent)" />
+          <text className="change-number" x={x(i) + (i === 0 ? -18 : 18)} y={y(p.value) + 5} textAnchor={i === 0 ? "end" : "start"} direction="ltr">
+            {p.value.toFixed(2)}
+          </text>
+          <text x={x(i)} y={area.bottom + 22} stroke="none" textAnchor="middle">
+            {p.name}
+          </text>
+        </g>
+      ))}
+    </Chart>
   );
 };
 
@@ -574,51 +495,35 @@ const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption,
   const x = (v: number) => area.left + ((v - x0) / (x1 - x0)) * (area.right - area.left);
   const y = (v: number) => area.bottom + ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.top - area.bottom);
   return (
-    <>
-      <div className="figure-keys">
-        <span>
-          <svg width="34" height="12" aria-hidden="true">
-            <path d="M0 6h34" stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />
-          </svg>
-          {perfect}
-        </span>
-      </div>
-      <p className="sheet-meta">
-        <bdi>{realLabel}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        <clipPath id={id}>
-          <rect x={area.left} y={area.top} width={area.right - area.left} height={area.bottom - area.top} />
-        </clipPath>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {xs.map((v) => (
-          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+    <Chart w={w} h={h} label={caption} x={guessLabel} y={realLabel} keys={[{ name: perfect, colour: "var(--text-secondary)", dash: "6 5" }]}>
+      <clipPath id={id}>
+        <rect x={area.left} y={area.top} width={area.right - area.left} height={area.bottom - area.top} />
+      </clipPath>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
             {v}
           </text>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        <line x1={x(x0)} y1={y(x0)} x2={x(x1)} y2={y(x1)} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" clipPath={`url(#${id})`} />
-        {groups.map((g) => (
-          <g key={g.text}>
-            {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--accent)" strokeWidth={2} opacity={0.45} />}
-            <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--accent)" />
-            <circle cx={x(g.guess)} cy={y(g.real)} r={14} fill="transparent">
-              <title>{g.text}</title>
-            </circle>
-          </g>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{guessLabel}</bdi>
-      </p>
-    </>
+        </g>
+      ))}
+      {xs.map((v) => (
+        <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+          {v}
+        </text>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      <line x1={x(x0)} y1={y(x0)} x2={x(x1)} y2={y(x1)} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" clipPath={`url(#${id})`} />
+      {groups.map((g) => (
+        <g key={g.text}>
+          {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--accent)" strokeWidth={2} opacity={0.45} />}
+          <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--accent)" />
+          <circle cx={x(g.guess)} cy={y(g.real)} r={14} fill="transparent">
+            <title>{g.text}</title>
+          </circle>
+        </g>
+      ))}
+    </Chart>
   );
 };
 
@@ -633,44 +538,36 @@ const SurfaceFigure: React.FC<{ figure: Extract<ReportFigure, { type: "surface" 
   const share = (v: number) => (high > low ? (v - low) / (high - low) : 0.5);
   const side = size * marks.length;
   return (
-    <>
-      <p className="sheet-meta">
-        <bdi>{y}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${left + side + 8} ${top + side + 28}`} role="img" aria-label={caption}>
-        {cells.map((row, j) => {
-          const above = top + size * (marks.length - 1 - j);
-          return (
-            <g key={j}>
-              <text x={left - 8} y={above + size / 2 + 4} textAnchor="end" direction="ltr">
-                {marks[j]}
-              </text>
-              {row.map((cell, i) => (
-                <g key={i}>
-                  <rect x={left + size * i + 1} y={above + 1} width={size - 2} height={size - 2} fill={cell ? shade(share(cell.value)) : "none"} stroke="var(--border-subtle)" />
-                  {cell && (
-                    <text className="surface-number" x={left + size * (i + 0.5)} y={above + size / 2 + 4} textAnchor="middle" direction="ltr" style={{ fill: share(cell.value) > 0.4 ? "#ffffff" : "#0b2a2e" }}>
-                      {cell.text}
-                    </text>
-                  )}
-                </g>
-              ))}
-            </g>
-          );
-        })}
-        {marks.map((m, i) => (
-          <g key={m}>
-            <text x={left + size * (i + 0.5)} y={top + side + 20} textAnchor="middle" direction="ltr">
-              {m}
+    <Chart w={left + side + 8} h={top + side + 28} label={caption} x={x} y={y}>
+      {cells.map((row, j) => {
+        const above = top + size * (marks.length - 1 - j);
+        return (
+          <g key={j}>
+            <text x={left - 8} y={above + size / 2 + 4} textAnchor="end" direction="ltr">
+              {marks[j]}
             </text>
-            <rect x={left + size * i + 3} y={top + size * (marks.length - 1 - i) + 3} width={size - 6} height={size - 6} fill="none" stroke="var(--line-2, #f47230)" strokeWidth={2.5} />
+            {row.map((cell, i) => (
+              <g key={i}>
+                <rect x={left + size * i + 1} y={above + 1} width={size - 2} height={size - 2} fill={cell ? shade(share(cell.value)) : "none"} stroke="var(--border-subtle)" />
+                {cell && (
+                  <text className="surface-number" x={left + size * (i + 0.5)} y={above + size / 2 + 4} textAnchor="middle" direction="ltr" style={{ fill: share(cell.value) > 0.4 ? "#ffffff" : "#0b2a2e" }}>
+                    {cell.text}
+                  </text>
+                )}
+              </g>
+            ))}
           </g>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{x}</bdi>
-      </p>
-    </>
+        );
+      })}
+      {marks.map((m, i) => (
+        <g key={m}>
+          <text x={left + size * (i + 0.5)} y={top + side + 20} textAnchor="middle" direction="ltr">
+            {m}
+          </text>
+          <rect x={left + size * i + 3} y={top + size * (marks.length - 1 - i) + 3} width={size - 6} height={size - 6} fill="none" stroke="var(--line-2, #f47230)" strokeWidth={2.5} />
+        </g>
+      ))}
+    </Chart>
   );
 };
 
@@ -696,42 +593,34 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
       return { ...p, at };
     });
   return (
-    <>
-      <p className="sheet-meta">
-        <bdi>{level}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        <rect x={mx} y={my} width={area.right - mx} height={area.bottom - my} fill="var(--accent-soft)" />
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {xs.map((v) => (
-          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+    <Chart w={w} h={h} label={caption} x={importance} y={level}>
+      <rect x={mx} y={my} width={area.right - mx} height={area.bottom - my} fill="var(--accent-soft)" />
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
             {v}
           </text>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        <path d={`M${mx} ${area.top}V${area.bottom}M${area.left} ${my}H${area.right}`} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="6 5" />
-        {placed.map((p) => (
-          <g key={p.name}>
-            <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
-            {/* The page may read from the right; the side of a name must not turn with it. */}
-            <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
-              {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
-              <title>{`${p.name}: ${p.importance.toFixed(3)} / ${p.performance.toFixed(1)}`}</title>
-            </text>
-          </g>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{importance}</bdi>
-      </p>
-    </>
+        </g>
+      ))}
+      {xs.map((v) => (
+        <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+          {v}
+        </text>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      <path d={`M${mx} ${area.top}V${area.bottom}M${area.left} ${my}H${area.right}`} stroke="var(--text-secondary)" strokeWidth={1.5} strokeDasharray="6 5" />
+      {placed.map((p) => (
+        <g key={p.name}>
+          <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={2} />
+          {/* The page may read from the right; the side of a name must not turn with it. */}
+          <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
+            {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
+            <title>{`${p.name}: ${p.importance.toFixed(3)} / ${p.performance.toFixed(1)}`}</title>
+          </text>
+        </g>
+      ))}
+    </Chart>
   );
 };
 
@@ -748,57 +637,42 @@ const MeansFigure: React.FC<{ figure: Means }> = ({ figure: { caption, x: about,
   const x = (group: number, line: number) => area.left + step * (group + 0.5) + (line - (lines.length - 1) / 2) * Math.min(14, step / 6);
   const room = Math.max(5, Math.floor(step / 7.5));
   return (
-    <>
-      {lines.length > 1 && (
-        <div className="figure-keys">
-          {lines.map((l, i) => (
-            <span key={l.name}>
-              <svg width="34" height="12" aria-hidden="true">
-                <path d="M0 6h34" stroke={SEPARATE[i]} strokeWidth={3} strokeDasharray={DASHES[i]} />
-              </svg>
-              <bdi>{l.name}</bdi>
-            </span>
-          ))}
-        </div>
-      )}
-      <p className="sheet-meta">
-        <bdi>{outcome}</bdi>
-      </p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {groups.map((name, g) => (
-          <text key={g} x={area.left + step * (g + 0.5)} y={area.bottom + 22} textAnchor="middle">
-            {name.length > room ? `${name.slice(0, room - 1)}…` : name}
-            <title>{name}</title>
+    <Chart w={w} h={h} label={caption} x={about} y={outcome} keys={lines.length > 1 ? namedLines(lines) : []}>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+            {v}
           </text>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        {lines.map((l, i) => (
-          <g key={l.name} stroke={SEPARATE[i]} strokeWidth={2} fill="none">
-            {/* One line would suggest that the groups follow an order. */}
-            {lines.length > 1 && <polyline points={l.points.map((p, g) => `${x(g, i)},${y(p.value)}`).join(" ")} strokeWidth={2.5} strokeDasharray={DASHES[i]} />}
-            {l.points.map((p, g) => (
-              <g key={g}>
-                <path d={`M${x(g, i)} ${y(p.low)}V${y(p.high)}M${x(g, i) - 5} ${y(p.low)}h10M${x(g, i) - 5} ${y(p.high)}h10`} strokeWidth={1.5} />
-                <circle cx={x(g, i)} cy={y(p.value)} r={5} fill={SEPARATE[i]}>
-                  <title>{`${[l.name, groups[g]].filter(Boolean).join(", ")}: ${p.value.toFixed(2)} [${p.low.toFixed(2)}, ${p.high.toFixed(2)}]`}</title>
-                </circle>
-              </g>
-            ))}
-          </g>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{about}</bdi>
-      </p>
-    </>
+        </g>
+      ))}
+      {groups.map((name, g) => (
+        <text key={g} x={area.left + step * (g + 0.5)} y={area.bottom + 22} textAnchor="middle">
+          {name.length > room ? `${name.slice(0, room - 1)}…` : name}
+          <title>{name}</title>
+        </text>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      {lines.map((l, i) => (
+        <g key={l.name} stroke={SEPARATE[i]} strokeWidth={2} fill="none">
+          {/* One line would suggest that the groups follow an order. */}
+          {lines.length > 1 && <polyline points={l.points.map((p, g) => `${x(g, i)},${y(p.value)}`).join(" ")} strokeWidth={2.5} strokeDasharray={DASHES[i]} />}
+          {l.points.map((p, g) => (
+            <g key={g}>
+              <path d={`M${x(g, i)} ${y(p.low)}V${y(p.high)}M${x(g, i) - 5} ${y(p.low)}h10M${x(g, i) - 5} ${y(p.high)}h10`} strokeWidth={1.5} />
+              <circle cx={x(g, i)} cy={y(p.value)} r={5} fill={SEPARATE[i]}>
+                <title>{`${[l.name, groups[g]].filter(Boolean).join(", ")}: ${p.value.toFixed(2)} [${p.low.toFixed(2)}, ${p.high.toFixed(2)}]`}</title>
+              </circle>
+              {lines.length === 1 && groups.length <= 6 && (
+                <text className="chart-value" x={x(g, i) + 11} y={y(p.value) + 5} textAnchor="start" direction="ltr">
+                  {p.value.toFixed(2)}
+                </text>
+              )}
+            </g>
+          ))}
+        </g>
+      ))}
+    </Chart>
   );
 };
 
@@ -814,45 +688,31 @@ const ScreeFigure: React.FC<{ figure: Scree }> = ({ figure: { caption, x: about,
   const colours = ["var(--accent)", "#f47230"];
   const path = (key: "found" | "random") => points.map((p, i) => `${x(i)},${y(p[key])}`).join(" ");
   return (
-    <>
-      <div className="figure-keys">
-        {keys.map((name, i) => (
-          <span key={name}>
-            <svg width="34" height="12" aria-hidden="true">
-              <path d="M0 6h34" stroke={colours[i]} strokeWidth={3} strokeDasharray={DASHES[i]} />
-            </svg>
-            <bdi>{name}</bdi>
-          </span>
-        ))}
-      </div>
-      <p className="sheet-meta">{strength}</p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {ys.map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
+    <Chart w={w} h={h} label={caption} x={about} y={strength} keys={keys.map((name, i) => ({ name, colour: colours[i], dash: DASHES[i] }))}>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+            {v}
+          </text>
+        </g>
+      ))}
+      <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
+      <polyline points={path("random")} fill="none" stroke={colours[1]} strokeWidth={2} strokeDasharray={DASHES[1]} />
+      <polyline points={path("found")} fill="none" stroke={colours[0]} strokeWidth={2.5} />
+      {points.map((p, i) => (
+        <g key={i}>
+          <circle cx={x(i)} cy={y(p.found)} r={5} fill={colours[0]}>
+            <title>{`${i + 1}: ${p.found.toFixed(3)} / ${p.random.toFixed(3)}`}</title>
+          </circle>
+          {i % every === 0 && (
+            <text x={x(i)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+              {i + 1}
             </text>
-          </g>
-        ))}
-        <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-        <polyline points={path("random")} fill="none" stroke={colours[1]} strokeWidth={2} strokeDasharray={DASHES[1]} />
-        <polyline points={path("found")} fill="none" stroke={colours[0]} strokeWidth={2.5} />
-        {points.map((p, i) => (
-          <g key={i}>
-            <circle cx={x(i)} cy={y(p.found)} r={5} fill={colours[0]}>
-              <title>{`${i + 1}: ${p.found.toFixed(3)} / ${p.random.toFixed(3)}`}</title>
-            </circle>
-            {i % every === 0 && (
-              <text x={x(i)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
-                {i + 1}
-              </text>
-            )}
-          </g>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">{about}</p>
-    </>
+          )}
+        </g>
+      ))}
+    </Chart>
   );
 };
 
@@ -864,44 +724,26 @@ const WaitingFigure: React.FC<{ figure: Extract<ReportFigure, { type: "waiting" 
   const x = (v: number) => area.left + (v / xs[xs.length - 1]) * (area.right - area.left);
   const y = (v: number) => area.bottom + (v / 100) * (area.top - area.bottom);
   return (
-    <>
-      {lines.length > 1 && (
-        <div className="figure-keys">
-          {lines.map((l, i) => (
-            <span key={l.name}>
-              <svg width="34" height="12" aria-hidden="true">
-                <path d="M0 6h34" stroke={SEPARATE[i]} strokeWidth={3} strokeDasharray={DASHES[i]} />
-              </svg>
-              <bdi>{l.name}</bdi>
-            </span>
-          ))}
-        </div>
-      )}
-      <p className="sheet-meta">{share}</p>
-      <svg className="line-figure" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={caption}>
-        {[0, 25, 50, 75, 100].map((v) => (
-          <g key={v}>
-            <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
-            <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
-              {v}
-            </text>
-          </g>
-        ))}
-        {xs.map((v) => (
-          <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+    <Chart w={w} h={h} label={caption} x={time} y={share} keys={lines.length > 1 ? namedLines(lines) : []}>
+      {[0, 25, 50, 75, 100].map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
             {v}
           </text>
-        ))}
-        {lines.map((l, i) => (
-          <path key={l.name} d={`M${x(0)} ${y(100)}${l.points.map(([t, p]) => `H${x(t)}V${y(p)}`).join("")}`} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]}>
-            <title>{l.name}</title>
-          </path>
-        ))}
-      </svg>
-      <p className="sheet-meta figure-x">
-        <bdi>{time}</bdi>
-      </p>
-    </>
+        </g>
+      ))}
+      {xs.map((v) => (
+        <text key={v} x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
+          {v}
+        </text>
+      ))}
+      {lines.map((l, i) => (
+        <path key={l.name} d={`M${x(0)} ${y(100)}${l.points.map(([t, p]) => `H${x(t)}V${y(p)}`).join("")}`} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]}>
+          <title>{l.name}</title>
+        </path>
+      ))}
+    </Chart>
   );
 };
 
@@ -924,7 +766,6 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
   });
   const bottom = next + 4;
   const line = { x: arabic ? w - 8 : 8, textAnchor: "start" as const, direction: arabic ? ("rtl" as const) : ("ltr" as const) };
-  const short = (s: string) => (s.length > 52 ? `${s.slice(0, 51)}…` : s);
   return (
     <>
       <svg className="ways-figure" viewBox={`0 0 ${w} ${bottom + 48}`} role="img" aria-label={caption}>
@@ -942,7 +783,7 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
           <g key={i}>
             {v.heading !== null && (
               <text {...line} y={v.heading} className="ways-group">
-                {short(v.group ?? "")}
+                {short(v.group ?? "", 52)}
                 <title>{v.group}</title>
               </text>
             )}
@@ -1013,13 +854,26 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   }
 };
 
-export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => (
-  <>
-    {figures.map((f) => (
-      <figure key={f.caption} className="da-figure">
-        <Drawing figure={f} />
-        <figcaption className="sheet-meta">{f.caption}</figcaption>
-      </figure>
-    ))}
-  </>
-);
+export const ReportFigures: React.FC<{ figures?: ReportFigure[] }> = ({ figures = [] }) => {
+  const { locale } = useI18n();
+  return (
+    <>
+      {figures.map((f) => {
+        const { title, reading } = figureWords(f, locale);
+        return (
+          <figure key={f.caption} className="da-figure">
+            <h3 className="da-figure-title">
+              {listInOrder(title, locale)}
+            </h3>
+            <Drawing figure={f} />
+            {reading.length > 0 && (
+              <figcaption>
+                <strong>{locale === "ar" ? "كيف تقرأ الرسم:" : "How to read it:"}</strong> {reading.join(" ")}
+              </figcaption>
+            )}
+          </figure>
+        );
+      })}
+    </>
+  );
+};

@@ -60,7 +60,7 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
     const n = ++tables;
     const plain = voice(table.title.replace(SPSS_NAME, ""));
     const title = about && !plain.includes(": ") ? `${plain}: ${about}` : plain;
-    blocks.push({ type: "table", own: true, ...table, title: look.style === "apa" ? `${nameOf(numberOf(n))}\n${title}` : `${nameOf(numberOf(n))}: ${title}` });
+    blocks.push({ type: "table", own: true, ...table, term: undefined, title: look.style === "apa" ? `${nameOf(numberOf(n))}\n${title}` : `${nameOf(numberOf(n))}: ${title}` });
     return n;
   };
   /** Puts the tables of a result that are not in the chapter yet, and names all of them. */

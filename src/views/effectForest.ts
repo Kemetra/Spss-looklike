@@ -81,7 +81,8 @@ export function effectForests(items: OutputItem[], locale: "ar" | "en"): EffectF
         const rows = found.get(family) ?? [];
         // The same analysis saved twice stands here once.
         if (rows.some((x) => x.name === name && x.value === value && x.low === low && x.high === high)) return;
-        const text = `${name}: ${[value, low, high].map((v) => formatNumber(family === "odds" ? "odds" : "r", v)).join(" / ")}`;
+        const [size, from, to] = [value, low, high].map((v) => formatNumber(family === "odds" ? "odds" : "r", v));
+        const text = `${name}: ${size} [${from}, ${to}]`;
         found.set(family, [...rows, { name, value, low, high, text, clear: low > none || high < none }]);
       });
     }

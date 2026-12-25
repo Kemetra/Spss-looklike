@@ -3,6 +3,21 @@
   display: contents;
 }
 
+.look-app {
+  font-family: var(--font-read);
+}
+
+/* The other looks write the English name as SPSS and theses do. */
+.look:not(.look-app) .title-term {
+  color: inherit;
+  font-size: 0.9em;
+}
+
+.look-spss .title-term,
+.look-thesis .title-term {
+  text-align: center;
+}
+
 /* What the looks other than the app's own share: plain black on white, and headings that do not stick over the lines. */
 .look:not(.look-app) {
   --line-1: #111111;
@@ -22,11 +37,16 @@
 .main-content .look:not(.look-app) .data-table th {
   position: static;
   padding: 4px 8px;
+  border: 0;
   background: none;
   box-shadow: none;
   color: #000000;
   font-size: inherit;
   text-align: center;
+}
+
+.look:not(.look-app) .data-table {
+  border: 0;
 }
 
 .look:not(.look-app) .data-table td {
@@ -35,12 +55,34 @@
   text-align: center;
 }
 
+.look:not(.look-app) .da-figure figcaption {
+  border-color: #999999;
+  background: none;
+}
+
+.main-content .look:not(.look-app) .result-table tr:first-child th:first-child {
+  position: static;
+  box-shadow: none;
+}
+
+.look:not(.look-app) .result-table thead {
+  position: static;
+}
+
+.look:not(.look-app) .data-table tbody td {
+  background: none;
+  box-shadow: none;
+}
+
 .look:not(.look-app) .data-table td:first-child {
+  position: static;
+  font-weight: inherit;
   text-align: start;
 }
 
+/* These looks keep the lines of a printed page, so the row under the pointer is shaded. */
 .look:not(.look-app) .data-table tbody tr:hover td {
-  background: none;
+  background: var(--accent-soft);
 }
 
 /* SPSS */
@@ -63,6 +105,8 @@
 }
 
 .look-spss .da-table-title,
+.look-spss .da-figure-title,
+.look-thesis .da-figure-title,
 .look-thesis .da-table-title {
   font-weight: 700;
   text-align: center;
@@ -85,7 +129,7 @@
 }
 
 .look-spss.look:not(.look-app) .data-table td:first-child,
-.main-content .look-spss.look .data-table th:first-child {
+.main-content .look-spss.look .data-table tr:first-child th:first-child {
   border-inline-end-width: 2px;
   text-align: start;
 }
@@ -226,6 +270,12 @@
 
 .main-content .look-sample .data-table th {
   position: static;
+}
+
+/* Two columns always fit in a sample, also beside large text. */
+.main-content .look-sample .look .data-table th,
+.main-content .look-sample .look .data-table td {
+  padding-inline: var(--sp-2);
 }
 
 .look-settings {

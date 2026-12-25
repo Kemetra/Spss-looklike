@@ -122,16 +122,75 @@
   margin-bottom: 0;
 }
 
+/* What is read in a result has one set of sizes: 1.125, 1.0625, 1, 0.875 and 0.8125. */
 .da-summary {
-  max-width: 75ch;
-  font-size: var(--text-md);
+  max-width: 36rem;
+  font-size: 1.0625rem;
   line-height: 1.8;
+  text-wrap: pretty;
+}
+
+.da-summary p + p {
+  margin-top: var(--sp-2);
 }
 
 .da-table-title {
   margin-bottom: var(--sp-2);
-  font-size: var(--text-base);
+  font-size: 1rem;
   font-weight: 600;
+  line-height: 1.6;
+}
+
+/* A drawing or a table with its title is one group: more space before it than inside it. The parent leaves 12px already. */
+.da-summary ~ .da-figure,
+.da-summary ~ .da-tables .report-table {
+  margin-top: 20px;
+}
+
+.title-term {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+[dir="rtl"] .title-term {
+  text-align: right;
+}
+
+.da-notes {
+  max-width: 44rem;
+  margin-top: var(--sp-3);
+  line-height: 1.7;
+}
+
+.da-notes p + p {
+  margin-top: var(--sp-1);
+}
+
+.da-notes .da-source {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tabs-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tabs-line .page-tabs {
+  margin-bottom: -1px;
+  border-bottom: 0;
+}
+
+.an-answer .tabs-line .page-tabs {
+  margin-top: 0;
 }
 
 @media (max-width: 1100px) {
@@ -294,32 +353,52 @@
   stroke-linejoin: round;
 }
 
-.line-figure {
-  max-width: 560px;
-}
-
 .line-figure text {
   fill: var(--text-secondary);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.figure-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-5);
+.line-figure .chart-side,
+.line-figure .chart-name,
+.line-figure .chart-value {
+  fill: var(--text-primary);
+}
+
+.line-figure .chart-side,
+.line-figure .chart-name,
+.line-figure .chart-value {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.line-figure .chart-value {
+  paint-order: stroke;
+  stroke: var(--surface-paper);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.line-figure .chart-key {
+  fill: var(--text-primary);
+}
+
+.da-figure-title {
   margin-bottom: var(--sp-3);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.da-figure figcaption {
+  max-width: 640px;
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: 3px solid var(--accent-tint);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
   font-size: var(--text-sm);
-}
-
-.figure-keys span {
-  display: inline-flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-
-.figure-x {
-  max-width: 560px;
-  text-align: center;
+  line-height: 1.8;
 }
 
 .da-stale .da-figure {
@@ -409,36 +488,6 @@
 
 .theory-says {
   line-height: 1.8;
-}
-
-.share-bars {
-  display: grid;
-  grid-template-columns: minmax(90px, auto) minmax(120px, 1fr) auto;
-  gap: var(--sp-3);
-  align-items: center;
-  max-width: 560px;
-  margin-bottom: var(--sp-3);
-}
-
-.share-track {
-  height: 20px;
-  border-inline-start: 1px solid var(--border-strong);
-}
-
-.share-fill {
-  height: 100%;
-  min-width: 2px;
-  border-start-end-radius: 4px;
-  border-end-end-radius: 4px;
-  background: var(--accent);
-}
-
-.share-other {
-  background: var(--border-strong);
-}
-
-.share-value {
-  font-weight: 600;
 }
 
 /* A question about the result, written as one sentence */
@@ -769,7 +818,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-result-title { font-size: var(--text-lg); }
 .an-result-head { display: grid; gap: var(--sp-2); }
 /* The answer itself comes first, so it reads as the headline of the result. */
-.an-answer .da-summary > p:first-child { font-weight: 600; }
+.da-summary.has-answer > p:first-child { font-size: 1.125em; font-weight: 600; line-height: 1.7; }
 .an-empty { padding: 12vh var(--sp-4); color: var(--text-muted); text-align: center; }
 .an-form .da-columns { grid-template-columns: 1fr; max-height: 330px; }
 .an-form .da-role { grid-template-columns: 1fr 1fr; gap: 0 var(--sp-3); }
