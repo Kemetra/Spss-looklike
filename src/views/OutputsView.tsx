@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowDown, ArrowUp, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Code2, FileDown, FilePlus2, FileSearch, FileText, FolderOpen, MessagesSquare, Repeat, Save, StickyNote, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -11,15 +11,18 @@ import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
 import { explainOutputError, outputsText } from "../i18n/outputs";
+import { rCodeText } from "../i18n/rCode";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
+import { vivaText } from "../i18n/viva";
 import { thesisText } from "../i18n/thesis";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
-import { reportsOf, tablesBefore, titleOf } from "./outputExport";
-import { isOutOfDate, type OutputItem } from "./outputs";
+import { cleanFileName, reportsOf, tablesBefore, titleOf } from "./outputExport";
+import { isItemOutOfDate, isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
+import { RCodePanel } from "./RCodePanel";
 import { RepeatPanel } from "./RepeatPanel";
 import type { useRepeat } from "./useRepeat";
 import "../styles/outputs.css";
@@ -72,7 +75,8 @@ export const OutputsView: React.FC<{
   onAnalyse: () => void;
   onCheckThesis: () => void;
   onWriteChapter: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter }) => {
+  onPractise: () => void;
+}> = ({ outputs, analysis, repeat, onAnalyse, onCheckThesis, onWriteChapter, onPractise }) => {
   const { locale } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, path, unsaved, error, busy, work } = outputs;
@@ -101,10 +105,12 @@ export const OutputsView: React.FC<{
   };
   const orAsk = (action: () => void) => () => (unsaved && (items.length > 0 || outputs.chapter !== null) ? setAsked(() => action) : action());
 
+  /** The entry whose R code is open. */
+  const [codeOf, setCodeOf] = useState<string | null>(null);
   const [exported, setExported] = useState<{ file: string } | { error: unknown } | null>(null);
   const [exporting, setExporting] = useState(false);
   const exportTo = async (which: OutputItem[], name: string, ext: "docx" | "xlsx") => {
-    const clean = name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || t.defaultName;
+    const clean = cleanFileName(name) || t.defaultName;
     const dest = await pickSaveFileDialog(t.exportTitle, `${clean}.${ext}`, ext);
     if (!dest) return;
     setExporting(true);
@@ -205,6 +211,12 @@ export const OutputsView: React.FC<{
               <FileSearch size={15} aria-hidden="true" />
               {thesisText[locale].open}
             </button>
+            {items.some((i) => i.kind === "analysis") && (
+              <button type="button" className="btn" onClick={onPractise}>
+                <MessagesSquare size={15} aria-hidden="true" />
+                {vivaText[locale].open}
+              </button>
+            )}
             {!repeating && items.some((i) => i.kind === "analysis") && (
               <button type="button" className="btn" onClick={() => setRepeating(true)}>
                 <Repeat size={15} aria-hidden="true" />
@@ -238,7 +250,6 @@ export const OutputsView: React.FC<{
           <LookPicker />
         </section>
       )}
-
       {repeating && items.length > 0 && <RepeatPanel items={items} repeat={repeat} onClose={() => setRepeating(false)} />}
 
       {selected && (
@@ -262,12 +273,20 @@ export const OutputsView: React.FC<{
             <button type="button" className="btn btn-sm" aria-label={t.down} title={t.down} onClick={() => outputs.move(selected.id, 1)} disabled={index === items.length - 1}>
               <ArrowDown size={16} aria-hidden="true" />
             </button>
+            {/* Numbers typed from a published study have no answers behind them. */}
+            {selected.kind === "analysis" && selected.result.analysis !== "published" && (
+              <button type="button" className="btn btn-sm" aria-expanded={codeOf === selected.id} onClick={() => setCodeOf(codeOf === selected.id ? null : selected.id)}>
+                <Code2 size={15} aria-hidden="true" />
+                {rCodeText[locale].open}
+              </button>
+            )}
             <button type="button" className="btn btn-sm" onClick={() => outputs.remove(selected.id)}>
               <Trash2 size={15} aria-hidden="true" />
               {t.remove}
             </button>
           </div>
           {exportButtons(t.exportOne, [selected], titleOf(selected, locale))}
+          {selected.kind === "analysis" && codeOf === selected.id && <RCodePanel item={selected} title={titleOf(selected, locale)} onClose={() => setCodeOf(null)} />}
           {selected.kind === "text" ? (
             <textarea
               className="textarea"
@@ -294,7 +313,7 @@ export const OutputsView: React.FC<{
             </>
           ) : (
             <>
-              {isOutOfDate(selected.result, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
+              {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
               <ReportBody report={numberTables(buildReport(selected.result, locale), look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />
               <label className="da-field">
                 <span>{chapterText[locale].why}</span>

@@ -26,6 +26,9 @@ export function titleOf(item: OutputItem, locale: Locale): string {
   return item.text.trim().split("\n")[0].slice(0, 60) || outputsText[locale].note;
 }
 
+/** A title as the name of a file, on Windows too; empty when nothing of it can be used. */
+export const cleanFileName = (name: string) => name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+
 // eslint-disable-next-line no-control-regex
 const TERMINAL_COLOURS = /\u001b\[[0-9;]*m/g;
 /** R's text as Word and Excel show it in the right order: the marks close each Arabic name. */

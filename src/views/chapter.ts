@@ -1,5 +1,6 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
+import { PERSON_TABLES } from "./furtherReport";
 import { findingsFor, findingsOf, fit, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { inSpssOrder } from "./spssOrder";
@@ -155,6 +156,8 @@ export function disagreements(linked: Linked[], items: OutputItem[], locale: "ar
   });
 }
 
+/** A table with a row for each person stays on the result page: a thesis does not point at people. */
+export const isPrivate = (result: DataAnalysisResult, i: number) => PERSON_TABLES.includes(inSpssOrder(result)[i]?.id);
 /** The tables of a result by a name that stays the same when its numbers change. */
 export const tableKeys = (result: DataAnalysisResult) => inSpssOrder(result).map((t) => `${t.id}|${t.subject?.names.join("|") ?? t.subject?.key ?? ""}`);
 

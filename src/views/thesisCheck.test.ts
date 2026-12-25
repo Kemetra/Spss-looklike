@@ -44,11 +44,11 @@ const relate = () =>
   });
 
 const word = (rows: string[][], title = "جدول (1)"): ThesisTable => ({
-  before: ["كلام سابق", title], after: null,
+  index: 0, before: ["كلام سابق", title], after: null,
   rows: rows.map((r) => r.map((text, column) => ({ text, column, span: 1, merged: false }))),
 });
 const check = (t: ThesisTable, items: AnalysisItem[], data: Parameters<typeof checkThesis>[2] = null) => {
-  const thesis: ThesisFile = { fileName: "رسالة.docx", tables: [t] };
+  const thesis: ThesisFile = { fileName: "رسالة.docx", sha256: "s", tables: [t], paragraphs: [] };
   return checkThesis(thesis, items, data)[0];
 };
 /** The states as a small picture of the table. */
@@ -157,7 +157,7 @@ describe("a comparison of groups", () => {
   it("reads groups side by side under two rows of headings", () => {
     const cell = (text: string, column: number, span = 1, merged = false) => ({ text, column, span, merged });
     const t: ThesisTable = {
-      before: ["جدول (4)"], after: null,
+      index: 0, before: ["جدول (4)"], after: null,
       rows: [
         [cell("المتغير", 0), cell("ذكور", 1, 2), cell("إناث", 3, 2), cell("ت", 5)],
         [cell("", 0, 1, true), cell("م", 1), cell("ع", 2), cell("م", 3), cell("ع", 4), cell("", 5, 1, true)],
@@ -213,7 +213,7 @@ it("reads frequencies with several questions in one table", () => {
 it("stays quick with a long thesis and many results", () => {
   const items = Array.from({ length: 60 }, (_, i) => describeAll({}, i / 100));
   const rows = Array.from({ length: 25 }, (_, i) => [`فقرة رقم ${i} من الاستبيان الخيالي`, String(1 + (i % 4) + 0.37), "0.81"]);
-  const thesis = { fileName: "x.docx", tables: Array.from({ length: 80 }, () => word([["الفقرة", "المتوسط", "الانحراف المعياري"], ...rows])) };
+  const thesis = { fileName: "x.docx", sha256: "s", paragraphs: [], tables: Array.from({ length: 80 }, () => word([["الفقرة", "المتوسط", "الانحراف المعياري"], ...rows])) };
   const before = performance.now();
   checkThesis(thesis, items, null);
   expect(performance.now() - before).toBeLessThan(4000);

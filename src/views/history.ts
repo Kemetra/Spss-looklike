@@ -1,0 +1,75 @@
+import type { DataAnalysisRequest, DataAnalysisResult, Preparation } from "../types/dataAnalysis";
+import { NO_PREPARATION, isObject, readSession, type SavedSession } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
+import { columnsOf } from "./repeat";
+
+/** `choices`: chosen but not run yet, kept because the person went back to an earlier step. */
+export type StepKind = "open" | "prepare" | "run" | "choices" | "back";
+const STEP_KINDS: StepKind[] = ["open", "prepare", "run", "choices", "back"];
+
+/** One moment of the work on a file, complete enough to return to. It holds no rows and no numbers. */
+export interface HistoryStep {
+  id: string;
+  at: string;
+  what: StepKind;
+  work: SavedSession;
+  /** Of a run: what was asked, and the title of its result. Going back keeps the title of the step it went to. */
+  request: DataAnalysisRequest | null;
+  title: { ar: string; en: string } | null;
+  /** The person's own words. */
+  reason: string;
+}
+
+/** Old steps leave the list only beyond this many. */
+export const MAX_STEPS = 500;
+
+/** The file, its preparation and the choices. Where a box of a drawing stands changes nothing. */
+const stateOf = ({ source, sheet, sha256, preparation, choices }: SavedSession) =>
+  JSON.stringify([source, sheet, sha256, preparation ?? NO_PREPARATION, choices], (k, v) =>
+    // Saved work comes back with its parts in another order.
+    k === "x" || k === "y" ? undefined : isObject(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+export const sameState = (a: SavedSession, b: SavedSession) => stateOf(a) === stateOf(b);
+
+/** What ran, or the title of the step that was returned to. */
+export type Run = { request: DataAnalysisRequest; result: DataAnalysisResult } | { title: HistoryStep["title"] };
+
+/** The list with a new step at the end, unless the last one already says the same. */
+export function withStep(steps: HistoryStep[], what: StepKind, work: SavedSession, run?: Run): HistoryStep[] {
+  const last = steps.at(-1);
+  if (last && sameState(last.work, work) && !(what === "run" && last.what !== "run" && last.what !== "back")) return steps;
+  const title = !run ? null : "title" in run ? run.title : { ar: buildReport(run.result, "ar").title, en: buildReport(run.result, "en").title };
+  const request = run && "request" in run ? { ...run.request, token: "" } : null;
+  return [...steps, { id: crypto.randomUUID(), at: new Date().toISOString(), what, work, request, title, reason: "" }].slice(-MAX_STEPS);
+}
+
+function readStep(x: unknown): HistoryStep | null {
+  if (!isObject(x) || typeof x.id !== "string" || typeof x.at !== "string" || typeof x.reason !== "string" || !STEP_KINDS.some((k) => k === x.what)) return null;
+  const work = readSession(x.work);
+  if (!work) return null;
+  const { request, title } = x;
+  const titled = isObject(title) && typeof title.ar === "string" && typeof title.en === "string";
+  const asked = isObject(request) && Array.isArray(request.variables);
+  return { ...(x as unknown as HistoryStep), work, ...(!asked && { request: null }), ...(!titled && { title: null }) };
+}
+
+/** A step that cannot be read is left out; the others stay. */
+export const readHistory = (raw: unknown): HistoryStep[] => (Array.isArray(raw) ? raw.map(readStep).filter((s): s is HistoryStep => s !== null) : []);
+
+const PARTS = ["excluded", "missing", "codings", "axes", "joined"] as const;
+export type PreparationPart = (typeof PARTS)[number];
+
+/** What a step changed since the one before it: columns of an analysis, or parts of the preparation. `columns`: all of them, for another kind of analysis. */
+export function changesOf(step: HistoryStep, before: HistoryStep | undefined): { added: string[]; removed: string[]; parts: PreparationPart[]; columns: string[] } {
+  const none = { added: [], removed: [], parts: [], columns: [] };
+  const compare = (now: string[], then: string[]) => ({ added: now.filter((n) => !then.includes(n)), removed: then.filter((n) => !now.includes(n)) });
+  if (step.what === "run" && step.request) {
+    const columns = (s: HistoryStep) => (s.request ? columnsOf({ work: s.work, request: s.request, followUp: null }) : []);
+    return before?.request?.analysis === step.request.analysis ? { ...none, ...compare(columns(step), columns(before)) } : { ...none, columns: columns(step) };
+  }
+  if (step.what !== "prepare" || !before) return none;
+  const [now, then] = [step.work.preparation ?? NO_PREPARATION, before.work.preparation ?? NO_PREPARATION];
+  const said = (p: Preparation, part: PreparationPart) => JSON.stringify(p[part] ?? []);
+  const axes = (p: Preparation) => p.axes.map((a) => a.name);
+  return { ...none, ...compare(axes(now), axes(then)), parts: PARTS.filter((part) => said(now, part) !== said(then, part)) };
+}

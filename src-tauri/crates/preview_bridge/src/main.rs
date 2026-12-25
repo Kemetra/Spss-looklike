@@ -364,6 +364,18 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "r_code" | "save_r_code" => {
+            let ask = serde_json::from_value(args.get("ask").cloned().ok_or("Missing ask")?)
+                .map_err(|e| e.to_string())?;
+            if cmd == "r_code" {
+                serde_json::to_value(svc.r_code(&ask).map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())
+            } else {
+                svc.save_r_code(&ask, &req_s("destPath")?)
+                    .map(Value::from)
+                    .map_err(|e| e.to_string())
+            }
+        }
         "open_sample_dataset" => serde_json::to_value(
             svc.open_sample_dataset(&req_s("locale")?)
                 .map_err(|e| e.to_string())?,
@@ -403,6 +415,14 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .load_outputs_draft()
             .map(|v| v.unwrap_or(Value::Null))
             .map_err(|e| e.to_string()),
+        "save_analysis_history" => svc
+            .save_analysis_history(args.get("steps").ok_or("Missing steps")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "load_analysis_history" => svc
+            .load_analysis_history()
+            .map(|v| v.unwrap_or(Value::Null))
+            .map_err(|e| e.to_string()),
         "save_output_file" => svc
             .save_output_file(&req_s("path")?, args.get("doc").ok_or("Missing doc")?)
             .map(|()| Value::Null)
@@ -415,6 +435,14 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "write_thesis_copy" => {
+            let edits: Vec<thesis_studio_core::thesis_file::ThesisEdit> =
+                serde_json::from_value(args.get("edits").cloned().ok_or("Missing edits")?)
+                    .map_err(|e| e.to_string())?;
+            svc.write_thesis_copy(&req_s("path")?, &req_s("dest")?, &req_s("sha256")?, &edits)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
         "run_number_check" => serde_json::to_value(
             svc.run_number_check(&req_s("id")?)
                 .map_err(|e| e.to_string())?,

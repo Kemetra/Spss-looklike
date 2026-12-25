@@ -639,6 +639,307 @@ def pls_more(rows, check):
     return out
 
 
+def logistic(rows, check):
+    y = np.array([r[check["outcome"]] for r in rows])
+    # The app numbers the texts of a column in the order of the alphabet.
+    y = (y == sorted(set(y))[int(check["event"]) - 1]).astype(float)
+    x = np.column_stack([np.ones(len(y)), *(column(rows, v) for v in check["variables"])])
+    n, k = x.shape
+    chance = lambda b, x=x: 1 / (1 + np.exp(-x @ b))
+    loss = lambda b: np.logaddexp(0, np.where(y == 1, -1, 1) * (x @ b)).sum()
+    b = optimize.minimize(loss, np.zeros(k), jac=lambda b: x.T @ (chance(b) - y), hess=lambda b: (x.T * (chance(b) * (1 - chance(b)))) @ x, method="trust-exact", options=dict(gtol=1e-11)).x
+    p = chance(b)
+    v = np.linalg.inv((x.T * (p * (1 - p))) @ x)
+    out = {("logit_summary", 0, "minus2ll"): 2 * loss(b)}
+    for row, j in enumerate([*range(1, k), 0]):
+        out["logit_coefficients", row, "b"], out["logit_coefficients", row, "se"] = b[j], np.sqrt(v[j, j])
+        out["logit_coefficients", row, "odds"] = np.exp(b[j])
+    # Each pair of one person with the answer and one without it.
+    wins = np.array([[(a > z) + 0.5 * (a == z) for z in p[y == 0]] for a in p[y == 1]])
+    out["auc", 0, "value"] = wins.mean()
+    out["auc", 0, "se"] = np.sqrt(wins.mean(axis=1).var(ddof=1) / len(wins) + wins.mean(axis=0).var(ddof=1) / wins.shape[1])
+    # Ten groups by the expected chance; people with the same chance stay together.
+    order, size = np.argsort(p, kind="stable"), int(n / 10 + 0.5)
+    groups, start = [], 0
+    while start < n:
+        end = min(start + size, n)
+        while end < n and p[order[end]] - p[order[end - 1]] < 1e-12:
+            end += 1
+        if len(groups) == 9:
+            end = n
+        groups.append(order[start:end])
+        start = end
+    out["hosmer", 0, "chi2"] = sum((y[g].sum() - p[g].sum()) ** 2 / (p[g].sum() * (1 - p[g].mean())) for g in groups)
+    row = 0
+    for j in range(1, k):
+        for q in (16, 84):
+            z = x.copy()
+            z[:, j] = np.percentile(x[:, j], q, method="weibull")
+            each = chance(b, z)
+            slope = z.T @ (each * (1 - each)) / n
+            mean, se = each.mean(), np.sqrt(slope @ v @ slope)
+            end = np.log(mean / (1 - mean)) + stats.norm.ppf(0.975) * se / (mean * (1 - mean))
+            out["chances", row, "chance_percent"], out["chances", row, "high_percent"] = 100 * mean, 100 / (1 + np.exp(-end))
+            row += 1
+    return out
+
+
+def factorial(rows, check):
+    """One average for each pair of groups and one slope for each column; every test compares averages."""
+    y = column(rows, check["outcome"])
+    a, b = ([r[check[g]] for r in rows] for g in ("group", "second"))
+    first, second = sorted(set(a)), sorted(set(b))
+    cells = [(i, j) for i in first for j in second]
+    dummies = np.column_stack([[float((u, w) == c) for u, w in zip(a, b)] for c in cells])
+    held = np.column_stack([column(rows, v) - column(rows, v).mean() for v in check["variables"]])
+
+    def fit(x):
+        inverse = np.linalg.inv(x.T @ x)
+        beta = inverse @ x.T @ y
+        e = y - x @ beta
+        df = len(y) - x.shape[1]
+        if not check.get("robust"):
+            return beta, inverse * (e @ e) / df, df
+        h = np.einsum("ij,jk,ik->i", x, inverse, x)
+        return beta, inverse @ ((x.T * (e / (1 - h)) ** 2) @ x) @ inverse, df
+
+    beta, v, df = fit(np.column_stack([dummies, held]))
+    spare = held.shape[1]
+    average = lambda keep: np.array([float(keep(*c)) for c in cells]) / sum(keep(*c) for c in cells)
+    pad = lambda w: np.concatenate([w, np.zeros(spare)])
+
+    def test(w):
+        w = np.atleast_2d(w)
+        d = w @ beta
+        return d @ np.linalg.solve(w @ v @ w.T, d) / len(w)
+
+    of_first = [pad(average(lambda u, w, i=i: u == i)) for i in first]
+    single = lambda i, j: pad(average(lambda u, w: (u, w) == (i, j)))
+    row = 2 + spare
+    out = {("between_effects", row, "f"): test(np.array([w - of_first[-1] for w in of_first[:-1]]))}
+    cross = [single(i, j) - single(first[-1], j) - single(i, second[-1]) + single(first[-1], second[-1]) for i in first[:-1] for j in second[:-1]]
+    out["between_effects", row + 2, "f"] = test(np.array(cross))
+    out["adjusted_means", 0, "mean"] = of_first[0] @ beta
+    out["adjusted_means", 0, "se"] = np.sqrt(of_first[0] @ v @ of_first[0])
+    gap = of_first[0] - of_first[1]
+    out["adjusted_pairs", 0, "p"] = 2 * stats.t.sf(abs(gap @ beta) / np.sqrt(gap @ v @ gap), df)
+    out["simple_effects", 0, "f"] = test(np.array([single(i, second[0]) - single(first[-1], second[0]) for i in first[:-1]]))
+    # A slope for each pair of groups, against one slope for everyone.
+    beta, v, df = fit(np.column_stack([dummies, dummies * held[:, [0]], held[:, 1:]]))
+    k = len(cells)
+    slopes = np.zeros((k - 1, len(beta)))
+    slopes[:, k], slopes[range(k - 1), range(k + 1, 2 * k)] = -1, 1
+    out["slopes_check", 0, "f"] = test(slopes)
+    return out
+
+
+def find_factors(rows, check):
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    n, k = x.shape
+    r, m = np.corrcoef(x.T), check["factoring"]["count"]
+    inverse = np.linalg.inv(r)
+    partial = -inverse / np.sqrt(np.outer(np.diag(inverse), np.diag(inverse)))
+    off = ~np.eye(k, dtype=bool)
+    shared, left = (r[off] ** 2).sum(), (partial[off] ** 2).sum()
+    out = {("kmo", 0, "kmo"): shared / (shared + left), ("kmo", 0, "chi2"): -(n - 1 - (2 * k + 5) / 6) * np.linalg.slogdet(r)[1]}
+    out["factor_variance", 0, "eigenvalue"] = np.linalg.eigvalsh(r)[-1]
+    h = 1 - 1 / np.diag(inverse)
+    for _ in range(1000):
+        values, vectors = np.linalg.eigh(np.where(off, r, h))
+        loads = vectors[:, ::-1][:, :m] * np.sqrt(values[::-1][:m])
+        last, h = h, (loads**2).sum(axis=1)
+        if abs(h - last).max() < 0.001:
+            break
+    out["factor_variance", 0, "extracted"] = (loads**2).sum(axis=0)[0]
+    # Varimax by rotating every two axes, on rows of length one.
+    z = loads / np.sqrt(h)[:, None]
+    for _ in range(200):
+        for i, j in combinations(range(m), 2):
+            u, w = z[:, i] ** 2 - z[:, j] ** 2, 2 * z[:, i] * z[:, j]
+            angle = np.arctan2(2 * (u @ w) - 2 * u.sum() * w.sum() / k, u @ u - w @ w - (u.sum() ** 2 - w.sum() ** 2) / k) / 4
+            z[:, [i, j]] = z[:, [i, j]] @ np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    # Promax: towards the fourth power of the loadings. SPSS divides them by the length of their row first.
+    varimax = z * np.sqrt(h)[:, None]
+    q = np.linalg.lstsq(varimax, np.sign(z) * z**4, rcond=None)[0]
+    q /= np.sqrt((q**2).sum(axis=0))
+    c = np.linalg.inv(q.T @ q)
+    d = np.sqrt(np.diag(c))
+    pattern, phi = varimax @ q * d, c / np.outer(d, d)
+    sign = np.where(pattern.sum(axis=0) < 0, -1, 1)
+    pattern, phi = pattern * sign, phi * np.outer(sign, sign)
+    order = np.argsort(-((pattern @ phi) ** 2).sum(axis=0))
+    pattern, phi = pattern[:, order], phi[np.ix_(order, order)]
+    top = max((i for i in range(k) if abs(pattern[i]).argmax() == 0), key=lambda i: abs(pattern[i, 0]))
+    out["factor_loadings", 0, "factor1"] = pattern[top, 0]
+    out["factor_structure", 0, "factor2"] = (pattern @ phi)[top, 1]
+    out["factor_correlations", 0, "factor2"] = phi[0, 1]
+    return out
+
+
+def checkup(rows, check):
+    y = column(rows, check["outcome"])
+    x = np.column_stack([np.ones(len(y)), *(column(rows, v) for v in check["variables"])])
+    n, k = x.shape
+
+    def fit(x, y):
+        b = np.linalg.lstsq(x, y, rcond=None)[0]
+        e = y - x @ b
+        s2 = e @ e / (len(y) - x.shape[1])
+        return b, e, s2, np.sqrt(s2 * np.diag(np.linalg.inv(x.T @ x)))
+
+    b, e, s2, _ = fit(x, y)
+    _, u, _, _ = fit(x, e**2)
+    out = {("assumption_checks", 0, "statistic"): n * (1 - u @ u / ((e**2 - (e**2).mean()) ** 2).sum())}
+    guess = x @ b
+    _, w, _, _ = fit(np.column_stack([x, guess**2, guess**3]), y)
+    out["assumption_checks", 1, "statistic"] = (e @ e - w @ w) / 2 / (w @ w / (n - k - 2))
+    out["assumption_checks", 2, "statistic"] = stats.shapiro(e).statistic
+    out["error_shape", 0, "durbin_watson"] = (np.diff(e) ** 2).sum() / (e @ e)
+    # Everybody is really taken away, one at a time.
+    without, cooks, outside = [], [], []
+    for i in range(n):
+        keep = np.arange(n) != i
+        b_i, _, s2_i, se = fit(x[keep], y[keep])
+        without.append((b_i, 2 * stats.t.sf(abs(b_i / se), n - 1 - k)))
+        cooks.append(((x @ (b - b_i)) ** 2).sum() / (k * s2))
+        spread = 1 + x[i] @ np.linalg.inv(x[keep].T @ x[keep]) @ x[i]
+        outside.append((y[i] - x[i] @ b_i) / np.sqrt(s2_i * spread))
+    for j in range(1, k):
+        out["without_one", j - 1, "b_lowest"] = min(q[0][j] for q in without)
+        out["without_one", j - 1, "p_highest"] = max(q[1][j] for q in without)
+    top = int(np.argmax(cooks))
+    out["pulling_people", 0, "cook"], out["pulling_people", 0, "studentized"] = cooks[top], outside[top]
+    return out
+
+
+def mixed(y, x, z, person):
+    """REML for a mixed model: the whole covariance matrix of each group is written out and searched with SciPy."""
+    groups = [np.flatnonzero(person == g) for g in dict.fromkeys(person)]
+    q, tri = z.shape[1], np.tril_indices(z.shape[1])
+
+    def solve(theta):
+        root = np.zeros((q, q))
+        root[tri] = theta[:-1]
+        spread, noise = root @ root.T, theta[-1] ** 2
+        xx, xy, yy, log = 0, 0, 0, 0
+        for g in groups:
+            v = z[g] @ spread @ z[g].T + noise * np.eye(len(g))
+            w = np.linalg.inv(v)
+            xx, xy, yy = xx + x[g].T @ w @ x[g], xy + x[g].T @ w @ y[g], yy + y[g] @ w @ y[g]
+            log += np.linalg.slogdet(v)[1]
+        b = np.linalg.solve(xx, xy)
+        return log + np.linalg.slogdet(xx)[1] + yy - b @ xy, b, np.sqrt(np.diag(np.linalg.inv(xx))), spread, noise
+
+    start = np.append(np.eye(q)[tri], 1.0) * y.std()
+    best = min(
+        (optimize.minimize(lambda t: solve(t)[0], start * k, method="Nelder-Mead", options=dict(maxiter=8000, maxfev=8000, xatol=1e-9, fatol=1e-12)) for k in (1, 0.5)),
+        key=lambda r: r.fun,
+    )
+    return solve(best.x)
+
+
+def nested(rows, check):
+    y, person = column(rows, check["outcome"]), np.array([r[check["group"]] for r in rows])
+    one = np.ones((len(y), 1))
+    _, _, _, spread, noise = mixed(y, one, one, person)
+    out = {("place_share", 0, "icc"): spread[0, 0] / (spread[0, 0] + noise)}
+    _, b, se, spread, noise = mixed(y, np.hstack([one, *(coded(rows, v) for v in check["variables"])]), one, person)
+    for i in range(len(b)):
+        out["nested_coefficients", i, "b"], out["nested_coefficients", i, "se"] = b[i], se[i]
+    out["nested_variance", 0, "after"], out["nested_variance", 1, "after"] = spread[0, 0], noise
+    return out
+
+
+def coded(rows, name):
+    """Numbers as they are; words as 0 and 1 for each after the first of the alphabet."""
+    try:
+        return column(rows, name)[:, None]
+    except ValueError:
+        words = [r[name] for r in rows]
+        return np.array([[float(w == level) for level in sorted(set(words))[1:]] for w in words])
+
+
+def growth(rows, check):
+    times, waves = np.array(check["further"]["times"], float), check["variables"]
+    y = np.column_stack([column(rows, v) for v in waves]).ravel()
+    reasons = np.repeat(np.hstack([coded(rows, v) for v in check["further"]["others"]]), len(times), axis=0)
+    t = np.tile(times, len(rows))[:, None]
+    z = np.hstack([np.ones_like(t), t])
+    _, b, se, spread, noise = mixed(y, np.hstack([z, reasons, reasons * t]), z, np.repeat(np.arange(len(rows)), len(times)))
+    out = {("growth_spread", i, "sd"): v for i, v in enumerate([*np.sqrt(np.diag(spread)), np.sqrt(noise)])}
+    for i in range(len(b)):
+        out["growth_coefficients", i, "b"], out["growth_coefficients", i, "se"] = b[i], se[i]
+    return out
+
+
+def missing_answers(rows, check):
+    """The parts without chance: Little's test, and the regression that leaves incomplete people out."""
+    names = [check["outcome"], *check["variables"], *check["further"]["others"]]
+    x = np.array([[float(r[v]) if r[v] else np.nan for v in names] for r in rows])
+    seen = ~np.isnan(x)
+    mean, cov = np.nanmean(x, axis=0), np.diag(np.nanvar(x, axis=0))
+    for _ in range(3000):
+        total, square = 0, 0
+        for row, o in zip(x, seen):
+            full, extra = row.copy(), np.zeros_like(cov)
+            if not o.all():
+                slope = np.linalg.solve(cov[np.ix_(o, o)], cov[np.ix_(o, ~o)]).T
+                full[~o] = mean[~o] + slope @ (row[o] - mean[o])
+                extra[np.ix_(~o, ~o)] = cov[np.ix_(~o, ~o)] - slope @ cov[np.ix_(o, ~o)]
+            total, square = total + full, square + np.outer(full, full) + extra
+        mean = total / len(x)
+        cov = square / len(x) - np.outer(mean, mean)
+    cov = cov * len(x) / (len(x) - 1)
+    chi2, df = 0, -x.shape[1]
+    for pattern in np.unique(seen, axis=0):
+        some = x[(seen == pattern).all(axis=1)][:, pattern]
+        gap = some.mean(axis=0) - mean[pattern]
+        chi2 += len(some) * gap @ np.linalg.solve(cov[np.ix_(pattern, pattern)], gap)
+        df += pattern.sum()
+    out = {("little", 0, "chi2"): chi2, ("little", 0, "df"): df, ("little", 0, "p"): stats.chi2.sf(chi2, df)}
+    k = 1 + len(check["variables"])
+    whole = x[seen[:, :k].all(axis=1)][:, :k]
+    design = np.column_stack([np.ones(len(whole)), whole[:, 1:]])
+    b = fit(whole[:, 0], design)
+    noise = ((whole[:, 0] - design @ b) ** 2).sum() / (len(whole) - k)
+    se = np.sqrt(noise * np.diag(np.linalg.inv(design.T @ design)))
+    for i in range(k):
+        out["missing_left_out", i, "b"], out["missing_left_out", i, "se"] = b[i], se[i]
+    return out
+
+
+def profiles(rows, check):
+    """A mixture of normal groups with one spread for each column, from 40 random starts."""
+    x = np.column_stack([column(rows, v) for v in check["variables"]])
+    n, d = x.shape
+    draw = np.random.default_rng(1)
+    out = {}
+    for k in (1, 2, 3):
+        best = (-np.inf, None, None)
+        for _ in range(1 if k == 1 else 40):
+            centre, spread, share, last = x[draw.choice(n, k, replace=False)], x.var(axis=0), np.full(k, 1 / k), -np.inf
+            for _ in range(5000):
+                each = np.log(share) - 0.5 * (((x[:, None] - centre) ** 2 / spread).sum(axis=2) + np.log(2 * np.pi * spread).sum())
+                top = np.logaddexp.reduce(each, axis=1)
+                p = np.exp(each - top[:, None])
+                share = p.mean(axis=0)
+                centre = p.T @ x / p.sum(axis=0)[:, None]
+                spread = (p[:, :, None] * (x[:, None] - centre) ** 2).sum(axis=(0, 1)) / n
+                if top.sum() - last < 1e-11:
+                    break
+                last = top.sum()
+            best = max(best, (top.sum(), share, centre), key=lambda b: b[0])
+        out["profile_fit", k - 1, "loglik"] = best[0]
+        out["profile_fit", k - 1, "bic"] = (k - 1 + k * d + d) * np.log(n) - 2 * best[0]
+        if k == check["further"]["count"]:
+            order = np.argsort(-best[1])
+            for i in range(k):
+                out["profile_sizes", i, "estimated_percent"] = 100 * best[1][order[i]]
+                for j in range(d):
+                    out["profile_means", j, f"group{i + 1}"] = best[2][order[i], j]
+    return out
+
+
 METHODS = {
     "descriptives": describe,
     "compare_groups": compare,
@@ -654,22 +955,33 @@ METHODS = {
     "sem": sem,
     "theories": theories,
     "cause_map": cause_map,
+    "nested": nested,
+    "growth": growth,
+    "missing_answers": missing_answers,
+    "profiles": profiles,
     "agreement": agreement,
     "importance": importance,
     "turning": turning,
+    "logistic": logistic,
+    "factorial": factorial,
+    "find_factors": find_factors,
+    "checkup": checkup,
 }
 
 
 def main():
-    with (RESOURCES / "sample" / "questionnaire_en.csv").open(encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
+    def read(name):
+        path = RESOURCES / "sample" / "questionnaire_en.csv" if name == "sample" else RESOURCES / "checks" / f"{name}.csv"
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            return list(csv.DictReader(f))
+
     wrong = 0
     for check in json.loads((RESOURCES / "checks" / "checks.json").read_text(encoding="utf-8")):
         if check["source"] != "python":
             continue
         methods = RANK_METHODS if check.get("ranks") else METHODS
         method = pls_more if check["analysis"] == "pls" and check.get("group") else methods[check["analysis"]]
-        values = method(rows, check)
+        values = method(read(check["file"]), check)
         for v in check["values"]:
             digits = len(v["expected"].partition(".")[2])
             got = f"{values[v['table'], v['row'], v['col']]:.{digits}f}"

@@ -8,6 +8,8 @@ export interface ThesisNumber {
   percent: boolean;
   /** As written in the thesis. */
   text: string;
+  /** Where its sign, limit and digits stand in the cell, as [from, to); null when that is not certain. */
+  span: [number, number] | null;
 }
 
 const MARKS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u061c]/g;
@@ -21,6 +23,47 @@ export const plain = (s: string) =>
     .replace(/\u066b/g, ".")
     .replace(/\u066c/g, "");
 
+/** A cleaned text that knows where each of its letters stood in the original. */
+export class Mapped {
+  constructor(readonly text: string, private readonly at: number[], private readonly known = true) {}
+
+  static of(original: string): Mapped {
+    let text = "";
+    const at: number[] = [];
+    let i = 0;
+    for (const c of original) {
+      const clean = plain(c);
+      text += clean;
+      for (let k = 0; k < clean.length; k++) at.push(i);
+      i += c.length;
+    }
+    // Letters that join with their neighbours change the count; numbers never do.
+    const whole = plain(original);
+    return whole === text ? new Mapped(text, at) : new Mapped(whole, [], false);
+  }
+
+  without(pattern: RegExp): Mapped {
+    const at = [...this.at];
+    let removed = 0;
+    const text = this.text.replace(pattern, (found: string, ...rest: unknown[]) => {
+      const from = rest.find((x): x is number => typeof x === "number")!;
+      if (this.known) at.splice(from - removed, found.length);
+      removed += found.length;
+      return "";
+    });
+    return new Mapped(text, at, this.known);
+  }
+
+  /** The same letters in the same places, some of them written in another way. */
+  with(text: string): Mapped {
+    return new Mapped(text, this.at, this.known && text.length === this.text.length);
+  }
+
+  span(from: number, to: number): [number, number] | null {
+    return this.known && to > from ? [this.at[from], this.at[to - 1] + 1] : null;
+  }
+}
+
 /** Whether the table writes 3,41 for 3.41. */
 export const usesDecimalComma = (texts: string[]) =>
   texts.some((t) => /^[-+]?(\d{1,3}[,،](\d{1,2}|\d{4,})|0[,،]\d+)$/.test(plain(t).replace(/[\s*%()]/g, "")));
@@ -30,19 +73,22 @@ export function readNumbers(cell: string, decimalComma = false): ThesisNumber[] 
   const small = /^([<>]?)\s*([-+]?\d(?:\.\d+)?)\s*(?:e|[×x]\s*10\s*\^?)\s*([-+]?\d{1,3})$/i.exec(plain(cell).trim());
   if (small) {
     const power = Number(small[3]);
-    return [{ value: Number(`${small[2]}e${power}`), decimals: (small[2].split(".")[1]?.length ?? 0) - power, bound: (small[1] as "<" | ">") || null, percent: false, text: cell.trim() }];
+    return [{ value: Number(`${small[2]}e${power}`), decimals: (small[2].split(".")[1]?.length ?? 0) - power, bound: (small[1] as "<" | ">") || null, percent: false, text: cell.trim(), span: null }];
   }
-  let text = plain(cell).replace(/\^\S*/g, "").replace(/[*†‡]/g, "").trim();
-  if (!/\d/.test(text) || /\p{L}/u.test(text)) return null;
-  text = decimalComma ? text.replace(/(\d)[,،](?=\d)/g, "$1.") : text.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+  let mapped = Mapped.of(cell).without(/\^\S*/g).without(/[*†‡]/g);
+  if (!/\d/.test(mapped.text) || /\p{L}/u.test(mapped.text)) return null;
+  mapped = decimalComma ? mapped.with(mapped.text.replace(/(\d)[,،](?=\d)/g, "$1.")) : mapped.without(/(?<=\d),(?=\d{3}(?!\d))/g);
+  const text = mapped.text;
   // 18-25 and 1.80 - 2.60 are ranges, 12/30 is a share, 1.2.3 is a section.
   if (/\d\s*[-–—/:]\s*\d/.test(text) || /\d\.\d+\.\d/.test(text)) return null;
   const found: ThesisNumber[] = [];
-  const rest = text.replace(/([<>≤≥]?)\s*([-+]?)\s*(\d+(?:\.\d+)?|\.\d+)(-?)\s*(%?)\s*([<>]?)/g, (all, before, sign, body, signAfter, percent, after) => {
+  const rest = text.replace(/([<>≤≥]?)\s*([-+]?)\s*(\d+(?:\.\d+)?|\.\d+)(-?)\s*(%?)\s*([<>]?)/g, (all: string, before: string, sign: string, body: string, signAfter: string, percent: string, after: string, from: number) => {
     // Typed from right to left, "< .001" can end up as ".001 >" and "-0.45" as "0.45-".
     const limit = before.replace("≤", "<").replace("≥", ">") || (after === ">" ? "<" : after === "<" ? ">" : "");
     const value = Number(body) * (sign === "-" || signAfter === "-" ? -1 : 1);
-    found.push({ value, decimals: body.split(".")[1]?.length ?? 0, bound: limit || null, percent: percent !== "", text: all.trim() });
+    const start = from + all.length - all.trimStart().length;
+    const end = after ? from + all.trimEnd().length : from + all.lastIndexOf(body) + body.length + (signAfter ? 1 : 0);
+    found.push({ value, decimals: body.split(".")[1]?.length ?? 0, bound: (limit as "<" | ">") || null, percent: percent !== "", text: all.trim(), span: percent && after ? null : mapped.span(start, end) });
     return " ";
   });
   return /^[\s()[\]±,،;=%]*$/.test(rest) && found.length > 0 ? found : null;

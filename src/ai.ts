@@ -43,7 +43,7 @@ export function resultForAi(report: AnalysisReport, fileName: string): AiResultT
   const clean = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
   return {
     title: clean(report.title),
-    tables: report.tables.map((t) => ({
+    tables: report.tables.filter((t) => !t.onePerRow).map((t) => ({
       title: clean(t.title),
       columns: t.headers.slice(1).map(clean),
       rows: t.rows.map(([label, ...cells]) => ({ label: clean(label), cells: cells.map(clean) })),

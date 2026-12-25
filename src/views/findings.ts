@@ -37,6 +37,13 @@ const TESTS: Record<string, Pair> = {
   spearman: ["Spearman correlation", "معامل ارتباط سبيرمان"],
   simple: ["Simple linear regression", "الانحدار الخطي البسيط"],
   multiple: ["Multiple linear regression", "الانحدار الخطي المتعدد"],
+  logistic: ["Binary logistic regression", "الانحدار اللوجستي الثنائي"],
+  two_way: ["Two-way analysis of variance (Type III sums of squares)", "تحليل التباين الثنائي (مجموع المربعات من النوع الثالث)"],
+  ancova: ["Analysis of covariance (ANCOVA)", "تحليل التباين المصاحب (ANCOVA)"],
+  two_way_ancova: ["Two-way analysis of covariance (ANCOVA)", "تحليل التباين المصاحب الثنائي (ANCOVA)"],
+  find_factors: ["Exploratory factor analysis", "التحليل العاملي الاستكشافي"],
+  components: ["Principal component analysis", "تحليل المكونات الأساسية"],
+  checkup: ["Checks of the assumptions of a linear regression, and of people with a strong effect on it", "فحص افتراضات الانحدار الخطي والأشخاص ذوي التأثير القوي فيه"],
   mediation: ["Mediation analysis by linear regression, with bootstrap intervals", "تحليل الوساطة بالانحدار الخطي، مع فترات ثقة بإعادة المعاينة"],
   moderation: ["Moderation analysis by linear regression with an interaction", "تحليل المتغير المعدِّل بالانحدار الخطي مع التفاعل"],
   pls: ["Partial least squares structural equation modelling (PLS-SEM)", "النمذجة بالمعادلات البنائية بطريقة المربعات الصغرى الجزئية (PLS-SEM)"],
@@ -46,6 +53,10 @@ const TESTS: Record<string, Pair> = {
   turning: ["Regression with a turning point (threshold regression)", "الانحدار بنقطة تحول (Threshold regression)"],
   importance: ["Relative importance of the factors in a multiple linear regression (LMG)", "الأهمية النسبية للعوامل في الانحدار الخطي المتعدد (LMG)"],
   answer_signs: ["Checks for signs of answering without reading", "فحص علامات الإجابة من غير قراءة"],
+  nested: ["Multilevel (mixed) model with a random average for each place, by REML", "النموذج متعدد المستويات بمتوسط عشوائي لكل مكان، بطريقة REML"],
+  growth: ["Growth model: a mixed model with a random start and change for each person, by REML", "نموذج النمو: نموذج مختلط ببداية وتغير عشوائيين لكل شخص، بطريقة REML"],
+  missing_answers: ["Linear regression after multiple imputation of the missing answers", "الانحدار الخطي بعد التعويض المتعدد للإجابات الناقصة"],
+  profiles: ["Latent profile analysis", "تحليل البروفايل الكامن (Latent profile analysis)"],
   published: ["Check of the numbers printed in a published study", "فحص الأرقام المنشورة في دراسة سابقة"],
   published_slopes: ["Multiple linear regression from a published correlation table", "الانحدار الخطي المتعدد من جدول ارتباط منشور"],
   theories: ["Comparison of two theories by the Bayes factor", "المقارنة بين نظريتين بمعامل بايز"],
@@ -64,8 +75,8 @@ const TESTS: Record<string, Pair> = {
 };
 const ROBUST: Pair = [", with robust standard errors (HC3)", "، بأخطاء معيارية متينة (HC3)"];
 
-const find = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
-function cell(t: ResultTable | undefined, row: number | string, column: string): number | null {
+export const find = (result: DataAnalysisResult, id: string) => result.tables.find((t) => t.id === id);
+export function cell(t: ResultTable | undefined, row: number | string, column: string): number | null {
   const c = t?.columns.findIndex((x) => x.key === column) ?? -1;
   const r = typeof row === "number" ? t?.rows[row] : t?.rows.find((x) => x.label.key === row);
   return c < 0 ? null : (r?.cells[c] ?? null);
@@ -78,6 +89,10 @@ function leadingCategoryTest(result: DataAnalysisResult): string | null {
   if (chi) return (noted(result, "fisher_leads") ? chi.rows.find((r) => r.label.key.startsWith("fisher")) : chi.rows[0])?.label.key ?? null;
   return find(result, "mcnemar") ? (noted(result, "exact_leads") ? "mcnemar_exact" : "mcnemar") : null;
 }
+
+/** The names of the columns that a comparison of groups holds constant. */
+const heldConstant = (result: DataAnalysisResult) =>
+  (find(result, "between_effects")?.rows ?? []).flatMap((r) => (r.label.names.length === 1 && ![result.group, result.second].includes(r.label.names[0]) ? r.label.names : []));
 
 /** The test behind a result; null for an analysis that has no name here yet. */
 export function testName(result: DataAnalysisResult, locale: Locale): string | null {
@@ -96,13 +111,17 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
               ? (result.question?.others.length ?? 0) > 0 ? "multiple" : "simple"
               : result.analysis === "sem"
                 ? result.structure?.paths.length ? "sem" : "cfa"
+                : result.analysis === "factorial"
+                ? !result.second ? "ancova" : heldConstant(result).length > 0 ? "two_way_ancova" : "two_way"
+                : result.analysis === "find_factors"
+                ? result.factoring?.extraction === "components" ? "components" : "find_factors"
                 : find(result, "published_slopes")
                   ? "published_slopes"
                   : (leadingCategoryTest(result) ?? result.analysis);
   const name = key ? TESTS[key] : undefined;
   if (!name) return null;
   const at = locale === "ar" ? 1 : 0;
-  return name[at] + (result.robust && ["regression", "moderation", "mediation", "ask", "agreement"].includes(result.analysis) ? ROBUST[at] : "");
+  return name[at] + (result.robust && ["regression", "moderation", "mediation", "ask", "agreement", "factorial", "checkup"].includes(result.analysis) ? ROBUST[at] : "");
 }
 
 const signOf = (v: number | null): -1 | 0 | 1 => (v === null || v === 0 ? 0 : v > 0 ? 1 : -1);
@@ -243,7 +262,8 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     // With no arrows, the axes are only correlated. With arrows, such a pair is a part of the model, not its question.
     joined?.rows.forEach((row, i) => {
       const r = cell(joined, i, "r");
-      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
+      // A correlation of two axes and an arrow between them, with other arrows beside it, are not one question.
+      byP(cell(joined, i, "p"), { key: `joined:${row.label.key}`, names: row.label.names, about: ["joined", ...[...row.label.names].sort()].join("|"), main: !direct, label: row.label.names.map(quote).join(L(" and ", " و")), sign: signOf(r), directions: together }, part("r", "r", r), part("C.R.", "z", cell(joined, i, "z")));
     });
   }
 
@@ -287,6 +307,92 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const fit = find(result, "model_fit");
     const factors = find(result, "importance")?.rows.filter((r) => r.label.key !== "together").flatMap((r) => r.label.names) ?? [];
     byP(cell(fit, 0, "p"), { key: "model", names: [outcome, ...factors], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(fit, 0, "f"), [cell(fit, 0, "df1"), cell(fit, 0, "df2")]), part("R²", "r2", cell(fit, 0, "r2")));
+  }
+
+  if (result.analysis === "logistic") {
+    const [omnibus, t] = [find(result, "omnibus"), find(result, "logit_coefficients")];
+    const event = result.notes.find((n) => n.code === "event")?.detail.names[0] ?? "";
+    const factors = t?.rows.filter((r) => r.label.key !== "constant" && !r.label.key.includes("|")) ?? [];
+    byP(cell(omnibus, 0, "p"), { key: "model", names: [outcome, ...factors.flatMap((r) => r.label.names)], label: L(`All factors together with the answer ${quote(event)} in ${quote(outcome)}`, `كل العوامل معًا مع الإجابة ${quote(event)} في ${quote(outcome)}`) }, part("χ²", "chi2", cell(omnibus, 0, "chi2"), [cell(omnibus, 0, "df")]), part("Nagelkerke R²", "r2", cell(find(result, "logit_summary"), 0, "nagelkerke")));
+    t?.rows.forEach((row, i) => {
+      if (row.label.key === "constant") return;
+      const [b, odds] = [cell(t, i, "b"), cell(t, i, "odds")];
+      const name = row.label.names.join(" - ");
+      const directions: [string, string] = [L(`${quote(event)} is less likely`, `احتمال ${quote(event)} أقل`), L(`${quote(event)} is more likely`, `احتمال ${quote(event)} أكبر`)];
+      byP(
+        cell(t, i, "p"),
+        { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with the answer ${quote(event)} in ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع الإجابة ${quote(event)} في ${quote(outcome)}، بتثبيت باقي العوامل`), ...(b !== null && { sign: signOf(b), directions }) },
+        part("Wald χ²", "wald", cell(t, i, "wald"), [cell(t, i, "df")]),
+        part(L("odds ratio", "نسبة الأرجحية"), "odds", odds),
+      );
+    });
+  }
+
+  if (result.analysis === "factorial") {
+    const t = find(result, "between_effects");
+    const error = cell(t, "error", "df");
+    const held = heldConstant(result);
+    const groups = [result.group, result.second].filter((g): g is string => Boolean(g));
+    t?.rows.forEach((row, i) => {
+      const names = row.label.names;
+      if (names.length === 0) return;
+      const both = names.length > 1;
+      const own = both || groups.includes(names[0]);
+      const constant = held.length > 0 && own ? L(`, ${held.map(quote).join(", ")} held constant`, `، بتثبيت ${held.map(quote).join(" و")}`) : "";
+      const label = both
+        ? L(`The difference in ${quote(outcome)} by ${quote(names[0])} changes with ${quote(names[1])}${constant}`, `تغير فرق ${quote(outcome)} حسب ${quote(names[0])} من فئة إلى أخرى في ${quote(names[1])}${constant}`)
+        : own
+          ? L(`${outcome} by ${names[0]}${constant}`, `${outcome} حسب ${names[0]}${constant}`)
+          : L(`${quote(names[0])} with ${quote(outcome)}, inside the same group`, `${quote(names[0])} مع ${quote(outcome)} داخل المجموعة نفسها`);
+      byP(cell(t, i, "p"), { key: `effect:${row.label.key}`, names: [outcome, ...names], main: own, label }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df"), error]), part("ηp²", "partial_eta2", cell(t, i, "partial_eta2")));
+    });
+  }
+
+  /** One finding for each factor of a model, in the words of an ordinary regression. */
+  const factorRows = (t: ResultTable | undefined, held: string) =>
+    t?.rows.forEach((row, i) => {
+      if (row.label.key === "constant") return;
+      const [, side] = row.label.key.split("|");
+      const b = cell(t, i, "b");
+      const name = row.label.names.join(" - ");
+      const where = side === "within" ? L(", inside a place", "، داخل المكان") : side === "between" ? L(", between places", "، بين الأماكن") : "";
+      byP(cell(t, i, "p"), { key: `factor:${row.label.key}`, names: [name, outcome], main: false, about: [result.analysis, side ?? "", name, outcome].join("|"), label: `${L(`${quote(name)} with ${quote(outcome)}`, `${quote(name)} مع ${quote(outcome)}`)}${where}${held}`, sign: signOf(b), directions: together }, part("B", "b", b), part("t", "t", cell(t, i, "t"), [cell(t, i, "df")]));
+    });
+
+  if (result.analysis === "nested") {
+    const place = find(result, "place_share");
+    byP(cell(place, 0, "p"), { key: "places", names: [outcome, result.group ?? ""], label: L(`Differences in ${quote(outcome)} between the places (${quote(result.group ?? "")})`, `اختلاف ${quote(outcome)} بين الأماكن (${quote(result.group ?? "")})`) }, part("ICC", "icc", cell(place, 0, "icc")), part("χ²", "chi2", cell(place, 0, "chi2")));
+    factorRows(find(result, "nested_coefficients"), L(", allowing for the place", "، مع مراعاة المكان"));
+  }
+
+  if (result.analysis === "growth") {
+    const t = find(result, "growth_coefficients");
+    const numbers = (key: string) => [part("B", "b", cell(t, key, "b")), part("t", "t", cell(t, key, "t"), [cell(t, key, "df")])];
+    const waves = namesOf("growth_means");
+    // With reasons in the model, this is the change of the people that the others are compared with.
+    const base = result.notes.filter((n) => n.code === "reference_group").map((n) => n.detail.names.join(" - "));
+    byP(cell(t, "step", "p"), { key: "step", names: waves, label: `${L("Change with each unit of time", "التغير مع كل وحدة زمن")}${base.length > 0 ? ` (${base.map(quote).join(L(", ", "، "))})` : ""}`, sign: signOf(cell(t, "step", "b")), directions: [L("It goes down", "ينخفض"), L("It goes up", "يرتفع")] }, ...numbers("step"));
+    t?.rows.forEach(({ label }) => {
+      if (!label.key.endsWith("|time")) return;
+      const name = label.names.join(" - ");
+      byP(cell(t, label.key, "p"), { key: `reason:${label.key}`, names: [name], main: false, label: L(`The change differs with ${quote(name)}`, `التغير يختلف حسب ${quote(name)}`), sign: signOf(cell(t, label.key, "b")), directions: [L("A smaller rise, or a larger fall", "ارتفاع أقل أو انخفاض أكبر"), L("A larger rise, or a smaller fall", "ارتفاع أكبر أو انخفاض أقل")] }, ...numbers(label.key));
+    });
+  }
+
+  if (result.analysis === "missing_answers") {
+    const [model, t] = [find(result, "missing_model"), find(result, "missing_coefficients")];
+    const factors = t?.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names) ?? [];
+    byP(cell(model, "filled", "p"), { key: "model", names: [outcome, ...factors], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(model, "filled", "f"), [cell(model, "filled", "df1"), cell(model, "filled", "df2")]), part("R²", "r2", cell(model, "filled", "r2")));
+    factorRows(t, L(", the other factors held constant", "، بتثبيت باقي العوامل"));
+  }
+
+  if (result.analysis === "profiles") {
+    const [test, others] = [find(result, "profile_test"), find(result, "profile_differences")];
+    const k = find(result, "profile_sizes")?.rows.length ?? 1;
+    const names = namesOf("profile_means");
+    byP(cell(test, 0, "p"), { key: "groups", names, label: L(`${k} groups against ${k - 1}`, `${k} أنواع مقابل ${k - 1}`) });
+    const col = others?.columns.some((c) => c.key === "p_holm") ? "p_holm" : "p";
+    others?.rows.forEach((row, i) => byP(cell(others, i, col), { key: `other:${row.label.key}`, names: row.label.names, main: false, label: L(`The groups differ in ${quote(row.label.names.join(" - "))}`, `الأنواع تختلف في ${quote(row.label.names.join(" - "))}`) }, part("χ²", "chi2", cell(others, i, "chi2"), [cell(others, i, "df")])));
   }
 
   if (result.analysis === "cause_map" && result.map) {

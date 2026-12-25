@@ -9,11 +9,11 @@ import { explainOutputError } from "../i18n/outputs";
 import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { NEW_CHAPTER, decide, disagreements, kindOf, mixesVersions, parseHypotheses, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
+import { NEW_CHAPTER, decide, disagreements, isPrivate, kindOf, mixesVersions, parseHypotheses, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { buildChapter } from "./chapterReport";
 import { testName } from "./findings";
 import { titleOf } from "./outputExport";
-import { isOutOfDate, type AnalysisItem } from "./outputs";
+import { isItemOutOfDate, type AnalysisItem } from "./outputs";
 import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
 
@@ -33,6 +33,7 @@ const LinkEditor: React.FC<{
   const { locale } = useI18n();
   const t = chapterText[locale];
   const keys = useMemo(() => tableKeys(item.result), [item.result]);
+  const offered = keys.filter((_, i) => !isPrivate(item.result, i));
   const tables = useMemo(() => buildReport(item.result, locale).tables, [item.result, locale]);
   const chosenKeys = chosen.map((f) => f.key);
   const directions = chosen.find((f) => f.directions)?.directions;
@@ -85,9 +86,9 @@ const LinkEditor: React.FC<{
           </select>
         </label>
       )}
-      <Disclosure title={t.tables} hint={`${keys.filter((k) => !link.skip.includes(k)).length} / ${keys.length}`}>
+      <Disclosure title={t.tables} hint={`${offered.filter((k) => !link.skip.includes(k)).length} / ${offered.length}`}>
         <div className="ch-findings">
-          {keys.map((key, i) => (
+          {keys.map((key, i) => isPrivate(item.result, i) ? null : (
             <label key={key} className="da-check">
               <input type="checkbox" checked={!link.skip.includes(key)} onChange={(e) => onChange({ ...link, skip: toggle(link.skip, key, !e.target.checked) })} />
               <bdi>{tables[i]?.title}</bdi>
@@ -259,7 +260,7 @@ export const ChapterView: React.FC<{
               <LinkEditor
                 key={one.item.id}
                 linked={one}
-                stale={isOutOfDate(one.item.result, data)}
+                stale={isItemOutOfDate(one.item, data)}
                 onShow={() => onShowResult(one.item.id)}
                 onRemove={() => edit(h.id, { results: h.results.filter((l) => l !== one.link) })}
                 onChange={(next) => edit(h.id, { results: h.results.map((l) => (l === one.link ? next : l)) })}

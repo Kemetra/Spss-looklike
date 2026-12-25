@@ -12,6 +12,7 @@ use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::planning::{PlanResult, RehearsalPlan, SamplePlan, Saved};
 use thesis_studio_core::prepare::Preparation;
+use thesis_studio_core::r_code::{RCode, RCodeRequest};
 use thesis_studio_core::r_commands::{Command as RCommand, CommandForm};
 use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::AppService;
@@ -504,6 +505,22 @@ fn load_outputs_draft(state: State<'_, AppState>) -> Result<Option<serde_json::V
 }
 
 #[tauri::command(async)]
+fn save_analysis_history(
+    state: State<'_, AppState>,
+    steps: serde_json::Value,
+) -> Result<(), String> {
+    state
+        .service
+        .save_analysis_history(&steps)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn load_analysis_history(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+    state.service.load_analysis_history().map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn save_output_file(
     state: State<'_, AppState>,
     path: String,
@@ -526,6 +543,20 @@ fn read_thesis(
     path: String,
 ) -> Result<thesis_studio_core::thesis_file::ThesisFile, String> {
     state.service.read_thesis(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn write_thesis_copy(
+    state: State<'_, AppState>,
+    path: String,
+    dest: String,
+    sha256: String,
+    edits: Vec<thesis_studio_core::thesis_file::ThesisEdit>,
+) -> Result<(), String> {
+    state
+        .service
+        .write_thesis_copy(&path, &dest, &sha256, &edits)
+        .map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -675,6 +706,23 @@ fn write_script_file(state: State<'_, AppState>, path: String, code: String) -> 
 }
 
 #[tauri::command(async)]
+fn r_code(state: State<'_, AppState>, ask: RCodeRequest) -> Result<RCode, String> {
+    state.service.r_code(&ask).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn save_r_code(
+    state: State<'_, AppState>,
+    ask: RCodeRequest,
+    dest_path: String,
+) -> Result<String, String> {
+    state
+        .service
+        .save_r_code(&ask, &dest_path)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn save_dataset(
     state: State<'_, AppState>,
     token: String,
@@ -814,9 +862,12 @@ pub fn run() {
             load_analysis_session,
             save_outputs_draft,
             load_outputs_draft,
+            save_analysis_history,
+            load_analysis_history,
             save_output_file,
             open_output_file,
             read_thesis,
+            write_thesis_copy,
             run_number_check,
             save_plan,
             load_plan,
@@ -835,6 +886,8 @@ pub fn run() {
             command_forms,
             read_script_file,
             write_script_file,
+            r_code,
+            save_r_code,
             export_reports,
             save_dataset,
             ai_has_key,

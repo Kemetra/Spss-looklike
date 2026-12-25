@@ -16,6 +16,8 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "pls_paths", value: "b", p: ["p"] },
   { table: "map_effect", value: "b", p: ["p"], only: ["held"] },
   { table: "importance", value: "share_percent", not: ["together"] },
+  { table: "logit_coefficients", value: "b", p: ["p"], not: ["constant"] },
+  { table: "between_effects", value: "f", p: ["p"], not: ["corrected_model", "intercept"] },
   { table: "coefficients", value: "b", p: ["p"], not: ["constant"] },
   { table: "reliability", value: "alpha" },
   { table: "descriptives", value: "mean" },
