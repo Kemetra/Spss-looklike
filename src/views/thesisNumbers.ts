@@ -215,6 +215,8 @@ export const isSerial = (heading: string, values: number[]) =>
 /** Whether a saved value, rounded as the thesis rounds, gives the number in the thesis. */
 export function agrees(n: ThesisNumber, saved: number): boolean {
   if (n.bound) return n.bound === "<" ? saved < n.value : saved > n.value;
+  // Most pairs are far apart. Rounding is slow, and a long thesis compares millions of pairs.
+  if (Math.abs(n.value - saved) > 0.5 * 10 ** -n.decimals + 0.002 + Math.abs(saved) * 1e-11) return false;
   // The app shows three decimals, so 3.4449 may have been read as 3.445 and written as 3.45.
   const shown = Math.sign(saved) * Number(`${Math.round(Number(`${Math.abs(saved).toPrecision(12)}`) * 1000 + 1e-9)}e-3`);
   const near = (x: number) => Math.abs(n.value - x) <= 0.5 * 10 ** -n.decimals + 1e-9;
@@ -223,11 +225,13 @@ export function agrees(n: ThesisNumber, saved: number): boolean {
 }
 
 const COUNTS = new Set(["n", "count", "missing", "items", "rank", "df", "df1", "df2"]);
+const figuresOf = new WeakMap<ThesisNumber, number>();
 /** How much a number says about where it came from: its significant digits. */
 export function weight(n: ThesisNumber, key: string): number {
   if (n.bound || n.value === 0 || n.value === 1) return 0;
   if (COUNTS.has(key)) return Math.abs(n.value) >= 10 ? 1 : 0.5;
   if (n.decimals > 12) return 4;
-  const figures = String(Math.abs(n.value).toFixed(n.decimals)).replace(".", "").replace(/^0+/, "").length;
+  const figures = figuresOf.get(n) ?? Math.abs(n.value).toFixed(n.decimals).replace(".", "").replace(/^0+/, "").length;
+  figuresOf.set(n, figures);
   return Math.min(figures, key.endsWith("percent") || key === "weight" ? 3 : 4);
 }

@@ -70,6 +70,7 @@ const TESTS: Record<string, Pair> = {
   fisher_simulated: ["Fisher's exact test (simulated)", "اختبار فيشر الدقيق بالمحاكاة"],
   mcnemar: ["McNemar test", "اختبار ماكنيمار"],
   mcnemar_exact: ["Exact McNemar test", "اختبار ماكنيمار الدقيق"],
+  shake: ["The main analysis beside every other defensible choice (multiverse analysis)", "التحليل الأساسي بجانب كل الاختيارات الأخرى المقبولة (Multiverse analysis)"],
   cause_map: ["Linear regression that holds the causes of a stated map constant", "الانحدار الخطي مع تثبيت الأسباب التي تحددها خريطة مفترضة"],
   prediction: ["Cross-validation of a linear regression", "التحقق المتقاطع لنموذج انحدار خطي"],
 };

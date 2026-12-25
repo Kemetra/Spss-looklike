@@ -28,6 +28,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - `src/views/{viva,vivaReport}.ts`, `src/views/VivaView.tsx` — **Viva room**: questions that a committee may ask, made by fixed rules from the saved results, each with its numbers. Plan: `docs/plans/2026-12-25-viva-room.md`.
 - `src-tauri/resources/r_bridge/{mixed,missing,profiles}.R`, `src/views/{FurtherPicker.tsx,furtherReport.ts}` — people inside places (multilevel), change over three or more times, regression with missing answers (multiple imputation) and hidden groups (latent profiles), in our own base R ([plan, comparisons and limits](docs/plans/2026-12-25-places-change-gaps-groups.md)).
 - `src-tauri/crates/ai/` — **Optional AI assistant**, off until a person turns it on and adds their own key ([design](docs/superpowers/specs/2026-12-24-optional-ai-assistant-design.md)). It fills in the analysis form, explains a result or drafts a paragraph. It never calculates or runs anything, its requests have no place for data rows, and `core` does not depend on it.
+- `src-tauri/resources/r_bridge/shake.R`, `src/views/{ShakePanel.tsx,shakeReport.ts}` — **Does the result hold with other choices?**: the main analysis beside every other defensible choice, after its reason is written ([plan](docs/plans/2026-12-25-shake-the-result.md)).
 - **R scripts** (`core/src/r_jobs.rs`, `src/views/ScriptsView.tsx`): the person writes or opens an R script, runs it on the open file, and installs or updates R libraries from CRAN ([plan](docs/plans/2026-12-25-r-scripts.md)). Separate from the menu analyses, which never run the person's code.
 - `src-tauri/` — Tauri 2 desktop binary with minimal permissions (`core:default`, `dialog:allow-open`, `dialog:allow-save`), static audited `resources/r_bridge/invoke_approved.R` (incl. validated `custom_r_entrypoint`), and the dev/E2E-only `crates/preview_bridge/` server, which is not part of the installer.
 - `src/` — Unified 5-area bilingual (EN/AR RTL) React frontend with Archival Monograph design tokens, ECharts visual intelligence (Forest, Fit, Reliability, Diagnostics, Comparison Sensitivity, and interactive 5-column Lineage Graph with SVG/3× PNG export and mandatory tabular toggles), Onboarding Manifest Wizard, Quick Evidence Search, Environment Doctor, Academic Export Bundle + Printable Preview, and Advisory Explainer.
@@ -58,6 +59,7 @@ python3 e2e/cause_map.py  # needs R; drawing a cause map and its answer
 python3 e2e/command_screens.py  # needs R; a screen for any R command
 python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
 python3 e2e/r_code.py     # needs R; the R code of every kind of result (also: r_code.py every_kind)
+python3 e2e/shake.py     # needs R; the main analysis beside every other defensible choice
 python3 e2e/thesis.py  # needs R; an invented thesis against saved results
 python3 e2e/group_tests.py  # needs R; rank, paired and category tests
 python3 e2e/planning.py  # needs R; saved scales, sample sizes, rehearsal on invented answers
