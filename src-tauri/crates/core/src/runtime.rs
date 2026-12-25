@@ -271,21 +271,31 @@ fn quiet_command(program: &Path) -> Command {
     cmd
 }
 
+fn ask_version(rscript: &Path) -> Option<String> {
+    let out = quiet_command(rscript).arg("--version").output().ok()?;
+    // Rscript --version writes to stderr on older R and stdout on newer R.
+    version_line(&format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    ))
+}
+
+/// The line that names the version. A warning can stand before it.
+fn version_line(text: &str) -> Option<String> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| line.contains("version") && first_version(line).is_some())
+        .map(str::to_string)
+}
+
 /// Read-only: asks Rscript for its version and installed packages. Never installs or modifies R.
 pub fn probe_r(rscript: &Path) -> RProbe {
-    let mut probe = RProbe::default();
-    // Rscript --version writes to stderr on older R and stdout on newer R.
-    if let Ok(out) = quiet_command(rscript).arg("--version").output() {
-        let combined = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let line = combined.lines().next().unwrap_or("").trim();
-        if !line.is_empty() {
-            probe.version = Some(line.to_string());
-        }
-    }
+    let mut probe = RProbe {
+        // One failed start on a busy computer must not read as "R is missing", so ask twice.
+        version: ask_version(rscript).or_else(|| ask_version(rscript)),
+        ..RProbe::default()
+    };
 
     let pkg_expr = "ip <- installed.packages()[,c('Package','Version'),drop=FALSE]; cat(paste0(ip[,1],'=',ip[,2]), sep='\\n'); cat('__BLAS__=', extSoftVersion()[['BLAS']], '\\n', sep=''); cat('__LAPACK__=', La_library(), '\\n', sep='')";
     let Ok(out) = quiet_command(rscript)
@@ -553,6 +563,15 @@ mod tests {
         // The installer writes this last.
         std::fs::write(home.join("unins000.dat"), "").unwrap();
         bin.join(RSCRIPT)
+    }
+
+    #[test]
+    fn reads_the_version_of_r_after_a_warning() {
+        let line = "Rscript (R) version 4.6.2 (2026-10-31)";
+        assert_eq!(version_line(line).as_deref(), Some(line));
+        let warned = format!("\nWARNING: ignoring environment value of R_HOME\n{line}\n");
+        assert_eq!(version_line(&warned).as_deref(), Some(line));
+        assert_eq!(version_line("R could not start\n"), None);
     }
 
     #[test]
