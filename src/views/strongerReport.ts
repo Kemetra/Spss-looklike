@@ -203,10 +203,12 @@ function describeMust({ result, report, say, foot, find, notes, num, pText, quot
       `لم تظهر قيمة عالية في ${y} من غير ${low ? "انخفاض" : "قدر كافٍ من"} ${quote(r.name)}. والركن الخالي يأخذ ${num("steps_d", r.d)} من الرسم، وهو حجم ${size[1]} (${pText(r.p)}).`,
     );
     const needed = at(levels, high, r.key);
-    const value = num("y_value", at(levels, high, "y_value"));
+    // "35.000" reads as thousands in a sentence.
+    const short = (v: number | null) => ltr(String(Number((v ?? 0).toFixed(2))));
+    const value = short(at(levels, high, "y_value"));
     if (needed !== null) say(
-      `Nobody reached ${value} in ${y} with ${low ? "more" : "less"} than ${num("b", needed)} in ${quote(r.name)}.`,
-      `لم يصل أحد إلى ${value} في ${y} وعنده ${low ? "أكثر" : "أقل"} من ${num("b", needed)} في ${quote(r.name)}.`,
+      `Nobody reached ${value} in ${y} with ${low ? "more" : "less"} than ${short(needed)} in ${quote(r.name)}.`,
+      `لم يصل أحد إلى ${value} في ${y} وعنده ${low ? "أكثر" : "أقل"} من ${short(needed)} في ${quote(r.name)}.`,
     );
     if (Math.abs(r.one - r.d) > Math.max(0.05, r.d / 4)) say(
       `This rests on few people: without a single one of them, the size becomes ${num("steps_d", r.one)}.`,

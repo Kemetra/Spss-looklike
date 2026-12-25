@@ -54,8 +54,9 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
   const { form } = choice;
   const read = readChoiceForm(form);
   const problem = "problem" in read ? read.problem : null;
-  const wanted = "parts" in read ? { parts: read.parts, none: form.none, questions: read.questions, options: form.options } : null;
-  const stale = plan !== null && JSON.stringify(wanted) !== JSON.stringify({ parts: plan.parts, none: plan.none, questions: plan.sets.length, options: plan.sets[0].length });
+  /** What the questions rest on. Lists only, because what was kept comes back with its fields in another order. */
+  const basis = (parts: ChoicePlan["parts"], none: boolean, questions: number, options: number) => JSON.stringify([parts.map((p) => [p.name, p.levels]), none, questions, options]);
+  const stale = plan !== null && (!("parts" in read) || basis(read.parts, form.none, read.questions, form.options) !== basis(plan.parts, plan.none, plan.sets.length, plan.sets[0].length));
   const touched = form.parts.some((p) => p.name || p.levels);
   const setPart = (i: number, patch: Partial<ChoicePart>) => setChoiceForm({ parts: form.parts.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const titles = plan ? choiceTitles(plan, locale) : [];
@@ -101,7 +102,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
                 <textarea className="input pl-levels" rows={4} dir="auto" value={p.levels} onChange={(e) => setPart(i, { levels: e.target.value })} />
               </label>
               {form.parts.length > 2 && (
-                <button type="button" className="btn btn-sm" aria-label={t.removePart(i + 1)} title={t.removePart(i + 1)} onClick={() => setChoiceForm({ parts: form.parts.filter((_, j) => j !== i) })}>
+                <button type="button" className="btn btn-sm pl-remove" aria-label={t.removePart(i + 1)} title={t.removePart(i + 1)} onClick={() => setChoiceForm({ parts: form.parts.filter((_, j) => j !== i) })}>
                   <X size={14} aria-hidden="true" />
                 </button>
               )}

@@ -128,14 +128,18 @@ must_drawing <- function(v, x, y, border, turn) {
   for (i in seq_along(border$x)) put(paste0("must_steps:", v), paste0("step", i), x = turn * border$x[[i]], y_value = border$y[[i]])
   if (!is.na(border$slope)) put(paste0("must_line:", v), "line", slope = turn * border$slope, intercept = border$intercept)
   cell <- function(z, k) pmin(k, 1L + floor(k * (z - min(z)) / (max(z) - min(z))))
-  middle <- function(z, i, k) min(z) + (i - 0.5) / k * (max(z) - min(z))
+  middle <- function(z, i, k) min(z) + (as.numeric(i) - 0.5) / k * (max(z) - min(z))
   a <- cell(x, MUST_CELLS[["across"]])
   u <- cell(y, MUST_CELLS[["up"]])
   counts <- table(a, u)
   row <- 0L
   for (i in rownames(counts)) for (j in colnames(counts)) if (counts[i, j] > 0L) {
     row <- row + 1L
-    put(paste0("must_cells:", v), paste0("cell", row), x = middle(x, as.numeric(i), MUST_CELLS[["across"]]), y_value = middle(y, as.numeric(j), MUST_CELLS[["up"]]), n = counts[i, j])
+    # The people of a cell stand where one of them is. The middle of the cell can lie in the empty corner.
+    here <- which(a == as.numeric(i) & u == as.numeric(j))
+    far <- ((x[here] - middle(x, i, MUST_CELLS[["across"]])) / (max(x) - min(x)))^2 + ((y[here] - middle(y, j, MUST_CELLS[["up"]])) / (max(y) - min(y)))^2
+    one <- here[[which.min(far)]]
+    put(paste0("must_cells:", v), paste0("cell", row), x = x[[one]], y_value = y[[one]], n = counts[i, j])
   }
   put(paste0("must_edges:", v), "edges", x_min = min(x), x_max = max(x), y_min = min(y), y_max = max(y))
 }
