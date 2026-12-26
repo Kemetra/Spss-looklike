@@ -342,6 +342,36 @@ fn numbers_of(table: &SimpleTable, column: usize, wide: bool) -> Option<Numbers>
     (column > 0 && found * 2 > cells.len()).then_some(all)
 }
 
+/// The same words with "r = 0.44" and "p < .001" in one piece: at the end of a line the sign would
+/// stand without its number.
+pub(crate) fn unbroken(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find([' ', '\u{a0}']) {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        let mut next = from.chars().skip(1);
+        let sign = next.next().filter(|c| "=<>≤≥".contains(*c));
+        let spaced = matches!(next.next(), Some(' ' | '\u{a0}'));
+        let number =
+            (next.find(|c| !"-−.\u{200e}".contains(*c))).is_some_and(|c| c.is_ascii_digit());
+        let name = before.ends_with(|c: char| c.is_alphanumeric() || "²)\u{200e}".contains(c));
+        let space = from.chars().next().map_or(1, char::len_utf8);
+        rest = match sign {
+            Some(sign) if spaced && number && name => {
+                out.extend(['\u{a0}', sign, '\u{a0}']);
+                let after = &from[space + sign.len_utf8()..];
+                &after[after.chars().next().map_or(0, char::len_utf8)..]
+            }
+            _ => {
+                out.push_str(&from[..space]);
+                &from[space..]
+            }
+        };
+    }
+    out + rest
+}
+
 /// Whether each column holds sentences, such as the items of a questionnaire. They are read from the
 /// side where the row starts; short answers and names stand in the middle.
 pub(crate) fn sentences(table: &SimpleTable) -> Vec<bool> {
@@ -619,6 +649,16 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_and_its_number_stay_in_one_line() {
+        assert_eq!(
+            unbroken("up (r = -0.442, p < .001). A = B, 5 < x"),
+            "up (r\u{a0}=\u{a0}-0.442, p\u{a0}<\u{a0}.001). A = B, 5 < x"
+        );
+        let same = "R²\u{a0}=\u{a0}0.29 of it ";
+        assert_eq!(unbroken(same), same);
+    }
 
     fn left(text: &str) -> Vec<String> {
         let mut parts = pieces(text);

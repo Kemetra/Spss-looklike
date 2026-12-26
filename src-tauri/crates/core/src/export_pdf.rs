@@ -2,10 +2,12 @@
 //! Typst's language and set by its library, inside the app. Every text is passed as a quoted
 //! string, so nothing in a result is read as a command.
 
-use crate::export_docs::{Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone};
+use crate::export_docs::{
+    contents, Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone,
+};
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
 use crate::table_shape::{
-    has_two_rows, one_letter, plain, sentences, shape, term_of, with_marks, SIDE,
+    has_two_rows, one_letter, plain, sentences, shape, term_of, unbroken, with_marks, SIDE,
 };
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -107,7 +109,8 @@ struct Writer<'a> {
 
 impl Writer<'_> {
     fn paragraph(&mut self, text: &str, rtl: bool, letters: &str) {
-        let _ = writeln!(self.code, "#par(text({letters}{}))", words(text, rtl));
+        let text = words(&unbroken(text), rtl);
+        let _ = writeln!(self.code, "#par(text({letters}{text}))");
     }
 
     fn note(&mut self, text: &str, rtl: bool) {
@@ -493,6 +496,14 @@ fn set(docs: &[SimpleDoc], look: &Look) -> Result<PagedDocument, String> {
         ),
         pictures: Vec::new(),
     };
+    if let Some((name, rtl)) = contents(docs) {
+        let dir = if rtl { "rtl" } else { "ltr" };
+        let _ = writeln!(
+            writer.code,
+            "#[#set text(dir: {dir})\n#set par(leading: 0.8em, spacing: 1.2em)\n#heading(level: 1, outlined: false, bookmarked: false, {})\n#outline(title: none, depth: 1)]\n#pagebreak()",
+            words(name, rtl)
+        );
+    }
     for doc in docs {
         writer.doc(doc);
     }

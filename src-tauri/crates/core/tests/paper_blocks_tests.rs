@@ -1,5 +1,7 @@
 use std::io::{Cursor, Read};
 use thesis_studio_core::export_docs::{simple_docx, SimpleDoc};
+use thesis_studio_core::export_pdf::pdf;
+use thesis_studio_core::export_xlsx::workbook;
 use thesis_studio_core::look::Look;
 
 /// A published source is left to right with one part in italics; bars carry their numbers as text.
@@ -89,4 +91,56 @@ fn a_column_of_sentences_is_read_from_its_start() {
         widths[0] < 1200 && widths[2] < 2500 && widths[1] > 5000,
         "{widths:?}"
     );
+}
+
+fn part(bytes: Vec<u8>, name: &str) -> String {
+    let mut text = String::new();
+    (zip::ZipArchive::new(Cursor::new(bytes)).unwrap())
+        .by_name(name)
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    text
+}
+
+/// Twelve results are 26 pages: a reader needs a way to one of them.
+#[test]
+fn a_file_of_many_results_starts_with_a_list_of_them() {
+    for (locale, name) in [("en", "Contents"), ("ar", "المحتويات")] {
+        let docs = |n: usize| -> Vec<SimpleDoc> {
+            (0..n)
+                .map(|i| {
+                    serde_json::from_value(serde_json::json!({"locale": locale, "title": format!("Result {i}'s [x]"), "answer": true,
+                        "paragraphs": [format!("Answer {i} (r = 0.442, p < .001).")], "tables": [], "footnotes": []}))
+                    .unwrap()
+                })
+                .collect()
+        };
+        let look = Look::default();
+        let few = part(simple_docx(&docs(3), &look).unwrap(), "word/document.xml");
+        assert!(!few.contains("w:hyperlink") && !few.contains("TOC"));
+        let xml = part(simple_docx(&docs(4), &look).unwrap(), "word/document.xml");
+        for n in 0..4 {
+            assert_eq!(xml.matches(&format!("w:anchor=\"_Toc{n}\"")).count(), 1);
+            let mark = xml.find(&format!("w:name=\"_Toc{n}\"")).unwrap();
+            assert!(xml[..mark].rfind("Heading1") > xml[..mark].rfind("</w:p>"));
+        }
+        let count = |what: &str| xml.matches(&format!("w:fldCharType=\"{what}\"")).count();
+        assert_eq!((count("begin"), count("separate"), count("end")), (1, 1, 1));
+        assert!(xml.contains(name) && xml.contains("p\u{a0}&lt;\u{a0}.001"));
+
+        let sheets = |n: usize| part(workbook(&docs(n), &look).unwrap(), "xl/workbook.xml");
+        assert_eq!(sheets(3).matches("<sheet ").count(), 3);
+        assert_eq!(sheets(4).matches("<sheet ").count(), 5);
+        let first = part(
+            workbook(&docs(4), &look).unwrap(),
+            "xl/worksheets/sheet1.xml",
+        );
+        // The name of a sheet has no brackets, and its own quotation mark is written twice.
+        assert!(
+            first.contains("location=\"'2. Result 1''s x'!A1\""),
+            "{first}"
+        );
+        assert!(pdf(&docs(4), &look).unwrap().starts_with(b"%PDF"));
+    }
 }

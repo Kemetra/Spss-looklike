@@ -5,7 +5,7 @@ use crate::models::{
     ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
     RunRecord, ScientificStatus, Workspace, WorkspaceHealth,
 };
-use crate::table_shape::{closed, pieces, Head};
+use crate::table_shape::{closed, pieces, unbroken, Head};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -1128,13 +1128,62 @@ impl SimpleTable {
     }
 }
 
+/// From this many results on, a file starts with a list of them.
+const MANY: usize = 4;
+
+/// The heading of the list of results, and whether it is read from the right.
+pub(crate) fn contents(docs: &[SimpleDoc]) -> Option<(&'static str, bool)> {
+    let rtl = docs.first()?.locale.eq_ignore_ascii_case("ar");
+    (docs.len() >= MANY).then_some((
+        if rtl {
+            "المحتويات"
+        } else {
+            "Contents"
+        },
+        rtl,
+    ))
+}
+
 pub fn simple_docx(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
     let mut plots = Vec::new();
-    let body: String = docs
-        .iter()
-        .map(|d| simple_body(d, &mut plots, look))
-        .collect();
+    let mut body =
+        contents(docs).map_or_else(String::new, |(name, rtl)| w_contents(name, docs, rtl));
+    let listed = !body.is_empty();
+    for (n, doc) in docs.iter().enumerate() {
+        let own = simple_body(doc, &mut plots, look);
+        body.push_str(&match listed {
+            true => around(
+                &own,
+                &format!(r#"<w:bookmarkStart w:id="{n}" w:name="_Toc{n}"/>"#),
+                &format!(r#"<w:bookmarkEnd w:id="{n}"/>"#),
+            ),
+            false => own,
+        });
+    }
     package_docx(&body, &plots, &look.word_styles())
+}
+
+/// Puts something before and after the words of the first paragraph.
+fn around(xml: &str, before: &str, after: &str) -> String {
+    let words = xml.replacen("</w:pPr>", &format!("</w:pPr>{before}"), 1);
+    words.replacen("</w:p>", &format!("{after}</w:p>"), 1)
+}
+
+/// A table of contents that Word knows as its own: each name leads to its result, and "Update
+/// field" adds the numbers of the pages. The results start on the next page.
+fn w_contents(name: &str, docs: &[SimpleDoc], rtl: bool) -> String {
+    const FIELD: &str = r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \o "1-1" \h \z \u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#;
+    let mut xml = w_line(name, "Contents", rtl, "", "");
+    for (n, doc) in docs.iter().enumerate() {
+        let link = format!(r#"<w:hyperlink w:anchor="_Toc{n}" w:history="1">"#);
+        let start = if n == 0 { FIELD } else { "" };
+        xml.push_str(&around(
+            &w_p(&doc.title, "TOC1", rtl, false, false),
+            &format!("{start}{link}"),
+            "</w:hyperlink>",
+        ));
+    }
+    xml + r#"<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:br w:type="page"/></w:r></w:p>"#
 }
 
 fn w_code(text: &str) -> String {
@@ -1250,9 +1299,7 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
     let mut body = w_p(&doc.title, "Heading1", rtl, false, true);
     for (n, text) in doc.paragraphs.iter().enumerate() {
         // Cut in two in Arabic text, "p < .001" reads as if the sign were turned round.
-        let text = ["<", ">", "="].iter().fold(text.clone(), |t, sign| {
-            t.replace(&format!("p {sign} "), &format!("p\u{a0}{sign}\u{a0}"))
-        });
+        let text = unbroken(text);
         let style = if n == 0 && doc.answer { "Answer" } else { "" };
         body.push_str(&w_p(&text, style, rtl, false, false));
     }
@@ -1298,13 +1345,13 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
             SimpleBlock::Text { text, tone } if *tone == Tone::Note && !is_note(n + 1) => {
                 let letters = if rtl { "" } else { "<w:i/><w:iCs/>" };
                 let room = r#"<w:spacing w:after="200"/>"#;
-                body.push_str(&w_line(text, "Note", rtl, room, letters));
+                body.push_str(&w_line(&unbroken(text), "Note", rtl, room, letters));
             }
             SimpleBlock::Text { text, tone } => {
                 let (strong, note) = (*tone == Tone::Strong, *tone == Tone::Note);
                 // Arabic letters have no italics.
                 body.push_str(&w_p(
-                    text,
+                    &unbroken(text),
                     if note { "Note" } else { "" },
                     rtl,
                     note && !rtl,
@@ -1332,7 +1379,7 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
     }
     for (n, text) in doc.footnotes.iter().enumerate() {
         let style = if doc.is_source(n) { "Source" } else { "Note" };
-        body.push_str(&w_p(text, style, rtl, false, false));
+        body.push_str(&w_p(&unbroken(text), style, rtl, false, false));
     }
     body
 }
