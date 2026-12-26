@@ -1,4 +1,6 @@
 import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import { ownName } from "./analysisChoices";
+import { FILTER, olderScores } from "./foundScores";
 import { plainText } from "./questionnaire";
 
 /** Finds the columns of a file in a sentence, in Arabic and in English, from their names and their answers. What could be two columns is neither. */
@@ -146,10 +148,17 @@ function namesOf(name: string): string[] {
   return [name, name.replace(/\([^()]*\)/g, " "), ...(inside ? [inside] : []), ...(parts.length > 1 ? parts : [])];
 }
 
+/** Every name that the file has for a column. A short name of one or two letters is too little to look for in a sentence. */
+const textsOf = ({ name, description, code }: DataColumn) => [name, description ?? "", code && code.length > 2 ? code : ""].filter(Boolean);
+
 /** The columns that a hypothesis can speak of: the scores of the axes, and what is not an item of one. */
 export function candidatesOf(data: DatasetSummary): Candidate[] {
   const items = new Set(data.columns.flatMap((c) => (c.origin?.type === "score" ? c.origin.items : [])));
   const from = (c: DataColumn) => (c.origin?.type === "reversed" || c.origin?.type === "coded" ? c.origin.from : null);
+  // An axis takes the place of the score that somebody made of the same items, and a turned copy in the file is an item too.
+  const older = olderScores(data);
+  for (const c of data.columns) if (ownName(c) === FILTER) items.add(c.key);
+  for (const { column } of [...(data.found?.copies ?? []), ...[...older.values()].map((c) => ({ column: c.key }))]) items.add(column);
   for (const c of data.columns) if (items.has(c.key) && from(c)) items.add(from(c)!);
   // An item that was turned round came from its numbers, and those from its words.
   for (const c of data.columns) if (items.has(c.key) && from(c)) items.add(from(c)!);
@@ -157,7 +166,7 @@ export function candidatesOf(data: DatasetSummary): Candidate[] {
     const score = column.origin?.type === "score";
     if ((column.origin !== null && !score) || items.has(column.key) || column.valid === 0 || column.distinct < 2) return [];
     if (column.kind === "text" && column.answers.length === 0) return [];
-    const own = [column.name, column.description ?? ""].filter(Boolean).flatMap(namesOf).map(nameWords).filter((n) => n.length > 0);
+    const own = [column, older.get(column.key)].flatMap((c) => (c ? textsOf(c) : [])).flatMap(namesOf).map(nameWords).filter((n) => n.length > 0);
     const first = (name: NameWord[], phrase: NameWord[]) => name.length > phrase.length && (phrase.every((w, i) => sameWord(w, name[i])) || phrase.every((w, i) => sameWord(w, name[name.length - phrase.length + i])));
     const known = score ? undefined : KNOWN_WORDS.find((k) => k.names.some((phrase) => own.some((name) => sameName(name, phrase)))) ?? KNOWN_WORDS.find((k) => column.kind === "text" && k.names.some((phrase) => !(phrase.length === 1 && phrase[0].some((w) => NEEDS_MORE.has(w))) && own.some((name) => first(name, phrase))));
     const group = !score && column.distinct <= FEW && (column.kind === "text" || column.labelled || column.distinct === 2 || (known?.groups ?? false));

@@ -699,11 +699,39 @@ it("looks at a new file as the app proposes, and at a known one as it was read b
   preview.mockResolvedValueOnce({ ...found, noticed: PLAIN });
   vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(found);
   await act(() => s.current.lookAt("/f.csv"));
-  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, propose: true } });
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, labelNames: true, propose: true } });
   await act(() => s.current.openLooked());
   expect(list().all[0].work.reading).toEqual(reading);
   await act(() => s.current.lookAt("/f.csv"));
   expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading });
+});
+
+it("calls the columns by their questions or by their short names, and keeps the work with them", async () => {
+  const { s, list } = await withList();
+  const codes = ["a", "b", "c"];
+  const named = (labelNames: boolean): DatasetSummary => {
+    const summary = { ...file("t", labelNames ? ["Is it easy?", "Is it fast?", "c"] : codes), reading: { header: null, decimalComma: false, labelNames } };
+    if (labelNames) summary.columns.slice(0, 2).forEach((c, i) => (c.code = codes[i]));
+    return summary;
+  };
+  vi.mocked(api.previewDataset).mockResolvedValue({ ...named(true), noticed: PLAIN });
+  vi.mocked(api.openPreviewedDataset).mockResolvedValue(named(true));
+  open.mockImplementation(async (_, as) => named(as?.reading?.labelNames === true));
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ chosen: ["V2"] }));
+  // Saved work goes by the names in the file, so it fits whatever the page calls them.
+  expect(s.current.snapshot()?.columns).toEqual(codes);
+  await act(() => s.current.nameByQuestions(false));
+  expect([s.current.data?.columns[1].name, s.current.choices.chosen, s.current.goneColumns, list().all.length]).toEqual(["b", ["V2"], [], 1]);
+  expect(list().all[0].work.reading?.labelNames).toBe(false);
+  await act(() => s.current.nameByQuestions(true));
+  expect([s.current.data?.columns[1].name, s.current.choices.chosen, list().all.length]).toEqual(["Is it fast?", ["V2"], 1]);
+  // Opened again, the file is called what the page before it showed, and it is the same entry.
+  vi.mocked(api.previewDataset).mockResolvedValue({ ...named(false), noticed: PLAIN });
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  expect([s.current.data?.columns[1].name, s.current.choices.chosen, list().all.length]).toEqual(["b", ["V2"], 1]);
 });
 
 it("shows a new sheet first when something about it has to be decided, and goes back to a known one at once", async () => {
@@ -894,6 +922,7 @@ it("puts two measurements into one new file, where what was decided about the fi
   await act(async () => void (await s.current.combine(how, "/both.xlsx", ["one", "two"], () => ["S1", "S2"])));
 
   expect(write).toHaveBeenCalledWith(how, "/both.xlsx", ["one", "two"]);
+  expect(open).toHaveBeenLastCalledWith("/both.xlsx", {});
   expect([s.current.error, s.current.measuring]).toEqual([null, null]);
   const { axes } = prepare.mock.calls.at(-1)![1];
   expect(axes.map((a) => [a.key, a.name, a.items, a.reversed])).toEqual([["S1", "Score (before)", ["V2", "V3"], ["R3"]], ["S2", "Score (after)", ["V4", "V5"], ["R5"]]]);
@@ -913,6 +942,12 @@ it("puts two measurements into one new file, where what was decided about the fi
   expect(list().all).toHaveLength(2);
   expect(s.current.preparation.axes.map((a) => a.name)).toEqual(["Score (before)", "Score (after)"]);
   expect(list().all[1].combined).toMatchObject({ sha256: "newer", read: [{ sha256: "one" }, { sha256: "three" }] });
+
+  // Files that are called by their questions make one that is, too.
+  const byQuestion = { header: null, decimalComma: false, labelNames: true };
+  await act(async () => void (await s.current.combine({ ...how, times: how.times.map((t) => ({ ...t, reading: byQuestion })) }, "/all.sav", ["one", "two"], () => [])));
+  expect(open).toHaveBeenLastCalledWith("/all.sav", { reading: byQuestion });
+  await act(async () => void (await s.current.openEntry(made.id)));
 
   // Nothing is lost when the file cannot be written.
   write.mockRejectedValue("data_error|measure_changed|post.csv");

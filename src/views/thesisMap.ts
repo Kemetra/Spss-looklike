@@ -5,6 +5,7 @@ import { needsOf, partsOf, stepChoices } from "./assistantPlan";
 import { axesInText, freeName, isScale, meaningOf, withoutPart, type FoundAxis } from "./axesInText";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
 import { headingOf, hypothesesIn, type PlanSection } from "./planText";
+import { scoresToTake } from "./foundScores";
 import { guessRange, itemColumns, limitCoding, nextAxisKey, suggestAxes, suggestCodings } from "./questionnaire";
 import { readHypothesis, type ReadStep, type Why } from "./readHypothesis";
 import { statedSign } from "./statedDirection";
@@ -149,12 +150,36 @@ export function rowRead(data: DatasetSummary, h: MapSource["hypotheses"][number]
   return { ...row, ...(guess && { guess }), ...(missing.length > 0 && { missing }) };
 }
 
-/** The axes that the questionnaire shows, and after them those that the names of the columns show. */
-function axesOfApp(data: DatasetSummary, base: Preparation, lines: string[]): FoundAxis[] {
-  const read = axesInText(lines, data, new Set(base.axes.flatMap((a) => a.items)));
-  const placed = new Set(read.flatMap((a) => a.items));
+/** Items that somebody turned round in the file already. */
+const turnedInFile = (data: DatasetSummary, items: string[]): MapAxis["turn"] => Object.fromEntries((data.found?.copies ?? []).filter((c) => c.turned && items.includes(c.of)).map((c) => [c.of, true]));
+
+/** The scores of the file, which can be axes at once. One with a number such as 99 in its items waits until the person says what it means. */
+const scoresOfFile = (data: DatasetSummary, base: Preparation) => scoresToTake(data, base).filter((s) => !s.score.ofScores && s.outside.length === 0);
+
+/**
+ * The axes behind the scores that the file holds, then those that the questionnaire shows, and after them those that the names of the
+ * columns show. An item that somebody turned round in the file is turned round here too.
+ */
+function axesOfApp(data: DatasetSummary, base: Preparation, lines: string[]): (FoundAxis & Pick<MapAxis, "turn">)[] {
+  const { scores = [], copies = [] } = data.found ?? {};
+  // Scores and copies of items are no items themselves.
+  const read = axesInText(lines, data, new Set([...base.axes.flatMap((a) => a.items), ...scores.map((s) => s.column), ...copies.map((c) => c.column)]));
+  const within = (a: string[], b: string[]) => a.every((k) => b.includes(k));
+  const known = scoresOfFile(data, base).map(({ score, axis }) => {
+    // The plan speaks of the axis by the name that the questionnaire gives it, also when an item was left out of the score.
+    const same = read.find((r) => sameKeys(r.items, axis.items)) ?? read.find((r) => within(axis.items, r.items) && axis.items.length * 2 > r.items.length && !read.some((o) => o !== r && within(o.items, r.items)));
+    // The file counts an item as it is although it has a turned copy of it, so the person says which is right.
+    const turn = { ...Object.fromEntries(axis.reversed.map((k) => [k, true])), ...Object.fromEntries(score.unturned.map((k) => [k, null])) };
+    return { name: same?.name ?? axis.name, items: axis.items, turn, same };
+  });
+  const more = read.filter((r) => known.every((k) => k.same !== r && (within(k.items, r.items) || within(r.items, k.items) || !k.items.some((i) => r.items.includes(i)))));
+  const placed = new Set([...known, ...more].flatMap((a) => a.items));
   const named = suggestAxes(data, base).filter((a) => !a.items.some((k) => placed.has(k)) && isScale(data.columns.filter((c) => a.items.includes(c.key))));
-  return [...read, ...named.map(({ name, items }) => ({ name: meaningOf(name, lines) ?? withoutPart(name), items }))];
+  return [
+    ...known.map(({ name, items, turn }) => ({ name, items, turn })),
+    ...more.map((a) => ({ ...a, turn: turnedInFile(data, a.items) })),
+    ...named.map(({ name, items }) => ({ name: meaningOf(name, lines) ?? withoutPart(name), items, turn: turnedInFile(data, items) })),
+  ];
 }
 
 /**
@@ -203,7 +228,7 @@ export async function drawMap(
       else {
         const key = nextAxisKey([...base.axes, ...axes.filter((a) => !a.own).map((a) => toAxis(now, a))]);
         keys.set(axis.key, key);
-        axes.push({ key, name: freeName(axis.name, data, [...base.axes, ...axes]), items, turn: Object.fromEntries(numbered(axis.reversed).filter((k) => items.includes(k)).map((k) => [k, null])), own: false });
+        axes.push({ key, name: freeName(axis.name, data, [...base.axes, ...axes]), items, turn: { ...Object.fromEntries(numbered(axis.reversed).filter((k) => items.includes(k)).map((k) => [k, null])), ...turnedInFile(now, items) }, own: false });
       }
     }
   } else {
@@ -212,7 +237,9 @@ export async function drawMap(
     const found = axesOfApp(now, base, source.lines ?? []);
     const items = new Set(found.flatMap((a) => a.items));
     codings = codings.map((c) => ({ ...c, columns: c.columns.filter((k) => items.has(codedOf(now, k) ?? "")) })).filter((c) => c.columns.length > 0);
-    found.forEach((a) => axes.push({ key: nextAxisKey([...base.axes, ...axes.map((x) => toAxis(now, x))]), name: freeName(a.name, data, [...base.axes, ...axes]), items: a.items, turn: {}, own: false }));
+    // An axis can have the name of its score in an SPSS file, whose column goes back to its short name then (`make_room` in prepare.rs).
+    const others = { ...data, columns: data.columns.filter((c) => !(c.code && data.found?.scores.some((s) => s.column === c.key))) };
+    found.forEach((a) => axes.push({ key: nextAxisKey([...base.axes, ...axes.map((x) => toAxis(now, x))]), name: freeName(a.name, others, [...base.axes, ...axes]), items: a.items, turn: a.turn, own: false }));
   }
   const drawn = preparationWith(base, { data: now, codings, axes }, words);
   now = drawn === base ? data : await look(drawn);

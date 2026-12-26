@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useI18n } from "../i18n";
 import { thesesText } from "../i18n/theses";
 import type { DataColumn } from "../types/dataAnalysis";
+import { besideName } from "../views/analysisChoices";
 import { useColumnDrag, type DropPlace, type DropPlaces } from "./useColumnDrag";
 
 const SEARCH_FROM = 12;
@@ -17,7 +18,7 @@ export const ColumnTray: React.FC<{
   const t = thesesText[locale];
   const [find, setFind] = useState("");
   const { take, flying, refused } = useColumnDrag({ places, onDrop });
-  const shown = columns.filter((c) => `${c.name} ${c.description ?? c.question ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const shown = columns.filter((c) => `${c.name} ${besideName(c) ?? c.question ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
   return (
     <details className="tray" open>
       <summary>
@@ -27,7 +28,7 @@ export const ColumnTray: React.FC<{
       {/* The lists below say the same to a screen reader. */}
       <div className="tray-columns" aria-hidden="true">
         {shown.map((c) => (
-          <span key={c.key} className="tray-column" data-column={c.key} title={c.description ?? c.question} onPointerDown={take(c)}>
+          <span key={c.key} className="tray-column" data-column={c.key} title={besideName(c) ?? c.question} onPointerDown={take(c)}>
             <bdi>{c.name}</bdi>
           </span>
         ))}

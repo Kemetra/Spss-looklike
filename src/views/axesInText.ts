@@ -161,7 +161,7 @@ const codeOf = (text: string) => text.toUpperCase().replace(/[\s_.-]/g, "");
 function codedIn(lines: string[], data: DatasetSummary, columns: DataColumn[]): FoundAxis[] {
   const byCode = new Map<string, string[]>();
   for (const c of columns) {
-    const [, code, letters] = /^((\p{L}{1,8})\d{1,3})$/u.exec(codeOf(questionName(data, c))) ?? [];
+    const [, code, letters] = /^((\p{L}{1,8})\d{1,3})$/u.exec(codeOf(c.code ?? questionName(data, c))) ?? [];
     if (code) for (const k of [code, letters]) byCode.set(k, [...(byCode.get(k) ?? []), c.key]);
   }
   const axes: FoundAxis[] = [];

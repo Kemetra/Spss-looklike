@@ -262,11 +262,11 @@ export const questionName = (data: DatasetSummary, column: DataColumn) => {
   return data.columns.find((c) => c.key === from)?.name ?? column.name;
 };
 
-/** The same with the question of the form over it, as the file has it: "Rate these [The site is clear]". */
+/** What can say which axis an item belongs to: "Rate these [The site is clear]" of a form, or `a1` of an SPSS file. */
 const wholeName = (data: DatasetSummary, column: DataColumn) => {
   const from = column.origin?.type === "coded" ? column.origin.from : null;
-  const { name, question } = data.columns.find((c) => c.key === from) ?? column;
-  return question ? `${question} [${name}]` : name;
+  const { name, question, code } = data.columns.find((c) => c.key === from) ?? column;
+  return question ? `${question} [${name}]` : (code ?? name);
 };
 
 /** Lowest and highest option, as a starting point: the answers seen need not reach both ends. */
@@ -310,7 +310,10 @@ function axisCodes(names: string[]): Set<string> {
 
 /** Axes that the column names already show and that the person has not made yet. */
 export function suggestAxes(data: DatasetSummary, preparation: Preparation): Axis[] {
-  const used = new Set(preparation.axes.flatMap((a) => a.items));
+  // The scores that the file holds already say more about their items than any name.
+  const { scores = [], copies = [] } = data.found ?? {};
+  const used = new Set([...preparation.axes.flatMap((a) => a.items), ...scores.flatMap((s) => [s.column, ...s.items]), ...copies.map((c) => c.column)]);
+  const turned = new Set(copies.flatMap((c) => (c.turned ? [c.of] : [])));
   const groups = new Map<string, { name: string; coded: boolean; columns: DataColumn[] }>();
   const items = itemColumns(data);
   const codes = axisCodes(items.map((c) => wholeName(data, c)));
@@ -328,6 +331,6 @@ export function suggestAxes(data: DatasetSummary, preparation: Preparation): Axi
     .filter((g) => g.columns.length >= (g.coded ? 2 : 3))
     .map(({ name, columns }) => {
       const [min, max] = guessRange(columns);
-      return { key: nextAxisKey(preparation.axes), name, items: columns.map((c) => c.key), reversed: [], min, max, minAnswered: 0.8 };
+      return { key: nextAxisKey(preparation.axes), name, items: columns.map((c) => c.key), reversed: columns.map((c) => c.key).filter((k) => turned.has(k)), min, max, minAnswered: 0.8 };
     });
 }

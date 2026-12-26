@@ -413,6 +413,7 @@ pub(crate) fn add_column(
         name: unique,
         description: None,
         question: None,
+        code: None,
         kind: ColumnKind::Numeric,
         valid: 0,
         missing: 0,
@@ -529,8 +530,22 @@ fn add_reversed(data: &mut Dataset, i: usize, axis: &Axis, words: &Words) -> Cor
     Ok(data.columns.len() - 1)
 }
 
+/// A score that an SPSS file has already can carry the name that the person gives to its axis. The axis is
+/// the one to read about, so the column goes back to the name in the file.
+fn make_room(data: &mut Dataset, name: &str) {
+    let columns = &mut data.summary.columns;
+    let same = columns.iter().position(|c| c.name == name);
+    let Some((i, code)) = same.and_then(|i| Some((i, columns[i].code.clone()?))) else {
+        return;
+    };
+    if columns.iter().all(|c| c.name != code) {
+        columns[i].go_by_code();
+    }
+}
+
 fn add_axis(data: &mut Dataset, axis: &Axis, words: &Words) -> CoreResult<()> {
     let name = axis.name.trim();
+    make_room(data, name);
     if name.is_empty()
         || number_of(&axis.key, 'S').is_none()
         || data.index_of(&axis.key).is_some()

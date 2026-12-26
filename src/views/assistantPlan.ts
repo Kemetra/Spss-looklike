@@ -1,7 +1,7 @@
 import { analysisStart } from "../look";
 import type { AiAnalysis, AiColumn, AiStep } from "../types/ai";
 import type { AnalysisKind, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { NO_CHOICES, readChoices, type Choices } from "./analysisChoices";
+import { NO_CHOICES, besideName, readChoices, type Choices } from "./analysisChoices";
 
 /** A proposed step becomes the same choices that a person makes in the form, and must fit the form like theirs. */
 
@@ -39,7 +39,7 @@ const usable = (data: DatasetSummary) => data.columns.filter((c) => c.valid > 0)
 
 /** What a model may know about the columns. Named one by one, so that a new field is never sent by accident. */
 export const columnsForAi = (data: DatasetSummary): AiColumn[] =>
-  usable(data).map((c) => ({ key: c.key, name: c.name, ...(c.description || c.question ? { description: c.description || c.question } : {}), kind: c.kind, distinct: c.distinct }));
+  usable(data).map((c) => ({ key: c.key, name: c.name, ...(besideName(c) || c.question ? { description: besideName(c) || c.question } : {}), kind: c.kind, distinct: c.distinct }));
 
 /** The analyses that make sense for this file, with the names that the app gives them. */
 export const analysesForAi = (data: DatasetSummary, names: Record<PlannedKind, readonly [string, string]>): AiAnalysis[] =>

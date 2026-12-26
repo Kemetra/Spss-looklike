@@ -646,10 +646,16 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
   return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined, ...(followUp.shake && { shake: followUp.shake }) } : request;
 }
 
-/** A file that was just chosen: the app looks for the first and the last row of the table itself, and for short names. */
-export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, propose: true };
+/** A file that was just chosen: the app looks for the first and the last row of the table itself, and for names that say what was asked. */
+export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, labelNames: true, propose: true };
 /** Another table instead of the one that `reading` was chosen for. The names can stand in another row there, unless the person said that there are none. Its columns are called as they were, so that they are found again. */
-export const proposed = (reading?: Reading | null): Reading => ({ header: reading?.header === 0 ? 0 : null, decimalComma: reading?.decimalComma ?? false, ...(reading?.shortNames && { shortNames: true }), propose: true });
+export const proposed = (reading?: Reading | null): Reading => ({ header: reading?.header === 0 ? 0 : null, decimalComma: reading?.decimalComma ?? false, ...(reading?.shortNames && { shortNames: true }), ...(reading?.labelNames && { labelNames: true }), propose: true });
+
+/** The same work with the columns of an SPSS file called as in `now`, by their questions or by their short names. */
+export function namedLike(work: SavedSession, now: SavedSession | null): SavedSession {
+  const labelNames = now?.reading?.labelNames ?? false;
+  return !now || labelNames === (work.reading?.labelNames ?? false) ? work : { ...work, reading: { header: null, decimalComma: false, ...work.reading, labelNames } };
+}
 
 /** What the person made of the columns comes first in a list: it is what most questions are about, and it is added at the end of the file. */
 export const isMade = ({ origin }: DataColumn) => origin?.type === "score" || origin?.type === "pair" || origin?.type === "difference";
@@ -778,8 +784,15 @@ export const isTotal = (axis: Axis) => axis.items.some((k) => k.startsWith("S"))
 /** The columns of the file itself, without those added during preparation. */
 export const fileColumns = (data: DatasetSummary) => data.columns.filter((c) => !c.origin);
 
+/** The name of a column in the file. Saved work finds its columns by it, whatever the page calls them. */
+export const ownName = (c: Pick<DataColumn, "name" | "code">) => c.code ?? c.name;
+/** What stands beside the name: the question, or the short name in an SPSS file when the question is the name. */
+export const besideName = (c: Pick<DataColumn, "description" | "code">) => c.description ?? c.code ?? null;
+
 /** The names of the file's own columns, also when two people were joined into one row. */
-export const fileColumnNames = (data: DatasetSummary) => data.joined?.fileColumns ?? fileColumns(data).map((c) => c.name);
+export const fileColumnNames = (data: DatasetSummary) => data.joined?.fileColumns ?? fileColumns(data).map(ownName);
+/** What the page calls the columns that work on the same file knows by their names in it. */
+export const calledIn = (data: DatasetSummary | null | undefined) => (name: string) => (data && fileColumns(data).find((c) => ownName(c) === name)?.name) || name;
 
 /**
  * Reads a file as it was read before. When its contents are others now, the names can stand in another row, so the app
@@ -820,7 +833,7 @@ export const moverBy = (columns: string[], keyNow: (name: string) => string | un
   const now = name === undefined ? undefined : keyNow(name);
   return now ? old[0] + now.slice(1) + side : "";
 };
-export const keyMover = (saved: SavedSession, data: DatasetSummary) => moverBy(saved.columns, (name) => fileColumns(data).find((c) => c.name === name)?.key);
+export const keyMover = (saved: SavedSession, data: DatasetSummary) => moverBy(saved.columns, (name) => fileColumns(data).find((c) => ownName(c) === name)?.key);
 
 /** Moves the preparation to a changed file. Columns that are gone drop out; an axis needs two items to stay. */
 export const movePreparation = (saved: SavedSession, data: DatasetSummary): Preparation => preparationBy(saved.preparation ?? NO_PREPARATION, keyMover(saved, data), data);

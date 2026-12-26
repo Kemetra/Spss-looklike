@@ -19,7 +19,7 @@ from comments_studies import DIALOGS
 from data_analysis import ROOT, SHOTS, wait
 from thesis_map import HYPOTHESES, SIZE, write_answers, write_plan, write_questionnaire
 
-BRIDGE, UI = 14781, 14782
+BRIDGE, UI = 14785, 14786
 SAID = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]
 # The columns of this file have codes, and only the questionnaire says what they stand for.
 SCALES = [

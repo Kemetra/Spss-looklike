@@ -5,7 +5,7 @@ import { StructureDiagram } from "../components/StructureDiagram";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Construct } from "../types/dataAnalysis";
-import { MAX_CONSTRUCTS, leadsTo, withoutConstruct, type Choices, type readChoices } from "./analysisChoices";
+import { MAX_CONSTRUCTS, besideName, leadsTo, withoutConstruct, type Choices, type readChoices } from "./analysisChoices";
 
 /** An axis that can go into the model as it is. */
 interface Ready {
@@ -149,7 +149,7 @@ export const StructurePicker: React.FC<{
                         />
                         <span>
                           <bdi>{o.name}</bdi>
-                          {o.description && <span className="sheet-meta"> {o.description}</span>}
+                          {besideName(o) && <span className="sheet-meta"> {besideName(o)}</span>}
                         </span>
                       </label>
                     ))}

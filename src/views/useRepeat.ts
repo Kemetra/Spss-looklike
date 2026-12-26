@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { DataAnalysisResult, ReadAs } from "../types/dataAnalysis";
-import { fileColumnNames, proposed, readAsBefore, type DataSource, type Made, type SavedSession } from "./analysisChoices";
+import { fileColumnNames, namedLike, proposed, readAsBefore, type DataSource, type Made, type SavedSession } from "./analysisChoices";
 import { columnsOf, placeOf, reopen, repeatStep, suggestRenames, type Notice, type Renames, type Reopened, type Step } from "./repeat";
 
 /** One entry that was repeated: its numbers before and now. */
@@ -110,7 +110,7 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
     const first = steps && byFile(steps)[0];
     setAsked(first?.map((s) => s.id) ?? null);
     if (!first) return;
-    const { work } = first[0].made;
+    const work = namedLike(first[0].made.work, today.current(first[0].made));
     return open(work.source, { sheet: work.sheet, encoding: work.encoding, reading: work.reading }, work);
   };
 

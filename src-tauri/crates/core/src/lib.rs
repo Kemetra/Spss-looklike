@@ -17,6 +17,7 @@ pub mod export_pdf;
 pub mod export_pptx;
 pub mod export_xlsx;
 pub mod file_now;
+pub mod file_scores;
 pub mod gates;
 pub mod join;
 pub mod lineage;

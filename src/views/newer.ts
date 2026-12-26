@@ -1,7 +1,7 @@
 import { api } from "../api/client";
 import { samePlace } from "../recentTheses";
 import type { DatasetSummary, Reading, VersionChanges } from "../types/dataAnalysis";
-import { fileColumnNames, type SavedSession } from "./analysisChoices";
+import { fileColumnNames, ownName, type SavedSession } from "./analysisChoices";
 import { measuringOf, timeOf } from "./measurements";
 import { sameReading, type DataEntry, type DataShelf } from "./dataShelf";
 
@@ -23,7 +23,7 @@ export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): D
   const isHere = ({ work }: DataEntry) => work.source.type === "file" && samePlace(work.source.path, path);
   if (shelf.all.some(isHere)) return undefined;
   // Names that the app shortens today were whole when an earlier version of the app read them.
-  const question = new Map(seen.columns.map((c) => [c.name, c.question]));
+  const question = new Map(seen.columns.map((c) => [ownName(c), c.question]));
   const names = fileColumnNames(seen).map((name) => [plain(name), plain(`${question.get(name) ?? ""}${name}`)]);
   const alike = ({ work: { columns } }: DataEntry) => {
     const had = new Set(columns.map(plain));
@@ -35,10 +35,11 @@ export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): D
   return best;
 }
 
-/** How the newer file is read, so that its columns have the names that the decisions go by. */
+/** How the newer file is read, so that its columns have the names that the decisions go by, and that the results have. */
 export function readingOf(older: { reading?: Reading | null }, seen: DatasetSummary): Reading | undefined {
-  const shortNames = older.reading?.shortNames ?? false;
-  return seen.reading || shortNames ? { header: null, decimalComma: false, ...seen.reading, shortNames } : undefined;
+  const { shortNames = false, labelNames = false } = older.reading ?? {};
+  const reading = { header: null, decimalComma: false, ...seen.reading, shortNames, labelNames };
+  return seen.reading || shortNames || labelNames ? reading : undefined;
 }
 
 /** Compares the two files. It is only help for the person's answer, so a file that cannot be read stops nothing. */

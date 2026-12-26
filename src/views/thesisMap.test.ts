@@ -172,6 +172,43 @@ describe("drawing the map", () => {
     expect(questionsOf(map, NO_ANSWERS).turn.map((q) => q.item.key)).toEqual(["C3"]);
   });
 
+  describe("a file with work of an earlier study", () => {
+    const item = (n: number, name: string) => column(`V${n}`, name, { code: `a${n}` });
+    const score = (key: string, items: string[], over = {}) => ({ column: key, items, reversed: [], ofScores: false, sum: false, min: 1, max: 5, minAnswered: 0.8, short: 0, codesCounted: 0, unturned: [], differing: [], differingTotal: 0, ...over });
+    const old: DatasetSummary = {
+      ...data,
+      columns: [
+        written("V1", "النوع", ["ذكر", "أنثى"]), item(2, "أحب عملي"), item(3, "أفكر في ترك عملي"), item(4, "أشعر بالفخر"), item(5, "زملائي يساعدونني"), item(6, "أعمل وحدي"), item(7, "نتعاون في المهام"),
+        column("V8", "a3r"), { ...amount("V9", "الرضا"), code: "SAT" }, { ...amount("V10", "التعاون بين الزملاء"), code: "COOP" },
+        column("V11", "filter_$", { description: "النوع = 1 (FILTER)", distinct: 2, labelled: true, answers: [{ value: 0, text: "Not Selected", count: 40 }, { value: 1, text: "Selected", count: 60 }] }),
+      ],
+      found: { copies: [{ column: "V8", of: "V3", turned: true }], scores: [score("V9", ["V2", "V3"], { reversed: ["V3"] }), score("V10", ["V5", "V6", "V7"], { unturned: ["V6"] })] },
+    };
+    const withAxes = async (p: Preparation): Promise<DatasetSummary> => ({ ...old, columns: [...old.columns, ...p.axes.map((a) => amount(a.key, a.name, { type: "score", items: a.items, min: a.min, max: a.max, minAnswered: 0.8, total: false, partial: 0, unscored: 0 }))] });
+    const drawnFrom = (hypotheses: string[], lines: string[] = []) => drawMap(old, NO_PREPARATION, sourceOfPlan([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines: hypotheses }], "خطة.docx", lines), words, withAxes);
+
+    it("takes the scores that it holds, with their turned items, and asks where the file says two things", async () => {
+      const map = await drawnFrom(["توجد علاقة بين الرضا والتعاون بين الزملاء", "توجد فروق في الرضا تبعًا للنوع"]);
+      expect(map.axes.map((a) => [a.key, a.name, a.items, a.turn])).toEqual([["S1", "الرضا", ["V2", "V3"], { V3: true }], ["S2", "التعاون بين الزملاء", ["V5", "V6", "V7"], { V6: null }]]);
+      // The older columns with the same names, and the choice of people, are no other answer.
+      expect(map.rows.map((r) => r.steps.map((s) => [s.choices.kind, s.choices.outcome, s.choices.group, s.choices.chosen]))).toEqual([[["correlation", "", "", ["S1", "S2"]]], [["compare_groups", "S1", "V1", []]]]);
+      expect(questionsOf(map, NO_ANSWERS).turn.map((q) => [q.item.key, q.answer])).toEqual([["V3", true], ["V6", null]]);
+    });
+
+    it("calls them as the questionnaire does, also when an item was left out, and finds them by both names", async () => {
+      const map = await drawnFrom(["توجد فروق في الرضا تبعًا للنوع", "توجد فروق في السعادة المهنية تبعًا للنوع"], ["المحور الأول: السعادة المهنية", "أحب عملي", "أفكر في ترك عملي", "أشعر بالفخر", "المحور الثاني: روح الفريق", "زملائي يساعدونني", "أعمل وحدي", "نتعاون في المهام"]);
+      expect(map.axes.map((a) => [a.name, a.items, a.turn])).toEqual([["السعادة المهنية", ["V2", "V3"], { V3: true }], ["روح الفريق", ["V5", "V6", "V7"], { V6: null }]]);
+      expect(map.rows.map((r) => r.steps.map((s) => [s.choices.outcome, s.choices.group]))).toEqual([[["S1", "V1"]], [["S1", "V1"]]]);
+    });
+
+    it("turns an item round that has a turned copy in the file, in an axis of the questionnaire", async () => {
+      const copied = { ...old, found: { copies: old.found!.copies, scores: [] } };
+      const plan = sourceOfPlan([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines: ["توجد فروق في السعادة المهنية تبعًا للنوع"] }], "خطة.docx", ["المحور الأول: السعادة المهنية", "أحب عملي", "أفكر في ترك عملي", "أشعر بالفخر"]);
+      const map = await drawMap(copied, NO_PREPARATION, plan, words, async (p) => ({ ...(await withAxes(p)), found: copied.found }));
+      expect(map.axes.map((a) => [a.items, a.turn])).toEqual([[["V2", "V3", "V4"], { V3: true }]]);
+    });
+  });
+
   it("gives an axis a name that no column has", async () => {
     const taken = { ...data, columns: data.columns.map((c) => (c.key === "V7" ? { ...c, name: "المناخ" } : c)) };
     const map = await drawMap(taken, NO_PREPARATION, sourceOfPlan([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines: ["توجد علاقة"] }], "خطة.docx", QUESTIONNAIRE), words, async (p) => ({ ...(await look(p)), columns: (await look(p)).columns.map((c) => (c.key === "V7" ? { ...c, name: "المناخ" } : c)) }));
