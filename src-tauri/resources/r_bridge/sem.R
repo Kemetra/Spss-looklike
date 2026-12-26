@@ -14,6 +14,8 @@
 # A sample starts at the solution of the whole data, so most need only a few rounds. Some need many
 # more, and to stop early would keep only the samples that suit the model.
 SEM_ROUNDS <- 300L
+# A sample that has a solution is almost always there within 300 points; one without looks at thousands.
+SAMPLE_TRIES <- 500
 CHANGES_SHOWN <- 8L
 
 # Every number the model has to find, as one row: which matrix it is in, and where.
@@ -111,9 +113,11 @@ sem_distance <- function(S, root) sum(S * chol2inv(root)) + 2 * sum(log(diag(roo
 
 # Fisher scoring. NULL when no solution is found. `inverse` is the inverted information at x, when
 # it is known; it is worked out again only when the steps stop shrinking quickly. `track` is told
-# of each round, with the part of the step that led to it.
-sem_fit <- function(S, a, x, close = 1e-15, inverse = NULL, rounds = SEM_ROUNDS, track = NULL) {
+# of each round, with the part of the step that led to it. `tries` is how many points it may look at.
+sem_fit <- function(S, a, x, close = 1e-15, inverse = NULL, rounds = SEM_ROUNDS, track = NULL, tries = Inf) {
+  tried <- 0
   try_at <- function(x) {
+    tried <<- tried + 1
     M <- tryCatch(sem_matrices(x, a), error = function(e) NULL)
     root <- if (!is.null(M) && all(is.finite(M$S))) tryCatch(chol(M$S), error = function(e) NULL)
     if (is.null(root)) return(NULL)
@@ -125,6 +129,7 @@ sem_fit <- function(S, a, x, close = 1e-15, inverse = NULL, rounds = SEM_ROUNDS,
   before <- Inf
   part <- 0
   for (round in seq_len(rounds)) {
+    if (tried > tries) return(NULL)
     g <- sem_slope(now$M, S, now$W, a$columns)
     if (!is.null(track)) track(now, part, g)
     if (!reuse) inverse <- sem_inverse(sem_information(now$W, sem_directions(now$M, a$columns)))
@@ -443,16 +448,19 @@ sem <- function(data) {
   inverse <- sem_inverse(info)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
+  tries <- Inf
   for (i in seq_len(samples)) {
     # Most of the first 200 had no solution: the rest would take minutes and say the same.
     if (i == 201L && sum(lengths(found) > 0L) < 100L) break
+    # When more than one in twenty has none, searching each to the end would pass the limit of the app.
+    if (i == 51L && sum(lengths(found) > 0L) < 48L) tries <- SAMPLE_TRIES
     D <- X[sample.int(n, n, replace = TRUE), , drop = FALSE]
     middle <- colMeans(D)
     S <- crossprod(D) / n - tcrossprod(middle)
     width <- sqrt(pmax(diag(S), 0))
     if (any(width < 1e-8)) next
     S <- S / tcrossprod(width)
-    b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS)
+    b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS, tries = tries)
     if (is.null(b)) next
     one <- unlist(pieces(b$M, sem_standard(b$M), S), use.names = FALSE)
     if (all(is.finite(one))) found[[i]] <- one

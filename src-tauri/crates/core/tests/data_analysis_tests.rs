@@ -1671,6 +1671,39 @@ fn sem_explains_models_that_cannot_work() {
     assert_eq!(code(&circle, &r), "model_circle");
 }
 
+/// With 17 people, half of the drawn samples have no solution. Searching each of them to the end took longer
+/// than the app waits, so the person got no result at all. The app draws 5,000; this draws 300.
+#[test]
+fn sem_with_few_people_gives_up_on_a_sample_in_time() {
+    let Some(r) = rscript() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/r_bridge");
+    for file in std::fs::read_dir(scripts).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let answers = "V1,V2,V3,V4,V5,V6 1,2,2,1,1,1 4,3,4,5,5,3 5,4,4,1,1,4 4,1,2,3,3,1 1,3,2,3,3,4 \
+        3,2,3,3,3,5 5,5,4,5,5,4 2,2,5,3,1,5 3,5,1,3,4,3 1,1,1,1,2,2 5,5,5,4,5,4 3,3,5,2,3,3 \
+        5,5,4,2,3,5 2,2,1,1,3,2 5,4,1,3,1,2 4,1,5,4,3,3 5,2,5,4,1,4 ";
+    std::fs::write(dir.path().join("data.csv"), answers.replace(' ', "\n")).unwrap();
+    let choices = "constructs=A,B items_A=V1,V2,V3 items_B=V4,V5,V6 paths=A:B samples=300";
+    let ran = std::process::Command::new(r)
+        .current_dir(dir.path())
+        .args(["--vanilla", "analyze_data.R", "sem"])
+        .args(choices.split(' '))
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{ran:?}");
+    let result = std::fs::read_to_string(dir.path().join("result.csv")).unwrap();
+    let said = |note: &str| {
+        let at = format!("\"_note\",\"{note}\",\"value\",\"");
+        let rest = result.split_once(&at).map(|(_, rest)| rest)?;
+        rest.split('"').next()?.parse::<u32>().ok()
+    };
+    assert_eq!(said("boot_samples"), Some(300));
+    assert!((100..150).contains(&said("boot_dropped").unwrap()));
+}
+
 /// Two axes of four items in two schools. In the second, `belong3` is answered higher by everyone.
 fn schools_request(data: &Dataset, released: &[&str]) -> DataAnalysisRequest {
     let axes: [&[&str]; 2] = [
