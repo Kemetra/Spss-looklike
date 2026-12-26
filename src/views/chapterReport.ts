@@ -4,7 +4,7 @@ import { getLook, keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
-import { disagreeing, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
+import { disagreeing, isLimited, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -94,14 +94,14 @@ export function partNames(hypotheses: Hypothesis[], d: ChapterWords): string[] {
   });
 }
 
-/** One row of the decisions: the hypothesis, its test, the numbers and the decision. Each finding has a line of its own. */
+/** One row of the decisions: the hypothesis, its test, the numbers and the decision, with a star where its result has a limit. Each finding has a line of its own. */
 export function decisionRow(name: string, h: Hypothesis, linked: Linked[], locale: Locale, d: ChapterWords): string[] {
   const found = linked.flatMap((l) => l.chosen);
   const short = shortLabels(found);
   // Of several, the size stands in the text of the chapter.
   const stats = found.map((f, i) => (found.length > 1 ? `${short[i] ?? inThesisVoice(f.label, locale)}: ${numbersOf([f.stat])}` : numbersOf([f.stat, f.size])));
   const tests = [...new Set(linked.flatMap((l) => (l.chosen.length > 0 ? [testName(l.item.result, locale) ?? ""] : [])))].filter(Boolean).join(locale === "ar" ? "، " : ", ");
-  return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), d.short(decide(h.kind, linked, h.text))];
+  return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${d.short(decide(h.kind, linked, h.text))}${isLimited(linked, locale) ? " *" : ""}`];
 }
 
 type ReportOf = (r: DataAnalysisResult) => AnalysisReport;
@@ -321,6 +321,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
   if (summary.length > 0) {
     heading(2, d.summary);
     blocks.push(tableBlock({ title: d.summaryTable, headers: d.summaryHeads, rows: summary }, "", ++count.tables));
+    if (parts.some(({ h, linked }) => h.kind !== "question" && isLimited(linked, locale))) say(d.limited, "note");
   }
 
   const rest = [...new Set(results.flatMap((r) => notesOf(r).filter((note) => !isOwn(r, note))))];

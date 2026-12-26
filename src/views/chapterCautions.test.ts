@@ -3,12 +3,15 @@ import { documentText } from "../i18n/chapter";
 import { DEFAULT_LOOK } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { NEW_CHAPTER, decide, readChapter, resolve, type Chapter, type Hypothesis, type LinkedResult } from "./chapter";
-import { rereadOf } from "./chapterCautions";
+import { limitsOf, rereadOf } from "./chapterCautions";
 import { entriesOf, isYes } from "./chapterEntries";
 import { yoursIn } from "./chapterNeeds";
 import { buildChapter } from "./chapterReport";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { NO_PAPERS } from "./papers";
+import { buildPlain } from "./plainReport";
 import type { MethodId } from "./plannedMethods";
+import { buildDeck } from "./slides";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON } from "./thesisVoice";
 
@@ -106,6 +109,51 @@ describe("several hypotheses tested together", () => {
 describe("a hypothesis that the data have no measure of", () => {
   it("says what is missing instead of an empty place", () => {
     expect(textsOf(chapterOf([hypothesis("Sleep is related to stress", [], { lacks: "stress" })]), []).join("\n")).toContain("[The data have no measure of this: stress]");
+  });
+});
+
+describe("what limits a result", () => {
+  const note = (code: string, ...names: string[]): Change => (r) => void r.notes.push({ code, detail: { key: names[0], names } });
+  // The rows of the two groups are pairs, such as the manager and the deputy of one branch.
+  const pairs = item("pairs", changed("welch", cell("t_test", "p", 0.01), note("matched_rows", "Branch")));
+  const h = hypothesis(DIFFER, [link("pairs")]);
+
+  it("is found for every kind of warning, in both languages", () => {
+    const found = (r: DataAnalysisResult) => (["en", "ar"] as const).map((locale) => limitsOf(r, locale).length);
+    expect(found(pairs.result)).toEqual([1, 1]);
+    expect(found(changed("welch", note("tiny_groups", "x"), note("far_value", "ease", "5")))).toEqual([2, 2]);
+    // The model does not fit, an item goes the other way, and there are few people.
+    expect(found(results.sem_left_out)).toEqual([3, 3]);
+    // People left out are said in a footnote only.
+    expect(found(results.few_choices)).toEqual([1, 1]);
+    // "Not significant" is an answer, and no limit of the calculation.
+    expect(found(results.welch)).toEqual([0, 0]);
+  });
+
+  it("goes with the decision into the summary, the slides and the page in plain words", () => {
+    for (const locale of ["en", "ar"] as const) {
+      const chapter = chapterOf([h, hypothesis("Satisfaction differs", [link("anova")])]);
+      const items = [pairs, item("anova")];
+      const blocks = buildChapter(chapter, items, DEFAULT_LOOK, locale).blocks!;
+      const table = blocks.find((b) => b.type === "table" && /Decisions on the hypotheses|القرارات الخاصة/.test(b.title))!;
+      expect(table.type === "table" && table.rows.map((r) => r[3].endsWith(" *"))).toEqual([true, false]);
+      expect(blocks.some((b) => b.type === "text" && b.text.startsWith("* "))).toBe(true);
+      const { slides } = buildDeck(items, NO_PAPERS, locale, { chapter, items });
+      const limits = slides.filter((s) => /^(What limits the results|ما يحد من النتائج)$/.test(s.title));
+      expect(limits.map((s) => s.lines.length)).toEqual([1]);
+      expect(limits[0].lines[0]).toContain("Branch");
+      expect(limits[0].lines[0]).toMatch(/^(Hypothesis 1: |الفرض الأول: )/);
+      expect(limits[0].lines[0]).not.toMatch(TO_THE_PERSON);
+      const plain = buildPlain(items, "", locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : []));
+      expect(plain.filter((x) => /^(This answer is less certain|هذه الإجابة أقل تأكيدًا)/.test(x))).toHaveLength(1);
+    }
+  });
+
+  it("adds no slide and no star where there is none", () => {
+    const items = [item("welch")];
+    const { slides } = buildDeck(items, NO_PAPERS, "en", { chapter: chapterOf([hypothesis(DIFFER, [link("welch")])]), items });
+    expect(slides.some((s) => s.title.startsWith("What limits"))).toBe(false);
+    expect(JSON.stringify(slides)).not.toContain(" *\"");
   });
 });
 

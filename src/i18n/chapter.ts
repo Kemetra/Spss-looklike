@@ -64,6 +64,7 @@ const en = {
   reread: "The numbers of this hypothesis were calculated again since you wrote your interpretation. Read it beside the new numbers.",
   rereadDecision: "The numbers were calculated again, and the decision is not the one that you saw before.",
   looked: "I have looked at it",
+  limits: "What limits the result behind this decision. The chapter and the slides say it too:",
   linkedDisagree: "The decision counts all of them. Say in your interpretation which one was planned, or which one fits your data, and why. The reason is never that its answer is the better one.",
   planned: (names: string) => `Your plan names this method: ${names}. Another one was used here, and the chapter says so. Write the reason beside the result in Output.`,
   lacks: (what: string) => `The data have no measure of this: ${what}. Without one, the hypothesis cannot be tested with this file.`,
@@ -147,6 +148,7 @@ const ar: typeof en = {
   reread: "أُعيد حساب أرقام هذا الجزء بعد أن كتبت تفسيرك. اقرأه من جديد مع الأرقام الجديدة.",
   rereadDecision: "أُعيد حساب الأرقام، والقرار الآن ليس القرار الذي رأيته من قبل.",
   looked: "راجعته",
+  limits: "ما يحد من النتيجة وراء هذا القرار، ويظهر أيضًا في الفصل والشرائح:",
   linkedDisagree: "القرار يحسبها كلها. اذكر في تفسيرك أيها كان في خطتك أو أيها يناسب بياناتك، ولماذا. ولا يكون السبب أبدًا أن إجابته أفضل.",
   planned: (names) => `تذكر خطتك هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر، ويذكر الفصل ذلك. اكتب السبب مع النتيجة في صفحة المخرجات.`,
   lacks: (what) => `ليس في البيانات ما يقيس هذا: ${what}. وبدونه لا يمكن اختبار الفرض بهذا الملف.`,
@@ -269,6 +271,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     summaryTable: L("Decisions on the hypotheses", f ? "القرارات الخاصة بالفرضيات" : "القرارات الخاصة بالفروض"),
     range: (from: string, to: string, drawings = false) => L(`${drawings ? "Figures" : "Tables"} ${from} to ${to}`, `${drawings ? "الأشكال" : "الجداول"} من \u200e(${from})\u200e إلى \u200e(${to})\u200e`),
     summaryHeads: [L("Hypothesis", it), L("Test", "الاختبار"), L("Result", "النتيجة"), L("Decision", "القرار")],
+    limited: L("* This decision rests on a result whose limits are named beside it above.", "* يستند هذا القرار إلى نتيجة ذُكرت حدودها معها أعلاه."),
     notes: L("Notes on the calculations", "ملاحظات على الحسابات"),
     decision: (d: Decision): string => {
       switch (d.kind) {

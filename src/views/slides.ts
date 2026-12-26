@@ -2,6 +2,7 @@ import { documentText } from "../i18n/chapter";
 import type { Bars, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { resolve, type Chapter } from "./chapter";
+import { isLimited, limitsOf } from "./chapterCautions";
 import { decisionRow, partNames } from "./chapterReport";
 import { figureWords } from "./figureWords";
 import { findingsOf, pairCounts, peopleOf, testName } from "./findings";
@@ -95,11 +96,12 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
   const stated = parts.filter(({ h }) => h.kind !== "question");
   const decided = stated.some(({ linked }) => linked.length > 0) ? stated : [];
   const [hypothesis, , numbersHead, decision] = d.summaryHeads;
+  const limitsTitle = L("What limits the results", "ما يحد من النتائج");
   const decisions = pages(
     decided.map(({ h, name, linked }) => decisionRow(name, h, linked, locale, d)).map(([what, , stats, short]) => [what, stats, short]),
     rowHeight,
     ROOM - HEADINGS,
-  ).map((rows, i, all) => slide(numbered(d.summaryTable, i, all.length), { table: { headers: [hypothesis, numbersHead, decision], rows } }));
+  ).map((rows, i, all) => slide(numbered(d.summaryTable, i, all.length), { table: { headers: [hypothesis, numbersHead, decision], rows }, note: rows.some((r) => r[2].endsWith(" *")) ? `* ${limitsTitle}` : "" }));
   const inTable = new Set(decided.flatMap(({ linked }) => linked.map((l) => l.item.id)));
 
   const works = sameWork(chosen);
@@ -137,6 +139,15 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     return rows && drawing ? [slide(ask, { drawing, lines: reading, note: [why, test, numbers].filter(Boolean).join(comma) }), whole] : [whole];
   });
 
+  // What limits a result is seen by everyone who sees the result: each sentence once, with all that it is about.
+  const limits = new Map<string, string[]>();
+  for (const item of [...new Set([...shown, ...decided.flatMap(({ linked }) => (isLimited(linked, locale) ? linked.map((l) => l.item) : []))])])
+    for (const text of limitsOf(item.result, locale).map((t) => inThesisVoice(t, locale).trim()).filter(Boolean)) {
+      const parts = restsOn(item).map((x) => x.name);
+      limits.set(text, [...(limits.get(text) ?? []), ...(parts.length > 0 ? parts : [explain(item.result, locale).ask])]);
+    }
+  const limited = pages([...limits].map(([text, of]) => `${[...new Set(of)].join(comma)}${/[?؟]$/.test(of.at(-1)!) ? "" : ":"} ${text}`), lineHeight, ROOM).map((lines, i, all) => slide(numbered(limitsTitle, i, all.length), { lines }));
+
   return {
     locale,
     slides: [
@@ -152,6 +163,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
       ...asked,
       ...results,
       ...decisions,
+      ...limited,
       slide(decisions.length > 0 ? L("What the results mean", "ماذا تعني النتائج") : L("What the results say", "ماذا تقول النتائج"), {
         lines: [
           ...shown.filter((i) => !inTable.has(i.id)).map(({ result }) => {

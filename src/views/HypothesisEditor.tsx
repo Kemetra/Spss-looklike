@@ -7,7 +7,7 @@ import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
-import { disagreeing, plannedFor, rereadOf } from "./chapterCautions";
+import { disagreeing, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
 import type { ChapterEntry } from "./chapterEntries";
 import type { AnalysisItem, OutputItem } from "./outputs";
 
@@ -39,6 +39,7 @@ export const HypothesisEditor: React.FC<{
   const others = disagreements(linked, items, locale);
   const own = disagreeing(linked, d, locale);
   const planned = [...new Set(linked.map((l) => plannedFor(chapter, l.item, locale)).filter(Boolean))];
+  const limits = [...new Set(linked.filter((l) => l.chosen.length > 0).flatMap((l) => limitsOf(l.item.result, locale)))];
   const again = rereadOf(h, chapter, items, locale);
   const now = () => new Date().toISOString();
   const link = (id: string) => id && onEdit({ results: [...h.results, newLink(id)] });
@@ -140,6 +141,16 @@ export const HypothesisEditor: React.FC<{
         <p role="status" className="ch-decision">
           {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${d.decision(decision)}`}
         </p>
+      )}
+      {limits.length > 0 && (
+        <div className="callout callout-warn">
+          <p>{t.limits}</p>
+          {limits.map((sentence) => (
+            <p key={sentence}>
+              <Mixed>{sentence}</Mixed>
+            </p>
+          ))}
+        </div>
       )}
       {linked.length === 0 && suggested.length === 0 && (
         <p className="row-wrap">

@@ -160,7 +160,7 @@ describe("the papers of a thesis", () => {
     for (const locale of LOCALES)
       for (const i of items) {
         const { bars, ask } = explain(i.result, locale);
-        const own = buildDeck([i], NO_PAPERS, locale).slides.slice(2, -2);
+        const own = buildDeck([i], NO_PAPERS, locale).slides.slice(2, -2).filter((s) => !/^(What limits the results|ما يحد من النتائج)/.test(s.title));
         expect(own.some((s) => s.drawing)).toBe(!bars && (buildReport(i.result, locale).figures ?? []).some((f) => !f.again));
         expect(own.every((s) => !(s.drawing && (s.bars || s.table)))).toBe(true);
         expect(own[0].title).toBe(ask);

@@ -1,8 +1,10 @@
 import type { ChapterWords } from "../i18n/chapter";
 import { methodName } from "../i18n/plannedMethods";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { getLook, type Look } from "../look";
 import { decide, resolve, type Chapter, type Hypothesis, type Linked } from "./chapter";
 import { testName, type Finding } from "./findings";
+import { buildReport } from "./analysisReport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { isCorrected, plannedInstead } from "./plannedMethods";
 
@@ -61,6 +63,42 @@ export interface Reread {
   /** The decision is another one. */
   decision: boolean;
 }
+
+/** Notes of a calculation that take weight from its answer: rows that are no separate people, sides that share answers, or too few people. */
+const WEAKENING = [
+  ...["matched_rows", "part_of_whole", "same_answers", "nearly_exact", "impossible_table", "scales_look_different"],
+  ...["tiny_groups", "tiny_sample", "small_groups", "small_sample", "few_people_used", "small_known", "few_places", "few_twice", "theory_small_groups"],
+  ...["few_rows_per_predictor", "few_people", "few_in_answer", "few_events", "few_people_for_model", "small_model_group", "small_fair_group", "small_for_turn", "short_side", "few_studies"],
+  ...["high_vif", "far_value", "many_left_out", "file_weight", "negative_variance", "constructs_not_apart", "negative_loading", "no_brant", "no_intervals"],
+];
+
+/** How a report begins when its model or its answer does not hold yet. */
+const NOT_DEPENDABLE = /^(Do not rely on this|The model does not fit well enough|This answer is not steady|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|هذه الإجابة غير ثابتة)/;
+
+function readLimits(result: DataAnalysisResult, locale: Locale): string[] {
+  const { cautions = [], paragraphs, footnotes } = buildReport(result, locale);
+  const isWeak = (n: { code: string }) => WEAKENING.includes(n.code);
+  const without = result.notes.some(isWeak) ? new Set(buildReport({ ...result, notes: result.notes.filter((n) => !isWeak(n)) }, locale).paragraphs) : null;
+  // Rows that were left out are counted in a footnote.
+  const others = cautions.filter((c) => footnotes.includes(c) || NOT_DEPENDABLE.test(c));
+  return [...new Set([...(without ? paragraphs.filter((p) => !without.has(p)) : []), ...others])];
+}
+
+/** They do not change while the person writes in the chapter, unless the look of the numbers does. */
+const known = new WeakMap<DataAnalysisResult, { look: Look; locale: Locale; limits: string[] }>();
+
+/** The sentences of a report that limit what its answer can show, so that they can go wherever the answer goes. */
+export function limitsOf(result: DataAnalysisResult, locale: Locale): string[] {
+  const look = getLook();
+  const old = known.get(result);
+  if (old && old.look === look && old.locale === locale) return old.limits;
+  const limits = readLimits(result, locale);
+  known.set(result, { look, locale, limits });
+  return limits;
+}
+
+/** Whether a decision rests on a result that has such a limit. */
+export const isLimited = (linked: Linked[], locale: Locale) => linked.some((l) => l.chosen.length > 0 && limitsOf(l.item.result, locale).length > 0);
 
 const numbersOf = (linked: Linked[]) => linked.map((l) => l.chosen.map((f) => [f.key, f.stat, f.size, f.interval].join(" ")).join("\n")).join("\n\n");
 
