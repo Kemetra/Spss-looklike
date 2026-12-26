@@ -1,8 +1,11 @@
 import type { MendRecord } from "../types/dataAnalysis";
+import { readNumber } from "../views/planning";
 
 const en = {
   strayTitle: "Words among numbers",
   stray: (column: string, cells: number) => `“${column}” is mostly numbers, but ${cells === 1 ? "one cell has" : `${cells} cells have`} words. Say what each of them means, and the column becomes numbers.`,
+  strayRead: (column: string, example: string, number: string) => `“${column}” has words beside its numbers, such as “${example}”. The app read a number from each cell, here ${number}. Look through them, then use the column as numbers.`,
+  strayAll: (n: number) => `All the numbers (${n})`,
   strayHint: "If the words hold the answer, such as “30 years”, type its number. What you leave empty counts as no answer.",
   word: "In the file",
   cells: "Cells",
@@ -20,6 +23,7 @@ const en = {
   hint: "Your file stays as it is. Every result that uses these columns says what you did.",
   undo: "Undo",
   readAlready: "You already read the written answers of this column, and your ticks go with the words as they are now. To undo this, first delete its ideas in “Prepare the questionnaire”.",
+  beside: (n: number, example: string) => `Only the number was read from words beside it, such as ${example}. Different words: ${n}.`,
   given: (pairs: string) => `Words with a number: ${pairs}.`,
   noAnswer: (words: string) => `Without an answer: ${words}.`,
   became: (texts: string, to: string) => `${texts} became ${to}.`,
@@ -39,6 +43,8 @@ type Texts = typeof en;
 const ar: Texts = {
   strayTitle: "كلام وسط الأرقام",
   stray: (column, cells) => `عمود «${column}» أغلبه أرقام، لكن فيه خلايا بها كلام، وعددها ${cells}. حدّد معنى كل منها ليصبح العمود أرقامًا.`,
+  strayRead: (column, example, number) => `في عمود «${column}» كلام بجانب الأرقام، مثل «${example}». قرأ البرنامج الرقم من كل خلية، وهو هنا ${number}. راجع الأرقام، ثم استخدم العمود كأرقام.`,
+  strayAll: (n) => `كل الأرقام (${n})`,
   strayHint: "إذا كان الكلام هو الإجابة، مثل «30 سنة»، فاكتب رقمها. وما تتركه فارغًا يُعد بلا إجابة.",
   word: "المكتوب في الملف",
   cells: "عدد الخلايا",
@@ -56,6 +62,7 @@ const ar: Texts = {
   hint: "ملفك يبقى كما هو، وكل نتيجة تستخدم هذه الأعمدة تذكر ما فعلته.",
   undo: "تراجع",
   readAlready: "قرأت الإجابات المكتوبة في هذا العمود من قبل، وعلاماتك مرتبطة بالكلام كما هو الآن. للتراجع عن هذا، احذف أفكاره أولًا من «جهّز الاستبيان».",
+  beside: (n, example) => `قُرئ الرقم وحده من كلام بجانبه، مثل ${example}. عدد الأشكال المختلفة: ${n}.`,
   given: (pairs) => `كلام أصبح رقمًا: ${pairs}.`,
   noAnswer: (words) => `بلا إجابة: ${words}.`,
   became: (texts, to) => `${texts} أصبحت ${to}.`,
@@ -75,6 +82,8 @@ export const mendsText = { en, ar };
 
 /** A file can have dozens of such words; the R code of the result has them all. */
 const LISTED = 12;
+export const shortList = (all: string[], locale: "ar" | "en"): string =>
+  all.slice(0, LISTED).join(locale === "ar" ? "، " : ", ") + (all.length > LISTED ? (locale === "ar" ? `، وغيرها (${all.length - LISTED})` : `, and ${all.length - LISTED} more`) : "");
 
 /** An answer in quotes. One of the other language keeps its own order, and does not pull its neighbours along. */
 export function quoted(text: string, locale: "ar" | "en"): string {
@@ -87,12 +96,14 @@ export function quoted(text: string, locale: "ar" | "en"): string {
   return `${here}${open}${there}${text}${there}${close}${here}`;
 }
 
+/** Whether each word only holds the number that was given for it, as "35 years" does, and there are too many to list. */
+export const readBeside = (given: { text: string; value: number | null }[]): boolean => given.length > 3 && given.every(({ text, value }) => readNumber(text.match(/^[^\d٠-٩]*([\d٠-٩]+(?:[.٫][\d٠-٩]+)?)[^\d٠-٩]*$/)?.[1] ?? "") === value);
+
 /** What was done with some answers, for the notes under a result and for the methods. */
 export function sayMended(record: MendRecord, locale: "ar" | "en"): string {
   const isArabic = locale === "ar";
   const quote = (s: string) => quoted(s, locale);
-  const comma = isArabic ? "، " : ", ";
-  const list = (all: string[]) => all.slice(0, LISTED).join(comma) + (all.length > LISTED ? (isArabic ? `، وغيرها (${all.length - LISTED})` : `, and ${all.length - LISTED} more`) : "");
+  const list = (all: string[]) => shortList(all, locale);
   const name = quote(record.column);
   if (record.type === "same" && record.grouped) {
     const all = list(record.texts.map(quote));
@@ -102,8 +113,10 @@ export function sayMended(record: MendRecord, locale: "ar" | "en"): string {
     const ways = list(record.texts.map(quote));
     return isArabic ? `إجابة واحدة كانت مكتوبة بأكثر من شكل في ${name}: ${ways} حُسبت مع ${quote(record.to)}.` : `One answer was written in several ways in ${name}: ${ways} counted as ${quote(record.to)}.`;
   }
-  const given = list(record.given.map((a) => `${quote(a.text)} = ${isArabic ? `\u200e${a.value}\u200e` : a.value}`));
+  // After its number a word goes on from right to left, also when it begins with a digit.
+  const given = readBeside(record.given) ? "" : list(record.given.map((a) => `${quote(a.text)} = ${isArabic ? `\u200e${a.value}\u200e\u200f` : a.value}`));
+  const beside = !given && record.given.length > 0 && quote(record.given[0].text);
   const none = list(record.none.map(quote));
-  if (isArabic) return [`في ${name} كلام وسط الأرقام.`, given && `أعطاه الباحث أرقامه: ${given}.`, none && `اعتُبر بلا إجابة: ${none} (عدد الخلايا: ${record.cells}).`].filter(Boolean).join(" ");
-  return [`${name} has words among its numbers.`, given && `The researcher gave them their numbers: ${given}.`, none && `Counted as no answer: ${none} (cells: ${record.cells}).`].filter(Boolean).join(" ");
+  if (isArabic) return [beside ? `في ${name} كلام بجانب الأرقام، مثل ${beside}، وقُرئ الرقم وحده.` : `في ${name} كلام وسط الأرقام.`, given && `أعطاه الباحث أرقامه: ${given}.`, none && `اعتُبر بلا إجابة: ${none} (عدد الخلايا: ${record.cells}).`].filter(Boolean).join(" ");
+  return [beside ? `${name} has words beside its numbers, such as ${beside}. Only the number was read.` : `${name} has words among its numbers.`, given && `The researcher gave them their numbers: ${given}.`, none && `Counted as no answer: ${none} (cells: ${record.cells}).`].filter(Boolean).join(" ");
 }

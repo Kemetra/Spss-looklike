@@ -91,12 +91,14 @@ export interface DataColumn {
   key: string;
   name: string;
   description: string | null;
+  /** The question of a form that several columns stand under, once it is no part of their names. */
+  question?: string;
   kind: "numeric" | "text";
   valid: number;
   missing: number;
   distinct: number;
   /** The words in a column that is mostly numbers, and the cells that have each. A long list is cut. */
-  strayText: { text: string; count: number }[];
+  strayText: { text: string; count: number; /** The number in it, such as 35 in "35 years". A proposal. */ number?: number }[];
   /** All cells with such a word. Missing in the tests of older parts. */
   strayCells?: number;
   /** A number such as "1,200" whose mark could stand for thousands or for decimals, as it was read. Missing in the tests of older parts. */
@@ -224,6 +226,14 @@ export interface DataCheck {
   repeated: number[][];
   repeatedTotal: number;
   comparedColumns: number;
+  /** Rows that seem to be one person, apart from those in `repeated`; `mail`: the column with the same address, or null when all cells are the same. */
+  twice: { rows: number[]; mail: string | null }[];
+  /** Columns of words where some cells hold several choices from one list. */
+  several: { column: string; example: string }[];
+  /** Rows at the end that do not look like people. */
+  below: number[];
+  /** Rows that the spreadsheet does not show, often because of a filter. */
+  hidden: number[];
   sameAnswer: { row: number; answer: string }[];
   sameAnswerTotal: number;
   items: number;
@@ -238,7 +248,11 @@ export interface Reading {
   header: number | null;
   /** 60,5 is sixty and a half. */
   decimalComma: boolean;
-  /** The app looks for the row of the names itself. Never comes back. */
+  /** Rows under the table, such as a sum or a note, are left out. */
+  withoutEnd?: boolean;
+  /** "Rate these [The site is clear]" is called "The site is clear" where that says enough. */
+  shortNames?: boolean;
+  /** The app looks for the first and the last row of the table itself. Never comes back. */
   propose?: boolean;
 }
 /** Which table of a file, and how it is read. */
@@ -258,8 +272,10 @@ export interface Noticed {
   startsWithPerson: boolean;
   /** A column of numbers that are written with a comma, and one of them. */
   withComma: { column: string; example: string } | null;
-  /** The last row looks like a sum or a mean of the others. */
-  totalRow: number | null;
+  /** The rows at the end that do not look like people, whether they are left out or not. */
+  below: { number: number; cells: string[] }[];
+  /** How many columns stand under a question that they share, whether their names are short or not. */
+  underOneQuestion: number;
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 
@@ -274,6 +290,8 @@ export interface DatasetSummary {
   weightedBy?: string;
   /** Set when the ordinary way to read the table did not fit. */
   reading?: Reading | null;
+  /** Rows under the table that are not people, and that were left out. */
+  leftBelow?: number[];
   sha256: string;
   rows: number;
   columns: DataColumn[];

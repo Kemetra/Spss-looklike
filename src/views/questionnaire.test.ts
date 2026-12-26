@@ -94,6 +94,14 @@ describe("axes", () => {
     expect(suggestAxes(data, NO_PREPARATION).map((a) => [a.name, a.items.length])).toEqual([["سهولة", 3], ["Q2", 3], ["قيّم ما يلي", 3]]);
   });
 
+  it("finds the same axes when the question is no part of the names, and also once the answers are numbers", () => {
+    const asked = (name: string, question: string, i: number) => column(`V${i + 1}`, name, { yes: 5, no: 5 }, { question });
+    const said = [["QU1: It is quiet", "Rate"], ["QU2: It is calm", "Rate"], ["ST1: Staff help me", "Rate"], ["ST2: Staff are kind", "Rate"], ["I learned much", "الأداء"], ["I work faster", "الأداء"], ["I feel sure", "الأداء"]];
+    const words = said.map(([name, question], i) => asked(name, question, i));
+    const coded = words.map((c, i) => column(`C${i + 1}`, `${c.name} (number)`, [1, 2, 3], { origin: { type: "coded", from: c.key, answers: [] } }));
+    expect(suggestAxes(file(...words, ...coded), NO_PREPARATION).map((a) => [a.name, a.items])).toEqual([["QU", ["C1", "C2"]], ["ST", ["C3", "C4"]], ["الأداء", ["C5", "C6", "C7"]]]);
+  });
+
   it("starts from the options, not only from the answers seen", () => {
     expect(guessRange([column("V1", "a", [2, 3, 4])])).toEqual([1, 5]);
     const coded = column("C1", "a", [2, 3], { origin: { type: "coded", from: "V1", answers: [{ text: "x", value: 1 }, { text: "y", value: 3 }, { text: "z", value: null }] } });

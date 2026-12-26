@@ -502,7 +502,7 @@ const WorkspaceApp: React.FC = () => {
             onBack={showWriting}
           />
         )}
-        {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} onChooser={openChooser} />}
         {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}

@@ -4,12 +4,15 @@
 
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::written_numbers::with_unit;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Different words that are listed for one column.
 const MAX_STRAYS: usize = 40;
+/// The same where the app can propose every number, so that nobody has to go through them.
+const MAX_WITH_UNIT: usize = 500;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case", tag = "type")]
@@ -46,6 +49,9 @@ pub struct Mixed {
 pub struct Stray {
     pub text: String,
     pub count: usize,
+    /// The number in it, such as 35 in "35 years", when the whole column has one unit. A proposal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<f64>,
 }
 
 /// The file with the person's decisions about its answers.
@@ -114,12 +120,23 @@ impl Dataset {
             .map(|(code, count)| Stray {
                 text: labels.get(&code).cloned().unwrap_or_default(),
                 count,
+                number: None,
             })
             .collect();
+        let numbers: Vec<_> = strays.iter().map(|s| with_unit(&s.text)).collect();
+        let units: BTreeSet<usize> = numbers.iter().flatten().map(|(_, unit)| *unit).collect();
+        if units.len() == 1 {
+            for (stray, number) in strays.iter_mut().zip(numbers) {
+                stray.number = number.map(|(number, _)| number);
+            }
+        }
         strays.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.text.cmp(&b.text)));
         let column = &mut self.summary.columns[i];
         column.stray_cells = strays.iter().map(|s| s.count).sum();
-        strays.truncate(MAX_STRAYS);
+        strays.truncate(match strays.iter().all(|s| s.number.is_some()) {
+            true => MAX_WITH_UNIT,
+            false => MAX_STRAYS,
+        });
         column.stray_text = strays;
     }
 }

@@ -259,6 +259,13 @@ export const questionName = (data: DatasetSummary, column: DataColumn) => {
   return data.columns.find((c) => c.key === from)?.name ?? column.name;
 };
 
+/** The same with the question of the form over it, as the file has it: "Rate these [The site is clear]". */
+const wholeName = (data: DatasetSummary, column: DataColumn) => {
+  const from = column.origin?.type === "coded" ? column.origin.from : null;
+  const { name, question } = data.columns.find((c) => c.key === from) ?? column;
+  return question ? `${question} [${name}]` : name;
+};
+
 /** Lowest and highest option, as a starting point: the answers seen need not reach both ends. */
 export function guessRange(columns: DataColumn[]): [number, number] {
   const coded = columns.flatMap((c) => (c.origin?.type === "coded" ? c.origin.answers.map((a) => a.value) : [])).filter((v): v is number => v !== null);
@@ -284,6 +291,9 @@ function gridItem(name: string): { title: string; code: string } | null {
   return grid && code ? { title: plainText(grid[1]), code: code[1] } : null;
 }
 
+/** A question or a long instruction, as the title of a grid often is, is no name for an axis. */
+export const isAxisName = (name: string) => name.length <= 40 && !/[?؟:]\s*$/.test(name);
+
 /** The codes that name an axis: those of a grid in which every item has a code, and not all the same one. */
 function axisCodes(names: string[]): Set<string> {
   const grids = new Map<string, (string | null)[]>();
@@ -300,11 +310,11 @@ export function suggestAxes(data: DatasetSummary, preparation: Preparation): Axi
   const used = new Set(preparation.axes.flatMap((a) => a.items));
   const groups = new Map<string, { name: string; coded: boolean; columns: DataColumn[] }>();
   const items = itemColumns(data);
-  const codes = axisCodes(items.map((c) => questionName(data, c)));
+  const codes = axisCodes(items.map((c) => wholeName(data, c)));
   for (const c of items) {
-    const code = gridItem(questionName(data, c))?.code;
+    const code = gridItem(wholeName(data, c))?.code;
     const coded = code !== undefined && codes.has(code);
-    const name = coded ? code : axisName(questionName(data, c));
+    const name = coded ? code : axisName(wholeName(data, c));
     if (!name || used.has(c.key)) continue;
     const id = plainText(name);
     if (!groups.has(id)) groups.set(id, { name, coded, columns: [] });

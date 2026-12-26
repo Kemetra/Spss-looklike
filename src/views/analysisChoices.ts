@@ -644,13 +644,10 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
   return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined, ...(followUp.shake && { shake: followUp.shake }) } : request;
 }
 
-/** A file that was just chosen: the app looks for the row of the names itself. */
-export const NEW_FILE: Reading = { header: null, decimalComma: false, propose: true };
-/** Another table instead of the one that `reading` was chosen for. The names can stand in another row there, unless the person said that there are none. */
-export const proposed = (reading?: Reading | null): Reading => {
-  const none = reading?.header === 0;
-  return { header: none ? 0 : null, decimalComma: reading?.decimalComma ?? false, propose: !none };
-};
+/** A file that was just chosen: the app looks for the first and the last row of the table itself, and for short names. */
+export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, propose: true };
+/** Another table instead of the one that `reading` was chosen for. The names can stand in another row there, unless the person said that there are none. Its columns are called as they were, so that they are found again. */
+export const proposed = (reading?: Reading | null): Reading => ({ header: reading?.header === 0 ? 0 : null, decimalComma: reading?.decimalComma ?? false, ...(reading?.shortNames && { shortNames: true }), propose: true });
 
 /** What the person made of the columns comes first in a list: it is what most questions are about, and it is added at the end of the file. */
 export const isMade = ({ origin }: DataColumn) => origin?.type === "score" || origin?.type === "pair" || origin?.type === "difference";

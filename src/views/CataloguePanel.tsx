@@ -197,6 +197,8 @@ export const CataloguePanel: React.FC<{
       </div>
 
       <aside className="cat-guide" aria-label={tx("About the analysis", "عن التحليل")}>
+        {/* First, and not under the guide: whoever does not know the names looks here before anywhere else, and the questions stay in their place. */}
+        {chooser && <div className="cat-lost">{chooser}</div>}
         {guided ? (
           <>
             <h2>{kinds[guided][0]}</h2>
@@ -219,7 +221,6 @@ export const CataloguePanel: React.FC<{
         ) : (
           <p className="cat-asks">{tx("Point at an analysis to read what it answers, what it needs and what you get.", "قف على أي تحليل لتقرأ السؤال الذي يجيب عنه، وما يحتاج إليه، وما ستحصل عليه.")}</p>
         )}
-        {chooser && <div className="cat-lost">{chooser}</div>}
       </aside>
     </div>
   );

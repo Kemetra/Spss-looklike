@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, NO_PREPARATION, readChoices, sessionOf, type Choices } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, proposed, readChoices, sessionOf, type Choices } from "./analysisChoices";
 import { changedTables } from "./compareResults";
 import { columnsOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
 import { questionsFor, useRepeat } from "./useRepeat";
@@ -250,6 +250,8 @@ it("reads another table than the one of the results as a new one", async () => {
   const { result: r } = renderHook(() => useRepeat(() => {}));
   const asked = () => openFile.mock.calls.map(([, as]) => [as.sheet, as.reading]);
   const proposal = { header: null, decimalComma: true, propose: true };
+  // The names stay as short, or as long, as they were in the work that is repeated.
+  expect(proposed({ header: null, decimalComma: true, shortNames: true })).toEqual({ ...proposal, shortNames: true });
   openFile.mockClear().mockRejectedValueOnce("data_error|sheet_not_found|Data").mockResolvedValueOnce(old);
   await act(() => r.current.open(source, { sheet: "Data", reading }, { ...step({}).made.work, reading }));
   expect(asked()).toEqual([["Data", reading], [null, proposal]]);

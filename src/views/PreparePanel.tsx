@@ -1,13 +1,13 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
-import type { Axis, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { NO_CHOICES, fileColumns, isTotal, readChoices } from "./analysisChoices";
+import type { Axis, DataAnalysisResult, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { fileColumns, isTotal } from "./analysisChoices";
+import { askDirections, directionsOf } from "./axisDirections";
 import {
-  axisScores, blankCoding, guessRange, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
+  axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
 } from "./questionnaire";
 import { OpenAnswersPanel } from "./OpenAnswersPanel";
 import { KeepAsScale, UseScale } from "./UseScale";
@@ -135,14 +135,18 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
   const [rangeWritten, setRangeWritten] = useState(start.items.length > 0);
   const [ends, setEnds] = useState([String(start.min), String(start.max)]);
   const [error, setError] = useState<unknown>(null);
-  const [against, setAgainst] = useState<string[] | "looking" | null>(null);
+  // What R says about the chosen items. `null`: nobody looked yet. "unknown": the answers cannot tell.
+  const [ways, setWays] = useState<DataAnalysisResult | "looking" | "unknown" | null>(null);
+  /** The person wants to save, and some items do not go the way that the axis says. */
+  const [asking, setAsking] = useState(false);
   const itemsNow = useRef(axis.items);
   itemsNow.current = axis.items;
 
   const toggle = (key: string) => {
     const items = axis.items.includes(key) ? axis.items.filter((k) => k !== key) : eligible.map((c) => c.key).filter((k) => k === key || axis.items.includes(k));
     setAxis({ ...axis, items, reversed: axis.reversed.filter((k) => items.includes(k)) });
-    setAgainst(null);
+    setWays(null);
+    setAsking(false);
     if (!rangeWritten && !total) setEnds(guessRange(eligible.filter((c) => items.includes(c.key))).map(String));
   };
   const turn = (key: string) =>
@@ -156,22 +160,35 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
   const ready = axis.name.trim() !== "" && axis.items.length > 1 && min !== null && max !== null;
 
   /** The answers as people gave them: an item that goes against the others may be worded in reverse. */
-  const lookForReversed = async () => {
-    const asked = axis.items;
-    setAgainst("looking");
-    setError(null);
+  const look = async (): Promise<DataAnalysisResult | null> => {
+    const asked = itemsNow.current;
+    setWays("looking");
     try {
-      const { request } = readChoices(data, { ...NO_CHOICES, kind: "reliability", chosen: axis.items });
-      if (!request) return setAgainst(null);
-      const result = await api.runDataAnalysis(request);
+      const result = await askDirections(data, asked);
       // The person may have changed the items meanwhile.
-      if (itemsNow.current === asked) setAgainst(result.notes.filter((n) => n.code === "reversed_item").map((n) => n.detail.key));
+      if (itemsNow.current === asked) setWays(result ?? "unknown");
+      return result;
     } catch (e) {
-      setAgainst(null);
-      setError(e);
+      setWays(null);
+      throw e;
     }
   };
-  const unmarked = Array.isArray(against) ? against.filter((k) => !axis.reversed.includes(k)) : [];
+  const seen = ways !== null && typeof ways === "object" ? ways : null;
+  const found = seen && directionsOf(seen, axis);
+  const isWrong = (d: ReturnType<typeof directionsOf> | null) => d !== null && d.against.length + d.doubled.length > 0;
+  const namesOf = (keys: string[]) => keys.map((k) => `\u2068${questionName(data, data.columns.find((c) => c.key === k)!)}\u2069`).join(locale === "ar" ? "، " : ", ");
+
+  const saveAs = async (reversed: string[]) => {
+    if (min !== null && max !== null) setError(await onSave({ ...axis, reversed, name: axis.name.trim(), min, max }));
+  };
+  /** A reversed item that nobody marked makes every score wrong, and nothing in a result shows it. So the app looks before it saves. */
+  const save = async () => {
+    setError(null);
+    // Without R, or with too few answers, there is nothing to look at, and the axis is saved all the same.
+    const result = total ? null : (seen ?? (await look().catch(() => null)));
+    if (result && isWrong(directionsOf(result, axis))) return setAsking(true);
+    await saveAs(axis.reversed);
+  };
 
   return (
     <div className="qn-card stack">
@@ -179,7 +196,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
         <label className="field-label" htmlFor="qn-name">
           {t.name}
         </label>
-        <input id="qn-name" className="input" value={axis.name} maxLength={120} onChange={(e) => setAxis({ ...axis, name: e.target.value })} />
+        <input id="qn-name" className="input" value={axis.name} maxLength={120} placeholder={t.namePlace} onChange={(e) => setAxis({ ...axis, name: e.target.value })} />
       </div>
       <fieldset className="da-field">
         <legend className="field-label">{t.items}</legend>
@@ -213,14 +230,12 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
       {!total && (
         <>
           <div className="row-wrap">
-            <button type="button" className="btn btn-sm" disabled={busy || against === "looking" || axis.items.length < 3} onClick={lookForReversed}>
-              {against === "looking" ? t.directionRunning : t.direction}
+            <button type="button" className="btn btn-sm" disabled={busy || ways === "looking" || axis.items.length < 3} onClick={() => look().catch(setError)}>
+              {ways === "looking" ? t.directionRunning : t.direction}
             </button>
             <span role="status">
-              {Array.isArray(against) &&
-                (unmarked.length > 0
-                  ? t.directionFound(unmarked.map((k) => questionName(data, data.columns.find((c) => c.key === k)!)).join(locale === "ar" ? "، " : ", "))
-                  : against.length === 0 && t.directionNone)}
+              {!asking && found && (isWrong(found) ? [found.against.length > 0 && t.directionFound(namesOf(found.against)), found.doubled.length > 0 && t.directionDoubled(namesOf(found.doubled))].filter(Boolean).join(" ") : t.directionNone)}
+              {ways === "unknown" && t.directionUnknown}
             </span>
           </div>
           <fieldset className="da-field">
@@ -248,19 +263,37 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
         </select>
       </label>
       <ErrorText error={error} />
-      <div className="row-wrap">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={busy || !ready}
-          onClick={async () => ready && setError(await onSave({ ...axis, name: axis.name.trim(), min, max }))}
-        >
-          {t.save}
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={onCancel}>
-          {t.cancel}
-        </button>
-      </div>
+      {asking && found && isWrong(found) ? (
+        <div className="callout callout-warn stack" role="alert">
+          {found.against.length > 0 && <p>{t.askAgainst(namesOf(found.against))}</p>}
+          {found.doubled.length > 0 && <p>{t.directionDoubled(namesOf(found.doubled))}</p>}
+          <div className="row-wrap">
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => saveAs(found.reversed)}>
+              {found.doubled.length === 0 ? t.turnAndSave : found.against.length === 0 ? t.keepAndSave : t.bothAndSave}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => saveAs(axis.reversed)}>
+              {t.saveAsIs}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setAsking(false)}>
+              {t.backToItems}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row-wrap">
+          <button type="button" className="btn btn-primary" disabled={busy || !ready || ways === "looking"} onClick={save} aria-describedby={ready ? undefined : "qn-still"}>
+            {ways === "looking" ? t.directionRunning : t.save}
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={onCancel}>
+            {t.cancel}
+          </button>
+          {!ready && (
+            <p id="qn-still" className="sheet-meta">
+              {axis.items.length < 2 ? t.needItems : axis.name.trim() === "" ? t.needName : t.needRange}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -398,7 +431,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
       <ErrorText error={error} />
       {planning.library && !editing && !byHand && <UseScale key={data.fileName} data={data} preparation={preparation} library={planning.library} busy={working} apply={apply} />}
       <section className="sheet stack" aria-label={q.coding.title}>
-        <h2 className="sheet-title">{q.coding.title}</h2>
+        <h2 id="qn-coding" className="sheet-title" tabIndex={-1}>{q.coding.title}</h2>
         {suggested.length === 0 && !byHand && <p className="sheet-meta">{preparation.codings.length > 0 ? q.coding.allDone : q.coding.none}</p>}
         {preparation.codings.length > 0 && (
           <ul className="qn-list">
@@ -460,7 +493,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
 
       <section className="sheet stack" aria-label={q.axis.title}>
         <div>
-          <h2 className="sheet-title">{q.axis.title}</h2>
+          <h2 id="qn-axes" className="sheet-title" tabIndex={-1}>{q.axis.title}</h2>
           <p className="sheet-meta">{q.axis.hint}</p>
         </div>
         {preparation.axes.length > 0 && (
@@ -526,7 +559,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
                 <p>{q.axis.suggested}</p>
                 <div className="row-wrap">
                   {axes.map((a) => (
-                    <button key={a.name} type="button" className="btn" disabled={working} onClick={() => edit(a, false)}>
+                    <button key={a.name} type="button" className="btn" disabled={working} onClick={() => edit(isAxisName(a.name) ? a : { ...a, name: "" }, false)}>
                       {q.axis.review(a.name, a.items.length)}
                     </button>
                   ))}

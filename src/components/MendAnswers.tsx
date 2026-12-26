@@ -1,40 +1,40 @@
 import React, { useState } from "react";
 import { useI18n } from "../i18n";
-import { mendsText, quoted } from "../i18n/mends";
+import { mendsText, quoted, readBeside, shortList } from "../i18n/mends";
 import type { DataCheck, DataColumn, Mend } from "../types/dataAnalysis";
 import { readNumber } from "../views/planning";
+
+/** More numbers that the app read itself than this stay folded. */
+const FEW = 8;
 
 /** The words of a column of numbers, with a place for the number that each stands for. */
 export const StrayWords: React.FC<{ column: DataColumn; words: DataColumn["strayText"]; busy: boolean; onMend: (mend: Mend) => void }> = ({ column, words, busy, onMend }) => {
   const { locale } = useI18n();
   const t = mendsText[locale];
   const [typed, setTyped] = useState<Record<string, string>>({});
-  const answers = words.map(({ text }) => {
-    const said = typed[text]?.trim() ?? "";
+  /** What the person typed, or else the number that the app read in "35 years". */
+  const shown = ({ text, number }: (typeof words)[number]) => typed[text] ?? (number === undefined ? "" : String(number));
+  const answers = words.map((word) => {
+    const { text } = word;
+    const said = shown(word).trim();
     return { text, value: said ? readNumber(said) : null, wrong: said !== "" && readNumber(said) === null };
   });
   const wrong = answers.some((a) => a.wrong);
-  return (
-    <form
-      className="stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!wrong) onMend({ type: "numbers", column: column.key, answers: answers.map(({ text, value }) => ({ text, value })) });
-      }}
-    >
-      <p>{t.stray(column.name, words.reduce((n, w) => n + w.count, 0))}</p>
-      <p className="sheet-meta">{t.strayHint}</p>
-      <div className="table-scroll qn-empty">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>{t.word}</th>
-              <th>{t.cells}</th>
-              <th>{t.number}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {words.map(({ text, count }, i) => (
+  const allRead = words.every((w) => w.number !== undefined);
+  const table = (
+    <div className="table-scroll qn-empty">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{t.word}</th>
+            <th>{t.cells}</th>
+            <th>{t.number}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {words.map((word, i) => {
+            const { text, count } = word;
+            return (
               <tr key={text}>
                 <td>
                   <bdi>{text}</bdi>
@@ -43,21 +43,42 @@ export const StrayWords: React.FC<{ column: DataColumn; words: DataColumn["stray
                 <td>
                   <input
                     className="input mend-number"
-                    dir={typed[text] ? "ltr" : undefined}
+                    dir={shown(word) ? "ltr" : undefined}
                     inputMode="decimal"
                     maxLength={20}
                     placeholder={t.none}
                     aria-label={t.numberOf(text)}
                     aria-invalid={answers[i].wrong || undefined}
-                    value={typed[text] ?? ""}
+                    value={shown(word)}
                     onChange={(e) => setTyped({ ...typed, [text]: e.target.value })}
                   />
                 </td>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+  return (
+    <form
+      id={`stray-${column.key}`}
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!wrong) onMend({ type: "numbers", column: column.key, answers: answers.map(({ text, value }) => ({ text, value })) });
+      }}
+    >
+      <p>{allRead ? t.strayRead(column.name, words[0].text, `\u2066${words[0].number}\u2069`) : t.stray(column.name, words.reduce((n, w) => n + w.count, 0))}</p>
+      {!allRead && <p className="sheet-meta">{t.strayHint}</p>}
+      {allRead && words.length > FEW ? (
+        <details>
+          <summary>{t.strayAll(words.length)}</summary>
+          {table}
+        </details>
+      ) : (
+        table
+      )}
       <div className="row-wrap">
         <button type="submit" className="btn btn-sm" disabled={busy || wrong} aria-label={t.useColumn(column.name)}>
           {t.use}
@@ -97,12 +118,13 @@ export const Mended: React.FC<{ mends: Mend[]; kept: (mend: Mend) => boolean; na
   const { locale } = useI18n();
   const t = mendsText[locale];
   if (mends.length === 0) return null;
-  const list = (texts: string[]) => texts.join(locale === "ar" ? "، " : ", ");
+  const list = (texts: string[]) => shortList(texts, locale);
   const said = (m: Mend) => {
     if (m.type === "same") return t.became(list(m.texts.filter((x) => x !== m.to).map((x) => quoted(x, locale))), quoted(m.to, locale));
-    const given = m.answers.filter((a) => a.value !== null).map((a) => `${quoted(a.text, locale)} = \u2066${a.value}\u2069`);
+    const numbers = m.answers.filter((a) => a.value !== null);
+    const given = numbers.map((a) => `${quoted(a.text, locale)} = \u2066${a.value}\u2069`);
     const none = m.answers.filter((a) => a.value === null).map((a) => quoted(a.text, locale));
-    return [given.length > 0 && t.given(list(given)), none.length > 0 && t.noAnswer(list(none))].filter(Boolean).join(" ");
+    return [given.length > 0 && (readBeside(numbers) ? t.beside(given.length, given[0]) : t.given(list(given))), none.length > 0 && t.noAnswer(list(none))].filter(Boolean).join(" ");
   };
   return (
     <div>

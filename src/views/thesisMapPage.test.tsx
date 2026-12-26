@@ -24,7 +24,7 @@ const data: DatasetSummary = {
     column("V2", "Satisfaction"), column("V3", "Ease"), column("V4", "Support"),
   ],
 };
-const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 };
 const line = (text: string, level: number | null = null): PlanLine => ({ text, level, bold: false, table: false });
 const TEXTS = ["There is a positive relationship between ease and satisfaction", "Satisfaction differs between women and men", "Satisfaction depends on income"];
 const plan: PlanFile = {

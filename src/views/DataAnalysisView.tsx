@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Play, Rows3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Play, Rows3 } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -67,7 +67,7 @@ import type { useHistory } from "./useHistory";
 import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
-import { suggestCodings } from "./questionnaire";
+import { suggestAxes, suggestCodings } from "./questionnaire";
 import { mendsText } from "../i18n/mends";
 import { strayWords } from "./mends";
 import type { Planning } from "./usePlanning";
@@ -124,24 +124,41 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
   );
 };
 
+/** More columns with words among their numbers than this are named in one line. */
+const MANY_STRAYS = 3;
+
 /** `onMend`: the way to where the person says what the words mean, once the file is open. */
-const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; onMend?: () => void }> = ({ columns, preparation, onMend }) => {
+const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; onMend?: (column: string) => void }> = ({ columns, preparation, onMend }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const canMend = (c: DataColumn) => strayWords(c, preparation ?? NO_PREPARATION).length > 0;
+  const load = importText[locale];
   const words = (c: DataColumn) => c.strayText.slice(0, 3).map((s) => `\u2068${s.text}\u2069`).join(locale === "ar" ? "، " : ", ");
   const [mendable, others] = [columns.filter(canMend), columns.filter((c) => c.strayText.length > 0 && !canMend(c))];
+  const many = mendable.length + others.length > MANY_STRAYS;
   const sentences = columns.flatMap((c) => [
-    ...(others.includes(c) ? [t.strayText(c.name, words(c))] : []),
+    ...(others.includes(c) && !many ? [t.strayText(c.name, words(c))] : []),
     ...(c.doubtfulNumber ? [t.doubtfulNumber(c.name, c.doubtfulNumber.text, String(c.doubtfulNumber.value))] : []),
   ]);
+  const all = [...mendable, ...others];
   return (
     <>
-      {mendable.map((c) => (
+      {many && all.length * 2 > columns.length && <p className="callout callout-warn">{load.onItsSide}</p>}
+      {many && (
+        <div className="callout callout-warn row-wrap">
+          <span>{(onMend ? load.strayMany : load.strayManyLater)(all.length, load.names(all.map((c) => `\u2068${c.name}\u2069`)))}</span>
+          {onMend && mendable.length > 0 && (
+            <button type="button" className="btn btn-sm" onClick={() => onMend(mendable[0].key)}>
+              {mendsText[locale].goThere}
+            </button>
+          )}
+        </div>
+      )}
+      {!many && mendable.map((c) => (
         <div key={c.key} className="callout callout-warn row-wrap">
           <span>{onMend ? t.strayWords(c.name, words(c)) : t.strayLater(c.name, words(c))}</span>
           {onMend && (
-            <button type="button" className="btn btn-sm" onClick={onMend} aria-label={`${mendsText[locale].goThere}: ${c.name}`}>
+            <button type="button" className="btn btn-sm" onClick={() => onMend(c.key)} aria-label={`${mendsText[locale].goThere}: ${c.name}`}>
               {mendsText[locale].goThere}
             </button>
           )}
@@ -168,7 +185,8 @@ const BeforeResult: React.FC<{ kind: Choices["kind"] }> = ({ kind }) => {
 };
 
 export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage }) => {
-  const { locale, tx } = useI18n();
+  const { locale, tx, dir } = useI18n();
+  const Forward = dir === "rtl" ? ArrowLeft : ArrowRight;
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
   const more = furtherText[locale];
@@ -184,6 +202,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const { kind, method, completeRows, robust, paired } = choices;
   const { items, chapter } = outputs;
   const load = importText[locale];
+  /** The column whose words the person wants to give a meaning. */
+  const [goTo, setGoTo] = useState<{ column: string } | null>(null);
   const acts = useDataActs(session, outputs);
   const entry = openEntry(outputs.shelf);
   const [path, setPath] = useState("");
@@ -231,6 +251,20 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
   const columns = data?.columns ?? [];
   const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
+  const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
+  /** What the questionnaire still needs before its scores can be analysed. */
+  const toPrepare = wordColumns > 0 ? { label: q.goPrepare, why: load.words(wordColumns) } : axesInNames > 0 ? { label: load.goAxes, why: load.axes(axesInNames) } : null;
+  /** The part of the questionnaire's page that comes next; a new object for each press. */
+  const [part, setPart] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    const place = part && document.getElementById(part.id);
+    place?.scrollIntoView?.({ block: "start" });
+    place?.focus({ preventScroll: true });
+  }, [part]);
+  const goPrepare = () => {
+    setTab("prepare");
+    setPart({ id: wordColumns > 0 ? "qn-coding" : "qn-axes" });
+  };
   const axes = columns.flatMap((c) => {
     const o = c.origin;
     // Axes, and their means of two people; a total has axes behind it instead of items.
@@ -742,7 +776,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
       {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
       {session.foundBeside && <p className="callout">{load.foundBeside}</p>}
-      <StrayText columns={columns} preparation={preparation} onMend={() => setTab("check")} />
+      <StrayText columns={columns} preparation={preparation} onMend={(column) => { setTab("check"); setGoTo({ column }); }} />
     </>
   );
   const sampleNotice = source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>;
@@ -937,17 +971,25 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             )}
           </div>
-          {source?.type === "file" && <PracticeNotice outputs={outputs} />}
-          {wordColumns > 0 && (
-            <p className="row-wrap">
-              <button type="button" className="btn btn-primary" onClick={() => setTab("prepare")} disabled={busy !== null}>
-                {q.goPrepare}
+          {source?.type === "file" && data.leftBelow && data.leftBelow.length > 0 && (
+            <p className="row-wrap sheet-meta">
+              {load.leftBelow(load.names(data.leftBelow.map(String)))}
+              <button type="button" className="link" onClick={() => lookAt(source.path, { sheet: data.sheet, encoding: data.encoding, reading: data.reading ?? null })} disabled={busy !== null}>
+                {load.leftBelowLook}
               </button>
-              <span className="sheet-meta">{load.words(wordColumns)}</span>
+            </p>
+          )}
+          {source?.type === "file" && <PracticeNotice outputs={outputs} />}
+          {toPrepare && (
+            <p className="row-wrap">
+              <button type="button" className="btn btn-primary" onClick={goPrepare} disabled={busy !== null}>
+                {toPrepare.label}
+              </button>
+              <span className="sheet-meta">{toPrepare.why}</span>
             </p>
           )}
           <p className="row-wrap">
-            <button type="button" className={wordColumns > 0 ? "btn" : "btn btn-primary"} onClick={onChooseAnalysis} disabled={busy !== null}>
+            <button type="button" className={toPrepare ? "btn" : "btn btn-primary"} onClick={onChooseAnalysis} disabled={busy !== null}>
               <ChartColumn size={16} aria-hidden="true" />
               {tx("Choose the analysis", "اختر التحليل")}
             </button>
@@ -973,8 +1015,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           current={tab}
           onSelect={setTab}
         >
-          {tab === "check" && <DataCheckPanel key={data.fileName} session={session} />}
+          {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
+          {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (
+            <p className="row-wrap da-next">
+              <button type="button" className="btn" onClick={tab === "check" && toPrepare ? goPrepare : onChooseAnalysis} disabled={busy !== null}>
+                {load.next(tab === "check" && toPrepare ? toPrepare.label : tx("Choose the analysis", "اختر التحليل"))}
+                <Forward size={16} aria-hidden="true" />
+              </button>
+            </p>
+          )}
           {tab === "history" && <HistoryPanel session={session} history={history} />}
         </PageTabs>
       )}
