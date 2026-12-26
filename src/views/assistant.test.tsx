@@ -23,7 +23,7 @@ import type { VivaQuestion } from "./viva";
 const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
-  key, name, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 30, strayText: ["ROW-MARKER"], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
+  key, name, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 30, strayText: [{ text: "ROW-MARKER", count: 1 }], strayCells: 1, categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
 });
 const sex = column("V1", "Sex", { kind: "text", distinct: 2, categorical: true, answers: [{ value: 1, text: "ROW-MARKER", count: 20 }, { value: 2, text: "f", count: 20 }] });
 const data: DatasetSummary = {

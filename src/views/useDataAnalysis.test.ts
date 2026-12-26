@@ -106,6 +106,39 @@ it("does not repeat a failed update, and drops a result that arrives after a new
   expect(s.current.result).toBeNull();
 });
 
+it("keeps the chosen answer when mended words give it another number", async () => {
+  const answers = (texts: string[]) => texts.map((text, i) => ({ value: i + 1, text, count: 9 }));
+  const sex = (texts: string[]): DataColumn => ({ ...column("V3", "c"), kind: "text", distinct: texts.length, answers: answers(texts) });
+  const data = (token: string, texts: string[]) => ({ ...file(token), columns: [...file(token).columns.slice(0, 2), sex(texts)] });
+  vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(data("t1", ["FEMALE", "Female", "Male"]));
+  const prepare = vi.spyOn(api, "prepareDataset").mockResolvedValue(data("t2", ["Female", "Male"]));
+  const s = await opened();
+  act(() => s.current.change({ kind: "known_number", task: "share", outcome: "V3", event: "3", known: "50" }));
+  const mends = [{ type: "same" as const, column: "V3", texts: ["FEMALE", "Female"], to: "Female" }];
+  await act(async () => void (await s.current.prepare({ ...NO_PREPARATION, mends })));
+  expect(s.current.choices.event).toBe("2");
+  await wait(2000);
+  expect(save.mock.lastCall![0]).toMatchObject({ choices: { event: "2" }, said: { "V3=2": "Male" } });
+  // Leaving people out does not touch the words.
+  prepare.mockResolvedValue(data("t3", ["Female"]));
+  await act(async () => void (await s.current.prepare({ ...NO_PREPARATION, mends, excluded: [{ type: "answer", column: "V3", text: "Male" }] })));
+  expect(s.current.choices.event).toBe("2");
+});
+
+it("finds the chosen answer by its words in a file that has more of them", async () => {
+  const text = (texts: string[]): DataColumn => ({ ...column("V1", "a"), kind: "text", answers: texts.map((t, i) => ({ value: i + 1, text: t, count: 9 })) });
+  const newer = { ...file("t2", ["a", "b", "c"], "two"), columns: [text(["Maybe", "No", "Yes"]), ...file("t2").columns.slice(1)] };
+  const work = (said?: Record<string, string>) => session({ showResult: false, choices: { ...NO_CHOICES, kind: "logistic", outcome: "V1", event: "2" }, ...(said && { said }) });
+  for (const [saved, event] of [[work({ "V1=2": "Yes" }), "3"], [work(), "2"]] as const) {
+    load.mockResolvedValue(saved);
+    open.mockResolvedValue(newer);
+    const { result } = renderHook(() => useDataAnalysis());
+    await wait(0);
+    await act(() => result.current.restore());
+    expect(result.current.choices.event).toBe(event);
+  }
+});
+
 it("saves the choices but no rows, and never before it knows about earlier work", async () => {
   const s = await opened();
   act(() => s.current.change({ chosen: ["V2"] }));

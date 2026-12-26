@@ -10,6 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::join::Joined;
+use crate::mend::{Mended, Mixed, Stray};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::table_file::{
     content, names_below, notice, split, unmarked_utf16, Content, Noticed, Reading, Table,
@@ -45,8 +46,10 @@ pub struct ColumnSummary {
     pub valid: usize,
     pub missing: usize,
     pub distinct: usize,
-    /// Set when most cells are numbers but some are not, so the column had to be read as text.
-    pub stray_text: Vec<String>,
+    /// Set when most cells are numbers but some are not, so the column had to be read as text: these
+    /// words, and how many cells have one. A long list is cut.
+    pub stray_text: Vec<Stray>,
+    pub stray_cells: usize,
     /// A number such as "1,200" whose mark could stand for thousands or for decimals.
     pub doubtful_number: Option<DoubtfulNumber>,
     /// Counting each value makes sense, so a number here may be a code (1 = Cairo) or a quantity.
@@ -118,6 +121,10 @@ pub struct Dataset {
     /// What the person decided about the answers. `base` is the file without these decisions.
     pub preparation: Preparation,
     pub base: Option<Arc<Dataset>>,
+    /// The file with its answers mended, when the person mended some.
+    pub mended: Option<Arc<Mended>>,
+    /// The numbers in columns of words that are mostly numbers, by the key of the column.
+    pub mixed: Arc<BTreeMap<String, Mixed>>,
     /// The rows of `base` behind each row: twice the same, or those of the two people in it.
     /// `None` when every row of `base` is still in its place.
     pub rows_in_base: Option<Vec<[usize; 2]>>,
@@ -642,6 +649,7 @@ pub(crate) fn build_dataset(
     let mut used_names = BTreeSet::new();
     let mut summaries = Vec::new();
     let mut columns = Vec::new();
+    let mut mixed = BTreeMap::new();
     for i in 0..width {
         let heading = header.get(i).map(|h| h.trim()).unwrap_or_default();
         let cells: Vec<String> = grid.iter().map(|r| cell(r, i)).collect();
@@ -678,19 +686,14 @@ pub(crate) fn build_dataset(
         } else {
             ColumnKind::Text
         };
-        let mut stray_text = Vec::new();
+        let key = format!("V{}", summaries.len() + 1);
         let (values, labels) = if kind == ColumnKind::Numeric {
             (numbers, spss.values.get(i).cloned().unwrap_or_default())
         } else {
             let texts = || cells.iter().filter(|c| !is_missing(c));
             if numeric * 10 >= valid * 8 && numeric > 0 {
-                let strays: BTreeSet<&String> = cells
-                    .iter()
-                    .zip(&numbers)
-                    .filter(|(c, n)| n.is_none() && !is_missing(c))
-                    .map(|(c, _)| c)
-                    .collect();
-                stray_text = strays.into_iter().take(3).cloned().collect();
+                let doubtful = doubtful.clone();
+                mixed.insert(key.clone(), Mixed { numbers, doubtful });
             }
             let levels: BTreeSet<&String> = texts().collect();
             let codes: BTreeMap<&String, i64> = levels.into_iter().zip(1..).collect();
@@ -702,14 +705,15 @@ pub(crate) fn build_dataset(
             (values, labels)
         };
         summaries.push(ColumnSummary {
-            key: format!("V{}", summaries.len() + 1),
+            key,
             name,
             description: spss.descriptions.get(i).cloned().flatten(),
             kind,
             valid: 0,
             missing: 0,
             distinct: 0,
-            stray_text,
+            stray_text: vec![],
+            stray_cells: 0,
             doubtful_number: doubtful.filter(|_| kind == ColumnKind::Numeric),
             categorical: false,
             labelled: kind == ColumnKind::Numeric && !labels.is_empty(),
@@ -744,8 +748,11 @@ pub(crate) fn build_dataset(
         row_numbers,
         preparation: Preparation::default(),
         base: None,
+        mended: None,
+        mixed: Arc::new(mixed),
         rows_in_base: None,
     };
     dataset.refresh();
+    (0..dataset.columns.len()).for_each(|i| dataset.note_strays(i));
     Ok(dataset)
 }

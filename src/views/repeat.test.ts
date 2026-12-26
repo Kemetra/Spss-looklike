@@ -143,6 +143,15 @@ describe("repeating one result", () => {
     await expect(again(s)).rejects.toBe("data_error|not_numeric|age");
   });
 
+  it("leaves out only the mended answer that nobody gives in the new file", async () => {
+    now = file(["age", "score", "extra", "unused"], "new", { extra: { kind: "text" }, unused: { kind: "text" } });
+    const same = (column: string) => ({ type: "same" as const, column, texts: ["Yes", "yes"], to: "Yes" });
+    prepare.mockRejectedValueOnce("data_error|mend_unknown|unused: Yes");
+    const { notices, made } = await again(step({}, { ...NO_PREPARATION, mends: [same("V3"), same("V4")] }));
+    expect(notices).toEqual([{ code: "mend_absent", detail: "unused: Yes" }]);
+    expect(made.work.preparation?.mends).toEqual([same("V3")]);
+  });
+
   it("repeats a result without some rows as it was, and with everyone on another file", async () => {
     const s = step({});
     s.made = { ...s.made, request: { ...s.made.request, leaveOut: [2, 5] }, leaveOut: [2, 5] };

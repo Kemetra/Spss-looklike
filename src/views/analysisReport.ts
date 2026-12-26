@@ -24,6 +24,7 @@ import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAI
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
+import { sayMended } from "../i18n/mends";
 import { getLook } from "../look";
 import { tableFigures } from "./tableFigures";
 import { explainedIn, guideKey, marksOf, ownMarks, placeOf, sameSide } from "./reportParts";
@@ -1542,7 +1543,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     footnotes.push(locale === "ar" ? `قيم اعتُبرت بلا إجابة: ${codes}.` : `Values treated as no answer: ${codes}.`);
   }
   const comma = locale === "ar" ? "، " : ", ";
-  const { codings, themes = [], reversed, scores, joined, excluded: peopleOut, differences = [] } = result.preparation;
+  const { codings, themes = [], reversed, scores, joined, excluded: peopleOut, differences = [], mended = [] } = result.preparation;
+  const ofCells = mended.map((m) => sayMended(m, locale));
+  footnotes.push(...ofCells);
   if (peopleOut) {
     const parts = peopleOut.answers.map((a) => `${whoIsOut(a.column, a, locale)} (${a.count})`);
     if (peopleOut.rows.length > 0) {
@@ -1691,6 +1694,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     ...(cautions.length > 0 ? { cautions } : {}),
     tables,
     footnotes: starsExplained(footnotes, tables, locale),
+    ...(ofCells.length > 0 ? { ofCells } : {}),
     facts,
     how,
     ...(result.dataName ? { from: L([`Data: “${result.dataName}”`, `البيانات: «${result.dataName}»`]) } : {}),
