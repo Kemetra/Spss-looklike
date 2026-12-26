@@ -539,6 +539,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `متوسط «${label(row.label)}» هو ${m} بانحراف معياري ${s || "غير متاح"}.`,
       );
     });
+    if ((t?.rows.length ?? 0) > 5) say(...OTHERS);
   }
 
   if (result.analysis === "item_table") {
