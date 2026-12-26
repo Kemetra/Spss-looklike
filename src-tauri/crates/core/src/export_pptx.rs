@@ -1,6 +1,6 @@
 //! Writes the slides of a defence as a PowerPoint file. Every text, table and bar can be edited there.
 
-use crate::export_docs::{xml_escape, Bars};
+use crate::export_docs::{xml_escape, Bars, Picture, Plot};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
@@ -19,6 +19,9 @@ pub struct Slide {
     pub lines: Vec<String>,
     pub bars: Option<Bars>,
     pub table: Option<SlideTable>,
+    /// The drawing of the result. Its title is what a screen reader says.
+    #[serde(default)]
+    pub picture: Option<Picture>,
     pub note: String,
 }
 
@@ -205,6 +208,18 @@ impl Page {
         }
     }
 
+    /// `n`: the number of the picture in the whole file. The slide has one, so its links have names of their own.
+    fn picture(&mut self, plot: &Plot, alt: &str, n: usize, area: Area) {
+        let id = self.id();
+        let _ = write!(
+            self.shapes,
+            r#"<p:pic><p:nvPicPr><p:cNvPr id="{id}" name="Drawing {n}" descr="{}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>{}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#,
+            xml_escape(alt),
+            plot.blip("rId2", "rId3"),
+            area.xfrm("a")
+        );
+    }
+
     fn table(&mut self, table: &SlideTable, area: Area) {
         let columns = table.headers.len().max(1);
         // The question needs the most room, and "yes" or "no" the least.
@@ -283,7 +298,57 @@ impl Page {
     }
 }
 
-fn slide_xml(slide: &Slide, rtl: bool) -> String {
+/// Where a drawing stands, and where the words that go with it. A wide one has them under it, and another beside it.
+fn beside(plot: &Plot, whole: Area, words: bool, rtl: bool) -> (Area, Area) {
+    const GAP: i64 = 300_000;
+    const UNDER: i64 = 1_150_000;
+    // The letters of a drawing are made for a page, and a room needs them larger, but not without end.
+    const DOT: f64 = 9_525.0;
+    let fit = |w: i64, h: i64| {
+        let scale = (w as f64 / plot.width)
+            .min(h as f64 / plot.height)
+            .min(DOT * 2.0);
+        ((plot.width * scale) as i64, (plot.height * scale) as i64)
+    };
+    let middle = |w: i64, room: i64| (room - w) / 2;
+    let (w, h) = fit(whole.w, whole.h);
+    if !words {
+        let drawing = Area {
+            x: whole.x + middle(w, whole.w),
+            y: whole.y + middle(h, whole.h),
+            w,
+            h,
+        };
+        return (drawing, whole);
+    }
+    let left = whole.w - w - GAP;
+    if left >= whole.w * 3 / 10 {
+        // The words come first, where the language starts.
+        let (words_x, x) = match rtl {
+            true => (whole.x + w + GAP, whole.x),
+            false => (whole.x, whole.x + left + GAP),
+        };
+        let y = whole.y + middle(h, whole.h);
+        return (
+            Area { x, y, w, h },
+            Area {
+                x: words_x,
+                w: left,
+                ..whole
+            },
+        );
+    }
+    let (w, h) = fit(whole.w, whole.h - UNDER - GAP);
+    let x = whole.x + middle(w, whole.w);
+    let under = Area {
+        y: whole.y + h + GAP,
+        h: whole.h - h - GAP,
+        ..whole
+    };
+    (Area { x, w, h, ..whole }, under)
+}
+
+fn slide_xml(slide: &Slide, plot: Option<(&Plot, usize)>, rtl: bool) -> String {
     let mut page = Page::new(rtl);
     let letters = |size, color, bold| Letters { size, color, bold };
     if slide.cover {
@@ -341,6 +406,18 @@ fn slide_xml(slide: &Slide, rtl: bool) -> String {
         page.text(title, Some("title"), "ctr", &[(slide.title.clone(), large)]);
         let (top, bottom) = (1_650_000, 6_000_000);
         let mut y = top;
+        let mut place = Area {
+            x: SIDE,
+            y,
+            w: ROOM,
+            h: bottom - top,
+        };
+        if let Some((plot, n)) = plot {
+            let (drawing, words) = beside(plot, place, !slide.lines.is_empty(), rtl);
+            let alt = slide.picture.as_ref().map_or("", |p| p.title.as_str());
+            page.picture(plot, alt, n, drawing);
+            place = words;
+        }
         if let Some(bars) = slide.bars.as_ref().filter(|b| b.max > 0.0) {
             let h = 420_000 + 620_000 * (bars.bars.len() as i64).min(4);
             let h = if slide.lines.is_empty() {
@@ -372,7 +449,7 @@ fn slide_xml(slide: &Slide, rtl: bool) -> String {
             y += 480_000 * (table.rows.len() as i64 + 1) + 250_000;
         }
         if !slide.lines.is_empty() {
-            let size = if slide.lines.len() > 4 || y > top {
+            let size = if slide.lines.len() > 4 || y > top || plot.is_some() {
                 18
             } else {
                 22
@@ -381,12 +458,16 @@ fn slide_xml(slide: &Slide, rtl: bool) -> String {
                 .map(|l| (l.clone(), letters(size, INK, false)))
                 .collect();
             let area = Area {
-                x: SIDE,
-                y,
-                w: ROOM,
-                h: (bottom - y).max(400_000),
+                y: place.y.max(y),
+                h: (place.y + place.h - place.y.max(y)).max(400_000),
+                ..place
             };
-            page.text(area, Some("body"), "t", &lines);
+            page.text(
+                area,
+                Some("body"),
+                if place.w < ROOM { "ctr" } else { "t" },
+                &lines,
+            );
         }
         if !slide.note.is_empty() {
             let area = Area {
@@ -503,7 +584,7 @@ pub fn presentation(deck: &Deck) -> Result<Vec<u8>, String> {
         .map(|n| part(&format!("slides/slide{n}.xml"), "presentationml.slide"))
         .collect();
     let types = format!(
-        r#"{HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{}{}{}{}{slides}</Types>"#,
+        r#"{HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/>{}{}{}{}{slides}</Types>"#,
         part("presentation.xml", "presentationml.presentation.main"),
         part(
             "slideMasters/slideMaster1.xml",
@@ -522,7 +603,7 @@ pub fn presentation(deck: &Deck) -> Result<Vec<u8>, String> {
     ];
     from_main.extend((1..=count).map(|n| to("slide", &format!("slides/slide{n}.xml"))));
 
-    let mut files: Vec<(String, String)> = vec![
+    let mut files: Vec<(String, Vec<u8>)> = [
         ("[Content_Types].xml".into(), types),
         (
             "_rels/.rels".into(),
@@ -547,13 +628,22 @@ pub fn presentation(deck: &Deck) -> Result<Vec<u8>, String> {
             relations(&[to("slideMaster", "../slideMasters/slideMaster1.xml")]),
         ),
         ("ppt/theme/theme1.xml".into(), theme()),
-    ];
+    ]
+    .map(|(name, text): (String, String)| (name, text.into_bytes()))
+    .into();
     for (i, slide) in deck.slides.iter().enumerate() {
         let n = i + 1;
-        files.push((format!("ppt/slides/slide{n}.xml"), slide_xml(slide, rtl)));
+        let plot = slide.picture.as_ref().and_then(Plot::of);
+        let mut links = vec![to("slideLayout", "../slideLayouts/slideLayout1.xml")];
+        for (ext, bytes) in plot.iter().flat_map(Plot::parts) {
+            links.push(to("image", &format!("../media/image{n}.{ext}")));
+            files.push((format!("ppt/media/image{n}.{ext}"), bytes.to_vec()));
+        }
+        let xml = slide_xml(slide, plot.as_ref().map(|p| (p, n)), rtl);
+        files.push((format!("ppt/slides/slide{n}.xml"), xml.into_bytes()));
         files.push((
             format!("ppt/slides/_rels/slide{n}.xml.rels"),
-            relations(&[to("slideLayout", "../slideLayouts/slideLayout1.xml")]),
+            relations(&links).into_bytes(),
         ));
     }
 
@@ -563,9 +653,9 @@ pub fn presentation(deck: &Deck) -> Result<Vec<u8>, String> {
         let options = SimpleFileOptions::default()
             .compression_method(CompressionMethod::Deflated)
             .last_modified_time(DateTime::default());
-        for (name, text) in &files {
+        for (name, bytes) in &files {
             zip.start_file(name, options)
-                .and_then(|()| Ok(zip.write_all(text.as_bytes())?))
+                .and_then(|()| Ok(zip.write_all(bytes)?))
                 .map_err(|e| format!("ZIP write error on {name}: {e}"))?;
         }
         zip.finish().map_err(|e| format!("ZIP finish error: {e}"))?;

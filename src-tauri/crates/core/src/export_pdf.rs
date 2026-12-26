@@ -21,6 +21,15 @@ fn fonts() -> &'static FontStore {
     static FONTS: OnceLock<FontStore> = OnceLock::new();
     FONTS.get_or_init(|| {
         let mut store = FontStore::new();
+        // The letters of the drawings go first: a computer may have another version of them.
+        for letters in crate::drawing::LETTERS {
+            store.extend(Font::iter(Bytes::new(letters)).map(|f| {
+                let mut info = f.info().clone();
+                // The heavier ones call themselves "Medm" and "SmBld" in their short name.
+                info.family = crate::drawing::OWN.into();
+                (f, info)
+            }));
+        }
         store.extend(typst_kit::fonts::system());
         store
     })
@@ -51,7 +60,7 @@ impl World for Pages {
     }
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         let name = id.vpath().get_without_slash();
-        (name.strip_suffix(".png"))
+        (name.strip_suffix(".png").or(name.strip_suffix(".svg")))
             .and_then(|n| self.pictures.get(n.parse::<usize>().ok()?).cloned())
             .ok_or(FileError::AccessDenied)
     }
@@ -266,19 +275,31 @@ impl Writer<'_> {
         self.block(&code, whole);
     }
 
-    fn picture(&mut self, plot: Plot, title: &str, reading: &[String], rtl: bool) {
+    /// `drawn`: the picture as an SVG with its words, which stay words in the file.
+    fn picture(
+        &mut self,
+        plot: Plot,
+        drawn: Option<&str>,
+        title: &str,
+        reading: &[String],
+        rtl: bool,
+    ) {
         // Points: the page between its margins, with room for a title.
         let (width, height) = plot.fit(451.0 / 0.75, 640.0 / 0.75);
         let mut code = self.title(title, None, rtl);
         let _ = writeln!(
             code,
-            "align(center, image(\"{}.png\", width: {:.2}pt, height: {:.2}pt, alt: {}))",
+            "align(center, image(\"{}.{}\", width: {:.2}pt, height: {:.2}pt, alt: {}))",
             self.pictures.len(),
+            if drawn.is_some() { "svg" } else { "png" },
             width * 0.75,
             height * 0.75,
             quoted(&title.replace('\n', " "))
         );
-        self.pictures.push(Bytes::new(plot.png));
+        self.pictures.push(match drawn {
+            Some(svg) => Bytes::from_string(svg.to_string()),
+            None => Bytes::new(plot.png),
+        });
         self.block(&code, true);
         for text in reading {
             self.note(text, rtl);
@@ -287,7 +308,9 @@ impl Writer<'_> {
 
     fn own_picture(&mut self, picture: &Picture, rtl: bool) {
         if let Some(plot) = Plot::of(picture) {
-            self.picture(plot, &picture.title, &picture.reading, rtl);
+            // Only where every word of it has letters.
+            let drawn = plot.lines.is_some().then_some(picture.svg.as_deref());
+            self.picture(plot, drawn.flatten(), &picture.title, &picture.reading, rtl);
         }
     }
 
@@ -379,7 +402,7 @@ impl Writer<'_> {
                 SimpleBlock::Picture(picture) => self.own_picture(picture, rtl),
                 SimpleBlock::Image { data, alt } => {
                     if let Some(plot) = Plot::read(data) {
-                        self.picture(plot, "", &[], rtl);
+                        self.picture(plot, None, "", &[], rtl);
                         let _ = alt;
                     }
                 }
@@ -410,6 +433,26 @@ pub fn pdf(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
     typst_pdf::pdf(&set(docs, look)?, &Default::default()).map_err(said)
 }
 
+/// One drawing alone, on a page of its own size. None where a word of it could not be written.
+pub fn drawing_pdf(svg: &str, title: &str) -> Option<Result<Vec<u8>, String>> {
+    let (width, height) = crate::drawing::points(svg)?;
+    let name = quoted(title);
+    let code = format!(
+        "#set document(title: {name})\n#set page(width: {width:.3}pt, height: {height:.3}pt, margin: 0pt)\n#image(\"0.svg\", width: 100%, height: 100%, alt: {name})"
+    );
+    let pages = compiled(code, vec![Bytes::from_string(svg.to_string())]);
+    Some(pages.and_then(|p| typst_pdf::pdf(&p, &Default::default()).map_err(said)))
+}
+
+fn compiled(code: String, pictures: Vec<Bytes>) -> Result<PagedDocument, String> {
+    let pages = Pages {
+        library: LazyHash::new(Library::default()),
+        source: Source::detached(code),
+        pictures,
+    };
+    typst::compile::<PagedDocument>(&pages).output.map_err(said)
+}
+
 /// Sets the pages.
 fn set(docs: &[SimpleDoc], look: &Look) -> Result<PagedDocument, String> {
     let (size, _) = look.sizes();
@@ -418,8 +461,8 @@ fn set(docs: &[SimpleDoc], look: &Look) -> Result<PagedDocument, String> {
     // The chosen font, then those that have Arabic on Windows and on Linux.
     let font = quoted(&look.font());
     let others = match look.wide() {
-        true => "\"Arial\", \"Liberation Sans\", \"Noto Sans Arabic\"",
-        false => "\"Times New Roman\", \"Liberation Serif\", \"Noto Naskh Arabic\"",
+        true => "\"Arial\", \"Liberation Sans\", \"Noto Sans Arabic\", \"IBM Plex Sans Arabic\"",
+        false => "\"Times New Roman\", \"Liberation Serif\", \"Noto Naskh Arabic\", \"IBM Plex Sans Arabic\"",
     };
     let top = f64::from(size)
         + if look.style == LookStyle::App {
@@ -444,12 +487,7 @@ fn set(docs: &[SimpleDoc], look: &Look) -> Result<PagedDocument, String> {
     for doc in docs {
         writer.doc(doc);
     }
-    let pages = Pages {
-        library: LazyHash::new(Library::default()),
-        source: Source::detached(writer.code),
-        pictures: writer.pictures,
-    };
-    typst::compile::<PagedDocument>(&pages).output.map_err(said)
+    compiled(writer.code, writer.pictures)
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ import { MOST_RESULT_SLIDES, NO_PAPERS, chosenIn, mixesCopies, onSlides, readPap
 import { buildPlain, explain } from "./plainReport";
 import { SOURCES, TEST_SOURCES, inText, sourcesOf } from "./references";
 import { buildReferences } from "./referencesReport";
+import { buildReport } from "./analysisReport";
 import { buildDeck } from "./slides";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON } from "./thesisVoice";
@@ -67,16 +68,31 @@ describe("the papers of a thesis", () => {
       }
   });
 
-  it("writes five to eight slides", () => {
+  it("writes five to twelve slides", () => {
     for (const locale of LOCALES)
       for (const chosen of [items.slice(0, 1), items.slice(0, 2), items]) {
         const { slides } = buildDeck(chosen, NO_PAPERS, locale);
         expect(slides.length).toBeGreaterThanOrEqual(5);
-        expect(slides.length).toBeLessThanOrEqual(8);
+        expect(slides.length).toBeLessThanOrEqual(12);
         expect(slides.every((s) => s.title.trim() && s.lines.length <= 7 && (s.table?.rows.length ?? 0) <= 5)).toBe(true);
       }
     expect(onSlides(items, { ...NO_PAPERS, slides: items.map((i) => i.id) })).toHaveLength(MOST_RESULT_SLIDES);
     expect(onSlides(items, { ...NO_PAPERS, slides: ["i3", "gone"] }).map((i) => i.id)).toEqual(["i3"]);
+  });
+
+  it("shows the drawing of a result before its numbers, and leaves bars that can be changed as they are", () => {
+    for (const locale of LOCALES)
+      for (const i of items) {
+        const { bars, ask } = explain(i.result, locale);
+        const own = buildDeck([i], NO_PAPERS, locale).slides.slice(2, -2);
+        expect(own.some((s) => s.drawing)).toBe(!bars && (buildReport(i.result, locale).figures ?? []).some((f) => !f.again));
+        expect(own.every((s) => !(s.drawing && (s.bars || s.table)))).toBe(true);
+        expect(own[0].title).toBe(ask);
+        for (const s of own.filter((o) => o.drawing)) expect(s.drawing!.alt, i.result.analysis).not.toMatch(TO_THE_PERSON);
+        if (own.length > 1) expect([own.length, own[0].drawing !== null, own[1].table !== null, own[1].title.startsWith(ask)]).toEqual([2, true, true, true]);
+      }
+    const sem = items.find((i) => i.result.analysis === "sem");
+    expect(buildDeck([sem!], NO_PAPERS, "en").slides[2].drawing?.figure.type).toBe("structure");
   });
 
   it("keeps the order of the work, leaves out what was taken out, and reads damaged files", () => {

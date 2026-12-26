@@ -35,17 +35,21 @@ def check(files):
             numbers = ("21.256", "3.238", "13.338", "< .001")
         elif file.suffix == ".html":
             text = file.read_text()
-            pictures = re.findall(r'src="data:image/png;base64,([^"]+)"', text)
+            pictures = re.findall(r'src="data:image/(?:png|svg\+xml);base64,([^"]+)"', text)
             assert all(len(p) > 10000 for p in pictures), (file, [len(p) for p in pictures])
             drawings[file.name] = len(pictures)
             numbers = ("21.256", "3.238", "13.338", "&lt; .001")
         else:
             with zipfile.ZipFile(file) as z:
-                pictures = [z.read(n) for n in z.namelist() if "/media/" in n]
+                pictures = [z.read(n) for n in z.namelist() if n.endswith(".png")]
+                lines = [z.read(n) for n in z.namelist() if n.endswith(".svg")]
                 parts = [n for n in z.namelist() if re.search(r"word/document|sharedStrings|worksheets/sheet", n)]
                 text = "".join(z.read(n).decode() for n in parts)
             # A drawing that failed would be white, which is a very small picture.
             assert pictures and all(len(p) > 8000 for p in pictures), (file, [len(p) for p in pictures])
+            # Word holds each drawing as lines too, with the shapes of its letters.
+            assert len(lines) == (len(pictures) if file.suffix == ".docx" else 0), (file, len(lines))
+            assert all(b"<path" in p and b"<text" not in p for p in lines), file
             drawings[file.name] = len(pictures)
             assert "كيف تقرأ الرسم" in text or "How to read it" in text, file
             numbers = ("21.256", "3.238", "13.338") if file.suffix == ".docx" else ("21.25", "3.237", "13.33")

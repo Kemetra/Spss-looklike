@@ -632,7 +632,18 @@ export interface PathModel {
 }
 
 /** Every drawing of a report. `place`: where it stands in the report that opens in a browser. `title`: where its kind alone does not say what it is about. */
-export type ReportFigure = Drawing & { place?: Place; title?: string };
+export type ReportFigure = Drawing & {
+  place?: Place;
+  title?: string;
+  /** It shows once more what another drawing of the result says already. A chapter leaves it out. */
+  again?: boolean;
+};
+
+/** A number of a drawing with its text, as the table writes it. */
+export interface Written {
+  value: number;
+  text: string;
+}
 
 type Drawing =
   | {
@@ -739,6 +750,45 @@ type Drawing =
       heads?: string[];
       /** `weight`: the share of a study, shown by the size of its mark. `total`: all of them together, with the range of a new one. */
       rows: { name: string; value: number; low: number | null; high: number | null; text: string; clear: boolean; cells?: string[]; weight?: number; total?: { low: number | null; high: number | null } }[];
+    }
+  | {
+      /** Numbers in rows and columns, each on a shade that says how large it is. */
+      type: "matrix";
+      caption: string;
+      columns: string[];
+      rows: { name: string; cells: (Written | null)[] }[];
+      /** The numbers at the two ends of the shades. Where the first is below zero, each side of zero has a colour of its own. */
+      ends: [low: number, high: number];
+    }
+  | {
+      /** Parts of 100%: one bar for each row. */
+      type: "stacked";
+      caption: string;
+      keys: string[];
+      /** Whether the parts follow an order, such as answers from low to high. */
+      ordered: boolean;
+      rows: { name: string; parts: (Written | null)[] }[];
+    }
+  | {
+      /** The middle half of the people as a box, with the median as a line in it. */
+      type: "boxes";
+      caption: string;
+      x: string;
+      rows: { name: string; low: number | null; q1: number; median: number; q3: number; high: number | null; mean: number | null; text: string }[];
+      /** The name of the numbers beside the boxes. */
+      head: string;
+    }
+  | {
+      /** The same number of two groups or more, on one line for each name. */
+      type: "dots";
+      caption: string;
+      x: string;
+      keys: string[];
+      /** A number that the line of the drawing marks, such as zero. */
+      guide?: number;
+      /** The ends of the scale, where they are known: percentages run from 0 to 100. */
+      ends?: [low: number, high: number];
+      rows: { name: string; values: (Written | null)[] }[];
     }
   | {
       /** Answers of two columns on one map. */

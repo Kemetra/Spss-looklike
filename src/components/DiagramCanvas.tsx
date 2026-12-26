@@ -2,6 +2,7 @@ import React, { useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { DiagramArrow, DiagramNode } from "../types/dataAnalysis";
+import { Words } from "./Words";
 
 export const DIAGRAM = { width: 760, height: 430 };
 const BOX = { w: 152, h: 56 };
@@ -184,6 +185,7 @@ export const DiagramCanvas: React.FC<{
         return (
           <g
             key={n.id}
+            data-name={n.label}
             className={`diagram-node tone-${n.tone ?? "plain"}${n.dashed ? " is-dashed" : ""}${chosen === n.id ? " is-picked" : ""}`}
             {...(edits && {
               role: "button",
@@ -198,12 +200,8 @@ export const DiagramCanvas: React.FC<{
             })}
           >
             <rect x={x - BOX.w / 2} y={y - BOX.h / 2} width={BOX.w} height={BOX.h} rx={9} />
-            <foreignObject x={x - BOX.w / 2} y={y - BOX.h / 2} width={BOX.w} height={BOX.h}>
-              <div className="diagram-text" title={n.label}>
-                <bdi>{n.label}</bdi>
-                {n.note && <small>{n.note}</small>}
-              </div>
-            </foreignObject>
+            <Words className="diagram-text" text={n.label} x={x} y={n.note ? y - 8 : y} room={BOX.w - 16} most={n.note ? 1 : 2} size={13.5} />
+            {n.note && <Words className="diagram-text" text={n.note} x={x} y={y + 10} room={BOX.w - 12} most={1} size={12} weight={600} />}
             {edits && (
               <circle className="diagram-dot" cx={x} cy={y + BOX.h / 2} r={7} onPointerDown={(e) => start(e, { type: "link", from: n.id, at: pointOf(e) })}>
                 <title>{tx("Drag from here to draw an arrow", "اسحب من هنا لترسم سهمًا")}</title>

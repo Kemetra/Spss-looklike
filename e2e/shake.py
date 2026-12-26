@@ -83,7 +83,8 @@ def main():
             expect(panel).to_contain_text("ليس احتمالًا")
             # The reason can no longer be changed, and no button puts another way in place of the main analysis.
             expect(panel.locator("textarea")).to_have_count(0)
-            assert set(panel.get_by_role("button").all_inner_texts()) == {"كيف حُسبت هذه النتيجة", "جرّب علاقة أخرى"}
+            # A drawing has buttons of its own, which enlarge and save it.
+            assert set(panel.locator("button:not(.fig-tools button)").all_inner_texts()) == {"كيف حُسبت هذه النتيجة", "جرّب علاقة أخرى"}
             assert panel.locator(".ways-figure circle").count() == panel.locator("table").first.locator("tbody tr").count()
             assert not overflow()
             shot(panel, "2-regression-arabic")

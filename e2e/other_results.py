@@ -118,11 +118,11 @@ def main():
             page.get_by_role("radio", name="نعم", exact=True).check()
             run("4-waiting", "حدث الأمر («نعم»)")
             shell.answer(page)
-            expect(result.locator("svg.line-figure")).to_be_visible()
+            expect(result.locator("svg.line-figure").first).to_be_visible()
             page.locator("#da-group").select_option("V1")
             pick("الدافعية")
             run("5-waiting-groups", "لوج-رانك", "انحدار كوكس")
-            expect(result.locator("svg.line-figure path")).to_have_count(2)
+            expect(result.locator("svg.line-figure").first.locator("path")).to_have_count(2)
 
             kind(KINDS["weighted"])
             page.get_by_role("group", name="ماذا تعرف عن المجتمع كله؟").get_by_role("checkbox", name="النوع").check()

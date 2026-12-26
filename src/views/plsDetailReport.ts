@@ -70,7 +70,7 @@ export function plsDetailHeading(table: string, column: string): Pair | undefine
   if (column !== "b") return undefined;
   if (table === "pls_loadings_boot") return ["Loading", "التشبع"];
   if (table === "pls_weights_boot") return ["Weight", "الوزن"];
-  if (table === "pls_fit_boot") return ["This data", "بياناتك"];
+  if (table === "pls_fit_boot") return ["The data", "البيانات"];
   if (/^pls_(item_)?vif_boot$/.test(table)) return ["VIF", "VIF"];
   if (table === "pls_joined_boot") return ["Correlation", "الارتباط"];
   if (isPrintedPair(table)) return ["HTMT", "HTMT"];

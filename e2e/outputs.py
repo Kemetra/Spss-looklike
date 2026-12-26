@@ -81,7 +81,11 @@ def main():
             button("اعرضها في المخرجات").click()
             expect(entries).to_have_count(2)
             expect(page.locator(".main-content table")).to_have_count(3)  # means, the count of answers, frequencies
+            # A result opens at its name, also after a look at the end of another.
+            page.locator(".main-content table").last.scroll_into_view_if_needed()
+            page.locator(".main-content textarea").last.scroll_into_view_if_needed()
             entries.first.click()
+            expect(page.get_by_label("العنوان", exact=True)).to_be_in_viewport()
             shot("2-list")
             title = page.get_by_label("العنوان", exact=True)
             title.fill("الفرق بين الذكور والإناث")

@@ -6,6 +6,7 @@ use thesis_studio_core::export_docs::{simple_docx, SimpleDoc};
 use thesis_studio_core::export_pdf::pdf;
 use thesis_studio_core::export_xlsx::workbook;
 use thesis_studio_core::look::Look;
+use thesis_studio_core::service::AppService;
 
 /// One black dot.
 const DOT: &str =
@@ -130,4 +131,92 @@ fn a_very_long_text_does_not_make_a_row_that_excel_refuses() {
         .map(|h| h.split('"').next().unwrap().parse::<f64>().unwrap())
         .fold(0.0, f64::max);
     assert!((300.0..=409.0).contains(&highest), "{highest}");
+}
+
+/// A drawing that the page made is saved as it is, and nothing else can be written this way.
+#[test]
+fn a_drawing_is_saved_as_svg_png_and_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let drawing = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 80" width="16cm" height="8cm"><text x="90" y="40">متوسط</text></svg>"#;
+
+    svc.save_picture(&path("رسم.svg"), drawing).unwrap();
+    assert_eq!(std::fs::read_to_string(path("رسم.svg")).unwrap(), drawing);
+    svc.save_picture(&path("a.PNG"), DOT).unwrap();
+    let engine = base64::engine::general_purpose::STANDARD;
+    assert_eq!(
+        std::fs::read(path("a.PNG")).unwrap(),
+        engine.decode(DOT).unwrap()
+    );
+
+    // The page is as large as the drawing, and its words can be found.
+    svc.save_picture(&path("a.pdf"), drawing).unwrap();
+    let pdf = std::fs::read(path("a.pdf")).unwrap();
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("[0 0 453.54") && text.contains("226.77"));
+    assert!(text.contains("/ToUnicode") && !text.contains("/Subtype /Image"));
+
+    for (name, data) in [
+        ("b.pdf", "<script>"),
+        ("b.pdf", DOT),
+        ("a.html", drawing),
+        ("a", drawing),
+        ("b.svg", "<script>"),
+        ("b.svg", DOT),
+        ("b.png", drawing),
+    ] {
+        assert!(svc.save_picture(&path(name), data).is_err(), "{name}");
+        assert!(!std::path::Path::new(&path(name)).exists(), "{name}");
+    }
+}
+
+/// The same drawing twice: once with lines, and once with words that no program could be trusted to draw.
+fn drawn(locale: &str) -> SimpleDoc {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" width="600" height="200"><rect width="600" height="200" fill="#ffffff"/><text x="300" y="90" font-family="IBM Plex Sans Arabic" font-size="20" font-weight="600" text-anchor="middle" fill="#10292c">0.635 الرضا</text></svg>"##;
+    serde_json::from_value(serde_json::json!({
+        "locale": locale, "title": "الرسم", "paragraphs": [], "footnotes": [], "tables": [],
+        "pictures": [
+            {"data": DOT, "svg": svg, "width": 600, "height": 200, "title": "خطوط"},
+            {"data": DOT, "svg": "<svg", "width": 600, "height": 200, "title": "نقط"},
+        ],
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_drawing_goes_to_word_as_lines_with_dots_for_older_programs() {
+    let bytes = simple_docx(&[drawn("ar")], &Look::default()).unwrap();
+    let names: Vec<String> = (zip::ZipArchive::new(Cursor::new(&bytes)).unwrap())
+        .file_names()
+        .filter_map(|n| n.strip_prefix("word/media/").map(String::from))
+        .collect();
+    assert_eq!(names, ["image1.png", "image1.svg", "image2.png"]);
+    let lines = part(&bytes, "word/media/image1.svg");
+    assert!(lines.contains("<path") && !lines.contains("<text"));
+    assert!(part(&bytes, "[Content_Types].xml").contains("image/svg+xml"));
+    // Each picture names its dots, and the first one its lines too.
+    let xml = part(&bytes, "word/document.xml");
+    let links = part(&bytes, "word/_rels/document.xml.rels");
+    let after = |text: &str, key: &str| {
+        let rest = text.split_once(key).unwrap().1;
+        rest.split('"').next().unwrap().to_string()
+    };
+    let targets: Vec<String> = (xml.split("r:embed=").skip(1))
+        .map(|p| format!("Id=\"{}\"", after(p, "\"")))
+        .map(|id| after(links.split_once(&id).unwrap().1, "Target=\""))
+        .collect();
+    assert_eq!(
+        targets,
+        ["media/image1.png", "media/image1.svg", "media/image2.png"]
+    );
+}
+
+#[test]
+fn the_words_of_a_drawing_stay_words_in_pdf() {
+    let bytes = pdf(&[drawn("ar")], &Look::default()).unwrap();
+    let count = |what: &[u8]| bytes.windows(what.len()).filter(|w| *w == what).count();
+    // One picture is dots. The other is lines, in the heavier letters that it asks for.
+    assert_eq!(count(b"/Subtype /Image") + count(b"/Subtype/Image"), 1);
+    assert!(count(b"IBMPlexSansArabic-SmBld") > 0);
 }

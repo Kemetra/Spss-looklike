@@ -117,8 +117,9 @@ describe("the panel", () => {
   it("offers nothing that could change the reason or the main analysis afterwards", () => {
     render(<ShakePanel result={results.welch as DataAnalysisResult & { analysis: "compare_groups" }} session={session({ shaken: results.shakeGroups })} />);
     expect(screen.queryByRole("textbox")).toBeNull();
-    // Only the fold that says how the numbers were made.
-    expect(screen.queryAllByRole("button").map((b) => b.textContent)).toEqual(["How this was calculated"]);
+    // Only the fold that says how the numbers were made, and what enlarges and saves a drawing.
+    const buttons = screen.queryAllByRole("button").filter((b) => !b.closest(".fig-tools"));
+    expect(buttons.map((b) => b.textContent)).toEqual(["How this was calculated"]);
   });
 
   it("does nothing without a result on the page", async () => {

@@ -4,7 +4,9 @@ import { api } from "../api/client";
 import { BarsFigure } from "../components/BarsFigure";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
+import { LookFrame } from "../components/LookFrame";
 import { PageTabs } from "../components/PageTabs";
+import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
 import { explainOutputError } from "../i18n/outputs";
 import { PAPERS, papersText, type PaperId } from "../i18n/papers";
@@ -12,7 +14,7 @@ import { useLook } from "../look";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { buildDefinitions } from "./definitionsReport";
 import { buildMethod } from "./methodReport";
-import { saveReports } from "./saveReports";
+import { saveDeck, saveReports } from "./saveReports";
 import { FileLanguagePicker, FilePreview, useItemsShown, useTerms, useThesisFiles } from "./thesisFiles";
 import { dataIn, itemsIn, papersIn, withTerms } from "./thesisWords";
 import { titleOf } from "./outputExport";
@@ -53,6 +55,13 @@ const SlidePreview: React.FC<{ slide: Slide; label: string }> = ({ slide, label 
           ))}
         </tbody>
       </table>
+    )}
+    {slide.drawing && (
+      <LookFrame as="app">
+        <div className="pp-drawing">
+          <ReportFigures figures={[slide.drawing.figure]} tools={false} />
+        </div>
+      </LookFrame>
     )}
     {slide.lines.length > 0 && (
       <ul>
@@ -130,7 +139,7 @@ export const PapersView: React.FC<{
         kind: name,
         write: async (dest, l, say) => {
           const [slides, paper] = [deckIn(l), reportIn(l)];
-          if (slides) await api.exportSlides(dest, withTerms(slides, say));
+          if (slides) await saveDeck(dest, slides, say);
           else if (paper) await saveReports(dest, [paper], look, 0, say);
         },
       });

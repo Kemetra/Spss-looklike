@@ -1,0 +1,92 @@
+/* What can be done with one drawing: seen larger, and saved as a file. */
+.da-figure-top { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.da-figure-top > .da-figure-title { flex: 1 1 auto; min-width: 0; }
+.fig-tools { position: relative; display: flex; flex: none; gap: 2px; font-family: var(--font-read); }
+.fig-tool {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.fig-tool::-webkit-details-marker { display: none; }
+.fig-tool::before { display: none; }
+.fig-tool:hover,
+[open] > .fig-tool { background: var(--accent-soft); color: var(--accent); }
+
+.save-drawing { position: relative; }
+.save-drawing > summary { list-style: none; }
+.save-drawing > summary::before { display: none; }
+.save-drawing > div {
+  position: absolute;
+  z-index: 6;
+  inset-block-start: calc(100% + 5px);
+  inset-inline-end: 0;
+  display: grid;
+  width: 296px;
+  padding: 6px;
+  border: 1px solid var(--border-button);
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-list);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-align: start;
+  outline: none;
+}
+.save-drawing fieldset { display: grid; gap: 2px; margin: 0 0 5px; padding: 4px 6px 8px; border: 0; border-bottom: 1px solid var(--border-subtle); }
+.save-drawing legend { padding: 4px 0; color: var(--text-primary); font-weight: 600; }
+.save-drawing label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.save-drawing input { flex: none; margin: 0; accent-color: var(--accent); }
+.save-drawing p { margin: 4px 0 0; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.6; }
+.save-drawing p.is-small { color: var(--state-warn-fg); font-weight: 600; }
+.save-drawing strong { color: var(--text-primary); font-weight: 600; }
+.save-drawing > div > button { padding: 7px 8px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.save-drawing > div > button:hover { background: var(--accent-soft); }
+.save-drawing-state { color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.6; }
+.fig-tools > .save-drawing-state:not(:empty) {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: 280px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  background: var(--surface-paper);
+  font-weight: 400;
+}
+
+.large-drawing {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: var(--surface-paper);
+  color: var(--text-primary);
+}
+.large-drawing[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.large-drawing > header { display: flex; align-items: center; gap: var(--sp-3); padding: 8px var(--sp-4); border-bottom: 1px solid var(--border-subtle); font-family: var(--font-read); }
+.large-drawing > header h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.5; }
+.large-drawing > header > div { display: flex; align-items: center; gap: 2px; }
+.large-drawing > header span { min-width: 3.4em; color: var(--text-secondary); font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-align: center; }
+.large-drawing-room { display: grid; overflow: auto; padding: 20px; cursor: grab; user-select: none; }
+.large-drawing-room:active { cursor: grabbing; }
+.large-drawing-room:focus-visible { outline-offset: -3px; }
+.large-drawing-room > div { margin: auto; }
+.large-drawing-room svg { display: block; width: 100% !important; max-width: none !important; height: auto; }
+.large-drawing-room .whole-model-room { overflow: visible; }
+
+@media print {
+  .fig-tools { display: none; }
+}

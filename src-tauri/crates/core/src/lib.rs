@@ -6,6 +6,7 @@ pub mod data_analysis;
 pub mod data_check;
 pub mod dataset;
 pub mod db;
+mod drawing;
 pub mod error;
 pub mod evidence;
 pub mod explainer;

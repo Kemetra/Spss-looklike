@@ -24,7 +24,7 @@ import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
 import { getLook } from "../look";
-import { estimateFigures } from "./estimateFigures";
+import { tableFigures } from "./tableFigures";
 import { explainedIn, guideKey, marksOf, ownMarks, placeOf, sameSide } from "./reportParts";
 
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
@@ -1256,7 +1256,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     };
   });
   const tables = written(inSpssOrder(result));
-  figures.push(...estimateFigures(result, tables, locale));
+  figures.push(...tableFigures(result, tables, locale, figures));
   const plsDetail = describePlsDetail(result, { locale, label, format: formatNumber, ltr: (s) => ltr(s, locale), model: figures.find((f) => f.type === "structure") });
   const behind = {
     tables: [

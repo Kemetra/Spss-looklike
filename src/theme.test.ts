@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LIGHT_INK_ABOVE, shadePercent } from "./shades";
+import { LIGHT_INK_ABOVE, TWO_SIDED_INK, shadePercent, twoSided } from "./shades";
 import { applyTheme, saveTheme, savedTheme, startTheme } from "./theme";
 
 const styles = import.meta.glob("./styles/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -66,6 +66,25 @@ describe("the two themes", () => {
       expect(worst, high).toBeGreaterThanOrEqual(4.5);
     }
     for (const name of ["--shade-low", "--shade-low-ink", "--shade-high-ink"]) expect(dark[name]).toBe(light[name]);
+  });
+
+  it("write a number on a two-sided shade and on a part of a bar so that it can be read, in every look", () => {
+    // The two printed looks change some of the names, and take the others from the light theme.
+    const own = [...styles["./styles/looks.css"].matchAll(/\{[^}]*--shade-minus: [^}]*\}/g)].map(([rule]) => Object.fromEntries([...rule.matchAll(/(--[\w-]+): (#\w{6});/g)].map((m) => [m[1], m[2]])));
+    expect(own).toHaveLength(2);
+    const mix = (percent: number, end: string, none: string) =>
+      `#${[1, 3, 5].map((i) => Math.round((percent * parseInt(end.slice(i, i + 2), 16) + (100 - percent) * parseInt(none.slice(i, i + 2), 16)) / 100).toString(16).padStart(2, "0")).join("")}`;
+    for (const look of [light, dark, ...own.map((o) => ({ ...light, ...o }))]) {
+      const worst = Math.min(
+        ...Array.from({ length: 201 }, (_, i) => i / 100 - 1).map((share) => {
+          const percent = Number(/(\d+)%/.exec(twoSided(share))![1]);
+          const ink = share > TWO_SIDED_INK.plus || -share > TWO_SIDED_INK.minus ? "--shade-high-ink" : "--shade-low-ink";
+          return contrast(mix(percent, look[share < 0 ? "--shade-minus" : "--shade-high"], look["--shade-none"]), look[ink]);
+        }),
+      );
+      expect(worst, look["--shade-minus"]).toBeGreaterThanOrEqual(4.5);
+      for (const n of [1, 2, 3, 4]) expect(contrast(look[`--fill-${n}`], look["--shade-low-ink"]), look[`--fill-${n}`]).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("are the only place with colours, beside the printed looks", () => {

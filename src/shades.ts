@@ -7,3 +7,10 @@ export const shade = (share: number) => `color-mix(in srgb, var(--shade-high) ${
 export const LIGHT_INK_ABOVE = 0.65;
 
 export const shadeInk = (share: number) => (share > LIGHT_INK_ABOVE ? "var(--shade-high-ink)" : "var(--shade-low-ink)");
+
+/** A share of the largest number, from -1 to 1, where zero has no colour. */
+export const twoSided = (share: number) => `color-mix(in srgb, var(${share < 0 ? "--shade-minus" : "--shade-high"}) ${Math.round(88 * Math.min(1, Math.abs(share)))}%, var(--shade-none))`;
+
+/** Above these shares a number is written in light ink. The colour below zero is lighter, so that black stays readable on it for longer. */
+export const TWO_SIDED_INK = { plus: 0.74, minus: 0.87 };
+export const twoSidedInk = (share: number) => (share > TWO_SIDED_INK.plus || -share > TWO_SIDED_INK.minus ? "var(--shade-high-ink)" : "var(--shade-low-ink)");

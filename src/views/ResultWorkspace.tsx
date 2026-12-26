@@ -1,10 +1,10 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
 import { LookFrame } from "../components/LookFrame";
 import { PageTabs } from "../components/PageTabs";
 import { ModelExplorer } from "../components/model/ModelExplorer";
 import { ReportFigures } from "../components/ReportFigures";
-import { HowCalculated, HowList, ReportTable, howTitle, isAnswer, notesUnder } from "../components/ReportBody";
+import { HowCalculated, HowList, ReportBody, ReportTable, howTitle, isAnswer, notesUnder } from "../components/ReportBody";
 import { scrollerOf, useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
@@ -173,6 +173,28 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
     </LookFrame>
   );
 };
+
+/** A result on one page, as it stands among the others: the summary with its drawing, and under it every table and note. */
+export const WholeResult: React.FC<{ report: AnalysisReport; result: DataAnalysisResult; tableId: (index: number) => string }> = ({ report: plain, result, tableId }) => {
+  const { locale } = useI18n();
+  const terms = useTerms(locale);
+  const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
+  const { named, model, rest } = useModel(result, report);
+  return <ReportBody report={rest(plain)} tableId={tableId} top={<SummaryView report={report} result={named} model={model} />} />;
+};
+
+/** The model of a result, to look into, with the names in the language of the screen. `rest`: the report without the still drawings that it takes the place of. */
+function useModel(result: DataAnalysisResult, report: AnalysisReport) {
+  const { locale } = useI18n();
+  const terms = useTerms(locale);
+  const { words } = useThesisNames();
+  const named = useMemo(() => translated(result, sayIn(words, locale)), [result, words, locale]);
+  const explored = useMemo(() => modelView(named, report), [named, report]);
+  const model = explored && <ModelExplorer key={result.ranAt} view={explored} name={listInOrder(terms(report.heading?.name ?? report.title), locale)} />;
+  const drawn = explored !== null && explored !== undefined;
+  const rest = useCallback((r: AnalysisReport): AnalysisReport => (drawn && r.more ? { ...r, more: { ...r.more, figures: r.more.figures.filter((f) => !isModel(f)) } } : r), [drawn]);
+  return { named, explored, model, rest };
+}
 
 const FROM_THE_TOP = 110;
 
@@ -372,12 +394,9 @@ export function ResultWorkspace<T extends string>({
   const others = tools.filter((x) => !x.check);
   const check = checks.find((x) => x.id === current);
   const view: string = check ? "evidence" : current;
-  const { words } = useThesisNames();
-  const named = useMemo(() => translated(result, sayIn(words, locale)), [result, words, locale]);
+  const { named, explored, model, rest } = useModel(result, report);
   const lines = useMemo(() => modelLines(named), [named]);
-  const explored = useMemo(() => modelView(named, report), [named, report]);
-  const model = explored && <ModelExplorer key={result.ranAt} view={explored} name={listInOrder(terms(report.heading?.name ?? report.title), locale)} />;
-  const parts = useMemo(() => partsOfReport(explored && report.more ? { ...report, more: { ...report.more, figures: report.more.figures.filter((f) => !isModel(f)) } } : report), [explored, report]);
+  const parts = useMemo(() => partsOfReport(rest(report)), [rest, report]);
   const views: { id: ResultView; label: string }[] = [
     { id: "result", label: tx("Summary", "الملخص") },
     { id: "details", label: tx("Scientific details", "التفاصيل العلمية") },

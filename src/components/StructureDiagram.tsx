@@ -1,6 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
+import { Words, inLines } from "./Words";
 
 type Structure = Extract<ReportFigure, { type: "structure" }>;
 export type Point = readonly [x: number, y: number];
@@ -69,6 +70,18 @@ export function placeNumbers(arrows: { a: Point; m: Point; b: Point }[], boxes: 
   return placed;
 }
 
+/** The name of an axis in the middle of its shape, with its note under it. */
+export const Named: React.FC<{ name: string; note: string; x: number; y: number; room?: number }> = ({ name, note, x, y, room = BOX.w - 24 }) => {
+  if (!note) return <Words text={name} x={x} y={y} room={room} size={14} weight={600} />;
+  const two = inLines(name, room, 2, 14, 600).length > 1;
+  return (
+    <>
+      <Words text={name} x={x} y={two ? y - 8 : y - 9} room={room} size={two ? 13 : 14} weight={600} />
+      <Words className="path-note" text={note} x={x} y={two ? y + 18 : y + 11} room={room} most={1} size={12} />
+    </>
+  );
+};
+
 /** Constructs, the arrows between them and their numbers. The items are in the tables. */
 export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths"> & { label: string }> = ({ constructs, paths, label }) => {
   const { locale } = useI18n();
@@ -108,12 +121,10 @@ export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths"> 
           ),
       )}
       {boxes.map(([x, y], i) => (
-        <foreignObject key={i} x={x - BOX.w / 2} y={y - BOX.h / 2} width={BOX.w} height={BOX.h}>
-          <div className={`path-box path-construct${constructs[i].note ? " has-note" : ""}`} title={constructs[i].name}>
-            <bdi>{constructs[i].name}</bdi>
-            {constructs[i].note && <small dir="ltr">{constructs[i].note}</small>}
-          </div>
-        </foreignObject>
+        <g key={i} className="path-box path-construct">
+          <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={28} />
+          <Named {...constructs[i]} x={x} y={y} />
+        </g>
       ))}
     </svg>
   );

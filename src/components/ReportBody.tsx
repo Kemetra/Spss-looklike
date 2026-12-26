@@ -152,7 +152,6 @@ const MoreOfIt: React.FC<{ more: NonNullable<AnalysisReport["more"]>; locale: "a
   );
 };
 
-/** The sentences, drawings, tables and footnotes of one result. `tableId` gives each table an address to go to. */
 /** What the numbers rest on, line by line. */
 export const HowList: React.FC<{ report: AnalysisReport }> = ({ report }) => (
   <dl className="da-how">
@@ -179,17 +178,22 @@ export const HowCalculated: React.FC<{ report: AnalysisReport }> = ({ report }) 
 /** The notes under a report. The last one says where the numbers come from, and so does the fold. */
 export const notesUnder = (report: AnalysisReport) => (report.how ? report.footnotes.filter((f) => !f.includes("Thesis Studio")) : report.footnotes);
 
-export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report: plain, tableId }) => {
+/** The sentences, drawings, tables and footnotes of one result. `tableId` gives each table an address to go to. `top` stands in the place of the sentences and the drawings. */
+export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string; top?: React.ReactNode }> = ({ report: plain, tableId, top }) => {
   const terms = useTerms(plain.locale);
   const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
   return (
     <LookFrame>
-      <div className={`da-summary${isAnswer(report.paragraphs) ? " has-answer" : ""}`}>
-        {report.paragraphs.map((p) => (
-          <p key={p}>{setText(listInOrder(p, report.locale))}</p>
-        ))}
-      </div>
-      <ReportFigures figures={report.figures} />
+      {top ?? (
+        <>
+          <div className={`da-summary${isAnswer(report.paragraphs) ? " has-answer" : ""}`}>
+            {report.paragraphs.map((p) => (
+              <p key={p}>{setText(listInOrder(p, report.locale))}</p>
+            ))}
+          </div>
+          <ReportFigures figures={report.figures} />
+        </>
+      )}
       {/* Every way stays in sight, without scrolling inside the table. */}
       <div className={report.figures?.some((f) => f.type === "ways") ? "da-tables all-rows" : "da-tables"}>
         {report.tables.map((table, n) => (

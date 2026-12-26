@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { Chart } from "./Chart";
 import { ticks } from "./ticks";
+import { Words, widthOf } from "./Words";
 import "../styles/detail-figures.css";
 
 type Levels = Extract<ReportFigure, { type: "levels" }>;
@@ -77,11 +78,7 @@ export const LevelsFigure: React.FC<{ figure: Levels }> = ({ figure: { caption, 
         </text>
       ))}
       {rows.map((r, i) => (
-        <foreignObject key={i} x={x(i) - step / 2 + 2} y={area.bottom + 8} width={step - 4} height={50}>
-          <div className="level-name" title={r.name}>
-            <bdi>{r.name}</bdi>
-          </div>
-        </foreignObject>
+        <Words key={i} className="chart-word" text={r.name} x={x(i)} y={area.bottom + 7} from="top" room={step - 6} most={3} />
       ))}
     </Chart>
   );
@@ -106,12 +103,8 @@ export const SpreadFigure: React.FC<{ figure: Spread }> = ({ figure: { caption, 
         const place = ar && across > 1 ? 1 - (i % across) : i % across;
         return (
           <g key={i} transform={`translate(${place * (each + gap)} ${Math.floor(i / across) * row})`}>
-            <foreignObject x={0} y={0} width={each} height={24}>
-              <div className="spread-name">
-                <bdi title={s.name}>{s.name}</bdi>
-                <b dir="ltr">{s.text}</b>
-              </div>
-            </foreignObject>
+            <Words className="chart-word" text={s.name} x={ar ? each : 0} y={12} room={each - 24 - widthOf(s.text, 14, 600)} most={1} size={14} side={ar ? "right" : "left"} />
+            <Words className="chart-word" text={s.text} x={ar ? 0 : each} y={12} room={each} most={1} size={14} weight={600} side={ar ? "left" : "right"} />
             <g transform="translate(0 28)">
               {s.bars.map((n, b) => {
                 const [from, to] = [x(s.start + b * s.step), x(s.start + (b + 1) * s.step)];

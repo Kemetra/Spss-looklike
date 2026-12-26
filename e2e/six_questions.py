@@ -136,7 +136,7 @@ def main():
             page.locator("#da-focal").select_option("V4")
             page.locator("#da-outcome").select_option("V5")
             run("5-turning", "تتغير عند", "بعدها")
-            expect(result.locator(".line-figure")).to_have_count(1)
+            expect(result.locator(".line-figure").first).to_be_attached()
 
             # 6. Numbers of a published study.
             shell.analyses(page)

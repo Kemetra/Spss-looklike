@@ -1,6 +1,6 @@
 import { listInOrder } from "../look";
 import { shade, shadeInk } from "../shades";
-import React, { useId } from "react";
+import React, { useId, useRef } from "react";
 import { useI18n } from "../i18n";
 import { Chart, type ChartKey } from "./Chart";
 import { DiagramCanvas } from "./DiagramCanvas";
@@ -12,8 +12,13 @@ import { withTerms } from "../views/thesisWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 import { ForestFigure } from "./ForestFigure";
+import { LargeDrawing } from "./LargeDrawing";
+import { SaveDrawing } from "./SaveDrawing";
+import { svgFile } from "./pictureFile";
 import { LevelsFigure, SpreadFigure } from "./DetailFigures";
 import { WholeModelDiagram } from "./WholeModelDiagram";
+import { BoxesFigure, DotsFigure, MatrixFigure, StackedFigure } from "./TableFigures";
+import { Words, widthOf } from "./Words";
 import { namePlaces } from "./namePlaces";
 import { ticks } from "./ticks";
 
@@ -103,11 +108,10 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
           ),
       )}
       {boxes.map(([x, y], i) => (
-        <foreignObject key={i} x={x - BOX.w / 2} y={y - BOX.h / 2} width={BOX.w} height={BOX.h}>
-          <div className="path-box" title={names[i]}>
-            <bdi>{names[i]}</bdi>
-          </div>
-        </foreignObject>
+        <g key={i} className="path-box">
+          <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={10} />
+          <Words text={names[i]} x={x} y={y} room={BOX.w - 18} size={14} />
+        </g>
       ))}
     </svg>
   );
@@ -333,11 +337,7 @@ const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, column
         </g>
       ))}
       {columns.map((name, i) => (
-        <foreignObject key={i} x={x(i) - step / 2 + 3} y={area.bottom + 8} width={step - 6} height={48}>
-          <div className="profile-name" title={name}>
-            <bdi>{name}</bdi>
-          </div>
-        </foreignObject>
+        <Words key={i} text={name} x={x(i)} y={area.bottom + 8} from="top" room={step - 6} most={3} size={12} />
       ))}
     </Chart>
   );
@@ -347,7 +347,8 @@ const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, column
 const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }> = ({ figure: { caption, bars } }) => {
   const { locale } = useI18n();
   const ar = locale === "ar";
-  const [w, row, names, values] = [560, 34, 190, 64];
+  const [w, row, values] = [560, 34, 64];
+  const names = Math.min(204, Math.max(...bars.map((b) => widthOf(b.name, 14, 500))) * 1.06 + 16);
   const long = w - names - values - 20;
   // Arabic reads the bars from the right.
   const side = (start: number, width = 0) => (ar ? w - start - width : start);
@@ -358,8 +359,7 @@ const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }>
         return (
           <g key={i}>
             <text className="chart-name" x={side(0)} y={top + 16} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
-              {short(b.name, 26)}
-              <title>{b.name}</title>
+              {b.name}
             </text>
             <rect x={side(names, long)} y={top} width={long} height={22} fill="var(--surface-subtle)" />
             <rect x={side(names, length)} y={top} width={length} height={22} fill={b.other ? "var(--border-strong)" : "var(--accent)"} />
@@ -775,22 +775,58 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <SpreadFigure figure={figure} />;
     case "guesses":
       return <GuessFigure figure={figure} />;
+    case "matrix":
+      return <MatrixFigure figure={figure} />;
+    case "stacked":
+      return <StackedFigure figure={figure} />;
+    case "boxes":
+      return <BoxesFigure figure={figure} />;
+    case "dots":
+      return <DotsFigure figure={figure} />;
   }
 };
 
-export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string }> = ({ figures = [], name }) => {
+/** The title of a drawing, and on the screen what can be done with it. */
+const Titled: React.FC<{ title: string; tools: boolean; figure: ReportFigure }> = ({ title, tools, figure }) => {
+  const top = useRef<HTMLDivElement | null>(null);
+  // The drawing stands right after its title.
+  const drawing = () => top.current?.nextElementSibling?.closest("svg") ?? top.current?.nextElementSibling?.querySelector("svg") ?? null;
+  const heading = <h3 className="da-figure-title">{title}</h3>;
+  if (!tools) return heading;
+  const plain = title.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
+  return (
+    <div className="da-figure-top" ref={top}>
+      {heading}
+      <div className="fig-tools">
+        <LargeDrawing name={title}>{() => <Drawing figure={figure} />}</LargeDrawing>
+        <SaveDrawing
+          brief
+          name={plain}
+          drawing={drawing}
+          take={async () => {
+            const svg = drawing();
+            if (!svg) throw new Error("nothing to save");
+            return svgFile(svg, plain);
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+/** `tools`: with the buttons to see a drawing larger and to save it. A file has none. */
+export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string; tools?: boolean }> = ({ figures = [], name, tools = true }) => {
   const { locale } = useI18n();
   const terms = useTerms(locale);
   return (
     <>
-      {figures.map((f) => {
+      {figures.map((f, i) => {
         const { title, reading } = withTerms(figureWords(f, locale), terms);
+        const figure = withTerms(f, terms);
         return (
-          <figure key={f.caption} className="da-figure">
-            <h3 className="da-figure-title">
-              {listInOrder(name ? `${name}: ${title}` : title, locale)}
-            </h3>
-            <Drawing figure={withTerms(f, terms)} />
+          <figure key={i} className="da-figure">
+            <Titled title={listInOrder(name ? `${name}: ${title}` : title, locale)} tools={tools} figure={figure} />
+            <Drawing figure={figure} />
             {reading.length > 0 && (
               <figcaption>
                 {!name && <strong>{howToRead(locale)} </strong>}

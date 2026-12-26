@@ -28,6 +28,11 @@
   --step-2: #555555;
   --step-3: #111111;
   --shade-high: #353535;
+  --shade-minus: #505050;
+  --fill-1: #cfcfcf;
+  --fill-2: #9c9c9c;
+  --fill-3: #e9e9e9;
+  --fill-4: #b6b6b6;
   --accent: #222222;
   --accent-soft: #f2f2f2;
   --text-primary: #000000;
@@ -108,6 +113,11 @@
   --step-2: #3e58ac;
   --step-3: #1b2a5c;
   --shade-high: #203268;
+  --shade-minus: #8f3a10;
+  --fill-1: #8b9cd3;
+  --fill-2: #7cc188;
+  --fill-3: #d3c46f;
+  --fill-4: #bd8fcb;
   font-family: Arial, sans-serif;
 }
 

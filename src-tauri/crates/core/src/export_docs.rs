@@ -803,6 +803,7 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Default Extension="png" ContentType="image/png"/>
+  <Default Extension="svg" ContentType="image/svg+xml"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
   <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
@@ -813,8 +814,11 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>"#;
 
-    let plot_rels: String = (1..=plots.len())
-        .map(|n| format!(r#"<Relationship Id="plot{n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{n}.png"/>"#))
+    let plot_rels: String = plots
+        .iter()
+        .zip(1..)
+        .flat_map(|(plot, n)| plot.parts().map(move |(ext, _)| (ext, n)))
+        .map(|(ext, n)| format!(r#"<Relationship Id="{}{n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{n}.{ext}"/>"#, if ext == "svg" { "lines" } else { "plot" }))
         .collect();
     let doc_rels = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -851,10 +855,12 @@ fn package_docx(body: &str, plots: &[Plot], styles: &str) -> Result<Vec<u8>, Str
                 .map_err(|e| format!("ZIP payload error on {name}: {e}"))?;
         }
         for (n, plot) in plots.iter().enumerate() {
-            let name = format!("word/media/image{}.png", n + 1);
-            zip.start_file(&name, opts)
-                .and_then(|()| Ok(zip.write_all(&plot.png)?))
-                .map_err(|e| format!("ZIP write error on {name}: {e}"))?;
+            for (ext, bytes) in plot.parts() {
+                let name = format!("word/media/image{}.{ext}", n + 1);
+                zip.start_file(&name, opts)
+                    .and_then(|()| Ok(zip.write_all(bytes)?))
+                    .map_err(|e| format!("ZIP write error on {name}: {e}"))?;
+            }
         }
         zip.finish().map_err(|e| format!("ZIP finish error: {e}"))?;
     }
@@ -940,6 +946,9 @@ impl SimpleDoc {
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct Picture {
     pub data: String,
+    /// The same drawing as an SVG with its words in it, where the page could make one.
+    #[serde(default)]
+    pub svg: Option<String>,
     pub width: f64,
     pub height: f64,
     /// May have two lines, as the title of a table.
@@ -1007,9 +1016,10 @@ pub enum Tone {
     Note,
 }
 
-/// A decoded PNG and its size in pixels.
+/// A decoded PNG and its size in pixels. `lines`: the same drawing as an SVG, with the shapes of its letters.
 pub(crate) struct Plot {
     pub png: Vec<u8>,
+    pub lines: Option<String>,
     pub width: f64,
     pub height: f64,
 }
@@ -1025,7 +1035,12 @@ impl Plot {
         }
         let side = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
         let (width, height) = (f64::from(side(16)?), f64::from(side(20)?));
-        (width > 0.0 && height > 0.0).then_some(Plot { png, width, height })
+        (width > 0.0 && height > 0.0).then_some(Plot {
+            png,
+            lines: None,
+            width,
+            height,
+        })
     }
 
     /// A drawing keeps its size on the screen, though it has more dots than that.
@@ -1035,8 +1050,27 @@ impl Plot {
         (usable(picture.width) && usable(picture.height)).then_some(Plot {
             width: picture.width,
             height: picture.height,
+            lines: picture.svg.as_deref().and_then(crate::drawing::outlines),
             ..sharp
         })
+    }
+
+    /// The files of a picture: dots for programs that read nothing else, and lines.
+    pub fn parts(&self) -> impl Iterator<Item = (&'static str, &[u8])> {
+        let lines = self.lines.as_deref().map(|l| ("svg", l.as_bytes()));
+        std::iter::once(("png", self.png.as_slice())).chain(lines)
+    }
+
+    /// What names both files in a document. Office of 2016 and later shows the lines, and others the dots.
+    pub fn blip(&self, plot: &str, lines: &str) -> String {
+        let more = self.lines.as_ref().map_or(String::new(), |_| {
+            format!(
+                r#"<a:extLst><a:ext uri="{{96DAC541-7B7A-43D3-8B79-37D633B846F1}}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="{lines}"/></a:ext></a:extLst>"#
+            )
+        });
+        format!(
+            r#"<a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="{plot}">{more}</a:blip>"#
+        )
     }
 
     /// The size that keeps its shape inside a box, without making it larger.
@@ -1187,8 +1221,9 @@ fn w_plot(plot: &Plot, n: usize, alt: &str) -> String {
     );
     let main = "http://schemas.openxmlformats.org/drawingml/2006";
     let alt = xml_escape(alt);
+    let blip = plot.blip(&format!("plot{n}"), &format!("lines{n}"));
     format!(
-        r#"<w:p><w:pPr><w:pStyle w:val="Picture"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="{main}/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent {size}/><wp:docPr id="{n}" name="Plot {n}" descr="{alt}"/><a:graphic xmlns:a="{main}/main"><a:graphicData uri="{main}/picture"><pic:pic xmlns:pic="{main}/picture"><pic:nvPicPr><pic:cNvPr id="{n}" name="image{n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="plot{n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
+        r#"<w:p><w:pPr><w:pStyle w:val="Picture"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="{main}/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent {size}/><wp:docPr id="{n}" name="Plot {n}" descr="{alt}"/><a:graphic xmlns:a="{main}/main"><a:graphicData uri="{main}/picture"><pic:pic xmlns:pic="{main}/picture"><pic:nvPicPr><pic:cNvPr id="{n}" name="image{n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>{blip}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
     )
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ModelExplorer } from "../components/model/ModelExplorer";
 import { withDpi } from "../components/pictureFile";
 import { I18nProvider } from "../i18n";
-import { DEFAULT_LOOK, numberTables } from "../look";
+import { DEFAULT_LOOK, listInOrder, numberTables } from "../look";
 import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
@@ -12,6 +12,7 @@ import { keyNumbers, partsOfReport } from "./presentation";
 import { reportsOf, tablesBefore } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { choiceFor, newChoice, publication, tablesIn, withoutPeople } from "./publication";
+import { WholeResult } from "./ResultWorkspace";
 import { reportWith } from "./thesisWords";
 import sample from "./testData/sampleResults.json";
 
@@ -43,6 +44,23 @@ describe.each(RESULTS)("the four views of %s", (_, result) => {
       const keys = tablesIn(report, preset).map((t) => t.key);
       expect(new Set(keys).size).toBe(keys.length);
     }
+  });
+});
+
+describe.each(RESULTS)("%s among the other results", (_, result) => {
+  // The drawing comes before the long words there, and nothing may be lost on the way.
+  it("has every sentence, warning, table and note once", () => {
+    const report = buildReport(result, "en");
+    const { container } = render(
+      <I18nProvider initialLocale="en">
+        <WholeResult report={report} result={result} tableId={(i) => `table-${i}`} />
+      </I18nProvider>,
+    );
+    const plain = (text: string) => text.replace(/[\u200e\u200f\u2066-\u2069\s]/g, "");
+    const said = [...container.querySelectorAll(".summary-lead p, .summary-words p, .cautions li")].map((p) => plain(p.textContent ?? ""));
+    expect([...said].sort()).toEqual([...new Set([...report.paragraphs, ...(report.cautions ?? [])].map((p) => plain(listInOrder(p, "en"))))].sort());
+    report.tables.forEach((t, i) => expect(plain(container.querySelector(`#table-${i}`)?.textContent ?? "")).toContain(plain(t.rows.at(-1)?.join("") ?? "")));
+    expect(container.querySelectorAll("[id^=table-]")).toHaveLength(report.tables.length);
   });
 });
 

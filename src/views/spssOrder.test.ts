@@ -64,7 +64,10 @@ describe("tables in SPSS's order", () => {
     const report = buildReport(drawn, "en");
     expect(report.tables.map((t) => t.title)).toEqual(titles(twoGroups));
     expect(report.figures).toMatchObject([{ type: "forest", none: null, rows: [{ value: 3, low: 2.2, high: 3.8 }, { value: 4, low: 3.2, high: 4.8 }] }]);
-    expect(buildReport(twoGroups, "en").figures).toBeUndefined();
+    // A result saved before that table was made shows the spread of the answers, and says that it is no interval.
+    const older = buildReport(twoGroups, "en").figures;
+    expect(older).toMatchObject([{ type: "forest", none: null, rows: [{ value: 3, low: 2, high: 4 }, { value: 4, low: 3, high: 5 }] }]);
+    expect(older?.[0].caption).toContain("no confidence interval");
   });
 
   it("gives Arabic tables their SPSS name too", () => {

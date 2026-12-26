@@ -744,6 +744,14 @@ fn save_script_file(
 }
 
 #[tauri::command(async)]
+fn save_picture(state: State<'_, AppState>, dest_path: String, data: String) -> Result<(), String> {
+    state
+        .service
+        .save_picture(&dest_path, &data)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn list_libraries(state: State<'_, AppState>) -> Result<Vec<Library>, String> {
     state.service.list_libraries().map_err(Into::into)
 }
@@ -1046,6 +1054,7 @@ pub fn run() {
             get_r_job,
             stop_r_job,
             save_script_file,
+            save_picture,
             list_libraries,
             list_commands,
             command_forms,
