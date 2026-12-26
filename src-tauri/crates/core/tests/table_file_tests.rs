@@ -40,6 +40,7 @@ const NEW: Option<Reading> = Some(Reading {
     answer_order: thesis_studio_core::order::LATEST,
     arabic_letters: false,
     label_names: true,
+    turned: false,
     propose: true,
 });
 
@@ -593,4 +594,105 @@ fn a_name_stays_whole_where_the_short_one_says_too_little() {
         assert_eq!(names(&data).join(","), heads, "{why}");
         assert_eq!((noticed.under_one_question, data.summary.reading), (0, None), "{why}");
     }
+}
+
+/// Questions in rows and people in columns, as a person writes it who thinks of the questions first. The
+/// questions can have numbers before them, and empty columns can stand before all that.
+fn on_its_side(numbered: bool, empty: usize) -> Vec<u8> {
+    let people = |cell: &dyn Fn(usize) -> String| (0..14).map(cell).collect::<Vec<_>>();
+    let marks = |n: usize| people(&|i| (1 + i * n % 5).to_string());
+    let rows = [
+        ("", "نتائج الاستبيان", vec![]),
+        ("م", "العبارة", people(&|i| format!("مبحوث {}", i + 1))),
+        ("1", "العمر", people(&|i| (20 + i).to_string())),
+        (
+            "2",
+            "النوع",
+            people(&|i| ["ذكر", "أنثى"][i % 2].to_string()),
+        ),
+        ("", "القسم الثاني", vec![]),
+        ("3", "أشعر بالرضا عن عملي", marks(2)),
+        ("5", "راتبي مناسب لجهدي", marks(3)),
+        ("6", "أفكر في ترك العمل", marks(4)),
+    ];
+    let rows = rows.iter().map(|(number, question, answers)| {
+        let mut row = vec![""; empty];
+        row.extend(numbered.then_some(*number));
+        row.push(question);
+        row.extend(answers.iter().map(String::as_str));
+        row
+    });
+    let rows: Vec<Vec<&str>> = rows.collect();
+    sheet(&rows.iter().map(Vec::as_slice).collect::<Vec<_>>())
+}
+
+#[test]
+fn a_table_on_its_side_is_seen_and_turned_when_the_person_says_so() {
+    let table = file("t.xlsx", on_its_side(false, 0));
+    let (data, noticed) = look(&table);
+    assert!(noticed.on_its_side);
+    assert_eq!(data.summary.rows, 5 + 1);
+
+    let turned = NEW.map(|reading| Reading {
+        turned: true,
+        ..reading
+    });
+    let (data, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert!(!noticed.on_its_side);
+    assert!(data.summary.reading.as_ref().unwrap().turned);
+    assert_eq!(data.summary.rows, 14);
+    assert_eq!(
+        names(&data),
+        [
+            "الشخص",
+            "العمر",
+            "النوع",
+            "أشعر بالرضا عن عملي",
+            "راتبي مناسب لجهدي",
+            "أفكر في ترك العمل"
+        ]
+    );
+    assert_eq!(data.summary.columns[1].kind, ColumnKind::Numeric);
+    assert_eq!(data.summary.columns[2].kind, ColumnKind::Text);
+    // The first person stands in column B, which is the second.
+    assert_eq!((noticed.names_row, noticed.top[1].number), (Some(1), 2));
+    assert_eq!(noticed.top[1].cells[0], "مبحوث 1");
+
+    // The same people when the work is opened again.
+    let again = open(&table, data.summary.reading);
+    assert_eq!((names(&again), again.summary.rows), (names(&data), 14));
+}
+
+#[test]
+fn numbers_before_the_questions_do_not_become_their_names() {
+    let table = file("t.xlsx", on_its_side(true, 0));
+    assert!(look(&table).1.on_its_side);
+    let turned = NEW.map(|reading| Reading {
+        turned: true,
+        ..reading
+    });
+    let (data, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert_eq!(noticed.names_row, Some(2));
+    assert_eq!((data.summary.rows, names(&data)[1]), (14, "العمر"));
+    // Excel counts the empty columns too.
+    let table = file("t.xlsx", on_its_side(true, 2));
+    let (_, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert_eq!((noticed.names_row, noticed.top[1].number), (Some(4), 5));
+}
+
+#[test]
+fn a_usual_table_is_not_said_to_stand_on_its_side() {
+    let mut text = "الرقم,النوع,العمر,س1,س2,س3\n".to_string();
+    (1..=20).for_each(|i| {
+        text += &format!(
+            "{i},{},{},{},{},3\n",
+            ["ذكر", "أنثى"][i % 2],
+            20 + i,
+            1 + i % 5,
+            1 + i % 4
+        )
+    });
+    let table = file("t.csv", &text);
+    assert!(!look(&table).1.on_its_side);
+    assert!(!open(&table, None).summary.reading.is_some_and(|r| r.turned));
 }

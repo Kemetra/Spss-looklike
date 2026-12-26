@@ -31,6 +31,9 @@ pub struct Reading {
     /// with this number knew it. 0: by the alphabet.
     #[serde(skip_serializing_if = "is_alphabet")]
     pub answer_order: u8,
+    /// Each question of the file stands in a row and each person in a column, so the table is turned round.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub turned: bool,
     /// An SPSS file that does not say which letters it uses has Arabic ones.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub arabic_letters: bool,
@@ -221,7 +224,7 @@ pub(crate) struct Table {
     pub below: usize,
 }
 
-fn filled(row: &[String]) -> usize {
+pub(crate) fn filled(row: &[String]) -> usize {
     row.iter().filter(|c| !c.is_empty()).count()
 }
 
@@ -308,6 +311,8 @@ pub struct Noticed {
     pub below: Vec<TopRow>,
     /// How many columns stand under a question that they share, whether their names are short or not.
     pub under_one_question: usize,
+    /// The questions seem to stand in the rows and the people in the columns.
+    pub on_its_side: bool,
 }
 
 /// A file that is looked at before it is used.
@@ -362,7 +367,7 @@ fn are_names(row: &[String], below: &[&(usize, Vec<String>)]) -> bool {
     numbers * 2 < filled(row) && again * 10 <= filled(row)
 }
 
-fn is_number(cell: &str) -> bool {
+pub(crate) fn is_number(cell: &str) -> bool {
     alone(cell).is_some()
 }
 
@@ -706,5 +711,6 @@ pub(crate) fn notice(grid: &Grid, table: &Table, asks: bool) -> Noticed {
             .map(as_row)
             .collect(),
         under_one_question: 0,
+        on_its_side: false,
     }
 }

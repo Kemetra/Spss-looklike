@@ -43,7 +43,7 @@ import { ColumnTray } from "../components/ColumnTray";
 import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
-import { FileNotes, NamesNote, NamesRow, PracticeNotice, isSpss } from "../components/FileNotes";
+import { FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
 import { NewerFile } from "../components/NewerFile";
 import { measurementsText } from "../i18n/measurements";
 import { MeasurementsPanel } from "./MeasurementsPanel";
@@ -143,7 +143,7 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
 const MANY_STRAYS = 3;
 
 /** `onMend`: the way to where the person says what the words mean, once the file is open. */
-const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; onMend?: (column: string) => void }> = ({ columns, preparation, onMend }) => {
+const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; onMend?: (column: string) => void; turn?: React.ReactNode }> = ({ columns, preparation, onMend, turn }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
   const canMend = (c: DataColumn) => strayWords(c, preparation ?? NO_PREPARATION).length > 0;
@@ -158,7 +158,12 @@ const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; on
   const all = [...mendable, ...others];
   return (
     <>
-      {many && all.length * 2 > columns.length && <p className="callout callout-warn">{load.onItsSide}</p>}
+      {many && turn && all.length * 2 > columns.length && (
+        <div className="callout callout-warn row-wrap">
+          <span>{load.maybeOnItsSide}</span>
+          {turn}
+        </div>
+      )}
       {many && (
         <div className="callout callout-warn row-wrap">
           <span>{(onMend ? load.strayMany : load.strayManyLater)(all.length, load.names(all.map((c) => `\u2068${c.name}\u2069`)))}</span>
@@ -210,7 +215,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const judge = ratersText[locale];
   const {
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
-    result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
+    result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, turnRound, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
     preparation, prepare, lostSteps, tab, setTab, picking, setPicking,
   } = session;
@@ -300,6 +305,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     const held = waiting.filter((s) => !s.score.ofScores && s.axis.reversed.length === 0).map((s) => s.axis);
     return data ? [...held, ...suggestAxes(data, preparation)].map(({ name, items }) => ({ name, items, range: null })) : [];
   }, [data, preparation, waiting]);
+  /** The way to read a table on its other side, for a file that is no SPSS file. */
+  const turnOf = (path: string, summary: DatasetSummary) => !isSpss(summary.fileName) && !summary.reading?.turned && <TurnRound summary={summary} path={path} busy={busy !== null} turnRound={turnRound} />;
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
       <FolderOpen size={16} aria-hidden="true" />
@@ -816,7 +823,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       )}
 
       {session.foundBeside && <p className="callout">{load.foundBeside}</p>}
-      <StrayText columns={columns} preparation={preparation} onMend={(column) => { setTab("check"); setGoTo({ column }); }} />
+      <StrayText columns={columns} preparation={preparation} turn={data && source?.type === "file" && turnOf(source.path, data)} onMend={(column) => { setTab("check"); setGoTo({ column }); }} />
     </>
   );
   const sampleNotice = source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>;
@@ -940,7 +947,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <div className="da-look">
             <DataTable data={look.summary} rows={LOOK_ROWS} />
           </div>
-          <StrayText columns={look.summary.columns} />
+          {!look.summary.noticed.onItsSide && <StrayText columns={look.summary.columns} turn={turnOf(look.path, look.summary)} />}
           <div className="row-wrap">
             {look.summary.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">
@@ -1038,9 +1045,10 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
           </div>
           {source?.type === "file" && <NamesNote quiet data={data} busy={busy !== null} onName={session.nameByQuestions} />}
+          {source?.type === "file" && data.reading?.turned && <p className="sheet-meta">{load.turnedShort}</p>}
           {source?.type === "file" && data.leftBelow && data.leftBelow.length > 0 && (
             <p className="row-wrap sheet-meta">
-              {load.leftBelow(load.names(data.leftBelow.map(String)))}
+              {load.leftBelow(load.names(data.leftBelow.map(data.reading?.turned ? columnLetters : String)), data.reading?.turned)}
               <button type="button" className="link" onClick={() => lookAt(source.path, { sheet: data.sheet, encoding: data.encoding, reading: data.reading ?? null })} disabled={busy !== null}>
                 {load.leftBelowLook}
               </button>

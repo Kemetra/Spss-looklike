@@ -657,6 +657,7 @@ export const proposed = (reading?: Reading | null): Reading => ({
   header: reading?.header === 0 ? 0 : null,
   decimalComma: reading?.decimalComma ?? false,
   ...(reading?.shortNames && { shortNames: true }),
+  ...(reading?.turned && { turned: true }),
   ...(reading?.labelNames && { labelNames: true }),
   ...(reading?.answerOrder && { answerOrder: reading.answerOrder }),
   propose: true,

@@ -44,7 +44,7 @@ const UPDATE_DELAY = 600;
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
 /** Whether a new table needs no word from the person about how it is read. */
-const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma } }: DatasetLook) => namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma;
+const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma, onItsSide } }: DatasetLook) => namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma && !onItsSide;
 
 /** Moving a box of a drawing changes no number, so it does not ask for a new calculation. */
 const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify(request, (k, v) => (k === "x" || k === "y" ? undefined : v)) : null);
@@ -386,11 +386,20 @@ export function useDataAnalysis(outputs?: ResultSink) {
     return before ? readAsBefore(read, before.work) : read(NEW_FILE);
   };
   const olderThan = (path: string, seen: DatasetLook) => lookForOlder(shelf(), path, seen, (work) => farPlace(work) === null);
-  /** Shows a file before it is used. */
-  const lookAt = (path: string, as: ReadAs = {}) =>
+  const showing = (path: string, look: () => Promise<DatasetLook>) =>
     opening(async () => {
-      const summary = await previewOf(path, as);
+      const summary = await look();
       setLook({ path, summary, older: await olderThan(path, summary) });
+    });
+  /** Shows a file before it is used. */
+  const lookAt = (path: string, as: ReadAs = {}) => showing(path, () => previewOf(path, as));
+  /** Shows the table on its other side: as it was read when it stood so before, or as a new one, whose names are looked for again. */
+  const turnRound = (path: string, { sheet, encoding, reading }: Pick<DatasetSummary, "sheet" | "encoding" | "reading">) =>
+    showing(path, () => {
+      const turned = !reading?.turned;
+      const read = (how: Reading | null) => api.previewDataset(path, { sheet, encoding, reading: how });
+      const before = readBefore(shelf(), path, sheet, turned);
+      return before ? readAsBefore(read, before.work) : read({ ...NEW_FILE, decimalComma: reading?.decimalComma ?? false, ...(turned && { turned }) });
     });
 
   /** A file that is in the list already comes back with what was done in it. */
@@ -452,7 +461,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const timeFrom = async (path: string, sheet: string | null, name: string, first: Reading | null): Promise<Time> => {
     const before = readBefore(shelf(), path, sheet);
     if (before) return { ...timeOf(before.work, name)! };
-    const seen = await api.previewDataset(path, { sheet, reading: NEW_FILE });
+    const seen = await api.previewDataset(path, { sheet, reading: { ...NEW_FILE, ...(first?.turned && { turned: true }) } });
     return { path, sheet: seen.sheet, encoding: seen.encoding, reading: readingOf({ reading: first }, seen) ?? null, name, by: null };
   };
   /** Opens the page where measurements are put together: with the open data, or with an entry that was made there before. */
@@ -821,7 +830,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
+    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }
