@@ -1801,7 +1801,7 @@ details:not([open]) > summary::before {
 }
 
 /* The name of a row is not a heading of a column. */
-.main-content .data-table tbody th[scope="row"] {
+.main-content .data-table:not(.result-table) tbody th[scope="row"] {
   position: static;
   border: 1px solid var(--table-line);
   background: var(--surface-subtle);
@@ -2199,7 +2199,7 @@ ul.prose {
 }
 
 /* SPSS's widest table has ten columns, so long headings break instead of pushing numbers out of sight. */
-.main-content .result-table th {
+.main-content .result-table thead th {
   min-width: 56px;
   white-space: normal;
   vertical-align: bottom;
@@ -2230,8 +2230,12 @@ ul.prose {
 /* Numbers of both languages end at the same side, so their points stand under one another. */
 .look-app .result-table .tabular,
 .main-content .look-app .result-table tr:first-child th:not(:first-child, .over),
-.main-content .look-app .result-table tr + tr th {
+.main-content .look-app .result-table thead tr + tr th {
   text-align: right;
+}
+
+.main-content .look-app .result-table tr:first-child th.words:not(:first-child) {
+  text-align: start;
 }
 
 .result-table th,
@@ -2245,7 +2249,7 @@ ul.prose {
 }
 
 /* The name of the row stays in sight when a wide table slides sideways. */
-.result-table td:first-child,
+.main-content .result-table tbody th,
 .main-content .result-table tr:first-child th:first-child {
   position: sticky;
   z-index: 1;
@@ -2254,7 +2258,7 @@ ul.prose {
   box-shadow: inset -1.5px 0 0 var(--border-strong);
 }
 
-[dir="rtl"] .result-table td:first-child,
+[dir="rtl"] .main-content .result-table tbody th,
 [dir="rtl"] .result-table tr:first-child th:first-child {
   box-shadow: inset 1.5px 0 0 var(--border-strong);
 }
@@ -2265,14 +2269,36 @@ ul.prose {
   padding-inline: 7px;
 }
 
-.look-app .result-table.many td:first-child,
+.main-content .look-app .result-table.many tbody th,
 .main-content .look-app .result-table.many tr:first-child th:first-child {
   min-width: 96px;
 }
 
-.result-table td:first-child {
+.main-content .result-table tbody th {
+  padding-block: 9px;
+  border: 1px solid var(--table-line);
   background: var(--surface-paper);
+  color: inherit;
+  font-size: inherit;
   font-weight: 500;
+  white-space: inherit;
+  vertical-align: top;
+}
+
+.main-content .table-scroll .result-table tbody th {
+  top: auto;
+}
+
+.main-content .result-table tbody tr:first-child th {
+  border-top: 0;
+}
+
+.main-content .result-table tbody tr:nth-child(even) th {
+  background: var(--surface-subtle);
+}
+
+.main-content .result-table tbody tr:hover th {
+  background: var(--accent-soft);
 }
 
 /* The name of the thesis and the File menu need the room more than the counts and the name of the app do. */

@@ -285,23 +285,25 @@ export const OutputsView: React.FC<{
         <section className="sheet stack" aria-label={shownTitle} key={selected.id} ref={section}>
           <div className="out-head">
             {/* A long title takes the lines that it needs; it is still one line of text. */}
-            <textarea
-              id={TITLE}
-              className="input out-title"
-              rows={1}
-              aria-label={t.rename}
-              defaultValue={terms(shownTitle)}
-              key={terms(shownTitle)}
-              onBlur={(e) => {
-                const title = e.target.value.replace(/\s*\n\s*/g, " ");
-                if (title !== terms(shownTitle)) rename(selected, title);
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                e.currentTarget.blur();
-              }}
-            />
+            <h2 className="out-name">
+              <textarea
+                id={TITLE}
+                className="input out-title"
+                rows={1}
+                aria-label={t.rename}
+                defaultValue={terms(shownTitle)}
+                key={terms(shownTitle)}
+                onBlur={(e) => {
+                  const title = e.target.value.replace(/\s*\n\s*/g, " ");
+                  if (title !== terms(shownTitle)) rename(selected, title);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }}
+              />
+            </h2>
             <div className="out-acts">
               {theses.can && <ActionMenu label={t.exportOne} icon={FileDown} entries={exports.one(selected)} end className="btn btn-sm" />}
               <ActionMenu label={t.acts} entries={acts(selected)} dots end className="btn btn-sm" area={section} />

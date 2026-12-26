@@ -345,7 +345,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             const lines = inLines(a.name, box.w - 34, 2, 14.5, 600);
             const all = lines.length + (a.r2 && !wide ? 1 : 0);
             return (
-              <g key={i} className={`xp-axis ${dim(lit?.axes.has(i))} ${picked?.what === "axis" && picked.i === i ? "is-on" : ""}`} aria-label={`${a.name}${a.r2 ? `, R² ${a.r2}` : ""}`} {...press({ what: "axis", i })} onPointerDown={(e) => drag(e, i)}>
+              <g key={i} className={`xp-axis ${dim(lit?.axes.has(i))} ${picked?.what === "axis" && picked.i === i ? "is-on" : ""}`} aria-label={`${a.name}${a.r2 ? `, R² = ${a.r2}` : ""}`} {...press({ what: "axis", i })} onPointerDown={(e) => drag(e, i)}>
                 <ellipse cx={box.x} cy={box.y} rx={box.w / 2} ry={box.h / 2} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.6} />
                 {lines.map((line, n) => (
                   <text key={n} x={box.x} y={box.y + 5 + (n - (all - 1) / 2) * 18} textAnchor="middle" direction={dir} fontSize={14.5} fontWeight={600} fill="var(--text-primary)">
