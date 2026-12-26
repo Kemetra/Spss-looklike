@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Send, type LucideIcon } from "lucide-react";
 import { connectionOf, isCloudModel, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
@@ -10,13 +10,22 @@ import { Disclosure } from "./Disclosure";
 /** Programs such as Ollama cut a long text to the size that a model was started with, and do not say so. */
 const LONG_FOR_LOCAL = 10_000;
 
+/** Who gets what is sent, in words. */
+export const receiverOf = (settings: AiSettingsValue, locale: "ar" | "en") => {
+  const t = aiText[locale];
+  return isCloudModel(settings) ? t.onCloud : settings.provider === "local" ? t.onComputer : t.services[settings.provider];
+};
+
 /** Shows what is about to leave the computer. Nothing is sent until the person presses Send. */
 export const AiSend: React.FC<{
   settings: AiSettingsValue;
   task: AiTask;
   onReply: (reply: AiReply) => void;
-  onCancel: () => void;
-}> = ({ settings, task, onReply, onCancel }) => {
+  /** Missing where the page itself is about sending. */
+  onCancel?: () => void;
+  /** The page says in its own words what is sent, and what the button does. */
+  own?: { exact: string; send: string; icon: LucideIcon; disabled?: boolean };
+}> = ({ settings, task, onReply, onCancel, own }) => {
   const { locale } = useI18n();
   const t = aiText[locale];
   const [preview, setPreview] = useState<AiPreview | null>(null);
@@ -57,7 +66,7 @@ export const AiSend: React.FC<{
     setWaiting(false);
   };
 
-  const to = isCloudModel(settings) ? t.onCloud : settings.provider === "local" ? t.onComputer : t.services[settings.provider];
+  const to = receiverOf(settings, locale);
   const what =
     task.task === "plan"
       ? t.willSend.plan(to, task.columns.length)
@@ -68,12 +77,13 @@ export const AiSend: React.FC<{
           : task.task === "themes"
             ? t.willSend.themes(to, task.answers.length)
             : t.willSendResult(to);
+  const Icon = own?.icon ?? Send;
   return (
     <div className="stack">
-      <p className="ai-text">{what}</p>
+      {!own && <p className="ai-text">{what}</p>}
       {settings.provider === "local" && (preview?.content.length ?? 0) > LONG_FOR_LOCAL && <p className="callout callout-warn">{t.long}</p>}
       {preview && (
-        <Disclosure title={t.showExactly}>
+        <Disclosure title={own?.exact ?? t.showExactly}>
           <pre className="code-block" dir="auto">
             {preview.content}
           </pre>
@@ -97,13 +107,15 @@ export const AiSend: React.FC<{
           </>
         ) : (
           <>
-            <button type="button" className="btn btn-primary" onClick={send} disabled={!preview}>
-              <Send size={15} aria-hidden="true" />
-              {t.send}
+            <button type="button" className={`btn btn-primary${own ? " btn-large" : ""}`} onClick={send} disabled={!preview || own?.disabled}>
+              <Icon size={own ? 18 : 15} aria-hidden="true" />
+              {own?.send ?? t.send}
             </button>
-            <button type="button" className="btn" onClick={onCancel}>
-              {t.cancel}
-            </button>
+            {onCancel && (
+              <button type="button" className="btn" onClick={onCancel}>
+                {t.cancel}
+              </button>
+            )}
           </>
         )}
       </div>

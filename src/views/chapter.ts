@@ -26,6 +26,10 @@ export interface Hypothesis {
   results: LinkedResult[];
   /** The person's own words after the numbers. */
   comment: string;
+  /** Where the research plan has it. Missing for one that was typed here. */
+  source?: { file: string; section: string };
+  /** What it speaks of and the data file does not have, as the map found. */
+  lacks?: string;
 }
 
 export interface Chapter {
@@ -67,7 +71,7 @@ export function readChapter(raw: unknown): Chapter | null {
     hypotheses: raw.hypotheses.flatMap((h) => {
       if (!isObject(h) || !isText(h.id) || !isText(h.text) || ids.has(h.id)) return [];
       ids.add(h.id);
-      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "" }];
+      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "", ...(isObject(h.source) && isText(h.source.file) && isText(h.source.section) && { source: { file: h.source.file, section: h.source.section } }), ...(isText(h.lacks) && h.lacks && { lacks: h.lacks }) }];
     }),
   };
 }
@@ -78,13 +82,23 @@ export const isLinked = (chapter: Chapter | null, itemId: string) => chapter !==
 const NOTHING_AR = /(^|\s)(لا|ليس|ليست|لن)\s+(يوجد|توجد|هناك|تختلف|يختلف|تؤثر|يؤثر|ترتبط|يرتبط|فروق|فرق)|عدم وجود|الصفري/;
 const NOTHING_EN = /\b(there (is|are) no|no (statistically )?(significant )?(differences?|relationships?|effects?|correlations?|associations?)|(do|does|is|are) not (significantly )?(differ|affect|influence|predict|relate|related|correlated?|associated)|null hypothesis)\b/i;
 const QUESTION = /[؟?]\s*$|^\s*(هل|ما|ماذا|كيف|إلى أي مدى|what|how|is there|are there|does|do|to what extent)\s/i;
-/** "H1:", "2)", "الفرض الأول:" and "Research question 3:" before the text itself. */
+/** "H1:", "H1a.", "2)", "الفرض الأول:" and "Research question 3:" before the text itself. "H2 blockers" is no number of a hypothesis. */
 const NUMBERING = /^[\s•*–-]*(?:\(?[\d\u0660-\u0669]+\)?\s*(?:[-–.):،]|ـ)\s*)?/;
-const NAMED = /^(?:(?:ال)?(?:فرض|فرضي[ةه]|سؤال)(?:\s[^:：؟?]{0,40})?|(?:null |research |main |alternative )?(?:hypothesis|question)(?:\s[^:?]{0,20})?|(?:H|RQ|Q|ف|س)\s*[\d\u0660-\u0669]+[a-z]?)\s*[:：]\s*/i;
+const NAMED = new RegExp(
+  [
+    String.raw`(?:ال)?(?:فرض|فرضي[ةه]|سؤال)(?:\s[^:：؟?]{0,40})?\s*[:：]`,
+    String.raw`(?:null |research |main |alternative )?(?:hypothesis|question)(?:\s[^:?]{0,20})?\s*[:：]`,
+    String.raw`(?:H|RQ|Q|ف|س)\s*[\d٠-٩]+(?:[.-][\d٠-٩]+)?[a-z]?(?:\s*[:：]|\s*[.)–-](?=\s))`,
+    String.raw`(?:H|ف)\s*[\d٠-٩]+(?:[.-][\d٠-٩]+)?[a-z]?(?=\s+(?:[ء-ي]|There\s|The\s))`,
+  ]
+    .map((form) => `^${form}\\s*`)
+    .join("|"),
+  "i",
+);
 
 export function kindOf(text: string): HypothesisKind {
   if (QUESTION.test(text)) return "question";
-  return NOTHING_AR.test(text) || NOTHING_EN.test(text) || /^\s*H0\b/i.test(text) ? "null" : "research";
+  return NOTHING_AR.test(text) || NOTHING_EN.test(text) || /^\s*H0\d*\b/i.test(text) ? "null" : "research";
 }
 
 /** One hypothesis or question to a line, with or without a number before it. */
@@ -94,7 +108,7 @@ export function parseHypotheses(text: string): { text: string; kind: HypothesisK
     const own = plain.replace(NAMED, "").trim();
     if (!own) return [];
     const kind = kindOf(own);
-    return [{ text: own, kind: kind === "research" && /^H0\b|الصفري|^null /i.test(plain) ? "null" : kind }];
+    return [{ text: own, kind: kind === "research" && /^H0\d*\b|الصفري|^null /i.test(plain) ? "null" : kind }];
   });
 }
 
@@ -103,7 +117,7 @@ export const newLink = (itemId: string): LinkedResult => ({ itemId, findings: nu
 export const DESCRIBING = ["descriptives", "item_table", "reliability"];
 
 /** The chapter with these hypotheses after its own. The first ones bring the description of the sample, which belongs in every such chapter. */
-export function withHypotheses(chapter: Chapter, found: Pick<Hypothesis, "text" | "kind">[], items: OutputItem[]): Chapter {
+export function withHypotheses(chapter: Chapter, found: Pick<Hypothesis, "text" | "kind" | "source" | "lacks">[], items: OutputItem[]): Chapter {
   const first = chapter.hypotheses.length === 0 && chapter.before.length === 0;
   const before = first ? items.filter((i) => i.kind === "analysis" && DESCRIBING.includes(i.result.analysis)).map((i) => newLink(i.id)) : chapter.before;
   return { ...chapter, before, hypotheses: [...chapter.hypotheses, ...found.map((h) => ({ id: crypto.randomUUID(), ...h, results: [], comment: "" }))] };

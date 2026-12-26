@@ -852,6 +852,20 @@ export interface ThesisFile {
   /** The text outside the tables. */
   paragraphs: { text: string }[];
 }
+/** A research plan or a questionnaire, in the order of the text. Mirrors `plan_file.rs`. */
+export interface PlanFile {
+  fileName: string;
+  words: number;
+  lines: PlanLine[];
+}
+export interface PlanLine {
+  text: string;
+  /** The level of a heading from 1; null for ordinary text. */
+  level: number | null;
+  bold: boolean;
+  /** A row of a table, with " | " between its cells. */
+  table: boolean;
+}
 /** One number to replace in a copy of the thesis. */
 export interface ThesisEdit {
   place: { kind: "cell"; table: number; row: number; cell: number } | { kind: "paragraph"; paragraph: number };

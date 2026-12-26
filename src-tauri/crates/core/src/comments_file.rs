@@ -63,7 +63,7 @@ pub fn read(path: &Path) -> CoreResult<CommentsFile> {
     };
     let raw = raw_comments(&named("comments", "word/comments.xml")?)?;
     let threads = threads(&named("commentsExtended", "word/commentsExtended.xml")?)?;
-    let headings = heading_styles(&named("styles", "word/styles.xml")?)?;
+    let headings = styles(&named("styles", "word/styles.xml")?)?.levels;
     let (places, tracked_changes) = places(&document, &headings)?;
     Ok(CommentsFile {
         file_name: file_name(path),
@@ -73,7 +73,7 @@ pub fn read(path: &Path) -> CoreResult<CommentsFile> {
     })
 }
 
-fn attribute(e: &BytesStart<'_>, name: &str) -> Option<String> {
+pub(crate) fn attribute(e: &BytesStart<'_>, name: &str) -> Option<String> {
     let found = e
         .attributes()
         .flatten()
@@ -84,7 +84,7 @@ fn attribute(e: &BytesStart<'_>, name: &str) -> Option<String> {
     })
 }
 
-fn reader(xml: &str) -> Reader<&[u8]> {
+pub(crate) fn reader(xml: &str) -> Reader<&[u8]> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().expand_empty_elements = true;
     reader
@@ -103,7 +103,7 @@ fn elements(xml: &str, mut each: impl FnMut(&str, &BytesStart<'_>)) -> CoreResul
 }
 
 /// The parts that belong to the document, by the last word of their kind.
-fn part_names(rels: &str) -> CoreResult<HashMap<String, String>> {
+pub(crate) fn part_names(rels: &str) -> CoreResult<HashMap<String, String>> {
     let mut names = HashMap::new();
     elements(rels, |name, e| {
         if name != "Relationship" || attribute(e, "TargetMode").as_deref() == Some("External") {
@@ -121,29 +121,47 @@ fn part_names(rels: &str) -> CoreResult<HashMap<String, String>> {
     Ok(names)
 }
 
-/// The styles of headings. Word in another language keeps "heading 1" as the name behind its own.
-fn heading_styles(styles: &str) -> CoreResult<HashSet<String>> {
-    let mut headings = HashSet::new();
+/// What the styles of a file say about its paragraphs, by the id of the style.
+#[derive(Default)]
+pub(crate) struct Styles {
+    /// The level of a heading, from 1.
+    pub levels: HashMap<String, u8>,
+    /// The lines of a table of contents, which repeat the headings.
+    pub contents: HashSet<String>,
+}
+
+/// Word in another language keeps "heading 1" as the name behind its own.
+pub(crate) fn styles(xml: &str) -> CoreResult<Styles> {
+    let mut styles = Styles::default();
     let mut style = String::new();
-    elements(styles, |name, e| match name {
+    elements(xml, |name, e| match name {
         "style" => style = attribute(e, "styleId").unwrap_or_default(),
         "name" => {
             let called = attribute(e, "val").unwrap_or_default().to_lowercase();
-            if called.starts_with("heading ") && !called.ends_with("char") {
-                headings.insert(style.clone());
+            if called.starts_with("toc ") {
+                styles.contents.insert(style.clone());
+            } else if let Some(level) = called.strip_prefix("heading ") {
+                if !called.ends_with("char") {
+                    styles
+                        .levels
+                        .insert(style.clone(), level.parse().unwrap_or(1));
+                }
             }
         }
-        "outlineLvl" if is_heading_level(e) => {
-            headings.insert(style.clone());
+        "outlineLvl" => {
+            if let Some(level) = heading_level(e) {
+                styles.levels.insert(style.clone(), level);
+            }
         }
         _ => {}
     })?;
-    Ok(headings)
+    Ok(styles)
 }
 
-/// Level 9 is Word's number for ordinary text.
-fn is_heading_level(e: &BytesStart<'_>) -> bool {
-    attribute(e, "val").is_some_and(|v| v.parse::<u8>().is_ok_and(|n| n < 9))
+/// The level that a paragraph or a style is given, from 1. Word's number 9 stands for ordinary text.
+pub(crate) fn heading_level(e: &BytesStart<'_>) -> Option<u8> {
+    let level: u8 = attribute(e, "val")?.parse().ok()?;
+    (level < 9).then_some(level + 1)
 }
 
 #[derive(Default)]
@@ -256,7 +274,10 @@ struct Paragraph {
 }
 
 /// Where each comment stands, by its number in the file, and whether changes were tracked.
-fn places(xml: &str, headings: &HashSet<String>) -> CoreResult<(BTreeMap<String, PlaceOf>, bool)> {
+fn places(
+    xml: &str,
+    headings: &HashMap<String, u8>,
+) -> CoreResult<(BTreeMap<String, PlaceOf>, bool)> {
     let mut reader = reader(xml);
     let mut places: BTreeMap<String, PlaceOf> = BTreeMap::new();
     let mut tracked = false;
@@ -317,12 +338,12 @@ fn places(xml: &str, headings: &HashSet<String>) -> CoreResult<(BTreeMap<String,
                     "pStyle" => {
                         if let Some(p) = paragraphs.last_mut() {
                             p.heading |=
-                                attribute(&e, "val").is_some_and(|s| headings.contains(&s));
+                                attribute(&e, "val").is_some_and(|s| headings.contains_key(&s));
                         }
                     }
                     "outlineLvl" => {
                         if let Some(p) = paragraphs.last_mut() {
-                            p.heading = is_heading_level(&e);
+                            p.heading = heading_level(&e).is_some();
                         }
                     }
                     "r" => hidden = false,

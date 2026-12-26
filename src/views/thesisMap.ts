@@ -1,0 +1,285 @@
+import type { AiAxis, AiPlanSection, AiReply, AiStep } from "../types/ai";
+import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { readChoices, type Choices } from "./analysisChoices";
+import { needsOf, partsOf, stepChoices } from "./assistantPlan";
+import { parseHypotheses, type HypothesisKind } from "./chapter";
+import { headingOf, hypothesesIn, type PlanSection } from "./planText";
+import { guessRange, itemColumns, limitCoding, nextAxisKey, suggestAxes, suggestCodings } from "./questionnaire";
+
+/** From a plan to a drawing: each hypothesis with its columns and its analysis. Nothing here changes the open data. */
+
+/** What came of reading a plan, by the assistant or by the app alone. Its columns are those of the open file. */
+export interface MapSource {
+  from: "ai" | "app";
+  /** The name of the plan file; empty for text that was pasted. */
+  file: string;
+  hypotheses: { text: string; kind: HypothesisKind; section: string; lacks: string }[];
+  axes: AiAxis[];
+  steps: AiStep[];
+  /** Steps and hypotheses of the assistant that did not fit. */
+  dropped: number;
+  lost: number;
+  note: string;
+}
+
+export interface MapAxis {
+  /** Its key in the prepared data, such as "S3". */
+  key: string;
+  name: string;
+  items: string[];
+  /** Items that seem to run against the others, and what the person said about it. */
+  turn: Record<string, boolean | null>;
+  /** The person had made it already, so the map uses it as it is. */
+  own: boolean;
+}
+
+export interface MapStep {
+  choices: Choices;
+  reason: string;
+  state: "waiting" | "running" | "done" | "failed";
+  itemId: string | null;
+  error: unknown;
+}
+
+export interface MapRow {
+  id: string;
+  text: string;
+  kind: HypothesisKind;
+  /** The heading above it in the plan. */
+  section: string;
+  /** What it speaks of and no column holds. */
+  lacks: string;
+  steps: MapStep[];
+}
+
+/** What only the person knows. One answer holds for every step that asks. */
+export interface MapAnswers {
+  /** Whether everybody answered once. */
+  once: boolean | null;
+  roles: Choices["roles"];
+  noAnswer: Choices["noAnswer"];
+  /** By the two columns of a table of categories. */
+  twice: Record<string, boolean>;
+}
+export const NO_ANSWERS: MapAnswers = { once: null, roles: {}, noAnswer: {}, twice: {} };
+
+export interface Drawing {
+  /** The columns as they would be after the map is approved. */
+  data: DatasetSummary;
+  codings: Preparation["codings"];
+  axes: MapAxis[];
+  rows: MapRow[];
+  /** Steps that did not fit the file. */
+  dropped: number;
+}
+
+/** The sections that were ticked, as they are sent. */
+export const sectionsForAi = (sections: PlanSection[]): AiPlanSection[] => sections.map((s) => ({ title: s.title, paragraphs: s.lines }));
+
+/** The reply about these sections. A hypothesis is always the plan's own words. */
+export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string): MapSource {
+  const titles = sections.flatMap((s) => s.lines.map((_, i) => headingOf(s, i)));
+  return {
+    from: "ai",
+    file,
+    hypotheses: reply.hypotheses.map(({ paragraph, quote, lacks }) => {
+      const [own] = parseHypotheses(quote.replace(/\s+/g, " "));
+      return { text: own?.text ?? quote, kind: own?.kind ?? "research", section: titles[paragraph - 1] ?? "", lacks };
+    }),
+    axes: reply.axes,
+    steps: reply.steps,
+    dropped: reply.dropped,
+    lost: reply.lost,
+    note: reply.note,
+  };
+}
+
+/** Without an assistant: the hypotheses of the plan, and the axes that the names of the columns show. */
+export function sourceOfPlan(sections: PlanSection[], file: string): MapSource {
+  return { from: "app", file, hypotheses: hypothesesIn(sections).map((h) => ({ ...h, lacks: "" })), axes: [], steps: [], dropped: 0, lost: 0, note: "" };
+}
+
+const codedOf = (data: DatasetSummary, key: string) => data.columns.find((c) => c.origin?.type === "coded" && c.origin.from === key)?.key;
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
+
+/** The chapter puts its own full stop after a hypothesis. */
+export const newRow = (h: MapSource["hypotheses"][number]): MapRow => ({ id: crypto.randomUUID(), ...h, text: h.text.replace(/[\s.،,؛;]+$/, ""), steps: [] });
+export const newStep = (choices: Choices, reason = ""): MapStep => ({ choices, reason, state: "waiting", itemId: null, error: null });
+
+function toAxis(data: DatasetSummary, { key, name, items, turn }: MapAxis): Axis {
+  const [min, max] = guessRange(data.columns.filter((c) => items.includes(c.key)));
+  return { key, name, items, reversed: items.filter((k) => turn[k] === true), min, max, minAnswered: 0.8 };
+}
+
+/** The decisions of the person with those of the map after them. */
+export const preparationWith = (base: Preparation, { data, codings, axes }: Pick<Drawing, "data" | "codings" | "axes">, words: Preparation["words"]): Preparation => {
+  const own = axes.filter((a) => !a.own);
+  return codings.length + own.length === 0 ? base : { ...base, codings: [...base.codings, ...codings], axes: [...base.axes, ...own.map((a) => toAxis(data, a))], words };
+};
+
+/** Draws a map for the open file. `look` says what the data would be with a preparation, and changes nothing. */
+export async function drawMap(data: DatasetSummary, base: Preparation, source: MapSource, words: Preparation["words"], look: (preparation: Preparation) => Promise<DatasetSummary>): Promise<Drawing> {
+  // Only answers whose order the app knows get numbers here. The others are the person's to decide.
+  const drafts = suggestCodings(data, base).filter((d) => d.answers.every((a) => a.value !== undefined));
+  let now = data;
+  let codings: Preparation["codings"] = [];
+  const code = async (keys: string[], axes: MapAxis[]) => {
+    const wanted = keys.filter((k) => !codedOf(now, k));
+    const more = drafts.flatMap((d) => {
+      const columns = d.columns.filter((k) => wanted.includes(k));
+      return columns.length > 0 ? [{ columns, answers: limitCoding(data, d, columns).map(({ text, value }) => ({ text, value: value ?? null })) }] : [];
+    });
+    if (more.length === 0) return false;
+    codings = [...codings, ...more];
+    now = await look(preparationWith(base, { data: now, codings, axes }, words));
+    return true;
+  };
+  const isText = (key: string) => data.columns.some((c) => c.key === key && c.kind === "text");
+
+  const axes: MapAxis[] = [];
+  const keys = new Map<string, string>();
+  const gone = new Map<string, string>();
+  if (source.from === "ai") {
+    await code(source.axes.flatMap((a) => a.items).filter(isText), []);
+    const usable = new Set(itemColumns(now).map((c) => c.key));
+    for (const axis of source.axes) {
+      const numbered = (list: string[]) => [...new Set(list.map((k) => codedOf(now, k) ?? k))].filter((k) => usable.has(k));
+      const items = numbered(axis.items);
+      const known = base.axes.find((a) => same(a.items, items));
+      if (known) {
+        keys.set(axis.key, known.key);
+        if (!axes.some((a) => a.key === known.key)) axes.push({ key: known.key, name: known.name, items: known.items, turn: Object.fromEntries(known.reversed.map((k) => [k, true])), own: true });
+      } else if (items.length < 2) gone.set(axis.key, axis.name);
+      else {
+        const key = nextAxisKey([...base.axes, ...axes.filter((a) => !a.own).map((a) => toAxis(now, a))]);
+        keys.set(axis.key, key);
+        axes.push({ key, name: axis.name, items, turn: Object.fromEntries(numbered(axis.reversed).filter((k) => items.includes(k)).map((k) => [k, null])), own: false });
+      }
+    }
+  } else {
+    // The names of the columns are read again once their answers are numbers.
+    await code(drafts.flatMap((d) => d.columns), []);
+    const found = suggestAxes(now, base);
+    const items = new Set(found.flatMap((a) => a.items));
+    codings = codings.map((c) => ({ ...c, columns: c.columns.filter((k) => items.has(codedOf(now, k) ?? "")) })).filter((c) => c.columns.length > 0);
+    found.forEach((a) => axes.push({ key: nextAxisKey([...base.axes, ...axes.map((x) => toAxis(now, x))]), name: a.name, items: a.items, turn: {}, own: false }));
+  }
+  const drawn = preparationWith(base, { data: now, codings, axes }, words);
+  now = drawn === base ? data : await look(drawn);
+
+  const fit = (step: AiStep): Choices | null => {
+    const as = (change: (key: string) => string) => ({ analysis: step.analysis, outcome: step.outcome === null ? null : change(step.outcome), group: step.group === null ? null : change(step.group), variables: step.variables.map(change) });
+    const own = (key: string) => keys.get(key) ?? key;
+    // The groups stay in words. An outcome or a factor in words is read as numbers where the analysis needs them.
+    return stepChoices(now, as(own)) ?? stepChoices(now, { ...as((k) => codedOf(now, own(k)) ?? own(k)), group: step.group === null ? null : own(step.group) }) ?? stepChoices(now, as((k) => codedOf(now, own(k)) ?? own(k)));
+  };
+  const texts = source.steps.filter((s) => !fit(s)).flatMap((s) => [s.outcome ?? "", ...s.variables].filter(isText));
+  await code(texts, axes);
+
+  const rows = source.hypotheses.map(newRow);
+  let dropped = source.dropped;
+  for (const step of source.steps) {
+    const row = rows[step.hypothesis - 1];
+    const choices = fit(step);
+    if (row && choices && !row.steps.some((s) => sameChoices(s.choices, choices))) row.steps.push(newStep(choices, step.reason));
+    else if (!choices) dropped += 1;
+    // An axis without items in the file is what the hypothesis lacks.
+    if (row && !choices && !row.lacks) row.lacks = [step.outcome, step.group, ...step.variables].flatMap((k) => gone.get(k ?? "") ?? [])[0] ?? "";
+  }
+  // A step and a missing column do not go together: the step would test something else.
+  return { data: now, codings, axes, rows: rows.map((r) => (r.steps.length > 0 ? { ...r, lacks: "" } : r)), dropped };
+}
+
+/** Whether two steps are one analysis of the same columns. */
+export function sameChoices(a: Choices, b: Choices): boolean {
+  const [x, y] = [partsOf(a), partsOf(b)];
+  return a.kind === b.kind && same(x.outcome, y.outcome) && same(x.group, y.group) && same(x.variables, y.variables);
+}
+
+export const keysOf = (choices: Choices): string[] => {
+  const { outcome, group, variables } = partsOf(choices);
+  return [...outcome, ...group, ...variables];
+};
+const twiceKey = (c: Choices) => [c.outcome, c.group].sort().join("|");
+
+/** A step with the answers that the person gave once for the whole map. */
+export const answered = (choices: Choices, { once, roles, noAnswer, twice }: MapAnswers): Choices => ({
+  ...choices,
+  paired: once === null ? null : !once,
+  roles,
+  noAnswer,
+  askedTwice: twice[twiceKey(choices)] ?? null,
+});
+
+export interface MapQuestions {
+  /** Items to turn round, with their axis. */
+  turn: { axis: MapAxis; item: DataColumn; answer: boolean | null }[];
+  once: boolean;
+  twice: { key: string; names: string[]; answer: boolean | null }[];
+  askRole: DataColumn[];
+  suspects: ReturnType<typeof readChoices>["suspects"];
+  /** Questions without an answer. */
+  open: number;
+}
+
+/** What only the person can say, for the steps that are on the map now. */
+export function questionsOf(map: Pick<Drawing, "data" | "axes" | "rows">, answers: MapAnswers): MapQuestions {
+  const steps = map.rows.flatMap((r) => r.steps);
+  const used = new Set(steps.flatMap((s) => keysOf(s.choices)));
+  const column = new Map(map.data.columns.map((c) => [c.key, c]));
+  const turn = map.axes.filter((a) => !a.own && used.has(a.key)).flatMap((axis) => axis.items.flatMap((k) => (k in axis.turn && column.has(k) ? [{ axis, item: column.get(k)!, answer: axis.turn[k] }] : [])));
+  const forms = steps.map((s) => ({ s, form: readChoices(map.data, answered(s.choices, answers)) }));
+  const once = <T,>(list: T[], id: (x: T) => string) => list.filter((x, i) => list.findIndex((y) => id(y) === id(x)) === i);
+  const twice = once(
+    forms.filter(({ form }) => form.maybeTwice).map(({ s }) => ({ key: twiceKey(s.choices), names: [s.choices.outcome, s.choices.group].map((k) => column.get(k)?.name ?? ""), answer: answers.twice[twiceKey(s.choices)] ?? null })),
+    (x) => x.key,
+  );
+  const askRole = once(forms.flatMap(({ form }) => form.askRole), (c) => c.key);
+  const asksOnce = forms.some(({ form }) => form.asGroups);
+  return {
+    turn,
+    once: asksOnce,
+    twice,
+    askRole,
+    suspects: once(forms.flatMap(({ form }) => form.suspects), (s) => s.id),
+    open: turn.filter((q) => q.answer === null).length + Number(asksOnce && answers.once === null) + twice.filter((q) => q.answer === null).length + askRole.filter((c) => !answers.roles[c.key]).length,
+  };
+}
+
+/** Whether R can run the step with the answers so far. */
+export const isReady = (data: DatasetSummary, step: MapStep, answers: MapAnswers) => readChoices(data, answered(step.choices, answers)).request !== null;
+
+/** What the approved map leaves in the preparation: only the axes and the numbers that its steps use. */
+export function preparationOf(base: Preparation, map: Drawing, words: Preparation["words"]): Preparation {
+  const used = new Set(map.rows.flatMap((r) => r.steps.flatMap((s) => keysOf(s.choices))));
+  const axes = map.axes.filter((a) => !a.own && used.has(a.key));
+  const wanted = new Set([...used, ...axes.flatMap((a) => a.items)]);
+  const codings = map.codings.map((c) => ({ ...c, columns: c.columns.filter((k) => wanted.has(codedOf(map.data, k) ?? "")) })).filter((c) => c.columns.length > 0);
+  return preparationWith(base, { data: map.data, codings, axes }, words);
+}
+
+const TOGETHER = /طردي|[إا]يجابي|موجب|\b(positiv\w*|increases?)\b/i;
+const APART = /عكسي|سلبي|سالب|\b(negativ\w*|invers\w*|decreases?)\b/i;
+const DIRECTED: readonly AnalysisKind[] = ["correlation", "regression", "mediation"];
+
+/** The direction that a hypothesis states in words. With both or none of the words, the person says it in the chapter. */
+export function directionOf(text: string, kind: AnalysisKind): 1 | -1 | null {
+  const [up, down] = [TOGETHER.test(text), APART.test(text)];
+  return !DIRECTED.includes(kind) || up === down ? null : up ? 1 : -1;
+}
+
+/** An empty form of an analysis, and what may stand in each of its places. */
+export interface StepForm {
+  analysis: AnalysisKind;
+  outcome: string;
+  group: string;
+  variables: string[];
+}
+export const formOf = (choices: Choices): StepForm => {
+  const { outcome, group, variables } = partsOf(choices);
+  return { analysis: choices.kind, outcome: outcome[0] ?? "", group: group[0] ?? "", variables };
+};
+export const readForm = (data: DatasetSummary, form: StepForm): Choices | null => {
+  const needs = needsOf(form.analysis);
+  return needs ? stepChoices(data, { analysis: form.analysis, outcome: form.outcome || null, group: form.group || null, variables: needs.minVariables > 0 ? form.variables : [] }) : null;
+};
