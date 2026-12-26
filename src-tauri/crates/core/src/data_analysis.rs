@@ -1,6 +1,7 @@
 //! Runs the built-in analyses on an opened data file. R computes every number; this module sends it
 //! coded numbers only and puts the real column and group names back into the result.
 
+use crate::apart::{rows_outside, OnlyGroup};
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::more::{self, More};
@@ -400,6 +401,9 @@ pub struct DataAnalysisRequest {
     /// Rows of the file, as the spreadsheet counts them, that this run alone does without.
     #[serde(default)]
     pub leave_out: Vec<usize>,
+    /// This run looks at one group of the people alone.
+    #[serde(default)]
+    pub only: Option<OnlyGroup>,
     /// Small choices that most people leave alone.
     #[serde(default)]
     pub details: Details,
@@ -844,6 +848,9 @@ pub struct DataAnalysisResult {
     pub more: Option<More>,
     /// The rows of the file that only this run does without.
     pub left_out: Vec<usize>,
+    /// The group that this run looked at alone, with the name of its column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only: Option<OnlyGroup>,
     pub details: Details,
     /// Regression only.
     pub factors: Vec<Factor>,
@@ -2325,49 +2332,144 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         .collect()
 }
 
-/// A column whose units stand in every group, such as a branch with one row of its manager and one of its
-/// deputy. Such rows go together, and a comparison of groups takes them for people who have nothing to do
-/// with each other.
+/// How the rows of one unit, such as a branch, are spread over the groups that are compared.
+enum Together {
+    /// One row of the unit in each group, such as its manager and its deputy.
+    Pairs,
+    /// One row of the unit in one group and several in another, such as its manager and its employees.
+    OneAndMany,
+}
+
+fn together(units: &BTreeMap<u64, Vec<u64>>, grouped: usize) -> Option<Together> {
+    let more: Vec<&Vec<u64>> = units.values().filter(|g| g.len() > 1).collect();
+    let times = |groups: &[u64], one: u64| groups.iter().filter(|g| **g == one).count();
+    let full: Vec<usize> = (more.iter())
+        .filter(|g| g.iter().collect::<BTreeSet<_>>().len() == g.len())
+        .map(|g| g.len())
+        .collect();
+    if full.len() >= 5 && full.iter().sum::<usize>() * 10 >= grouped * 9 {
+        return Some(Together::Pairs);
+    }
+    // Some units have no partner or stand twice in a group. By chance alone, rows of one unit would often
+    // be in the same group; here that nearly never happens.
+    let all: Vec<u64> = more.iter().copied().flatten().copied().collect();
+    if all.len() * 2 < grouped {
+        return None;
+    }
+    let twos = |n: usize| (n * n.saturating_sub(1) / 2) as f64;
+    let seen: BTreeSet<u64> = all.iter().copied().collect();
+    let share = |g: &u64| times(&all, *g) as f64 / all.len() as f64;
+    let alike: f64 = seen.iter().map(|g| share(g).powi(2)).sum();
+    let by_chance = alike * more.iter().map(|g| twos(g.len())).sum::<f64>();
+    let same: f64 = (more.iter())
+        .flat_map(|groups| seen.iter().map(|g| twos(times(groups, *g))))
+        .sum();
+    if by_chance >= 7.0 && same * 10.0 <= by_chance {
+        return Some(Together::Pairs);
+    }
+    let one_in = |g: &u64| more.iter().filter(|u| times(u, *g) == 1).count();
+    (more.len() >= 14 && seen.iter().any(|g| one_in(g) * 10 >= more.len() * 9))
+        .then_some(Together::OneAndMany)
+}
+
+/// A column whose units stand in more than one group, such as a branch with one row of its manager and one
+/// of its deputy. Such rows go together, and a comparison of groups takes them for people who have nothing
+/// to do with each other.
 fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
     use AnalysisKind as A;
     let compares = matches!(
         req.analysis,
-        A::CompareGroups | A::Outcomes | A::Association | A::Factorial
+        A::CompareGroups | A::Outcomes | A::Association | A::Factorial | A::Fairness | A::Pls
     );
     let group = data.index_of(req.group.as_ref()?)?;
     if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {
         return None;
     }
-    let asked: Vec<&String> = (req.variables.iter())
-        .chain(&req.group)
-        .chain(&req.second)
-        .chain(&req.outcome)
-        .collect();
+    let asked: Vec<&String> = req.columns().collect();
     let id = |v: f64| (v + 0.0).to_bits();
-    let (groups, grouped) = (
-        data.summary.columns[group].distinct,
-        data.summary.columns[group].valid,
-    );
-    let unit = (data.summary.columns.iter().zip(&data.columns)).find(|(about, column)| {
-        let too_few = about.distinct * groups * 10 < grouped * 9;
-        if about.origin.is_some() || asked.contains(&&about.key) || too_few {
-            return false;
-        }
-        let mut units: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
-        for (unit, group) in column.values.iter().zip(&data.columns[group].values) {
-            if let (Some(unit), Some(group)) = (unit, group) {
-                units.entry(id(*unit)).or_default().push(id(*group));
+    let grouped = data.summary.columns[group].valid;
+    let columns = data.summary.columns.iter().zip(&data.columns);
+    let (key, how) = columns
+        .filter(|(about, _)| {
+            // A column with few different values, such as an answer, names no unit.
+            let names_units = about.distinct >= 5 && about.distinct * 20 >= grouped;
+            about.origin.is_none() && !asked.contains(&&about.key) && names_units
+        })
+        .find_map(|(about, column)| {
+            let mut units: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+            for (unit, group) in column.values.iter().zip(&data.columns[group].values) {
+                if let (Some(unit), Some(group)) = (unit, group) {
+                    units.entry(id(*unit)).or_default().push(id(*group));
+                }
             }
-        }
-        units.retain(|_, groups| {
-            groups.len() > 1 && groups.iter().collect::<BTreeSet<_>>().len() == groups.len()
-        });
-        let rows: usize = units.values().map(Vec::len).sum();
-        units.len() >= 5 && rows * 10 >= grouped * 9
-    })?;
+            Some((&about.key, together(&units, grouped)?))
+        })?;
+    let code = match how {
+        Together::Pairs => "matched_rows",
+        Together::OneAndMany => "one_and_many",
+    };
     Some(ResultNote {
-        code: "matched_rows".into(),
-        detail: resolve(data, &[], &unit.0.key),
+        code: code.into(),
+        detail: resolve(data, &[], key),
+    })
+}
+
+/// Items that hold the same answers for everybody: a question that was copied makes its axis look steadier
+/// than it is.
+fn twin_items(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
+    use AnalysisKind as A;
+    let of_axes = matches!(req.analysis, A::Reliability | A::Steadiness | A::Pls);
+    if !of_axes || data.summary.rows < 10 {
+        return vec![];
+    }
+    let mut seen: BTreeMap<Vec<Option<u64>>, &String> = BTreeMap::new();
+    let mut found = vec![];
+    for key in req.columns() {
+        let Some(i) = (data.index_of(key)).filter(|i| data.summary.columns[*i].distinct > 1) else {
+            continue;
+        };
+        let answers = (data.columns[i].values.iter())
+            .map(|v| v.map(|v| (v + 0.0).to_bits()))
+            .collect();
+        let first = *seen.entry(answers).or_insert(key);
+        if first != key {
+            found.push(ResultNote {
+                code: "twin_items".into(),
+                detail: resolve(data, &[], &format!("{first}|{key}")),
+            });
+        }
+    }
+    found
+}
+
+/// More different answers than this are no longer steps such as "agree" and "strongly agree".
+const MOST_STEPS: usize = 7;
+
+/// Items with answers such as 1 to 5, which the models of axes take for numbers with equal steps. The note
+/// holds the smallest number of different answers.
+fn answers_as_numbers(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
+    if !matches!(req.analysis, AnalysisKind::Sem | AnalysisKind::Fairness) {
+        return None;
+    }
+    let items = (req.structure.iter()).flat_map(|s| s.constructs.iter().flat_map(|c| &c.items));
+    let steps = items
+        .filter_map(|key| data.index_of(key))
+        .filter(|i| {
+            data.columns[*i]
+                .values
+                .iter()
+                .flatten()
+                .all(|v| v.fract() == 0.0)
+        })
+        .map(|i| data.summary.columns[i].distinct)
+        .filter(|distinct| *distinct <= MOST_STEPS)
+        .min()?;
+    Some(ResultNote {
+        code: "answers_as_numbers".into(),
+        detail: ResultLabel {
+            key: steps.to_string(),
+            names: vec![],
+        },
     })
 }
 
@@ -2384,6 +2486,7 @@ pub fn run_analysis(
             "The smallest difference that matters must be above zero".into(),
         ));
     }
+    let left_out = rows_left_out(data, req)?;
     let own = data_of_this_run(data, req)?;
     let excluded_always = data.summary.excluded.clone();
     let data = own.as_ref().unwrap_or(data);
@@ -2498,12 +2601,11 @@ pub fn run_analysis(
         factoring: (req.factoring).filter(|_| req.analysis == AnalysisKind::FindFactors),
         rating: (req.rating.clone()).filter(|_| req.analysis == AnalysisKind::Raters),
         more: more::recorded(data, req),
-        left_out: {
-            let mut rows = req.leave_out.clone();
-            rows.sort_unstable();
-            rows.dedup();
-            rows
-        },
+        left_out,
+        only: req.only.as_ref().map(|only| OnlyGroup {
+            column: column_name(data, &only.column),
+            ..only.clone()
+        }),
         details: req.details.of(req.analysis)?,
         factors: vec![],
         tables: vec![],
@@ -2525,6 +2627,8 @@ pub fn run_analysis(
     };
     result.notes = overlapping_columns(data, req);
     result.notes.extend(matched_rows(data, req));
+    result.notes.extend(answers_as_numbers(data, req));
+    result.notes.extend(twin_items(data, req));
     if let Some(name) = &data.summary.weighted_by {
         if req.analysis != AnalysisKind::Weighted {
             result.notes.push(ResultNote {
@@ -2629,19 +2733,29 @@ fn scale_of(data: &Dataset, items: &[String]) -> Option<String> {
     found.next().map(|c| c.name.clone())
 }
 
+/// The rows of the file that this run does without: single people, and everybody outside its group.
+fn rows_left_out(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<usize>> {
+    let mut rows = req.leave_out.clone();
+    if let Some(only) = &req.only {
+        rows.extend(rows_outside(data, only)?);
+    }
+    rows.sort_unstable();
+    rows.dedup();
+    Ok(rows)
+}
+
 /// The data for this run when it is not the open data itself: without some people, or with people in
 /// the rows instead of pairs of them. The person's decisions are replayed, so scores are right too.
 fn data_of_this_run(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Option<Dataset>> {
     let pairs_apart = req.analysis == AnalysisKind::AnswerSigns && data.summary.joined.is_some();
-    if req.leave_out.is_empty() && !pairs_apart {
+    let without = rows_left_out(data, req)?;
+    if without.is_empty() && !pairs_apart {
         return Ok(None);
     }
     let base = data.base.clone().unwrap_or_else(|| Arc::new(data.clone()));
     let mut preparation = data.preparation.clone();
-    if !req.leave_out.is_empty() {
-        preparation.excluded.push(Exclusion::Rows {
-            rows: req.leave_out.clone(),
-        });
+    if !without.is_empty() {
+        preparation.excluded.push(Exclusion::Rows { rows: without });
     }
     if pairs_apart {
         preparation.joined = None;

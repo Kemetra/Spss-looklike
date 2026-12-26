@@ -104,6 +104,10 @@ describe("how people choose", () => {
 describe("a model on published studies", () => {
   it("judges the fit by the usual limits", () => {
     const r = results.joint_model;
+    const count = r.tables.find((x) => x.id === "joint_studies")!.rows.length;
+    const tried = (n: number) => buildReport({ ...r, notes: [...r.notes.filter((x) => x.code !== "studies_left_out"), { code: "studies_left_out", detail: { key: String(n), names: [] } }] }, "en").paragraphs.join("\n");
+    expect(tried(count)).not.toContain("Leaving out one study at a time");
+    expect(tried(count - 1)).toContain(`worked for ${count - 1} of the ${count} studies`);
     expect(text(r)).toMatch(/only in part/);
     let good = changed(r, "joint_fit", "cfi", { value: 0.98 });
     good = changed(good, "joint_fit", "rmsea", { value: 0.03 });

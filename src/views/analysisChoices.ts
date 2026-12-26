@@ -255,7 +255,7 @@ function readFurther(columns: DataColumn[], choices: Choices, outcome: string, v
 }
 
 /** Columns that sort people into a few categories. Scores and differences between two people are amounts. */
-const categoryColumns = (columns: DataColumn[]) =>
+export const categoryColumns = (columns: DataColumn[]) =>
   groupOptions(columns, "").filter((c) => c.origin === null || ["coded", "reversed", "theme"].includes(c.origin.type));
 
 /** The model of the form: only columns that can take their place, none of them twice. */

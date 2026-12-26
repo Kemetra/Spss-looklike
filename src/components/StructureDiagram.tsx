@@ -11,6 +11,8 @@ export const BOX = { w: 150, h: 58 };
 const ACROSS = { box: BOX, gap: { x: 100, crossed: 150, y: 38 } };
 /** The same, for a drawing that goes from top to bottom and is worked out lying on its side. */
 const DOWN = { box: { w: BOX.h, h: BOX.w }, gap: { x: 84, crossed: 112, y: 30 } };
+/** The room between the boxes of a large model on a slide. What is saved between them makes the letters larger. */
+const ON_SLIDE = { box: BOX, gap: { x: 64, crossed: 88, y: 38 } };
 /** A model of more steps than this would be a flat strip on a page, with letters too small to read. */
 const MOST_ACROSS = 4;
 
@@ -78,11 +80,12 @@ export function placeNumbers(arrows: { a: Point; m: Point; b: Point }[], boxes: 
   return placed;
 }
 
-/** Where everything of a model stands: from side to side, or from top to bottom where it has many steps. */
-export function drawStructure<P extends { from: number; to: number }>(count: number, paths: P[], fromRight: boolean) {
+/** Where everything of a model stands: from side to side, or from top to bottom where it has many steps and the paper is not `wide`. */
+export function drawStructure<P extends { from: number; to: number }>(count: number, paths: P[], fromRight: boolean, wide = false) {
   const across = placeConstructs(count, paths);
-  const down = across.steps > MOST_ACROSS;
-  const { at, width, height } = down ? placeConstructs(count, paths, DOWN) : across;
+  const large = across.steps > MOST_ACROSS;
+  const down = large && !wide;
+  const { at, width, height } = large ? placeConstructs(count, paths, wide ? ON_SLIDE : DOWN) : across;
   // Worked out lying on its side, a drawing from top to bottom is turned at the end.
   const turned = ([x, y]: Point): Point => (down ? [y, x] : [x, y]);
   // Arabic reads the model from the right.
@@ -122,10 +125,10 @@ export const Named: React.FC<{ name: string; note: string; x: number; y: number;
 };
 
 /** Constructs, the arrows between them and their numbers. The items are in the tables. */
-export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths"> & { label: string }> = ({ constructs, paths, label }) => {
+export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "wide"> & { label: string }> = ({ constructs, paths, wide, label }) => {
   const { locale } = useI18n();
   const id = useId();
-  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar");
+  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide);
   return (
     <svg className="path-diagram" viewBox={`${left} ${top} ${width} ${height}`} style={{ maxWidth: width }} role="img" aria-label={label}>
       <defs>

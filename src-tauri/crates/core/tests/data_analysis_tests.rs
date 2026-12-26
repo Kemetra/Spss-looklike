@@ -248,6 +248,7 @@ fn request(
         rating: None,
         more: Default::default(),
         leave_out: vec![],
+        only: None,
         details: Default::default(),
     }
 }
@@ -1690,20 +1691,15 @@ fn sem_explains_models_that_cannot_work() {
     assert_eq!(code(&circle, &r), "model_circle");
 }
 
-/// With 17 people, half of the drawn samples have no solution. Searching each of them to the end took longer
-/// than the app waits, so the person got no result at all. The app draws 5,000; this draws 300.
-#[test]
-fn sem_with_few_people_gives_up_on_a_sample_in_time() {
-    let Some(r) = rscript() else { return };
+/// The number behind a note of the model A: V1 to V3 leads to B: V4 to V6, for these answers and 300 drawn samples.
+fn sem_notes(r: &Path, answers: &str) -> impl Fn(&str) -> Option<u32> {
     let dir = tempfile::tempdir().unwrap();
     let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/r_bridge");
     for file in std::fs::read_dir(scripts).unwrap() {
         let file = file.unwrap();
         std::fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
     }
-    let answers = "V1,V2,V3,V4,V5,V6 1,2,2,1,1,1 4,3,4,5,5,3 5,4,4,1,1,4 4,1,2,3,3,1 1,3,2,3,3,4 \
-        3,2,3,3,3,5 5,5,4,5,5,4 2,2,5,3,1,5 3,5,1,3,4,3 1,1,1,1,2,2 5,5,5,4,5,4 3,3,5,2,3,3 \
-        5,5,4,2,3,5 2,2,1,1,3,2 5,4,1,3,1,2 4,1,5,4,3,3 5,2,5,4,1,4 ";
+    let answers = format!("V1,V2,V3,V4,V5,V6 {answers} ");
     std::fs::write(dir.path().join("data.csv"), answers.replace(' ', "\n")).unwrap();
     let choices = "constructs=A,B items_A=V1,V2,V3 items_B=V4,V5,V6 paths=A:B samples=300";
     let ran = std::process::Command::new(r)
@@ -1714,13 +1710,40 @@ fn sem_with_few_people_gives_up_on_a_sample_in_time() {
         .unwrap();
     assert!(ran.status.success(), "{ran:?}");
     let result = std::fs::read_to_string(dir.path().join("result.csv")).unwrap();
-    let said = |note: &str| {
+    move |note: &str| {
         let at = format!("\"_note\",\"{note}\",\"value\",\"");
         let rest = result.split_once(&at).map(|(_, rest)| rest)?;
         rest.split('"').next()?.parse::<u32>().ok()
-    };
+    }
+}
+
+/// With 17 people, half of the drawn samples have no solution. Searching each of them to the end took longer
+/// than the app waits, so the person got no result at all. The app draws 5,000; this draws 300.
+#[test]
+fn sem_with_few_people_gives_up_on_a_sample_in_time() {
+    let Some(r) = rscript() else { return };
+    let said = sem_notes(
+        &r,
+        "1,2,2,1,1,1 4,3,4,5,5,3 5,4,4,1,1,4 4,1,2,3,3,1 1,3,2,3,3,4 3,2,3,3,3,5 5,5,4,5,5,4 2,2,5,3,1,5 \
+         3,5,1,3,4,3 1,1,1,1,2,2 5,5,5,4,5,4 3,3,5,2,3,3 5,5,4,2,3,5 2,2,1,1,3,2 5,4,1,3,1,2 4,1,5,4,3,3 5,2,5,4,1,4",
+    );
     assert_eq!(said("boot_samples"), Some(300));
     assert!((100..150).contains(&said("boot_dropped").unwrap()));
+    assert_eq!(said("samples_tried"), None);
+}
+
+/// Most samples of these 14 people have no solution, so there are no intervals. The result says how many were tried.
+#[test]
+fn sem_without_intervals_says_how_many_samples_had_a_solution() {
+    let Some(r) = rscript() else { return };
+    let said = sem_notes(
+        &r,
+        "4,3,2,4,3,2 4,2,3,3,1,4 3,3,5,4,5,4 4,3,2,4,4,4 3,3,4,2,3,3 5,5,4,1,4,3 3,5,5,1,1,2 4,2,4,4,3,2 \
+         1,3,2,3,3,3 5,4,3,4,1,3 4,2,1,2,1,2 3,3,3,2,5,2 2,3,5,3,2,2 2,3,1,3,2,2",
+    );
+    assert_eq!(said("samples_tried"), Some(200));
+    assert!(said("samples_solved").unwrap() < 100);
+    assert_eq!(said("boot_samples"), None);
 }
 
 /// Two axes of four items in two schools. In the second, `belong3` is answered higher by everyone.

@@ -7,7 +7,7 @@ import { isNumbered, listInOrder, type Look, type LookStyle } from "../look";
 import type { AnalysisReport, Place, ReportBlock, ReportFigure } from "../types/dataAnalysis";
 import type { Deck } from "./slides";
 import { figureWords, howToRead } from "./figureWords";
-import { onPaper } from "./paper";
+import { drawnOnPaper, onPaper } from "./paper";
 import { inThesisVoice } from "./thesisVoice";
 import { WithTerms } from "./thesisFiles";
 import { AS_IS, reportWith, withTerms, type Say } from "./thesisWords";
@@ -49,8 +49,9 @@ function withMore({ more, printout, ...report }: AnalysisReport, dest: string): 
     footnotes: [...more.notes, ...(printout?.notes ?? []), ...report.footnotes],
   };
 }
-/** The whole model with its items needs more than the width of a page. */
+/** The whole model with its items, and a model on a slide, need more than the width of a page. */
 const WIDE = 960;
+const isWide = (f: ReportFigure) => (f.type === "structure" && !!(f.items || f.wide)) || (f.type === "measurement" && !!f.onPage);
 
 const drawFigure = (figure: ReportFigure, locale: "ar" | "en", style: LookStyle, terms: Say, sharp?: number): Promise<DrawnPicture> =>
   drawPicture(
@@ -62,7 +63,7 @@ const drawFigure = (figure: ReportFigure, locale: "ar" | "en", style: LookStyle,
       </LookFrame>
     </WithTerms>,
     locale,
-    figure.type === "structure" && figure.items ? WIDE : undefined,
+    isWide(figure) ? WIDE : undefined,
     sharp,
   );
 
@@ -74,7 +75,7 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
   // In a chapter, a drawing has a name of its own, and the words under it do not speak to the reader.
   const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
     // A page for a browser may have dozens of drawings, and is sent by mail.
-    const drawn = await drawFigure(figure, locale, look.style, terms, page ? 2 : undefined);
+    const drawn = await drawFigure(paper ? drawnOnPaper(figure) : figure, locale, look.style, terms, page ? 2 : undefined);
     const words = figureWords(figure, locale);
     // Under a drawing, "column" is a bar. Its title alone takes the words of a thesis.
     const { title, reading } = withTerms({ ...words, title: inThesisVoice(words.title, locale) }, terms);

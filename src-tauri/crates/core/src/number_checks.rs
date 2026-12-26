@@ -330,6 +330,7 @@ pub(crate) fn request_of(check: &NumberCheck, data: &Dataset) -> CoreResult<Data
             ..check.more.clone()
         },
         leave_out: vec![],
+        only: None,
         details: check.details,
     })
 }

@@ -1,5 +1,5 @@
 import { sharedHeadings } from "../components/ReportBody";
-import type { AnalysisReport, ReportTable } from "../types/dataAnalysis";
+import type { AnalysisReport, ReportFigure, ReportTable } from "../types/dataAnalysis";
 
 /** The width between the margins of a page, the room at the sides of a cell, and the smallest letters that read well, as `table_shape.rs` has them. */
 const PAGE = 9026;
@@ -32,5 +32,11 @@ export function onPaper<T extends Pick<ReportTable, "headers" | "rows" | "note">
   return { ...table, headers, note: [table.note, locale === "ar" ? `الأعمدة: ${key}.` : `Columns: ${key}.`].filter(Boolean).join(" ") };
 }
 
-/** A report of our own, such as the chapter, with its tables as the page holds them. */
-export const blocksOnPaper = (report: AnalysisReport, locale: "ar" | "en"): AnalysisReport => ({ ...report, blocks: report.blocks?.map((b) => (b.type === "table" && b.own ? onPaper(b, locale) : b)) });
+/** A drawing as a printed page can hold it: the items of a large model in two columns, because one long column would be made too small to read. */
+export const drawnOnPaper = (figure: ReportFigure): ReportFigure => (figure.type === "measurement" ? { ...figure, onPage: true } : figure);
+
+/** A report of our own, such as the chapter, with its tables and drawings as the page holds them. */
+export const blocksOnPaper = (report: AnalysisReport, locale: "ar" | "en"): AnalysisReport => ({
+  ...report,
+  blocks: report.blocks?.map((b) => (b.type === "table" && b.own ? onPaper(b, locale) : b.type === "figure" ? { ...b, figure: drawnOnPaper(b.figure) } : b)),
+});

@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
+import { leftOutSamples } from "./lostSamples";
 import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
 /** Words and sentences for models fitted to covariances (CFA and CB-SEM). What they share with PLS-SEM is in `analysisReport.ts`. */
@@ -179,7 +180,6 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
 
 /** What a person may want to change, with the reason left to them. */
 export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): string[] {
-  const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
   const out: string[] = [];
   const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
   if (result.tables.some((t) => t.id.startsWith("sem_add_"))) {
@@ -188,16 +188,28 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
       "الجداول الأخيرة تعرض ما لم يشرحه النموذج. لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
     );
   }
+  return out;
+}
+
+/** What limits the numbers. It stands beside the tables also where the sentences are left out. */
+export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
+  const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
+  const out: string[] = [];
+  const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
   if (note("not_normal")) {
+    const [lead, leadAr] = note("no_intervals")
+      ? ["There are no intervals from repeated samples to go by instead, so the P column is uncertain.", "ولا توجد فترات ثقة من إعادة المعاينة تحل محله، لذلك فعمود القيمة الاحتمالية غير مؤكد."]
+      : ["The 95% intervals from repeated samples do not suffer from that, so they lead here and not the P column.", "وفترات الثقة 95% من إعادة المعاينة لا تتأثر بذلك، لذلك فهي الأساس هنا وليس عمود القيمة الاحتمالية."];
     say(
-      "The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. What is said here follows the 95% intervals from repeated samples, and not the P column.",
-      "الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. الكلام هنا مبني على فترات الثقة 95% من إعادة المعاينة، وليس على عمود القيمة الاحتمالية.",
+      `The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. ${lead}`,
+      `الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. ${leadAr}`,
     );
   }
   if (note("no_intervals")) {
+    const [solved, tried] = ["samples_solved", "samples_tried"].map((code) => note(code)?.key);
     say(
-      "The 95% intervals are missing, because the model could not be calculated for most of the repeated samples. This model is not stable on these data.",
-      "فترات الثقة 95% غير متاحة، لأن النموذج لم يمكن حسابه في أغلب العينات المعادة. هذا النموذج غير مستقر مع هذه البيانات.",
+      `The 95% intervals are missing, because the model could not be calculated for most of the repeated samples${tried ? `: only ${solved} of ${tried} had a solution` : ""}. This model is not stable on these data.`,
+      `فترات الثقة 95% غير متاحة، لأن النموذج لم يمكن حسابه في أغلب العينات المعادة${tried ? `: وُجد حل في ${ltr(solved ?? "")} فقط من ${ltr(tried)}` : ""}. هذا النموذج غير مستقر مع هذه البيانات.`,
     );
   }
   const people = note("few_people_for_model")?.key;
@@ -207,7 +219,7 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
 
 export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
   const note = (code: string) => result.notes.find((n) => n.code === code)?.detail.key;
-  const [samples, seed, dropped] = ["boot_samples", "boot_seed", "boot_dropped"].map(note);
+  const [samples, seed] = ["boot_samples", "boot_seed"].map(note);
   const pairs: (Pair | false | undefined)[] = [
     [
       "Method: maximum likelihood on the covariances of the items. As in AMOS, chi-square uses the number of people minus one, and the first item of each axis has an estimate of 1.",
@@ -218,7 +230,7 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
       `95% intervals of the standardised values: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
       `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
     ],
-    Boolean(dropped) && [`${dropped} of these samples could not be calculated and were left out.`, `تعذر حساب ${ltr(dropped ?? "")} من هذه العينات فتم استبعادها.`],
+    leftOutSamples(result, ltr, [": an item had one answer only in them, or the search found no solution", "، لأن فقرة أخذت فيها إجابة واحدة فقط، أو لأن البحث لم يجد حلًا"]) ?? undefined,
     result.tables.some((t) => t.id === "sem_fit") && [
       "Guides for a good fit (Hu and Bentler, 1999): CFI and TLI at least 0.95, RMSEA at most 0.06, SRMR at most 0.08. The looser ones: 0.90, 0.90, 0.08 and 0.08. They are guides, not laws.",
       `حدود المطابقة الجيدة (Hu & Bentler, 1999): ${ltr("CFI")} و${ltr("TLI")} لا يقلان عن ${ltr("0.95")}، و${ltr("RMSEA")} لا يزيد عن ${ltr("0.06")}، و${ltr("SRMR")} لا يزيد عن ${ltr("0.08")}. والحدود المتساهلة بنفس الترتيب: ${ltr("0.90")} و${ltr("0.90")} و${ltr("0.08")} و${ltr("0.08")}. وهي إرشادات وليست قوانين.`,
