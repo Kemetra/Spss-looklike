@@ -1117,7 +1117,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   let tests = 0;
   for (const h of chapter?.hypotheses ?? []) {
     const linked = resolve(h.results, items, h.text, locale);
-    const { kind: decision } = decide(h.kind, linked);
+    const { kind: decision } = decide(h.kind, linked, h.text);
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
     const numbers = linked.flatMap((l) => l.chosen.map((f) => from(l.item, said(f))));
@@ -1126,6 +1126,11 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
       continue;
+    }
+    if (decision === "undecided") {
+      add("hypothesis", `${id}:direction`, L(`${text} names a direction. Does the result go that way?`, `${text} يذكر اتجاهًا. هل النتيجة في هذا الاتجاه؟`), [...numbers, ...size], [
+        L("Choose the direction beside the result in the results chapter first.", "حدد الاتجاه بجانب النتيجة في فصل النتائج أولًا."),
+      ]);
     }
     if (decision === "supported" || decision === "rejected" || decision === "partly" || decision === "partly_rejected") {
       add("hypothesis", `${id}:size`, decision.startsWith("partly") ? L(`Only a part of the results for ${text} is statistically significant. What do you conclude?`, `جزء فقط من نتائج ${text} دال إحصائيًا. ماذا تستنتج؟`) : L(`The result for ${text} is statistically significant. Is it large enough to matter?`, `نتيجة ${text} دالة إحصائيًا. هل هي كبيرة بقدر يجعلها مهمة؟`), [...numbers, ...size], [

@@ -121,11 +121,16 @@ routes <- function(k, serial) {
 path_slopes <- function(S, k, serial) {
   q <- ncol(S)
   use <- seq_len(q - 1L)
+  x <- q - k - 1L
+  # A small group of a held factor can be missing from a sample. Its column then says nothing, and the
+  # rest of the equations stand without it.
+  held <- seq_len(x - 1L)[-1L]
+  empty <- held[(diag(S) - S[1L, ]^2 / S[1L, 1L])[held] <= 1e-10 * diag(S)[held]]
+  if (length(empty) > 0L) return(path_slopes(S[-empty, -empty, drop = FALSE], k, serial))
   R <- suppressWarnings(tryCatch(chol(S[use, use, drop = FALSE]), error = function(e) NULL))
   # A predictor that the others explain completely in this sample has no slope of its own. The
   # result may be explained completely: its slopes are still known.
   if (is.null(R) || any(diag(R)^2 < 1e-10 * diag(S)[use])) return(NULL)
-  x <- q - k - 1L
   m <- x + seq_len(k)
   before <- function(j) seq_len(if (serial) j - 1L else x)
   slopes <- matrix(0, q, k + 1L)

@@ -45,9 +45,9 @@ describe("the voice of a thesis", () => {
         for (const matters of [null, 0.001, 0.05, 0.3, 0.5, 0.9]) for (const text of voiced(name, matters, locale)) expect(text, `${name}, ${matters}`).not.toMatch(TO_THE_PERSON);
       }
     }
-    expect(voiced("welch", null, "en")).toContain("The real difference could be anywhere from -0.346 to 0.279.");
+    expect(voiced("welch", null, "en")).toContain("The 95% confidence interval for the difference runs from -0.346 to 0.279. Values outside it are less compatible with these answers.");
     expect(voiced("correlation", 0.1, "en").join("\n")).toContain("The relationship is large enough to matter: the whole interval is beyond 0.100, the smallest value set as important.");
-    expect(voiced("welch", 0.9, "ar").join("\n")).toContain("لا يوجد فرق بالقدر الذي اعتُبر مهمًا: القيمة الحقيقية بين");
+    expect(voiced("welch", 0.9, "ar").join("\n")).toContain("لا يوجد فرق بالقدر الذي اعتُبر مهمًا: فترة الثقة 95% من");
   });
 
   it("changes no number and no name", () => {

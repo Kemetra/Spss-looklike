@@ -86,7 +86,7 @@ describe("the questions of a committee", () => {
     const nothing = by(questions, "hypothesis:a:nothing");
     expect(words(nothing)).toContain("The difference: -0.034, 95% CI [-0.346, 0.279]");
     expect(words(nothing)).toMatch(/Cohen's d.*-0\.039, 95% CI \[-0\.399, 0\.320\]/);
-    expect(words(by(questions, "hypothesis:b:size"))).toContain("r = 0.505, p < .001");
+    expect(words(by(questions, "hypothesis:b:size"))).toContain("r(118) = 0.505, p < .001");
     expect(by(questions, "hypothesis:c:test")).toBeDefined();
     const sizes = (id: string) => words(by(vivaQuestions(all, chapterOf({ ...hypothesis("n", "x", [id]), kind: "null" }), "en"), results[id].analysis === "compare_groups" && id !== "mann_whitney" ? "hypothesis:n:size" : "hypothesis:n:nothing"));
     expect(sizes("anova")).toContain("Eta-squared: 0.091, 95% CI [0.011, 0.191]");

@@ -49,7 +49,7 @@ const ENGLISH: Rule[] = [
   [" Honest people can show one too, and the app removes nobody.", " Honest people can show one too."],
   ["See whether the study says that it used one: ", "It is not known here whether the study used one: "],
   [" If the question allows lower or higher ones, write them beside the axis.", ""],
-  [/No \S+, or not enough information\? (The real .*?) If all of these are small to you, .*? not enough to tell\./, "$1"],
+  [/No \S+, or not enough information\? (The 95% confidence interval .*?) If all the values inside it are small to you, .*? not enough to tell\./, "$1"],
   [/To get an answer, write the smallest .*? that matters to you in “More choices”\./, ""],
   [/^The (\S+) matters: the whole interval is beyond (.*?), the smallest that matters to you\./, "The $1 is large enough to matter: the whole interval is beyond $2, the smallest value set as important."],
   [/There is no (\S+) that matters to you/, "There is no $1 of the size set as important"],
@@ -100,6 +100,10 @@ const ENGLISH: Rule[] = [
   ["in your file", "in the data file"],
   [/\byour data\b/g, "the data"],
   [/\bYour data\b/g, "The data"],
+  // The screen shows columns and factors; a thesis has variables and predictors. A column of a table stays one.
+  ["A column of groups", "A grouping variable"],
+  [/(?<!\b(?:P|own|last|order of the|order of) )\bcolumn(s?)\b(?! is a value)/g, "variable$1"],
+  [/(?<!\b(?:Bayes|inflation|two|one|common|general) )\bfactor(s?)\b(?! (?:analys|loading|score|structure|model|solution|pattern|correlation))/g, "predictor$1"],
 ];
 
 const ARABIC: Rule[] = [
@@ -151,7 +155,7 @@ const ARABIC: Rule[] = [
   ["على الجملة وعكسها", "على العبارة وعكسها"],
   ["، فانظر هل ذكر البحث أنه استخدمه: ", "، ولا يُعرف هنا هل استخدمه البحث: "],
   [" إذا كان السؤال يسمح بإجابات أقل أو أعلى، فاكتبها عند المحور.", ""],
-  [/هل لا \S+ \S+، أم أن المعلومات لا تكفي؟ (.*?) إذا كانت كل هذه القيم صغيرة في نظرك، .*? لا يكفون للحكم\./, "$1"],
+  [/هل لا \S+ \S+، أم أن المعلومات لا تكفي؟ (.*?) إذا كانت كل القيم داخلها صغيرة في نظرك، .*? لا يكفون للحكم\./, "$1"],
   [/لتحصل على حكم واضح، اكتب أصغر .*? في «اختيارات إضافية»\./, ""],
   [/^([^:]+): فترة الثقة كلها أبعد من (.*?)، وهو أصغر ما يهمك\./, "$1: فترة الثقة كلها أبعد من $2، وهو أصغر قدر اعتُبر مهمًا."],
   [/(?<!أصغر )(علاقة|فرق) [تي]همك/, "$1 بالقدر الذي اعتُبر مهمًا"],
@@ -206,6 +210,13 @@ const ARABIC: Rule[] = [
   ["يشبهون من في ملفك", "يشبهون أفراد العينة"],
   ["في ملفك", "في ملف البيانات"],
   ["بياناتك", "البيانات"],
+  // على الشاشة أعمدة وعوامل، وفي الرسالة متغيرات. أما عمود الجدول فيبقى عمودًا.
+  [/(?<![\u0621-\u064a])([وفبك]?)(ال|لل)?عمود(ين|ان)?(?![\u0621-\u064a])(?! (?:القيمة|مستقل|خاص|قيمة|الأخير|النسب))/g, "$1$2متغير$3"],
+  [/(?<![\u0621-\u064a])(?<!ترتيب )([وفبك]?)(ال|لل)?أعمد(?:ة|ت(ه|ها))(?![\u0621-\u064a])/g, "$1$2متغيرات$3"],
+  [/(?<![\u0621-\u064a])([وفبك]?)(ال|لل)عوامل(?![\u0621-\u064a])/g, "$1$2متغيرات المستقلة"],
+  [/(?<![\u0621-\u064a])([وفبكل]?)عوامل(?![\u0621-\u064a])/g, "$1متغيرات مستقلة"],
+  [/(?<![\u0621-\u064a])([وفبك]?)(ال|لل)عامل(?![\u0621-\u064a])/g, "$1$2متغير المستقل"],
+  [/(?<![\u0621-\u064a])([وفبكل]?)عامل(?![\u0621-\u064a])/g, "$1متغير مستقل"],
 ];
 
 const NAMES = /(“[^”]*”|«[^»]*»)/;

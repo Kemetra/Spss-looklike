@@ -2516,9 +2516,32 @@ pub fn run_analysis(
     name_rows(data, &mut result.printout);
     let notes = result.notes.iter_mut().map(|n| &mut n.detail);
     more::name_parts(data, req, &mut result.tables, notes)?;
+    if matches!(
+        req.analysis,
+        AnalysisKind::Reliability | AnalysisKind::Steadiness
+    ) {
+        if let Some(name) = scale_of(data, &req.variables) {
+            let rows = result.tables.iter_mut().flat_map(|t| &mut t.rows);
+            for row in rows.filter(|r| r.label.key == "scale") {
+                row.label.names = vec![name.clone()];
+            }
+        }
+    }
     fill_rows(&mut result.tables);
     fill_rows(&mut result.printout);
     Ok(result)
+}
+
+/// The axis that has exactly these items, so that a check of its reliability can carry its name.
+fn scale_of(data: &Dataset, items: &[String]) -> Option<String> {
+    let columns = data.summary.columns.iter();
+    let mut found = columns.filter(|c| match &c.origin {
+        Some(Origin::Score { items: own, .. }) => {
+            own.len() == items.len() && own.iter().all(|i| items.contains(i))
+        }
+        _ => false,
+    });
+    found.next().map(|c| c.name.clone())
 }
 
 /// The data for this run when it is not the open data itself: without some people, or with people in

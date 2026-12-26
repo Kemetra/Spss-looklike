@@ -33,6 +33,13 @@ const en = {
   noFinding: "This result has no test, so it stands in the chapter without a decision.",
   direction: "Direction in the hypothesis",
   noDirection: "Not stated",
+  chooseDirection: "This hypothesis names a direction. Say which one it is here, so that the decision can be written.",
+  pickDirection: "Choose…",
+  sameWay: "The numbers go the way the hypothesis says",
+  otherWay: "The numbers go the opposite way",
+  highest: "The group expected to be higher",
+  higherThan: "Higher than",
+  allOthers: "All the others",
   tables: "Tables in the chapter",
   comment: "Your interpretation",
   commentHint: "Why do you think the result came out this way? Compare it with earlier studies in your own words.",
@@ -88,6 +95,13 @@ const ar: typeof en = {
   noFinding: "ليس في هذه النتيجة اختبار، فستظهر في الفصل بدون قرار.",
   direction: "الاتجاه المذكور في الفرض",
   noDirection: "غير مذكور",
+  chooseDirection: "هذا الفرض يذكر اتجاهًا. حدده هنا حتى يُكتب القرار.",
+  pickDirection: "اختر…",
+  sameWay: "الأرقام في الاتجاه الذي يذكره الفرض",
+  otherWay: "الأرقام في عكس الاتجاه الذي يذكره الفرض",
+  highest: "المجموعة المتوقع أن تكون أعلى",
+  higherThan: "أعلى من",
+  allOthers: "كل المجموعات الأخرى",
   tables: "الجداول التي تظهر في الفصل",
   comment: "تفسيرك",
   commentHint: "لماذا خرجت النتيجة هكذا في رأيك؟ قارنها بالدراسات السابقة بكلامك.",
@@ -164,6 +178,8 @@ export function documentText(locale: "ar" | "en", f: boolean) {
           return L(`There is no sufficient evidence for the hypothesis ${level}. This does not prove that it is false.`, `لا توجد أدلة كافية تدعم ${it} ${level}. وهذا لا يثبت عدم ${f ? "صحتها" : "صحته"}.`);
         case "opposite":
           return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
+        case "undecided":
+          return L("[The hypothesis names a direction. Choose it beside the result, and the decision is written here]", `[${f ? "تذكر الفرضية" : "يذكر الفرض"} اتجاهًا. حدده بجانب النتيجة ليُكتب القرار هنا]`);
         case "rejected":
           return L(`The null hypothesis is rejected ${level}.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level}.`);
         case "partly_rejected":
@@ -182,6 +198,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         partly: L(`Supported in part (${share(d)})`, `${f ? "مدعومة" : "مدعوم"} جزئيًا (${share(d)})`),
         unsupported: L("No sufficient evidence", "لا توجد أدلة كافية"),
         opposite: L("Opposite direction", "عكس الاتجاه المتوقع"),
+        undecided: L("Choose the direction first", "حدد الاتجاه أولًا"),
         rejected: L("Null hypothesis rejected", f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"),
         partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
         not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),

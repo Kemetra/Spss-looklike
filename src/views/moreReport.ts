@@ -1,4 +1,5 @@
 import { describeFactors } from "./factorWords";
+import { forScale, scaleOf } from "./scaleName";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for the analyses of `moreChoices.ts`. */
@@ -245,7 +246,8 @@ interface Parts {
   notes: (code: string) => string[];
 }
 
-function describeOnce({ say, foot, quote, list, find, notes, num, range }: Parts) {
+function describeOnce({ result, say, foot, quote, list, find, notes, num, range }: Parts) {
+  const [forIt, ofIt] = forScale(scaleOf(result));
   const [omega, halves, lambdas] = [find("omega"), find("halves"), find("lambdas")];
   const alpha = at(omega, 0, "alpha") ?? at(lambdas, 2, "value");
   const value = at(omega, 0, "omega");
@@ -253,11 +255,11 @@ function describeOnce({ say, foot, quote, list, find, notes, num, range }: Parts
   if (value !== null) {
     const interval = range(omega, 0);
     say(
-      `McDonald's omega is ${num("omega", value)}${interval ? `, with a 95% interval of ${interval}` : ""}. Cronbach's alpha is ${num("alpha", alpha)}.`,
-      `معامل أوميغا لماكدونالد هو ${num("omega", value)}${interval ? `، وفترة الثقة 95% له ${interval}` : ""}. ومعامل ألفا كرونباخ هو ${num("alpha", alpha)}.`,
+      `McDonald's omega${forIt} is ${num("omega", value)}${interval ? `, with a 95% interval of ${interval}` : ""}. Cronbach's alpha is ${num("alpha", alpha)}.`,
+      `معامل أوميغا لماكدونالد${ofIt} هو ${num("omega", value)}${interval ? `، وفترة الثقة 95% له ${interval}` : ""}. ومعامل ألفا كرونباخ هو ${num("alpha", alpha)}.`,
     );
   } else if (alpha !== null) {
-    say(`Cronbach's alpha is ${num("alpha", alpha)}.`, `معامل ألفا كرونباخ هو ${num("alpha", alpha)}.`);
+    say(`Cronbach's alpha${forIt} is ${num("alpha", alpha)}.`, `معامل ألفا كرونباخ${ofIt} هو ${num("alpha", alpha)}.`);
     if (notes("omega_three_items").length > 0) say("Omega needs three items or more.", "معامل أوميغا يحتاج إلى ثلاث فقرات أو أكثر.");
     if (notes("omega_unavailable").length > 0) say("Omega could not be calculated, because one axis does not describe these answers well enough.", "تعذر حساب معامل أوميغا، لأن محورًا واحدًا لا يصف هذه الإجابات بشكل كافٍ.");
   }

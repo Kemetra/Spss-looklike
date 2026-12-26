@@ -1,5 +1,7 @@
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
-import { describeFactors } from "./factorWords";
+import { columnOf, describeFactors } from "./factorWords";
+import { describePairs, pairsOf } from "./pairs";
+import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
@@ -164,7 +166,7 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
   });
 }
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "htmt", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
@@ -420,7 +422,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const theoryWords: Record<string, string> = theories
     ? { theory1: theories[0], theory2: theories[1], first: versus(...theories), second: versus(theories[1], theories[0]) }
     : pairWords(result, locale);
+  const scale = scaleOf(result);
   const label = (l: ResultLabel) =>
+    (l.key === "scale" ? scale?.name : undefined) ??
     theoryWords[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : WORDS[l.key] ? L(WORDS[l.key]) : l.key);
   /** The answer range of a score, by the name of its column. */
   const scoreOf = (name: string) => result.preparation.scores.find((s) => s.name === name);
@@ -440,6 +444,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const detailsWord = detailsHeading(t.id, l.key);
     if (detailsWord) return L(detailsWord);
     if (result.method === "kendall" && t.id === "correlation_pairs" && l.key === "r") return L(["Kendall's tau-b (τb)", "معامل كندال (τb)"]);
+    if (result.method === "spearman" && t.id === "correlation_pairs" && l.key === "r") return L(["Spearman's rho (ρ)", "معامل سبيرمان (ρ)"]);
     const semWord = semHeading(t.id, l.key);
     if (semWord) return L(semWord);
     const [kind, rest] = l.key.split("|");
@@ -489,7 +494,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : ["part_of_whole", "same_answers"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -535,6 +540,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     });
   }
 
+  const pairWriter = { say, num, pText, ltr: (s: string) => ltr(s, locale) };
   if (result.analysis === "compare_groups") {
     const groups = find("group_stats");
     const tTest = find("t_test");
@@ -556,14 +562,13 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       }
     } else if (p === null && find("games_howell")) {
       // Welch's test needs some spread in every group, and the pairs do not.
-      const post = find("games_howell");
-      const pairs = post?.rows.filter((_, i) => (at(post, i, "p") ?? 1) < 0.05).map((r) => r.label.names.map((x) => L([`“${x}”`, `«${x}»`])).join(L([" and ", " و"]))) ?? [];
       const still = noteNames("group_without_spread").map((x) => L([`“${x}”`, `«${x}»`])).join(L([", ", "، "]));
-      if (pairs.length > 0) {
+      if (pairsOf(find("games_howell")).some((x) => x.clear)) {
         say(
-          `The average of “${outcome}” is not the same in all groups. The pairs that differ: ${pairs.join("; ")}. Everyone in ${still} has the same value, so this comes from the pairs and not from one test of all the groups.`,
-          `متوسط «${outcome}» ليس متساويًا في كل المجموعات. الأزواج التي بينها فرق: ${pairs.join("، ")}. وبما أن كل القيم في ${still} متساوية، فهذا الحكم من مقارنة الأزواج وليس من اختبار واحد لكل المجموعات.`,
+          `The average of “${outcome}” is not the same in all groups. Everyone in ${still} has the same value, so this comes from the pairs and not from one test of all the groups.`,
+          `متوسط «${outcome}» ليس متساويًا في كل المجموعات. وبما أن كل القيم في ${still} متساوية، فهذا الحكم من مقارنة الأزواج وليس من اختبار واحد لكل المجموعات.`,
         );
+        describePairs(find("games_howell"), pairWriter);
       } else {
         say(
           `No pair of groups differs clearly in “${outcome}”. Everyone in ${still} has the same value, so there is no single test of all the groups. This does not prove that there is no difference.`,
@@ -576,13 +581,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           `The average of “${outcome}” is not the same in all groups (${pText(p)}).`,
           `متوسط «${outcome}» ليس متساويًا في كل المجموعات (${pText(p)}).`,
         );
-        const post = find("games_howell");
-        const pairs = post?.rows.filter((_, i) => (at(post, i, "p") ?? 1) < 0.05).map((r) => r.label.names.map((x) => L([`“${x}”`, `«${x}»`])).join(L([" and ", " و"]))) ?? [];
-        if (pairs.length > 0) {
-          say(`The pairs that differ: ${pairs.join("; ")}.`, `الأزواج التي بينها فرق: ${pairs.join("، ")}.`);
-        } else {
-          say("No single pair of groups differs clearly on its own.", "لكن لا يوجد زوج بعينه بينه فرق واضح.");
-        }
+        if (!describePairs(find("games_howell"), pairWriter)) say("No single pair of groups differs clearly on its own.", "لكن لا يوجد زوج بعينه بينه فرق واضح.");
       } else {
         say(...notEnough("a difference between the groups", "فرق بين المجموعات", p));
       }
@@ -593,7 +592,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const t = find("correlation_pairs");
     const col = t?.columns.some((c) => c.key === "p_holm") ? "p_holm" : "p";
     const kendall = result.method === "kendall";
-    const symbol = kendall ? "τb" : "r";
+    const symbol = kendall ? "τb" : result.method === "spearman" ? "ρ" : "r";
     const strong = t?.rows.map((row, i) => ({ row, r: at(t, i, "r") ?? 0, p: at(t, i, col) ?? 1 })) ?? [];
     const found = strong.filter((x) => x.p < 0.05);
     found.slice(0, 8).forEach(({ row, r, p }) => {
@@ -601,8 +600,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       // Kendall's number is smaller for the same strength: for a normal pair, r = sin(π τ / 2).
       const small = Math.abs(kendall ? Math.sin((Math.PI * r) / 2) : r) < SMALL_R;
       say(
-        `“${a}” and “${b}” ${r > 0 ? "tend to go up together" : "move in opposite directions"} (${symbol} = ${num("r", r)}, ${pText(p)}).${small ? " The relationship is very weak." : ""}`,
-        `«${a}» و«${b}» ${r > 0 ? "يزيدان معًا في الغالب" : "يتحركان في اتجاهين متعاكسين في الغالب"} (${ltr(`${symbol} = ${formatNumber("r", r)}`, locale)}، ${pText(p)}).${small ? " لكن العلاقة ضعيفة جدًا." : ""}`,
+        `“${a}” and “${b}” ${r > 0 ? "tend to go up together" : "tend to move in opposite directions"} (${symbol} = ${num("r", r)}, ${pText(p)}).${small ? " The relationship is very weak." : ""}`,
+        `«${a}» و«${b}» ${r > 0 ? "يميلان إلى الزيادة معًا" : "يميل أحدهما إلى الزيادة كلما نقص الآخر"} (${ltr(`${symbol} = ${formatNumber("r", r)}`, locale)}، ${pText(p)}).${small ? " لكن العلاقة ضعيفة جدًا." : ""}`,
       );
     });
     if (found.length > 8) say("The rest are in the table.", "والباقي في الجدول.");
@@ -621,16 +620,18 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const p = at(find(result.robust ? "robust_test" : "anova"), 0, "p");
     if (r2 !== null && p !== null) {
       const share = ltr(`${(100 * r2).toFixed(1)}%`, locale);
+      const t = find("coefficients");
+      const factors = [...new Map(t?.rows.flatMap(({ label: l }) => (l.key === "constant" ? [] : [[columnOf(l.key), result.factors?.find((f) => f.key === columnOf(l.key))?.name ?? l.names[0] ?? l.key] as const])) ?? []).values()];
+      const alone = factors.length === 1 ? factors[0] : null;
       if (p < 0.05) {
         say(
-          `Together, these factors account for ${share} of the differences in “${outcome}” (${pText(p)}).`,
-          `ترتبط هذه العوامل معًا بنسبة ${share} من التباين في «${outcome}» (${pText(p)}).`,
+          `${alone ? `“${alone}” accounts` : "Together, these factors account"} for ${share} of the differences in “${outcome}” (${pText(p)}).`,
+          `${alone ? `يفسر «${alone}»` : "تفسر هذه العوامل معًا"} ${share} من التباين في «${outcome}» (${pText(p)}).`,
         );
-        const t = find("coefficients");
         if (t) describeFactors(result, t, t.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ label: r.label, i }])), find("factor_shares"), { say, quote: (s) => (locale === "ar" ? `«${s}»` : `“${s}”`), num, pText, ltr: (s) => ltr(s, locale), ar: locale === "ar" });
         say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");
       } else {
-        say(...notEnough("a relationship between these factors and the result", "علاقة بين هذه العوامل والنتيجة", p));
+        say(...(alone ? notEnough(`a relationship between “${alone}” and “${outcome}”`, `علاقة بين «${alone}» و«${outcome}»`, p) : notEnough(`a relationship between these factors and “${outcome}”`, `علاقة بين هذه العوامل و«${outcome}»`, p)));
       }
     }
   }
@@ -639,24 +640,25 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     const alpha = at(find("reliability"), 0, "alpha");
     if (alpha !== null) {
       const a = num("alpha", alpha);
+      const [forIt, ofIt] = forScale(scale);
       if (result.notes.some((n) => n.code === "reversed_item")) {
         say(
-          `Alpha is ${a}, but some items go against the rest, so this number says little until they are turned round.`,
-          `قيمة ألفا ${a}، لكن بعض الفقرات تسير عكس الباقي، فهذا الرقم لا يدل على شيء يُذكر حتى تُعكس درجاتها.`,
+          `Alpha${forIt} is ${a}, but some items go against the rest, so this number says little until they are turned round.`,
+          `معامل ألفا${ofIt} هو ${a}، لكن بعض الفقرات تسير عكس الباقي، فهذا الرقم لا يدل على شيء يُذكر حتى تُعكس درجاتها.`,
         );
       } else if (alpha < 0) {
         say(
-          `Alpha is ${a}. A value below zero means that these items do not measure one thing together.`,
-          `قيمة ألفا ${a}. والقيمة الأقل من صفر تعني أن هذه الفقرات لا تقيس شيئًا واحدًا معًا.`,
+          `Alpha${forIt} is ${a}. A value below zero means that these items do not measure one thing together.`,
+          `معامل ألفا${ofIt} هو ${a}. والقيمة الأقل من صفر تعني أن هذه الفقرات لا تقيس شيئًا واحدًا معًا.`,
         );
       } else if (alpha > HIGH_ALPHA) {
-        say(`Alpha is ${a}, which is very high. Some items may repeat each other.`, `قيمة ألفا ${a}، وهي مرتفعة جدًا. قد تكون بعض الفقرات مكررة المعنى.`);
+        say(`Alpha${forIt} is ${a}, which is very high. Some items may repeat each other.`, `معامل ألفا${ofIt} هو ${a}، وهي قيمة مرتفعة جدًا. قد تكون بعض الفقرات مكررة المعنى.`);
       } else if (alpha >= LOW_ALPHA) {
-        say(`Alpha is ${a}, above the usual guideline of 0.70.`, `قيمة ألفا ${a}، وهي أعلى من الحد الإرشادي المعتاد ${ltr("0.70", locale)}.`);
+        say(`Alpha${forIt} is ${a}, above the usual guideline of 0.70.`, `معامل ألفا${ofIt} هو ${a}، وهو أعلى من الحد الإرشادي المعتاد ${ltr("0.70", locale)}.`);
       } else {
         say(
-          `Alpha is ${a}, below the usual guideline of 0.70. Axes with few items usually score lower.`,
-          `قيمة ألفا ${a}، وهي أقل من الحد الإرشادي المعتاد ${ltr("0.70", locale)}. المحاور قليلة الفقرات تكون قيمتها أقل في العادة.`,
+          `Alpha${forIt} is ${a}, below the usual guideline of 0.70. Axes with few items usually score lower.`,
+          `معامل ألفا${ofIt} هو ${a}، وهو أقل من الحد الإرشادي المعتاد ${ltr("0.70", locale)}. المحاور قليلة الفقرات تكون قيمتها أقل في العادة.`,
         );
       }
       if (result.rowsUsed < 30) say("With fewer than 30 people, this value is not stable.", "عدد الأشخاص أقل من 30، لذلك هذه القيمة غير مستقرة.");
@@ -699,14 +701,41 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     });
     const effects = find("effects");
     const [b, p] = [at(effects, 1, "b"), at(effects, 1, "p")];
+    // The sum of the routes when there are several, or the only one.
+    const whole = t?.rows.findIndex((r) => r.label.names.length === 0) ?? -1;
+    const [through, low, high] = ["b", "boot_low", "boot_high"].map((c) => at(t, whole >= 0 ? whole : 0, c));
+    const indirect = low !== null && high !== null && (low > 0 || high < 0);
     if (b !== null && p !== null) {
+      const opposite = indirect && Math.sign(through ?? 0) === -Math.sign(b);
       if (p < 0.05) {
         say(
-          `Apart from ${model.mediators.length > 1 ? "these routes" : "this route"}, “${model.focal}” is also related to “${outcome}” directly (B = ${num("b", b)}, ${pText(p)}).`,
-          `وبعيدًا عن ${model.mediators.length > 1 ? "هذه المسارات" : "هذا المسار"}، يرتبط «${model.focal}» بـ«${outcome}» مباشرة أيضًا (${ltr(`B = ${formatNumber("b", b)}`, locale)}، ${pText(p)}).`,
+          `Apart from ${model.mediators.length > 1 ? "these routes" : "this route"}, “${model.focal}” is ${opposite || !indirect ? "" : "also "}related to “${outcome}” directly${opposite ? ", in the opposite direction" : ""} (B = ${num("b", b)}, ${pText(p)}).`,
+          `وبعيدًا عن ${model.mediators.length > 1 ? "هذه المسارات" : "هذا المسار"}، يرتبط «${model.focal}» بـ«${outcome}» مباشرة${opposite ? " في الاتجاه العكسي" : indirect ? " أيضًا" : ""} (${ltr(`B = ${formatNumber("b", b)}`, locale)}، ${pText(p)}).`,
         );
       } else {
         say(...notEnough("a direct relationship", "علاقة مباشرة", p));
+      }
+      const [total, pTotal] = [at(effects, 0, "b"), at(effects, 0, "p")];
+      if (total !== null && pTotal !== null) {
+        say(
+          `The total relationship, the direct and the indirect together, is B = ${num("b", total)} (${pText(pTotal)}).${pTotal >= 0.05 && opposite ? " It is not clear, although its two parts have opposite signs and hide each other." : ""}`,
+          `العلاقة الكلية، أي المباشرة وغير المباشرة معًا، هي ${ltr(`B = ${formatNumber("b", total)}`, locale)} (${pText(pTotal)}).${pTotal >= 0.05 && opposite ? " وهي غير واضحة لأن جزأيها في اتجاهين متعاكسين، فيُخفي كل منهما الآخر." : ""}`,
+        );
+      }
+      if (indirect) {
+        const direct = p < 0.05;
+        say(
+          direct
+            ? opposite
+              ? "The type of mediation is competitive (Zhao, Lynch and Chen, 2010): the direct and the indirect relationship are both clear, with opposite signs."
+              : "The type of mediation is complementary (Zhao, Lynch and Chen, 2010), which is often called partial: the direct and the indirect relationship are both clear, with the same sign."
+            : "The type of mediation is indirect-only (Zhao, Lynch and Chen, 2010), which is often called full: only the indirect relationship is clear. The direct one was not shown, which does not prove that it is zero.",
+          direct
+            ? opposite
+              ? `نوع الوساطة تنافسية (${ltr("Zhao, Lynch and Chen, 2010", locale)}): العلاقة المباشرة وغير المباشرة واضحتان، لكن في اتجاهين متعاكسين.`
+              : `نوع الوساطة تكاملية (${ltr("Zhao, Lynch and Chen, 2010", locale)})، وتسمى كثيرًا وساطة جزئية: العلاقة المباشرة وغير المباشرة واضحتان، وفي الاتجاه نفسه.`
+            : `نوع الوساطة غير مباشرة فقط (${ltr("Zhao, Lynch and Chen, 2010", locale)})، وتسمى كثيرًا وساطة كلية: العلاقة غير المباشرة وحدها واضحة. والعلاقة المباشرة لم تظهر، وهذا لا يثبت أنها صفر.`,
+        );
       }
     }
     say(
@@ -847,14 +876,19 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     });
 
     const direct = part("paths");
-    const arrows = direct?.rows.map((row, i) => ({ names: row.label.names, b: at(direct, i, size) ?? 0, p: at(direct, i, "p") })) ?? [];
-    const clear = arrows.filter((a) => a.p !== null && a.p < 0.05);
-    clear.slice(0, 8).forEach(({ names: [a, b], b: value, p }) =>
+    const arrows = direct?.rows.map((row, i) => ({ names: row.label.names, b: at(direct, i, size) ?? 0, p: at(direct, i, "p"), low: at(direct, i, "boot_low"), high: at(direct, i, "boot_high") })) ?? [];
+    // The errors of maximum likelihood are too small when the answers are not normal. The interval from
+    // repeated samples does not suffer from that, so it decides wherever there is one.
+    const bySamples = (a: (typeof arrows)[number]) => sem && a.low !== null && a.high !== null;
+    const clear = arrows.filter((a) => (bySamples(a) ? a.low! > 0 || a.high! < 0 : a.p !== null && a.p < 0.05));
+    clear.slice(0, 8).forEach((x) => {
+      const [[a, b], value] = [x.names, x.b];
+      const sure = bySamples(x) ? L([`95% interval ${num("b", x.low)} to ${num("b", x.high)}`, `فترة الثقة 95% من ${num("b", x.low)} إلى ${num("b", x.high)}`]) : pText(x.p!);
       say(
-        `${quote(a)} has a ${value > 0 ? "positive" : "negative"} relationship with ${quote(b)} (${num("b", value)}, ${pText(p!)}).`,
-        `علاقة ${quote(a)} بـ${quote(b)} ${value > 0 ? "موجبة" : "سالبة"} (${num("b", value)}، ${pText(p!)}).`,
-      ),
-    );
+        `${quote(a)} has a ${value > 0 ? "positive" : "negative"} relationship with ${quote(b)} (${num("b", value)}, ${sure}).`,
+        `علاقة ${quote(a)} بـ${quote(b)} ${value > 0 ? "موجبة" : "سالبة"} (${num("b", value)}، ${sure}).`,
+      );
+    });
     const unclear = arrows.filter((a) => !clear.includes(a)).map((a) => (locale === "ar" ? "‏" : "‎") + a.names.join(arrow));
     if (unclear.length > 0) {
       const [e, r] = notEnough(`a relationship here: ${unclear.join("; ")}`, `علاقة هنا: ${unclear.join("؛ ")}`);
@@ -868,7 +902,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `Indirect routes whose 95% interval does not include zero: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
         `مسارات غير مباشرة لا تشمل فترة ثقتها 95% الصفر: ${routes.join("؛ ")}${found.length > 6 ? "؛ والباقي في الجدول" : ""}.`,
       );
-    } else if (indirect) {
+    } else if (indirect?.rows.some((_, i) => at(indirect, i, "boot_low") !== null)) {
       say(...notEnough("an indirect relationship", "علاقة غير مباشرة"));
     }
     if (structure.paths.length > 0) {
@@ -1118,6 +1152,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `These items go against the rest of their axis: ${x}. If they are worded in reverse, reverse them first in “Prepare the questionnaire”.`,
       `هذه الفقرات تسير عكس باقي محورها: ${x}. إذا كانت صياغتها عكسية، فاعكس درجاتها أولًا من «جهّز الاستبيان».`,
     ];
+    NOTES.other_first_item = (x) => [
+      `The first item of an axis gives it its direction. Here it goes against the rest, so another item took its place (axis, first item, the item instead): ${x}.`,
+      `أول فقرة في المحور تحدد اتجاهه. هنا تسير الفقرة الأولى عكس الباقي، لذلك حلت محلها فقرة أخرى (المحور، ثم الفقرة الأولى، ثم البديلة): ${x}.`,
+    ];
     NOTES.many_routes = (x) => [`This model has more than ${x} indirect routes, so only their totals are shown.`, `في النموذج أكثر من ${x} مسارًا غير مباشر، لذلك يظهر مجموعها فقط.`];
   }
   const noteTexts = (codes: string[]) =>
@@ -1356,6 +1394,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   if (structure) {
     if (find("fornell_larcker")) {
       footnotes.push(L(["Fornell-Larcker: the diagonal is the square root of AVE, and the rest are correlations between the axes.", "فورنل-لاركر: القطر هو الجذر التربيعي لقيمة AVE، والباقي ارتباطات المحاور ببعضها."]));
+      if (result.analysis === "sem" && structure.paths.length > 0) {
+        footnotes.push(L(["These come from the measurement model, the same axes and items without the arrows, because the arrows would only show the correlations that they allow.", "وهي من نموذج القياس، أي نفس المحاور والفقرات بدون الأسهم، لأن الأسهم لا تُظهر إلا الارتباطات التي تسمح بها."]));
+      }
     }
     const formative = structure.constructs.filter((c) => c.formative).map((c) => c.name);
     if (formative.length > 0) {
@@ -1562,6 +1603,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     ? [model.focal, ...(model.moderator ? [model.moderator] : model.mediators), outcome].join(comma)
     : result.analysis === "shake" && result.shake
       ? shakeAbout(result).join(comma)
+    : scale?.name
+      ? scale.name
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
       : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by "));

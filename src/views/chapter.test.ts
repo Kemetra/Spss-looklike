@@ -20,7 +20,7 @@ const chapterOf = (hypotheses: Hypothesis[], patch: Partial<Chapter> = {}): Chap
 const look = lookOf(DEFAULT_SAVED);
 const textOf = (r: AnalysisReport) => r.blocks!.flatMap((b) => ("text" in b ? [b.text] : []));
 const tablesOf = (r: AnalysisReport) => r.blocks!.filter((b): b is Extract<ReportBlock, { type: "table" }> => b.type === "table");
-const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en"));
+const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en"), h.text);
 
 describe("reading hypotheses", () => {
   it("drops the numbering and tells a null hypothesis and a question apart", () => {
@@ -55,6 +55,11 @@ describe("findings", () => {
       // The page answers a question by its interval, and the page names a path without its p-value when it is not clear.
       // Correlations between the axes stand in a table and a drawing, without a sentence for each.
       if (!p || r.analysis === "pls" || r.analysis === "ask" || name === "cfa") continue;
+      // The arrows of this model are judged by their intervals, so the page gives those and leaves P to the table.
+      if (r.analysis === "sem") {
+        expect(buildReport(r, "en").paragraphs.join(" ")).toContain("0.326, 95% interval 0.084 to 0.558");
+        continue;
+      }
       // Without a clear sign that agreement matters, its sentence says so in words.
       if (r.analysis === "agreement") {
         expect(buildReport(r, "en").paragraphs[0]).toMatch(/^There is no sufficient evidence that agreement/);

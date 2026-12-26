@@ -135,13 +135,16 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
       if (picked || !said.has(item.id)) sentences(item.result, picked ? chosen.map((f) => f.key) : null, locale).forEach((p) => say(voice(p)));
       said.add(item.id);
       // With one test, the sentence above holds its answer already; here are the numbers behind it.
-      for (const f of chosen) say(`${all.length > 1 || linked.length > 1 ? f.label : d.result}: ${keepTogether(f.stat)}${comma}${f.clear ? d.clear : d.unclear}.`);
+      for (const f of chosen) say(`${all.length > 1 || linked.length > 1 ? inThesisVoice(f.label, locale) : d.result}: ${[f.stat, f.size, f.interval].filter(Boolean).map((x) => keepTogether(x!)).join(comma)}${comma}${f.clear ? d.clear : d.unclear}.`);
     }
 
-    const decision = decide(h.kind, linked);
+    const decision = decide(h.kind, linked, h.text);
     if (h.kind !== "question") {
       say(`${d.decisionLabel}: ${d.decision(decision)}`, "strong");
-      const stats = linked.flatMap((l) => l.chosen.map((f) => (l.chosen.length + linked.length > 2 ? `${f.label}: ${f.stat}` : f.stat)));
+      const stats = linked.flatMap((l) => l.chosen.map((f) => {
+        const numbers = [f.stat, f.size].filter(Boolean).join(comma);
+        return l.chosen.length + linked.length > 2 ? `${inThesisVoice(f.label, locale)}: ${numbers}` : numbers;
+      }));
       summary.push([`${name}: ${h.text.trim()}`, [...new Set(linked.flatMap((l) => (l.chosen.length > 0 ? [testName(l.item.result, locale) ?? ""] : [])))].filter(Boolean).join(comma), stats.join(locale === "ar" ? "؛ " : "; "), d.short(decision)]);
     }
     const own = h.comment.split("\n").filter((line) => line.trim());

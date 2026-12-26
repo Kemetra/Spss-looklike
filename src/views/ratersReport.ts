@@ -394,7 +394,8 @@ function describeOutcomes({ result, say, foot, quote, list, find, notes, label, 
   const clear = rows.filter((r) => r.holm < 0.05);
   const lost = rows.filter((r) => r.p < 0.05 && r.holm >= 0.05);
   const symbol = relation ? "r" : two ? "d" : "η²";
-  const value = (r: (typeof rows)[number]) => ltr(`${symbol} = ${num(size, r.size).replace(/\u200e/g, "")}`);
+  // The sentence names the higher group, so its d has no sign. The table keeps the sign, first group minus second.
+  const value = (r: (typeof rows)[number]) => ltr(`${symbol} = ${num(size, two ? Math.abs(r.size) : r.size).replace(/\u200e/g, "")}`);
 
   if (clear.length === 0) {
     say(

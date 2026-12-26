@@ -415,7 +415,7 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
     const model = find("missing_model");
     const [r2, sure] = ["r2", "p"].map((c) => cell(model, 0, c));
     if (r2 !== null && sure !== null) {
-      if (sure < 0.05) say(`Together the factors go with ${share(r2)} of the differences in ${outcome} (${pText(sure)}).`, `العوامل معًا ترتبط بنسبة ${share(r2)} من الاختلاف في ${outcome} (${pText(sure)}).`);
+      if (sure < 0.05) say(`Together the factors go with ${share(r2)} of the differences in ${outcome} (${pText(sure)}).`, `تفسر العوامل معًا ${share(r2)} من التباين في ${outcome} (${pText(sure)}).`);
       else say(`There is no sufficient evidence that the factors together go with ${outcome} (${pText(sure)}).`, `لا توجد أدلة كافية على ارتباط العوامل معًا بـ${outcome} (${pText(sure)}).`);
     }
     const rows = t?.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ name: rowName("", r.label), key: r.label.key, b: cell(t, i, "b") ?? 0, p: cell(t, i, "p") ?? 1 }])) ?? [];

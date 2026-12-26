@@ -8,7 +8,7 @@ const cell = (t: ResultTable | undefined, row: number, column: string) => {
 };
 
 /** The column that a row belongs to: "V3" for "V3=2", "V3|V3=2" and "step2|V3|V3=2". */
-const columnOf = (key: string) => (key.split("|").at(-1) ?? key).split("=")[0];
+export const columnOf = (key: string) => (key.split("|").at(-1) ?? key).split("=")[0];
 
 /** The group that the other groups of this column are compared with. */
 export function comparedWith(result: DataAnalysisResult, key: string): string | undefined {

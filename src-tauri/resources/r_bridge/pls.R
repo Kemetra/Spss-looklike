@@ -250,7 +250,7 @@ pls <- function(data) {
     if (p < 2L) next
     loading <- s$L[b, l]
     do.call(put, c(list("pls_quality", l, items = p), as.list(pls_reliability(R, s, m, l))))
-    if (any(loading < 0)) note("negative_loading", b[[which.min(loading)]])
+    for (v in b[if (sum(loading) < 0) loading > 0 else loading < 0]) note("negative_loading", v)
   }
   for (l in m$lv) {
     b <- m$items[[l]]

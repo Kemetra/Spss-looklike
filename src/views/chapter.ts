@@ -4,14 +4,22 @@ import { PERSON_TABLES } from "./furtherReport";
 import { findingsFor, findingsOf, fit, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { inSpssOrder } from "./spssOrder";
+import { statesDirection } from "./statedDirection";
 
 /** A saved result that stands in the chapter. */
 export interface LinkedResult {
   itemId: string;
   /** The findings that the decision rests on; null: those that the text of the hypothesis points at. */
   findings: string[] | null;
-  /** The direction that the hypothesis states; null when it states none. */
-  expected: 1 | -1 | null;
+  /**
+   * The direction that the hypothesis states, chosen by the person: 0 says that it states none, and null that nobody
+   * has said. For a test without a direction of its own, 1 and -1 say whether the numbers go as the hypothesis says.
+   */
+  expected: 1 | -1 | 0 | null;
+  /** Of three groups or more: the key of the one expected to be higher, and of the one it is compared with (null: all the others). */
+  order?: { higher: string; lower: string | null } | null;
+  /** Set for a translated chapter only: the text in its own language names a direction that nobody has pointed out. */
+  asked?: true;
   /** Tables that stay out of the chapter. */
   skip: string[];
 }
@@ -50,7 +58,8 @@ function readLinks(raw: unknown): LinkedResult[] {
   return raw.flatMap((x) => {
     if (!isObject(x) || !isText(x.itemId) || seen.has(x.itemId)) return [];
     seen.add(x.itemId);
-    return [{ itemId: x.itemId, findings: Array.isArray(x.findings) ? texts(x.findings) : null, expected: x.expected === 1 || x.expected === -1 ? x.expected : null, skip: texts(x.skip) }];
+    const order = isObject(x.order) && isText(x.order.higher) ? { higher: x.order.higher, lower: isText(x.order.lower) ? x.order.lower : null } : null;
+    return [{ itemId: x.itemId, findings: Array.isArray(x.findings) ? texts(x.findings) : null, expected: ([1, -1, 0] as const).find((v) => v === x.expected) ?? null, ...(order && { order }), skip: texts(x.skip) }];
   });
 }
 
@@ -129,22 +138,52 @@ export function resolve(links: LinkedResult[], items: OutputItem[], text: string
 
 /** How many of the results that count speak for a hypothesis, or against a null hypothesis. */
 export interface Decision {
-  kind: "supported" | "partly" | "unsupported" | "opposite" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question";
+  kind: "supported" | "partly" | "unsupported" | "opposite" | "undecided" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question";
   good: number;
   total: number;
 }
 
-export function decide(kind: HypothesisKind, linked: Linked[]): Decision {
-  const all = linked.flatMap(({ link, chosen }) => chosen.map((f) => ({ f, expected: f.directions ? link.expected : null })));
-  const total = all.length;
-  if (kind === "question") return { kind, good: 0, total };
-  if (total === 0) return { kind: "untested", good: 0, total };
-  if (kind === "null") {
-    const good = all.filter(({ f }) => f.clear).length;
-    return { kind: good === 0 ? "not_rejected" : good === total ? "rejected" : "partly_rejected", good, total };
+/** What one test says about a hypothesis; "asked": its direction must be known first. */
+type Way = "with" | "against" | "unclear" | "asked";
+
+/** The groups of a finding that an expected order is about. */
+export const orderIn = (f: Finding, order: LinkedResult["order"]) =>
+  order && f.groups?.all.some((g) => g.key === order.higher) && (order.lower === null || f.groups.all.some((g) => g.key === order.lower)) ? order : null;
+
+/** Whether the words of a hypothesis name a direction that nobody has pointed out beside this result yet. */
+export const needsDirection = ({ link, chosen }: Linked, text: string) => (link.asked || statesDirection(text)) && link.expected === null && !chosen.some((f) => orderIn(f, link.order));
+
+function waysOf(linked: Linked, text: string): Way[] {
+  const { link, chosen } = linked;
+  const asked = needsDirection(linked, text);
+  // A test without a direction follows what the person says of it only when it stands alone.
+  const judged = chosen.every((f) => !f.directions && !f.groups);
+  return chosen.flatMap((f): Way[] => {
+    if (!f.clear) return ["unclear"];
+    if (asked) return ["asked"];
+    const order = orderIn(f, link.order);
+    if (order) {
+      const pairs = f.groups!.pairs.filter(({ higher, lower }) => [higher.key, lower.key].includes(order.higher) && (order.lower === null || [higher.key, lower.key].includes(order.lower)));
+      return pairs.map((x) => (!x.clear ? "unclear" : x.higher.key === order.higher ? "with" : "against"));
+    }
+    if (!link.expected || f.groups) return ["with"];
+    if (f.directions) return [f.sign === -link.expected ? "against" : "with"];
+    return [judged && link.expected === -1 ? "against" : "with"];
+  });
+}
+
+export function decide(kind: HypothesisKind, linked: Linked[], text: string): Decision {
+  if (kind !== "research") {
+    const all = linked.flatMap((l) => l.chosen);
+    const [good, total] = [all.filter((f) => f.clear).length, all.length];
+    if (kind === "question") return { kind, good: 0, total };
+    return { kind: total === 0 ? "untested" : good === 0 ? "not_rejected" : good === total ? "rejected" : "partly_rejected", good: total === 0 ? 0 : good, total };
   }
-  const against = all.filter(({ f, expected }) => f.clear && expected !== null && f.sign === -expected).length;
-  const good = all.filter(({ f }) => f.clear).length - against;
+  const ways = linked.flatMap((l) => waysOf(l, text));
+  const total = ways.length;
+  if (total === 0) return { kind: "untested", good: 0, total };
+  if (ways.includes("asked")) return { kind: "undecided", good: 0, total };
+  const [good, against] = [ways.filter((w) => w === "with").length, ways.filter((w) => w === "against").length];
   return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total };
 }
 

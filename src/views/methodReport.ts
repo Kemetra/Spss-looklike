@@ -5,6 +5,7 @@ import { find, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
+import { scaleOf } from "./scaleName";
 import { inThesisVoice } from "./thesisVoice";
 
 type Locale = "ar" | "en";
@@ -29,7 +30,8 @@ function about(r: DataAnalysisResult, locale: Locale): string {
   }
   if (r.analysis === "reliability") {
     const names = rows("items");
-    return count(names.length, "items", "فقرات عددها")[ar ? 1 : 0];
+    const scale = scaleOf(r)?.name;
+    return `${scale ? `${scale}: ` : ""}${count(names.length, "items", "فقرات عددها")[ar ? 1 : 0]}`;
   }
   const title = buildReport(r, locale).title.split(": ").slice(1).join(": ");
   if (r.analysis !== "regression") return title;
