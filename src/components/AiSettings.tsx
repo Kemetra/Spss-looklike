@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "../styles/data-analysis.css";
+import { Mixed } from "./Mixed";
 import { connectionOf, loadAiSettings, saveAiSettings, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
@@ -130,7 +131,7 @@ export const AiSettings: React.FC = () => {
           ) : (
             <div className="stack">
               <p className="sheet-meta">
-                {t.getKey} <bdi className="mono">{KEY_PAGES[provider]}</bdi>
+                {t.getKey} <Mixed className="mono">{KEY_PAGES[provider]}</Mixed>
                 <br />
                 {t.cost} {provider === "gemini" && t.geminiFree}
               </p>

@@ -4,6 +4,7 @@ import { loadAiSettings } from "../ai";
 import { AiSend } from "../components/AiSend";
 import { CopyButton } from "../components/CopyButton";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { UnverifiedNumbers, keepSigns, plainText } from "../components/Segments";
 import { useI18n } from "../i18n";
@@ -61,7 +62,7 @@ const Answer: React.FC<{
   return (
     <article className="sheet stack" aria-label={answer.question}>
       <h2 className="sheet-title">
-        <bdi>{answer.question}</bdi>
+        <Mixed>{answer.question}</Mixed>
       </h2>
       <p className="sheet-meta">
         {aiText[locale].aiText} {sentences.some((s) => s.pieces.some((p) => p.place)) && t.press}
@@ -97,7 +98,7 @@ const Answer: React.FC<{
                 {!named && <span>{t.noSource}</span>}
                 {sources.map((item) => (
                   <button key={item.id} type="button" className="link" onClick={() => onShowResult(item.id)}>
-                    <bdi>{titleOf(item, locale)}</bdi>
+                    <Mixed>{titleOf(item, locale)}</Mixed>
                   </button>
                 ))}
               </div>
@@ -109,7 +110,7 @@ const Answer: React.FC<{
       {answer.suggestion && onRequest && (
         <div className="as-next">
           <p>
-            {t.next} <strong><bdi>{answer.suggestion}</bdi></strong>
+            {t.next} <strong><Mixed>{answer.suggestion}</Mixed></strong>
           </p>
           <button type="button" className="btn" onClick={() => onRequest(answer.suggestion)}>
             {t.ask}
@@ -135,7 +136,7 @@ const Known: React.FC<{ entries: ChapterEntry[]; feminine: boolean; onChapter: (
         return (
           <div key={h.id}>
             <p>
-              <strong>{name}:</strong> <bdi>{h.text}</bdi>
+              <strong>{name}:</strong> <Mixed>{h.text}</Mixed>
             </p>
             <p>
               {decisionSaid(decision, feminine, locale)} {found && <bdi dir="ltr">{unbroken(found.stat)}</bdi>}
@@ -199,7 +200,7 @@ export const AskResultsView: React.FC<{
 
   const asked = (
     <p className="as-question">
-      <bdi>{question}</bdi>
+      <Mixed>{question}</Mixed>
     </p>
   );
 
@@ -283,7 +284,7 @@ export const AskResultsView: React.FC<{
                       checked={!talk.left.includes(item.id)}
                       onChange={(e) => onTalk({ ...talk, left: e.target.checked ? talk.left.filter((id) => id !== item.id) : [...talk.left, item.id] })}
                     />
-                    <bdi>{titleOf(item, locale)}</bdi>
+                    <Mixed>{titleOf(item, locale)}</Mixed>
                   </label>
                 ))}
               </div>

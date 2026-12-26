@@ -3,6 +3,7 @@ import { Check, LoaderCircle, Minus, Play, Undo2 } from "lucide-react";
 import { describingLines } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { MiniResult } from "../components/MiniResult";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
@@ -34,7 +35,7 @@ const Chips: React.FC<{ data: DatasetSummary; steps: MapStep[] }> = ({ data, ste
         return (
           column && (
             <li key={key} className={column.origin?.type === "score" ? "tm-axis" : undefined}>
-              <bdi>{questionName(data, column)}</bdi>
+              <Mixed>{questionName(data, column)}</Mixed>
             </li>
           )
         );
@@ -57,7 +58,7 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
   return (
     <fieldset className="tm-axis-card">
       <legend>
-        <bdi>{axis.name}</bdi>
+        <Mixed>{axis.name}</Mixed>
       </legend>
       <p className="sheet-meta">{axis.own ? t.axisOwn : used ? t.axisMean(low, high) : t.axisUnused}</p>
       {seen.map((key) => {
@@ -68,7 +69,7 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
             <label key={key} className="da-check">
               <input type="checkbox" checked={on} disabled={!open || (on && axis.items.length <= 2)} onChange={(e) => onItems(e.target.checked ? [...axis.items, key] : axis.items.filter((k) => k !== key))} />
               <span>
-                <bdi>{questionName(data, column)}</bdi> {axis.turn[key] === true && <span className="tm-muted">({t.turned})</span>}
+                <Mixed>{questionName(data, column)}</Mixed> {axis.turn[key] === true && <span className="tm-muted">({t.turned})</span>}
               </span>
             </label>
           )
@@ -144,7 +145,7 @@ const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session
               <ul className="tm-chips">
                 {chips.map(({ name, axis }) => (
                   <li key={`${axis}${name}`} className={axis ? "tm-axis" : undefined}>
-                    <bdi>{name}</bdi>
+                    <Mixed>{name}</Mixed>
                   </li>
                 ))}
               </ul>
@@ -268,7 +269,7 @@ export const MapBoard: React.FC<{
     const from = editor && editor.at !== null ? row.steps[editor.at] : null;
     const Text = (
       <div role="cell" className="tm-hypothesis">
-        <bdi>{row.text}</bdi>
+        <Mixed>{row.text}</Mixed>
         <small>{row.section ? t.from(row.section) : t.fromPlan}</small>
       </div>
     );
@@ -403,7 +404,7 @@ export const MapBoard: React.FC<{
       {map.source.note && open && (
         <p className="callout callout-info">
           <span>
-            {t.note} <bdi>{map.source.note}</bdi>
+            {t.note} <Mixed>{map.source.note}</Mixed>
           </span>
         </p>
       )}
@@ -487,7 +488,7 @@ export const MapBoard: React.FC<{
           <ul className="tm-left">
             {missing.map((h) => (
               <li key={h.text}>
-                <bdi>{h.text}</bdi>
+                <Mixed>{h.text}</Mixed>
                 <button type="button" className="btn btn-sm" aria-label={`${t.add}: ${h.text}`} onClick={() => session.addRow(h)}>
                   {t.add}
                 </button>
@@ -510,7 +511,7 @@ export const MapBoard: React.FC<{
                 <p key={JSON.stringify(scale)}>
                   {scale.map((a, i) => (
                     <span key={i} className="tm-scale">
-                      <bdi>{a.text}</bdi> {a.value === null ? <Minus size={13} aria-hidden="true" /> : <strong>{a.value}</strong>}
+                      <Mixed>{a.text}</Mixed> {a.value === null ? <Minus size={13} aria-hidden="true" /> : <strong>{a.value}</strong>}
                     </span>
                   ))}
                 </p>

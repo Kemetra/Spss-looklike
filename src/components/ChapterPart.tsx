@@ -1,5 +1,6 @@
 import React from "react";
 import { ChevronDown } from "lucide-react";
+import { Mixed } from "./Mixed";
 
 export const partId = (id: string) => `chapter-part-${id}`;
 
@@ -28,7 +29,7 @@ export const ChapterPart: React.FC<{
           <ChevronDown size={16} aria-hidden="true" />
           <span className="cw-name">{name}</span>
           {mark && <span className="cw-mark">{mark}</span>}
-          {about && !open && <bdi className="cw-about">{about}</bdi>}
+          {about && !open && <Mixed className="cw-about">{about}</Mixed>}
         </button>
       </h2>
       <div id={body} className="cw-body stack" hidden={!open}>

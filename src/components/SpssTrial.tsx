@@ -8,6 +8,7 @@ import { useLook } from "../look";
 import type { TrialFile, TrialResult } from "../types/spssFiles";
 import { TRIAL, TRIAL_NUMBERS, count, sideBySide, trialReport, trialSummary } from "../views/spssTrial";
 import { Disclosure } from "./Disclosure";
+import { Mixed } from "./Mixed";
 import { saveReports } from "../views/saveReports";
 
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -168,13 +169,13 @@ export const SpssTrial: React.FC = () => {
                       return (
                         <tr key={i}>
                           <td>
-                            <bdi>{v.label[locale]}</bdi>
+                            <Mixed>{v.label[locale]}</Mixed>
                           </td>
                           <td className="tabular">
-                            <bdi>{ours}</bdi>
+                            <Mixed>{ours}</Mixed>
                           </td>
                           <td className="tabular">
-                            <bdi>{spss}</bdi>
+                            <Mixed>{spss}</Mixed>
                           </td>
                           <td className={verdict === "differs" ? "checks-differs" : undefined}>{t.verdicts[verdict]}</td>
                         </tr>

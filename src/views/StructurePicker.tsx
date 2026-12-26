@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { ItemPairs } from "./ItemPairs";
 import { StructureDiagram } from "../components/StructureDiagram";
 import { useI18n } from "../i18n";
@@ -77,7 +78,7 @@ const Leading: React.FC<{ name: string; folded: boolean; chosen: string; childre
   return (
     <details className="da-leading">
       <summary>
-        <span>{name}</span> <bdi className="sheet-meta">{chosen}</bdi>
+        <span>{name}</span> <Mixed className="sheet-meta">{chosen}</Mixed>
       </summary>
       {group}
     </details>
@@ -148,8 +149,9 @@ export const StructurePicker: React.FC<{
                           onChange={() => edit(i, { items: items.includes(o.key) ? items.filter((k) => k !== o.key) : [...items, o.key] })}
                         />
                         <span>
-                          <bdi>{o.name}</bdi>
-                          {besideName(o) && <span className="sheet-meta"> {besideName(o)}</span>}
+                          <Mixed>{o.name}</Mixed>
+                          {" "}
+                          <Mixed className="sheet-meta">{besideName(o)}</Mixed>
                         </span>
                       </label>
                     ))}
@@ -215,7 +217,7 @@ export const StructurePicker: React.FC<{
                       disabled={circle}
                       onChange={() => change({ paths: at >= 0 ? paths.filter((_, i) => i !== at) : [...paths, [from, to]] })}
                     />
-                    <bdi>{nameOf(from)}</bdi>
+                    <Mixed>{nameOf(from)}</Mixed>
                   </label>
                 );
               })}
@@ -254,7 +256,7 @@ export const StructurePicker: React.FC<{
                   checked={form.released.includes(o.key)}
                   onChange={() => change({ released: form.released.includes(o.key) ? form.released.filter((k) => k !== o.key) : [...form.released, o.key] })}
                 />
-                <bdi>{o.name}</bdi>
+                <Mixed>{o.name}</Mixed>
               </label>
             ))}
           </div>

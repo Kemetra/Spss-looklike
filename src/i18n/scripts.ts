@@ -30,6 +30,7 @@ const en = {
   tabs: { script: "Script", commands: commandText.en.tab, libraries: "R libraries" },
   // The starting text of the editor. It is R code, so it stays short and runs as it is.
   starter: "# Your open file is the table called data\nsummary(data)\n",
+  starterNoFile: "# A small example: the mean of five numbers\nmean(c(3, 4, 5, 4, 2))\n",
   editor: "R script",
   open: "Open a script",
   save: "Save the script",
@@ -43,7 +44,7 @@ const en = {
   seconds: (n: number) => (n < 60 ? `${n} seconds` : `${Math.floor(n / 60)} min ${n % 60} s`),
   trust: "A script can read and change files on this computer and use the internet. Run only scripts you wrote or trust.",
   withFile: (name: string) => `Runs on ${name}. In the script it is called data.`,
-  noFile: "No data file is open, so the script runs without data.",
+  noFile: "No data file is open, so the script runs without data. An open file is the table called data.",
   openFile: "Open a data file",
   columns: "Insert a column name",
   replaceTitle: "Replace the script in the editor?",
@@ -120,6 +121,7 @@ const ar: typeof en = {
   subtitle: "اكتب سكريبت R أو افتحه وشغّله على بياناتك. القوائم تعمل من غير هذه الصفحة.",
   tabs: { script: "السكريبت", commands: commandText.ar.tab, libraries: "مكتبات R" },
   starter: "# ملفك المفتوح هو الجدول data\nsummary(data)\n",
+  starterNoFile: "# مثال صغير: متوسط خمسة أرقام\nmean(c(3, 4, 5, 4, 2))\n",
   editor: "سكريبت R",
   open: "افتح سكريبت",
   save: "احفظ السكريبت",
@@ -133,7 +135,7 @@ const ar: typeof en = {
   seconds: (n) => (n < 60 ? `${n} ثانية` : `${Math.floor(n / 60)} دقيقة و${n % 60} ثانية`),
   trust: "السكريبت يستطيع قراءة ملفات جهازك وتغييرها واستخدام الإنترنت. شغّل فقط ما كتبته أو ما تثق فيه.",
   withFile: (name) => `يعمل على ملف ${name}، واسمه داخل السكريبت data.`,
-  noFile: "لا يوجد ملف بيانات مفتوح، فسيعمل السكريبت من غير بيانات.",
+  noFile: "لا يوجد ملف بيانات مفتوح، فسيعمل السكريبت من غير بيانات. بعد أن تفتح ملفك يصبح هو الجدول data.",
   openFile: "افتح ملف بيانات",
   columns: "أضف اسم عمود",
   replaceTitle: "هل تريد استبدال السكريبت المكتوب؟",
@@ -205,6 +207,9 @@ const ar: typeof en = {
 };
 
 export const scriptText = { en, ar };
+
+/** The scripts that the page begins with, which nobody wrote. */
+export const STARTERS = [en, ar].flatMap((t) => [t.starter, t.starterNoFile]);
 
 /** Where a result came from: its data, R, the time and the libraries. */
 export function scriptFacts(result: Omit<ScriptResult, "files">, locale: "ar" | "en"): string[] {

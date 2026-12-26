@@ -1,5 +1,6 @@
 import React from "react";
 import { X } from "lucide-react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { outputsText } from "../i18n/outputs";
 import { effectForests } from "../views/effectForest";
@@ -35,7 +36,7 @@ export const EffectForest: React.FC<{ items: OutputItem[]; onClose: () => void }
           <ul>
             {without.map((name) => (
               <li key={name}>
-                <bdi>{name}</bdi>
+                <Mixed>{name}</Mixed>
               </li>
             ))}
           </ul>

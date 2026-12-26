@@ -1,5 +1,6 @@
 import React, { useId, useState } from "react";
 import { Hash, Search, Sigma, Tags, X } from "lucide-react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { thesesText } from "../i18n/theses";
@@ -76,12 +77,12 @@ export const ColumnList: React.FC<{
             <label key={c.key} className="da-check" data-column={c.key} title={besideName(c) ?? c.question} onPointerDown={elsewhere ? take(c) : undefined}>
               <input type="checkbox" checked={at >= 0} aria-labelledby={`${id}${c.key}-name`} aria-describedby={`${besideName(c) ? `${id}${c.key}-about ` : ""}${id}${c.key}`} onChange={() => onToggle(c.key)} />
               <span>
-                <bdi id={`${id}${c.key}-name`}>{c.name}</bdi>
+                <Mixed id={`${id}${c.key}-name`}>{c.name}</Mixed>
                 {ordered && at >= 0 && <span className="sheet-meta"> ({at + 1})</span>}
                 {besideName(c) && (
                   <span id={`${id}${c.key}-about`} className="sheet-meta">
                     {" "}
-                    <bdi>{besideName(c)}</bdi>
+                    <Mixed>{besideName(c)}</Mixed>
                   </span>
                 )}
               </span>

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Check } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -79,7 +80,7 @@ export const StepEditor: React.FC<{ data: DatasetSummary; text: string; from: St
               .map((c) => (
                 <label key={c.key} className="da-check">
                   <input type="checkbox" checked={form.variables.includes(c.key)} onChange={(e) => setForm({ ...form, variables: e.target.checked ? [...form.variables, c.key] : form.variables.filter((k) => k !== c.key) })} />
-                  <bdi>{c.name}</bdi>
+                  <Mixed>{c.name}</Mixed>
                 </label>
               ))}
           </div>

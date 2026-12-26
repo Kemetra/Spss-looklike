@@ -2246,10 +2246,10 @@ ul.prose {
   white-space: nowrap;
 }
 
-/* Numbers of both languages end at the same side, so their points stand under one another. */
+/* Numbers of both languages end at the same side, so their points stand under one another. A heading of sentences stands over their start. */
 .look-app .result-table .tabular,
-.main-content .look-app .result-table tr:first-child th:not(:first-child, .over),
-.main-content .look-app .result-table tr + tr th {
+.main-content .look-app .result-table tr:first-child th:not(:first-child, .over, .told),
+.main-content .look-app .result-table tr + tr th:not(.told) {
   text-align: right;
 }
 

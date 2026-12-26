@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ArrowLeft, ArrowRight, Expand, Maximize, Minus, Plus, RotateCcw, Shrink, X } from "lucide-react";
+import { Mixed } from "../Mixed";
 import { useI18n } from "../../i18n";
 import type { Estimate, Fact, ModelView } from "../../views/modelView";
 import { inLines } from "../Words";
@@ -235,7 +236,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
       {through.map((n, k) => (
         <React.Fragment key={k}>
           {k > 0 && <Arrow size={14} aria-hidden="true" />}
-          <bdi>{view.axes[n].name}</bdi>
+          <Mixed>{view.axes[n].name}</Mixed>
         </React.Fragment>
       ))}
     </span>
@@ -395,7 +396,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           {list.map(({ arrow: a, i }) => (
             <li key={i}>
               <button type="button" onClick={() => setPicked({ what: "arrow", i })}>
-                <bdi>{view.axes[a[other]].name}</bdi>
+                <Mixed>{view.axes[a[other]].name}</Mixed>
                 <span dir="ltr">{a.estimate.text}</span>
               </button>
             </li>
@@ -465,7 +466,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
       {pair && (
         <>
           <h3>
-            <bdi>{view.axes[pair.from].name}</bdi> ↔ <bdi>{view.axes[pair.to].name}</bdi>
+            <Mixed>{view.axes[pair.from].name}</Mixed> ↔ <Mixed>{view.axes[pair.to].name}</Mixed>
           </h3>
           <p className="xp-large" dir="ltr">
             <strong>{pair.text}</strong>
@@ -476,7 +477,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
       {axis && picked && (
         <>
           <h3>
-            <bdi>{axis.name}</bdi>
+            <Mixed>{axis.name}</Mixed>
           </h3>
           <Facts facts={axis.facts} />
           {effects(numbered.filter(({ arrow: a }) => a.to === picked.i), tx("What leads to it", "ما يؤدي إليه"), "from")}
@@ -485,7 +486,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <ul className="xp-items">
             {axis.items.map((x) => (
               <li key={x.name}>
-                <bdi>{x.name}</bdi>
+                <Mixed>{x.name}</Mixed>
                 <span dir="ltr">{x.loading.text}</span>
                 <span className="xp-bar" aria-hidden="true">
                   <span style={{ width: `${100 * Math.min(1, Math.abs(x.loading.value ?? 0))}%` }} />

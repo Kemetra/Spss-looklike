@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Choices, readChoices } from "./analysisChoices";
@@ -25,7 +26,7 @@ export const ItemPairs: React.FC<{ form: Form; change: (errors: Choices["errors"
         const text = pair.map(nameOf).join(" ↔ ");
         return (
           <div key={pair.join()} className="row-wrap">
-            <bdi>{text}</bdi>
+            <Mixed>{text}</Mixed>
             <button type="button" className="btn btn-sm" aria-label={s.remove(text)} title={s.remove(text)} onClick={() => change(form.errors.filter((p) => p !== pair))}>
               <Trash2 size={14} aria-hidden="true" />
             </button>

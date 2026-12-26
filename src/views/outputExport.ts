@@ -1,7 +1,7 @@
 import { SOURCES, citeR, inOrder, partsOf, sourcesOf } from "./references";
 import { ARABIC_RUN } from "../components/RText";
 import { outputsText } from "../i18n/outputs";
-import { scriptFacts, scriptText } from "../i18n/scripts";
+import { STARTERS, scriptFacts, scriptText } from "../i18n/scripts";
 import { spssFilesText } from "../i18n/spssFiles";
 import { getLook, numberTables, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
@@ -12,11 +12,11 @@ import { asHandedIn, withoutPeople } from "./publication";
 
 type Locale = "ar" | "en";
 
-const STARTERS = [scriptText.en.starter, scriptText.ar.starter].map((s) => s.split("\n")[0]);
+const FIRST_LINES = STARTERS.map((s) => s.split("\n")[0]);
 
 /** The first line of a script, which is often its name in a comment. */
 function firstLine(code: string | null): string {
-  const lines = (code ?? "").split("\n").filter((line) => !STARTERS.includes(line.trim()));
+  const lines = (code ?? "").split("\n").filter((line) => !FIRST_LINES.includes(line.trim()));
   return lines.map((line) => line.replace(/^[#\s'-]+/, "").trim()).find(Boolean)?.slice(0, 60) ?? "";
 }
 

@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, FileDown, Plus, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
@@ -280,7 +281,7 @@ export const PriorStudiesView: React.FC<{
           <article key={q.id} className="sheet stack" aria-label={title}>
             <div className="out-head">
               <h2 className="sheet-title ch-name">
-                <bdi>{title}</bdi>
+                <Mixed>{title}</Mixed>
               </h2>
               <button
                 type="button"
@@ -297,7 +298,7 @@ export const PriorStudiesView: React.FC<{
             {!mine ? (
               <>
                 <p className="callout callout-warn">{t.gone}</p>
-                {entries.length > 0 && <p><bdi>{entries.map(({ study }) => studyName(study, locale)).join(locale === "ar" ? "، " : ", ")}</bdi></p>}
+                {entries.length > 0 && <p><Mixed>{entries.map(({ study }) => studyName(study, locale)).join(locale === "ar" ? "، " : ", ")}</Mixed></p>}
                 <FindingSelect
                   label={t.addQuestion}
                   items={items}
@@ -310,7 +311,7 @@ export const PriorStudiesView: React.FC<{
               <>
                 <div>
                   <p>
-                    {t.yours}: <strong>{clearText(mine.finding, locale)}</strong> <bdi className="sheet-meta">{mine.finding.stat}</bdi>
+                    {t.yours}: <strong>{clearText(mine.finding, locale)}</strong> <Mixed className="sheet-meta">{mine.finding.stat}</Mixed>
                   </p>
                   <button type="button" className="link" onClick={() => onShowResult(mine.item.id)}>
                     {t.see}

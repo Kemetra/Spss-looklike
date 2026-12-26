@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { Mixed } from "./Mixed";
 import type { ParsedTable, WorkspaceOverview } from "../types/domain";
 import { useI18n, type Locale } from "../i18n";
 import { formatNumber } from "../study/findings";
@@ -210,7 +211,7 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
             {data.rows.map((r) => (
               <div key={r.termId}>
                 <strong>
-                  {r.hypothesis && <bdi className="hyp-code">{r.hypothesis}</bdi>}
+                  {r.hypothesis && <Mixed className="hyp-code">{r.hypothesis}</Mixed>}
                   {r.label}
                 </strong>
                 <small>
@@ -310,7 +311,7 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
                   <tr key={r.termId}>
                     <td>
                       <strong>
-                        {r.hypothesis && <bdi className="hyp-code">{r.hypothesis}</bdi>}
+                        {r.hypothesis && <Mixed className="hyp-code">{r.hypothesis}</Mixed>}
                         {r.label}
                       </strong>
                     </td>

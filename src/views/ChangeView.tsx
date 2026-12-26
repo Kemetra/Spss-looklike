@@ -4,6 +4,7 @@ import { loadAiSettings } from "../ai";
 import { AiSend, receiverOf } from "../components/AiSend";
 import { ChangeLine } from "../components/ChangeLine";
 import { JoinAnswers } from "../components/JoinAnswers";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
@@ -181,7 +182,7 @@ const OutEditor: React.FC<{ data: DatasetSummary; change: ChangeOf<"leave_out">;
               <label key={a.text} className="da-check">
                 <input type="checkbox" checked={change.answers.includes(a.text)} onChange={(e) => onChange({ answers: column.answers.map((x) => x.text).filter((x) => (x === a.text ? e.target.checked : change.answers.includes(x))), unknown: [] })} />
                 <span>
-                  <bdi>{a.text}</bdi> <span className="tm-muted">({a.count})</span>
+                  <Mixed>{a.text}</Mixed> <span className="tm-muted">({a.count})</span>
                 </span>
               </label>
             ))}
@@ -221,7 +222,7 @@ const ScaleEditor: React.FC<{ data: DatasetSummary; preparation: Preparation; ch
           {itemColumns(data).map((c) => (
             <label key={c.key} className="da-check">
               <input type="checkbox" checked={now.includes(c.key)} disabled={now.includes(c.key) && now.length <= 2} onChange={() => flip(c.key)} />
-              <bdi>{questionName(data, c)}</bdi>
+              <Mixed>{questionName(data, c)}</Mixed>
             </label>
           ))}
         </div>
@@ -491,7 +492,7 @@ export const ChangeView: React.FC<{
                 <ul>
                   {draft.cannot.map((c) => (
                     <li key={c}>
-                      <bdi>{c}</bdi>{" "}
+                      <Mixed>{c}</Mixed>{" "}
                       {/* The changes stay on the map meanwhile. */}
                       {canAsk && isQuestion(c) && (
                         <button type="button" className="link" onClick={() => onQuestion(c)}>
@@ -506,7 +507,7 @@ export const ChangeView: React.FC<{
             {draft.note && (
               <p className="callout callout-info">
                 <span>
-                  {t.note} <bdi>{draft.note}</bdi>
+                  {t.note} <Mixed>{draft.note}</Mixed>
                 </span>
               </p>
             )}

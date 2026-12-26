@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Printer } from "lucide-react";
+import { Mixed } from "../../components/Mixed";
 import type { ReportDocument, WorkspaceOverview } from "../../types/domain";
 import { api, pickDirectoryDialog } from "../../api/client";
 import { useI18n, type Locale } from "../../i18n";
@@ -196,7 +197,7 @@ export const ReportPanel: React.FC<{ overview: WorkspaceOverview; onRefresh: () 
           {overview.annotations.map((a) => (
             <p key={a.id}>
               <strong>
-                <bdi>{a.authorLabel}</bdi>:
+                <Mixed>{a.authorLabel}</Mixed>:
               </strong>{" "}
               <bdi dir="auto">{a.body}</bdi>
             </p>

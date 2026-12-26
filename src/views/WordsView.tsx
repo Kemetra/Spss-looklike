@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { READY_TERMS, wordsText } from "../i18n/words";
 import type { OutputItem } from "./outputs";
@@ -60,7 +61,7 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
             {rows.map((f) => (
               <tr key={f.name}>
                 <th scope="row">
-                  <bdi>{f.name}</bdi>
+                  <Mixed>{f.name}</Mixed>
                 </th>
                 {LOCALES.map((l) => (
                   <td key={l}>{field(f, l)}</td>
@@ -118,7 +119,7 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
             <ul className="words-unused">
               {unused.map((n) => (
                 <li key={n.name}>
-                  <bdi>{[n.name, n.ar, n.en].filter(Boolean).join(" / ")}</bdi>
+                  <Mixed>{[n.name, n.ar, n.en].filter(Boolean).join(" / ")}</Mixed>
                   <button type="button" className="btn btn-sm" aria-label={`${t.remove}: ${n.name}`} onClick={() => setWords({ ...words, names: words.names.filter((x) => x !== n) })}>
                     <Trash2 size={15} aria-hidden="true" />
                     {t.remove}
@@ -171,9 +172,9 @@ export const WordsView: React.FC<{ items: OutputItem[]; onBack: () => void }> = 
               // A word can have one other word only, so a new choice takes the place of the earlier one.
               onClick={() => setTerms([...words.terms.filter((p) => !pairs.some(([from]) => p.from.trim() === from)), ...pairs.map(([from, to]) => ({ from, to }))])}
             >
-              <bdi>{pairs[0][0]}</bdi>
+              <Mixed>{pairs[0][0]}</Mixed>
               {" ← "}
-              <bdi>{pairs[0][1]}</bdi>
+              <Mixed>{pairs[0][1]}</Mixed>
             </button>
           ))}
         </div>

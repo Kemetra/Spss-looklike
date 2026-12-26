@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowDown, ArrowUp, CircleHelp, Link2, Trash2 } from "lucide-react";
 import { LinkEditor } from "../components/LinkEditor";
+import { Mixed } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
@@ -87,7 +88,7 @@ export const HypothesisEditor: React.FC<{
                 <Link2 size={15} aria-hidden="true" />
                 {t.link}
               </button>
-              <bdi>{titleShown(i)}</bdi>
+              <Mixed>{titleShown(i)}</Mixed>
             </div>
           ))}
         </div>
@@ -111,7 +112,7 @@ export const HypothesisEditor: React.FC<{
           <p>{t.disagree}</p>
           {others.map((i) => (
             <button key={i.id} type="button" className="link" onClick={() => onShowResult(i.id)}>
-              <bdi>{titleShown(i)}</bdi>
+              <Mixed>{titleShown(i)}</Mixed>
             </button>
           ))}
         </div>

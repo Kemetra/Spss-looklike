@@ -5,6 +5,7 @@ import { BarsFigure } from "../components/BarsFigure";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
+import { Mixed } from "../components/Mixed";
 import { PageTabs } from "../components/PageTabs";
 import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
@@ -29,7 +30,7 @@ import "../styles/papers.css";
 const SlidePreview: React.FC<{ slide: Slide; label: string }> = ({ slide, label }) => (
   <li className={slide.cover ? "pp-slide on-paper pp-cover" : "pp-slide on-paper"} aria-label={label}>
     <h2>
-      <bdi>{slide.title}</bdi>
+      <Mixed>{slide.title}</Mixed>
     </h2>
     {slide.bars && <BarsFigure bars={slide.bars} />}
     {slide.table && (
@@ -48,7 +49,7 @@ const SlidePreview: React.FC<{ slide: Slide; label: string }> = ({ slide, label 
             <tr key={i}>
               {row.map((cell, j) => (
                 <td key={j}>
-                  <bdi>{cell}</bdi>
+                  <Mixed>{cell}</Mixed>
                 </td>
               ))}
             </tr>
@@ -67,14 +68,14 @@ const SlidePreview: React.FC<{ slide: Slide; label: string }> = ({ slide, label 
       <ul>
         {slide.lines.map((line, i) => (
           <li key={i}>
-            <bdi>{line}</bdi>
+            <Mixed>{line}</Mixed>
           </li>
         ))}
       </ul>
     )}
     {slide.note && (
       <p className="pp-note">
-        <bdi>{slide.note}</bdi>
+        <Mixed>{slide.note}</Mixed>
       </p>
     )}
   </li>
@@ -193,7 +194,7 @@ export const PapersView: React.FC<{
                         checked={!papers.without.includes(i.id)}
                         onChange={(e) => change({ without: e.target.checked ? papers.without.filter((id) => id !== i.id) : [...papers.without, i.id] })}
                       />
-                      <bdi>{titleShown(i)}</bdi>
+                      <Mixed>{titleShown(i)}</Mixed>
                     </label>
                   ))}
                 </div>
@@ -217,7 +218,7 @@ export const PapersView: React.FC<{
                   return (
                     <label key={i.id} className="da-check">
                       <input type="checkbox" checked={on} disabled={on ? shown.length === 1 : shown.length >= MOST_RESULT_SLIDES} onChange={() => change({ slides: on ? shown.filter((id) => id !== i.id) : [...shown, i.id] })} />
-                      <bdi>{titleShown(i)}</bdi>
+                      <Mixed>{titleShown(i)}</Mixed>
                     </label>
                   );
                 })}

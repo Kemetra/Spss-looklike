@@ -3,6 +3,9 @@ import { listInOrder, setText } from "../look";
 import type { AnalysisReport } from "../types/dataAnalysis";
 import { Disclosure } from "./Disclosure";
 import { LookFrame } from "./LookFrame";
+import { Mixed } from "./Mixed";
+import { useI18n } from "../i18n";
+import { directionOn } from "../i18n/direction";
 import { useTerms } from "../views/thesisFiles";
 import { reportWith } from "../views/thesisWords";
 import { ReportFigures } from "./ReportFigures";
@@ -65,15 +68,18 @@ const HeadingText: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
-const Headings: React.FC<{ headers: string[] }> = ({ headers }) => {
+const Headings: React.FC<{ headers: string[]; told: boolean[] }> = ({ headers, told }) => {
+  const { dir } = useI18n();
   const groups = sharedHeadings(headers);
   const two = groups.some((g) => g.parts.length > 0);
+  /** The first column under each heading. */
+  const from = groups.map((_, i) => groups.slice(0, i).reduce((n, g) => n + Math.max(1, g.parts.length), 0));
   return (
     <>
       <tr>
         {groups.map(({ text, parts }, i) => (
-          <th key={i} scope={parts.length > 0 ? "colgroup" : "col"} colSpan={parts.length || undefined} rowSpan={two && parts.length === 0 ? 2 : undefined} className={parts.length > 0 ? "over" : undefined}>
-            <bdi>
+          <th key={i} scope={parts.length > 0 ? "colgroup" : "col"} colSpan={parts.length || undefined} rowSpan={two && parts.length === 0 ? 2 : undefined} className={parts.length > 0 ? "over" : told[from[i]] ? "told" : undefined}>
+            <bdi dir={directionOn(dir, text)}>
               <HeadingText text={text} />
             </bdi>
           </th>
@@ -83,7 +89,7 @@ const Headings: React.FC<{ headers: string[] }> = ({ headers }) => {
         <tr>
           {groups.flatMap(({ parts }, i) =>
             parts.map((part, j) => (
-              <th key={`${i}-${j}`} scope="col">
+              <th key={`${i}-${j}`} scope="col" className={told[from[i] + j] ? "told" : undefined}>
                 <HeadingText text={part} />
               </th>
             )),
@@ -105,7 +111,7 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
       <div className="table-scroll">
         <table className={`data-table result-table${table.headers.length > 9 ? " many" : ""}`}>
           <thead>
-            <Headings headers={table.headers} />
+            <Headings headers={table.headers} told={told} />
           </thead>
           <tbody>
             {table.rows.map((row, i) => (
@@ -113,11 +119,11 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
                 {row.map((cell, j) =>
                   j === 0 ? (
                     <td key={j}>
-                      <bdi>{cell}</bdi>
+                      <Mixed>{cell}</Mixed>
                     </td>
                   ) : (
                     <td key={j} className={told[j] ? "told" : "tabular"}>
-                      <bdi dir={/\p{L}/u.test(cell) ? "auto" : "ltr"}>{cell}</bdi>
+                      <Mixed>{cell}</Mixed>
                     </td>
                   ),
                 )}
@@ -170,7 +176,7 @@ export const HowList: React.FC<{ report: AnalysisReport }> = ({ report }) => (
       <div key={name}>
         <dt>{name}</dt>
         <dd>
-          <bdi>{setText(value)}</bdi>
+          <Mixed>{setText(value)}</Mixed>
         </dd>
       </div>
     ))}

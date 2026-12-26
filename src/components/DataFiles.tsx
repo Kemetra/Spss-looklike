@@ -10,6 +10,7 @@ import type { useOutputs } from "../views/useOutputs";
 import "../styles/ease.css";
 import { ActionMenu, type Entry } from "./ActionMenu";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Mixed } from "./Mixed";
 
 type Session = ReturnType<typeof useDataAnalysis>;
 type Outputs = ReturnType<typeof useOutputs>;
@@ -143,17 +144,17 @@ export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: Re
               <li key={e.id} aria-current={isOpen(e) ? "true" : undefined}>
                 {e.from ? <Copy size={18} aria-hidden="true" /> : <FileSpreadsheet size={18} aria-hidden="true" />}
                 {isOpen(e) ? (
-                  <strong><bdi>{nameOf(e)}</bdi></strong>
+                  <strong><Mixed>{nameOf(e)}</Mixed></strong>
                 ) : (
                   <button type="button" className="recent-open" onClick={() => session.openEntry(e.id)} disabled={busy !== null}>
-                    <bdi>{nameOf(e)}</bdi>
+                    <Mixed>{nameOf(e)}</Mixed>
                   </button>
                 )}
                 <span className="sheet-meta">
                   {(isOpen(e) ? [t.openNow] : facts(e)).map((fact, i) => (
                     <React.Fragment key={fact}>
                       {i > 0 && " · "}
-                      <bdi>{fact}</bdi>
+                      <Mixed>{fact}</Mixed>
                     </React.Fragment>
                   ))}
                 </span>

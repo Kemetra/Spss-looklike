@@ -6,6 +6,7 @@ import { useI18n } from "../i18n";
 import { countLabel } from "../study/names";
 import { currentStage, hypothesisTable, studyStages } from "../study/outline";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { NextStep } from "../components/NextStep";
 import { ProvenanceLink } from "../components/ProvenanceLink";
 import { StatusBadge } from "../components/StatusBadge";
@@ -113,6 +114,7 @@ export const ResearchView: React.FC<{
           await onRegisterPath(path);
           setStartOpen(false);
         }}
+        onOpenData={() => onNavigate({ section: "data" })}
         onClose={overview ? () => setStartOpen(false) : undefined}
       />
     );
@@ -257,7 +259,7 @@ export const ResearchView: React.FC<{
                   <span style={{ minWidth: 0 }}>
                     <strong dir="auto">{hit.title}</strong>
                     <span className="sheet-meta" style={{ display: "block" }}>
-                      {ENTITY_LABELS[hit.entityType]?.[locale] ?? hit.entityType} · <bdi>{tb(hit.snippet)}</bdi>
+                      {ENTITY_LABELS[hit.entityType]?.[locale] ?? hit.entityType} · <Mixed>{tb(hit.snippet)}</Mixed>
                     </span>
                   </span>
                   <StatusBadge status={hit.status} />
@@ -347,10 +349,10 @@ export const ResearchView: React.FC<{
             {planRevisions.map((p) => (
               <div key={p.id} className="row-wrap">
                 <strong dir="ltr">{p.versionLabel}</strong>
-                <bdi>{p.title}</bdi>
+                <Mixed>{p.title}</Mixed>
                 {p.notes && (
                   <span className="sheet-meta">
-                    <bdi>{p.notes}</bdi>
+                    <Mixed>{p.notes}</Mixed>
                   </span>
                 )}
               </div>

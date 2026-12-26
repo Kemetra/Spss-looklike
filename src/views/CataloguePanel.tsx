@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChartPie, CircleAlert, ClipboardCheck, Clock, Columns3, ListChecks, Scale, Search, Star, Target, TrendingUp, Users, Waypoints } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { CATALOGUE, COLUMNS, GROUPS, kindsOf, recentKinds, search, starredKinds, toggleStar, type GroupId, type Kind } from "./catalogue";
@@ -106,7 +107,7 @@ export const CataloguePanel: React.FC<{
       <div key={kind} className="cat-row" data-shown={guided === kind || undefined} onMouseEnter={() => point(kind)} onMouseLeave={() => window.clearTimeout(resting.current)}>
         <button type="button" className="cat-entry" data-kind={kind} tabIndex={kind === stop ? 0 : -1} aria-describedby={`cat-help-${kind}`} onClick={() => onPick(kind)} onFocus={() => show(kind)}>
           <span>{name[at]}</span>
-          <bdi className="cat-term">{term[at]}</bdi>
+          <Mixed className="cat-term">{term[at]}</Mixed>
           <span id={`cat-help-${kind}`} hidden>
             {kinds[kind][1]}
           </span>
@@ -203,7 +204,7 @@ export const CataloguePanel: React.FC<{
           <>
             <h2>{kinds[guided][0]}</h2>
             <p className="cat-method">
-              <bdi>{GUIDE[guided].method[at]}</bdi>
+              <Mixed>{GUIDE[guided].method[at]}</Mixed>
             </p>
             <p className="cat-asks">{kinds[guided][1]}</p>
             <GuideFacts kind={guided} />

@@ -3,6 +3,7 @@ import { ChevronDown, FileDown, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { Choice } from "../components/Choice";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { PaperPage } from "../components/PaperPage";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
@@ -184,7 +185,7 @@ export const PublishView: React.FC<{
         </div>
         {state.saved && (
           <p className="callout" role="status">
-            {tx("Saved:", "تم الحفظ:")} <bdi>{state.saved}</bdi>
+            {tx("Saved:", "تم الحفظ:")} <Mixed>{state.saved}</Mixed>
           </p>
         )}
         {state.error !== undefined && (

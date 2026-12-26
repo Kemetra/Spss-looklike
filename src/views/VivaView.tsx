@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, FileDown, Shuffle, Timer } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
@@ -46,7 +47,7 @@ const AnswerTimer: React.FC<{ minutes: number }> = ({ minutes }) => {
         {end === null || over ? t.start : t.stop}
       </button>
       <span>
-        {t.left}: <bdi className="vv-clock">{clock(left)}</bdi>
+        {t.left}: <Mixed className="vv-clock">{clock(left)}</Mixed>
       </span>
       <span role="status">{over && t.over}</span>
     </div>
@@ -136,7 +137,7 @@ export const VivaView: React.FC<{
               <span>{t.topics[question.topic]}</span>
             </div>
             <h2 className="vv-ask" aria-live="polite">
-              <bdi>{question.ask}</bdi>
+              <Mixed>{question.ask}</Mixed>
             </h2>
             <div className="row-wrap">
               <label className="row-wrap">
@@ -172,13 +173,13 @@ export const VivaView: React.FC<{
                       <div key={source?.id ?? ""} className="vv-source">
                         {source && (
                           <button type="button" className="link" onClick={() => onShowResult(source.id)} title={t.see}>
-                            <bdi>{source.title}</bdi>
+                            <Mixed>{source.title}</Mixed>
                           </button>
                         )}
                         <ul className="vv-list">
                           {texts.map((text) => (
                             <li key={text}>
-                              <bdi>{text}</bdi>
+                              <Mixed>{text}</Mixed>
                             </li>
                           ))}
                         </ul>
@@ -239,7 +240,7 @@ export const VivaView: React.FC<{
                           document.querySelector(".main-content")?.scrollTo({ top: 0 });
                         }}
                       >
-                        <bdi>{q.ask}</bdi>
+                        <Mixed>{q.ask}</Mixed>
                       </button>
                       {isReady(q.id) && (
                         <span className="vv-ready">

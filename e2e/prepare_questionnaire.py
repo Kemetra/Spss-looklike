@@ -286,7 +286,7 @@ def main():
             shot("8-total")
             page.get_by_role("button", name=re.compile("^احفظ")).click()
             page.get_by_text("داخل في «الكل»").first.wait_for()
-            page.get_by_text("٣. شخصان لكل وحدة").click()
+            page.get_by_text("3. شخصان لكل وحدة").click()
             page.get_by_label("العمود الذي فيه اسم الوحدة أو رقمها").select_option("V1")
             page.get_by_label("العمود الذي يبيّن صفة الشخص").select_option("V2")
             # Both are filled in already; choosing the other person's role swaps them.
@@ -348,7 +348,7 @@ def main():
             page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").scroll_into_view_if_needed()
             shot("12-left-out")
             shell.side(page, "جهّز الاستبيان")
-            page.get_by_text("٣. شخصان لكل وحدة").click()
+            page.get_by_text("3. شخصان لكل وحدة").click()
             page.get_by_label("العمود الذي فيه اسم الوحدة أو رقمها").select_option("V1")
             page.get_by_label("العمود الذي يبيّن صفة الشخص").select_option("V2")
             page.get_by_label("الشخص الأول").select_option(PEOPLE[1])

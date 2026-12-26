@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { oldFileText } from "../i18n/oldFile";
@@ -16,6 +17,7 @@ import { ScoresInFile } from "./ScoresInFile";
 import { KeepAsScale, UseScale } from "./UseScale";
 import type { Planning } from "./usePlanning";
 import type { useDataAnalysis } from "./useDataAnalysis";
+import { isolated } from "../i18n/direction";
 
 type Session = ReturnType<typeof useDataAnalysis>;
 /** Applies a change to the preparation; resolves to the problem, or null. */
@@ -52,14 +54,14 @@ const CodingForm: React.FC<{ data: DatasetSummary; draft: CodingDraft; busy: boo
       </div>
       <details className="qn-columns">
         <summary>
-          {t.columns}: <bdi>{columns.slice(0, 3).map(nameOf).join(locale === "ar" ? "، " : ", ")}</bdi>
+          {t.columns}: <Mixed>{columns.slice(0, 3).map(nameOf).join(locale === "ar" ? "، " : ", ")}</Mixed>
           {columns.length > 3 && "..."}
         </summary>
         <div className="da-columns">
           {draft.columns.map((k) => (
             <label key={k} className="da-check">
               <input type="checkbox" checked={columns.includes(k)} onChange={() => setColumns(columns.includes(k) ? columns.filter((x) => x !== k) : draft.columns.filter((x) => x === k || columns.includes(x)))} />
-              <bdi>{nameOf(k)}</bdi>
+              <Mixed>{nameOf(k)}</Mixed>
             </label>
           ))}
         </div>
@@ -79,7 +81,7 @@ const CodingForm: React.FC<{ data: DatasetSummary; draft: CodingDraft; busy: boo
             return (
               <tr key={a.text}>
                 <td>
-                  <bdi>{a.text}</bdi>
+                  <Mixed>{a.text}</Mixed>
                 </td>
                 <td className="tabular">{a.count}</td>
                 <td>
@@ -138,7 +140,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
   const aboutOf = (c: DataColumn) => {
     const copy = data.found?.copies.find((x) => x.column === c.key);
     const of = copy && data.columns.find((x) => x.key === copy.of)?.name;
-    return [besideName(c), of && (copy.turned ? old.turnedCopyOf : old.copyOf)(`\u2068${of}\u2069`)].filter(Boolean).join(". ");
+    return [besideName(c), of && (copy.turned ? old.turnedCopyOf : old.copyOf)(isolated(of, locale))].filter(Boolean).join(". ");
   };
   const [axis, setAxis] = useState(start);
   // The range follows the chosen items until the person writes one.
@@ -186,7 +188,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
   const seen = ways !== null && typeof ways === "object" ? ways : null;
   const found = seen && directionsOf(seen, axis);
   const isWrong = (d: ReturnType<typeof directionsOf> | null) => d !== null && d.against.length + d.doubled.length > 0;
-  const namesOf = (keys: string[]) => keys.map((k) => `\u2068${questionName(data, data.columns.find((c) => c.key === k)!)}\u2069`).join(locale === "ar" ? "، " : ", ");
+  const namesOf = (keys: string[]) => keys.map((k) => isolated(questionName(data, data.columns.find((c) => c.key === k)!), locale)).join(locale === "ar" ? "، " : ", ");
 
   const saveAs = async (reversed: string[]) => {
     if (min !== null && max !== null) setError(await onSave({ ...axis, reversed, name: axis.name.trim(), min, max }));
@@ -222,8 +224,9 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
                 <label className="da-check">
                   <input type="checkbox" checked={chosen} onChange={() => toggle(c.key)} />
                   <span>
-                    <bdi>{name}</bdi>
-                    {aboutOf(c) && <span className="sheet-meta"> {aboutOf(c)}</span>}
+                    <Mixed>{name}</Mixed>
+                    {" "}
+                    <Mixed className="sheet-meta">{aboutOf(c)}</Mixed>
                   </span>
                 </label>
                 {chosen && !total && (
@@ -517,7 +520,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
                 <li key={a.key}>
                   <div>
                     <strong>
-                      <bdi>{a.name}</bdi>
+                      <Mixed>{a.name}</Mixed>
                     </strong>
                     <p className="sheet-meta">
                       {total ? q.total.summary(list(a.items.map((k) => columnOf(k)?.name ?? k))) : q.axis.summary(a.items.length, a.min, a.max)}. {origin && (total ? q.total : q.axis).scored(column!.valid, origin.partial, origin.unscored)}

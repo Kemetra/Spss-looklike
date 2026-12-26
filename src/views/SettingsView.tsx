@@ -11,6 +11,7 @@ import { AiSettings } from "../components/AiSettings";
 import { Choice } from "../components/Choice";
 import { ClaudeLink } from "../components/ClaudeLink";
 import { MetricCard } from "../components/MetricCard";
+import { Mixed } from "../components/Mixed";
 import { MySettings } from "../components/MySettings";
 import { TEXT_SIZES, saveTextSize, savedTextSize } from "../textSize";
 import { THEMES, saveTheme, savedTheme } from "../theme";
@@ -293,7 +294,7 @@ export const SettingsView: React.FC<{
                 {adapters.map((a) => (
                   <tr key={a.adapterId}>
                     <td>
-                      <bdi>{a.displayName}</bdi>
+                      <Mixed>{a.displayName}</Mixed>
                     </td>
                     <td className="mono">{a.adapterId}</td>
                     <td className="mono">{a.adapterVersion}</td>
