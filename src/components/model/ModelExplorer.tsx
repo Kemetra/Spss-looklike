@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Expand, Maximize, Minus, Plus, RotateCcw, Shrink
 import { useI18n } from "../../i18n";
 import type { Estimate, Fact, ModelView } from "../../views/modelView";
 import { inLines } from "../Words";
-import { svgFile } from "../pictureFile";
+import { smallestLetters, svgFile } from "../pictureFile";
 import { SaveDrawing } from "../SaveDrawing";
 import { useRoom } from "../useRoom";
 import { boundsOf, joinedCurve, placeLabels, placeModel, route, toItem, type Box, type Curve, type ModelLayout } from "./layout";
@@ -573,7 +573,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           </label>
         )}
         <div className="xp-acts">
-          <SaveDrawing name={name} take={take} drawing={() => drawing.current} units={frame.w} />
+          <SaveDrawing name={name} take={take} letters={() => drawing.current && smallestLetters(drawing.current, frame.w)} />
           <button type="button" className="btn btn-sm" title={large ? undefined : tx("Whole window", "ملء النافذة")} onClick={() => (setLarge(!large), setZoom(null))}>
             {large ? <Shrink size={15} aria-hidden="true" /> : <Expand size={15} aria-hidden="true" />}
             <span>{large ? tx("Back to the page", "ارجع إلى الصفحة") : tx("Whole window", "ملء النافذة")}</span>
