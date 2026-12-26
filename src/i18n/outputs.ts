@@ -50,7 +50,7 @@ const en = {
   peopleHint: "Send it only to those who may see the answers",
   exportTitle: "Save the results",
   errors: {
-    save_failed: "The file could not be saved. If it is open in another program, close it and try again.",
+    save_failed: "The file could not be saved here. If it is open in another program, close it and try again. If not, choose another folder, such as Documents.",
     output_unreadable: "This is not an output file of this app, or it is damaged.",
     output_newer: "This file was saved by a newer version of the app. Update the app to open it.",
     output_too_large: "The list is larger than 100 MB, so it was not saved. Delete entries with many plots and try again.",
@@ -120,7 +120,7 @@ const ar: typeof en = {
   peopleHint: "أرسلها فقط لمن يحق له أن يرى الإجابات",
   exportTitle: "احفظ النتائج",
   errors: {
-    save_failed: "تعذر حفظ الملف. إذا كان مفتوحًا في برنامج آخر فأغلقه ثم حاول مرة أخرى.",
+    save_failed: "تعذر حفظ الملف هنا. إذا كان مفتوحًا في برنامج آخر فأغلقه ثم حاول مرة أخرى. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
     output_unreadable: "هذا ليس ملف مخرجات من هذا البرنامج، أو أنه تالف.",
     output_newer: "هذا الملف محفوظ بإصدار أحدث من البرنامج. حدّث البرنامج لتفتحه.",
     output_too_large: "حجم القائمة أكبر من 100 ميجابايت، فلم تُحفظ. احذف منها ما فيه رسوم كثيرة ثم حاول مرة أخرى.",
