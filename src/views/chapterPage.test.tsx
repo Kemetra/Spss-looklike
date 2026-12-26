@@ -62,6 +62,9 @@ describe("the page of the results chapter", () => {
   it("says the same decision beside the page and on it, and opens a part from its heading there", async () => {
     render(<Page items={[item("welch"), item("anova")]} first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", SEXES, ["welch"]), hypothesis("b", YEARS, ["anova"])] }} />);
     const page = screen.getByRole("region", { name: "As it will be saved" });
+    // A statistic never breaks at the end of a line.
+    expect(page.textContent).toMatch(/p\u00a0[=<]\u00a0\.\d/);
+    expect(page.textContent).not.toMatch(/ [=<] \.?\d/);
     // Nothing waits, so the parts stand closed.
     expect(head("Hypothesis 1")).toHaveAttribute("aria-expanded", "false");
     await press(within(page).getByRole("button", { name: "Edit: Hypothesis 2" }));

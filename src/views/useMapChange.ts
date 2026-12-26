@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { Choices } from "./analysisChoices";
 import { isStep, reopen, repeatStep } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
@@ -25,6 +26,8 @@ export interface Draft {
   from: "person" | "supervisor" | "chapter";
   /** The hypothesis that the person wants an analysis for. */
   about: string | null;
+  /** The analysis of that hypothesis that did not run, to begin with. */
+  tried?: Choices;
   /** The card of the supervisor's comment that this answers. */
   comment: string | null;
   /** "words": still to be read. "open": a list of changes to approve. */
@@ -332,7 +335,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     /** What the chapter still needs, as a list to approve. */
     complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", describes: true as const, ...(instead && { instead }) })) }),
     /** An analysis for a hypothesis that has none, chosen by hand. */
-    choose: (hypothesis: string) => start({ request: "", from: "chapter", state: "open", about: hypothesis }),
+    choose: (hypothesis: string, tried?: Choices) => start({ request: "", from: "chapter", state: "open", about: hypothesis, tried }),
     /** The reason for a change that was made before, for the chapter. */
     explain: (id: string, why: string) => outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes?.map((c) => (c.id === id ? { ...c, why } : c)) })),
     /** A method that the plan names and the study does not need any more. */
