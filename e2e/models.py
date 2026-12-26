@@ -4,6 +4,7 @@
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -114,7 +115,7 @@ def main():
             expect(result.locator(".xp-item")).to_have_count(12)
             shot("6-pls-drawing")
             shell.tables(page)
-            arrows = result.locator("h3", has_text="العلاقات المباشرة").locator("..").locator("tbody tr")
+            arrows = result.locator("h3", has_text=re.compile("^العلاقات المباشرة(?!:)")).locator("..").locator("tbody tr")
             expect(arrows).to_have_count(3)
             expect(page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox").first).to_be_disabled()
             page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="السهولة").uncheck()

@@ -73,9 +73,9 @@
 .cautions ul { display: grid; gap: 4px; margin: 4px 0 0; padding-inline-start: 1.4rem; font-family: var(--font-read); font-size: 0.9375rem; line-height: 1.75; }
 
 /* Details */
-.details { display: grid; gap: 28px; align-items: start; }
+.details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
 .details-nav { display: none; }
-.details-jump { position: sticky; z-index: 2; top: 45px; display: flex; align-items: center; gap: 10px; margin-top: -10px; padding-block: 8px; background: var(--surface-paper); color: var(--text-secondary); font-size: var(--text-sm); }
+.details-jump { position: sticky; z-index: 2; top: 39px; display: flex; align-items: center; gap: 10px; margin-top: -10px; padding-block: 8px; background: var(--surface-paper); color: var(--text-secondary); font-size: var(--text-sm); }
 .details-jump span { flex: none; }
 .details-jump .select { min-height: 36px; padding-block: 4px; font-size: var(--text-sm); }
 @container result (min-width: 760px) {

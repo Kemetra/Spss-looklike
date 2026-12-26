@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
 import { LookFrame } from "../components/LookFrame";
 import { PageTabs } from "../components/PageTabs";
@@ -380,10 +380,20 @@ export function ResultWorkspace<T extends string>({
     { id: "publish", label: tx("Publication", "معاينة النشر") },
   ];
   const shown = views.some((v) => v.id === view) || others.some((o) => o.id === view) ? view : "result";
+  const page = useRef<HTMLDivElement | null>(null);
+  const before = useRef(shown);
+  // Another view begins at its top, with the tabs still in sight. Before the effects of the views, which may go on to a table.
+  useLayoutEffect(() => {
+    if (before.current === shown) return;
+    before.current = shown;
+    const scroller = page.current?.closest<HTMLElement>(".pane-main");
+    const start = page.current?.querySelector<HTMLElement>(".rw-head")?.offsetHeight ?? 0;
+    if (scroller && scroller.scrollTop > start) scroller.scrollTop = start;
+  }, [shown]);
   // The drawing says it better, and a large model would take many lines.
   const about = lines.length > 0 && !explored ? <ModelEquation lines={lines} /> : report.heading?.about ? <p className="rw-about">{listInOrder(terms(report.heading.about), locale)}</p> : null;
   return (
-    <div className={`rw${fresh ? "" : " da-stale"}`}>
+    <div className={`rw${fresh ? "" : " da-stale"}`} ref={page}>
       <header className="rw-head">
         <div className="rw-name">
           <h2 className="an-result-title">{listInOrder(terms(report.heading?.name ?? report.title), locale)}</h2>
