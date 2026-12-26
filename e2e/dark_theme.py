@@ -16,7 +16,7 @@ from data_analysis import ROOT, wait
 from two_languages import WINDOW
 
 BRIDGE, UI = 14731, 14732
-PAGES = ("home", "plan", "data", "analyse", "outputs", "writing", "scripts", "study", "checks", "settings")
+PAGES = ("home", "map", "plan", "data", "analyse", "outputs", "writing", "scripts", "study", "checks", "settings")
 
 # Every text in sight against the colour behind it. Words in a drawing stand on a shape and not in it, so theme.test.ts measures those colours.
 FAINT = """() => {
