@@ -273,8 +273,8 @@ const WORDS: Record<string, Pair> = {
   direct_effect: ["Direct", "المباشرة"],
   total_indirect: ["All routes together", "كل المسارات معًا"],
   boot_se: ["SE", "الخطأ المعياري"],
-  boot_low: ["95% CI, low", "فترة الثقة 95%: من"],
-  boot_high: ["95% CI, high", "فترة الثقة 95%: إلى"],
+  boot_low: ["95% CI, Lower", "فترة الثقة 95%: من"],
+  boot_high: ["95% CI, Upper", "فترة الثقة 95%: إلى"],
   r2_change: ["Added R²", "الزيادة في معامل التحديد"],
   w_value: ["At the value", "عند القيمة"],
   p16: ["Low", "منخفض"],
@@ -1293,7 +1293,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       ...(t.subject ? { about: label(t.subject) } : {}),
       ...marksOf(t.id, numbers, keys, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
       ...ownMarks(t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
-      of: { id: t.id, columns: t.columns.map((c) => c.format), rows: t.rows.map((r) => r.label.key) },
+      of: { id: t.id, columns: t.columns.map((c) => c.id ?? c.format), rows: t.rows.map((r) => r.label.key) },
     };
   });
   const tables = written(inSpssOrder(result));

@@ -86,8 +86,8 @@ export const TEST_WORDS: Record<string, Pair> = {
   first_percent: ["First %", "الأولى %"],
   second_percent: ["Second %", "الثانية %"],
   diff_percent: ["Difference (points)", "الفرق (نقطة مئوية)"],
-  ci_low_percent: ["95% CI, low", "فترة الثقة 95%: من"],
-  ci_high_percent: ["95% CI, high", "فترة الثقة 95%: إلى"],
+  ci_low_percent: ["95% CI, Lower", "فترة الثقة 95%: من"],
+  ci_high_percent: ["95% CI, Upper", "فترة الثقة 95%: إلى"],
 };
 
 export const TEST_NOTES: Record<string, (x: string) => Pair> = {

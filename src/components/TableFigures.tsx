@@ -47,11 +47,13 @@ export const MatrixFigure: React.FC<{ figure: Matrix }> = ({ figure: { caption, 
   const ar = locale === "ar";
   const { width: names, tall } = namesOf(rows, 236);
   const longest = Math.max(...rows.flatMap((r) => r.cells.map((c) => (c ? widthOf(c.text, NAME, 500) : 0))));
-  const cell = Math.max(longest + 10, Math.min(104, (FULL - names - GAP) / columns.length));
+  // A column is wide enough for the longest word over it, where the paper has the room.
+  const word = Math.max(...columns.flatMap((c) => c.split(" ").map((x) => widthOf(x, 12.5) * 1.06 + 8)));
+  const cell = Math.max(longest + 10, Math.min(Math.max(104, Math.min(150, word)), (FULL - names - GAP) / columns.length));
   const w = Math.max(names + GAP + cell * columns.length, 460);
   // Columns that are too narrow for their names have the number of the row that carries the same name.
   const same = columns.length > 2 && columns.every((c) => rows.some((r) => r.name === c));
-  const fits = columns.every((c) => inLines(c, cell - 8, 3, 12.5).every((l) => !l.endsWith("…")));
+  const fits = word <= cell && columns.every((c) => inLines(c, cell - 8, 3, 12.5).every((l) => !l.endsWith("…")));
   const counted = same && !fits;
   const heads = counted ? 1 : Math.max(...columns.map((c) => inLines(c, cell - 8, 3, 12.5).length));
   const top = heads * 17 + 8;

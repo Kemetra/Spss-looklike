@@ -50,8 +50,8 @@ export const MORE_PROBABILITIES = ["p_change", "p_plain"];
 
 const PEOPLE_PERCENT: Pair = ["Of the people %", "من الأشخاص %"];
 const EFFECT: Record<string, Pair> = {
-  effect_low: ["Effect size, 95% CI low", "حجم الأثر، فترة الثقة 95%: من"],
-  effect_high: ["Effect size, 95% CI high", "حجم الأثر، فترة الثقة 95%: إلى"],
+  effect_low: ["Effect size, 95% CI, Lower", "حجم الأثر، فترة الثقة 95%: من"],
+  effect_high: ["Effect size, 95% CI, Upper", "حجم الأثر، فترة الثقة 95%: إلى"],
 };
 const TIMES: [suffix: string, name: Pair][] = [
   ["welch", ["Welch", "ولش"]],
@@ -124,8 +124,8 @@ const WORDS: Record<string, Record<string, Pair>> = {
     n: ["Number", "العدد"],
     answered: ["Answered", "عدد من أجابوا"],
     share_percent: ["In the sample %", "في العينة %"],
-    low_percent: ["95% CI low", "فترة الثقة 95%: من"],
-    high_percent: ["95% CI high", "فترة الثقة 95%: إلى"],
+    low_percent: ["95% CI, Lower", "فترة الثقة 95%: من"],
+    high_percent: ["95% CI, Upper", "فترة الثقة 95%: إلى"],
     known_percent: ["Known %", "المعروفة %"],
   },
   many_choices: {
@@ -133,8 +133,8 @@ const WORDS: Record<string, Record<string, Pair>> = {
     n: ["Number", "العدد"],
     answers_percent: ["Of the choices %", "من الاختيارات %"],
     people_percent: PEOPLE_PERCENT,
-    low_percent: ["Of the people, 95% CI low", "من الأشخاص، فترة الثقة 95%: من"],
-    high_percent: ["Of the people, 95% CI high", "من الأشخاص، فترة الثقة 95%: إلى"],
+    low_percent: ["Of the people, 95% CI, Lower", "من الأشخاص، فترة الثقة 95%: من"],
+    high_percent: ["Of the people, 95% CI, Upper", "من الأشخاص، فترة الثقة 95%: إلى"],
     chi2: ["Chi-square", "مربع كاي"],
     p_exact: ["Exact P (Fisher)", "القيمة الدقيقة (فيشر)"],
   },

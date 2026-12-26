@@ -300,7 +300,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
         type: "forest",
         title: titled(plan.name, t),
         caption: L(plan.caption),
-        x: titled(plan.name, t),
+        x: plan.head ? L(plan.head) : heading(plan.value),
         none,
         ...(plan.guide && none !== null ? { guide: L(plan.guide) } : {}),
         ...(plan.ratio ? { ratio: true } : {}),
@@ -331,7 +331,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
     const rows = [...range(effects.keys.length).flatMap((i) => row(effects, i, "ci_low", "ci_high", effects.names[i])), ...range(indirect.keys.length).flatMap((i) => row(indirect, i, "boot_low", "boot_high", indirect.names[i]))];
     if (rows.length > 1 && rows.length <= MOST) {
       const name: Pair = ["The total, direct and indirect relationships with their 95% intervals", "العلاقة الكلية والمباشرة وغير المباشرة مع فترات الثقة 95%"];
-      add(indirect, { type: "forest", title: L(name), caption: L(["All of them are B values in the units of the result, so they can be compared.", "كلها معاملات B بوحدة النتيجة، لذلك يمكن مقارنتها ببعضها."]), x: L(name), none: 0, heads: [`B ${interval}`], rows });
+      add(indirect, { type: "forest", title: L(name), caption: L(["All of them are B values in the units of the result, so they can be compared.", "كلها معاملات B بوحدة النتيجة، لذلك يمكن مقارنتها ببعضها."]), x: "B", none: 0, heads: [`B ${interval}`], rows });
     }
   }
 
@@ -349,7 +349,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
             type: "forest",
             title: L(name),
             caption: L(["The circle is the average. The line is no confidence interval: it reaches one standard deviation to each side.", "الدائرة هي المتوسط. والخط ليس فترة ثقة، بل يمتد انحرافًا معياريًا واحدًا على كل جانب."]),
-            x: L(name),
+            x: L(["Mean", "المتوسط"]),
             none: null,
             heads: [L(["Mean", "المتوسط"]), "SD", "N"],
             rows,

@@ -1,5 +1,5 @@
 import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
-import { findingsOf } from "./findings";
+import { findingsOf, SIZES } from "./findings";
 
 /**
  * How one finished result is laid out for reading: its model in one line, the few numbers that carry it, and its tables in parts.
@@ -37,6 +37,8 @@ interface Wanted {
   row?: string;
   name: Pair;
   term?: string;
+  /** The symbol by the key of the row, where the kind of number depends on the test. */
+  terms?: Record<string, string>;
   /** Columns with the two ends of the interval. */
   range?: [low: string, high: string];
   /** How sure the interval is, in percent, where it is not 95. */
@@ -54,10 +56,11 @@ const FIT: Wanted[] = [
   { table: "sem_fit", column: "value", row: "rmsea", name: ["Misfit per degree of freedom", "خطأ الاقتراب"], term: "RMSEA", range: ["ci_low", "ci_high"], level: 90 },
   { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR" },
 ];
-const D: Wanted = { table: "effect_size", column: "value", name: ["Size of the effect", "حجم الأثر"], range: ["ci_low", "ci_high"] };
+/** The size of the effect. A report has one of these tables, by the test that it belongs to. */
+const D = ["effect_size", "anova_effect_size", "test_effect_size"].map((table): Wanted => ({ table, column: "value", name: ["Size of the effect", "حجم الأثر"], terms: SIZES, range: ["ci_low", "ci_high"] }));
 
 /** The numbers that a reader looks for first, for each kind of result. A number whose cell is missing is left out. */
-const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
+export const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
   regression: [
     { table: "model", column: "r2", name: R2, term: "R²", beside: [["R²adj", "adj_r2"]] },
     // With robust errors, the usual F says something else than the sentences.
@@ -66,12 +69,12 @@ const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
     { table: "model", column: "see", name: ["Typical miss of the model", "الخطأ المعياري للتقدير"], term: "SEE" },
   ],
   compare_groups: [
-    { table: "t_test", column: "diff", row: "welch", name: ["Difference of the averages", "الفرق بين المتوسطين"], range: ["ci_low", "ci_high"] },
-    { table: "t_test", column: "t", row: "welch", name: ["Welch's test", "اختبار ولش"], term: "t", beside: [["df", "df"], ["p", "p"]] },
+    { table: "t_test", column: "diff", row: "unequal", name: ["Difference of the averages", "الفرق بين المتوسطين"], range: ["ci_low", "ci_high"] },
+    { table: "t_test", column: "t", row: "unequal", name: ["Welch's test", "اختبار ولش"], term: "t", beside: [["df", "df"], ["p", "p"]] },
     { table: "welch_anova", column: "f", name: ["Welch's test", "اختبار ولش"], term: "F", beside: [["df", "df1"], ["", "df2"], ["p", "p"]] },
     { table: "mann_whitney", column: "u", name: ["Mann-Whitney test", "اختبار مان ويتني"], term: "U", beside: [["p", "p"]] },
     { table: "kruskal", column: "h", name: ["Kruskal-Wallis test", "اختبار كروسكال واليس"], term: "H", beside: [["df", "df"], ["p", "p"]] },
-    D,
+    ...D,
   ],
   repeated: [
     { table: "paired_test", column: "diff", name: ["Average change", "متوسط التغير"], range: ["ci_low", "ci_high"] },
@@ -79,7 +82,7 @@ const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
     { table: "repeated_anova", column: "f", name: ["Repeated measures test", "اختبار القياسات المتكررة"], term: "F", beside: [["df", "df1"], ["", "df2"], ["p", "p"]] },
     { table: "friedman", column: "chi2", name: ["Friedman's test", "اختبار فريدمان"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
     { table: "wilcoxon", column: "z", name: ["Wilcoxon's test", "اختبار ويلكوكسون"], term: "z", beside: [["p", "p"]] },
-    D,
+    ...D,
   ],
   reliability: [
     { table: "reliability", column: "alpha", name: ["Reliability", "الثبات"], term: "α", range: ["ci_low", "ci_high"] },
@@ -87,7 +90,7 @@ const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
   ],
   association: [
     { table: "chi_square", column: "chi2", name: ["Chi-square test", "اختبار مربع كاي"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
-    { table: "effect_size", column: "value", name: ["Strength of the link", "قوة الارتباط"], term: "V" },
+    { table: "test_effect_size", column: "value", name: ["Strength of the link", "قوة الارتباط"], terms: SIZES },
   ],
   logistic: [
     { table: "omnibus", column: "chi2", name: ["The model as a whole", "النموذج كله"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
@@ -145,7 +148,31 @@ function keyNumber(report: AnalysisReport, w: Wanted, L: (p: Pair) => string): K
     else parts.push(equals(name, text));
   }
   if (low !== null && high !== null) parts.unshift(`${w.level ?? 95}% CI [${low}, ${high}]`);
-  return [{ name: L(w.name), value, ...(w.term ? { term: w.term } : {}), ...(parts.length > 0 ? { beside: parts.join(" · ") } : {}) }];
+  const table = report.tables.find((t) => t.of?.id === w.table);
+  const term = w.term ?? w.terms?.[w.row ?? table?.of?.rows[0] ?? ""];
+  return [{ name: L(w.name), value, ...(term ? { term } : {}), ...(parts.length > 0 ? { beside: parts.join(" · ") } : {}) }];
+}
+
+/** The test of each group, and of the two together. The model as a whole says little there. */
+function effectsOf(result: DataAnalysisResult, report: AnalysisReport): KeyNumber[] {
+  const table = report.tables.find((t) => t.of?.id === "between_effects");
+  const own = result.tables.find((t) => t.id === "between_effects")?.rows.filter(({ label }) => label.names.length > 1 || [result.group, result.second].includes(label.names[0]));
+  return (own ?? []).flatMap(({ label }) => {
+    const [cell, name] = [(column: string, row = label.key) => cellOf(report, "between_effects", column, row), table?.rows[table.of!.rows.indexOf(label.key)]?.[0]];
+    const [value, size, p] = [cell("f"), cell("partial_eta2"), cell("p")];
+    if (!value || !name) return [];
+    const df = [cell("df"), cell("df", "error")].filter(Boolean).join(", ");
+    return [{ name, term: "F", value, beside: [df && `df = ${df}`, p && equals("p", p), size && `${SIZES.partial_eta_squared} = ${size}`].filter(Boolean).join(" · ") }];
+  });
+}
+
+/** How many people stand behind each pair of columns, where that is not the same for all of them. */
+function inEachPair(report: AnalysisReport, L: (p: Pair) => string): KeyNumber | null {
+  const table = report.tables.find((t) => t.of?.id === "correlation_pairs");
+  const at = table?.of?.columns.indexOf("n") ?? -1;
+  const counts = (table?.numbers ?? []).flatMap((row, i) => (at < 0 || row[at] === null ? [] : [{ n: row[at]!, text: table!.rows[i][at + 1] }])).sort((a, b) => a.n - b.n);
+  if (counts.length === 0 || counts[0].n === counts.at(-1)!.n) return null;
+  return { name: L(["People in each pair", "عدد المشاركين في كل ارتباط"]), term: "N", value: L([`${counts[0].text} to ${counts.at(-1)!.text}`, `من ${counts[0].text} إلى ${counts.at(-1)!.text}`]), beside: L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) };
 }
 
 const MOST_KEYS = 5;
@@ -162,11 +189,13 @@ export function keyNumbers(result: DataAnalysisResult, report: AnalysisReport): 
       if (r2 >= 0 && row[r2 + 1]) keys.push({ name: L([`Explained of ${table!.rows[i][0]}`, `المفسَّر من ${table!.rows[i][0]}`]), term: "R²", value: row[r2 + 1] });
     }
   }
+  if (result.analysis === "factorial") keys.unshift(...effectsOf(result, report));
   if (keys.length === 0) {
     const findings = findingsOf(result, report.locale).filter((f) => f.main && f.stat);
     if (findings.length <= 3) for (const f of findings) keys.push({ name: f.label, value: f.stat });
   }
-  const people: KeyNumber[] = result.rowsTotal > 0 ? [{ name: L(["People in it", "عدد المشاركين"]), term: "N", value: String(result.rowsUsed), beside: L([`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]) }] : [];
+  const each = result.analysis === "correlation" ? inEachPair(report, L) : null;
+  const people: KeyNumber[] = each ? [each] : result.rowsTotal > 0 ? [{ name: L(["People in it", "عدد المشاركين"]), term: "N", value: String(result.rowsUsed), beside: L([`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]) }] : [];
   return [...keys.slice(0, MOST_KEYS), ...people];
 }
 

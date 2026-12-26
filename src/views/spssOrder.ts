@@ -8,8 +8,8 @@ type Cell = number | null | ResultLabel[];
 export interface ShownTable {
   id: string;
   subject: ResultLabel | null;
-  /** `format` is the kind of number in the column; the visible name can be another word. */
-  columns: { label: ResultLabel; format: string }[];
+  /** `format` is the kind of number in the column; the visible name can be another word. `id` tells apart two columns of one kind. */
+  columns: { label: ResultLabel; format: string; id?: string }[];
   /** `about` stands before the label. `format` replaces the column's, where one row holds one kind of number. */
   rows: { label: ResultLabel; about?: ResultLabel; format?: string; cells: Cell[] }[];
 }
@@ -66,7 +66,7 @@ function independentSamples(t: ResultTable, levene: ResultTable | undefined): Sh
   const test = levene && pick(levene, [["f", "levene_f"], ["p", "levene_p"]]);
   return {
     ...shown,
-    columns: [...(test?.columns ?? []), ...shown.columns],
+    columns: [...(test?.columns ?? []).map((c) => ({ ...c, id: c.label.key })), ...shown.columns],
     rows: rows.map((r) => ({
       label: r.label.key === "welch" ? word("unequal") : r.label,
       cells: [...(test?.columns.map((_, i) => (r.label.key === "equal" ? test.rows[0].cells[i] : null)) ?? []), ...r.cells],

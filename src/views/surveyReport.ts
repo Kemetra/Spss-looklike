@@ -46,7 +46,7 @@ export const SURVEY_POINTS = ["trend_points"];
 export const SURVEY_COUNTS = ["first_n", "before_n", "after_n", "clouds"];
 export const SURVEY_ONE_DECIMAL = ["i2", "expected_n", "part1", "part2"];
 
-const RANGE: Record<string, Pair> = { ci_low: ["95% CI, low", "فترة الثقة 95%: من"], ci_high: ["95% CI, high", "فترة الثقة 95%: إلى"] };
+const RANGE: Record<string, Pair> = { ci_low: ["95% CI, Lower", "فترة الثقة 95%: من"], ci_high: ["95% CI, Upper", "فترة الثقة 95%: إلى"] };
 const upTo = (from: number, to: number, key: string, pair: (n: number) => Pair) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`${key}${from + i}`, pair(from + i)]));
 const SIDES: Record<string, Pair> = {
   strong_percent: ["Of the high scorers %", "من أصحاب الدرجات العالية %"],

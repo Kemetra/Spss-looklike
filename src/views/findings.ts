@@ -213,7 +213,7 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
 }
 
 /** The letters that stand for the effect sizes of the tests. */
-const SIZES: Record<string, string> = {
+export const SIZES: Record<string, string> = {
   cohen_d: "d",
   cohen_dz: "dz",
   eta_squared: "η²",

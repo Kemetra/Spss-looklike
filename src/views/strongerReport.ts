@@ -52,7 +52,7 @@ export const STRONGER_ONE_DECIMAL = ["importance", "hits", "by_chance"];
 export const JOINT_ARROWS = ["joint_paths", "joint_through"];
 export const JOINT_PAIRS = ["joint_pooled", "joint_left"];
 
-const RANGE: Record<string, Pair> = { ci_low: ["95% CI, low", "فترة الثقة 95%: من"], ci_high: ["95% CI, high", "فترة الثقة 95%: إلى"] };
+const RANGE: Record<string, Pair> = { ci_low: ["95% CI, Lower", "فترة الثقة 95%: من"], ci_high: ["95% CI, Upper", "فترة الثقة 95%: إلى"] };
 const SE: Record<string, Pair> = { se: ["Std. Error", "الخطأ المعياري"], z: ["z", "z"] };
 const LEVELS: Record<string, Pair> = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`level${i * 10}`, [`${i * 10}% of the way up`, `\u200e${i * 10}%\u200e من المدى`]]));
 
@@ -110,8 +110,8 @@ const WORDS: Record<string, Record<string, Pair>> = {
     highest_without: ["Highest without one study", "الأعلى بدون دراسة واحدة"],
     indirect: ["Through others", "عبر غيره"],
     total: ["Total", "الكلي"],
-    total_low: ["Total, 95% CI, low", "الكلي، فترة الثقة 95%: من"],
-    total_high: ["Total, 95% CI, high", "الكلي، فترة الثقة 95%: إلى"],
+    total_low: ["Total, 95% CI, Lower", "الكلي، فترة الثقة 95%: من"],
+    total_high: ["Total, 95% CI, Upper", "الكلي، فترة الثقة 95%: إلى"],
     total_p: ["Sig. (total)", "القيمة الاحتمالية (الكلي)"],
     chi_square: ["Chi-square", "مربع كاي"],
     rmsea: ["RMSEA", "RMSEA"],

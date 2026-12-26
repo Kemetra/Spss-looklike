@@ -32,8 +32,8 @@ const USUAL_CVI = 0.78;
 export const RATER_COUNTS = ["experts", "accepted", "needed"];
 
 const EFFECT: Record<string, Pair> = {
-  effect_low: ["Effect size, 95% CI low", "حجم الأثر، فترة الثقة 95%: من"],
-  effect_high: ["Effect size, 95% CI high", "حجم الأثر، فترة الثقة 95%: إلى"],
+  effect_low: ["Effect size, 95% CI, Lower", "حجم الأثر، فترة الثقة 95%: من"],
+  effect_high: ["Effect size, 95% CI, Upper", "حجم الأثر، فترة الثقة 95%: إلى"],
 };
 const WORDS: Record<string, Record<string, Pair>> = {
   raters: {
