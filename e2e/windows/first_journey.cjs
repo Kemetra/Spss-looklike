@@ -1,6 +1,6 @@
 // The first day of a person who is not a programmer, on a computer without R and without WebView2:
-// the installer page by page, an Excel file, steps to get R, an analysis, a Word table, a second
-// install over the first, and removing the app. Runs only on a throw-away GitHub Windows machine.
+// the installer page by page, an Excel file, steps to get R, an analysis, a Word table, a second analysis,
+// the thesis in a file, a second install over the first, the saved thesis again, and removing the app. Runs only on a throw-away GitHub Windows machine.
 //
 // node first_journey.cjs SETUP.exe SHOTS
 const { chromium } = require("playwright-core");
@@ -13,6 +13,7 @@ const [setup, shots] = process.argv.slice(2).map((p) => path.resolve(p));
 const work = path.join(os.homedir(), "Documents", "رسالتي");
 const excel = path.join(work, "ردود الاستبيان.xlsx");
 const word = path.join(work, "جدول المقارنة.docx");
+const thesis = path.join(work, "رسالة الماجستير.tsout");
 const installed = path.join(process.env.LOCALAPPDATA, "Thesis Studio");
 const app = path.join(installed, "thesis-studio.exe");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -28,7 +29,8 @@ const hands = (...args) => {
   return run.stdout;
 };
 const python = (...args) => execFileSync("python", [path.join(__dirname, "make_excel.py"), ...args], { encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" } }).trim();
-const running = () => spawnSync("tasklist", ["/FI", "IMAGENAME eq thesis-studio.exe"], { encoding: "utf8" }).stdout.includes("thesis-studio.exe");
+const instances = () => spawnSync("tasklist", ["/FI", "IMAGENAME eq thesis-studio.exe"], { encoding: "utf8" }).stdout.split("thesis-studio.exe").length - 1;
+const running = () => instances() > 0;
 const closeApp = async () => {
   spawnSync("taskkill", ["/IM", "thesis-studio.exe"]);
   for (let i = 0; i < 40 && running(); i++) await sleep(250);
@@ -90,6 +92,15 @@ async function installR() {
     await page.getByRole("tab", { name: "التفاصيل العلمية", exact: true }).click();
     await page.locator("section[aria-label='النتيجة'] table").first().waitFor();
   };
+  const go = (menu) => page.locator(`[data-menu="${menu}"]`).click();
+  const fileMenu = async (act) => {
+    await page.locator(".topbar .top-menu").click();
+    await page.locator(`.topbar .act-list [data-act="${act}"]`).click();
+  };
+  /** The results of the open thesis. */
+  const results = () => page.locator(".sidepanel .outline-item:not(.out-table)");
+  /** What the open result says, with every table. */
+  const read = () => page.locator(".main-content").innerText();
   await page.locator(".r-setup").waitFor();
   await shot("2-start-without-R");
 
@@ -131,7 +142,23 @@ async function installR() {
   console.log(table);
   for (const mean of means) need(table.includes(mean), `The average ${mean} is not in the Word file`);
 
-  // 6. The next day: the work is still there.
+  // 6. A second analysis, and both of them in a file of the thesis.
+  // Pressed again, it leaves the analysis that is open.
+  await go("analyse");
+  await page.locator('.cat-entry[data-kind="correlation"]').click();
+  for (const name of ["العمر", "الرضا"]) await page.locator(".an-form .da-columns").first().getByRole("checkbox", { name }).check();
+  await button("شغّل التحليل").click();
+  await openTables();
+  await shot("7-second-result");
+  await go("outputs");
+  await fileMenu("save");
+  hands("-Do", "file", "-Path", thesis, "-Name", "7-save-thesis");
+  await page.locator(".top-thesis", { hasText: /رسالة الماجستير.*محفوظة/ }).waitFor();
+  const saved = JSON.parse(fs.readFileSync(thesis, "utf8")).items.map((i) => i.result.analysis);
+  need(saved.join() === "compare_groups,correlation", `The thesis file holds: ${saved.join(", ")}`);
+  need(!fs.readdirSync(work).some((f) => f.endsWith(".tmp")), "A draft was left beside the thesis");
+
+  // 7. The next day: the work is still there.
   await browser.close();
   await closeApp();
   hands("-Do", "wizard", "-Program", setup, "-Name", "8-install-again");
@@ -143,20 +170,41 @@ async function installR() {
   need((await page.locator(".r-setup").count()) === 0, "The app asks for R again");
   await shot("9-continued");
   say("the work continued after installing over the first install");
+
+  // 8. A second start beside the open window is turned away, so that two windows never write over each other.
+  spawn(app, { detached: true, stdio: "ignore" }).unref();
+  need(hands("-Do", "message", "-Name", "10-second-start").includes("already open"), "The second start does not say that the app is open");
+  for (let i = 0; i < 40 && instances() > 1; i++) await sleep(250);
+  need(instances() === 1, "The second start did not end");
+
+  // 9. An empty thesis, and the saved one opened from its file with both results.
+  await fileMenu("new");
+  await page.locator(".top-thesis", { hasText: "رسالة الماجستير" }).waitFor({ state: "detached" });
+  await fileMenu("open");
+  hands("-Do", "file", "-Path", thesis, "-Name", "11-open-thesis");
+  await page.locator(".top-thesis", { hasText: /رسالة الماجستير.*محفوظة/ }).waitFor();
+  await go("outputs");
+  await results().nth(1).waitFor();
+  need((await results().count()) === 2, `The thesis opened with ${await results().count()} results`);
+  await results().first().click();
+  const again = await read();
+  for (const mean of means) need(again.includes(mean), `The average ${mean} is not in the thesis that was opened again`);
+  await shot("11-thesis-again");
+  say("the saved thesis opened again with both results");
   await browser.close();
   await closeApp();
 
-  // 7. If WebView2 disappears later, the app says so.
+  // 10. If WebView2 disappears later, the app says so.
   console.log(execFileSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "remove_webview2.ps1")], { encoding: "utf8" }));
   spawn(app, { detached: true, stdio: "ignore" }).unref();
-  need(hands("-Do", "message", "-Name", "10-without-webview2").includes("WebView2"), "The message does not name WebView2");
+  need(hands("-Do", "message", "-Name", "12-without-webview2").includes("WebView2"), "The message does not name WebView2");
   for (let i = 0; i < 20 && running(); i++) await sleep(250);
 
-  // 8. Removing the app leaves the person's files alone.
+  // 11. Removing the app leaves the person's files alone.
   spawnSync(path.join(installed, "uninstall.exe"), ["/S"]);
   for (let i = 0; i < 60 && fs.existsSync(app); i++) await sleep(500);
   need(!fs.existsSync(app), "The app was not removed");
-  need(fs.existsSync(excel) && fs.existsSync(word), "Removing the app touched the person's files");
+  need([excel, word, thesis].every((f) => fs.existsSync(f)), "Removing the app touched the person's files");
   say("removed; the person's files are still there");
 })().catch((e) => {
   console.error(e);
