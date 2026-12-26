@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import { Check, FileSpreadsheet, FileText, FlaskConical, ListTodo, Lock, Plus, Send, Waypoints, X, type LucideIcon } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { pickDataFileDialog, pickOpenFileDialog } from "../api/client";
@@ -27,27 +27,32 @@ import type { MapSession } from "./useThesisMap";
 /** More than this is more than hypotheses need, and costs the person money. */
 const MOST_LETTERS = 24_000;
 
-const FileCard: React.FC<{ icon: LucideIcon; name: string | null; label: string; hint: string; facts?: string; ready: string; disabled: boolean; onPick: () => void; onRemove?: () => void; removeLabel?: string }> = ({ icon: Icon, name, label, hint, facts, ready, disabled, onPick, onRemove, removeLabel }) => (
-  <div className={`tm-file${name === null ? " tm-empty" : ""}`}>
-    <button type="button" onClick={onPick} disabled={disabled} aria-label={name === null ? label : `${label}: ${name}`}>
-      <span className="tm-file-icon">{name === null ? <Plus size={26} aria-hidden="true" /> : <Icon size={26} aria-hidden="true" />}</span>
-      <strong>
-        <Mixed>{name ?? label}</Mixed>
-      </strong>
-      <span className="tm-muted">{name === null ? hint : facts}</span>
-      {name !== null && (
-        <span className="tm-ready">
-          <Check size={15} aria-hidden="true" /> {ready}
+const FileCard: React.FC<{ icon: LucideIcon; name: string | null; label: string; hint: string; facts?: string; ready: string; disabled: boolean; onPick: () => void; onRemove?: () => void; removeLabel?: string }> = ({ icon: Icon, name, label, hint, facts, ready, disabled, onPick, onRemove, removeLabel }) => {
+  const about = useId();
+  return (
+    <div className={`tm-file${name === null ? " tm-empty" : ""}`}>
+      <button type="button" onClick={onPick} disabled={disabled} aria-label={name === null ? label : `${label}: ${name}`} aria-describedby={name === null ? about : `${about} ${about}ready`}>
+        <span className="tm-file-icon">{name === null ? <Plus size={26} aria-hidden="true" /> : <Icon size={26} aria-hidden="true" />}</span>
+        <strong>
+          <Mixed>{name ?? label}</Mixed>
+        </strong>
+        <span id={about} className="tm-muted" aria-hidden="true">
+          {name === null ? hint : facts}
         </span>
-      )}
-    </button>
-    {name !== null && onRemove && (
-      <button type="button" className="tm-file-remove" onClick={onRemove} aria-label={removeLabel} title={removeLabel}>
-        <X size={15} aria-hidden="true" />
+        {name !== null && (
+          <span id={`${about}ready`} className="tm-ready" aria-hidden="true">
+            <Check size={15} aria-hidden="true" /> {ready}
+          </span>
+        )}
       </button>
-    )}
-  </div>
-);
+      {name !== null && onRemove && (
+        <button type="button" className="tm-file-remove" onClick={onRemove} aria-label={removeLabel} title={removeLabel}>
+          <X size={15} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+};
 
 /** The first page of the map: the plan, the data, and what would leave the computer. */
 export const MapStart: React.FC<{

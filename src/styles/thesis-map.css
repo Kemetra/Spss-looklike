@@ -53,8 +53,8 @@
 .tm-paste > .row-wrap { justify-content: center; gap: 4px 28px; }
 .tm-paste > form { width: 100%; }
 .tm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--sp-4) var(--sp-6); }
-.tm-send h2 { display: flex; align-items: center; gap: 9px; font-size: 0.98rem; font-weight: 650; }
-.tm-send h2 svg { flex: none; color: var(--accent); }
+.tm-send :is(h2, h3) { display: flex; align-items: center; gap: 9px; font-size: 0.98rem; font-weight: 650; }
+.tm-send :is(h2, h3) svg { flex: none; color: var(--accent); }
 .tm-send ul { margin: 8px 0 0; padding-inline-start: 22px; line-height: 1.95; }
 .tm-sections { display: grid; gap: 4px; max-height: 17rem; overflow: auto; padding: 4px; }
 

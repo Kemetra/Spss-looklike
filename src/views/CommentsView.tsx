@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, FolderOpen, Link2, Plus, Trash2, Waypoints } from "lucide-react";
+import { ArrowLeft, ArrowRight, FolderOpen, Link2, Plus, Trash2 } from "lucide-react";
 import { api, pickOpenFileDialog } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
@@ -11,9 +11,11 @@ import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { commentsText, explainCommentsError } from "../i18n/comments";
 import { useLook } from "../look";
-import type { DatasetSummary, WordComment } from "../types/dataAnalysis";
+import type { DatasetSummary, Preparation, WordComment } from "../types/dataAnalysis";
+import { CommentAsks, NextComments, SendComments, useAsking } from "./CommentChanges";
+import { isOpen } from "./commentReading";
 import { CARD_STATES, CLOSED, hintsFor, merge, numbersFor, sourceOf, suggestedFor, tableOf, typedCards, type CardState, type CommentCard, type HintPlace } from "./comments";
-import { buildReplies, isUnanswered } from "./commentsReport";
+import { buildReplies, isUnanswered, stateIn } from "./commentsReport";
 import { blocksOnPaper } from "./paper";
 import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
@@ -22,22 +24,26 @@ import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { useDataToday } from "./filesNow";
 import { checkThesis } from "./thesisCheck";
+import type { ChangeSession } from "./useMapChange";
 import type { useOutputs } from "./useOutputs";
 import "../styles/desk.css";
 
 /** The table of all comments and replies, which the list begins with. */
 const SHEET = "sheet";
+/** What goes to the assistant so that it reads the comments. */
+const SENDING = "sending";
 /** A comment longer than this is a text to read, not a title. */
 const LONG = 160;
 
 const CardBody: React.FC<{
   card: CommentCard;
   items: OutputItem[];
+  change: ChangeSession;
   onChange: (patch: Partial<CommentCard>) => void;
-  onAsk: (request: string) => void;
+  onAnswer: (card: CommentCard) => void;
   onGoTo: (place: HintPlace) => void;
   onShowResult: (itemId: string) => void;
-}> = ({ card, items, onChange, onAsk, onGoTo, onShowResult }) => {
+}> = ({ card, items, change, onChange, onAnswer, onGoTo, onShowResult }) => {
   const { locale } = useI18n();
   const t = commentsText[locale];
   const date = (at: string | null) => (at && !Number.isNaN(Date.parse(at)) ? new Date(at).toLocaleDateString(locale === "ar" ? "ar-EG" : "en-GB") : "");
@@ -85,15 +91,7 @@ const CardBody: React.FC<{
           )}
         </div>
       )}
-      {!CLOSED.includes(card.state) && card.text.trim() && (
-        <div className="row-wrap">
-          <button type="button" className="btn btn-sm" onClick={() => onAsk(card.text.trim())}>
-            <Waypoints size={15} aria-hidden="true" />
-            {t.ask}
-          </button>
-          <span className="sheet-meta">{t.askHint}</span>
-        </div>
-      )}
+      {isOpen(card) && card.text.trim() && <CommentAsks card={card} change={change} onAnswer={onAnswer} />}
       {hints.length > 0 && (
         <div>
           <h3 className="field-label">{t.mayHelp}</h3>
@@ -200,12 +198,18 @@ const CardBody: React.FC<{
 export const CommentsView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
   data: DatasetSummary | null;
+  preparation: Preparation;
+  /** What a comment asks for, and what came of it. */
+  session: ChangeSession;
+  /** The comment that the page opens at. */
+  at: string | null;
   /** Takes the comment to the page that shows what it would change. */
-  onAsk: (request: string) => void;
+  onAnswer: (card: CommentCard) => void;
+  onSettings: () => void;
   onGoTo: (place: HintPlace) => void;
   onShowResult: (itemId: string) => void;
   onBack: () => void;
-}> = ({ outputs, data, onAsk, onGoTo, onShowResult, onBack }) => {
+}> = ({ outputs, data, preparation, session, at: first, onAnswer, onSettings, onGoTo, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
   const t = commentsText[locale];
   const look = useLook();
@@ -214,7 +218,7 @@ export const CommentsView: React.FC<{
   const [named, setNamed] = useState<string | null>(null);
   const author = named ?? desk.at(-1)?.author ?? "";
   const [filter, setFilter] = useState<CardState | "all">("all");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState(first);
   const [removed, setRemoved] = useState<{ card: CommentCard; index: number } | null>(null);
   const [reading, setReading] = useState(false);
   const [found, setFound] = useState<{ lines: string[] } | { error: unknown } | null>(null);
@@ -225,8 +229,10 @@ export const CommentsView: React.FC<{
   const page = useMemo(() => blocksOnPaper(reportIn(files.shown), files.shown), [reportIn, files.shown]);
   const top = useRef<HTMLElement | null>(null);
 
+  const asked = useAsking(desk, session, data);
+  const sending = picked === SENDING && asked.canRead;
   // The first comment that still needs work, until the person picks one.
-  const card = picked === SHEET ? null : (desk.find((c) => c.id === picked) ?? desk.find((c) => !CLOSED.includes(c.state)) ?? null);
+  const card = picked === SHEET || sending ? null : (desk.find((c) => c.id === picked) ?? desk.find((c) => !CLOSED.includes(c.state)) ?? null);
 
   const change = (next: (desk: CommentCard[]) => CommentCard[]) => {
     forget();
@@ -286,6 +292,14 @@ export const CommentsView: React.FC<{
   const shown = groups.flatMap((g) => g.cards);
   const at = shown.findIndex((c) => c.id === card?.id);
   const unanswered = desk.filter(isUnanswered).length;
+  const current = sending ? SENDING : (card?.id ?? SHEET);
+  const wants = (c: CommentCard) => {
+    const n = isOpen(c) ? session.asks(c) : null;
+    if (n === null) return "";
+    if (n > 0) return t.asked.short(n);
+    // Something was found that has no change here. That is not the same as nothing.
+    return session.misfits(c) > 0 || (c.read?.changes.cannot.length ?? 0) > 0 ? t.asked.shortUnsure : t.asked.shortNone;
+  };
 
   const remove = (gone: CommentCard) => {
     const next = shown[at + 1] ?? shown[at - 1];
@@ -363,9 +377,10 @@ export const CommentsView: React.FC<{
           </div>
         </div>
       </Disclosure>
+      <NextComments asked={asked} quiet={sending} onRead={() => goTo(SENDING)} onAnswer={onAnswer} onData={() => onGoTo("data")} onSettings={onSettings} />
       {desk.length > 0 && (
         <>
-          <PickList label={t.sheet} current={card?.id ?? SHEET} onPick={goTo} groups={[{ picks: [{ id: SHEET, name: t.sheet, state: t.progress(CLOSED.reduce((n, s) => n + count(s), 0), desk.length) }] }]} />
+          <PickList label={t.sheet} current={current} onPick={goTo} groups={[{ picks: [{ id: SHEET, name: t.sheet, state: t.progress(CLOSED.reduce((n, s) => n + count(s), 0), desk.length) }] }]} />
           <label className="field-over">
             <span>{t.show}</span>
             <select className="select" value={filter} onChange={(e) => setFilter(CARD_STATES.find((s) => s === e.target.value) ?? "all")}>
@@ -378,11 +393,11 @@ export const CommentsView: React.FC<{
           {shown.length === 0 && <p>{t.noneHere}</p>}
           <PickList
             label={t.outline}
-            current={card?.id ?? SHEET}
+            current={current}
             onPick={goTo}
             groups={groups.map((g) => ({
               title: authors.length > 1 ? (g.name ? t.of(g.name) : t.typed) : undefined,
-              picks: g.cards.map((c) => ({ id: c.id, name: saidIn(c), state: [t.states[c.state], c.answered && t.newReply].filter(Boolean).join(" · "), done: CLOSED.includes(c.state) })),
+              picks: g.cards.map((c) => ({ id: c.id, name: saidIn(c), state: [stateIn(c, locale), c.answered && t.newReply, wants(c)].filter(Boolean).join(" · "), done: CLOSED.includes(c.state) })),
             }))}
           />
         </>
@@ -395,14 +410,15 @@ export const CommentsView: React.FC<{
     <div className="stack stack-page an-page">
       <WorkPanes setupLabel={t.outline} setup={setup} strip={t.title} place="comments" alone={desk.length === 0} done={desk.length > 0}>
         {desk.length > 0 && (
-          <section ref={top} className={card ? undefined : "cw-paper"} aria-label={card ? t.open : t.sheet}>
+          <section ref={top} className={card || sending ? undefined : "cw-paper"} aria-label={card || sending ? t.open : t.sheet}>
             <PaperHead
-              says={!card ? t.sheet : card.author ? <Mixed>{t.of(card.author)}</Mixed> : t.typed}
+              says={sending ? t.title : !card ? t.sheet : card.author ? <Mixed>{t.of(card.author)}</Mixed> : t.typed}
               only={t.only}
-              files={[{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
+              files={sending ? [] : [{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
               saving={saving && t.saving}
               saved={saved}
               savedText={t.saved}
+              later={asked.asking.length > 0 || asked.canRead}
             />
             {news}
             {card ? (
@@ -420,7 +436,8 @@ export const CommentsView: React.FC<{
                 <CardBody
                   card={card}
                   items={items}
-                  onAsk={onAsk}
+                  change={session}
+                  onAnswer={onAnswer}
                   onChange={(patch) => {
                     setPicked(card.id);
                     change((all) => all.map((c) => (c.id === card.id ? { ...c, ...patch } : c)));
@@ -439,6 +456,8 @@ export const CommentsView: React.FC<{
                   </button>
                 </div>
               </article>
+            ) : sending && data && session.file ? (
+              <SendComments asked={asked} outputs={outputs} data={data} preparation={preparation} file={session.file} onDone={() => setPicked(null)} />
             ) : (
               <>
                 {unanswered > 0 && <p className="cw-note">{t.unanswered(unanswered)}</p>}

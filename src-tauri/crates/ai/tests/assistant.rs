@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::mpsc::{channel, Receiver};
 use thesis_studio_ai::{
-    AiError, Assistant, Connection, Provider, Reply, Segment, Step, Task, Topic,
+    AiError, Assistant, Changes, Connection, Provider, Reply, Segment, Step, Task, Topic,
 };
 
 const KEY: &str = "sk-test-SECRET-KEY";
@@ -413,7 +413,7 @@ fn a_change_names_only_what_the_study_has() {
             of(0, "anova", "S1", "V1", &[]),
         ],
     });
-    let Reply::Change {
+    let Reply::Change(Changes {
         leave_out,
         bring_back,
         join,
@@ -422,7 +422,7 @@ fn a_change_names_only_what_the_study_has() {
         cannot,
         dropped,
         ..
-    } = told(&change(), reply)
+    }) = told(&change(), reply)
     else {
         panic!("not a change")
     };
@@ -461,6 +461,105 @@ fn a_change_names_only_what_the_study_has() {
     assert_eq!(planned, [(0, "compare_groups"), (1, "correlation")]);
     assert_eq!(cannot, ["أعد كتابة المناقشة", "واحذف العبارة الثانية"]);
     assert_eq!(dropped, 9);
+}
+
+fn comments() -> Task {
+    let mut study = json!({
+        "task": "comments",
+        "language": "ar",
+        "comments": [
+            {"text": "استبعد من خبرتهم أقل من سنة", "marked": "بلغ عدد المشاركين"},
+            {"text": "أضف مرجعًا لهذا التعريف"},
+            {"text": "أين الفروق حسب المؤهل؟"},
+        ],
+    });
+    let Value::Object(change) = json!({
+        "hypotheses": [{"text": "توجد علاقة بين المناخ والرضا", "analyses": ["correlation: المناخ، الرضا"]}],
+        "columns": [
+            {"key": "V1", "name": "المؤهل", "kind": "text", "distinct": 3, "values": ["ROW-MARKER"]},
+            {"key": "V2", "name": "الخبرة", "kind": "numeric", "distinct": 20},
+            {"key": "S1", "name": "الرضا", "kind": "numeric", "distinct": 9},
+        ],
+        "analyses": [{"id": "compare_groups", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 0}],
+    }) else {
+        unreachable!()
+    };
+    study.as_object_mut().unwrap().extend(change);
+    task(study)
+}
+
+#[test]
+fn each_comment_gets_the_changes_that_it_asks_for() {
+    let none = json!({"bring_back": [], "cannot": [], "join": [], "leave_out": [], "note": "", "scales": [], "steps": []});
+    let of = |at: usize, own: Value| {
+        let mut comment = none.clone();
+        let fields = comment.as_object_mut().unwrap();
+        fields.insert("at".into(), json!(at));
+        fields.extend(own.as_object().unwrap().clone());
+        comment
+    };
+    let differences = json!([{"aim": "سبب", "hypothesis": 0, "analysis": "compare_groups", "outcome": "S1", "group": "V1", "variables": []}]);
+    let people = json!([{"column": "الخبرة", "below": "1", "above": "", "answers": [], "exact": "من خبرتهم أقل من سنة"}]);
+    let reply = json!({"comments": [
+        // Words of another comment are no words of this one.
+        of(3, json!({"steps": differences, "cannot": ["أضف مرجعًا لهذا التعريف"]})),
+        of(1, json!({"leave_out": people})),
+        of(2, json!({"note": " يطلب مرجعًا "})),
+        // One comment twice, and one that nobody wrote.
+        of(1, json!({"steps": differences})),
+        of(4, json!({"steps": differences})),
+        of(0, json!({})),
+    ]});
+    let Reply::Comments { comments } = told(&comments(), reply) else {
+        panic!("not comments")
+    };
+    let found: Vec<_> = (comments.iter())
+        .map(|c| {
+            let Changes {
+                leave_out,
+                steps,
+                note,
+                dropped,
+                ..
+            } = &c.changes;
+            (
+                c.number,
+                leave_out.len(),
+                steps.len(),
+                note.as_str(),
+                *dropped,
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (1, 1, 0, "", 0),
+            (2, 0, 0, "يطلب مرجعًا", 0),
+            (3, 0, 1, "", 1)
+        ]
+    );
+    assert_eq!(
+        comments[0].changes.leave_out[0].quote,
+        "من خبرتهم أقل من سنة"
+    );
+}
+
+#[test]
+fn comments_are_sent_with_what_they_mark_and_no_answers() {
+    let sent = comments().preview().unwrap();
+    assert!(!sent.content.contains("ROW-MARKER"));
+    let content: Value = serde_json::from_str(&sent.content).unwrap();
+    assert_eq!(content["comments"][0]["marked"], "بلغ عدد المشاركين");
+    assert_eq!(
+        content["comments"][1],
+        json!({"number": 2, "text": "أضف مرجعًا لهذا التعريف"})
+    );
+    assert_eq!(content["hypotheses"][0]["number"], 1);
+    let empty = task(
+        json!({"task": "comments", "language": "ar", "comments": [{"text": " "}], "columns": [], "analyses": []}),
+    );
+    assert_eq!(empty.preview(), Err(AiError::NothingToSend));
 }
 
 #[test]
