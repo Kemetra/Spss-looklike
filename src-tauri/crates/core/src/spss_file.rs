@@ -55,10 +55,24 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
         let about = meta.variable_labels.get(name).map(|l| l.trim().to_string());
         labels.descriptions.push(about.filter(|l| !l.is_empty()));
         let mut answers = BTreeMap::new();
+        let mut words = BTreeMap::new();
         for (value, text) in meta.variable_value_labels.get(name).into_iter().flatten() {
-            if let Value::Numeric(v) = value {
-                if v.fract() == 0.0 {
-                    answers.insert(*v as i64, text.trim().to_string());
+            let text = text.trim();
+            match value {
+                Value::Numeric(v) if v.fract() == 0.0 => {
+                    answers.insert(*v as i64, text.to_string());
+                }
+                Value::String(code) if !text.is_empty() => {
+                    words.insert(code.trim().to_string(), text.to_string());
+                }
+                _ => {}
+            }
+        }
+        // A column of words has no codes to hang the labels on, so its answers are read by their labels.
+        if !words.is_empty() {
+            for cell in rows.iter_mut().filter_map(|row| row.last_mut()) {
+                if let Some(label) = words.get(cell.as_str()) {
+                    *cell = label.clone();
                 }
             }
         }

@@ -1143,6 +1143,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `“${x}” has only two answers. A straight line then gives chances that can fall below 0% or rise above 100%. Logistic regression is made for such a result.`,
       `«${x}» له إجابتان فقط. الخط المستقيم هنا قد يعطي احتمالات أقل من 0% أو أكبر من 100%. والانحدار اللوجستي هو المخصص لهذه النتيجة.`,
     ],
+    nearly_exact: (x) => [
+      `The factors explain nearly all of “${x}”, down to the rounding of the numbers. That happens when “${x}” is calculated from them, as a total is from its own axes. The tests above are then no evidence.`,
+      `العوامل تفسر «${x}» كله تقريبًا، ولا يبقى إلا تقريب الأرقام. يحدث هذا عندما يكون «${x}» محسوبًا منها، كمجموع محسوب من محاوره. وفي هذه الحالة لا تُعد الاختبارات السابقة دليلًا على شيء.`,
+    ],
     raised_vif: (x) => [`“${x}” overlaps with the other factors.`, `عامل «${x}» يتداخل مع العوامل الأخرى.`],
     high_vif: (x) => [`“${x}” overlaps strongly with the other factors, so their separate values are not dependable.`, `عامل «${x}» يتداخل بشدة مع العوامل الأخرى، لذلك لا يُعتمد على قيمة كل عامل وحده.`],
     few_rows_per_predictor: (x) => [`The sample is small for this many factors. About ${x} people are advised.`, `العينة صغيرة بالنسبة إلى عدد العوامل. العدد المقترح ${x} شخصًا تقريبًا.`],

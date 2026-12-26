@@ -96,6 +96,8 @@ export interface DataColumn {
   missing: number;
   distinct: number;
   strayText: string[];
+  /** A number such as "1,200" whose mark could stand for thousands or for decimals, as it was read. Missing in the tests of older parts. */
+  doubtfulNumber?: { text: string; value: number } | null;
   categorical: boolean;
   labelled: boolean;
   suspectCodes: number[];

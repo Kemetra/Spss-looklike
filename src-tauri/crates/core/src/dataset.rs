@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use crate::join::Joined;
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
+use crate::written_numbers::{DoubtfulNumber, Writing};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
@@ -43,6 +44,8 @@ pub struct ColumnSummary {
     pub distinct: usize,
     /// Set when most cells are numbers but some are not, so the column had to be read as text.
     pub stray_text: Vec<String>,
+    /// A number such as "1,200" whose mark could stand for thousands or for decimals.
+    pub doubtful_number: Option<DoubtfulNumber>,
     /// Counting each value makes sense, so a number here may be a code (1 = Cairo) or a quantity.
     pub categorical: bool,
     /// Whether SPSS gave names to the values.
@@ -250,14 +253,14 @@ pub fn load_table_file(
     encoding: Option<&str>,
 ) -> CoreResult<Dataset> {
     let bytes = read_limited(path)?;
-    let (grid, sheet, sheets, decimal_comma, encoding) = match extension(path).as_str() {
+    let (grid, sheet, sheets, semicolons, encoding) = match extension(path).as_str() {
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
             let (grid, sheet, sheets) = read_workbook(&bytes, sheet, cell_text)?;
             (grid, sheet, sheets, false, None)
         }
         "csv" | "txt" | "tsv" => {
-            let (grid, decimal_comma, used) = read_delimited(&bytes, encoding)?;
-            (grid, None, vec![], decimal_comma, Some(used.to_string()))
+            let (grid, semicolons, used) = read_delimited(&bytes, encoding)?;
+            (grid, None, vec![], semicolons, Some(used.to_string()))
         }
         other => return Err(CoreError::data("unsupported_file", other)),
     };
@@ -265,7 +268,7 @@ pub fn load_table_file(
         grid,
         file_name(path),
         crate::security::sha256_bytes(&bytes),
-        decimal_comma,
+        semicolons,
         SpssLabels::default(),
     )?;
     dataset.summary.sheet = sheet;
@@ -276,12 +279,12 @@ pub fn load_table_file(
 
 /// Opens a CSV file that ships inside the app.
 pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
-    let (grid, decimal_comma, _) = read_delimited(bytes, None)?;
+    let (grid, semicolons, _) = read_delimited(bytes, None)?;
     build_dataset(
         grid,
         name.to_string(),
         crate::security::sha256_bytes(bytes),
-        decimal_comma,
+        semicolons,
         SpssLabels::default(),
     )
 }
@@ -359,6 +362,11 @@ fn cell_text(cell: &Data) -> String {
         Data::Empty | Data::Error(_) => String::new(),
         Data::Float(f) => format!("{f}"),
         Data::Bool(b) => (if *b { "TRUE" } else { "FALSE" }).into(),
+        // A time of the day has no date of its own.
+        Data::DateTime(d) if d.is_datetime() && (0.0..1.0).contains(&d.as_f64()) => {
+            let (_, _, _, hour, minute, second, _) = d.to_ymd_hms_milli();
+            format!("{hour:02}:{minute:02}:{second:02}")
+        }
         Data::DateTime(d) if d.is_datetime() => {
             let (year, month, day, ..) = d.to_ymd_hms_milli();
             format!("{year:04}-{month:02}-{day:02}")
@@ -400,6 +408,7 @@ fn cell_text_with_time(cell: &Data) -> String {
     let (_, _, _, hour, minute, second, _) = d.to_ymd_hms_milli();
     match (d.is_datetime(), hour, minute, second) {
         (false, ..) | (_, 0, 0, 0) => cell_text(cell),
+        _ if d.as_f64() < 1.0 => cell_text(cell),
         _ => format!("{} {hour:02}:{minute:02}:{second:02}", cell_text(cell)),
     }
 }
@@ -420,7 +429,7 @@ pub(crate) fn read_cells(
     }
 }
 
-/// The rows, whether decimals use a comma, and the name of the encoding.
+/// The rows, whether ";" stands between the columns, and the name of the encoding.
 fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, bool, &'static str)> {
     use encoding_rs::{Encoding, UTF_8, WINDOWS_1256};
     let encoding = match encoding {
@@ -466,7 +475,6 @@ fn read_delimited(bytes: &[u8], encoding: Option<&str>) -> CoreResult<(Grid, boo
         }
         grid.push((number, row));
     }
-    // Regional settings that separate columns with ";" write decimals with ",".
     Ok((grid, delimiter == b';', encoding.name()))
 }
 
@@ -474,25 +482,20 @@ fn is_missing(cell: &str) -> bool {
     matches!(cell, "" | "." | "NA" | "N/A" | "#N/A" | "#NULL!" | "NaN")
 }
 
-fn parse_number(cell: &str, decimal_comma: bool) -> Option<f64> {
-    let ascii: String = cell
-        .chars()
-        .filter(|c| *c != '٬')
-        .map(|c| match c {
-            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
-            '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
-            '٫' => '.',
-            ',' if decimal_comma => '.',
-            other => other,
-        })
-        .collect();
-    // `parse` alone would also accept words such as "inf" and "nan".
-    if !ascii.starts_with(|c: char| c.is_ascii_digit() || "+-.".contains(c))
-        || !ascii.ends_with(|c: char| c.is_ascii_digit() || c == '.')
-    {
-        return None;
+/// Words for "no answer" that count as such only among numbers, because elsewhere they may be an
+/// answer. A dash is not one of them: Excel also writes it for zero.
+fn is_no_number(cell: &str) -> bool {
+    ["na", "n/a", "null", "nan"].contains(&cell.to_lowercase().as_str())
+}
+
+/// Marks that only tell the direction of the writing. Two answers that look the same would count as two.
+fn without_marks(cell: &str) -> String {
+    let mark = |c| matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}');
+    if cell.contains(mark) {
+        cell.replace(mark, "").trim().to_string()
+    } else {
+        cell.to_string()
     }
-    ascii.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 /// Common "no answer" codes that lie well outside the range of all other values. They are only
@@ -525,7 +528,7 @@ pub(crate) fn build_dataset(
     mut grid: Grid,
     file_name: String,
     sha256: String,
-    decimal_comma: bool,
+    semicolons: bool,
     spss: SpssLabels,
 ) -> CoreResult<Dataset> {
     grid.retain(|(_, row)| row.iter().any(|c| !c.is_empty()));
@@ -540,7 +543,19 @@ pub(crate) fn build_dataset(
         .max()
         .unwrap_or(0)
         .max(header.len());
+    let grid: Vec<Vec<String>> = (grid.into_iter())
+        .map(|row| row.iter().map(|c| without_marks(c)).collect())
+        .collect();
     let cell = |row: &Vec<String>, i: usize| row.get(i).cloned().unwrap_or_default();
+    let writing = Writing::of(
+        semicolons,
+        (0..width).map(|i| {
+            let cells = grid.iter().filter_map(|r| r.get(i).map(String::as_str));
+            cells
+                .filter(|c| !is_missing(c) && !is_no_number(c))
+                .collect()
+        }),
+    );
 
     let mut used_names = BTreeSet::new();
     let mut summaries = Vec::new();
@@ -563,12 +578,19 @@ pub(crate) fn build_dataset(
             copy += 1;
         }
 
-        let numbers: Vec<Option<f64>> = cells
-            .iter()
-            .map(|c| parse_number(c, decimal_comma))
-            .collect();
-        let valid = cells.iter().filter(|c| !is_missing(c)).count();
+        let (numbers, doubtful) = writing.numbers(&cells);
         let numeric = numbers.iter().flatten().count();
+        let empty = |c: &String| is_missing(c) || is_no_number(c);
+        let only_numbers = numeric > 0
+            && cells
+                .iter()
+                .zip(&numbers)
+                .all(|(c, n)| n.is_some() || empty(c));
+        let valid = if only_numbers {
+            numeric
+        } else {
+            cells.iter().filter(|c| !is_missing(c)).count()
+        };
         let kind = if valid > 0 && numeric == valid {
             ColumnKind::Numeric
         } else {
@@ -580,8 +602,11 @@ pub(crate) fn build_dataset(
         } else {
             let texts = || cells.iter().filter(|c| !is_missing(c));
             if numeric * 10 >= valid * 8 && numeric > 0 {
-                let strays: BTreeSet<&String> = texts()
-                    .filter(|c| parse_number(c, decimal_comma).is_none())
+                let strays: BTreeSet<&String> = cells
+                    .iter()
+                    .zip(&numbers)
+                    .filter(|(c, n)| n.is_none() && !is_missing(c))
+                    .map(|(c, _)| c)
                     .collect();
                 stray_text = strays.into_iter().take(3).cloned().collect();
             }
@@ -603,6 +628,7 @@ pub(crate) fn build_dataset(
             missing: 0,
             distinct: 0,
             stray_text,
+            doubtful_number: doubtful.filter(|_| kind == ColumnKind::Numeric),
             categorical: false,
             labelled: kind == ColumnKind::Numeric && !labels.is_empty(),
             suspect_codes: vec![],

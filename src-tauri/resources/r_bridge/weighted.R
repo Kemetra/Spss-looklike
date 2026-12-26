@@ -76,7 +76,15 @@ weighted <- function(data) {
     }
   } else {
     w <- data[[opts$weight]]
-    if (any(w <= 0)) fail("weight_not_positive", opts$weight)
+    if (any(w < 0) || all(w == 0)) fail("weight_not_positive", opts$weight)
+    # Survey files give zero to people who should not count.
+    if (any(w == 0)) {
+      note("zero_weights", sum(w == 0))
+      data <- data[w > 0, , drop = FALSE]
+      w <- w[w > 0]
+      n <- length(w)
+      if (n < 3L) fail("too_few_rows")
+    }
     w <- w / mean(w)
   }
   effect <- n * sum(w^2) / sum(w)^2

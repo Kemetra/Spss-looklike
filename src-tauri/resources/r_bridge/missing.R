@@ -13,8 +13,13 @@
 
 IMPUTE_SEED <- 20251225L
 ROUNDS <- 10L
-# As many copies as the percentage of incomplete people, within these limits (White and others, 2011).
-copies_for <- function(share, n) min(max(20L, ceiling(100 * share)), if (n > 20000L) 20L else 60L)
+# The usual advice, as many copies as the percentage of incomplete people (White and others, 2011), is
+# the least number. In a test with 40 copies p was between .025 and .101 from one seed to another, and
+# with 200 between .043 and .066. More people need more time and have smaller errors to begin with.
+copies_for <- function(share, n) {
+  if (n > 20000L) return(20L)
+  max(ceiling(100 * share), if (n <= 2000L) 200L else if (n <= 10000L) 100L else 50L)
+}
 MIN_ANSWERED <- 20L
 
 # X has a constant and standardised columns, so one small ridge fits all of them.

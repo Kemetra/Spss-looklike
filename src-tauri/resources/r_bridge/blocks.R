@@ -37,6 +37,7 @@ blocks <- function(data) {
     before <- fit$r2
   }
   each_factor("block_shares", X, y, fit$b[-1L], fit$V[-1L, -1L, drop = FALSE], fit$df)
+  warn_about_exact(fit$r2, opts$outcome)
   warn_about_sample(fit)
   warn_about_overlap(X)
 }

@@ -115,7 +115,7 @@ factorial_groups <- function(data) {
     put("adjusted_means", row, mean = s$b, se = s$se, ci_low = s$ci_low, ci_high = s$ci_high)
   }
   # SPSS writes this under its table: the adjusted averages belong to these values.
-  for (v in setdiff(held, opts$categorical)) note("held_at", paste0(v, "|", v, "=", format(mean(data[[v]]), digits = 15)))
+  for (v in setdiff(held, opts$categorical)) note("held_at", paste(v, level_ref(v, mean(data[[v]])), sep = "|"))
   for (i in seq_along(A$levels)) put_mean(A$refs[[i]], mean_of(i))
   for (j in seq_along(B$levels)) put_mean(B$refs[[j]], mean_of(NULL, j))
   if (!is.null(B)) for (i in seq_along(A$levels)) for (j in seq_along(B$levels)) put_mean(paste(A$refs[[i]], B$refs[[j]], sep = "|"), mean_of(i, j))

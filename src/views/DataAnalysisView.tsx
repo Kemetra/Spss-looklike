@@ -112,13 +112,16 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
 
 const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
   const { locale } = useI18n();
-  return columns
-    .filter((c) => c.strayText.length > 0)
-    .map((c) => (
-      <p key={c.key} className="callout callout-warn">
-        {dataAnalysisText[locale].strayText(c.name, c.strayText.join(locale === "ar" ? "، " : ", "))}
-      </p>
-    ));
+  const t = dataAnalysisText[locale];
+  const sentences = columns.flatMap((c) => [
+    ...(c.strayText.length > 0 ? [t.strayText(c.name, c.strayText.join(locale === "ar" ? "، " : ", "))] : []),
+    ...(c.doubtfulNumber ? [t.doubtfulNumber(c.name, c.doubtfulNumber.text, String(c.doubtfulNumber.value))] : []),
+  ]);
+  return sentences.map((s) => (
+    <p key={s} className="callout callout-warn">
+      {s}
+    </p>
+  ));
 };
 
 export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage }) => {

@@ -188,6 +188,33 @@ sem_start <- function(R, m, a) {
   x
 }
 
+# The model fitted to the correlations. An axis takes its unit from its first item, and when that item
+# hardly belongs to it, the search is a walk along an edge. The same model with the unit of the
+# strongest item is easy to find, and its solution is then written in the unit of the first item.
+# `start` in the answer is where the search began, when that was not sem_start().
+sem_find <- function(R, m, a) {
+  start <- sem_start(R, m, a)
+  fit <- sem_fit(R, a, start)
+  if (!is.null(fit)) return(fit)
+  other <- m
+  M <- sem_matrices(start, a)
+  for (l in seq_along(m$lv)) {
+    b <- m$items[[l]]
+    lead <- which.max(abs(M$L[match(b, rownames(m$member)), l]))
+    other$items[[l]] <- c(b[[lead]], b[-lead])
+  }
+  layout <- sem_layout(other, sem_unknowns(other))
+  fit <- sem_fit(R, layout, sem_start(R, other, layout))
+  if (is.null(fit)) return(NULL)
+  unit <- fit$M$L[cbind(match(vapply(m$items, function(b) b[[1L]], ""), rownames(m$member)), seq_along(m$lv))]
+  if (any(abs(unit) < 1e-6)) return(NULL)
+  M <- list(L = fit$M$L / rep(unit, each = a$p), B = fit$M$B * outer(unit, 1 / unit), P = fit$M$P * outer(unit, unit), T = fit$M$E)
+  x <- start
+  for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
+  fit <- sem_fit(R, a, x)
+  if (!is.null(fit)) c(fit, list(start = x))
+}
+
 # From correlations back to the units of the items: every construct has the unit of its first item.
 sem_units <- function(m, a, spread) {
   head <- spread[vapply(m$items, function(b) b[[1L]], "")]
@@ -298,8 +325,11 @@ sem <- function(data) {
   df <- p * (p + 1) / 2 - free
   if (df < 0) fail("too_many_unknowns", paste(free, p * (p + 1) / 2, sep = "/"))
   a <- sem_layout(m, u)
-  fit <- sem_fit(R, a, sem_start(R, m, a))
+  fit <- sem_find(R, m, a)
   if (is.null(fit)) fail("no_solution")
+  # Without a positive variance an axis has no standard deviation, so nothing about it can be said.
+  lost <- which(diag(fit$M$C) <= 0)
+  if (length(lost) > 0L) fail("axis_without_variance", m$lv[[lost[[1L]]]])
   info <- sem_information(fit$W, sem_directions(fit$M, a$columns))
   size <- sqrt(diag(info))
   ev <- eigen(info / tcrossprod(size), symmetric = TRUE)
@@ -339,7 +369,7 @@ sem <- function(data) {
     loose$P[] <- 0
     free_u <- sem_unknowns(loose)
     layout <- sem_layout(loose, free_u)
-    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_fit(R, layout, sem_start(R, loose, layout))
+    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find(R, loose, layout)
     measures <- NULL
     if (!is.null(alone)) {
       measures <- list(z = sem_standard(alone$M))
@@ -408,7 +438,8 @@ sem <- function(data) {
       indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs]
     )
   }
-  samples <- boot_samples(n)
+  # As in pls.R; and with 70 items one sample takes so long that 5,000 pass the limit of the app.
+  samples <- boot_samples(n, heavy = n > 20000L || n * p^2 > 1.2e7 || p > 70L)
   inverse <- sem_inverse(info)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)

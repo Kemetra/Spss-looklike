@@ -258,6 +258,8 @@ function describeOnce({ result, say, foot, quote, list, find, notes, num, range 
       `McDonald's omega${forIt} is ${num("omega", value)}${interval ? `, with a 95% interval of ${interval}` : ""}. Cronbach's alpha is ${num("alpha", alpha)}.`,
       `معامل أوميغا لماكدونالد${ofIt} هو ${num("omega", value)}${interval ? `، وفترة الثقة 95% له ${interval}` : ""}. ومعامل ألفا كرونباخ هو ${num("alpha", alpha)}.`,
     );
+    const [dropped] = notes("boot_dropped");
+    if (dropped) foot(`${dropped} of the samples behind the interval could not be calculated and were left out.`, `تعذر حساب ${dropped} من العينات التي حُسبت منها فترة الثقة فتم استبعادها.`);
   } else if (alpha !== null) {
     say(`Cronbach's alpha${forIt} is ${num("alpha", alpha)}.`, `معامل ألفا كرونباخ${ofIt} هو ${num("alpha", alpha)}.`);
     if (notes("omega_three_items").length > 0) say("Omega needs three items or more.", "معامل أوميغا يحتاج إلى ثلاث فقرات أو أكثر.");

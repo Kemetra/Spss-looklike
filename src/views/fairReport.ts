@@ -42,7 +42,10 @@ const HEADINGS: Record<string, Pair> = {
 export const fairLabel = (table: string, l: ResultLabel, side: "column" | "row"): Pair | undefined =>
   side === "column" ? HEADINGS[`${table}|${l.key}`] : ["fair_steps", "fair_changes"].includes(table) ? STEPS[l.key] : undefined;
 
-/** Usual guides. A step holds when CFI falls, and RMSEA rises, by no more than this (Cheung & Rensvold, 2002; Chen, 2007). */
+/**
+ * Usual guides for what a step may cost (Cheung & Rensvold, 2002; Chen, 2007). A step fails when CFI falls and RMSEA rises by more than this.
+ * One of them alone leaves it open: with 100 people in a group that happened in 11 of 100 samples from groups that were alike, and both in 5.
+ */
 const MOST_CFI_FALL = 0.01;
 const MOST_RMSEA_RISE = 0.015;
 /** The looser guides for the fit of one model, as in `semReport.ts`. */
@@ -50,6 +53,8 @@ const FAIR = { cfi: 0.9, rmsea: 0.08, srmr: 0.08 };
 const ITEMS_NAMED = 3;
 
 type Step = "loadings" | "intercepts" | "errors";
+/** `open`: the two guides disagree. */
+type Holds = boolean | "open" | null;
 
 const cell = (t: ResultTable | undefined, row: string, column: string): number | null =>
   t?.rows.find((r) => r.label.key === row)?.cells[t.columns.findIndex((c) => c.key === column)] ?? null;
@@ -61,10 +66,13 @@ export function fairSteps(result: DataAnalysisResult) {
     const v = cell(steps, "pattern", k);
     return v !== null && (k === "cfi" ? v < FAIR[k] : v > FAIR[k]);
   });
-  const holds = (step: Step): boolean | null => {
+  const holds = (step: Step): Holds => {
     const [cfi, rmsea] = ["cfi_change", "rmsea_change"].map((c) => cell(changes, step, c));
+    if (cfi === null) return null;
+    const near = cfi >= -MOST_CFI_FALL;
     // A pattern with nothing left to test has no RMSEA of its own to compare with.
-    return cfi === null ? null : cfi >= -MOST_CFI_FALL && (rmsea === null || rmsea <= MOST_RMSEA_RISE);
+    if (rmsea === null) return near;
+    return near === rmsea <= MOST_RMSEA_RISE ? near : "open";
   };
   const [loadings, intercepts, errors] = [holds("loadings"), holds("intercepts"), holds("errors")];
   const doubtful = result.notes.some((n) => n.code === "negative_variance");
@@ -112,6 +120,8 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
       .slice(0, ITEMS_NAMED)
       .map((r) => r.label.names[0] ?? r.label.key);
   };
+  const unclear = (step: Step, en: string, arabic: string) =>
+    say(`${en}: not clear (${cost(step)}). One of the two guides is passed and the other is not.`, `${arabic}: غير واضح (${cost(step)}). أحد المؤشرين تجاوز حده والآخر لم يتجاوزه.`);
   const standOut = (step: "loadings" | "intercepts") => {
     const names = apart(step);
     if (names.length > 0) say(`The items that differ most: ${list(names)}.`, `أكثر الفقرات اختلافًا: ${list(names)}.`);
@@ -144,6 +154,11 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
       "Partly fair: relationships between these axes can be compared between the groups, but there is no sufficient support for comparing their averages.",
       "المقارنة عادلة جزئيًا: يمكن مقارنة علاقات هذه المحاور بين المجموعات، لكن لا يوجد سند كافٍ لمقارنة متوسطاتها.",
     );
+  } else if (state.pattern && state.loadings === "open") {
+    say(
+      "It is not clear whether the comparison is fair: the two usual guides disagree about whether the items are linked to their axes alike in the groups. Until more people answer, take a difference between the groups with caution.",
+      "ليس واضحًا هل المقارنة عادلة: المؤشران المعتادان لا يتفقان على أن ارتباط الفقرات بمحاورها واحد في المجموعات. وحتى يجيب عدد أكبر، يُؤخذ أي فرق بين المجموعات بحذر.",
+    );
   } else if (state.pattern) {
     say(
       "There is no sufficient support for a fair comparison: the items are not linked to their axes alike in the groups. A difference between the groups may come from the questionnaire itself.",
@@ -155,27 +170,34 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
     say("With so few items the first step always fits, so it was not tested.", "مع هذا العدد القليل من الفقرات تطابق الخطوة الأولى البيانات دائمًا، فلم تُختبر.");
   }
   if (state.loadings !== null) {
-    if (state.loadings) say(`Equal loadings: supported (${cost("loadings")}).`, `تساوي التشبعات: مدعوم (${cost("loadings")}).`);
+    if (state.loadings === "open") {
+      unclear("loadings", "Equal loadings", "تساوي التشبعات");
+      standOut("loadings");
+    } else if (state.loadings) say(`Equal loadings: supported (${cost("loadings")}).`, `تساوي التشبعات: مدعوم (${cost("loadings")}).`);
     else {
       say(`Equal loadings: not supported (${cost("loadings")}).`, `تساوي التشبعات: غير مدعوم (${cost("loadings")}).`);
       standOut("loadings");
     }
   }
   if (state.intercepts !== null) {
-    if (state.intercepts) say(`Equal starting points of the items: supported (${cost("intercepts")}).`, `تساوي نقاط بداية الفقرات: مدعوم (${cost("intercepts")}).`);
+    if (state.intercepts === "open") {
+      unclear("intercepts", "Equal starting points of the items", "تساوي نقاط بداية الفقرات");
+      if (state.loadings === true) standOut("intercepts");
+    } else if (state.intercepts) say(`Equal starting points of the items: supported (${cost("intercepts")}).`, `تساوي نقاط بداية الفقرات: مدعوم (${cost("intercepts")}).`);
     else {
       say(
         `Equal starting points of the items: not supported (${cost("intercepts")}). People at the same level of an axis answer some items differently, depending on their group.`,
         `تساوي نقاط بداية الفقرات: غير مدعوم (${cost("intercepts")}). فمن هم عند نفس مستوى المحور تختلف إجاباتهم عن بعض الفقرات حسب مجموعتهم.`,
       );
-      if (state.loadings) standOut("intercepts");
+      if (state.loadings === true) standOut("intercepts");
     }
   }
   if (state.errors !== null) {
-    if (state.errors && !state.intercepts) {
+    if (state.errors === "open") unclear("errors", "Equal errors", "تساوي الأخطاء");
+    else if (state.errors && state.intercepts !== true) {
       say(
-        `Equal errors: making them equal costs little more (${cost("errors")}), but this step stands on the one that was not supported, so it says nothing by itself.`,
-        `تساوي الأخطاء: لا يضيف فرقًا يُذكر (${cost("errors")})، لكن هذه الخطوة مبنية على الخطوة غير المدعومة، فلا معنى لها وحدها.`,
+        `Equal errors: making them equal costs little more (${cost("errors")}), but this step stands on one that has no clear support, so it says nothing by itself.`,
+        `تساوي الأخطاء: لا يضيف فرقًا يُذكر (${cost("errors")})، لكن هذه الخطوة مبنية على خطوة ليس لها دعم واضح، فلا معنى لها وحدها.`,
       );
     } else if (state.errors) say(`Equal errors: supported too (${cost("errors")}).`, `تساوي الأخطاء: مدعوم أيضًا (${cost("errors")}).`);
     else say(`Equal errors: not supported (${cost("errors")}). Comparing the averages of the axes does not need this step.`, `تساوي الأخطاء: غير مدعوم (${cost("errors")}). ومقارنة متوسطات المحاور لا تحتاج إلى هذه الخطوة.`);
@@ -183,7 +205,8 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
   const missing = noted("fair_step_missing");
   if (missing) say("The calculation did not settle on an answer for the next step, so the steps stop here.", "لم يصل الحساب إلى نتيجة ثابتة للخطوة التالية، لذلك تتوقف الخطوات هنا.");
 
-  if (state.pattern && (state.loadings === false || state.intercepts === false) && released.length === 0) {
+  const holding = (h: Holds) => h === true || h === null;
+  if (state.pattern && !(holding(state.loadings) && holding(state.intercepts)) && released.length === 0) {
     say(
       "If the wording or the meaning of an item explains the difference, you can let that item differ and run the analysis again. Do it for one item at a time, starting with the first one named here, and say in the thesis that you did it after seeing the data.",
       "إذا كانت صياغة فقرة أو معناها يفسر الاختلاف، يمكنك السماح لها بالاختلاف وإعادة التحليل. اسمح لفقرة واحدة في كل مرة، وابدأ بأول فقرة مذكورة هنا، واذكر في الرسالة أنك فعلته بعد رؤية البيانات.",
@@ -225,8 +248,8 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
   if (small.length > 0) say(`Fewer than 100 people in: ${list(small)}. With small groups, real differences between them are easily missed.`, `أقل من 100 شخص في: ${list(small)}. ومع المجموعات الصغيرة يسهل ألا تظهر فروق حقيقية بينها.`);
 
   foot(
-    "Guides for a step (Cheung and Rensvold, 2002; Chen, 2007): CFI falls by 0.010 at most, and RMSEA rises by 0.015 at most. They are guides, not laws. The chi-square test of a step finds even small differences in large samples.",
-    `الحدود الإرشادية لكل خطوة (Cheung & Rensvold, 2002؛ Chen, 2007): ألا يقل ${ltr("CFI")} بأكثر من ${ltr("0.010")}، وألا يزيد ${ltr("RMSEA")} بأكثر من ${ltr("0.015")}. هذه إرشادات وليست قوانين. واختبار مربع كاي للخطوة يكشف حتى الفروق الصغيرة في العينات الكبيرة.`,
+    "Guides for a step (Cheung and Rensvold, 2002; Chen, 2007): CFI falls by 0.010 at most, and RMSEA rises by 0.015 at most. A step is not supported when both are passed, and not clear when only one is. They are guides and not laws, made for groups of about 300 and more; in smaller groups they are often passed by chance. The chi-square test of a step finds even small differences in large samples.",
+    `الحدود الإرشادية لكل خطوة (Cheung & Rensvold, 2002؛ Chen, 2007): ألا يقل ${ltr("CFI")} بأكثر من ${ltr("0.010")}، وألا يزيد ${ltr("RMSEA")} بأكثر من ${ltr("0.015")}. تكون الخطوة غير مدعومة إذا تجاوزت الحدين معًا، وغير واضحة إذا تجاوزت واحدًا فقط. هذه إرشادات وليست قوانين، وُضعت لمجموعات من 300 شخص تقريبًا فأكثر، وفي المجموعات الأصغر يكثر تجاوزها بالصدفة. واختبار مربع كاي للخطوة يكشف حتى الفروق الصغيرة في العينات الكبيرة.`,
   );
   foot(
     "Method: multi-group confirmatory factor analysis with averages, by maximum likelihood. Chi-square uses the number of people, and RMSEA is multiplied by the square root of the number of groups.",

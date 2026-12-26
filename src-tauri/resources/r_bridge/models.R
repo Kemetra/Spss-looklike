@@ -57,13 +57,14 @@ fit_ols <- function(y, X) {
   df <- n - p - 1L
   ss_total <- sum((y - mean(y))^2)
   # What is left is rounding error, so tests on it would be noise.
-  if (sum(e^2) <= 1e-20 * ss_total) fail("perfect_fit")
+  if (sum(e^2) <= ROUNDING_ONLY * ss_total) fail("perfect_fit")
   XX <- chol2inv(qr.R(fit$qr))
   if (identical(opts$errors, "hc3")) {
     h <- hatvalues(fit)
     if (any(h > 1 - 1e-8)) fail("robust_unavailable")
     D <- cbind(1, X) * (e / (1 - h))
     V <- XX %*% crossprod(D) %*% XX
+    stop_without_errors(V, X, y)
   } else {
     V <- XX * sum(e^2) / df
   }
@@ -395,6 +396,7 @@ ask <- function(data) {
     e <- estimate(fit, points[[i]])
     put("expected", c("from", "to")[[i]], expected = e$b, se = e$se, ci_low = e$ci_low, ci_high = e$ci_high)
   }
+  warn_about_exact(fit$r2, y)
   warn_about_overlap(fit$X)
   warn_about_sample(fit)
 }

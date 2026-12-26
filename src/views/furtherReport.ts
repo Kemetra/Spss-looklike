@@ -174,6 +174,11 @@ export const FURTHER_NOTES: Record<string, (x: string) => Pair> = {
   no_complete_model: () => ["Too few people answered everything, so there is no comparison with leaving people out.", "عدد من أجابوا عن كل شيء قليل جدًا، لذلك لا توجد مقارنة مع طريقة الاستبعاد."],
   profiles_small: (x) => [`Usual guidance asks for about ${x} people to find hidden groups. With fewer, small groups may be missed and the number of groups may change with another sample.`, `الإرشاد المعتاد هو ${x} شخص تقريبًا للبحث عن الأنواع. مع عدد أقل قد لا تظهر الأنواع الصغيرة، وقد يتغير عدد الأنواع مع عينة أخرى.`],
   profiles_unsure: () => ["The best solution was found from only one starting point, so another may exist. Try fewer groups.", "أفضل حل ظهر من نقطة بداية واحدة فقط، فقد يوجد حل آخر. جرّب عددًا أقل من الأنواع."],
+  profiles_untested: () => [
+    "The test against one group fewer is left out, because it would take too long with a file of this size. The number of groups rests on the BIC.",
+    "اختبار المقارنة بنوع أقل غير محسوب، لأنه يستغرق وقتًا طويلًا مع ملف بهذا الحجم. وعدد الأنواع مبني على مؤشر BIC.",
+  ],
+  profiles_stopped: (x) => [`More than ${x} groups were not tried, because the fit (BIC) had already become worse twice in a row.`, `لم يُجرَّب أكثر من ${x} أنواع، لأن الملاءمة (BIC) ساءت مرتين متتاليتين.`],
   profiles_tiny: () => ["One group holds fewer than 5% of the people. It may be a few unusual people instead of a kind of its own.", "أحد الأنواع فيه أقل من 5% من الأشخاص. قد يكون بضعة أشخاص مختلفين وليس نوعًا قائمًا بذاته."],
   profiles_blurred: () => ["The groups overlap (entropy below 0.60), so do not rely on the group of a single person.", "الأنواع متداخلة (وضوح التقسيم أقل من 0.60)، فلا تعتمد على تصنيف شخص بعينه."],
   one_answer_only: (x) => [`Kappa cannot be calculated for “${x}”, because both people gave every case the same answer.`, `لا يمكن حساب كابا في «${x}»، لأن الشخصين أعطيا كل الحالات نفس الإجابة.`],

@@ -484,6 +484,8 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
   if (alone.length > 0) say(`The groups are compared on averages only, so this column of categories is shown for everyone together: ${list(alone.map(quote))}.`, `المقارنة بين المجموعات للمتوسطات فقط، لذلك تظهر هذه الفئات للجميع معًا: ${list(alone.map(quote))}.`);
   const [heavy] = notes("heavy_weights");
   if (heavy) say(`The heaviest weight is ${heavy} times the average one, so a few people carry much of the result. Joining small groups makes the weights more even.`, `أكبر وزن يساوي ${heavy} من متوسط الأوزان، أي أن أشخاصًا قليلين يؤثرون كثيرًا في النتيجة. دمج المجموعات الصغيرة يجعل الأوزان أقرب إلى بعضها.`);
+  const [zero] = notes("zero_weights");
+  if (zero) say(`People with a weight of zero, who do not count here: ${zero}.`, `من وزنهم صفر ولا يدخلون في الحساب: ${zero}.`);
   const [lost] = notes("excluded_rows");
   if (lost) say(`Left out, because a column behind the weights or the groups is empty: ${lost}.`, `تم استبعاد من لديهم خانة فارغة في أعمدة الأوزان أو المجموعات، وعددهم ${lost}.`);
   say("Weights correct only what is known about the population. People who took part can still differ from the others in ways that nobody measured.", "الأوزان تصحح فقط ما نعرفه عن المجتمع. وقد يختلف من شاركوا عن غيرهم في أشياء لم يقسها أحد.");

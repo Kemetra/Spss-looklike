@@ -169,7 +169,7 @@ theory_groups <- function(data) {
   if (length(levels) < 2L) fail("need_two_groups", gv)
   if (length(levels) > 10L) fail("too_many_theory_groups", gv)
   refs <- vapply(levels, function(l) level_ref(gv, l), "")
-  gone <- setdiff(opts$targets, format(levels, digits = 15, trim = TRUE, scientific = FALSE))
+  gone <- setdiff(opts$targets, level_text(levels))
   gone <- gone[!as.numeric(gone) %in% levels]
   if (length(gone) > 0L) fail("group_missing", level_ref(gv, as.numeric(gone[[1L]])))
   g <- factor(data[[gv]], levels = levels)

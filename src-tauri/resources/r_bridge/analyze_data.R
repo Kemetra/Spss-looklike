@@ -44,7 +44,11 @@ fail <- function(code, ref = "") {
 # Also true for differences beyond the 10th digit, where results would silently lose accuracy
 # (NIST SmLs07 to SmLs09).
 is_constant <- function(x) length(x) == 0L || diff(range(x)) <= 1e-10 * max(abs(x))
-level_ref <- function(key, level) sprintf("%s=%s", key, format(level, digits = 15, trim = TRUE))
+# The share of the differences below which only rounding error is left.
+ROUNDING_ONLY <- 1e-20
+# One at a time and never as 1e+05, so that a code is always written in the same way.
+level_text <- function(levels) vapply(levels, format, "", digits = 15, scientific = FALSE, USE.NAMES = FALSE)
+level_ref <- function(key, level) sprintf("%s=%s", key, level_text(level))
 
 # Skewness and kurtosis as SPSS and Excel print them.
 skewness_of <- function(x) {
@@ -404,6 +408,18 @@ correlation <- function(data) {
 # The factor that a column of a model belongs to: a category has a column for each group after the first.
 factor_of <- function(X) sub("=.*", "", colnames(X))
 
+# HC3 takes the errors from the people themselves. Where everyone in a group has the same result, some
+# of them come out as zero, and every test on them would be rounding error.
+stop_without_errors <- function(V, X, y) {
+  V <- V[-1L, -1L, drop = FALSE]
+  size <- sqrt(pmax(diag(V), 0))
+  # As a slope between standardised columns: 1e-8 of a standard deviation is no error at all.
+  if (any(size * apply(X, 2L, sd) < 1e-8 * sd(y)) || rcond(V / tcrossprod(size)) < 1e-12) fail("robust_unavailable")
+}
+
+# The result is nearly always calculated from the factors when they explain it this well.
+warn_about_exact <- function(r2, y) if (1 - r2 < 1e-6) note("nearly_exact", y)
+
 # How much each factor overlaps with the others. The columns of one category overlap with each other
 # only because of the group that they are compared with, so a category counts as one factor (Fox and
 # Monette, 1992). Given per column, so that it is read like the usual VIF.
@@ -418,6 +434,15 @@ overlap_of <- function(X) {
 warn_about_overlap <- function(X) {
   vif <- overlap_of(X)
   if (any(vif > 5)) note(if (any(vif > 10)) "high_vif" else "raised_vif", names(vif)[[which.max(vif)]])
+}
+
+# Two factors that say nearly the same can look like a complete separation: their coefficients grow
+# large in opposite directions.
+MOST_OVERLAP <- 1e4
+stop_at_overlap <- function(X) {
+  if (ncol(X) < 2L) return(invisible())
+  vif <- overlap_of(X)
+  if (any(vif > MOST_OVERLAP)) fail("overlapping_predictors", names(vif)[[which.max(vif)]])
 }
 
 # Each factor as a whole, whatever number of columns it has: its test, and the share of the differences
@@ -471,6 +496,8 @@ regression <- function(data) {
   if (n <= p + 1L) fail("too_few_rows")
   fit <- lm(y ~ X)
   if (anyNA(coef(fit))) fail("overlapping_predictors", colnames(X)[which(is.na(coef(fit)[-1L]))[[1L]]])
+  # A total on its own parts: what is left is rounding error, so tests on it would be noise.
+  if (sum(residuals(fit)^2) <= ROUNDING_ONLY * sum((y - mean(y))^2)) fail("perfect_fit")
   sm <- suppressWarnings(summary(fit))
   estimates <- sm$coefficients
   V <- vcov(fit)
@@ -483,6 +510,7 @@ regression <- function(data) {
     # The rows of (X'X)^-1 X', each times its residual. lm keeps the column order at full rank.
     parts <- backsolve(qr.R(fit$qr), t(qr.Q(fit$qr))) * rep(residuals(fit) / free, each = p + 1L)
     V <- tcrossprod(parts)
+    stop_without_errors(V, X, y)
     se <- sqrt(diag(V))
     estimates[, 2L] <- se
     estimates[, 3L] <- estimates[, 1L] / se
@@ -516,6 +544,7 @@ regression <- function(data) {
     )
   }
   each_factor("factor_shares", X, y, estimates[-1L, 1L], V[-1L, -1L, drop = FALSE], n - p - 1L)
+  warn_about_exact(sm$r.squared, yv)
   warn_about_overlap(X)
   if (n < 50 + 8 * p) note("few_rows_per_predictor", 50 + 8 * p)
 }
