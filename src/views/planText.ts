@@ -24,6 +24,14 @@ export function saysHow(section: PlanSection, line: number): boolean {
   const title = headingOf(section, line);
   return (section.kind === "hypotheses" || METHODS.test(title)) && !OTHERS.test(title);
 }
+/** A long sentence is cut around the place that matters, between two words. */
+export function cutAround(text: string, at: number, longest: number): string {
+  if (text.length <= longest) return text;
+  const from = Math.max(0, Math.min(at - longest / 2, text.length - longest));
+  const part = text.slice(from, from + longest);
+  const start = from > 0 ? `…${part.replace(/^\S*\s/, "")}` : part;
+  return from + longest < text.length ? `${start.replace(/\s\S*$/, "")}…` : start;
+}
 export const sentencesOf = (line: string): string[] => line.split(/(?<=[.!?؟])\s+/).flatMap((x) => x.trim() || []);
 
 /** What says which columns a hypothesis is about. */

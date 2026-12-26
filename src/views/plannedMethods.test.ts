@@ -72,6 +72,50 @@ describe("the methods that a plan names", () => {
   ];
   it.each(each)("%s", (text, expected) => expect(ids(text)).toEqual(expected));
 
+  const lists: [string, MethodId[]][] = [
+    ["تستخدم الدراسة المتوسطات الحسابية والانحرافات المعيارية، ومعامل ارتباط بيرسون، واختبار ت للعينات المستقلة، وتحليل التباين الأحادي، وتحليل الانحدار المتعدد.", ["means", "pearson", "t_two", "anova", "multiple"]],
+    ["معامل ألفا كرونباخ لثبات الأداة، ومعامل ارتباط بيرسون لصدق الاتساق الداخلي، ومعامل ارتباط بيرسون للعلاقة بين المتغيرات، وتحليل التباين الأحادي، والانحدار البسيط.", ["alpha", "items", "pearson", "anova", "simple"]],
+    ["اختبار (ت) للعينات المستقلة واختبار (ت) للعينات المرتبطة.", ["t_pair", "t_two"]],
+    ["اختبار ت للعينات المستقلة والمرتبطة.", ["t_pair", "t_two"]],
+    ["تحليل التباين الأحادي وتحليل التباين الثنائي للكشف عن الفروق.", ["anova", "anova_two"]],
+    ["تحليل التباين الأحادي والثنائي.", ["anova", "anova_two"]],
+    ["تحليل الانحدار البسيط والمتعدد لاختبار الفرضيات.", ["simple", "multiple"]],
+    ["معاملا ارتباط بيرسون وسبيرمان بين المتغيرات.", ["pearson", "spearman"]],
+    ["An independent samples t-test, a paired samples t-test, one-way ANOVA, Pearson correlation and multiple regression.", ["pearson", "t_pair", "t_two", "anova", "multiple"]],
+    ["One-way ANOVA compares the groups, and two-way ANOVA looks at gender and stage together.", ["anova", "anova_two"]],
+    ["Cronbach's alpha for the items, Pearson correlation coefficients between the axes, and stepwise regression.", ["alpha", "pearson", "stepwise"]],
+    ["Simple and multiple linear regression test the hypotheses.", ["simple", "multiple"]],
+    ["Paired and independent samples t-tests.", ["t_pair", "t_two"]],
+  ];
+  it.each(lists)("in one sentence: %s", (text, expected) => expect(ids(text)).toEqual(expected));
+
+  const about: [string, MethodId[]][] = [
+    // What stands before the first method is said of all of them.
+    ["لحساب صدق الاتساق الداخلي للفقرات، يُستخدم معامل ارتباط بيرسون.", ["items"]],
+    ["لحساب ثبات فقرات الأداة وصدقها: معامل ألفا كرونباخ، ومعامل ارتباط بيرسون.", ["alpha", "items"]],
+    ["Pearson and Spearman correlations of each item with its axis.", ["items"]],
+    ["معامل ارتباط بيرسون، لقياس ارتباط كل فقرة بمحورها.", ["items"]],
+    ["تحليل الانحدار المتعدد، بالطريقة التدريجية.", ["stepwise"]],
+    ["نمذجة المعادلات البنائية، ببرنامج Smart PLS.", ["pls"]],
+    ["اختبار التوزيع الطبيعي للبيانات، وللبواقي بعد الانحدار المتعدد.", ["shape", "multiple"]],
+  ];
+  it.each(about)("are read with what the sentence says about them: %s", (text, expected) => expect(ids(text)).toEqual(expected));
+
+  it("are promised also where the plan asks whether something is so", () => {
+    expect(ids("اختبار ت لمعرفة ما إذا كانت هناك فروق بين المجموعتين.")).toEqual(["t_two"]);
+    expect(ids("يُستخدم تحليل التباين الأحادي لتحديد فيما إذا كانت الفروق دالة.")).toEqual(["anova"]);
+    expect(ids("An independent samples t-test will determine if the two groups differ.")).toEqual(["t_two"]);
+    for (const text of ["وإذا كانت البيانات غير طبيعية يُستخدم اختبار مان ويتني.", "ولم يُستخدم تحليل الانحدار المتعدد.", "لا يُستخدم تحليل التباين، ولا تحليل الانحدار المتعدد."]) expect(ids(text)).toEqual([]);
+  });
+
+  it("show the part of a long sentence that names them", () => {
+    const long = `${"This part of the study describes the people who answered, ".repeat(5)}and a paired samples t-test compares their first and last answers${", which were given in the same room".repeat(5)}.`;
+    const [pair] = methodsIn([section("Data analysis", long)]);
+    expect(pair.id).toBe("t_pair");
+    expect(pair.text).toMatch(/^….*paired samples t-test.*…$/);
+    expect(pair.text.length).toBeLessThanOrEqual(162);
+  });
+
   it("are found once each, in the order of a chapter, with the words of the plan", () => {
     const found = methodsIn([section("الأساليب الإحصائية", "يُستخدم اختبار ت لعينتين مستقلتين. ثم معامل ألفا كرونباخ.", "ومعامل ألفا كرونباخ لكل محور.")]);
     expect(found).toEqual([

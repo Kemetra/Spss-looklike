@@ -9,7 +9,8 @@ The app compares the two by itself. It needs no assistant, and nothing is sent.
 - Only under headings that speak of the method or the analysis, as for [hypotheses with one outcome](2026-12-26-hypotheses-with-one-outcome.md). Methods of earlier studies do not count.
 - Sentence by sentence, in Arabic and in English, with the usual spellings of names such as كولموجوروف.
 - A sentence that says what is not done, or what is done only under a condition ("if the data are not normal"), names nothing that was promised.
-- Words with two meanings are read with their sentence: a Pearson correlation of each item with its axis is a check of the items, and a normal distribution of residuals belongs to the regression.
+- Many plans name all their methods in one sentence. Each is then read with its own part of it, up to the next method, and with what stands before the first one. "To see if there are differences" is no condition.
+- Words with two meanings are read with that part: a Pearson correlation of each item with its axis is a check of the items, and a normal distribution of residuals belongs to the regression.
 - The sentence is kept, and the page shows it. The person sees why the app says so.
 
 ## What the map says about each

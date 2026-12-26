@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { testKey } from "./findings";
-import { headingOf, saysHow, sentencesOf, type PlanSection } from "./planText";
+import { cutAround, headingOf, saysHow, sentencesOf, type PlanSection } from "./planText";
 import { plainText } from "./questionnaire";
 
 /** The methods that a plan names, beside the analyses that are there. All of it is found here: nothing is sent. */
@@ -14,7 +14,9 @@ export const isExtra = (kind: string): kind is Extra => EXTRAS.some((e) => e ===
 interface Method {
   /** Read in a sentence after `plainText`: no signs, one form of alef, and ه for ة. */
   words: RegExp;
-  /** The sentence speaks of something else that has the same name. */
+  /** What is said about it as well, or it is another method. */
+  needs?: RegExp;
+  /** What is said about it makes it another method with the same name. */
   unless?: RegExp;
   /** The analyses that are this method, by the keys of `findings.ts`, or "shape" and "vif" for a part of one. */
   is: string[];
@@ -24,10 +26,12 @@ interface Method {
   extra?: Extra;
 }
 
-const ITEMS = /فقر|بنود|عبارات|الاتساق الداخلي|الصدق|\bitems?\b|validity/;
+const ITEMS = /فقر|بنود|عبارات|الاتساق الداخلي|صدق|\bitems?\b|validity/;
 const RESIDUALS = /بواقي|البواقي|اخطاء|residual|errors?\b/;
 /** "ت", "تي" and "T" are one test in Arabic. */
 const T = "(?:ت|تي|t)(?: test)?(?!\\p{L})";
+/** "اختبار", and "واختبار" or "باختبار" in the middle of a sentence. */
+const TEST = "(?<!\\p{L})[وبفل]?(?:ال)?اختبار(?:ات|ي|ا)?";
 
 const METHODS = {
   means: { words: /المتوسطات?(?: \S+)? ?الحسابي|المتوسط الحسابي|انحرافات? (?:ال)?معياري|الاحصاء الوصفي|\bmeans? and standard deviations?\b|\bdescriptive statistics?\b/u, is: ["descriptives", "item_table"] },
@@ -35,23 +39,23 @@ const METHODS = {
   alpha: { words: /كرونباخ|كرنباخ|الفا كرو|\bcronbach\b/, is: ["reliability", "steady_once"] },
   omega: { words: /اوميجا|اوميغا|mcdonald s omega|\bomega\b/, is: ["steady_once"], extra: "omega" },
   halves: { words: /التجزئه النصفيه|\bsplit half\b|سبيرمان براون|\bspearman brown\b/, is: ["steady_once"], extra: "omega" },
-  items: { words: /(?:بيرسون|معاملات? (?:ال)?ارتباط|\bcorrelations?\b).*(?:فقر|بنود|عبارات|\bitems?\b)|(?:فقر|بنود|عبارات|\bitems?\b).*(?:بيرسون|معاملات? (?:ال)?ارتباط|\bcorrelations?\b)/, is: ["reliability", "steady_once"] },
+  items: { words: /بيرسون|معاملات? (?:ال)?ارتباط|\bcorrelations?\b/, needs: /فقر|بنود|عبارات|الاتساق الداخلي|\bitems?\b/, is: ["reliability", "steady_once"] },
   shape: { words: /التوزيع الطبيعي|اعتدالي|كول?[مو]+[جغق]روف|كولموجوروف|كولمجروف|شابيرو|الالتواء|\bkolmogorov\b|\bshapiro\b|\bskewness\b|\bnormality\b|\bnormal distribution\b|\bnormally distributed\b/, unless: RESIDUALS, is: ["shape"], extra: "shape" },
   factors: { words: /التحليل العاملي(?! (?:ال)?(?:توكيدي|تاكيدي))|\bexploratory factor\b|\befa\b|\bprincipal components?\b/, is: ["find_factors", "components"], extra: "factors" },
   cfa: { words: /العاملي (?:ال)?(?:توكيدي|تاكيدي)|\bconfirmatory factor\b|\bcfa\b/, is: ["cfa", "sem", "fairness"], near: ["pls"] },
-  pearson: { words: /بيرسون|(?:معاملات?|مصفوف\S+) (?:ال)?ارتباط(?!(?: \S+){0,2} (?:ل|لل|ال)?(?:سبيرم|كندال|جزئي|داخل))|\bpearson\b|(?<!intraclass |rank |spearman |partial )\bcorrelation (?:coefficients?|matrix|analysis)\b/, unless: ITEMS, is: ["pearson", "outcomes_relation"], near: ["spearman", "kendall"], extra: "relations" },
+  pearson: { words: /بيرسون(?: وسبيرم\S*)?|\bpearson(?: s)? and spearman\b|(?:معاملات?|مصفوف\S+) (?:ال)?ارتباط(?!(?: \S+){0,2} (?:ل|لل|ال)?(?:سبيرم|كندال|جزئي|داخل))|\bpearson\b|(?<!intraclass |rank |spearman |partial )\bcorrelation (?:coefficients?|matrix|analysis)\b/, unless: ITEMS, is: ["pearson", "outcomes_relation"], near: ["spearman", "kendall"], extra: "relations" },
   spearman: { words: /سبيرم[اي]?ن(?! براون)|\bspearman\b(?! brown)/, unless: ITEMS, is: ["spearman"], near: ["pearson", "kendall"], extra: "ranks" },
   partial: { words: /الارتباط الجزئي|\bpartial correlations?\b/, is: ["partial", "partial_ranks"] },
-  t_pair: { words: new RegExp(`(?<!\\p{L})${T}(?: \\S+){0,2} (?:ال)?(?:مرتبط|مترابط|مزدوج)|\\bpaired(?: samples?)? t\\b|\\bdependent(?: samples?)? t\\b`, "u"), is: ["paired_test"], near: ["wilcoxon"] },
+  t_pair: { words: new RegExp(`(?<!\\p{L})${T}(?: \\S+){0,2} (?:ال)?(?:مرتبط|مترابط|مزدوج)|(?<!\\p{L})${T} \\S+ (?:ال)?مستقل\\S* و(?:ال)?(?:مرتبط|مترابط|مزدوج)|\\bpaired(?: samples?)?(?: and independent(?: samples?)?)? t\\b|\\bdependent(?: samples?)? t\\b`, "u"), is: ["paired_test"], near: ["wilcoxon"] },
   t_one: { words: new RegExp(`(?<!\\p{L})${T} (?:ل|لل)?(?:ال)?عينه (?:ال)?واحده|\\bone sample t\\b`, "u"), is: ["known_mean"] },
   t_two: {
-    words: new RegExp(`(?<!\\p{L})اختبار(?:ات)? ${T}|\\bt tests?\\b`, "u"),
+    words: new RegExp(`${TEST} ${T}|\\bt tests?\\b`, "u"),
     unless: new RegExp(`(?<!\\p{L})${T}(?: \\S+){0,2} (?:ال)?(?:مرتبط|مترابط|مزدوج)|(?<!\\p{L})${T} (?:ل|لل)?(?:ال)?عينه (?:ال)?واحده|\\b(?:paired|dependent|one)(?: samples?)? t\\b`, "u"),
     is: ["welch", "outcomes_two"],
     near: ["mann_whitney"],
   },
-  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|متعدد|مصاحب|مختلط|مشترك)| للانحدار)|\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\btwo way\b|ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
-  anova_two: { words: /التباين (?:ال)?ثنائي|\btwo way (?:anova|analysis of variance)\b/, is: ["two_way", "two_way_ancova"] },
+  anova: { words: /تحليل التباين(?! (?:ال)?(?:ثنائي|متعدد|مصاحب|مختلط|مشترك)| للانحدار)|\banova\b|\bone way analysis of variance\b/, unless: /قياسات (?:ال)?متكرره|repeated measures|\btwo way\b|(?<!وال|و)ثنائي|المصاحب|انحدار|regression/, is: ["welch_anova", "outcomes_many"], near: ["kruskal"] },
+  anova_two: { words: /التباين (?:(?:ال)?احادي و)?(?:ال)?ثنائي|\btwo way (?:anova|analysis of variance)\b/, is: ["two_way", "two_way_ancova"] },
   ancova: { words: /التباين (?:ال)?مصاحب|\bancova\b|\banalysis of covariance\b/, is: ["ancova", "two_way_ancova"] },
   repeated: { words: /قياسات (?:ال)?متكرره|\brepeated measures\b/, is: ["repeated_anova", "mixed_design", "mixed_design_gg"], near: ["friedman"] },
   mann_whitney: { words: /م[اه]ن ?وي?تن[يى]|\bmann whitney\b/, is: ["mann_whitney"], near: ["welch", "outcomes_two"] },
@@ -59,15 +63,15 @@ const METHODS = {
   wilcoxon: { words: /وي?لكوكس[وا]?ن|\bwilcoxon\b/, is: ["wilcoxon"], near: ["paired_test"] },
   friedman: { words: /فريدمان|\bfriedman\b/, is: ["friedman", "preferences_rank"], near: ["repeated_anova"] },
   chi_square: { words: /مربع كاي|كاي تربيع|(?<!\p{L})كا ?2(?!\p{N})|\bchi squared?\b|χ ?2/u, unless: /مطابقه|\bfit\b|\bdf\b/, is: ["n_minus_1", "pearson_chi2", "fisher", "fisher_simulated", "mcnemar", "mcnemar_exact", "many_choices_groups"] },
-  simple: { words: /انحدار (?:ال)?(?:خطي )?(?:ال)?بسيط|\bsimple (?:linear )?regressions?\b/, is: ["simple"], near: ["multiple", "blocks"] },
-  multiple: { words: /انحدار (?:ال)?(?:خطي )?(?:ال)?متعدد|\bmultiple (?:linear )?regressions?\b/, unless: /تدريجي|متدرج|هرمي|\bstepwise\b|\bhierarchical\b/, is: ["multiple", "blocks", "importance"], near: ["simple"] },
+  simple: { words: /انحدار (?:ال)?(?:خطي )?(?:ال)?بسيط|\bsimple (?:and multiple )?(?:linear )?regressions?\b/, is: ["simple"], near: ["multiple", "blocks"] },
+  multiple: { words: /انحدار (?:ال)?(?:خطي )?(?:(?:ال)?بسيط و)?(?:ال)?متعدد|\bmultiple (?:linear )?regressions?\b/, unless: /تدريجي|متدرج|هرمي|\bstepwise\b|\bhierarchical\b/, is: ["multiple", "blocks", "importance"], near: ["simple"] },
   stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"] },
   blocks: { words: /انحدار(?: \S+){0,2} (?:ال)?هرمي|\bhierarchical (?:multiple |linear )*regressions?\b/, is: ["blocks"], near: ["multiple"] },
   vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
   logistic: { words: /انحدار (?:ال)?لوجستي|\blogistic regressions?\b/, is: ["logistic", "ordered", "unordered"] },
   mediation: { words: /تحليل (?:ال)?(?:وساطه|متغير الوسيط)|الاثر غير المباشر|الاثار غير المباشره|سوبل|\bsobel\b|\bmediation analys[ei]s\b|\bindirect effects?\b/, is: ["mediation", "pls", "sem"] },
   moderation: { words: /تحليل (?:ال)?(?:متغير (?:ال)?معدل|تفاعل)|انحدار(?: \S+){0,2} (?:ال)?تفاعلي|\bmoderation analys[ei]s\b|\bmoderated regressions?\b/, is: ["moderation"], near: ["pls"] },
-  pls: { words: /المربعات الصغري الجزئيه|\b(?:smart ?)?pls\b|\bpartial least squares\b/, is: ["pls"], near: ["sem"] },
+  pls: { words: /(?:المعادلات (?:ال)?(?:بنائيه|هيكليه)(?: \S+){0,3} )?(?:ب?المربعات الصغري الجزئيه|\b(?:smart ?)?pls\b)|\bstructural equations?(?: \S+){0,4} (?:pls|partial least squares)\b|\bpartial least squares\b/, is: ["pls"], near: ["sem"] },
   sem: { words: /المعادلات (?:ال)?(?:بنائيه|هيكليه)|تحليل المسار|\bstructural equations?\b|\bamos\b|\bpath analysis\b/, unless: /المربعات الصغري الجزئيه|\bpls\b|partial least squares/, is: ["sem", "pls"], near: ["mediation"] },
 } satisfies Record<string, Method>;
 export type MethodId = keyof typeof METHODS;
@@ -87,11 +91,56 @@ export interface Named {
   off: boolean;
 }
 
-/** What is not done, or done only when something else fails, was not promised. */
-const NOT = /(?<!\p{L})(?:لم|لن|بدلا|دون|بدون|لا يستخدم|لا يمكن|اذا|اذ لم|في حال|في حاله|عند عدم)(?!\p{L})|\b(?:not|never|without|instead|rather than|if|unless|in case|otherwise|were it)\b/u;
+/** What is not done, or done only when something else fails, was not promised. "To see if" is no condition. */
+const NOT =
+  /(?<!\p{L})[وف]?(?:لم|لن|بدلا|دون|بدون|لا يستخدم|لا يمكن|(?<!ما )اذا|في حال|في حاله|عند عدم)(?!\p{L})|\b(?:not|never|without|instead|rather than|(?<!\b(?:see|test|check|know|ask|learn|determine|examine|assess|explore|establish|evaluate|identify|investigate|decide|find out) )if|unless|in case|otherwise|were it)\b/u;
 /** A finished thesis: where a table stands, or what came out. */
 const TOLD = /(?:\b(?:tables?|figures?)|جدول|الجداول|شكل)\s*[(\d٠-٩]|=|[.٫][\d٠-٩]{2,}.*[.٫][\d٠-٩]{2,}/i;
 const LONGEST = 160;
+/** Where a sentence can pass from one method to the next. */
+const JOINTS = /(?<=[،؛])\s*|(?<=[,;:])\s+|\s+(?=(?:and|or|then|ثم|أو|او)\s)|\s+(?=و(?:ال(?!يس)|[اأإ]ختبار|تحليل|معامل|[اأإ]نحدار|مربع|مصفوف|نمذج|[أا]لفا|كا|[أا]يض|ل|ب))/u;
+const EVERY = new Map(METHOD_IDS.map((id) => [id, new RegExp(methodOf(id).words.source, "gu")]));
+
+interface Span {
+  from: number;
+  to: number;
+}
+const meet = (a: Span, b: Span) => a.from < b.to && b.from < a.to;
+
+/** The methods that one sentence names, and the place of each in it. A plan often names all of them in one sentence, so each is read with its own part. */
+function namedIn(said: string): { id: MethodId; at: number }[] {
+  // Each part is made plain on its own, so that its place in the sentence stays known.
+  const parts: (Span & { at: number })[] = [];
+  let text = "";
+  let at = 0;
+  for (const raw of said.split(JOINTS)) {
+    at = said.indexOf(raw, at);
+    const plain = plainText(raw);
+    if (plain) {
+      const from = text ? text.length + 1 : 0;
+      text += `${text ? " " : ""}${plain}`;
+      parts.push({ from, to: text.length, at });
+    }
+    at += raw.length;
+  }
+  if (NOT.test(text)) return [];
+  const names = METHOD_IDS.flatMap((id) => [...text.matchAll(EVERY.get(id)!)].map((m) => ({ id, from: m.index, to: m.index + m[0].length })));
+  const free = parts.map((p) => !names.some((n) => meet(n, p)));
+  // What stands before the first method is said of all of them.
+  const start = text.slice(0, parts[free.indexOf(false)]?.from ?? 0);
+  return names.flatMap((name) => {
+    const { needs, unless } = methodOf(name.id);
+    // Names that share words are one place, and parts without a method say more about the one beside them.
+    const own = names.filter((n) => meet(n, name));
+    const place = { from: Math.min(...own.map((n) => n.from)), to: Math.max(...own.map((n) => n.to)) };
+    const mine = parts.flatMap((p, i) => (meet(p, place) ? [i] : []));
+    let [first, last] = [mine[0], mine[mine.length - 1]];
+    while (free[first - 1]) first--;
+    while (free[last + 1]) last++;
+    const about = `${start} ${text.slice(parts[first].from, parts[last].to)}`;
+    return (needs && !needs.test(about)) || unless?.test(about) ? [] : [{ id: name.id, at: parts[mine[0]].at }];
+  });
+}
 
 /** The methods that a plan names where it tells how the study is analysed, each once. */
 export function methodsIn(sections: PlanSection[]): Named[] {
@@ -100,13 +149,8 @@ export function methodsIn(sections: PlanSection[]): Named[] {
     s.lines.forEach((line, i) => {
       if (!saysHow(s, i)) return;
       for (const said of sentencesOf(line)) {
-        const text = plainText(said);
-        if (NOT.test(text) || TOLD.test(said)) continue;
-        for (const id of METHOD_IDS) {
-          const { words, unless } = methodOf(id);
-          if (found.has(id) || !words.test(text) || unless?.test(text)) continue;
-          found.set(id, { id, text: said.length > LONGEST ? `${said.slice(0, LONGEST).replace(/\s\S*$/, "")}…` : said, section: headingOf(s, i), off: false });
-        }
+        if (TOLD.test(said)) continue;
+        for (const { id, at } of namedIn(said)) if (!found.has(id)) found.set(id, { id, text: cutAround(said, at, LONGEST), section: headingOf(s, i), off: false });
       }
     });
   return METHOD_IDS.flatMap((id) => found.get(id) ?? []);

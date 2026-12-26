@@ -1,7 +1,7 @@
 import type { DatasetSummary } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { partsOf, stepChoices } from "./assistantPlan";
-import { headingOf, saysHow, sentencesOf, type PlanSection } from "./planText";
+import { cutAround, headingOf, saysHow, sentencesOf, type PlanSection } from "./planText";
 import type { MapAxis, MapRow, MapStep } from "./thesisMap";
 
 /** Hypotheses about one outcome: each factor alone, or all of them together in one regression. The person decides, before any result. */
@@ -89,15 +89,6 @@ const TOGETHER = new RegExp(
   ].join("|"),
   "i",
 );
-const LONGEST = 200;
-/** A long sentence is cut around the place that matters, between two words. */
-function around(text: string, at: number): string {
-  if (text.length <= LONGEST) return text;
-  const from = Math.max(0, at - LONGEST / 2);
-  const part = text.slice(from, from + LONGEST);
-  const start = from > 0 ? `…${part.replace(/^\S*\s/, "")}` : part;
-  return from + LONGEST < text.length ? `${start.replace(/\s\S*$/, "")}…` : start;
-}
 
 /** Where the plan itself says that the factors are tested together: its own words, and the heading above them. */
 export function saysTogether(sections: PlanSection[]): { text: string; section: string } | null {
@@ -106,7 +97,7 @@ export function saysTogether(sections: PlanSection[]): { text: string; section: 
       if (!saysHow(s, i)) continue;
       const said = sentencesOf(line).find((x) => TOGETHER.test(x));
       if (!said) continue;
-      return { text: around(said, said.search(TOGETHER)), section: headingOf(s, i) };
+      return { text: cutAround(said, said.search(TOGETHER), 200), section: headingOf(s, i) };
     }
   }
   return null;
