@@ -7,6 +7,8 @@ import type { CheckedTable } from "./thesisCheck";
 /** "kept": left as it is, for the reason in the reply. "ask": the person has to ask the supervisor first. */
 export const CARD_STATES = ["todo", "ask", "done", "kept"] as const;
 export type CardState = (typeof CARD_STATES)[number];
+/** Nothing is left to do about these. */
+export const CLOSED: CardState[] = ["done", "kept"];
 
 /** One comment of a supervisor, and what was done about it. */
 export interface CommentCard {

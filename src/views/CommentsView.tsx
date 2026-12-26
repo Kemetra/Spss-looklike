@@ -8,7 +8,7 @@ import { commentsText, explainCommentsError } from "../i18n/comments";
 import { explainOutputError } from "../i18n/outputs";
 import { useLook } from "../look";
 import type { DatasetSummary, WordComment } from "../types/dataAnalysis";
-import { CARD_STATES, hintsFor, merge, numbersFor, sourceOf, suggestedFor, tableOf, typedCards, type CardState, type CommentCard, type HintPlace } from "./comments";
+import { CARD_STATES, CLOSED, hintsFor, merge, numbersFor, sourceOf, suggestedFor, tableOf, typedCards, type CardState, type CommentCard, type HintPlace } from "./comments";
 import { buildReplies, isUnanswered } from "./commentsReport";
 import { saveReports } from "./saveReports";
 import { FileLanguagePicker, FilePreview, useThesisFiles } from "./thesisFiles";
@@ -19,8 +19,6 @@ import { useDataToday } from "./filesNow";
 import { checkThesis } from "./thesisCheck";
 import type { useOutputs } from "./useOutputs";
 import "../styles/desk.css";
-
-const CLOSED: CardState[] = ["done", "kept"];
 
 const CardBody: React.FC<{
   card: CommentCard;

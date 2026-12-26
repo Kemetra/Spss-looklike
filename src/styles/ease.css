@@ -53,24 +53,19 @@
 .drop-window strong { font-size: var(--text-lg); }
 
 /* The person's theses on the start page */
-.theses { display: grid; gap: var(--sp-3); justify-items: start; }
+.theses { display: grid; align-content: start; gap: var(--sp-3); justify-items: start; }
 .theses-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); width: 100%; }
-.theses-head > div { flex: 1 1 24rem; }
+.theses-head > div { flex: 1 1 15rem; }
 .recent {
   width: 100%;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  background: var(--surface-paper);
-  box-shadow: var(--shadow-card);
   list-style: none;
 }
-.recent li { display: flex; gap: var(--sp-3); align-items: center; min-height: 56px; padding: 6px 16px; }
-.recent li + li { border-top: 1px solid var(--border-subtle); }
+.recent li { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); align-items: center; min-height: 56px; padding: 8px 0; border-block-end: 1px solid var(--border-subtle); }
 .recent li > svg { flex: none; color: var(--text-muted); }
 .recent li[aria-current] > svg { color: var(--accent); }
-.recent li > strong, .recent-open { flex: 1; min-width: 0; line-height: 1.7; overflow-wrap: anywhere; text-align: start; }
+.recent li > strong, .recent-open { flex: 1 1 11rem; min-width: 0; line-height: 1.7; overflow-wrap: anywhere; text-align: start; }
 .recent li > strong { font-weight: 650; }
 .recent-open { align-self: stretch; padding: 6px 0; border: 0; background: none; color: inherit; font-size: inherit; cursor: pointer; }
 .recent-open:hover:not(:disabled) { color: var(--accent); }
@@ -78,7 +73,7 @@
 .recent .btn { background: none; box-shadow: none; }
 
 /* It stays in sight while the page is scrolled, because a file can be saved from far down. */
-.thesis-notice { align-items: center; position: sticky; z-index: 30; top: calc(10px - var(--page-top)); margin-bottom: var(--sp-4); box-shadow: var(--shadow-card); }
+.thesis-notice { align-items: center; position: sticky; z-index: 30; top: calc(10px - var(--page-top)); margin-bottom: var(--sp-4); box-shadow: var(--shadow-lift); }
 .thesis-notice > div { flex: 1; }
 
 /* The data file changed, or results are from before it did. */

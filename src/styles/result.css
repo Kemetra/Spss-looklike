@@ -1,13 +1,5 @@
 /* One result in four views. White paper, hairlines and numbers of one width; no card inside a card. */
-.pane-main > .an-answer {
-  min-height: 100%;
-  margin: 0;
-  padding: 0 24px 40px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
+.pane-main > .an-answer { min-width: 0; min-height: 100%; padding: 0 24px 40px; }
 .an-answer > div:first-child:not(:empty) { padding-top: 16px; }
 .rw-head {
   display: flex;

@@ -1,0 +1,42 @@
+import { chapterText } from "../i18n/chapter";
+import { commentsText } from "../i18n/comments";
+import { vivaText } from "../i18n/viva";
+import { wordsText } from "../i18n/words";
+import type { Chapter } from "./chapter";
+import { CLOSED } from "./comments";
+import type { OutputItem } from "./outputs";
+import { chosenIn, onSlides } from "./papers";
+import { testedIn } from "./slides";
+import { chapterIn, itemsIn, missingIn, type FoundName, type Locale } from "./thesisWords";
+import type { useOutputs } from "./useOutputs";
+import { vivaQuestions } from "./viva";
+
+export type ThesisPart = "chapter" | "papers" | "prior" | "words" | "comments" | "viva" | "slides";
+type Work = Pick<ReturnType<typeof useOutputs>, "items" | "chapter" | "papers" | "prior" | "words" | "comments" | "viva">;
+
+/** Hypotheses with a result that is still in the list. */
+export const testedCount = (chapter: Chapter | null, items: OutputItem[]) =>
+  chapter?.hypotheses.filter((h) => h.results.some((l) => items.some((i) => i.id === l.itemId))).length ?? 0;
+
+/** How far each part of the thesis is, in the words of its own page. A part that nobody has begun says nothing. */
+export function thesisProgress({ items, chapter, papers, prior, words, comments, viva }: Work, found: FoundName[], locale: Locale): Partial<Record<ThesisPart, string>> {
+  const say = (en: string, ar: string) => (locale === "ar" ? ar : en);
+  const chosen = chosenIn(items, papers);
+  const slides = onSlides(chosen, papers, testedIn(chapter)).length;
+  const missing = ([locale === "ar" ? "en" : "ar", locale] as const).flatMap((l) => {
+    const n = missingIn(found, words, l).length;
+    return n > 0 ? [wordsText[locale].missing[l](n)] : [];
+  });
+  const questions = chosen.length > 0 ? vivaQuestions(itemsIn(items, words, locale), chapter && chapterIn(chapter, items, words, locale), locale) : [];
+  const all: Record<ThesisPart, string | false> = {
+    chapter: chapter !== null && chapter.hypotheses.length > 0 && chapterText[locale].progress(testedCount(chapter, items), chapter.hypotheses.length),
+    papers: chosen.length > 0 && say(`From your results: ${chosen.length}`, `من نتائجك: ${chosen.length}`),
+    prior: prior.studies.length > 0 && say(`Studies: ${prior.studies.length}`, `الدراسات: ${prior.studies.length}`),
+    // Whoever writes in one language has nothing to translate.
+    words: words.names.length > 0 && (missing[0] ?? wordsText[locale].allDone),
+    comments: comments.length > 0 && commentsText[locale].progress(comments.filter((c) => CLOSED.includes(c.state)).length, comments.length),
+    viva: questions.length > 0 && vivaText[locale].readyCount(questions.filter((q) => viva[q.id]?.ready === true).length, questions.length),
+    slides: slides > 0 && say(`Results on slides: ${slides}`, `نتائج لها شرائح: ${slides}`),
+  };
+  return Object.fromEntries(Object.entries(all).filter(([, text]) => text)) as Partial<Record<ThesisPart, string>>;
+}
