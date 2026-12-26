@@ -5,7 +5,9 @@ import { isSameData, type Choices, type Made } from "./analysisChoices";
 import type { PlannedKind } from "./assistantPlan";
 import { analysesForAi, columnsForAi } from "./assistantPlan";
 import type { Chapter, Hypothesis } from "./chapter";
+import { chosenWords, followWords } from "./followWords";
 import type { OutputItem } from "./outputs";
+import { groupable, isJoin, joinOf, nameOfJoin, withMend } from "./mends";
 import { itemColumns, plainText } from "./questionnaire";
 import { isStep, type Step } from "./repeat";
 import { NO_ANSWERS, answered, codedOf, fitStep, isReady, keysOf, newStep, questionsOf, sameChoices, type MapAnswers, type MapQuestions } from "./thesisMap";
@@ -24,6 +26,8 @@ export type MapChange = { id: string } & (
       unknown: string[];
     }
   | { type: "bring_back"; column: string }
+  /** Answers of one column that count as one from now on; `to` is what they are called then. */
+  | { type: "join"; column: string; texts: string[]; to: string; unknown: string[] }
   /** `turn`: whether an added item runs against the others; null until the person says so. */
   | { type: "scale"; key: string; turn: Record<string, boolean | null>; remove: string[] }
   /** A new question, or another analysis for a hypothesis of the chapter. */
@@ -60,6 +64,21 @@ export function answersMeant(column: DataColumn, said: string[]): { answers: str
   return { answers: known.filter((k) => answers.has(k)), unknown };
 }
 
+/** The answers that a request puts together. All ways of writing one answer are meant by its word. */
+function textsMeant(column: DataColumn, said: string[]): { texts: string[]; unknown: string[] } {
+  const ways = said.map((words) => {
+    const same = column.answers.filter((a) => plainText(a.text) === plainText(words)).map((a) => a.text);
+    return { words, texts: same.length > 0 ? same : answersMeant(column, [words]).answers };
+  });
+  const texts = new Set(ways.flatMap((w) => w.texts));
+  return { texts: column.answers.map((a) => a.text).filter((t) => texts.has(t)), unknown: ways.filter((w) => w.texts.length === 0).map((w) => w.words) };
+}
+/** What the answers are called then: the name in the request, as the column writes it when it is one of its answers. */
+function calledFor(column: DataColumn, texts: string[], name: string, locale: "ar" | "en"): string {
+  const own = texts.includes(name) ? name : nameOfJoin(column, texts.filter((t) => plainText(t) === plainText(name)), locale);
+  return own || name || nameOfJoin(column, texts, locale);
+}
+
 /** The axes that are a mean of items. A total is made of other axes and follows them. */
 export const scalesOf = ({ axes }: Preparation) => axes.filter((a) => !a.items.some((k) => axes.some((o) => o.key === k)));
 
@@ -71,6 +90,7 @@ export function changesOfReply(
   preparation: Preparation,
   hypotheses: Hypothesis[],
   sentence: (choices: Choices) => string,
+  locale: "ar" | "en",
 ): { changes: MapChange[]; dropped: number } {
   let { dropped } = reply;
   const changes: MapChange[] = [];
@@ -85,6 +105,14 @@ export function changesOfReply(
   for (const key of reply.bringBack) {
     const column = fileColumnOf(data, key)?.key;
     keep(preparation.excluded?.some((e) => e.type !== "rows" && e.column === column) ? { id: id(), type: "bring_back", column: column! } : null);
+  }
+  const open = groupable(data, preparation);
+  for (const { column: key, answers, name } of reply.join) {
+    const column = open.find((c) => c.key === fileColumnOf(data, key)?.key);
+    const found = column && textsMeant(column, answers);
+    // An answer is in one group only.
+    const twice = changes.some((c) => c.type === "join" && c.column === column?.key && c.texts.some((t) => found?.texts.includes(t)));
+    keep(column && found && !twice ? { id: id(), type: "join", column: column.key, ...found, to: calledFor(column, found.texts, name, locale) } : null);
   }
   const items = itemColumns(data).map((c) => c.key);
   for (const { key, add, remove } of reply.scales) {
@@ -104,8 +132,16 @@ export function changesOfReply(
   return { changes, dropped };
 }
 
+const columnOf = (data: DatasetSummary, key: string) => data.columns.find((c) => c.key === key);
+/** Whether answers can be put together as the change says. */
+export function joins(change: ChangeOf<"join">, data: DatasetSummary): boolean {
+  return isJoin(columnOf(data, change.column), change);
+}
+
 /** The preparation after the changes. The same object when they change nothing in the data. */
-export function preparationAfter(base: Preparation, changes: MapChange[]): Preparation {
+export function preparationAfter(before: Preparation, changes: MapChange[], data: DatasetSummary): Preparation {
+  const groups = changes.filter(isChange("join")).filter((c) => joins(c, data));
+  const base = groups.reduce((p, c) => withMend(p, joinOf(columnOf(data, c.column)!, c.texts, c.to.trim())), before);
   const back = new Set(changes.filter(isChange("bring_back")).map((c) => c.column));
   const scales = new Map(changes.filter(isChange("scale")).map((c) => [c.key, c]));
   const kept = (base.excluded ?? []).filter((e) => e.type === "rows" || !back.has(e.column));
@@ -142,16 +178,28 @@ function withTotals(axes: Preparation["axes"], keys: string[]): string[] {
 }
 const namesOne = ({ request }: Made, keys: string[]) => {
   const said = JSON.stringify(request);
-  return keys.some((k) => said.includes(`"${k}"`));
+  // "V2=1" is one of the groups of a column.
+  return keys.some((k) => said.includes(`"${k}"`) || said.includes(`"${k}=`));
 };
+
+/**
+ * New analyses with the same answers as before: an answer is known by its number, and joined answers give the others new
+ * numbers. Null when nothing was joined or came apart in between.
+ */
+export function followAnswers(changes: MapChange[], was: Pick<Effect, "data" | "preparation">, now: Pick<Effect, "data" | "preparation">): MapChange[] | null {
+  const [before, after] = [was.preparation.mends ?? [], now.preparation.mends ?? []];
+  if (JSON.stringify(before) === JSON.stringify(after) || !changes.some(isChange("test"))) return null;
+  return changes.map((c) => (c.type === "test" ? { ...c, choices: followWords(c.choices, chosenWords(c.choices, was.data), now.data, before, after) } : c));
+}
 
 /** The results that the changes make old. A result that another analysis takes the place of stays as it is. */
 export function againFor(chapter: Chapter, items: OutputItem[], data: DatasetSummary, base: Preparation, changes: MapChange[], open: string | null): Step[] {
   const replaced = new Set(changes.filter(isChange("test")).map((c) => c.hypothesis));
   const still = { ...chapter, hypotheses: chapter.hypotheses.filter((h) => !replaced.has(h.id)) };
   const steps = linkedSteps(still, items, data, open);
+  const joined = changes.filter(isChange("join")).filter((c) => joins(c, data)).map((c) => c.column);
   if (changes.some((c) => c.type === "leave_out" || c.type === "bring_back")) return steps;
-  const keys = withTotals(base.axes, changes.filter(isChange("scale")).map((c) => c.key));
+  const keys = withTotals(base.axes, [...changes.filter(isChange("scale")).map((c) => c.key), ...joined]);
   return steps.filter((s) => namesOne(s.made, keys));
 }
 
@@ -162,6 +210,8 @@ export interface Effect {
   people: { before: number; after: number };
   /** How many people each change leaves out, by its id. Somebody can be in two of them. */
   out: Record<string, number>;
+  /** How many people have an answer that others were joined to, by the id of the change. */
+  joined: Record<string, number>;
   /** Columns of groups that lose or gain a group. */
   groups: { name: string; before: number; after: number }[];
   again: Step[];
@@ -171,7 +221,7 @@ export interface Effect {
 
 /** What the changes would do. `look` says what the data would be, and changes nothing. */
 export async function effectOf(chapter: Chapter, items: OutputItem[], data: DatasetSummary, base: Preparation, changes: MapChange[], open: string | null, look = (p: Preparation) => api.tryPreparation(data.token, p)): Promise<Effect> {
-  const preparation = preparationAfter(base, changes);
+  const preparation = preparationAfter(base, changes, data);
   const next = preparation === base ? data : await look(preparation);
   const again = preparation === base ? [] : againFor(chapter, items, data, base, changes, open);
   const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name;
@@ -182,6 +232,9 @@ export async function effectOf(chapter: Chapter, items: OutputItem[], data: Data
       return [c.id, rules.reduce((n, a) => n + a.count, 0)];
     }),
   );
+  const joined = Object.fromEntries(
+    changes.filter(isChange("join")).filter((c) => joins(c, data)).map((c) => [c.id, columnOf(next, c.column)?.answers.find((a) => a.text === c.to.trim())?.count ?? 0]),
+  );
   const tests = changes.filter(isChange("test")).map((c) => c.choices.group);
   const keys = [...new Set([...again.flatMap(({ made: { request } }) => [request.group ?? "", request.second ?? ""]), ...tests])].filter(Boolean);
   const groups = keys.flatMap((key) => {
@@ -191,7 +244,7 @@ export async function effectOf(chapter: Chapter, items: OutputItem[], data: Data
   const own = new Set(linkedSteps(chapter, items, data, open).map((s) => s.id));
   const linked = new Set([...chapter.before, ...chapter.hypotheses.flatMap((h) => h.results)].map((l) => l.itemId));
   const left = preparation === base ? 0 : items.filter((i) => i.kind === "analysis" && linked.has(i.id) && !own.has(i.id)).length;
-  return { preparation, data: next, people: { before: data.rows, after: next.rows }, out, groups, again, left };
+  return { preparation, data: next, people: { before: data.rows, after: next.rows }, out, joined, groups, again, left };
 }
 
 /** Whether the person saw a result of these data already, or of an earlier version of the file. */
@@ -227,11 +280,12 @@ export function questionsAbout(data: DatasetSummary, changes: MapChange[], answe
   const steps = changes.filter(isChange("test")).map((c) => newStep(c.choices));
   return questionsOf({ data, axes: [], rows: [{ id: "", text: "", kind: "research", section: "", lacks: "", steps }] }, answers);
 }
-/** Whether a change says everything that it needs. */
-export function isWhole(change: MapChange, data: DatasetSummary, answers: MapAnswers): boolean {
+/** Whether a change says everything that it needs. `after`: the columns as they would be, for new analyses. */
+export function isWhole(change: MapChange, data: DatasetSummary, answers: MapAnswers, after = data): boolean {
+  if (change.type === "join") return joins(change, data);
   if (change.type === "leave_out") return change.answers.length > 0 || change.below !== null || change.above !== null;
   if (change.type === "scale") return change.remove.length + Object.keys(change.turn).length > 0 && Object.values(change.turn).every((t) => t !== null);
-  if (change.type === "test") return change.text.trim() !== "" && isReady(data, newStep(change.choices), answers);
+  if (change.type === "test") return change.text.trim() !== "" && isReady(after, newStep(change.choices), answers);
   return true;
 }
 export const choicesOf = (change: ChangeOf<"test">, answers: MapAnswers): Choices => answered(change.choices, answers);

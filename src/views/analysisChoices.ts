@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
@@ -819,11 +819,14 @@ export function movePreparation(saved: SavedSession, data: DatasetSummary): Prep
   const newKey = keyMover(saved, data);
   const all = (keys: string[]) => keys.map(newKey).filter(Boolean);
   const before = saved.preparation ?? NO_PREPARATION;
-  const kindOf = (key: string) => data.columns.find((c) => c.key === key)?.kind;
+  const hasWords = (m: Mend) => {
+    const column = data.columns.find((c) => c.key === m.column);
+    return column !== undefined && (column.kind === "text" || (m.type === "same" && m.grouped === true && column.labelled));
+  };
   return {
     ...before,
     // A column that holds only numbers there has no words left to say anything about.
-    ...(before.mends && { mends: before.mends.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column && kindOf(m.column) !== "numeric") }),
+    ...(before.mends && { mends: before.mends.map((m) => ({ ...m, column: newKey(m.column) })).filter(hasWords) }),
     // Row numbers say nothing about another file. Empty rows fail to replay, so the person is told.
     excluded: (before.excluded ?? []).map((e) => (e.type === "rows" ? { ...e, rows: [] } : { ...e, column: newKey(e.column) })),
     missing: before.missing.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column),

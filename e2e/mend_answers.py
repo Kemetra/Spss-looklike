@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Answers that need a word from the person: words among numbers, one answer written in several ways, and names that stand in another row.
+"""Answers that need a word from the person: words among numbers, one answer written in several ways, small groups, and names that stand in another row.
 
 The expected numbers are calculated here, from the file, without the app or R.
 Needs R, Playwright for Python, and a debug build of preview_bridge. SHOW=folder keeps the pictures.
@@ -20,6 +20,7 @@ from two_languages import WINDOW
 
 BRIDGE, UI = 14741, 14742
 SEX = ["ذكر", "أنثى", "انثى", "أنثى ", "أنثي"]
+DEGREES = ["دكتوراه", "ماجستير", "ماجستير", "بكالوريوس"]
 AGES = {3: "30 سنة", 8: "٢٥ عامًا", 11: "لا أذكر", 19: "لا أذكر"}
 
 
@@ -28,7 +29,7 @@ def people():
     rows = []
     for i in range(40):
         woman = i % 2
-        rows.append([AGES.get(i, 20 + i * 7 % 23), SEX[1 + (i // 2) % 4] if woman else SEX[0], 50 + i * 11 % 29 + 6 * woman])
+        rows.append([AGES.get(i, 20 + i * 7 % 23), SEX[1 + (i // 2) % 4] if woman else SEX[0], 50 + i * 11 % 29 + 6 * woman, DEGREES[i % 8] if i % 8 < 3 and i > 4 else DEGREES[3]])
     return rows
 
 
@@ -38,11 +39,14 @@ def main():
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     rows, data, thesis = people(), work / "المعلمون.csv", work / "رسالتي.tsout"
     with data.open("w", encoding="utf-8-sig", newline="") as f:
-        csv.writer(f).writerows([["Q1", "Q2", "Q3"], ["العمر", "النوع", "الدرجة"], *rows])
+        csv.writer(f).writerows([["Q1", "Q2", "Q3", "Q4"], ["العمر", "النوع", "الدرجة", "المؤهل"], *rows])
     before = data.read_bytes()
-    ages = [{"30 سنة": 30, "٢٥ عامًا": 25, "لا أذكر": None}.get(age, age) for age, _, _ in rows]
+    ages = [{"30 سنة": 30, "٢٥ عامًا": 25, "لا أذكر": None}.get(age, age) for age, *_ in rows]
     known = [a for a in ages if a is not None]
-    groups = [[score for _, sex, score in rows if (sex == "ذكر") == man] for man in (True, False)]
+    groups = [[score for _, sex, score, _ in rows if (sex == "ذكر") == man] for man in (True, False)]
+    degrees = [[score for *_, score, degree in rows if (degree == "بكالوريوس") == first] for first in (True, False)]
+    few = {d: sum(r[3] == d for r in rows) for d in ("دكتوراه", "ماجستير")}
+    assert max(few.values()) < 10 <= len(degrees[0]), few
     started = [
         subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
         subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
@@ -68,7 +72,9 @@ def main():
             def run():
                 button("شغّل التحليل").click()
                 expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
-                return clean(result.inner_text())
+                said = result.inner_text()
+                shell.tables(page)  # what was done to the answers stands with the notes on the method
+                return clean(said + result.inner_text())
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
             page.locator(".home").wait_for()
@@ -113,6 +119,22 @@ def main():
             expect(check).to_contain_text("أصبحت «أنثى»")
             shot("3-mended")
 
+            # Two small groups become one with a name. A name that others gave as an answer cannot be used.
+            expect(check).to_contain_text(f"عدد «دكتوراه» هو {few['دكتوراه']} فقط")
+            button("اجمع فئات من «المؤهل» في فئة واحدة").click()
+            form = check.get_by_role("form", name="اجمع فئات من «المؤهل» في فئة واحدة")
+            expect(form.locator("input:checked")).to_have_count(2)
+            name = form.get_by_label("اسم الفئة")
+            expect(name).to_have_value("دكتوراه وماجستير")
+            name.fill("بكالوريوس")
+            expect(form).to_contain_text("في العمود إجابة بهذا الاسم")
+            expect(form.get_by_role("button", name="اجعلها فئة واحدة")).to_be_disabled()
+            name.fill("دراسات عليا")
+            assert not wide()
+            shot("3-groups")
+            form.get_by_role("button", name="اجعلها فئة واحدة").click()
+            expect(check).to_contain_text("«دكتوراه»، «ماجستير» أصبحت «دراسات عليا»")
+
             # 4. The numbers are those of the file, and the result says what was done.
             shell.pick(page, "descriptives")
             page.get_by_label("العمر", exact=True).check()
@@ -130,6 +152,11 @@ def main():
                 assert f"{statistics.mean(group):.3f}" in said and f"{statistics.stdev(group):.3f}" in said, said
             assert "كانت مكتوبة بأكثر من شكل في «النوع»" in said and "«العمر»" not in said
             shot("4-result")
+            page.locator("#da-group").select_option("V4")
+            said = run()
+            for group in degrees:
+                assert f"{statistics.mean(group):.3f}" in said and f"{statistics.stdev(group):.3f}" in said, said
+            assert "جُمعت في «المؤهل» هذه الإجابات في فئة واحدة باسم «دراسات عليا»: «دكتوراه»، «ماجستير»" in said, said
 
             # 5. The thesis keeps it, and the file of the person was not touched.
             page.evaluate("(p) => { window.pick.save = p; }", str(thesis))
@@ -147,13 +174,16 @@ def main():
             expect(check).to_contain_text("إجابات صحّحتها")
             assert data.read_bytes() == before
 
-            # 6. Each of the two can be taken back, and the words are there again. Nobody who was left out comes back with them.
+            # 6. Each of the three can be taken back, and the words are there again. Nobody who was left out comes back with them.
             out = check.get_by_role("group", name="اترك أشخاصًا خارج التحليل")
             out.locator("select").first.select_option(label="النوع")
             out.locator("select").last.select_option("أنثى")
             out.get_by_role("button", name="اتركهم خارج التحليل").first.click()
             expect(out).to_contain_text("خارج التحليل: 20، وداخله: 20")
             undo = check.locator(".qn-list button", has_text="تراجع")
+            expect(undo).to_have_count(3)
+            undo.last.click()
+            expect(check).to_contain_text(f"عدد «دكتوراه» هو {few['دكتوراه']} فقط")
             expect(undo).to_have_count(2)
             undo.first.click()
             expect(check).to_contain_text("كلام وسط الأرقام")

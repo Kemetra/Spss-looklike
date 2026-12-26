@@ -1,6 +1,6 @@
-//! What the person says about single answers: words among the numbers of a column, and one answer that
-//! was written in several ways. The file stays as it is; its columns are read with these decisions,
-//! before anything else is decided about them.
+//! What the person says about single answers: words among the numbers of a column, one answer that was
+//! written in several ways, and answers that are put together in one group. The file stays as it is; its
+//! columns are read with these decisions, before anything else is decided about them.
 
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
@@ -21,6 +21,9 @@ pub enum Mend {
         column: String,
         texts: Vec<String>,
         to: String,
+        /// They are different answers in one group, and `to` is its name.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        grouped: bool,
     },
 }
 
@@ -66,8 +69,11 @@ pub enum MendRecord {
     },
     Same {
         column: String,
+        /// For a group: every answer in it. Otherwise the ways that are not `to`.
         texts: Vec<String>,
         to: String,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        grouped: bool,
     },
 }
 
@@ -129,9 +135,15 @@ pub(crate) fn mend(base: &Dataset, mends: &[Mend]) -> CoreResult<Option<Arc<Mend
             Mend::Numbers { column, answers } => {
                 (column.clone(), as_numbers(&mut file, column, answers)?)
             }
-            Mend::Same { column, texts, to } => {
-                (column.clone(), as_one(&mut file, column, texts, to)?)
-            }
+            Mend::Same {
+                column,
+                texts,
+                to,
+                grouped: false,
+            } => (column.clone(), as_one(&mut file, column, texts, to)?),
+            Mend::Same {
+                column, texts, to, ..
+            } => (column.clone(), as_group(&mut file, column, texts, to)?),
         });
     }
     file.refresh();
@@ -213,9 +225,81 @@ fn as_one(file: &mut Dataset, key: &str, texts: &[String], to: &str) -> CoreResu
             "The answer must be one of its ways".into(),
         ));
     }
+    join_words(file, i, texts, to)?;
+    let others = texts.iter().filter(|t| *t != to);
+    Ok(MendRecord::Same {
+        column: file.summary.columns[i].name.clone(),
+        texts: others.cloned().collect(),
+        to: to.to_string(),
+        grouped: false,
+    })
+}
+
+/// Different answers in one group. The numbers of an SPSS file that stand for words can be put together too.
+fn as_group(file: &mut Dataset, key: &str, texts: &[String], to: &str) -> CoreResult<MendRecord> {
+    let i = crate::prepare::index(file, key)?;
+    let about = &file.summary.columns[i];
+    let (name, words) = (about.name.clone(), about.kind == ColumnKind::Text);
+    if !words && !about.labelled {
+        return Err(CoreError::data("not_words", name));
+    }
+    if to.trim().is_empty() || texts.len() < 2 {
+        return Err(CoreError::InvalidArgument(
+            "A group has a name and more than one answer".into(),
+        ));
+    }
+    // A name that others gave as their answer would take them in without a word about it.
+    let given = file.columns[i].values.iter().flatten();
+    let taken = |v: &f64| file.value_text(i, *v) == to;
+    if !texts.iter().any(|t| t == to) && given.into_iter().any(taken) {
+        return Err(CoreError::data("mend_taken", format!("{name}: {to}")));
+    }
+    if words {
+        join_words(file, i, texts, to)?;
+    } else {
+        let column = &mut file.columns[i];
+        let (codes, stays) = codes_of(&column.labels, texts, to).unwrap_or_default();
+        let inside = |v: f64| v.fract() == 0.0 && codes.contains(&(v as i64));
+        if !column.values.iter().flatten().any(|v| inside(*v)) {
+            return Err(CoreError::data("mend_unknown", format!("{name}: {to}")));
+        }
+        for value in column.values.iter_mut().flatten().filter(|v| inside(**v)) {
+            *value = stays as f64;
+        }
+        column.labels.retain(|code, _| !codes.contains(code));
+        column.labels.insert(stays, to.to_string());
+    }
+    Ok(MendRecord::Same {
+        column: name,
+        texts: texts.to_vec(),
+        to: to.to_string(),
+        grouped: true,
+    })
+}
+
+/// The numbers behind some answers of a column whose numbers stand for words, and the one that the group keeps.
+pub(crate) fn codes_of(
+    labels: &BTreeMap<i64, String>,
+    texts: &[String],
+    to: &str,
+) -> Option<(BTreeSet<i64>, i64)> {
+    let named = labels.iter().filter(|(_, t)| texts.contains(t));
+    let mut codes: BTreeSet<i64> = named.map(|(code, _)| *code).collect();
+    // An answer without a word is shown as its number.
+    let bare = texts.iter().filter_map(|t| t.parse().ok());
+    codes.extend(bare.filter(|code| !labels.contains_key(code)));
+    let is_name = |code: &&i64| match labels.get(code) {
+        Some(text) => text == to,
+        None => code.to_string() == to,
+    };
+    let stays = *codes.iter().find(is_name).or(codes.first())?;
+    Some((codes, stays))
+}
+
+fn join_words(file: &mut Dataset, i: usize, texts: &[String], to: &str) -> CoreResult<()> {
     let name = file.summary.columns[i].name.clone();
     // Beside numbers, such as 30 and "30?", a word gets its number and does not become one of them here.
-    let numbers = file.number_texts(key);
+    let numbers = file.number_texts(&file.summary.columns[i].key);
     if texts.iter().any(|t| numbers.contains(t)) {
         return Err(CoreError::data("not_words", name));
     }
@@ -236,10 +320,5 @@ fn as_one(file: &mut Dataset, key: &str, texts: &[String], to: &str) -> CoreResu
     }
     column.labels = codes.into_iter().map(|(t, c)| (c, t)).collect();
     file.note_strays(i);
-    let others = texts.iter().filter(|t| *t != to);
-    Ok(MendRecord::Same {
-        column: name,
-        texts: others.cloned().collect(),
-        to: to.to_string(),
-    })
+    Ok(())
 }

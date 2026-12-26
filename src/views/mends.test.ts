@@ -4,7 +4,7 @@ import { quoted, sayMended } from "../i18n/mends";
 import type { DataColumn, DatasetSummary, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, keyMover, moveChoices, movePreparation, readSession, sessionOf } from "./analysisChoices";
 import { chosenWords, followWords, moveWords } from "./followWords";
-import { isMend, strayWords, withMend, withoutMend } from "./mends";
+import { groupable, isMend, isOneAnswer, joinOf, nameOfJoin, strayWords, withMend, withoutMend } from "./mends";
 import { NO_THEORY } from "./theories";
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
@@ -125,8 +125,42 @@ it("moves to a newer file by name, and says nothing more about a column that the
   expect(movePreparation(saved, file([column("V1", "other")], "three")).mends).toEqual([]);
 });
 
+describe("answers in one group", () => {
+  const degree = column("V2", "degree", { answers: ["Bachelor", "Doctorate", "Master"].map((text, i) => ({ value: i + 1, text, count: 9 - i })) });
+  const higher: Mend = { type: "same", column: "V2", texts: ["Doctorate", "Master"], to: "Higher degree", grouped: true };
+
+  it("needs answers that have no distance from each other", () => {
+    const keys = (p: Preparation, patch: Partial<DataColumn> = {}) => groupable(file([{ ...degree, ...patch }]), p).map((c) => c.key);
+    expect(keys(NO_PREPARATION)).toEqual(["V2"]);
+    expect(keys({ ...NO_PREPARATION, codings: [{ columns: ["V2"], answers: [] }] })).toEqual([]);
+    expect(keys({ ...NO_PREPARATION, axes: [{ key: "S1", name: "x", items: ["V2"], reversed: [], min: 1, max: 5, minAnswered: 0.8 }] })).toEqual([]);
+    expect([keys(NO_PREPARATION, { kind: "numeric" }), keys(NO_PREPARATION, { kind: "numeric", labelled: true }), keys(NO_PREPARATION, { strayCells: 2 })]).toEqual([[], ["V2"], []]);
+    expect(keys(NO_PREPARATION, { answers: degree.answers.slice(0, 2) })).toEqual([]);
+  });
+
+  it("are told apart from ways of writing one answer", () => {
+    expect(joinOf(degree, ["Doctorate", "Master"], "Higher degree")).toEqual(higher);
+    expect(joinOf(column("V2", "sex"), ["Male", "male"], "Male")).not.toHaveProperty("grouped");
+    // A+ is another mark than A, whatever the letters say.
+    expect([isOneAnswer(["Male", "MALE "]), isOneAnswer(["A", "A+"])]).toEqual([true, false]);
+    expect([nameOfJoin(degree, ["Doctorate", "Master"], "en"), nameOfJoin(degree, [], "en")]).toEqual(["Doctorate and Master", ""]);
+    const said = { type: "same" as const, column: "degree", texts: ["Doctorate", "Master"], to: "Higher degree", grouped: true };
+    expect(sayMended(said, "en")).toBe("In “degree”, these answers were put together in one group, “Higher degree”: “Doctorate”, “Master”.");
+    expect(sayMended(said, "ar")).toContain("جُمعت في");
+  });
+
+  it("leave their own words behind when the group is taken back", () => {
+    const wider: Mend = { type: "same", column: "V2", texts: ["Higher degree", "Bachelor"], to: "Any degree", grouped: true };
+    const both = withMend(withMend({ ...NO_PREPARATION, excluded: [{ type: "answer", column: "V2", text: "Higher degree" }] }, higher), wider);
+    const back = withoutMend(both, both.mends![0]);
+    expect(back.mends).toEqual([{ ...wider, texts: ["Bachelor", "Doctorate", "Master"] }]);
+    expect(back.excluded).toEqual(["Doctorate", "Master"].map((text) => ({ type: "answer", column: "V2", text })));
+  });
+});
+
 it("reads only whole decisions from a saved file", () => {
-  expect([numbers, same].every(isMend)).toBe(true);
+  expect([numbers, same, { ...same, grouped: true }].every(isMend)).toBe(true);
+  expect(isMend({ ...same, grouped: 1 })).toBe(false);
   for (const broken of [null, {}, { ...same, to: 1 }, { ...same, texts: "Male" }, { ...numbers, answers: [{ text: "x" }] }, { ...numbers, answers: [{ text: "x", value: "3" }] }, { type: "other", column: "V1" }]) expect(isMend(broken)).toBe(false);
 });
 

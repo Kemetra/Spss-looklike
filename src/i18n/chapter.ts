@@ -161,6 +161,8 @@ export function documentText(locale: "ar" | "en", f: boolean) {
       L(`After the first results were seen, people were left out of the analyses: ${who}. The number of people went from ${before} to ${after}.`, `بعد الاطلاع على النتائج الأولى، استُبعد من التحليلات من ينطبق عليه ما يلي، والعدد بين القوسين: ${who}. وتغير عدد الأشخاص من ${before} إلى ${after}.`),
     changedBack: (before: number, after: number, columns: string) =>
       L(`After the first results were seen, people who had been left out by ${columns} came back into the analyses. The number of people went from ${before} to ${after}.`, `بعد الاطلاع على النتائج الأولى، عاد إلى التحليلات أشخاص كانوا مستبعدين حسب: ${columns}. وتغير عدد الأشخاص من ${before} إلى ${after}.`),
+    changedJoin: (column: string, texts: string, to: string) =>
+      L(`After the first results were seen, these answers of ${column} were put together and count as one answer, ${to}: ${texts}.`, `بعد الاطلاع على النتائج الأولى، جُمعت في ${column} هذه الإجابات وتُحسب إجابة واحدة باسم ${to}: ${texts}.`),
     changedScale: (name: string, removed: string, added: string) =>
       [
         removed && L(`After the first results were seen, these items were taken out of the scale “${name}”: ${removed}.`, `بعد الاطلاع على النتائج الأولى، حُذفت من محور «${name}» هذه الفقرات: ${removed}.`),

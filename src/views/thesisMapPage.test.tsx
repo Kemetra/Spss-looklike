@@ -240,7 +240,7 @@ describe("the results of a map", () => {
 
 describe("a request", () => {
   const REQUEST = "Leave out everyone with an ease below 2, and add the differences by gender";
-  const change = (patch: Partial<AiChangeReply> = {}): AiReply => ({ type: "change", leaveOut: [], bringBack: [], scales: [], steps: [], cannot: [], dropped: 0, note: "", ...patch });
+  const change = (patch: Partial<AiChangeReply> = {}): AiReply => ({ type: "change", leaveOut: [], bringBack: [], join: [], scales: [], steps: [], cannot: [], dropped: 0, note: "", ...patch });
   const wanted = change({ leaveOut: [{ column: "V3", answers: [], below: 2, above: null, quote: "below 2" }], steps: [step(0, "compare_groups", { outcome: "V2", group: "V1" })], cannot: ["the font of the tables"] });
   /** The data without the ten people that the request leaves out. */
   const fewer: DatasetSummary = { ...data, rows: 30, token: "t2", excluded: { total: 10, rows: [], answers: [{ column: "Ease", text: "2", count: 10, side: "below" }] } };
@@ -341,6 +341,42 @@ describe("a request", () => {
     expect(ran()).toEqual(["correlation"]);
     expect(now.outputs.items).toEqual(was);
     expect(now.change.draft).toBeNull();
+  });
+
+  it("puts groups together by hand, under a name that follows the ticks until one is typed", async () => {
+    const degree = column("V1", "Degree", { kind: "text", strayText: [], strayCells: 0, categorical: true, answers: ["Bachelor", "Doctorate", "Master"].map((text, i) => ({ value: i + 1, text, count: 20 - i })) });
+    const file = { ...data, columns: [degree, ...data.columns.slice(1)] };
+    for (const read of ["openPreviewedDataset", "openDataset", "prepareDataset", "tryPreparation"] as const) vi.spyOn(api, read).mockResolvedValue(file);
+    await asked(null);
+    await press("Choose the changes");
+    await press("Put groups together");
+    const agree = () => screen.getByRole("button", { name: "I agree, make the changes" });
+    fireEvent.click(screen.getByLabelText(/^Doctorate/));
+    expect(screen.getByLabelText("The name of the group")).toHaveValue("Doctorate");
+    vi.mocked(api.tryPreparation).mockResolvedValue({ ...file, columns: [{ ...degree, answers: [{ value: 1, text: "Bachelor", count: 20 }, { value: 2, text: "Higher degree", count: 37 }] }, ...file.columns.slice(1)] });
+    fireEvent.click(screen.getByLabelText(/^Master/));
+    const name = screen.getByLabelText("The name of the group");
+    expect(name).toHaveValue("Doctorate and Master");
+    fireEvent.change(name, { target: { value: "Bachelor" } });
+    expect(screen.getByText(/The column has this answer already/)).toBeInTheDocument();
+    expect(agree()).toBeDisabled();
+    await act(async () => void fireEvent.change(name, { target: { value: "Higher degree" } }));
+    expect(await screen.findByText("In “Degree”, “Doctorate”, “Master” become one group: “Higher degree”")).toBeInTheDocument();
+    expect(screen.getByText("37 people will be in it. Your own file does not change.")).toBeInTheDocument();
+    await waitFor(() => expect(agree()).toBeEnabled());
+    expect(vi.mocked(api.tryPreparation).mock.lastCall![1].mends).toEqual([{ type: "same", column: "V1", texts: ["Doctorate", "Master"], to: "Higher degree", grouped: true }]);
+  });
+
+  it("chooses in the columns of the file again when the request is written anew", async () => {
+    const degree = column("V1", "Degree", { kind: "text", strayText: [], strayCells: 0, categorical: true, answers: ["Bachelor", "Doctorate", "Master"].map((text, i) => ({ value: i + 1, text, count: 20 - i })) });
+    const file = { ...data, columns: [degree, ...data.columns.slice(1)] };
+    const together = { ...file, columns: [{ ...degree, answers: [{ value: 1, text: "Bachelor", count: 20 }, { value: 2, text: "Higher degree", count: 37 }] }, ...file.columns.slice(1)] };
+    for (const read of ["openPreviewedDataset", "openDataset", "prepareDataset"] as const) vi.spyOn(api, read).mockResolvedValue(file);
+    await asked(change({ join: [{ column: "V1", answers: ["Doctorate", "Master"], name: "Higher degree" }] }));
+    vi.mocked(api.tryPreparation).mockResolvedValue(together);
+    await waitFor(() => expect(now.change.effect).not.toBeNull());
+    await press("Edit the request");
+    expect(now.change.effect).toBeNull();
   });
 
   it("works without the assistant, from lists", async () => {

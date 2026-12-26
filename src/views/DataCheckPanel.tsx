@@ -4,10 +4,11 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { mendsText } from "../i18n/mends";
 import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
+import { JoinAnswers } from "../components/JoinAnswers";
 import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
-import type { DataCheck, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
+import type { DataCheck, DataColumn, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
-import { canJoin, strayWords, withMend, withoutMend } from "./mends";
+import { canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
 import { readRows } from "./questionnaire";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
@@ -79,6 +80,39 @@ const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: 
   );
 };
 
+/** Puts small groups of a column in one with a name. */
+const GroupForm: React.FC<{ column: DataColumn; small: string[]; busy: boolean; onMend: (mend: Mend) => void }> = ({ column, small, busy, onMend }) => {
+  const { locale } = useI18n();
+  const t = mendsText[locale];
+  const [join, setJoin] = useState<Join | null>(null);
+  if (!join)
+    return (
+      <button type="button" className="btn btn-sm" disabled={busy} aria-label={t.groupIt(column.name)} onClick={() => setJoin({ column: column.key, texts: small, to: nameOfJoin(column, small, locale) })}>
+        {t.group}
+      </button>
+    );
+  return (
+    <form
+      className="stack mend-group"
+      aria-label={t.groupIt(column.name)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (isJoin(column, join)) onMend(joinOf(column, join.texts, join.to.trim()));
+      }}
+    >
+      <JoinAnswers columns={[column]} value={join} onChange={setJoin} />
+      <div className="row-wrap">
+        <button type="submit" className="btn btn-sm" disabled={busy || !isJoin(column, join)}>
+          {t.groupDone}
+        </button>
+        <button type="button" className="link" onClick={() => setJoin(null)}>
+          {t.cancel}
+        </button>
+      </div>
+    </form>
+  );
+};
+
 export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis> }> = ({ session }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].check;
@@ -122,6 +156,8 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
   const strays = fileColumns(data)
     .map((column) => ({ column, words: strayWords(column, preparation) }))
     .filter((s) => s.words.length > 0);
+
+  const inGroups = groupable(data, preparation);
 
   const x = questionnaireText[locale].exclude;
   const excluded = preparation.excluded ?? [];
@@ -308,9 +344,23 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       {found.smallGroups.length > 0 && (
         <div>
           <h3>{t.groupsTitle}</h3>
-          {found.smallGroups.map((g) => (
-            <p key={g.column + g.text}>{t.group(nameOf(g.column), g.text, g.count)}</p>
-          ))}
+          {inGroups.some((c) => found.smallGroups.some((g) => g.column === c.key)) && <p className="sheet-meta">{mendsText[locale].groupHint}</p>}
+          <ul className="qn-list">
+            {[...new Set(found.smallGroups.map((g) => g.column))].map((key) => {
+              const small = found.smallGroups.filter((g) => g.column === key);
+              const column = inGroups.find((c) => c.key === key);
+              return (
+                <li key={key}>
+                  <div>
+                    {small.map((g) => (
+                      <p key={g.text}>{t.group(nameOf(key), g.text, g.count)}</p>
+                    ))}
+                  </div>
+                  {column && <GroupForm column={column} small={small.map((g) => g.text)} busy={busy !== null} onMend={onMend} />}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 

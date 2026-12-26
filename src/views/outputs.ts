@@ -142,7 +142,7 @@ const isMendRecord = (m: unknown) =>
   isObject(m) &&
   isText(m.column) &&
   (m.type === "same"
-    ? isText(m.to) && Array.isArray(m.texts) && m.texts.every(isText)
+    ? isText(m.to) && [undefined, true, false].includes(m.grouped as boolean | undefined) && Array.isArray(m.texts) && m.texts.every(isText)
     : m.type === "numbers" && Array.isArray(m.given) && m.given.every((a) => isObject(a) && isText(a.text) && isCount(a.value)) && Array.isArray(m.none) && m.none.every(isText) && isCount(m.cells));
 
 function isPreparationRecord(x: unknown): boolean {

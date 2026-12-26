@@ -5,7 +5,7 @@ import type { DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from
 import { NO_CHOICES, NO_PREPARATION, type Choices } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, readChapter, type Chapter, type ChapterChange } from "./chapter";
 import { buildChapter } from "./chapterReport";
-import { againFor, answersMeant, beforeLast, changesOfReply, effectOf, isWhole, preparationAfter, scalesOf, type ChangeOf, type MapChange } from "./mapChange";
+import { againFor, answersMeant, beforeLast, changesOfReply, effectOf, followAnswers, isWhole, preparationAfter, scalesOf, type ChangeOf, type MapChange } from "./mapChange";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { NO_ANSWERS } from "./thesisMap";
 import sample from "./testData/sampleResults.json";
@@ -29,8 +29,8 @@ const data: DatasetSummary = {
 };
 const axis = (key: string, name: string, from: string[]) => ({ key, name, items: from, reversed: [], min: 1, max: 5, minAnswered: 0.8 });
 const base: Preparation = { ...NO_PREPARATION, axes: [axis("S1", "الرضا", ["V3", "V4"]), axis("S2", "الدعم", ["V5", "V6"]), axis("S3", "الكل", ["S1", "S2"])] };
-const reply = (patch: Partial<AiChangeReply>): AiChangeReply => ({ type: "change", leaveOut: [], bringBack: [], scales: [], steps: [], cannot: [], dropped: 0, note: "", ...patch });
-const read = (patch: Partial<AiChangeReply>, preparation = base) => changesOfReply(reply(patch), data, preparation, [], () => "جملة");
+const reply = (patch: Partial<AiChangeReply>): AiChangeReply => ({ type: "change", leaveOut: [], bringBack: [], join: [], scales: [], steps: [], cannot: [], dropped: 0, note: "", ...patch });
+const read = (patch: Partial<AiChangeReply>, preparation = base) => changesOfReply(reply(patch), data, preparation, [], () => "جملة", "ar");
 const names = ["الخبرة", "الفرقة", "فقرة 1", "فقرة 2", "فقرة 3", "فقرة 4"];
 
 /** A result of the open file that asked about these columns. */
@@ -64,7 +64,7 @@ describe("a request that was read", () => {
     expect(dropped).toBe(3);
     const whole = (over: Partial<ChangeOf<"scale">>) => isWhole({ ...(changes[0] as ChangeOf<"scale">), ...over }, data, NO_ANSWERS);
     expect([whole({}), whole({ turn: { V5: false } }), whole({ turn: {}, remove: [] })]).toEqual([false, true, false]);
-    const next = preparationAfter(base, [{ ...(changes[0] as ChangeOf<"scale">), turn: { V5: true } }]);
+    const next = preparationAfter(base, [{ ...(changes[0] as ChangeOf<"scale">), turn: { V5: true } }], data);
     expect(next.axes[0]).toMatchObject({ items: ["V4", "V5"], reversed: ["V5"] });
     expect(base.axes[0].items).toEqual(["V3", "V4"]);
   });
@@ -73,7 +73,35 @@ describe("a request that was read", () => {
     const out: Preparation = { ...base, excluded: [{ type: "answer", column: "V2", text: "الأولى" }, { type: "rows", rows: [4] }] };
     const { changes, dropped } = read({ bringBack: ["V2", "V1"] }, out);
     expect(dropped).toBe(1);
-    expect(preparationAfter(out, changes).excluded).toEqual([{ type: "rows", rows: [4] }]);
+    expect(preparationAfter(out, changes, data).excluded).toEqual([{ type: "rows", rows: [4] }]);
+  });
+
+  it("puts answers together under the name that was asked for, or one made of their own", () => {
+    const join = (answers: string[], name = "", column = "V2") => ({ column, answers, name });
+    const of = (...all: ReturnType<typeof join>[]) => read({ join: all });
+    expect(of(join(["الاولي", "الثانية"], "المبتدئون")).changes).toMatchObject([{ type: "join", column: "V2", texts: ["الأولى", "الثانية"], to: "المبتدئون", unknown: [] }]);
+    // A name that is one of the answers is written as the column has it.
+    expect(of(join(["الأولى", "الثانية"], "الثانيه"), join(["الثالثة", "الرابعة"])).changes).toMatchObject([{ to: "الثانية" }, { texts: ["الثالثة"], unknown: ["الرابعة"], to: "الثالثة" }]);
+    expect(of(join(["الأولى", "الثانية"])).changes).toMatchObject([{ to: "الأولى والثانية" }]);
+    // An answer to an item stands at a distance from the others, and no answer is in two groups.
+    expect(of(join(["1", "2"], "قليل", "V3"), join(["الأولى", "الثانية"], "أ"), join(["الثانية", "الثالثة"], "ب"))).toMatchObject({ changes: [{ to: "أ" }], dropped: 2 });
+  });
+
+  it("means every way of writing an answer by its word", () => {
+    const sex = column("V7", "النوع", { kind: "text", categorical: true, answers: answers("Female", "Male", "male", "MALE") });
+    const own = { ...data, columns: [...data.columns, sex] };
+    const [change] = changesOfReply(reply({ join: [{ column: "V7", answers: ["male"], name: "Male" }] }), own, base, [], () => "", "ar").changes;
+    expect(change).toMatchObject({ texts: ["Male", "male", "MALE"], to: "Male", unknown: [] });
+    const { mends } = preparationAfter(base, [change], own);
+    expect(mends).toEqual([{ type: "same", column: "V7", texts: ["Male", "male", "MALE"], to: "Male" }]);
+  });
+
+  it("is not whole without two answers and a name that nobody else gave", () => {
+    const join: ChangeOf<"join"> = { id: "1", type: "join", column: "V2", texts: ["الأولى", "الثانية"], to: "المبتدئون", unknown: [] };
+    const whole = (over: Partial<ChangeOf<"join">>) => isWhole({ ...join, ...over }, data, NO_ANSWERS);
+    expect([whole({}), whole({ to: " " }), whole({ to: "الثالثة" }), whole({ texts: ["الأولى"] }), whole({ column: "" })]).toEqual([true, false, false, false, false]);
+    expect(preparationAfter(base, [{ ...join, to: "الثالثة" }], data)).toBe(base);
+    expect(preparationAfter(base, [join], data).mends).toEqual([{ type: "same", column: "V2", texts: ["الأولى", "الثانية"], to: "المبتدئون", grouped: true }]);
   });
 
   it("makes no analysis of columns that do not fit it", () => {
@@ -92,6 +120,25 @@ describe("the effect of a change", () => {
   it("reaches every result of the chapter when people go, and the axis with its totals when items change", () => {
     expect(again(out)).toEqual(["a", "b", "c"]);
     expect(again(scale)).toEqual(["a", "c"]);
+  });
+
+  it("reaches the results that use a column whose answers are put together, also by one of its groups", async () => {
+    const join: MapChange = { id: "4", type: "join", column: "V2", texts: ["الأولى", "الثانية"], to: "المبتدئون", unknown: [] };
+    const own = [...saved, made("d", {}, ["S1", "V2"]), made("e", {}, ["S1", "V2=1"]), made("f", {}, ["S1", "C2"])];
+    const linked: Chapter = { ...chapter, before: ["d", "e", "f"].map(newLink) };
+    expect(againFor(linked, own, data, base, [join], null).map((s) => s.id)).toEqual(["d", "e"]);
+    const together = data.columns.map((c) => (c.key === "V2" ? { ...c, answers: [{ value: 1, text: "الثالثة", count: 10 }, { value: 2, text: "المبتدئون", count: 20 }] } : c));
+    expect(await effectOf(linked, own, data, base, [join], null, async () => ({ ...data, columns: together }))).toMatchObject({ joined: { 4: 20 }, people: { before: 100, after: 100 } });
+  });
+
+  it("keeps a new analysis about the same answer when others are put together", () => {
+    const join: MapChange = { id: "4", type: "join", column: "V2", texts: ["الأولى", "الثانية"], to: "المبتدئون", unknown: [] };
+    const test: MapChange = { id: "5", type: "test", hypothesis: null, text: "", choices: { ...NO_CHOICES, kind: "logistic", outcome: "V2", event: "3" }, reason: "" };
+    const together = { ...data, columns: data.columns.map((c) => (c.key === "V2" ? { ...c, answers: answers("الثالثة", "المبتدئون") } : c)) };
+    const now = { data: together, preparation: preparationAfter(base, [join], data) };
+    expect(followAnswers([join, test], { data, preparation: base }, now)).toMatchObject([join, { choices: { event: "1" } }]);
+    expect(followAnswers([join, test], now, now)).toBeNull();
+    expect(followAnswers([join], { data, preparation: base }, now)).toBeNull();
   });
 
   it("does not make a result again that another analysis takes the place of", () => {
@@ -119,13 +166,15 @@ describe("the chapter after a change", () => {
   const change: ChapterChange = {
     id: "k", at: "2026-02-01T00:00:00Z", data: "file", request: "استبعد", why: "لا يمثلون الدراسة", seen: true, people: { before: 100, after: 80 },
     out: [{ column: "الخبرة", text: "1", side: "below", count: 20 }], back: [], scales: [{ name: "الرضا", added: [], removed: ["فقرة 1"] }],
-    added: ["hc"], replaced: [], described: [], again: ["a"], before: base, after: base,
+    joined: [{ column: "الفرقة", texts: ["الأولى", "الثانية"], to: "المبتدئون" }], added: ["hc"], replaced: [], described: [], again: ["a"], before: base, after: base,
   };
   const later: Chapter = { ...chapter, changes: [change] };
   const text = (c: Chapter, locale: "ar" | "en") => JSON.stringify(buildChapter(c, [], DEFAULT_LOOK, locale));
 
   it("keeps a change in the file, and opens a file from before there were any", () => {
     expect(readChapter(JSON.parse(JSON.stringify(later)))?.changes).toEqual([change]);
+    // A change from before answers could be put together.
+    expect(readChapter({ ...later, changes: [{ ...change, joined: undefined }] })?.changes).toEqual([{ ...change, joined: [] }]);
     expect(readChapter(JSON.parse(JSON.stringify(chapter)))).not.toHaveProperty("changes");
     expect(readChapter({ ...later, changes: [{ id: 1 }, change] })?.changes).toHaveLength(1);
   });
@@ -135,6 +184,7 @@ describe("the chapter after a change", () => {
     expect(ar).toContain("بعد الاطلاع على النتائج الأولى، استُبعد من التحليلات من ينطبق عليه ما يلي، والعدد بين القوسين: «الخبرة» أقل من 1 (20). وتغير عدد الأشخاص من 100 إلى 80.");
     expect(ar).toContain("وسبب ذلك: لا يمثلون الدراسة");
     expect(ar).toContain("حُذفت من محور «الرضا» هذه الفقرات: «فقرة 1».");
+    expect(ar).toContain("جُمعت في «الفرقة» هذه الإجابات وتُحسب إجابة واحدة باسم «المبتدئون»: «الأولى»، «الثانية».");
     expect(ar.match(/استكشافية/g)).toHaveLength(1);
     expect(text({ ...later, changes: [{ ...change, why: " " }] }, "en")).toContain("[Write the reason for this change here]");
     // Before any result there is nothing to be honest about.
