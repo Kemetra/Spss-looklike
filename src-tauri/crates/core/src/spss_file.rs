@@ -263,7 +263,7 @@ pub fn save(data: &Dataset, dest: &Path) -> CoreResult<()> {
     replace(dest, &bytes).map_err(|e| failed(e.to_string()))
 }
 
-fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
+pub(crate) fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
     let mut meta = SpssMetadata::default();
     let mut arrays: Vec<(String, ArrayRef)> = Vec::new();
     for (i, name) in names(data).into_iter().enumerate() {

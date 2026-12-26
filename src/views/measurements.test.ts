@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import type { Axis, DatasetSummary } from "../types/dataAnalysis";
+import type { Combined, CombinedFrom, Place, Time } from "../types/measurements";
+import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
+import { carry, changedSources, firstPair, keptOf, measuringOf, nextName, placeFor, readCombinedFrom, withBy, withTimes } from "./measurements";
+
+const time = (path: string, name: string, patch: Partial<Time> = {}): Time => ({ path, sheet: null, encoding: null, reading: null, name, by: null, ...patch });
+const how = measuringOf([time("C:\\T\\Pre.xlsx", "before"), time("C:\\T\\Post.xlsx", "after")]);
+const NAMES = ["before", "after"];
+
+const axis = (key: string, name: string, items: string[], reversed: string[] = []): Axis => ({ key, name, items, reversed, min: 1, max: 5, minAnswered: 2 });
+/** The file of the first measurement: Code, Gender, a1, a2, b1, b2. */
+const work = (axes: Axis[], patch = {}): SavedSession => ({
+  v: 1, source: { type: "file", path: "C:\\T\\Pre.xlsx" }, fileName: "Pre.xlsx", sheet: null, encoding: "UTF-8", sha256: "one", columns: ["Code", "Gender", "a1", "a2", "b1", "b2"],
+  choices: NO_CHOICES, preparation: { ...NO_PREPARATION, axes, ...patch }, showResult: false, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z",
+});
+const shared = (name: string): Place => ({ name, from: [name, name], time: null });
+const each = (name: string, from: [string | null, string | null] = [name, name]): Place[] => NAMES.flatMap((n, t) => (from[t] === null ? [] : [{ name: `${name} (${n})`, from, time: t }])).sort((a, b) => a.time - b.time);
+const inFile = (places: Place[]) => ({ columns: places.map((p, i) => ({ key: `V${i + 1}`, name: p.name, kind: "numeric", origin: null })) }) as unknown as DatasetSummary;
+const scored = (data: DatasetSummary, ...names: string[]) => ({ ...data, columns: [...data.columns, ...names.map((name, i) => ({ key: `S${i + 1}`, name, kind: "numeric", origin: { type: "score" } }))] }) as unknown as DatasetSummary;
+
+/** Code, Gender once; the questions of "before", then those of "after". */
+const PLACES = [shared("Code"), shared("Gender"), ...["a1", "a2", "b1", "b2"].map((n) => each(n)[0]), ...["a1", "a2", "b1", "b2"].map((n) => each(n)[1])];
+
+describe("what was decided about one measurement", () => {
+  const made = (axes: Axis[], places = PLACES, patch = {}) => carry(work(axes, patch), 0, places, NAMES, inFile(places));
+
+  it("holds for each of them: an axis becomes one for every measurement, called after it", () => {
+    const { axes } = made([axis("S1", "A", ["V3", "V4"], ["R4"]), axis("S2", "B", ["V5", "V6"])]);
+    expect(axes.map(({ key, name, items, reversed }) => [key, name, items, reversed])).toEqual([
+      ["S1", "A (before)", ["V3", "V4"], ["R4"]],
+      ["S2", "A (after)", ["V7", "V8"], ["R8"]],
+      ["S3", "B (before)", ["V5", "V6"], []],
+      ["S4", "B (after)", ["V9", "V10"], []],
+    ]);
+  });
+
+  it("keeps a total on the axes of its own measurement, also when the total stands first", () => {
+    const { axes } = made([axis("S9", "All", ["S1", "S2"]), axis("S1", "A", ["V3", "V4"]), axis("S2", "B", ["V5", "V6"])]);
+    expect(axes.slice(4).map(({ key, name, items }) => [key, name, items])).toEqual([["S5", "All (before)", ["S1", "S3"]], ["S6", "All (after)", ["S2", "S4"]]]);
+  });
+
+  it("leaves out an axis, and its total, where the questions were not asked", () => {
+    const places = [shared("Code"), ...["a1", "a2"].map((n) => each(n)[0]), ...["b1", "b2"].map((n) => each(n, [n, null])[0]), ...["a1", "a2"].map((n) => each(n)[1])];
+    const { axes } = made([axis("S1", "A", ["V3", "V4"]), axis("S2", "B", ["V5", "V6"]), axis("S3", "All", ["S1", "S2"])], places);
+    expect(axes.map((a) => a.name)).toEqual(["A (before)", "A (after)", "B", "All"]);
+  });
+
+  it("stands once for columns that are in the file once, and people in pairs do not go along", () => {
+    const places = ["Code", "Gender", "a1", "a2", "b1", "b2"].map(shared);
+    const kept = made([axis("S1", "A", ["V3", "V4"])], places, {
+      missing: [{ column: "V2", value: 9 }], codings: [{ columns: ["V3"], answers: [] }], joined: { unit: "V1", role: "V2" },
+    });
+    expect(kept.axes.map((a) => a.name)).toEqual(["A"]);
+    expect([kept.missing, kept.codings.length, kept.joined]).toEqual([[{ column: "V2", value: 9 }], 1, null]);
+    expect(made([], PLACES, { missing: [{ column: "V2", value: 9 }, { column: "V3", value: 9 }] }).missing.map((m) => m.column)).toEqual(["V2", "V3", "V7"]);
+  });
+
+  it("finds the questions by the names in the file that was prepared", () => {
+    // The second file calls them otherwise, and the work was done in the second.
+    const places = [{ name: "Code", from: ["ID", "Code"], time: null }, ...["a1", "a2"].flatMap((n) => each(n, [`${n} pre`, n]))];
+    expect(carry(work([axis("S1", "A", ["V3", "V4"])]), 1, places, NAMES, inFile(places)).axes.map((a) => a.items)).toEqual([["V2", "V4"], ["V3", "V5"]]);
+  });
+});
+
+describe("the first comparison", () => {
+  it("is of the first score that every measurement has, else of the first question", () => {
+    const data = inFile(PLACES);
+    expect(firstPair(scored(data, "B (before)", "A (before)", "A (after)"), PLACES, NAMES)).toEqual(["S2", "S3"]);
+    expect(firstPair(data, PLACES, NAMES)).toEqual(["V3", "V7"]);
+    // There are axes, but none for both, so the person chooses.
+    expect(firstPair(scored(data, "Score"), PLACES, NAMES)).toEqual([]);
+  });
+});
+
+describe("names", () => {
+  it("of the next measurement are free ones", () => {
+    const more = (n: number) => `time ${n}`;
+    expect(nextName([{ name: "before" }], NAMES, more)).toBe("after");
+    expect(nextName([{ name: "after" }], NAMES, more)).toBe("before");
+    expect(nextName([{ name: "before" }, { name: "after" }], NAMES, more)).toBe("time 3");
+    expect(nextName([{ name: "a" }, { name: "time 3" }], NAMES, more)).toBe("time 4");
+  });
+
+  it("of the new file say what is in it, and hold nothing that Windows refuses", () => {
+    expect(placeFor(how, "xlsx")).toBe("C:\\T\\Pre (before - after).xlsx");
+    expect(placeFor(measuringOf([time("/data/a.b.sav", "1/3 "), time("/x.sav", "٢")]), "sav")).toBe("/data/a.b (13 - ٢).sav");
+  });
+});
+
+describe("the way a file was put together", () => {
+  const facts = (sheet: string, by: string, sha256: string) => ({ sheet, by, sha256, contents: `c-${sha256}` });
+  const combined = { times: [facts("One", "Code", "a"), facts("Two", "ID", "b")] } as unknown as Combined;
+  const joined = { ...how, once: { Gender: true }, same: [{ time: 1, text: "Mona A", knownAs: "Mona" }] };
+  const kept = keptOf(joined, combined, "new");
+
+  it("is kept with the proposed column as a decision, and names nobody", () => {
+    expect(kept.times.map((t) => [t.sheet, t.by])).toEqual([["One", "Code"], ["Two", "ID"]]);
+    expect(JSON.stringify(kept)).not.toContain("Mona");
+    expect(readCombinedFrom(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+  });
+
+  it("is not taken from a damaged file", () => {
+    for (const broken of [null, {}, { ...kept, times: [kept.times[0]] }, { ...kept, read: [] }, { ...kept, times: [kept.times[0], { path: 3 }] }, { ...kept, sha256: undefined }]) expect(readCombinedFrom(broken)).toBeUndefined();
+    expect(readCombinedFrom({ ...kept, repeated: "all", once: { a: "yes", b: false } })).toMatchObject({ repeated: "out", once: { b: false } });
+  });
+
+  it("says which of its files has other answers now", () => {
+    const now = (contents: Record<string, string>) => changedSources(kept as CombinedFrom, ({ source }) => (source.type === "file" && contents[source.path] ? { sha256: "saved again", contents: contents[source.path] } : undefined) as never);
+    expect(now({ "C:\\T\\Pre.xlsx": "c-a", "C:\\T\\Post.xlsx": "c-b" })).toEqual([]);
+    expect(now({ "C:\\T\\Pre.xlsx": "c-a", "C:\\T\\Post.xlsx": "other" })).toEqual(["Post.xlsx"]);
+    // A file that is not there now is another matter.
+    expect(now({})).toEqual([]);
+  });
+
+  it("asks about spellings again when the files or the column are others", () => {
+    expect(withTimes(joined, joined.times).same).toEqual([]);
+    expect(withBy(joined, 1, "Name")).toMatchObject({ same: [], times: [{ by: null }, { by: "Name" }] });
+  });
+});

@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, PublishedRequest } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readMade, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
 import { DEFAULT_LOOK, changeLook } from "../look";
+import type { Combined, Place } from "../types/measurements";
 import { NO_SHELF, type DataShelf } from "./dataShelf";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis, type ResultSink } from "./useDataAnalysis";
@@ -870,4 +871,54 @@ it("begins each new analysis with the choices of the thesis, and leaves the pers
   act(() => s.current.change({ kind: "sem" }));
   expect(details()).toEqual(["3", true]);
   act(() => changeLook(DEFAULT_LOOK));
+});
+
+it("puts two measurements into one new file, where what was decided about the first holds for both", async () => {
+  const { s, openFile, list } = await withList();
+  await openFile("/pre.csv", "one");
+  const axis = { key: "S1", name: "Score", items: ["V2", "V3"], reversed: ["R3"], min: 1, max: 5, minAnswered: 1 };
+  await act(async () => void (await s.current.prepare({ ...NO_PREPARATION, axes: [axis] })));
+  act(() => s.current.measure(["before", "after"]));
+  expect(s.current.measuring?.how.times.map((t) => [t.path, t.name])).toEqual([["/pre.csv", "before"]]);
+  const how = { ...s.current.measuring!.how, times: [{ ...s.current.measuring!.how.times[0], by: "a" }, await s.current.timeFrom("/post.csv", null, "after", null)] };
+
+  const each = (n: string, t: number): Place => ({ name: `${n} (${["before", "after"][t]})`, from: [n, n], time: t });
+  const columns: Place[] = [{ name: "a", from: ["a", "a"], time: null }, each("b", 0), each("c", 0), each("b", 1), each("c", 1)];
+  const facts = (sha256: string) => ({ sheet: null, by: "a", sha256, contents: sha256 });
+  const combinedOf = (...files: string[]) => ({ times: files.map(facts), columns }) as unknown as Combined;
+  const write = vi.spyOn(api, "combineMeasurements").mockResolvedValue({ sha256: "new", combined: combinedOf("one", "two") });
+  let sha256 = "new";
+  const both = (token: string) => ({ ...file(token, columns.map((c) => c.name), sha256), fileName: "both.xlsx" });
+  open.mockResolvedValue(both("both"));
+  const prepare = vi.mocked(api.prepareDataset).mockClear().mockImplementation(async () => both("prepared"));
+  await act(async () => void (await s.current.combine(how, "/both.xlsx", ["one", "two"], () => ["S1", "S2"])));
+
+  expect(write).toHaveBeenCalledWith(how, "/both.xlsx", ["one", "two"]);
+  expect([s.current.error, s.current.measuring]).toEqual([null, null]);
+  const { axes } = prepare.mock.calls.at(-1)![1];
+  expect(axes.map((a) => [a.key, a.name, a.items, a.reversed])).toEqual([["S1", "Score (before)", ["V2", "V3"], ["R3"]], ["S2", "Score (after)", ["V4", "V5"], ["R5"]]]);
+  expect(s.current.switched).toEqual({ what: "combined", name: "both.xlsx", original: null, pair: ["S1", "S2"] });
+  // The first file stays as it was, and the new one knows where it is from.
+  const [pre, made] = list().all;
+  expect([pre.work.source, pre.work.preparation?.axes, pre.combined]).toEqual([{ type: "file", path: "/pre.csv" }, [axis], undefined]);
+  expect([list().open, made.combined?.sha256, made.combined?.times.map((t) => [t.path, t.by])]).toEqual([made.id, "new", [["/pre.csv", "a"], ["/post.csv", "a"]]]);
+
+  // One more answer: the same file is written again and keeps its own work.
+  act(() => s.current.measure([], list().all[1]));
+  expect(s.current.measuring).toMatchObject({ into: { id: made.id, path: "/both.xlsx", sha256: "new" }, how: { same: [] } });
+  write.mockResolvedValue({ sha256: "newer", combined: combinedOf("one", "three") });
+  sha256 = "newer";
+  open.mockResolvedValue(both("again"));
+  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => [])));
+  expect(list().all).toHaveLength(2);
+  expect(s.current.preparation.axes.map((a) => a.name)).toEqual(["Score (before)", "Score (after)"]);
+  expect(list().all[1].combined).toMatchObject({ sha256: "newer", read: [{ sha256: "one" }, { sha256: "three" }] });
+
+  // Nothing is lost when the file cannot be written.
+  write.mockRejectedValue("data_error|measure_changed|post.csv");
+  act(() => s.current.measure([], list().all[1]));
+  await act(async () => void (await s.current.combine(s.current.measuring!.how, "/both.xlsx", ["one", "three"], () => [])));
+  expect(s.current.error).toContain("measure_changed");
+  expect(s.current.measuring).not.toBeNull();
+  expect(s.current.data?.sha256).toBe("newer");
 });

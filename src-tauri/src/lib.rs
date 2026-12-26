@@ -12,6 +12,7 @@ use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::export_pptx::Deck;
 use thesis_studio_core::file_now::{FileNow, KnownFile};
 use thesis_studio_core::look::Look;
+use thesis_studio_core::measurements::{Combined, Combining, Written as CombinedFile};
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
 use thesis_studio_core::planning::{PlanResult, RehearsalPlan, SamplePlan, Saved};
@@ -888,6 +889,24 @@ fn compare_versions(
         .map_err(Into::into)
 }
 
+#[tauri::command(async)]
+fn preview_measurements(state: State<'_, AppState>, how: Combining) -> Result<Combined, String> {
+    state.service.preview_measurements(&how).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn combine_measurements(
+    state: State<'_, AppState>,
+    how: Combining,
+    dest: String,
+    seen: Vec<String>,
+) -> Result<CombinedFile, String> {
+    state
+        .service
+        .combine_measurements(&how, &dest, &seen)
+        .map_err(Into::into)
+}
+
 // The optional AI assistant. It has its own state and never touches `AppService`.
 #[tauri::command(async)]
 fn ai_has_key(ai: State<'_, Assistant>, provider: Provider) -> Result<bool, String> {
@@ -1075,6 +1094,8 @@ pub fn run() {
             responses_progress,
             preview_responses,
             add_responses,
+            preview_measurements,
+            combine_measurements,
             save_dataset,
             ai_has_key,
             ai_save_key,

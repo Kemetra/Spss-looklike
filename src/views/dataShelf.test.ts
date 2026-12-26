@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
-import { NO_SHELF, copyName, entryFor, hasNewWork, parked, readShelf, withCopy, withOpen, withPlace } from "./dataShelf";
+import type { CombinedFrom } from "../types/measurements";
+import { NO_SHELF, copyName, entryFor, hasNewWork, parked, readShelf, withCombined, withCopy, withOpen, withPlace } from "./dataShelf";
 
 const session = (path = "C:\\T\\f.csv", patch: Partial<SavedSession> = {}): SavedSession => ({
   v: 1, source: { type: "file", path }, fileName: path.split(/[\\/]/).pop()!, sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"],
@@ -55,6 +56,21 @@ describe("the data files of a thesis", () => {
     const one = parked(NO_SHELF, session());
     const { shelf } = withCopy(one, one.open!, "x", session());
     expect(withPlace(shelf, "c:\\t\\f.csv", "D:\\f.csv").all.map((e) => e.work.source)).toEqual([{ type: "file", path: "D:\\f.csv" }, { type: "file", path: "D:\\f.csv" }]);
+  });
+
+  it("remember which files one was put together from", () => {
+    const time = (path: string, name: string) => ({ path, name, sheet: null, encoding: null, reading: null, by: "Code" });
+    const from: CombinedFrom = { times: [time("C:\\T\\pre.csv", "before"), time("C:\\T\\post.csv", "after")], read: [{ sha256: "a", contents: "a" }, { sha256: "b", contents: "b" }], keepApart: false, repeated: "out", once: {}, sha256: "one" };
+    const one = parked(NO_SHELF, session("C:\\T\\both.xlsx"));
+    const made = withCombined(one, one.open!, from);
+    expect(readShelf(JSON.parse(JSON.stringify(made)), null)).toEqual(made);
+    // Opening it again keeps that, and so does another place of one of them.
+    expect(parked(made, session("C:\\T\\both.xlsx")).all[0].combined).toEqual(from);
+    const moved = withPlace(made, "c:/t/post.csv", "D:\\post.csv").all[0];
+    expect([moved.work.source, moved.combined?.times.map((t) => t.path)]).toEqual([{ type: "file", path: "C:\\T\\both.xlsx" }, ["C:\\T\\pre.csv", "D:\\post.csv"]]);
+    // A copy is prepared on its own; the file is put together again from the original.
+    expect(withCopy(made, one.open!, "x", session("C:\\T\\both.xlsx")).shelf.all[1].combined).toBeUndefined();
+    expect(hasNewWork(made, NO_SHELF)).toBe(true);
   });
 
   it("come back from a file, and work from before there was a list stands in a list of one", () => {

@@ -812,20 +812,21 @@ export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
  * Finds the new key of a column by its name in the file; "" if the column is gone. "C4" and "R4" belong to the
  * file's column "V4" and move with it, like "T4x1", a code of its written answers. Axis scores ("S1") are not tied to one column.
  */
-export const keyMover = (saved: SavedSession, data: DatasetSummary) => (old: string): string => {
+export const moverBy = (columns: string[], keyNow: (name: string) => string | undefined) => (old: string): string => {
   // "V3a" and "V3b" are the two people of a unit.
   const side = /(?:x\d+)?[abdg]?$/.exec(old)?.[0] ?? "";
   if (old.startsWith("S")) return old;
-  const name = saved.columns[Number(old.slice(1, old.length - side.length)) - 1];
-  const now = fileColumns(data).find((c) => c.name === name)?.key;
+  const name = columns[Number(old.slice(1, old.length - side.length)) - 1];
+  const now = name === undefined ? undefined : keyNow(name);
   return now ? old[0] + now.slice(1) + side : "";
 };
+export const keyMover = (saved: SavedSession, data: DatasetSummary) => moverBy(saved.columns, (name) => fileColumns(data).find((c) => c.name === name)?.key);
 
 /** Moves the preparation to a changed file. Columns that are gone drop out; an axis needs two items to stay. */
-export function movePreparation(saved: SavedSession, data: DatasetSummary): Preparation {
-  const newKey = keyMover(saved, data);
+export const movePreparation = (saved: SavedSession, data: DatasetSummary): Preparation => preparationBy(saved.preparation ?? NO_PREPARATION, keyMover(saved, data), data);
+
+export function preparationBy(before: Preparation, newKey: (old: string) => string, data: DatasetSummary): Preparation {
   const all = (keys: string[]) => keys.map(newKey).filter(Boolean);
-  const before = saved.preparation ?? NO_PREPARATION;
   const hasWords = (m: Mend) => {
     const column = data.columns.find((c) => c.key === m.column);
     return column !== undefined && (column.kind === "text" || (m.type === "same" && m.grouped === true && column.labelled));
