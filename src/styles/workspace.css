@@ -20,8 +20,8 @@
   grid-template: minmax(0, 1fr) / var(--setup-width) 9px minmax(0, 1fr);
   min-height: 0;
 }
-/* The page of the chapter keeps the room that its lines need. */
-.panes[data-place="chapter"] { grid-template-columns: min(var(--setup-width), max(272px, 100% - 520px)) 9px minmax(0, 1fr); }
+/* A page that will be saved keeps the room that its lines need. */
+.panes[data-place] { grid-template-columns: min(var(--setup-width), max(272px, 100% - 520px)) 9px minmax(0, 1fr); }
 .panes[data-folded] { grid-template-columns: auto minmax(0, 1fr); }
 .panes[data-alone] { grid-template-columns: minmax(0, 1fr) 0; }
 .pane-setup {

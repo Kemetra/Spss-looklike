@@ -1,5 +1,5 @@
 import { sharedHeadings } from "../components/ReportBody";
-import type { ReportTable } from "../types/dataAnalysis";
+import type { AnalysisReport, ReportTable } from "../types/dataAnalysis";
 
 /** The width between the margins of a page, the room at the sides of a cell, and the smallest letters that read well, as `table_shape.rs` has them. */
 const PAGE = 9026;
@@ -31,3 +31,6 @@ export function onPaper<T extends Pick<ReportTable, "headers" | "rows" | "note">
   const key = names.map((n, i) => `${i + 1} = ${n}`).join(locale === "ar" ? "، " : ", ");
   return { ...table, headers, note: [table.note, locale === "ar" ? `الأعمدة: ${key}.` : `Columns: ${key}.`].filter(Boolean).join(" ") };
 }
+
+/** A report of our own, such as the chapter, with its tables as the page holds them. */
+export const blocksOnPaper = (report: AnalysisReport, locale: "ar" | "en"): AnalysisReport => ({ ...report, blocks: report.blocks?.map((b) => (b.type === "table" && b.own ? onPaper(b, locale) : b)) });

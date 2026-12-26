@@ -12,7 +12,7 @@ import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { findingsOf, type Finding } from "./findings";
 import { saveReports } from "./saveReports";
-import { FileLanguagePicker, FilePreview, useThesisFiles } from "./thesisFiles";
+import { FileLanguagePicker, FilePreview, useThesisSave } from "./thesisFiles";
 import { boardIn, itemsIn } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -135,16 +135,14 @@ export const PriorStudiesView: React.FC<{
   const look = useLook();
   const { items, prior: board, setPrior } = outputs;
   const [removed, setRemoved] = useState<{ question: PriorQuestion; index: number } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
-  const files = useThesisFiles();
+  const { files, save: write, saving, saved, forget } = useThesisSave();
   const { words } = files;
   const reportIn = useCallback((l: "ar" | "en") => buildPrior(boardIn(board, items, words, l), itemsIn(items, words, l), l), [board, items, words]);
   const report = useMemo(() => reportIn(files.shown), [reportIn, files.shown]);
   const offered = useMemo(() => fromChapter(outputs.chapter, items, board), [outputs.chapter, items, board]);
 
   const change = (next: Parameters<typeof setPrior>[0]) => {
-    setSaved(null);
+    forget();
     setPrior(next);
   };
   const editQuestion = (id: string, edit: (q: PriorQuestion) => PriorQuestion) => change((b) => ({ ...b, questions: b.questions.map((q) => (q.id === id ? edit(q) : q)) }));
@@ -160,17 +158,7 @@ export const PriorStudiesView: React.FC<{
     change((b) => ({ ...b, questions: [...b.questions, ...all.map(({ item, finding }) => newQuestion(item, finding))] }));
   };
 
-  const save = async (kind: "docx" | "pdf") => {
-    setSaving(true);
-    try {
-      const file = await files.save({ title: t.save, name: (l) => priorText[l].open, ext: kind, write: (dest, l, terms) => saveReports(dest, [reportIn(l)], look, 0, terms) });
-      if (file) setSaved({ file });
-    } catch (error) {
-      setSaved({ error });
-    } finally {
-      setSaving(false);
-    }
-  };
+  const save = (kind: "docx" | "pdf") => write({ title: t.save, name: (l) => priorText[l].open, ext: kind, write: (dest, l, terms) => saveReports(dest, [reportIn(l)], look, 0, terms) });
 
   const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   const hasFindings = useMemo(() => items.some((i) => i.kind === "analysis" && findingsOf(i.result, locale).length > 0), [items, locale]);

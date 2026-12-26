@@ -11,7 +11,7 @@ import type { DatasetSummary, WordComment } from "../types/dataAnalysis";
 import { CARD_STATES, CLOSED, hintsFor, merge, numbersFor, sourceOf, suggestedFor, tableOf, typedCards, type CardState, type CommentCard, type HintPlace } from "./comments";
 import { buildReplies, isUnanswered } from "./commentsReport";
 import { saveReports } from "./saveReports";
-import { FileLanguagePicker, FilePreview, useThesisFiles } from "./thesisFiles";
+import { FileLanguagePicker, FilePreview, useThesisSave } from "./thesisFiles";
 import { AS_IS, deskIn } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -208,16 +208,14 @@ export const CommentsView: React.FC<{
   const [removed, setRemoved] = useState<{ card: CommentCard; index: number } | null>(null);
   const [reading, setReading] = useState(false);
   const [found, setFound] = useState<{ lines: string[] } | { error: unknown } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
-  const files = useThesisFiles();
+  const { files, save: write, saving, saved, forget } = useThesisSave();
   const today = useDataToday();
   const { words } = files;
   const reportIn = useCallback((l: "ar" | "en") => buildReplies(deskIn(desk, words, l), l), [desk, words]);
   const report = useMemo(() => reportIn(files.shown), [reportIn, files.shown]);
 
   const change = (next: (desk: CommentCard[]) => CommentCard[]) => {
-    setSaved(null);
+    forget();
     setComments(next);
   };
   const add = () => {
@@ -257,18 +255,8 @@ export const CommentsView: React.FC<{
     }
   };
 
-  const save = async (kind: "docx" | "pdf") => {
-    setSaving(true);
-    try {
-      // The supervisor's own words fill this sheet, so none of them is exchanged.
-      const file = await files.save({ title: t.save, name: (l) => commentsText[l].sheet, ext: kind, write: (dest, l) => saveReports(dest, [reportIn(l)], look, 0, AS_IS) });
-      if (file) setSaved({ file });
-    } catch (error) {
-      setSaved({ error });
-    } finally {
-      setSaving(false);
-    }
-  };
+  // The supervisor's own words fill this sheet, so none of them is exchanged.
+  const save = (kind: "docx" | "pdf") => write({ title: t.save, name: (l) => commentsText[l].sheet, ext: kind, write: (dest, l) => saveReports(dest, [reportIn(l)], look, 0, AS_IS) });
 
   const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   const count = (state: CardState) => desk.filter((c) => c.state === state).length;

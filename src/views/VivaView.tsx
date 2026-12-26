@@ -1,15 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, FileDown, Shuffle, Timer } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Shuffle, Timer } from "lucide-react";
 import { loadAiSettings } from "../ai";
-import { api } from "../api/client";
+import { PaperHead } from "../components/PaperHead";
+import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
-import { explainOutputError } from "../i18n/outputs";
 import { vivaText } from "../i18n/viva";
 import { useLook } from "../look";
 import { isLinked } from "./chapter";
 import { ExaminerPanel } from "./ExaminerPanel";
 import { saveReports } from "./saveReports";
-import { FileLanguagePicker, useThesisFiles } from "./thesisFiles";
+import { useThesisSave } from "./thesisFiles";
 import { chapterIn, itemsIn, vivaIn } from "./thesisWords";
 import type { useOutputs } from "./useOutputs";
 import { TOPICS, vivaItems, vivaQuestions } from "./viva";
@@ -65,7 +65,7 @@ export const VivaView: React.FC<{
   const t = vivaText[locale];
   const look = useLook();
   const { items, chapter, viva, setViva } = outputs;
-  const files = useThesisFiles();
+  const { files, save: write, saving, saved } = useThesisSave();
   const { words } = files;
   const questionsIn = useCallback((l: "ar" | "en") => vivaQuestions(itemsIn(items, words, l), chapter && chapterIn(chapter, items, words, l), l), [items, chapter, words]);
   const questions = useMemo(() => questionsIn(locale), [questionsIn, locale]);
@@ -74,8 +74,7 @@ export const VivaView: React.FC<{
   const [ai] = useState(loadAiSettings);
   const [shown, setShown] = useState(false);
   const [minutes, setMinutes] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
+  const card = useRef<HTMLElement | null>(null);
 
   // The first question that still needs work, until the person picks one.
   const [first] = useState(() => questions.find((q) => !isReady(q.id))?.id ?? null);
@@ -84,6 +83,7 @@ export const VivaView: React.FC<{
   const goTo = (id: string) => {
     onGoTo(id);
     setShown(false);
+    card.current?.scrollIntoView?.({ block: "start" });
   };
   const edit = (patch: Partial<{ text: string; ready: boolean }>) => setViva({ ...viva, [question.id]: { ...(viva[question.id] ?? { text: "", ready: false }), ...patch } });
   const surprise = () => {
@@ -93,181 +93,159 @@ export const VivaView: React.FC<{
     goTo(from[Math.floor(Math.random() * from.length)].id);
   };
 
-  const save = async (kind: "docx" | "pdf") => {
-    setSaving(true);
-    try {
-      const file = await files.save({
-        title: t.save,
-        name: (l) => vivaText[l].sheet,
-        ext: kind,
-        write: (dest, l, terms) => saveReports(dest, [buildVivaSheet(questionsIn(l), vivaIn(viva, words, l), l)], look, 0, terms),
-      });
-      if (file) setSaved({ file });
-    } catch (error) {
-      setSaved({ error });
-    } finally {
-      setSaving(false);
-    }
-  };
+  const save = (kind: "docx" | "pdf") =>
+    write({
+      title: t.sheet,
+      name: (l) => vivaText[l].sheet,
+      ext: kind,
+      write: (dest, l, terms) => saveReports(dest, [buildVivaSheet(questionsIn(l), vivaIn(viva, words, l), l)], look, 0, terms),
+    });
 
   const [Back, Forward] = dir === "rtl" ? [ArrowRight, ArrowLeft] : [ArrowLeft, ArrowRight];
   const fromChapter = vivaItems(items, chapter).some((i) => isLinked(chapter, i.id));
 
-  return (
-    <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <button type="button" className="link th-back" onClick={onBack}>
-            <Back size={15} aria-hidden="true" /> {t.back}
-          </button>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
-
-      {!question ? (
+  const head = (
+    <header>
+      <button type="button" className="link th-back" onClick={onBack}>
+        <Back size={15} aria-hidden="true" /> {t.back}
+      </button>
+      <h1 className="page-title">{t.title}</h1>
+      <p className="sheet-meta">{question ? (fromChapter ? t.fromChapter : t.fromAll) : t.subtitle}</p>
+    </header>
+  );
+  if (!question)
+    return (
+      <div className="stack">
+        {head}
         <p className="callout callout-warn">{t.empty}</p>
-      ) : (
-        <>
-          <p className="sheet-meta">{fromChapter ? t.fromChapter : t.fromAll}</p>
-          <article className="sheet stack" aria-label={t.place(index + 1, questions.length)}>
-            <div className="row-wrap sheet-meta">
-              <span>{t.place(index + 1, questions.length)}</span>
-              <span>{t.topics[question.topic]}</span>
-            </div>
-            <h2 className="vv-ask" aria-live="polite">
-              <bdi>{question.ask}</bdi>
-            </h2>
-            <div className="row-wrap">
-              <label className="row-wrap">
-                <span>{t.time}</span>
-                <select className="select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-                  {t.times.map((name, m) => (
-                    <option key={m} value={m}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {minutes > 0 && <AnswerTimer key={`${question.id}|${minutes}`} minutes={minutes} />}
-            </div>
-            <label className="vv-answer">
-              <span>{t.answer}</span>
-              <textarea className="textarea" dir={viva[question.id]?.text ? "auto" : undefined} rows={5} placeholder={t.answerHint} value={viva[question.id]?.text ?? ""} onChange={(e) => edit({ text: e.target.value })} />
-            </label>
-            <div>
-              <button type="button" className="btn" aria-expanded={shown} onClick={() => setShown(!shown)}>
-                {shown ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-                {shown ? t.hide : t.show}
-              </button>
-            </div>
-            {shown && (
-              <div className="stack">
-                <section>
-                  <h3 className="vv-part">{t.evidence}</h3>
-                  {question.evidence.length === 0 ? (
-                    <p>{t.noEvidence}</p>
-                  ) : (
-                    question.evidence.map(({ source, texts }) => (
-                      <div key={source?.id ?? ""} className="vv-source">
-                        {source && (
-                          <button type="button" className="link" onClick={() => onShowResult(source.id)} title={t.see}>
-                            <bdi>{source.title}</bdi>
-                          </button>
-                        )}
-                        <ul className="vv-list">
-                          {texts.map((text) => (
-                            <li key={text}>
-                              <bdi>{text}</bdi>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))
-                  )}
-                </section>
-                <section>
-                  <h3 className="vv-part">{t.cover}</h3>
-                  <ul className="vv-list">
-                    {question.cover.map((c) => (
-                      <li key={c}>{c}</li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
-            )}
-            {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} />}
-            <label className="da-check">
-              <input type="checkbox" checked={isReady(question.id)} onChange={(e) => edit({ ready: e.target.checked })} />
-              <span>{t.ready}</span>
-            </label>
-            <div className="row-wrap">
-              <button type="button" className="btn" onClick={() => goTo(questions[index - 1].id)} disabled={index === 0}>
-                <Back size={15} aria-hidden="true" />
-                {t.previous}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => goTo(questions[index + 1].id)} disabled={index === questions.length - 1}>
-                {t.next}
-                <Forward size={15} aria-hidden="true" />
-              </button>
-              <button type="button" className="btn" onClick={surprise} disabled={questions.length < 2}>
-                <Shuffle size={15} aria-hidden="true" />
-                {t.random}
-              </button>
-            </div>
-          </article>
+      </div>
+    );
 
-          <section className="sheet stack">
-            <div>
-              <h2 className="sheet-title">{t.all}</h2>
-              <p className="sheet-meta" role="status">
-                {t.readyCount(questions.filter((q) => isReady(q.id)).length, questions.length)}
-              </p>
-            </div>
-            {TOPICS.filter((topic) => questions.some((q) => q.topic === topic)).map((topic) => (
-              <div key={topic}>
-                <h3 className="vv-part">{t.topics[topic]}</h3>
-                <ul className="vv-list vv-all">
-                  {questions.filter((q) => q.topic === topic).map((q) => (
-                    <li key={q.id}>
-                      <button
-                        type="button"
-                        className="link"
-                        aria-current={q.id === question.id ? "true" : undefined}
-                        onClick={() => {
-                          goTo(q.id);
-                          document.querySelector(".main-content")?.scrollTo({ top: 0 });
-                        }}
-                      >
-                        <bdi>{q.ask}</bdi>
-                      </button>
-                      {isReady(q.id) && (
-                        <span className="vv-ready">
-                          <Check size={14} aria-hidden="true" /> {t.isReady}
-                        </span>
+  const setup = (
+    <div className="cw-outline">
+      {head}
+      <p className="vv-count" role="status">
+        {t.readyCount(questions.filter((q) => isReady(q.id)).length, questions.length)}
+      </p>
+      <nav className="vv-all" aria-label={t.all}>
+        {TOPICS.filter((topic) => questions.some((q) => q.topic === topic)).map((topic) => (
+          <section key={topic}>
+            <h2>{t.topics[topic]}</h2>
+            <ul>
+              {questions.filter((q) => q.topic === topic).map((q) => (
+                <li key={q.id}>
+                  <button type="button" aria-current={q.id === question.id ? "true" : undefined} onClick={() => goTo(q.id)}>
+                    <bdi>{q.ask}</bdi>
+                    {isReady(q.id) && (
+                      <span className="vv-ready">
+                        <Check size={14} aria-hidden="true" /> {t.isReady}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </nav>
+    </div>
+  );
+
+  return (
+    <div className="stack stack-page an-page">
+      <WorkPanes setupLabel={t.outline} setup={setup} strip={t.title} place="viva" done>
+        <PaperHead
+          says={t.topics[question.topic]}
+          only={t.only}
+          files={[{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
+          saving={saving && t.saving}
+          saved={saved}
+          savedText={t.saved}
+        />
+        <article className="stack vv-question" ref={card} aria-label={t.place(index + 1, questions.length)}>
+          <p className="sheet-meta">{t.place(index + 1, questions.length)}</p>
+          <h2 className="vv-ask" aria-live="polite">
+            <bdi>{question.ask}</bdi>
+          </h2>
+          <div className="row-wrap">
+            <label className="row-wrap">
+              <span>{t.time}</span>
+              <select className="select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+                {t.times.map((name, m) => (
+                  <option key={m} value={m}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {minutes > 0 && <AnswerTimer key={`${question.id}|${minutes}`} minutes={minutes} />}
+          </div>
+          <label className="vv-answer">
+            <span>{t.answer}</span>
+            <textarea className="textarea" dir={viva[question.id]?.text ? "auto" : undefined} rows={5} placeholder={t.answerHint} value={viva[question.id]?.text ?? ""} onChange={(e) => edit({ text: e.target.value })} />
+          </label>
+          <div>
+            <button type="button" className="btn" aria-expanded={shown} onClick={() => setShown(!shown)}>
+              {shown ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+              {shown ? t.hide : t.show}
+            </button>
+          </div>
+          {shown && (
+            <div className="stack">
+              <section>
+                <h3 className="vv-part">{t.evidence}</h3>
+                {question.evidence.length === 0 ? (
+                  <p>{t.noEvidence}</p>
+                ) : (
+                  question.evidence.map(({ source, texts }) => (
+                    <div key={source?.id ?? ""} className="vv-source">
+                      {source && (
+                        <button type="button" className="link" onClick={() => onShowResult(source.id)} title={t.see}>
+                          <bdi>{source.title}</bdi>
+                        </button>
                       )}
-                    </li>
+                      <ul className="vv-list">
+                        {texts.map((text) => (
+                          <li key={text}>
+                            <bdi>{text}</bdi>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))
+                )}
+              </section>
+              <section>
+                <h3 className="vv-part">{t.cover}</h3>
+                <ul className="vv-list">
+                  {question.cover.map((c) => (
+                    <li key={c}>{c}</li>
                   ))}
                 </ul>
-              </div>
-            ))}
-            <FileLanguagePicker />
-            {api.isTauri() && (
-              <div className="row-wrap">
-                <button type="button" className="btn" onClick={() => save("docx")} disabled={saving}>
-                  <FileDown size={15} aria-hidden="true" />
-                  {saving ? t.saving : t.save}
-                </button>
-                <button type="button" className="btn" onClick={() => save("pdf")} disabled={saving}>
-                  <FileDown size={16} aria-hidden="true" />
-                  PDF
-                </button>
-              </div>
-            )}
-            {saved && ("file" in saved ? <p role="status">{t.saved(saved.file)}</p> : <p className="callout callout-err" role="alert">{explainOutputError(saved.error, locale)}</p>)}
-          </section>
-        </>
-      )}
+              </section>
+            </div>
+          )}
+          {ai.on && <ExaminerPanel key={`${question.id}|${locale}`} settings={ai} question={question} answer={viva[question.id]?.text ?? ""} />}
+          <label className="da-check">
+            <input type="checkbox" checked={isReady(question.id)} onChange={(e) => edit({ ready: e.target.checked })} />
+            <span>{t.ready}</span>
+          </label>
+          <div className="row-wrap">
+            <button type="button" className="btn" onClick={() => goTo(questions[index - 1].id)} disabled={index === 0}>
+              <Back size={15} aria-hidden="true" />
+              {t.previous}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => goTo(questions[index + 1].id)} disabled={index === questions.length - 1}>
+              {t.next}
+              <Forward size={15} aria-hidden="true" />
+            </button>
+            <button type="button" className="btn" onClick={surprise} disabled={questions.length < 2}>
+              <Shuffle size={15} aria-hidden="true" />
+              {t.random}
+            </button>
+          </div>
+        </article>
+      </WorkPanes>
     </div>
   );
 };

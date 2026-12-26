@@ -5,7 +5,7 @@ import "../styles/workspace.css";
 
 const WIDTH_KEY = "thesis-studio-setup-width";
 const FOLD_KEY = "thesis-studio-setup-folded";
-export const SETUP = { least: 272, usual: 330, wide: 440, chapter: 390, most: 640 };
+export const SETUP = { least: 272, usual: 330, wide: 440, chapter: 390, papers: 340, viva: 370, most: 640 };
 
 /** A choice about the screen that this computer remembers. */
 export const read = (key: string) => {
@@ -66,8 +66,8 @@ export const WorkPanes: React.FC<{
   strip: string;
   /** Drawings and long lists of axes begin with more room, and keep a width of their own. */
   wide?: boolean;
-  /** The parts of the chapter have a width of their own too. */
-  place?: "chapter";
+  /** The pages of the thesis have a width of their own too. */
+  place?: "chapter" | "papers" | "viva";
   /** There is no result yet, and the choices take the whole page. */
   alone?: boolean;
   /** There is a result to read. */

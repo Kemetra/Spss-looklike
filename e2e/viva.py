@@ -124,7 +124,7 @@ def main():
 
             # 6. The Word sheet has every question, its numbers and the answer.
             count = page.locator(".vv-all li").count()
-            button("احفظ الأسئلة والإجابات في Word").click()
+            button("احفظها في Word").click()
             page.get_by_text("تم الحفظ: viva.docx").wait_for()
             doc = Document(saved)
             text = [MARKS.sub("", x.text) for x in doc.paragraphs]

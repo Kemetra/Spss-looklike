@@ -8,6 +8,9 @@ import "../styles/result.css";
 /** The width of an A4 page on the screen, in the size that it is printed in. */
 const PAGE = 794;
 
+/** Smaller than this, the text of a page that is read or written on is hard to read. */
+export const LEAST_PAGE = 0.82;
+
 /** What a file will hold, on its page. The whole page becomes smaller, so that its lines break where they will break in the file. */
 export const PaperPage: React.FC<{
   /** The language of the file. */
