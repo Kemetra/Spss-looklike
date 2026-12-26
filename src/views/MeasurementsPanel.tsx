@@ -7,7 +7,7 @@ import { explainMeasuring, measurementsText, type MeasurementsText } from "../i1
 import { shortList } from "../i18n/mends";
 import { samePlace } from "../recentTheses";
 import type { Preparation } from "../types/dataAnalysis";
-import type { Combined, Combining, Time } from "../types/measurements";
+import type { Combined, Combining, SharedColumn, Time } from "../types/measurements";
 import { entryFor, isFar, isPrepared, nameOf, type DataEntry } from "./dataShelf";
 import { useDataToday } from "./filesNow";
 import { MOST_TIMES, firstPair, nextName, placeFor, withBy, withTimes } from "./measurements";
@@ -439,11 +439,13 @@ const Columns: React.FC<{ found: Combined; how: Combining; names: string[]; off:
   const { locale } = useI18n();
   const t = measurementsText[locale];
   const { shared, columns } = found;
-  const once = shared.filter((c) => c.once).map((c) => c.name);
+  const called = (c: SharedColumn) => c.asked ?? c.name;
+  const once = shared.filter((c) => c.once).map(called);
   const each = shared.filter((c) => !c.once);
   const alone = columns.filter((c) => c.time !== null && c.from.filter(Boolean).length === 1).map((c) => c.name);
   /** The first question of the study, not the time of the answer, which stands first in every form. */
-  const sample = each.at(-1)?.name;
+  const last = each.at(-1);
+  const sample = last && called(last);
   const odd = shared.filter((c) => c.examples.length > 0);
   return (
     <div className="stack ms-part">
@@ -457,7 +459,7 @@ const Columns: React.FC<{ found: Combined; how: Combining; names: string[]; off:
         <div key={c.name} className={`callout${c.fact ? " callout-warn" : ""}`}>
           <div className="callout-lines">
             <p>
-              {c.fact ? t.fact(iso(c.name), c.differing, c.compared) : t.differs(iso(c.name), c.differing, c.compared)} {c.fact && c.differing * 5 > c.compared && t.factMany}
+              {c.fact ? t.fact(iso(called(c)), c.differing, c.compared) : t.differs(iso(called(c)), c.differing, c.compared)} {c.fact && c.differing * 5 > c.compared && t.factMany}
             </p>
             <ul className="ms-lines">
               {c.examples.map((e) => (
@@ -476,7 +478,9 @@ const Columns: React.FC<{ found: Combined; how: Combining; names: string[]; off:
           {shared.map((c) => (
             <label key={c.name} className="da-check">
               <input type="checkbox" checked={c.once} disabled={off} onChange={(e) => onChange({ ...how, once: { ...how.once, [c.name]: e.target.checked } })} />
-              <span><bdi>{c.name}</bdi></span>
+              <span>
+                <bdi>{called(c)}</bdi> {c.asked && <bdi className="sheet-meta">{c.name}</bdi>}
+              </span>
             </label>
           ))}
         </div>

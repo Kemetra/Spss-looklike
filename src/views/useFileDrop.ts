@@ -4,7 +4,7 @@ import { DATA_EXTENSIONS, SPSS_OUTPUT, api } from "../api/client";
 export type DroppedAs = "data" | "thesis" | "spss";
 
 /** Files with no table that people try all the same. The page of the data says what to do with each. */
-const NOT_DATA = ["numbers", "pdf", "doc", "docx"];
+const NOT_DATA = ["numbers", "pdf", "doc", "docx", "sps", "por"];
 
 /** What a file is, by its name: one that was dropped on the window or chosen in the window for all files. */
 export function droppedAs(path: string): DroppedAs | null {

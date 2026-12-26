@@ -4,6 +4,7 @@ import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import type { Scale } from "../types/planning";
+import { besideName } from "./analysisChoices";
 import { answersToCode, applyScale, axesForScale, countMatched, findScale, matchInOrder, matchScale, numberedOtherwise, openColumns, scaleFromAxes, type ItemMatch } from "./scales";
 import { ScaleForm } from "./ScaleLibraryPanel";
 import type { Planning } from "./usePlanning";
@@ -78,7 +79,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
                     {columns.map((c) => (
                       <option key={c.key} value={c.key}>
                         {c.name}
-                        {c.description ? ` - ${c.description}` : ""}
+                        {besideName(c) ? ` - ${besideName(c)}` : ""}
                       </option>
                     ))}
                   </select>

@@ -3,18 +3,20 @@
 //! "no answer" stay in the file, declared as missing, which is how SPSS keeps them.
 
 use crate::dataset::{
-    build_dataset, extension, file_name, read_limited, ColumnKind, Dataset, SpssLabels, MAX_CELLS,
-    MAX_COLUMNS, MAX_ROWS,
+    build_dataset, extension, file_name, read_limited, ColumnKind, ColumnSummary, Dataset,
+    SpssLabels, MAX_CELLS, MAX_COLUMNS, MAX_ROWS,
 };
 use crate::error::{CoreError, CoreResult};
 use crate::output_file::replace;
 use crate::prepare::Origin;
+use crate::table_file::Reading;
 use crate::written_numbers::Commas;
 use ambers::{Compression, Measure, MissingSpec, SpssMetadata, Value};
 use arrow::array::{Array, ArrayRef, AsArray, Float64Array, StringArray};
 use arrow::datatypes::{DurationMicrosecondType, Float64Type};
 use arrow::record_batch::RecordBatch;
 use arrow::util::display::{ArrayFormatter, FormatOptions};
+use encoding_rs::{WINDOWS_1252, WINDOWS_1256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::Path;
@@ -29,12 +31,21 @@ const MISSING_CODES: usize = 3;
 const TEXT_BYTES: usize = 32_767;
 /// A longer heading is a question, which belongs in the label.
 const NAME_LETTERS: usize = 32;
+/// SPSS notes here whom a choice of cases left in.
+const FILTER: &str = "filter_$";
 const RESERVED: [&str; 13] = [
     "ALL", "AND", "BY", "EQ", "GE", "GT", "LE", "LT", "NE", "NOT", "OR", "TO", "WITH",
 ];
 
 /// Reads a file that SPSS saved. Answers that it declares as missing come in as empty cells.
 pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
+    open_sav_as(path, None)
+}
+
+/// The same in the way that is kept with the work, or in the way that suits a file that is new here.
+pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset> {
+    let mut reading = reading.unwrap_or_default();
+    let propose = std::mem::take(&mut reading.propose);
     let bytes = read_limited(path)?;
     let unreadable = || CoreError::data("sav_unreadable", "");
     // A damaged file must not close the app, whatever the reader makes of it.
@@ -79,17 +90,98 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
         }
         labels.values.push(answers);
     }
+    let mut weight = meta.weight_variable;
+    let old_letters = propose && {
+        let words = labels.values.iter().flat_map(|v| v.values());
+        let texts = names.iter().chain(labels.descriptions.iter().flatten());
+        reads_as_arabic(texts.chain(words).chain(rows.iter().flatten()))
+    };
+    reading = Reading {
+        arabic_letters: reading.arabic_letters || old_letters,
+        label_names: reading.label_names,
+        ..Reading::default()
+    };
+    if reading.arabic_letters {
+        let words = labels.values.iter_mut().flat_map(|v| v.values_mut());
+        let texts = names
+            .iter_mut()
+            .chain(labels.descriptions.iter_mut().flatten());
+        let cells = rows.iter_mut().flatten().chain(weight.as_mut());
+        for text in texts.chain(words).chain(cells) {
+            if let Some(arabic) = as_arabic(text) {
+                *text = arabic;
+            }
+        }
+    }
     // SPSS numbers its rows from 1, without a row for the names.
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
     let table = crate::table_file::split(grid, None)?;
     let mut data = build_dataset(table, file_name(path), sha256, Commas::default(), labels)?;
     // A weight of 1 for everybody changes nothing.
-    data.summary.weighted_by = meta.weight_variable.filter(|weight| {
+    data.summary.weighted_by = weight.filter(|weight| {
         let column = data.summary.columns.iter().position(|c| c.name == *weight);
         column.is_none_or(|i| data.columns[i].values.iter().any(|v| *v != Some(1.0)))
     });
+    if reading.label_names {
+        reading.label_names = call_by_question(&mut data.summary.columns);
+        let weight = data.summary.weighted_by.as_deref();
+        let about = (data.summary.columns.iter()).find(|c| Some(c.own_name()) == weight);
+        if let Some(name) = about.map(|c| c.name.clone()) {
+            data.summary.weighted_by = Some(name);
+        }
+    }
+    data.summary.reading = Some(reading).filter(|r| *r != Reading::default());
     Ok(data)
+}
+
+/// Results say what was asked, and not `a1`. The name of the file stays beside it. Of two columns with one
+/// question the first is called by it, so that every name still means one column.
+fn call_by_question(columns: &mut [ColumnSummary]) -> bool {
+    let mut taken: BTreeSet<String> = columns.iter().map(|c| c.name.clone()).collect();
+    let mut any = false;
+    for about in columns.iter_mut().filter(|c| c.name != FILTER) {
+        let Some(question) = &about.description else {
+            continue;
+        };
+        let question = question.split_whitespace().collect::<Vec<_>>().join(" ");
+        if taken.insert(question.clone()) {
+            about.code = Some(std::mem::replace(&mut about.name, question));
+            about.description = None;
+            any = true;
+        }
+    }
+    any
+}
+
+/// The text as an old Arabic Windows wrote it, when it was read with Western letters: "ÇáäæÚ" is "النوع".
+/// Both sets have 256 signs, so nothing is lost on the way. `None` when nothing changes.
+fn as_arabic(text: &str) -> Option<String> {
+    if text.is_ascii() {
+        return None;
+    }
+    let (bytes, _, strange) = WINDOWS_1252.encode(text);
+    let (arabic, _) = WINDOWS_1256.decode_without_bom_handling(&bytes);
+    (!strange && arabic != text).then(|| arabic.into_owned())
+}
+
+/// Files that do not say which letters they use are read with Western ones. No language written with those
+/// has words of accented letters alone, and those of another alphabet do not all turn into Arabic letters.
+fn reads_as_arabic<'a>(texts: impl Iterator<Item = &'a String>) -> bool {
+    let is_arabic = |c: char| matches!(c, '\u{621}'..='\u{6d3}');
+    let (mut arabic, mut other) = (0usize, 0usize);
+    for text in texts.filter(|t| !t.is_ascii()) {
+        let words = text.split(|c: char| !(c.is_ascii_alphabetic() || c >= '\u{c0}'));
+        for word in words.filter(|w| !w.is_ascii()) {
+            match as_arabic(word) {
+                Some(w) if w.chars().all(is_arabic) => {
+                    arabic += usize::from(w.chars().nth(2).is_some());
+                }
+                _ => other += 1,
+            }
+        }
+    }
+    arabic > 4 * other
 }
 
 /// `None` when the file holds more than the app can open.
@@ -205,7 +297,7 @@ fn names(data: &Dataset) -> Vec<String> {
                 _ => false,
             };
             let base = own
-                .then(|| as_name(&c.name))
+                .then(|| as_name(c.own_name()))
                 .flatten()
                 .unwrap_or_else(|| c.key.clone());
             let mut name = base.clone();

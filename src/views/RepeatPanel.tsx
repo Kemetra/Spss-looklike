@@ -8,7 +8,7 @@ import { documentText } from "../i18n/chapter";
 import { explainError } from "../i18n/dataAnalysis";
 import { sayChanged } from "../i18n/fileNow";
 import { repeatText } from "../i18n/repeat";
-import { fileColumnNames, proposed } from "./analysisChoices";
+import { calledIn, fileColumnNames, proposed } from "./analysisChoices";
 import { titleOf } from "./outputExport";
 import { isLinked, reconsidered, type Chapter, type Reconsidered } from "./chapter";
 import { changedSince } from "./decisions";
@@ -264,6 +264,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
   const { locale } = useI18n();
   const t = repeatText[locale];
   const { summary, source } = file;
+  const called = calledIn(summary);
   const { gone, free, suggested } = useMemo(() => questionsFor(steps, file), [steps, file]);
   const [renames, setRenames] = useState<Renames>(suggested);
   const [agreed, setAgreed] = useState(false);
@@ -333,7 +334,10 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
                         {free
                           .filter((f) => f === renames[name] || !Object.values(renames).includes(f))
                           .map((f) => (
-                            <option key={f}>{f}</option>
+                            <option key={f} value={f}>
+                              {f}
+                              {called(f) === f ? "" : ` - ${called(f)}`}
+                            </option>
                           ))}
                       </select>
                     </td>
@@ -355,7 +359,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
         <fieldset className="da-field">
           <legend>{t.decisions}</legend>
           <p className="sheet-meta">
-            {t.differs} {sayChanged(changed, locale)}. {t.mendsStay}
+            {t.differs} {sayChanged(changed, locale, called)}. {t.mendsStay}
           </p>
           {[true, false].map((v) => (
             <label key={String(v)} className="da-check">

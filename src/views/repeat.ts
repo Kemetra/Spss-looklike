@@ -8,6 +8,7 @@ import {
   keyMover,
   moveChoices,
   movePreparation,
+  ownName,
   readChoices,
   requestAgain,
   sessionOf,
@@ -16,6 +17,7 @@ import {
   type Made,
   type SavedSession,
 } from "./analysisChoices";
+import { sameReading } from "./dataShelf";
 import { changedSince, isOwnOnly, withMendsOf } from "./decisions";
 import { followWords, moveWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -27,7 +29,7 @@ export const isStep = (item: OutputItem): item is Step => item.kind === "analysi
 
 /** The file that an entry came from. Entries of different files are repeated apart. */
 export const placeOf = ({ source, sheet, reading }: Pick<SavedSession, "source" | "sheet" | "reading">) =>
-  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : [])] : [])] : [source.locale]);
+  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading && !sameReading(reading, null) ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : []), ...(reading.arabicLetters ? ["arabic letters"] : [])] : [])] : [source.locale]);
 
 /** Column names of the old file, and what the same columns are called in the new one. */
 export type Renames = Record<string, string>;
@@ -266,7 +268,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
   const same = isSameData(work, summary);
-  const present = new Set(summary.columns.map((c) => c.name));
+  const present = new Set(summary.columns.map(ownName));
   const gone = columnsOf({ ...made, work }).filter((n) => !present.has(n));
   if (gone.length > 0) throw new CannotRepeat("columns_gone", gone.join("، "));
 

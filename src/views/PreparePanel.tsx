@@ -2,14 +2,16 @@ import React, { useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
+import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
-import type { Axis, DataAnalysisResult, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { fileColumns, isTotal } from "./analysisChoices";
+import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { besideName, fileColumns, isTotal } from "./analysisChoices";
 import { askDirections, directionsOf } from "./axisDirections";
 import {
   axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, type CodingDraft,
 } from "./questionnaire";
 import { OpenAnswersPanel } from "./OpenAnswersPanel";
+import { ScoresInFile } from "./ScoresInFile";
 import { KeepAsScale, UseScale } from "./UseScale";
 import type { Planning } from "./usePlanning";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -129,7 +131,14 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
 }) => {
   const { locale } = useI18n();
   const t = { ...questionnaireText[locale].axis, ...(total ? questionnaireText[locale].total : {}) };
+  const old = oldFileText[locale];
   const eligible = total ? axisScores(data) : itemColumns(data);
+  /** What tells an item from others: its question or short name, and whether it only repeats another one. */
+  const aboutOf = (c: DataColumn) => {
+    const copy = data.found?.copies.find((x) => x.column === c.key);
+    const of = copy && data.columns.find((x) => x.key === copy.of)?.name;
+    return [besideName(c), of && (copy.turned ? old.turnedCopyOf : old.copyOf)(`\u2068${of}\u2069`)].filter(Boolean).join(". ");
+  };
   const [axis, setAxis] = useState(start);
   // The range follows the chosen items until the person writes one.
   const [rangeWritten, setRangeWritten] = useState(start.items.length > 0);
@@ -213,7 +222,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
                   <input type="checkbox" checked={chosen} onChange={() => toggle(c.key)} />
                   <span>
                     <bdi>{name}</bdi>
-                    {c.description && <span className="sheet-meta"> {c.description}</span>}
+                    {aboutOf(c) && <span className="sheet-meta"> {aboutOf(c)}</span>}
                   </span>
                 </label>
                 {chosen && !total && (
@@ -255,9 +264,9 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
       <label className="row-wrap sheet-meta">
         {t.enough}
         <select className="select" value={String(axis.minAnswered)} onChange={(e) => setAxis({ ...axis, minAnswered: Number(e.target.value) })}>
-          {["1", "0.8", "0.5"].map((s) => (
+          {[...new Set(["1", "0.8", "0.5", String(start.minAnswered)])].map((s) => (
             <option key={s} value={s}>
-              {t.shares[s]}
+              {t.shares[s] ?? t.share(Math.ceil(Number(s) * start.items.length - 1e-9), start.items.length)}
             </option>
           ))}
         </select>
@@ -554,6 +563,15 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
           <p className="sheet-meta">{q.axis.needNumbers}</p>
         ) : (
           <>
+            <ScoresInFile
+              data={data}
+              preparation={preparation}
+              busy={working}
+              onAxes={async (all) => setError(await apply({ axes: all }))}
+              onLook={edit}
+              onMissing={async (more) => setError(await apply({ missing: [...preparation.missing, ...more] }))}
+              onAnswers={() => setTab("check")}
+            />
             {axes.length > 0 && (
               <div>
                 <p>{q.axis.suggested}</p>

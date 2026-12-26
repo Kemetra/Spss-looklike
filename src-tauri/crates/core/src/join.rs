@@ -204,7 +204,8 @@ pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Datase
                 };
                 let mut own = about.clone();
                 own.key = format!("{}{ending}", about.key);
-                own.name = format!("{} ({word})", people.result_name(i));
+                own.name = people.result_name(i).to_string();
+                own.end_with(word);
                 own.labelled = false;
                 own.origin = Some(Origin::Difference {
                     from: [on_side(&about.key, 0), on_side(&about.key, 1)],
@@ -222,7 +223,7 @@ pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Datase
         for (side, columns) in apart.iter_mut().enumerate() {
             let mut own = about.clone();
             own.key = on_side(&about.key, side);
-            own.name = format!("{} ({})", about.name, [&wanted.first, &wanted.second][side]);
+            own.end_with([&wanted.first, &wanted.second][side]);
             own.origin = about.origin.as_ref().map(|o| origin_on_side(o, side));
             let values: Vec<Option<f64>> = pairs.iter().map(|p| value(p, side)).collect();
             if let Some(Origin::Score {
@@ -286,10 +287,12 @@ pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Datase
             .columns
             .iter()
             .filter(|c| c.origin.is_none())
-            .map(|c| c.name.clone())
+            .map(|c| c.own_name().to_string())
             .collect(),
     });
     data.summary.rows = pairs.len();
+    // Its columns are other ones now.
+    data.summary.found = Default::default();
     data.summary.columns = summaries;
     data.columns = columns;
     data.row_numbers = pairs.iter().map(|p| people.row_numbers[p[0]]).collect();

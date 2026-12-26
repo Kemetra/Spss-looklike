@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { historyText } from "../i18n/history";
+import { calledIn, isSameData } from "./analysisChoices";
 import { changesOf, sameState } from "./history";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useHistory } from "./useHistory";
@@ -36,7 +37,10 @@ export const HistoryPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis
         {latestFirst.map(({ step, before }, i) => {
           const named = step.title?.[locale];
           const title = named ? (step.what === "back" ? t.wentTo(named) : named) : t.what[step.what](`\u2068${step.work.fileName}\u2069`);
-          const { added, removed, parts, columns } = changesOf(step, before);
+          const { parts, ...names } = changesOf(step, before);
+          // A step knows its columns by their names in the file.
+          const called = session.data && step.what === "run" && isSameData(step.work, session.data) ? calledIn(session.data) : (name: string) => name;
+          const [added, removed, columns] = [names.added, names.removed, names.columns].map((all) => all.map(called));
           const later = latestFirst[i - 1]?.step;
           return (
             <React.Fragment key={step.id}>

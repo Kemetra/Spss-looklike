@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FileDown, FolderOpen, Play } from "lucide-react";
 import { api, pickSaveFileDialog, pickScriptDialog } from "../api/client";
 import { CommandScreens } from "../components/CommandScreens";
@@ -21,12 +21,18 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 export const columnInR = (name: string) =>
   /^[A-Za-z][A-Za-z0-9._]*$/.test(name) ? `data$${name}` : `data$\`${name.replace(/[\\`]/g, "\\$&")}\``;
 
+/** A script calls the columns of an SPSS file as the file does, with the questions beside them. Mirrors `write_data` in `r_jobs.rs`. */
+export const dataInR = (data: DatasetSummary): DatasetSummary => ({
+  ...data,
+  columns: data.columns.map((c) => (c.code && data.columns.every((o) => o.name !== c.code) ? { ...c, name: c.code, description: c.name, code: undefined } : c)),
+});
+
 export const ScriptsView: React.FC<{
   session: ScriptSession;
   data: DatasetSummary | null;
   onOpenData: () => void;
   onShowOutputs: () => void;
-}> = ({ session, data, onOpenData, onShowOutputs }) => {
+}> = ({ session, data: opened, onOpenData, onShowOutputs }) => {
   const { locale } = useI18n();
   const t = scriptText[locale];
   const { setCode, savedCode, setSavedCode, fileName, setFileName, tab, setTab, job, running, shown, error, setError } = session;
@@ -35,6 +41,7 @@ export const ScriptsView: React.FC<{
   const output = useRef<HTMLDivElement | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const data = useMemo(() => opened && dataInR(opened), [opened]);
 
   const starters = [scriptText.en.starter, scriptText.ar.starter];
   const unsaved = code.trim() !== "" && code !== savedCode && !starters.includes(code);

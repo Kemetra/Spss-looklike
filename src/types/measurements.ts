@@ -31,6 +31,8 @@ export interface Apart {
 
 export interface SharedColumn {
   name: string;
+  /** The question behind a short name of SPSS. */
+  asked?: string | null;
   once: boolean;
   compared: number;
   differing: number;
