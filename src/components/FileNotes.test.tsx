@@ -118,6 +118,25 @@ it("offers to turn a table round, and to read it as it stands again", () => {
   expect(turnRound).toHaveBeenCalledTimes(3);
 });
 
+it("names the cells that Excel could not calculate, and reads the file again", () => {
+  const cells = { column: "mean", error: "#DIV/0!", cells: 5, rows: [3, 5, 7] };
+  show({ withoutResult: [cells] }, { header: 3, decimalComma: true });
+  expect(document.body.textContent).toMatch(/mean.*#DIV\/0!.*3.*5.*7.*2/);
+  fireEvent.click(answer());
+  expect(asked()).toEqual(["/f.xlsx", { sheet: "S", encoding: null, reading: { header: 3, decimalComma: true } }]);
+  cleanup();
+  // A formula that was never calculated is another matter, with another way out.
+  const open = ["a", "b", "c", "d", "e"].map((column) => ({ column, error: "", cells: 1, rows: [28] }));
+  show({ withoutResult: [cells, ...open] }, { header: 3, decimalComma: false, turned: true });
+  const [errors, notCalculated] = [...document.querySelectorAll(".callout-warn")].map((c) => c.textContent);
+  expect(errors).toMatch(/mean.*C.*E.*G/);
+  expect(notCalculated).toMatch(/a.*AB.*c.*AB.*2/);
+  cleanup();
+  // In a table on its side the rows are not people yet.
+  show({ onItsSide: true, withoutResult: [cells] });
+  expect(document.body.textContent).not.toMatch(/DIV/);
+});
+
 it("calls columns as a spreadsheet does", () => {
   expect([1, 5, 26, 27, 52, 53, 702, 703].map(columnLetters)).toEqual(["A", "E", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]);
 });

@@ -44,7 +44,8 @@ const UPDATE_DELAY = 600;
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 
 /** Whether a new table needs no word from the person about how it is read. */
-const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma, onItsSide } }: DatasetLook) => namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma && !onItsSide;
+const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma, onItsSide, withoutResult } }: DatasetLook) =>
+  namesRow === (top[0]?.number ?? null) && !startsWithPerson && !withComma && !onItsSide && !withoutResult?.length;
 
 /** Moving a box of a drawing changes no number, so it does not ask for a new calculation. */
 const keyOf = (request: DataAnalysisRequest | null) => (request ? JSON.stringify(request, (k, v) => (k === "x" || k === "y" ? undefined : v)) : null);

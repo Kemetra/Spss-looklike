@@ -2,9 +2,9 @@
 //! needs a row for each person, so it can turn such a table round. The file itself stays as it is.
 
 use crate::data_check::plain;
-use crate::dataset::Grid;
+use crate::dataset::{Cells, Grid, NoResult};
 use crate::table_file::{filled, is_number};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Rows and columns that are looked at.
 const LOOKED_AT: usize = 200;
@@ -52,6 +52,20 @@ pub(crate) fn turn(grid: &Grid, before: usize) -> Grid {
     (first..width)
         .map(|c| (before + c + 1, column(c).collect()))
         .collect()
+}
+
+/// Where the cells without a result stand after `turn`.
+pub(crate) fn turned_places(cells: &Cells) -> Vec<NoResult> {
+    let rows = cells.grid.iter().filter(|(_, r)| filled(r) > 1);
+    let columns: BTreeMap<usize, usize> = rows.map(|(n, _)| *n).zip(0..).collect();
+    let turned = cells.no_result.iter().filter_map(|c| {
+        Some(NoResult {
+            row: cells.first_column + c.column + 1,
+            column: *columns.get(&c.row)?,
+            error: c.error.clone(),
+        })
+    });
+    turned.collect()
 }
 
 /// The first name of a turned table stood over the questions. What stands under it now are people.

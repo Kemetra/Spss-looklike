@@ -2,7 +2,7 @@ import React from "react";
 import { useI18n } from "../i18n";
 import { importText } from "../i18n/import";
 import { oldFileText } from "../i18n/oldFile";
-import type { DatasetSummary, ReadAs, Reading } from "../types/dataAnalysis";
+import type { DatasetSummary, ReadAs, Reading, WithoutResult } from "../types/dataAnalysis";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import type { useOutputs } from "../views/useOutputs";
 
@@ -11,6 +11,8 @@ type Session = ReturnType<typeof useDataAnalysis>;
 const PLAIN: Reading = { header: null, decimalComma: false };
 
 type Look = NonNullable<Session["look"]>;
+/** So many columns with formulas and no result are named. */
+const NAMED = 3;
 const readAgain = ({ path, summary: { sheet, encoding, reading } }: Look, lookAt: Session["lookAt"]) => (change: Partial<Reading>) =>
   lookAt(path, { sheet, encoding, reading: { ...PLAIN, ...reading, ...change } } satisfies ReadAs);
 
@@ -52,7 +54,7 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
   const t = importText[locale];
   if (!look) return null;
   const { reading, noticed } = look.summary;
-  const { top, namesRow, startsWithPerson, withComma, below, underOneQuestion, onItsSide } = noticed;
+  const { top, namesRow, startsWithPerson, withComma, below, underOneQuestion, onItsSide, withoutResult = [] } = noticed;
   const turned = reading?.turned ?? false;
   const questions = [...new Set(look.summary.columns.flatMap((c) => c.question ?? []))];
   const again = readAgain(look, lookAt);
@@ -61,6 +63,16 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
   const rowSaid = ({ number, cells }: { number: number; cells: string[] }) => {
     const words = `\u2068${cells.slice(0, 3).join(comma)}\u2069`;
     return turned ? t.belowColumn(columnLetters(number), words) : t.belowRow(number, words);
+  };
+  const errors = withoutResult.filter((w) => w.error);
+  const notCalculated = withoutResult.filter((w) => !w.error);
+  const cellsOf = (columns: WithoutResult[]) => {
+    const one = ({ column, error, cells, rows }: WithoutResult) => {
+      const places = rows.map((n) => (turned ? columnLetters(n) : n)).join(comma);
+      return t.inCells(`\u2068${column}\u2069`, (turned ? t.inColumns : t.inRows)(places, cells, rows.length), error && `\u2068${error}\u2069`);
+    };
+    const others = columns.length - NAMED;
+    return [...columns.slice(0, NAMED).map(one), ...(others > 0 ? [t.moreColumns(others)] : [])].join(comma);
   };
   const button = (label: string, change: Partial<Reading>) => (
     <button type="button" className="btn btn-sm" disabled={off} onClick={() => again(change)}>
@@ -104,6 +116,16 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
       )}
       <NamesNote data={look.summary} busy={off} onName={(labelNames) => again({ labelNames })} />
       {reading?.arabicLetters && <p className="callout">{oldFileText[locale].oldLetters}</p>}
+      {!onItsSide &&
+        [errors, notCalculated].map(
+          (columns, i) =>
+            columns.length > 0 && (
+              <div key={i} className="callout callout-warn row-wrap">
+                <span>{(columns === errors ? t.errors : t.notCalculated)(cellsOf(columns))}</span>
+                {button(t.readAgain, {})}
+              </div>
+            ),
+        )}
       {below.length > 0 && (
         <div className={`callout row-wrap${reading?.withoutEnd ? "" : " callout-warn"}`}>
           <span>{(reading?.withoutEnd ? t.below : t.belowCounted)(below.map(rowSaid).join(comma), turned)}</span>

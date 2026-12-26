@@ -295,6 +295,16 @@ export interface Noticed {
   underOneQuestion: number;
   /** The questions seem to stand in the rows and the people in the columns. */
   onItsSide?: boolean;
+  /** Cells with a formula and no result, by column. They count as empty. */
+  withoutResult?: WithoutResult[];
+}
+export interface WithoutResult {
+  column: string;
+  /** What Excel wrote instead, such as "#DIV/0!". Empty when the formulas were never calculated. */
+  error: string;
+  cells: number;
+  /** The first rows of them. */
+  rows: number[];
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 

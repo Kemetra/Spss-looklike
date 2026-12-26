@@ -696,3 +696,94 @@ fn a_usual_table_is_not_said_to_stand_on_its_side() {
     assert!(!look(&table).1.on_its_side);
     assert!(!open(&table, None).summary.reading.is_some_and(|r| r.turned));
 }
+
+/// What the file holds of cells without a result: the column, the error, how many, and the first rows.
+fn without_result(noticed: &Noticed) -> Vec<(&str, &str, usize, &[usize])> {
+    let cells = noticed.without_result.iter();
+    cells
+        .map(|c| (c.column.as_str(), c.error.as_str(), c.cells, &c.rows[..]))
+        .collect()
+}
+
+/// Answers of ten people, and a mean in each row. `results` is what Excel wrote for the means.
+fn with_formulas(results: impl Fn(u32) -> &'static str) -> File {
+    use rust_xlsxwriter::{Formula, Workbook};
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    sheet.write_row(0, 0, ["age", "q1", "q2", "mean"]).unwrap();
+    for r in 1..=10 {
+        for c in 0..3 {
+            sheet
+                .write_number(r, c, f64::from(r + u32::from(c)))
+                .unwrap();
+        }
+        let mean = Formula::new(format!("=AVERAGE(B{0}:C{0})", r + 1));
+        sheet
+            .write_formula(r, 3, mean.set_result(results(r)))
+            .unwrap();
+    }
+    file("t.xlsx", book.save_to_buffer().unwrap())
+}
+
+#[test]
+fn an_error_that_excel_wrote_is_named_with_its_rows() {
+    let wrong = with_formulas(|r| if r % 2 == 0 { "#DIV/0!" } else { "2.5" });
+    let (data, noticed) = look(&wrong);
+    assert_eq!(
+        without_result(&noticed),
+        [("mean", "#DIV/0!", 5, &[3, 5, 7][..])]
+    );
+    assert_eq!(data.summary.columns[3].missing, 5);
+    assert!(look(&with_formulas(|_| "2.5")).1.without_result.is_empty());
+}
+
+#[test]
+fn formulas_that_nobody_calculated_are_told_from_empty_answers() {
+    // A program that is not Excel writes the formula alone, or an empty value beside it.
+    for nothing in ["", "<v></v>", "<v/>"] {
+        let File(_dir, path) = with_formulas(|_| "2.5");
+        let mut book = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut parts = vec![];
+        for i in 0..book.len() {
+            let mut part = book.by_index(i).unwrap();
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut part, &mut text).unwrap();
+            parts.push((
+                part.name().to_string(),
+                text.replace("<v>2.5</v>", nothing).into_bytes(),
+            ));
+        }
+        let parts: Vec<(&str, &[u8])> = parts.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+        let (data, noticed) = look(&file("t.xlsx", zip(&parts)));
+        assert_eq!(without_result(&noticed), [("mean", "", 10, &[2, 3, 4][..])]);
+        assert_eq!(data.summary.columns[3].valid, 0);
+    }
+    // A formula can give an empty text, as `=IF(A2="","",A2)` does.
+    assert!(look(&with_formulas(|_| "")).1.without_result.is_empty());
+}
+
+#[test]
+fn errors_go_with_their_column_when_the_table_is_turned() {
+    use rust_xlsxwriter::{Formula, Workbook};
+    let mut book = Workbook::new();
+    let sheet = book.add_worksheet();
+    sheet.write(0, 1, "Survey").unwrap();
+    for (r, question) in ["Age", "Score"].iter().enumerate() {
+        sheet.write(r as u32 + 1, 1, *question).unwrap();
+        for c in 2..9 {
+            sheet.write(r as u32 + 1, c, f64::from(c)).unwrap();
+        }
+    }
+    let wrong = Formula::new("=1/0").set_result("#DIV/0!");
+    sheet.write_formula(2, 4, wrong).unwrap();
+    let table = file("t.xlsx", book.save_to_buffer().unwrap());
+    let turned = NEW.map(|reading| Reading {
+        turned: true,
+        ..reading
+    });
+    let (_, noticed) = look_at_table_file(&table.1, None, None, turned).unwrap();
+    assert_eq!(
+        without_result(&noticed),
+        [("Score", "#DIV/0!", 1, &[5][..])]
+    );
+}
