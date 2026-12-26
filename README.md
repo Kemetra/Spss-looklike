@@ -69,6 +69,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --workspace
 python3 scripts/generate_manifest.py --help
 python3 e2e/verify_ui.py
 python3 e2e/first_journey.py  # needs R and openpyxl; a computer without R: the steps, R arriving, an Excel file, the result
+node e2e/windows/on_linux.cjs  # needs R, openpyxl and python-docx; the steps of the Windows journey in a browser, before a round of 40 minutes on GitHub
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model
 python3 e2e/ai_abilities.py   # needs R and Node; the other abilities, and the extension for Claude
 python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks

@@ -104,7 +104,7 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 | A script opens all 17 libraries of the **R scripts** page without the internet | Checked |
 | The app installed in a folder with an Arabic name and a space: its R starts, and removing leaves nothing behind | Checked |
 | Open an Excel file with an Arabic name and folder through the Windows file window | Checked |
-| A part of the app's R is taken away: the four steps are shown; an R from the address that the button opens is installed for one user, and the app finds it by itself | Checked (R's installer ran silently) |
+| A part of the app's R is taken away: the four steps are shown; an R from the address that the button opens is installed, and the app finds it by itself | Checked (R's installer ran silently and as an administrator, so R went to `C:\Program Files\R`) |
 | Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues with the same R | Checked |
@@ -112,13 +112,17 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 | Start the app a second time while it is open: a message, and one window stays | Checked |
 | WebView2 removed afterwards: a message says what is missing | Checked |
 | Remove the app; its R goes too, the Excel and Word files stay | Checked |
+| A temporary folder with a space and Arabic letters in its path: an analysis and a script of the person run | `NOT RUN` yet: step 10 of the journey |
+| The file of the thesis is open in another program, or its folder may not be written: the app says what to do, the saved file stays whole, and saving works afterwards | `NOT RUN` yet: step 10 of the journey (tried on Linux) |
+| A thesis in a deep folder, saved and opened with a path of up to 259 letters through the Windows window, and with a longer one by the app itself | `NOT RUN` yet: step 10 of the journey |
 | Demo study in the installed app on a machine that already has R and WebView2 | Checked |
 | Stop a running analysis, R's own child processes included (`windows_cancel_tests.rs`) | Checked |
 | A person's own Windows 10 or Windows 11 computer | `NOT RUN` |
 | The blue SmartScreen page, an antivirus program, or a computer managed by a university, also with the many files of R | `NOT RUN` |
-| Pressing the **Download R** button and going through R's own pages by hand; R installed for all users during the journey | `NOT RUN` |
+| Pressing the **Download R** button and going through R's own pages by hand; R installed without the rights of an administrator, in the folder of the person | `NOT RUN` |
 | R 4.0 to 4.2, and an R too old for the app, on Windows | `NOT RUN` (recognising an R that is too old is checked on Linux) |
-| The saved file in Microsoft Word itself | `NOT RUN` |
+| The saved file in Microsoft Word itself, and saving again while Word has it open | `NOT RUN` |
+| Installing where the path of the temporary folder has a space. Windows mostly gives a short path without it | `NOT RUN` |
 | Screen scaling of 125% or 150% on Windows, and a screen reader | `NOT RUN` |
 | Windows on ARM | `NOT RUN` |
 | The other analyses in the installed app | `NOT RUN` (checked in a browser on Linux) |
