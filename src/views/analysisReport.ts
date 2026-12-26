@@ -1193,8 +1193,12 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `بعض الإجابات نفسها داخلة في الاثنين: ${x}. وجزء من العلاقة بينهما يأتي من ذلك وحده.`,
     ],
     matched_rows: (x) => [
-      `These rows go together by “${x}”, which has one row in each group. If they are pairs, such as the manager and the deputy of one branch or one person at two times, they are not independent, and this test does not allow for that. Put each “${x}” in one row first, in step 3 of “Prepare the questionnaire”. Then compare its columns with “Same people measured more than once”.`,
-      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فلكل واحد منه صف في كل مجموعة. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فهي ليست مستقلة، وهذا الاختبار لا يراعي ذلك. اجعل كل «${x}» في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان». ثم قارن أعمدته بتحليل «نفس الأشخاص أكثر من مرة».`,
+      `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. If they are pairs, such as the manager and the deputy of one branch or one person at two times, they are not independent, and this test does not allow for that. Put each “${x}” in one row first, in step 3 of “Prepare the questionnaire”. Then compare its columns with “Same people measured more than once”.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فهي ليست مستقلة، وهذا الاختبار لا يراعي ذلك. اجعل كل «${x}» في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان». ثم قارن أعمدته بتحليل «نفس الأشخاص أكثر من مرة».`,
+    ],
+    one_and_many: (x) => [
+      `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the manager and the employees of one branch. People of one “${x}” are alike, and this test does not allow for that. Use “People inside places (multilevel)” instead, with “${x}” as the place and the groups as a factor.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل مدير الفرع وموظفيه. وأفراد «${x}» الواحد متشابهون، وهذا الاختبار لا يراعي ذلك. استخدم بدلًا منه «أشخاص داخل أماكن (متعدد المستويات)»، واجعل «${x}» هو المكان والمجموعات عاملًا.`,
     ],
     few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
     many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.`],
@@ -1251,7 +1255,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       return [text];
     });
   // These say how to read everything after them.
-  const before = ["file_weight", "matched_rows", "part_of_whole", "same_answers"];
+  const before = ["file_weight", "matched_rows", "one_and_many", "part_of_whole", "same_answers"];
   paragraphs.unshift(...noteTexts(before));
   paragraphs.push(...noteTexts(Object.keys(NOTES).filter((code) => !before.includes(code))));
 

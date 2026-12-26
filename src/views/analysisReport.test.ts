@@ -406,6 +406,16 @@ describe("rank tests, repeated measures and categories", () => {
       expect(asHandedIn(report).paragraphs[0]).toMatch(locale === "en" ? /does not allow for that\.$/ : /لا يراعي ذلك\.$/);
     }
   });
+
+  it("sends the manager and the employees of one branch to the analysis of places, not of pairs", () => {
+    const result = { ...tTest(0.001, -0.9), notes: [{ code: "one_and_many", detail: { key: "V1", names: ["Branch"] } }] };
+    for (const locale of ["en", "ar"] as const) {
+      const report = buildReport(result, locale);
+      expect(report.cautions).toContain(report.paragraphs[0]);
+      expect(report.paragraphs[0]).toMatch(locale === "en" ? /“Branch” are alike.*“People inside places \(multilevel\)” instead/ : /«Branch» الواحد متشابهون.*«أشخاص داخل أماكن/);
+      expect(asHandedIn(report).paragraphs[0]).toMatch(locale === "en" ? /does not allow for that\.$/ : /لا يراعي ذلك\.$/);
+    }
+  });
 });
 
 describe("cause map report", () => {

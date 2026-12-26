@@ -2323,9 +2323,49 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         .collect()
 }
 
-/// A column whose units stand in every group, such as a branch with one row of its manager and one of its
-/// deputy. Such rows go together, and a comparison of groups takes them for people who have nothing to do
-/// with each other.
+/// How the rows of one unit, such as a branch, are spread over the groups that are compared.
+enum Together {
+    /// One row of the unit in each group, such as its manager and its deputy.
+    Pairs,
+    /// One row of the unit in one group and several in another, such as its manager and its employees.
+    OneAndMany,
+}
+
+fn together(units: &BTreeMap<u64, Vec<u64>>, grouped: usize) -> Option<Together> {
+    let more: Vec<&Vec<u64>> = units.values().filter(|g| g.len() > 1).collect();
+    let times = |groups: &[u64], one: u64| groups.iter().filter(|g| **g == one).count();
+    let full: Vec<usize> = (more.iter())
+        .filter(|g| g.iter().collect::<BTreeSet<_>>().len() == g.len())
+        .map(|g| g.len())
+        .collect();
+    if full.len() >= 5 && full.iter().sum::<usize>() * 10 >= grouped * 9 {
+        return Some(Together::Pairs);
+    }
+    // Some units have no partner or stand twice in a group. By chance alone, rows of one unit would often
+    // be in the same group; here that nearly never happens.
+    let all: Vec<u64> = more.iter().copied().flatten().copied().collect();
+    if all.len() * 2 < grouped {
+        return None;
+    }
+    let twos = |n: usize| (n * n.saturating_sub(1) / 2) as f64;
+    let seen: BTreeSet<u64> = all.iter().copied().collect();
+    let share = |g: &u64| times(&all, *g) as f64 / all.len() as f64;
+    let alike: f64 = seen.iter().map(|g| share(g).powi(2)).sum();
+    let by_chance = alike * more.iter().map(|g| twos(g.len())).sum::<f64>();
+    let same: f64 = (more.iter())
+        .flat_map(|groups| seen.iter().map(|g| twos(times(groups, *g))))
+        .sum();
+    if by_chance >= 7.0 && same * 10.0 <= by_chance {
+        return Some(Together::Pairs);
+    }
+    let one_in = |g: &u64| more.iter().filter(|u| times(u, *g) == 1).count();
+    (more.len() >= 14 && seen.iter().any(|g| one_in(g) * 10 >= more.len() * 9))
+        .then_some(Together::OneAndMany)
+}
+
+/// A column whose units stand in more than one group, such as a branch with one row of its manager and one
+/// of its deputy. Such rows go together, and a comparison of groups takes them for people who have nothing
+/// to do with each other.
 fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
     use AnalysisKind as A;
     let compares = matches!(
@@ -2342,30 +2382,30 @@ fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote>
         .chain(&req.outcome)
         .collect();
     let id = |v: f64| (v + 0.0).to_bits();
-    let (groups, grouped) = (
-        data.summary.columns[group].distinct,
-        data.summary.columns[group].valid,
-    );
-    let unit = (data.summary.columns.iter().zip(&data.columns)).find(|(about, column)| {
-        let too_few = about.distinct * groups * 10 < grouped * 9;
-        if about.origin.is_some() || asked.contains(&&about.key) || too_few {
-            return false;
-        }
-        let mut units: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
-        for (unit, group) in column.values.iter().zip(&data.columns[group].values) {
-            if let (Some(unit), Some(group)) = (unit, group) {
-                units.entry(id(*unit)).or_default().push(id(*group));
+    let grouped = data.summary.columns[group].valid;
+    let columns = data.summary.columns.iter().zip(&data.columns);
+    let (key, how) = columns
+        .filter(|(about, _)| {
+            // A column with few different values, such as an answer, names no unit.
+            let names_units = about.distinct >= 5 && about.distinct * 20 >= grouped;
+            about.origin.is_none() && !asked.contains(&&about.key) && names_units
+        })
+        .find_map(|(about, column)| {
+            let mut units: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+            for (unit, group) in column.values.iter().zip(&data.columns[group].values) {
+                if let (Some(unit), Some(group)) = (unit, group) {
+                    units.entry(id(*unit)).or_default().push(id(*group));
+                }
             }
-        }
-        units.retain(|_, groups| {
-            groups.len() > 1 && groups.iter().collect::<BTreeSet<_>>().len() == groups.len()
-        });
-        let rows: usize = units.values().map(Vec::len).sum();
-        units.len() >= 5 && rows * 10 >= grouped * 9
-    })?;
+            Some((&about.key, together(&units, grouped)?))
+        })?;
+    let code = match how {
+        Together::Pairs => "matched_rows",
+        Together::OneAndMany => "one_and_many",
+    };
     Some(ResultNote {
-        code: "matched_rows".into(),
-        detail: resolve(data, &[], &unit.0.key),
+        code: code.into(),
+        detail: resolve(data, &[], key),
     })
 }
 
