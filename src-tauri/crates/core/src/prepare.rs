@@ -6,6 +6,7 @@ use crate::data_analysis::MissingCode;
 use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::join::{join, Join};
+use crate::mend::{mend, Mend, MendRecord};
 use crate::themes::{add_themes, ThemeSet};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -18,6 +19,9 @@ const MAX_OPTIONS: i64 = 11;
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preparation {
+    /// Decisions about single answers, applied first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mends: Vec<Mend>,
     /// Whole people whom the person leaves out, before anything is calculated.
     pub excluded: Vec<Exclusion>,
     pub missing: Vec<MissingCode>,
@@ -217,7 +221,8 @@ fn parts_of_total(data: &Dataset, axis: &Axis) -> CoreResult<(Vec<usize>, i64, i
 
 impl Preparation {
     pub fn is_empty(&self) -> bool {
-        self.excluded.is_empty()
+        self.mends.is_empty()
+            && self.excluded.is_empty()
             && self.missing.is_empty()
             && self.codings.is_empty()
             && self.themes.is_empty()
@@ -237,8 +242,20 @@ pub(crate) fn index(data: &Dataset, key: &str) -> CoreResult<usize> {
         .ok_or_else(|| CoreError::data("unknown_column", ""))
 }
 
-/// Takes out the people whom the person chose to leave out.
-fn leave_out(data: &mut Dataset, base: &Dataset, rules: &[Exclusion]) -> CoreResult<()> {
+/// The rows of the people who gave this answer.
+pub(crate) fn who_answered(data: &Dataset, i: usize, text: &str) -> Vec<usize> {
+    let gave = |v: &Option<f64>| v.is_some_and(|v| data.value_text(i, v) == text);
+    let rows = data.columns[i].values.iter().enumerate();
+    rows.filter(|(_, v)| gave(v)).map(|(row, _)| row).collect()
+}
+
+/// Takes out the people whom the person chose to leave out. `raw` is the file without mended answers.
+fn leave_out(
+    data: &mut Dataset,
+    base: &Dataset,
+    raw: &Dataset,
+    rules: &[Exclusion],
+) -> CoreResult<()> {
     if rules.is_empty() {
         return Ok(());
     }
@@ -260,21 +277,19 @@ fn leave_out(data: &mut Dataset, base: &Dataset, rules: &[Exclusion]) -> CoreRes
             }
             Exclusion::Answer { column, text } => {
                 let i = index(base, column)?;
-                let gave = |v: &Option<f64>| v.is_some_and(|v| base.value_text(i, v) == *text);
-                let mut count = 0;
-                for (row, value) in base.columns[i].values.iter().enumerate() {
-                    if gave(value) {
-                        out[row] = true;
-                        count += 1;
-                    }
+                let mut who = who_answered(base, i, text);
+                if who.is_empty() {
+                    // A word that got a number or no answer since: these people are still meant.
+                    who = who_answered(raw, i, text);
                 }
-                if count == 0 {
+                if who.is_empty() {
                     return Err(CoreError::data("answer_unknown", text));
                 }
+                who.iter().for_each(|row| out[*row] = true);
                 answers.push(ExcludedAnswer {
                     column: base.summary.columns[i].name.clone(),
                     text: text.clone(),
-                    count,
+                    count: who.len(),
                     side: None,
                 });
             }
@@ -334,12 +349,16 @@ fn leave_out(data: &mut Dataset, base: &Dataset, rules: &[Exclusion]) -> CoreRes
 
 /// Replays the decisions on the file as it was opened.
 pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dataset> {
-    let mut data = Dataset::clone(base);
+    let mended = mend(base, &preparation.mends)?;
+    // Every later decision is about the answers as they are now.
+    let file = mended.as_ref().map_or(&**base, |m| &m.file);
+    let mut data = Dataset::clone(file);
     data.summary.token = uuid::Uuid::new_v4().to_string();
     data.base = Some(base.clone());
+    data.mended = mended.clone();
     data.preparation = preparation.clone();
-
-    leave_out(&mut data, base, &preparation.excluded)?;
+    leave_out(&mut data, file, base, &preparation.excluded)?;
+    let base = file;
     for rule in &preparation.missing {
         let i = index(base, &rule.column)?;
         if data.summary.columns[i].kind != ColumnKind::Numeric {
@@ -398,6 +417,7 @@ pub(crate) fn add_column(
         missing: 0,
         distinct: 0,
         stray_text: vec![],
+        stray_cells: 0,
         doubtful_number: None,
         categorical: false,
         labelled: !column.labels.is_empty(),
@@ -618,6 +638,8 @@ pub struct PreparationRecord {
     pub joined: Option<JoinedRecord>,
     pub excluded: Option<ExcludedPeople>,
     pub differences: Vec<DifferenceRecord>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mended: Vec<MendRecord>,
 }
 
 /// Codes of one question that take part in a result.
@@ -753,5 +775,17 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
         }
         seen.push(key);
     }
+    let done = data.mended.iter().flat_map(|m| &m.done);
+    // With two people in a row, the column `V3` became `V3a` and `V3b`.
+    // Columns that say who takes part matter to every result.
+    let joined = (data.preparation.joined.iter()).flat_map(|j| [&j.unit, &j.role]);
+    let chose = |c: &String| {
+        data.preparation.excluded.iter().any(|e| match e {
+            Exclusion::Answer { column, .. } | Exclusion::Range { column, .. } => column == c,
+            Exclusion::Rows { .. } => false,
+        }) || joined.clone().any(|k| k == c)
+    };
+    let used = |c: &String| chose(c) || (seen.iter()).any(|k| k.trim_end_matches(['a', 'b']) == c);
+    record.mended = (done.filter(|(c, _)| used(c)).map(|(_, m)| m.clone())).collect();
     (record, seen)
 }

@@ -35,6 +35,23 @@
   font-weight: 600;
 }
 
+/* A word among numbers needs one number, and the ways of writing an answer stand in one line. */
+.mend-number {
+  width: 14ch;
+}
+
+.mend-ways {
+  margin: 0;
+  padding: var(--sp-3) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mend-ways > .row-wrap {
+  margin-top: var(--sp-2);
+  gap: var(--sp-2) var(--sp-5);
+}
+
 .qn-card {
   padding: var(--sp-5);
   background: var(--surface-subtle);

@@ -40,7 +40,7 @@ export const connectionOf = (s: AiSettingsValue): AiConnection => ({
 /** Models that Ollama runs on its own servers, although they are asked through this computer. */
 export const isCloudModel = (s: AiSettingsValue) => s.provider === "local" && /[:-]cloud$/i.test((s.models.local ?? "").trim());
 
-/** The result as shown on screen, without the line that names the file. */
+/** The result as shown on screen, without the line that names the file and without the words of single cells. */
 export function resultForAi(report: AnalysisReport, fileName: string): AiResultText {
   // Direction marks only help the screen.
   const clean = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
@@ -51,6 +51,6 @@ export function resultForAi(report: AnalysisReport, fileName: string): AiResultT
       columns: t.headers.slice(1).map(clean),
       rows: t.rows.map(([label, ...cells]) => ({ label: clean(label), cells: cells.map(clean) })),
     })),
-    notes: [...report.paragraphs, ...report.footnotes.filter((f) => !f.includes(fileName))].map(clean),
+    notes: [...report.paragraphs, ...report.footnotes.filter((f) => !f.includes(fileName) && !report.ofCells?.includes(f))].map(clean),
   };
 }

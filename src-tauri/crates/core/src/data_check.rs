@@ -65,6 +65,8 @@ pub struct OddValue {
 pub struct Spelling {
     pub column: String,
     pub texts: Vec<String>,
+    /// The people who wrote each of them.
+    pub counts: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -74,19 +76,41 @@ pub struct SmallGroup {
     pub count: usize,
 }
 
-/// A text without the differences that a typist does not notice.
+/// A text without the differences that a typist does not notice. Signs that make another answer of it
+/// stay: A+ is not A, and "< 5" is not 5.
 fn plain(text: &str) -> String {
-    text.chars()
+    let text: String = (text.trim().chars())
         .filter(|c| !matches!(c, '\u{64b}'..='\u{652}' | 'ـ' | '\u{200c}'..='\u{200f}'))
         .map(|c| match c {
             'أ' | 'إ' | 'آ' => 'ا',
             'ى' => 'ي',
             'ة' => 'ه',
+            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+            '٫' => '.',
+            '−' | '–' | '—' => '-',
             other => other,
         })
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
+        .collect();
+    let sign = |c: char| match c {
+        '+' | '<' | '>' | '≤' | '≥' | '%' => true,
+        '-' => text.ends_with(c) || text.starts_with(c),
+        _ => false,
+    };
+    let (mut out, mut between) = (String::new(), String::new());
+    for c in text.chars() {
+        if !c.is_alphanumeric() && !sign(c) {
+            between.push(c);
+            continue;
+        }
+        // What stands between two digits matters: 1.5 is not 15, and 2-3 is not 23.
+        if c.is_numeric() && out.ends_with(char::is_numeric) && !between.is_empty() {
+            let marks: String = between.split_whitespace().collect();
+            out += if marks.is_empty() { " " } else { &marks };
+        }
+        between.clear();
+        out.extend(c.to_lowercase());
+    }
+    out
 }
 
 /// Runs of neighbouring columns that offer the same few answers: the items of the questionnaire.
@@ -281,22 +305,29 @@ pub fn check(data: &Dataset) -> DataCheck {
     let mut small_groups = vec![];
     for (i, col) in data.summary.columns.iter().enumerate().take(columns) {
         if col.kind == ColumnKind::Text && col.distinct <= 200 {
-            let mut alike: BTreeMap<String, Vec<String>> = BTreeMap::new();
-            for text in data.columns[i].labels.values() {
+            let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
+            for code in data.columns[i].values.iter().flatten() {
+                *counts.entry(*code as i64).or_default() += 1;
+            }
+            let mut alike: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
+            // A number beside a word that looks like it, such as 30 and "30?", is not the same answer.
+            let numbers = data.file().unwrap_or(data).number_texts(&col.key);
+            // A way that only people wrote who were left out is not among the counts.
+            for (code, count) in counts {
+                let text = &data.columns[i].labels[&code];
                 let key = plain(text);
-                if !key.is_empty() {
-                    alike.entry(key).or_default().push(text.clone());
+                if !key.is_empty() && !numbers.contains(text) {
+                    alike.entry(key).or_default().push((text.clone(), count));
                 }
             }
-            spellings.extend(
-                alike
-                    .into_values()
-                    .filter(|t| t.len() > 1)
-                    .map(|texts| Spelling {
-                        column: col.key.clone(),
-                        texts,
-                    }),
-            );
+            spellings.extend(alike.into_values().filter(|t| t.len() > 1).map(|ways| {
+                let (texts, counts) = ways.into_iter().unzip();
+                Spelling {
+                    column: col.key.clone(),
+                    texts,
+                    counts,
+                }
+            }));
         }
         let groups = (col.kind == ColumnKind::Text || col.labelled)
             && (2..=10).contains(&col.distinct)

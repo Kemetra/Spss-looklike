@@ -250,6 +250,7 @@
 }
 
 .sheet:not(.stack) > .row-wrap + .callout,
+.sheet:not(.stack) > .row-wrap + .row-wrap,
 .sheet:not(.stack) > .callout + .row-wrap {
   margin-top: var(--sp-3);
 }

@@ -86,7 +86,7 @@ export function copyName(shelf: DataShelf, entry: DataEntry, ending: string): st
   }
 }
 
-export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined && ([p.excluded, p.missing, p.codings, p.themes, p.axes].some((part) => (part?.length ?? 0) > 0) || Boolean(p.joined));
+export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined && ([p.mends, p.excluded, p.missing, p.codings, p.themes, p.axes].some((part) => (part?.length ?? 0) > 0) || Boolean(p.joined));
 const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.preparation ?? NO_PREPARATION, inOrder) === JSON.stringify(b.preparation ?? NO_PREPARATION, inOrder);
 /** Whether the person did more with it than look. */
 const isWorkedOn = ({ name, from, work }: DataEntry) => name !== null || from !== null || isPrepared(work);

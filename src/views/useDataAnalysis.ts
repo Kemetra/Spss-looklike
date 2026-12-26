@@ -11,6 +11,7 @@ import {
   isSameData,
   isTotal,
   keepKnown,
+  keyMover,
   moveChoices,
   isBlank,
   movePreparation,
@@ -27,6 +28,7 @@ import {
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
 import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
+import { chosenWords, followWords, moveWords } from "./followWords";
 import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
 
@@ -40,17 +42,19 @@ const isPlain = ({ noticed: { top, namesRow, startsWithPerson, withComma } }: Da
 
 /** Replays saved decisions one after another, so that one that no longer fits does not take the others with it. */
 async function replay(opened: DatasetSummary, wanted: Preparation) {
+  const mends = wanted.mends ?? [];
   const excluded = wanted.excluded ?? [];
   const themes = wanted.themes ?? [];
-  const all = excluded.length + wanted.missing.length + wanted.codings.length + themes.length + wanted.axes.length + (wanted.joined ? 1 : 0);
+  const all = mends.length + excluded.length + wanted.missing.length + wanted.codings.length + themes.length + wanted.axes.length + (wanted.joined ? 1 : 0);
   if (all === 0) return { data: opened, preparation: wanted, lost: 0 };
   try {
     return { data: await api.prepareDataset(opened.token, wanted), preparation: wanted, lost: 0 };
   } catch {
     let data = opened;
-    let kept: Preparation = { ...wanted, excluded: [], missing: [], codings: [], themes: [], axes: [], joined: null };
+    let kept: Preparation = { ...wanted, mends: [], excluded: [], missing: [], codings: [], themes: [], axes: [], joined: null };
     let lost = 0;
     const steps = [
+      ...mends.map((m) => (p: Preparation) => ({ ...p, mends: [...(p.mends ?? []), m] })),
       ...excluded.map((e) => (p: Preparation) => ({ ...p, excluded: [...(p.excluded ?? []), e] })),
       ...wanted.missing.map((m) => (p: Preparation) => ({ ...p, missing: [...p.missing, m] })),
       ...wanted.codings.map((c) => (p: Preparation) => ({ ...p, codings: [...p.codings, c] })),
@@ -468,11 +472,14 @@ export function useDataAnalysis(outputs?: ResultSink) {
     try {
       const prepared = await api.prepareDataset(open.current.token, next);
       open.current = { ...open.current, token: prepared.token, preparation: next, data: prepared };
+      // Words that were mended give the other answers of their column new numbers.
+      const mended = JSON.stringify(preparation.mends ?? []) !== JSON.stringify(next.mends ?? []);
+      const follow = (now: Choices) => keepKnown(mended ? followWords(now, chosenWords(now, data), prepared, preparation.mends, next.mends) : now, prepared);
       setData(prepared);
       setMain(null);
       setPreparation(next);
-      setChoices((prev) => keepKnown(prev, prepared));
-      if (source) sink.current?.onStep?.("prepare", sessionOf(prepared, source, keepKnown(choices, prepared), next, false, autoUpdate));
+      setChoices(follow);
+      if (source) sink.current?.onStep?.("prepare", sessionOf(prepared, source, follow(choices), next, false, autoUpdate));
       setAiDraft(null);
       setError(null);
       setFailed(null);
@@ -566,7 +573,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const { opened, near } = from.type === "file" ? await openAgain(from.path, saved, path === undefined) : { opened: await api.openSampleDataset(from.locale), near: null };
     const same = isSameData(saved, opened);
     const { data: prepared, preparation: kept, lost } = await replay(opened, same ? (saved.preparation ?? NO_PREPARATION) : movePreparation(saved, opened));
-    const next = keepKnown(same ? saved.choices : moveChoices(saved, opened), prepared);
+    const chosen = same ? saved.choices : moveChoices(saved, opened);
+    // The same answers can have other numbers in another file, or when a decision about them was lost.
+    const next = keepKnown(same && lost === 0 ? chosen : followWords(chosen, same ? (saved.said ?? {}) : moveWords(saved.said ?? {}, keyMover(saved, opened)), prepared), prepared);
     const place: DataSource = near ? { type: "file", path: near } : from;
     adopt(prepared, place, next, kept, back, into);
     const { source: old } = saved;

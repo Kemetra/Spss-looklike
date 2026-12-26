@@ -149,6 +149,8 @@ const en = {
   errors: {
     row_unknown: "The file has no such row of answers:",
     answer_unknown: "Nobody in the file gave this answer:",
+    mend_unknown: "Nobody in the file wrote this answer in any of the ways that were made one:",
+    not_words: "The answers of this column are numbers and not words, so they cannot be changed in this way:",
     nobody_left: "This would leave nobody in the analysis.",
     join_choices: "Choose two different columns and two different people.",
     join_none: "No unit has exactly one person in each of these two roles. Check the two columns.",
@@ -315,6 +317,8 @@ const ar: typeof en = {
   errors: {
     row_unknown: "لا يوجد في الملف صف إجابات بهذا الرقم:",
     answer_unknown: "لا أحد في الملف أجاب بهذه الإجابة:",
+    mend_unknown: "لا أحد في الملف كتب هذه الإجابة بأي من الأشكال التي جُعلت إجابة واحدة:",
+    not_words: "إجابات هذا العمود أرقام وليست كلامًا، فلا يمكن تغييرها بهذه الطريقة:",
     nobody_left: "بهذا لن يبقى أحد في التحليل.",
     join_choices: "اختر عمودين مختلفين وصفتين مختلفتين.",
     join_none: "لا توجد وحدة فيها شخص واحد لكل صفة من الصفتين. راجع العمودين.",

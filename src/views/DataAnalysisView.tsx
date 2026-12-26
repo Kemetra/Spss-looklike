@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
+import { ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Play, Rows3 } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -59,8 +59,8 @@ import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
-import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, isMade, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, fileColumnNames, isMade, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import type { useHistory } from "./useHistory";
@@ -68,6 +68,8 @@ import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestCodings } from "./questionnaire";
+import { mendsText } from "../i18n/mends";
+import { strayWords } from "./mends";
 import type { Planning } from "./usePlanning";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
@@ -122,18 +124,36 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
   );
 };
 
-const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
+/** `onMend`: the way to where the person says what the words mean, once the file is open. */
+const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; onMend?: () => void }> = ({ columns, preparation, onMend }) => {
   const { locale } = useI18n();
   const t = dataAnalysisText[locale];
+  const canMend = (c: DataColumn) => strayWords(c, preparation ?? NO_PREPARATION).length > 0;
+  const words = (c: DataColumn) => c.strayText.slice(0, 3).map((s) => `\u2068${s.text}\u2069`).join(locale === "ar" ? "، " : ", ");
+  const [mendable, others] = [columns.filter(canMend), columns.filter((c) => c.strayText.length > 0 && !canMend(c))];
   const sentences = columns.flatMap((c) => [
-    ...(c.strayText.length > 0 ? [t.strayText(c.name, c.strayText.join(locale === "ar" ? "، " : ", "))] : []),
+    ...(others.includes(c) ? [t.strayText(c.name, words(c))] : []),
     ...(c.doubtfulNumber ? [t.doubtfulNumber(c.name, c.doubtfulNumber.text, String(c.doubtfulNumber.value))] : []),
   ]);
-  return sentences.map((s) => (
-    <p key={s} className="callout callout-warn">
-      {s}
-    </p>
-  ));
+  return (
+    <>
+      {mendable.map((c) => (
+        <div key={c.key} className="callout callout-warn row-wrap">
+          <span>{onMend ? t.strayWords(c.name, words(c)) : t.strayLater(c.name, words(c))}</span>
+          {onMend && (
+            <button type="button" className="btn btn-sm" onClick={onMend} aria-label={`${mendsText[locale].goThere}: ${c.name}`}>
+              {mendsText[locale].goThere}
+            </button>
+          )}
+        </div>
+      ))}
+      {sentences.map((s) => (
+        <p key={s} className="callout callout-warn">
+          {s}
+        </p>
+      ))}
+    </>
+  );
 };
 
 /** The place of the result, before there is one: what the analysis needs, gives and assumes. */
@@ -722,7 +742,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
       {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
       {session.foundBeside && <p className="callout">{load.foundBeside}</p>}
-      <StrayText columns={columns} />
+      <StrayText columns={columns} preparation={preparation} onMend={() => setTab("check")} />
     </>
   );
   const sampleNotice = source?.type === "sample" && <p className="callout callout-warn">{t.sample.notice}</p>;
@@ -832,12 +852,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             <span className="sheet-meta">{t.fileFacts(look.summary.rows, look.summary.columns.length)}</span>
           </p>
           <FileNotes session={session} />
+          <NamesRow session={session} />
           <div className="da-look">
             <DataTable data={look.summary} rows={LOOK_ROWS} />
           </div>
           <StrayText columns={look.summary.columns} />
           <div className="row-wrap">
-            <NamesRow session={session} />
             {look.summary.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">
                 {t.sheet}
@@ -901,6 +921,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               <button type="button" className="btn btn-sm" onClick={() => acts.ask("copy", entry)} disabled={busy !== null}>
                 <Copy size={14} aria-hidden="true" />
                 {dataFilesText[locale].duplicate}
+              </button>
+            )}
+            {/* An SPSS file says itself where its names are. */}
+            {source?.type === "file" && !/\.z?sav$/i.test(data.fileName) && (
+              <button type="button" className="btn btn-sm" onClick={() => lookAt(source.path, { sheet: data.sheet, encoding: data.encoding, reading: data.reading ?? null })} disabled={busy !== null}>
+                <Rows3 size={14} aria-hidden="true" />
+                {load.wrongNames}
               </button>
             )}
             {api.isTauri() && (

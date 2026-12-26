@@ -95,7 +95,10 @@ export interface DataColumn {
   valid: number;
   missing: number;
   distinct: number;
-  strayText: string[];
+  /** The words in a column that is mostly numbers, and the cells that have each. A long list is cut. */
+  strayText: { text: string; count: number }[];
+  /** All cells with such a word. Missing in the tests of older parts. */
+  strayCells?: number;
   /** A number such as "1,200" whose mark could stand for thousands or for decimals, as it was read. Missing in the tests of older parts. */
   doubtfulNumber?: { text: string; value: number } | null;
   categorical: boolean;
@@ -189,9 +192,19 @@ export interface WrittenAnswer {
   row: number;
 }
 
+/** A decision about single answers. Mirrors `mend.rs`. */
+export type Mend =
+  /** What the words in a column of numbers mean; null: no answer. */
+  | { type: "numbers"; column: string; answers: { text: string; value: number | null }[] }
+  /** All of `texts` are the answer `to`, which is one of them. */
+  | { type: "same"; column: string; texts: string[]; to: string };
+/** The same in a result, where `column` is a name. */
+export type MendRecord = { type: "numbers"; column: string; given: { text: string; value: number }[]; none: string[]; cells: number } | { type: "same"; column: string; texts: string[]; to: string };
+
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
-  /** Applied first. */
+  /** Applied first, so that everything else is about the answers as they are now. */
+  mends?: Mend[];
   excluded?: Exclusion[];
   missing: { column: string; value: number }[];
   codings: { columns: string[]; answers: CodedAnswer[] }[];
@@ -215,7 +228,7 @@ export interface DataCheck {
   sameAnswerTotal: number;
   items: number;
   odd: { column: string; value: number; reason: "code" | "scale" | "far"; rows: number[]; count: number }[];
-  spellings: { column: string; texts: string[] }[];
+  spellings: { column: string; texts: string[]; counts: number[] }[];
   smallGroups: { column: string; text: string; count: number }[];
 }
 
@@ -524,6 +537,7 @@ export interface DataAnalysisResult {
     joined?: { unit: string; roles: string[]; units: number; leftOut: number; otherRows: number } | null;
     excluded?: ExcludedPeople | null;
     differences?: { name: string; absolute: boolean }[];
+    mended?: MendRecord[];
   };
   rowsUsed: number;
   rowsTotal: number;
@@ -566,6 +580,8 @@ export interface AnalysisReport {
     of?: { id: string; columns: string[]; rows: string[] };
   }[];
   footnotes: string[];
+  /** Those of the footnotes that repeat the words of single cells, which the optional AI does not get. */
+  ofCells?: string[];
   /** Those of `paragraphs` that warn about something. */
   cautions?: string[];
   /** The title in two lines, for the top of a page: what was done, and what it is about. */
