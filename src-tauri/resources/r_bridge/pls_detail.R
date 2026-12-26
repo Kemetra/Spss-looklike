@@ -131,17 +131,18 @@ pls_fit <- function(R, s, m, n) {
 }
 
 # The inverse square root method: how many people a path of this size needs, and how likely this
-# number of people was to find it.
+# number of people was to find it. For a test to both sides, like all the tests of the app; the tables
+# of the method itself are for one side.
 pls_power <- function(paths, names, n) {
-  need <- function(b, alpha, power) ceiling(((qnorm(1 - alpha) + qnorm(power)) / abs(b))^2)
+  need <- function(b, alpha, power) ceiling(((qnorm(1 - alpha / 2) + qnorm(power)) / abs(b))^2)
   for (i in seq_along(paths)) {
     b <- paths[[i]]
-    chance <- function(alpha) 100 * pnorm(abs(b) * sqrt(n) - qnorm(1 - alpha))
+    chance <- function(alpha) 100 * pnorm(abs(b) * sqrt(n) - qnorm(1 - alpha / 2))
     put("pls_power", names[[i]], b = b, power_05 = chance(0.05), power_01 = chance(0.01),
       need_05_80 = need(b, 0.05, 0.8), need_01_80 = need(b, 0.01, 0.8),
       need_05_90 = need(b, 0.05, 0.9), need_01_90 = need(b, 0.01, 0.9))
   }
-  least <- function(alpha, power) (qnorm(1 - alpha) + qnorm(power)) / sqrt(n)
+  least <- function(alpha, power) (qnorm(1 - alpha / 2) + qnorm(power)) / sqrt(n)
   put("pls_least", "smallest_path", least_05_80 = least(0.05, 0.8), least_01_80 = least(0.01, 0.8),
     least_05_90 = least(0.05, 0.9), least_01_90 = least(0.01, 0.9))
 }

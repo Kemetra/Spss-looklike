@@ -144,6 +144,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["All measures", "كل المؤشرات"], "sem_fit_all"],
           [["Fit measures", "أهم المؤشرات"], "sem_fit"],
           [["Chi-square", "مربع كاي"], "sem_test"],
+          [["Measurement model", "نموذج القياس"], "sem_measurement"],
           [["This model", "هذا النموذج"], "pls_fit"],
           [["As common factors", "كعوامل مشتركة"], "pls_fit_factors"],
           [SAMPLES, "pls_fit_boot"],

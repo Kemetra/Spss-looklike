@@ -96,6 +96,8 @@ export interface DataColumn {
   missing: number;
   distinct: number;
   strayText: string[];
+  /** A number such as "1,200" whose mark could stand for thousands or for decimals, as it was read. Missing in the tests of older parts. */
+  doubtfulNumber?: { text: string; value: number } | null;
   categorical: boolean;
   labelled: boolean;
   suspectCodes: number[];
@@ -254,6 +256,8 @@ export interface DatasetSummary {
   sheets: string[];
   /** How the letters of a CSV file were read; null for other files. */
   encoding: string | null;
+  /** The column that SPSS counted people by when it saved the file. The app does not apply it. */
+  weightedBy?: string;
   /** Set when the ordinary way to read the table did not fit. */
   reading?: Reading | null;
   sha256: string;
@@ -527,6 +531,8 @@ export interface DataAnalysisResult {
   fileSha256: string;
   rVersion: string;
   appVersion: string;
+  /** The rules by which the numbers were calculated. Missing in results from before there was a second set of rules. */
+  engine?: number;
   ranAt: string;
 }
 

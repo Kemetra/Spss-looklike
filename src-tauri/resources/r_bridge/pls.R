@@ -250,7 +250,7 @@ pls <- function(data) {
     if (p < 2L) next
     loading <- s$L[b, l]
     do.call(put, c(list("pls_quality", l, items = p), as.list(pls_reliability(R, s, m, l))))
-    if (any(loading < 0)) note("negative_loading", b[[which.min(loading)]])
+    for (v in b[if (sum(loading) < 0) loading > 0 else loading < 0]) note("negative_loading", v)
   }
   for (l in m$lv) {
     b <- m$items[[l]]
@@ -340,14 +340,11 @@ pls <- function(data) {
   every <- function(...) details(..., into = put_full)
   every("pls_total_boot", "total", apply(reached, 1L, ref), test = TRUE)
   if (nrow(between) > 0L) every("pls_total_indirect_boot", "indirect", apply(between, 1L, ref), test = TRUE)
-  for (l in measured) {
-    i <- match(m$items[[l]], keys)
-    at <- match(paste(i, match(l, m$lv)), paste(inside[, 1L], inside[, 2L]))
-    every(paste0("pls_loadings_boot:", l), "loadings", m$items[[l]], at, test = TRUE)
-  }
+  # An axis made up of its items too: whether an item with a small weight stays depends on its loading.
   for (l in m$lv[lengths(m$items) > 1L]) {
     i <- match(m$items[[l]], keys)
     at <- match(paste(i, match(l, m$lv)), paste(inside[, 1L], inside[, 2L]))
+    every(paste0("pls_loadings_boot:", l), "loadings", m$items[[l]], at, test = TRUE)
     every(paste0("pls_weights_boot:", l), "weights", m$items[[l]], at, test = TRUE)
     every(paste0("pls_item_vif_boot:", l), "item_vif", m$items[[l]], at)
     for (j in seq_along(at)) pls_spread(sampled$weights[, at[[j]]], m$items[[l]][[j]], paste0("full/pls_weights_spread:", l))

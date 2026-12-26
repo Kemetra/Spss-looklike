@@ -59,6 +59,9 @@ export const SOURCES = {
   hansen: "Hansen, B. E. (2017). Regression kink with an unknown threshold. *Journal of Business & Economic Statistics, 35*(2), 228–240. https://doi.org/10.1080/07350015.2015.1073595",
   hartigan: "Hartigan, J. A., & Wong, M. A. (1979). Algorithm AS 136: A k-means clustering algorithm. *Applied Statistics, 28*(1), 100–108. https://doi.org/10.2307/2346830",
   hendrickson: "Hendrickson, A. E., & White, P. O. (1964). Promax: A quick method for rotation to oblique simple structure. *British Journal of Statistical Psychology, 17*(1), 65–70. https://doi.org/10.1111/j.2044-8317.1964.tb00244.x",
+  linzer: "Linzer, D. A., & Lewis, J. B. (2011). poLCA: An R package for polytomous variable latent class analysis. *Journal of Statistical Software, 42*(10), 1–29. https://doi.org/10.18637/jss.v042.i10",
+  peters: "Peters, J. L., Sutton, A. J., Jones, D. R., Abrams, K. R., & Rushton, L. (2006). Comparison of two methods to detect publication bias in meta-analysis. *JAMA, 295*(6), 676–680. https://doi.org/10.1001/jama.295.6.676",
+  pustejovsky: "Pustejovsky, J. E., & Rodgers, M. A. (2019). Testing for funnel plot asymmetry of standardized mean differences. *Research Synthesis Methods, 10*(1), 57–71. https://doi.org/10.1002/jrsm.1332",
   shmueli: "Shmueli, G., Sarstedt, M., Hair, J. F., Cheah, J.-H., Ting, H., Vaithilingam, S., & Ringle, C. M. (2019). Predictive model assessment in PLS-SEM: Guidelines for using PLSpredict. *European Journal of Marketing, 53*(11), 2322–2347. https://doi.org/10.1108/EJM-02-2019-0189",
   sharma: "Sharma, P. N., Liengaard, B. D., Hair, J. F., Sarstedt, M., & Ringle, C. M. (2023). Predictive model assessment and selection in composite-based modeling using PLS-SEM: Extensions and guidelines for using CVPAT. *European Journal of Marketing, 57*(6), 1662–1677. https://doi.org/10.1108/EJM-08-2020-0636",
   henseler: "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing discriminant validity in variance-based structural equation modeling. *Journal of the Academy of Marketing Science, 43*(1), 115–135. https://doi.org/10.1007/s11747-014-0403-8",
@@ -129,6 +132,7 @@ export const SOURCES = {
   wilcoxon: "Wilcoxon, F. (1945). Individual comparisons by ranking methods. *Biometrics Bulletin, 1*(6), 80–83. https://doi.org/10.2307/3001968",
   wilson: "Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. *Journal of the American Statistical Association, 22*(158), 209–212. https://doi.org/10.1080/01621459.1927.10502953",
   yates: "Yates, F. (1934). The analysis of multiple classifications with unequal numbers in the different classes. *Journal of the American Statistical Association, 29*(185), 51–66. https://doi.org/10.1080/01621459.1934.10502686",
+  zhao: "Zhao, X., Lynch, J. G., Jr., & Chen, Q. (2010). Reconsidering Baron and Kenny: Myths and truths about mediation analysis. *Journal of Consumer Research, 37*(2), 197–206. https://doi.org/10.1086/651257",
   dallal: "Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors’s test statistic for normality. *The American Statistician, 40*(4), 294–296. https://doi.org/10.1080/00031305.1986.10475419",
   jennrich: "Jennrich, R. I., & Sampson, P. F. (1966). Rotation for simple loadings. *Psychometrika, 31*(3), 313–323. https://doi.org/10.1007/BF02289465",
   kaiserRule: "Kaiser, H. F. (1960). The application of electronic computers to factor analysis. *Educational and Psychological Measurement, 20*(1), 141–151. https://doi.org/10.1177/001316446002000116",
@@ -168,7 +172,7 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   outcomes_many: ["welchAnova", "holm"],
   outcomes_relation: ["pearson", "holm"],
   checkup: ["cook", "aiken"],
-  mediation: ["preacher", "shrout"],
+  mediation: ["preacher", "shrout", "zhao"],
   moderation: ["aiken", "bauer"],
   pls: ["hair"],
   sem: ["joreskogSem", "hu"],
@@ -234,7 +238,7 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   joint_model: ["cheung"],
 };
 
-const has = (result: DataAnalysisResult, id: string) => find(result, id) !== undefined;
+const has = (result: DataAnalysisResult, id: string, row?: string) => find(result, id)?.rows.some((r) => row === undefined || r.label.key === row) ?? false;
 
 /** What else a result shows, which needs a source only where the thesis mentions it. */
 const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: string, ar: string]; sources: SourceId[] }[] = [
@@ -257,7 +261,10 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "pls_predict"), name: ["Predicting people the model has not seen (PLSpredict and CVPAT)", "توقع أشخاص لم يرهم النموذج (PLSpredict وCVPAT)"], sources: ["shmueli", "sharma"] },
   { is: (r) => has(r, "little"), name: ["Little's test of the missing answers", "اختبار ليتل للإجابات الناقصة"], sources: ["little"] },
   { is: (r) => has(r, "meta_model"), name: ["Share of real differences between studies (I²)", "نسبة الاختلاف الحقيقي بين الدراسات (I²)"], sources: ["higgins"] },
-  { is: (r) => has(r, "meta_small"), name: ["Egger's test", "اختبار إيجر"], sources: ["egger"] },
+  { is: (r) => has(r, "meta_small", "egger"), name: ["Egger's test", "اختبار إيجر"], sources: ["egger"] },
+  { is: (r) => has(r, "meta_small", "sizes"), name: ["Egger's test, by the sizes of the groups", "اختبار إيجر حسب حجم المجموعات"], sources: ["egger", "pustejovsky"] },
+  { is: (r) => has(r, "meta_small", "peters"), name: ["Peters' test", "اختبار بيترز"], sources: ["peters"] },
+  { is: (r) => r.notes.some((n) => n.code === "answers_counted"), name: ["Groups from answers that are counted (latent class analysis)", "أنواع من إجابات معدودة (Latent class analysis)"], sources: ["linzer"] },
   { is: (r) => has(r, "same_slopes"), name: ["Brant's test of equal slopes", "اختبار برانت لتساوي الميول"], sources: ["brant"] },
   { is: (r) => has(r, "cox_coefficients"), name: ["Equal times in Cox regression (Efron)", "الأوقات المتساوية في انحدار كوكس (إيفرون)"], sources: ["efronTies"] },
   { is: (r) => has(r, "weight_shares"), name: ["Weights from known percentages (raking)", "الأوزان من النسب المعروفة (Raking)"], sources: ["deming"] },

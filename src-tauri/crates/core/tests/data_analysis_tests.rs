@@ -1255,11 +1255,11 @@ fn pls_shows_what_is_behind_the_model() {
         assert!(cell(id, 0, "bc_low") < cell(id, 0, "bc_high"));
     }
 
-    // Kock & Hadaya (2018): 2.486 is the sum of the two normal quantiles for 5% and 80%.
-    let need = ((1.644_853_627 + 0.841_621_234) / b).powi(2).ceil();
+    // The rule of Kock & Hadaya (2018), with the two-sided quantile because the test of a path is two-sided.
+    let need = ((1.959_963_985 + 0.841_621_234) / b).powi(2).ceil();
     assert_eq!(cell("pls_power", 0, "need_05_80"), need);
     assert!(cell("pls_power", 0, "power_05") > 99.0);
-    let least = (1.644_853_627 + 0.841_621_234) / 80f64.sqrt();
+    let least = (1.959_963_985 + 0.841_621_234) / 80f64.sqrt();
     assert!((cell("pls_least", 0, "least_05_80") - least).abs() < 1e-6);
 
     let seen = request(&data, AnalysisKind::Descriptives, "", "", &items);

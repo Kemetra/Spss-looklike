@@ -226,6 +226,19 @@ describe("PLS-SEM report", () => {
     ],
   });
 
+  it("calls two axes different only when the interval and the other guide agree", () => {
+    const words = (high: number, r: number) => {
+      const none = null as unknown as number;
+      const base = pls(0.8, 0.5);
+      const both = [table("htmt", null, ["htmt", "boot_high"], [cells("L2|L3", ["M", "Y"], [0.5, high])]), table("fornell_larcker", null, ["L2", "L3"], [cells("L2", ["M"], [0.8, none]), cells("L3", ["Y"], [r, 0.7])])];
+      return buildReport({ ...base, tables: [...base.tables.filter((t) => t.id !== "htmt"), ...both] }, "en").paragraphs.join("\n");
+    };
+    expect(words(0.8, 0.5)).toContain("every HTMT and its interval is at most 0.90, and each axis shares more with its own items");
+    expect(words(0.95, 0.5)).toContain("The interval of HTMT goes above 0.90 for: “M” and “Y”.");
+    expect(words(0.8, -0.72)).toContain("as with their own items (Fornell and Larcker): “M” and “Y”.");
+    expect(words(0.95, 0.72)).not.toContain("are different from one another: every");
+  });
+
   it("reads the measures first, then only the relationships with enough evidence", () => {
     const report = buildReport(pls(0.8, 0.5), "en");
     const text = report.paragraphs.join("\n");

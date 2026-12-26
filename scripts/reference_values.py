@@ -93,7 +93,8 @@ def correlation(rows, check):
 
 def regression(rows, check):
     y = column(rows, check["outcome"])
-    x = np.column_stack([np.ones(len(y))] + [column(rows, v) for v in check["variables"]])
+    columns = [coded(rows, v) for v in check["variables"]]
+    x = np.hstack([np.ones((len(y), 1)), *columns])
     b, *_ = np.linalg.lstsq(x, y, rcond=None)
     rest, df = y - x @ b, len(y) - x.shape[1]
     inverse = np.linalg.inv(x.T @ x)
@@ -114,6 +115,19 @@ def regression(rows, check):
         out["coefficients", i, "ci_low"] = b[i] - stats.t.ppf(0.975, df) * se[i]
         out["coefficients", i, "p"] = 2 * stats.t.sf(abs(b[i] / se[i]), df)
         out["coefficients", i, "beta"] = b[i] * x[:, i].std(ddof=1) / y.std(ddof=1)
+    if any(c.shape[1] > 1 for c in columns):  # Each factor as a whole, by leaving its columns out.
+        left = lambda parts: 1 - ols(y, *(p[:, i] for p in parts for i in range(p.shape[1])))[3]
+        size = lambda parts: np.linalg.det(np.atleast_2d(np.corrcoef(np.hstack(parts), rowvar=False)))
+        for row, own in enumerate(columns):
+            others, k = [c for c in columns if c is not own], own.shape[1]
+            alone, rest = left(others) - left(columns), left(columns)
+            f = alone / k / (rest / df)
+            cells = dict(f=f, df1=k, p=stats.f.sf(f, k, df), r2_alone=alone)
+            # Fox and Monette (1992), per column.
+            cells["vif"] = (size([own]) * size(others) / size(columns)) ** (1 / k)
+            if k == 1:
+                cells["r_partial"] = np.sign(b[1 + sum(c.shape[1] for c in columns[:row])]) * np.sqrt(alone / (alone + rest))
+            out |= {("factor_shares", row, c): v for c, v in cells.items()}
     return out
 
 
@@ -1276,7 +1290,8 @@ def growth(rows, check):
     times, waves = np.array(check["further"]["times"], float), check["variables"]
     y = np.column_stack([column(rows, v) for v in waves]).ravel()
     reasons = np.repeat(np.hstack([coded(rows, v) for v in check["further"]["others"]]), len(times), axis=0)
-    t = np.tile(times, len(rows))[:, None]
+    # The start is the first measurement, not the time that is called 0.
+    t = np.tile(times - times[0], len(rows))[:, None]
     z = np.hstack([np.ones_like(t), t])
     _, b, se, spread, noise = mixed(y, np.hstack([z, reasons, reasons * t]), z, np.repeat(np.arange(len(rows)), len(times)))
     out = {("growth_spread", i, "sd"): v for i, v in enumerate([*np.sqrt(np.diag(spread)), np.sqrt(noise)])}
@@ -1435,6 +1450,10 @@ def mixed_design(rows, check):
     changes = [stats.ttest_rel(y[by == g][:, j], y[by == g][:, i]) for g in groups for i, j in combinations(range(k), 2)]
     for row, (t, p) in enumerate(zip(changes, holm([c.pvalue for c in changes]))):
         out["mixed_changes", row, "t"], out["mixed_changes", row, "p_holm"] = t.statistic, p
+    # Did one group change more than another since the first time?
+    apart = [stats.ttest_ind(y[by == g][:, j] - y[by == g][:, 0], y[by == h][:, j] - y[by == h][:, 0], equal_var=False) for j in range(1, k) for g, h in combinations(groups, 2)]
+    for row, (t, p) in enumerate(zip(apart, holm([c.pvalue for c in apart]))):
+        out["mixed_differences", row, "t"], out["mixed_differences", row, "p_holm"] = t.statistic, p
     return out
 
 
@@ -1507,9 +1526,10 @@ def many_choices(rows, check):
         out["choice_counts", row, "people_percent"] = 100 * yes.mean()
         out["choice_counts", row, "answers_percent"] = 100 * yes.sum() / picked.sum()
         t = [[(yes[by == g] == v).sum() for g in sorted(set(by))] for v in (True, False)]
-        test = stats.chi2_contingency(t, correction=False)
-        out["choice_tests", row, "chi2"], out["choice_tests", row, "p_exact"] = test.statistic, stats.fisher_exact(t).pvalue
-        ps.append(test.pvalue)
+        # Two answers in two groups: the correction n - 1 (Campbell, 2007), as in the table of two columns.
+        chi2 = stats.chi2_contingency(t, correction=False).statistic * (len(yes) - 1) / len(yes)
+        out["choice_tests", row, "chi2"], out["choice_tests", row, "p_exact"] = chi2, stats.fisher_exact(t).pvalue
+        ps.append(stats.chi2.sf(chi2, 1))
     for row, p in enumerate(holm(ps)):
         out["choice_tests", row, "p_holm"] = p
     return out

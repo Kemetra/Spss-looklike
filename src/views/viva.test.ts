@@ -86,7 +86,7 @@ describe("the questions of a committee", () => {
     const nothing = by(questions, "hypothesis:a:nothing");
     expect(words(nothing)).toContain("The difference: -0.034, 95% CI [-0.346, 0.279]");
     expect(words(nothing)).toMatch(/Cohen's d.*-0\.039, 95% CI \[-0\.399, 0\.320\]/);
-    expect(words(by(questions, "hypothesis:b:size"))).toContain("r = 0.505, p < .001");
+    expect(words(by(questions, "hypothesis:b:size"))).toContain("r(118) = 0.505, p < .001");
     expect(by(questions, "hypothesis:c:test")).toBeDefined();
     const sizes = (id: string) => words(by(vivaQuestions(all, chapterOf({ ...hypothesis("n", "x", [id]), kind: "null" }), "en"), results[id].analysis === "compare_groups" && id !== "mann_whitney" ? "hypothesis:n:size" : "hypothesis:n:nothing"));
     expect(sizes("anova")).toContain("Eta-squared: 0.091, 95% CI [0.011, 0.191]");
@@ -121,12 +121,12 @@ describe("the questions of a committee", () => {
     const result: DataAnalysisResult = {
       ...results.welch,
       rowsUsed: 112,
-      preparation: { codings: [], reversed: [{ name: "Item 7", min: 1, max: 5 }], scores: [{ name: "Ease", items: 4, min: 1, max: 5, minAnswered: 3, partial: 2, unscored: 1 }], excluded: { total: 5, rows: [3, 9], answers: [{ column: "Year", text: "4", count: 3 }] } },
+      preparation: { codings: [], reversed: [{ name: "Item 7", min: 1, max: 5 }], scores: [{ name: "Ease", items: 4, min: 1, max: 5, minAnswered: 0.75, partial: 2, unscored: 1 }], excluded: { total: 5, rows: [3, 9], answers: [{ column: "Year", text: "4", count: 3 }] } },
     };
     const questions = vivaQuestions([item("welch", { result })], null, "en");
     expect(words(by(questions, "missing"))).toContain("112 of the 120 rows");
     expect(words(by(questions, "reversed"))).toBe("“Item 7”: 6 − answer");
-    expect(words(by(questions, "scores"))).toContain("the mean of 4 items, for people who answered at least 3. Scores from fewer than all items: 2.");
+    expect(words(by(questions, "scores"))).toContain("the mean of 4 items, for people who answered at least 75% of them. Scores from fewer than all items: 2.");
     expect(words(by(questions, "excluded"))).toBe("everyone who answered “4” to “Year”: 3\nrows chosen one by one: 2");
   });
 

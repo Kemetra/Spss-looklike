@@ -2,7 +2,7 @@
 //! published studies put together. Tests that need R are skipped without it. The numbers themselves are
 //! compared with Python in `checks.json`.
 
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use thesis_studio_core::data_analysis::{
     run_analysis, DataAnalysisRequest, DataAnalysisResult, ResultTable,
@@ -352,8 +352,11 @@ fn thirteen_trials_give_the_numbers_of_metafor() {
         study("Comstock and Webster 1969", &[5.0, 2498.0, 3.0, 2341.0]),
         study("Comstock et al 1976", &[27.0, 16913.0, 29.0, 17854.0]),
     ];
-    let request = json!({"source": "", "numbers": {"type": "studies", "measure": "Tuberculosis", "kind": "events", "studies": studies}});
-    let result = analyse_published(&serde_json::from_value(request).unwrap(), &r).unwrap();
+    let result = |kind: &str, studies: Value| {
+        let request = json!({"source": "", "numbers": {"type": "studies", "measure": "Tuberculosis", "kind": kind, "studies": studies}});
+        analyse_published(&serde_json::from_value(request).unwrap(), &r).unwrap()
+    };
+    let events = result("events", json!(studies));
     for (table, col, expected) in [
         ("meta_model", "effect", 0.474_649_913_1),
         ("meta_model", "ci_low", 0.315_998_066_0),
@@ -363,13 +366,35 @@ fn thirteen_trials_give_the_numbers_of_metafor() {
         ("meta_spread", "tau", 0.581_181_593_9),
         ("meta_spread", "i2", 92.072_691_55),
         ("meta_spread", "q", 163.164_915_2),
-        ("meta_small", "t", -1.506_950_697),
+        // The test of Peters and others (2006), calculated with NumPy.
+        ("meta_small", "t", -1.362_476_199),
     ] {
-        let row = &self::table(&result, table).rows[0].label.key;
-        let got = cell(&result, table, row, col);
+        let row = &self::table(&events, table).rows[0].label.key;
+        let got = cell(&events, table, row, col);
         assert!(
             (got - expected).abs() < 1e-5 * expected.abs(),
             "{table} {col}: {got} is not {expected}"
         );
     }
+    assert_eq!(
+        self::table(&events, "meta_small").rows[0].label.key,
+        "peters"
+    );
+
+    // The same trials as a paper gives them, each with its odds ratio and interval. Now only the errors
+    // are known, so it is the test of Egger, which metafor calculated.
+    let ratios: Vec<Value> = studies
+        .iter()
+        .map(|s| {
+            let n = |i: usize| s["numbers"][i].as_f64().unwrap();
+            let (a, b, c, d) = (n(0), n(1) - n(0), n(2), n(3) - n(2));
+            let effect = (a * d / b / c).ln();
+            let half = 1.959_963_985 * (1.0 / a + 1.0 / b + 1.0 / c + 1.0 / d).sqrt();
+            let numbers = [effect, effect - half, effect + half].map(f64::exp);
+            study(s["name"].as_str().unwrap(), &numbers)
+        })
+        .collect();
+    let ratios = result("ratios", json!(ratios));
+    let t = cell(&ratios, "meta_small", "egger", "t");
+    assert!((t + 1.506_950_697).abs() < 1e-5, "{t}");
 }

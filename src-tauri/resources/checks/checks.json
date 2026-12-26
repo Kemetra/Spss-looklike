@@ -1890,6 +1890,73 @@
     ]
   },
   {
+    "id": "python_whole_factor",
+    "source": "python",
+    "title": {
+      "en": "Regression with a category of three groups, tested as a whole",
+      "ar": "انحدار فيه عمود من ثلاث مجموعات، مختبَرًا ككل"
+    },
+    "file": "hsb2",
+    "analysis": "regression",
+    "outcome": "write",
+    "variables": [
+      "read",
+      "prog"
+    ],
+    "values": [
+      {
+        "table": "factor_shares",
+        "row": 1,
+        "col": "f",
+        "expected": "5.867263",
+        "label": {
+          "en": "The category: F",
+          "ar": "عمود المجموعات: قيمة ف"
+        }
+      },
+      {
+        "table": "factor_shares",
+        "row": 1,
+        "col": "p",
+        "expected": "0.003352",
+        "label": {
+          "en": "Its p-value",
+          "ar": "القيمة الاحتمالية"
+        }
+      },
+      {
+        "table": "factor_shares",
+        "row": 1,
+        "col": "r2_alone",
+        "expected": "0.036370",
+        "label": {
+          "en": "What it adds to R squared by itself",
+          "ar": "ما يضيفه وحده إلى R²"
+        }
+      },
+      {
+        "table": "factor_shares",
+        "row": 1,
+        "col": "vif",
+        "expected": "1.102753",
+        "label": {
+          "en": "Its overlap with the other factor (VIF)",
+          "ar": "تداخله مع العامل الآخر (VIF)"
+        }
+      },
+      {
+        "table": "factor_shares",
+        "row": 0,
+        "col": "r_partial",
+        "expected": "0.511178",
+        "label": {
+          "en": "The other factor: partial correlation",
+          "ar": "العامل الآخر: الارتباط الجزئي"
+        }
+      }
+    ]
+  },
+  {
     "id": "python_mediation",
     "source": "python",
     "title": {
@@ -4676,7 +4743,7 @@
         "table": "growth_spread",
         "row": 0,
         "col": "sd",
-        "expected": "2.406",
+        "expected": "1.798",
         "label": {
           "en": "Spread of the start",
           "ar": "انحراف البدايات"
@@ -5817,6 +5884,26 @@
           "en": "Its adjusted p-value",
           "ar": "القيمة المعدلة"
         }
+      },
+      {
+        "table": "mixed_differences",
+        "row": 2,
+        "col": "t",
+        "expected": "2.166679",
+        "label": {
+          "en": "t of the difference between the groups in the whole change",
+          "ar": "قيمة ت للفرق بين المجموعتين في التغير كله"
+        }
+      },
+      {
+        "table": "mixed_differences",
+        "row": 2,
+        "col": "p_holm",
+        "expected": "0.122373",
+        "label": {
+          "en": "Its adjusted p-value",
+          "ar": "القيمة المعدلة"
+        }
       }
     ]
   },
@@ -6114,7 +6201,7 @@
         "table": "choice_tests",
         "row": 0,
         "col": "chi2",
-        "expected": "0.905292",
+        "expected": "0.896328",
         "label": {
           "en": "Chi-square between the groups",
           "ar": "مربع كاي بين المجموعتين"
@@ -6134,7 +6221,7 @@
         "table": "choice_tests",
         "row": 2,
         "col": "p_holm",
-        "expected": "0.182510",
+        "expected": "0.186847",
         "label": {
           "en": "Adjusted p-value, third choice",
           "ar": "القيمة المعدلة للاختيار الثالث"

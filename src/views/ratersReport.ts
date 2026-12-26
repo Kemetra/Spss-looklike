@@ -26,6 +26,8 @@ export const RATER_TABLES: Record<string, Pair> = {
   outcome_tests: ["The comparison in each result", "المقارنة في كل نتيجة"],
   outcome_relations: ["The relationship with each result", "العلاقة مع كل نتيجة"],
 };
+/** The other common rule for one item: at least .78 of the experts, when there are three or more (Polit, Beck and Owen, 2007). */
+const USUAL_CVI = 0.78;
 export const RATER_COUNTS = ["experts", "accepted", "needed"];
 
 const EFFECT: Record<string, Pair> = {
@@ -356,6 +358,13 @@ function describeExperts({ say, foot, list, share, find, notes, label, num, ltr 
       `Fewer experts than needed to beat guessing approved these items: ${list(weak.map((r) => r.name))}. The experts' comments tell whether to reword them or leave them out.`,
       `هذه الفقرات قبلها عدد من الخبراء أقل من اللازم لتجاوز التخمين: ${list(weak.map((r) => r.name))}. ملاحظات الخبراء توضح هل تُعاد صياغتها أم تُستبعد.`,
     );
+    const usual = weak.filter((r) => r.accepted / r.experts >= USUAL_CVI);
+    if (usual.length > 0) {
+      say(
+        `By the other common rule, a CVI of at least .78 (Polit, Beck and Owen, 2007), these still count as acceptable: ${list(usual.map((r) => r.name))}. Say in the thesis which rule you used.`,
+        `وحسب القاعدة الشائعة الأخرى، وهي أن يكون CVI ${ltr("0.78")} على الأقل (Polit وBeck وOwen، 2007)، تظل هذه مقبولة: ${list(usual.map((r) => r.name))}. اذكر في الرسالة القاعدة التي استخدمتها.`,
+      );
+    }
   } else if (rows.every((r) => r.needed !== null)) {
     say("Every item was approved by more experts than guessing would give.", "كل فقرة قبلها عدد من الخبراء أكبر مما يعطيه التخمين.");
   }
@@ -385,7 +394,8 @@ function describeOutcomes({ result, say, foot, quote, list, find, notes, label, 
   const clear = rows.filter((r) => r.holm < 0.05);
   const lost = rows.filter((r) => r.p < 0.05 && r.holm >= 0.05);
   const symbol = relation ? "r" : two ? "d" : "η²";
-  const value = (r: (typeof rows)[number]) => ltr(`${symbol} = ${num(size, r.size).replace(/\u200e/g, "")}`);
+  // The sentence names the higher group, so its d has no sign. The table keeps the sign, first group minus second.
+  const value = (r: (typeof rows)[number]) => ltr(`${symbol} = ${num(size, two ? Math.abs(r.size) : r.size).replace(/\u200e/g, "")}`);
 
   if (clear.length === 0) {
     say(
@@ -424,7 +434,7 @@ function describeOutcomes({ result, say, foot, quote, list, find, notes, label, 
     );
   }
   const [skipped, tiny, small] = ["skipped_outcome", "tiny_outcome", "small_outcome"].map(notes);
-  if (skipped.length > 0) say(`These results could not be calculated, because a group is nearly empty or the values do not differ: ${list(skipped)}.`, `هذه النتائج لم يمكن حسابها، لأن إحدى المجموعات شبه فارغة أو لأن القيم لا تختلف: ${list(skipped)}.`);
+  if (skipped.length > 0) say(`These results could not be calculated, because a group is nearly empty or everyone in a group has the same value: ${list(skipped)}. A comparison of such a result alone can still show its pairs of groups.`, `هذه النتائج لم يمكن حسابها، لأن إحدى المجموعات شبه فارغة أو لأن كل القيم في إحدى المجموعات متساوية: ${list(skipped)}. ومقارنة المجموعات لهذه النتيجة وحدها قد توضح أزواج المجموعات.`);
   if (tiny.length > 0) say(`A group has fewer than 5 people in: ${list(tiny)}. These rows describe only.`, `توجد مجموعة فيها أقل من 5 أشخاص في: ${list(tiny)}. هذه الصفوف للوصف فقط.`);
   if (small.length > 0) say(`A group has fewer than 10 people in: ${list(small)}. The intervals matter more than the p-values there.`, `توجد مجموعة فيها أقل من 10 أشخاص في: ${list(small)}. فترات الثقة هنا أهم من القيم الاحتمالية.`);
   if (clear.length > 0) say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");

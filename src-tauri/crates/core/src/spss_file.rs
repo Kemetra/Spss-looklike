@@ -3,12 +3,13 @@
 //! "no answer" stay in the file, declared as missing, which is how SPSS keeps them.
 
 use crate::dataset::{
-    build_dataset, extension, file_name, read_limited, ColumnKind, Commas, Dataset, SpssLabels,
-    MAX_CELLS, MAX_COLUMNS, MAX_ROWS,
+    build_dataset, extension, file_name, read_limited, ColumnKind, Dataset, SpssLabels, MAX_CELLS,
+    MAX_COLUMNS, MAX_ROWS,
 };
 use crate::error::{CoreError, CoreResult};
 use crate::output_file::replace;
 use crate::prepare::Origin;
+use crate::written_numbers::Commas;
 use ambers::{Compression, Measure, MissingSpec, SpssMetadata, Value};
 use arrow::array::{Array, ArrayRef, AsArray, Float64Array, StringArray};
 use arrow::datatypes::{DurationMicrosecondType, Float64Type};
@@ -55,10 +56,24 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
         let about = meta.variable_labels.get(name).map(|l| l.trim().to_string());
         labels.descriptions.push(about.filter(|l| !l.is_empty()));
         let mut answers = BTreeMap::new();
+        let mut words = BTreeMap::new();
         for (value, text) in meta.variable_value_labels.get(name).into_iter().flatten() {
-            if let Value::Numeric(v) = value {
-                if v.fract() == 0.0 {
-                    answers.insert(*v as i64, text.trim().to_string());
+            let text = text.trim();
+            match value {
+                Value::Numeric(v) if v.fract() == 0.0 => {
+                    answers.insert(*v as i64, text.to_string());
+                }
+                Value::String(code) if !text.is_empty() => {
+                    words.insert(code.trim().to_string(), text.to_string());
+                }
+                _ => {}
+            }
+        }
+        // A column of words has no codes to hang the labels on, so its answers are read by their labels.
+        if !words.is_empty() {
+            for cell in rows.iter_mut().filter_map(|row| row.last_mut()) {
+                if let Some(label) = words.get(cell.as_str()) {
+                    *cell = label.clone();
                 }
             }
         }
@@ -68,7 +83,13 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
     let table = crate::table_file::split(grid, None)?;
-    build_dataset(table, file_name(path), sha256, (Commas::No, false), labels)
+    let mut data = build_dataset(table, file_name(path), sha256, Commas::default(), labels)?;
+    // A weight of 1 for everybody changes nothing.
+    data.summary.weighted_by = meta.weight_variable.filter(|weight| {
+        let column = data.summary.columns.iter().position(|c| c.name == *weight);
+        column.is_none_or(|i| data.columns[i].values.iter().any(|v| *v != Some(1.0)))
+    });
+    Ok(data)
 }
 
 /// `None` when the file holds more than the app can open.
