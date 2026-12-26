@@ -19,6 +19,7 @@ from playwright.sync_api import expect, sync_playwright
 import shell
 import thesis_map as first
 from comments_studies import DIALOGS
+from dark_theme import FAINT
 from data_analysis import ROOT, SHOTS, wait
 
 BRIDGE, UI = 14721, 14722
@@ -93,7 +94,7 @@ def main():
             shot = lambda name: page.screenshot(path=SHOTS / f"request-{name}.png", full_page=True)
 
             def fits(name):
-                """In both languages, on a small window, and with large text."""
+                """In both languages, on a small window, with large text, and in the dark."""
                 for lang in ("ar", "en"):
                     for width, height, zoom in ((1366, 840, 100), (1024, 680, 100), (1024, 680, 150)):
                         page.set_viewport_size({"width": width, "height": height})
@@ -106,6 +107,11 @@ def main():
                     page.locator("[data-language-switch]").click()
                 page.set_viewport_size({"width": 1366, "height": 840})
                 page.evaluate(first.SIZE, 100)
+                page.evaluate("document.documentElement.dataset.theme = 'dark'")
+                page.wait_for_timeout(350)
+                assert (faint := page.evaluate(FAINT)) == [], (name, faint)
+                shot(f"{name}-dark")
+                page.evaluate("delete document.documentElement.dataset.theme")
 
             page.evaluate(
                 """port => localStorage.setItem('thesis-studio-ai', JSON.stringify({ on: true, provider: 'local', models: { local: 'pretend-model' }, localPort: port }))""",

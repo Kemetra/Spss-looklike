@@ -50,7 +50,7 @@ export const LookSettings: React.FC = () => {
               <strong>{t.styles[style][0]}</strong>
             </span>
             <span className="sheet-meta">{t.styles[style][1]}</span>
-            <span className="look-sample" aria-hidden="true">
+            <span className="look-sample on-paper" aria-hidden="true">
               <LookFrame as={style}>
                 <table className="data-table">
                   <thead>

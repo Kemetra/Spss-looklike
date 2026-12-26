@@ -24,6 +24,7 @@
   font-size: var(--text-lg);
   font-weight: 600;
   border-color: transparent;
+  background: none;
   padding-inline: 0;
 }
 
@@ -111,7 +112,7 @@
   padding: 7px 14px;
   border: 1px solid var(--border-button);
   border-radius: var(--r-md);
-  background: #fff;
+  background: var(--button);
   box-shadow: var(--shadow-control);
   color: var(--text-primary);
   font-size: var(--text-sm);

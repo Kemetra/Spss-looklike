@@ -204,7 +204,7 @@ def main() -> int:
             page.locator(".forest-plot").wait_for(timeout=8000)
             page.get_by_text("not reviewed yet").first.wait_for(timeout=5000)
             assert page.locator(".forest-plot circle").count() == 4
-            assert page.locator(".forest-plot circle").first.get_attribute("fill") == "#fff", "Unreviewed estimates stay hollow"
+            assert page.locator(".forest-plot circle").first.get_attribute("fill") == "var(--surface-paper)", "Unreviewed estimates stay hollow"
             page.wait_for_timeout(300)
             shot("05_results_figure.png")
             expand("Chart to save, and the full table")
