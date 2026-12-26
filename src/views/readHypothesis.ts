@@ -7,7 +7,7 @@ import type { StepForm } from "./thesisMap";
 /** Reads what a hypothesis asks for from its own words, without an assistant. It proposes only what the words say plainly; the rest is the person's to choose. */
 
 /** Why the app proposes an analysis; the page has the words for it. */
-export type Why = "relation" | "groups" | "amount" | "categories" | "effect" | "effectGroups" | "twoAnswers" | "mediator" | "moderator" | "together" | "beforeAfter" | "level";
+export type Why = "relation" | "groups" | "amount" | "categories" | "effect" | "effectGroups" | "twoAnswers" | "mediator" | "moderator" | "together" | "beforeAfter" | "level" | "held";
 export type ReadStep = StepForm & { why: Why };
 export interface Reading {
   steps: ReadStep[];

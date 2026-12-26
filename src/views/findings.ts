@@ -298,6 +298,12 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   const higher = (a: string, b: string): [string, string] => [L(`${quote(b)} is higher`, `${quote(b)} أعلى`), L(`${quote(a)} is higher`, `${quote(a)} أعلى`)];
   const effect = cell(find(result, "effect_size"), 0, "value");
 
+  /** What the line of one factor says about the others. With one factor in the model there is nothing to hold constant. */
+  const held = (t: ResultTable | undefined) => {
+    // "V4=2" and "V4|V4=3" are two groups of one factor.
+    const factors = new Set(t?.rows.flatMap((r) => (r.label.key.endsWith("constant") ? [] : [r.label.key.split(/[=|]/)[0]])));
+    return factors.size > 1 ? L(", the other factors held constant", "، بتثبيت باقي العوامل") : "";
+  };
   /** One line of a linear model: a quantity, or a group against the group it is compared with. `spare`: the degrees of freedom of its t. */
   const oneFactor = (t: ResultTable, i: number, spare: number | null) => {
     const { key, names } = t.rows[i].label;
@@ -305,7 +311,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const base = key.includes("=") ? comparedWith(result, key) : undefined;
     const what = base === undefined ? quote(name) : L(`${quote(name)} against ${quote(base)}`, `${quote(name)} مقابل ${quote(base)}`);
     const label = base === undefined ? L(`${what} with ${quote(outcome)}`, `${what} مع ${quote(outcome)}`) : `${quote(outcome)}: ${what}`;
-    byP(cell(t, i, "p"), { key: `factor:${key}`, names: [name, outcome], main: false, label: `${label}${L(", the other factors held constant", "، بتثبيت باقي العوامل")}`, sign: signOf(b), directions: base === undefined ? together : higher(names.at(-1)!, base), ...ci(t, i, "b") }, part("B", "b", b), part("t", "t", cell(t, i, "t"), [spare]));
+    byP(cell(t, i, "p"), { key: `factor:${key}`, names: [name, outcome], main: false, label: `${label}${held(t)}`, sign: signOf(b), directions: base === undefined ? together : higher(names.at(-1)!, base), ...ci(t, i, "b") }, part("B", "b", b), part("t", "t", cell(t, i, "t"), [spare]));
   };
   /** A category with several groups, tested as one factor. */
   const wholeFactors = (id: string) => {
@@ -313,7 +319,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     t?.rows.forEach((row, i) => {
       if ((cell(t, i, "df1") ?? 1) < 2) return;
       const name = row.label.names.join(" - ");
-      byP(cell(t, i, "p"), { key: `whole:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} as a whole with ${quote(outcome)}, the other factors held constant`, `${quote(name)} ككل مع ${quote(outcome)}، بتثبيت باقي العوامل`) }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("sr²", "r2", cell(t, i, "r2_alone")));
+      byP(cell(t, i, "p"), { key: `whole:${row.label.key}`, names: [name, outcome], main: false, label: `${L(`${quote(name)} as a whole with ${quote(outcome)}`, `${quote(name)} ككل مع ${quote(outcome)}`)}${held(t)}` }, part("F", "f", cell(t, i, "f"), [cell(t, i, "df1"), cell(t, i, "df2")]), part("sr²", "r2", cell(t, i, "r2_alone")));
     });
   };
 
@@ -497,7 +503,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const directions: [string, string] = [L(`${quote(event)} is less likely`, `احتمال ${quote(event)} أقل`), L(`${quote(event)} is more likely`, `احتمال ${quote(event)} أكبر`)];
       byP(
         cell(t, i, "p"),
-        { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: L(`${quote(name)} with the answer ${quote(event)} in ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع الإجابة ${quote(event)} في ${quote(outcome)}، بتثبيت باقي العوامل`), ...(b !== null && { sign: signOf(b), directions }), ...ci(t, i, "odds", null, ["odds_low", "odds_high"]) },
+        { key: `factor:${row.label.key}`, names: [name, outcome], main: false, label: `${L(`${quote(name)} with the answer ${quote(event)} in ${quote(outcome)}`, `${quote(name)} مع الإجابة ${quote(event)} في ${quote(outcome)}`)}${held(t)}`, ...(b !== null && { sign: signOf(b), directions }), ...ci(t, i, "odds", null, ["odds_low", "odds_high"]) },
         part("Wald χ²", "wald", cell(t, i, "wald"), [cell(t, i, "df")]),
         part(L("odds ratio", "نسبة الأرجحية"), "odds", odds),
       );
@@ -634,18 +640,18 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const t = find(result, id);
     byP(cell(t, 0, "p"), { key: "model", names: [outcome, ...new Set(factors)], main, label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("χ²", "chi2", cell(t, 0, "chi2"), [cell(t, 0, "df")]));
   };
-  const heldText = (name: string) => L(`${quote(name)} with ${quote(outcome)}, the other factors held constant`, `${quote(name)} مع ${quote(outcome)}، بتثبيت باقي العوامل`);
+  const heldText = (t: ResultTable | undefined) => (name: string) => `${L(`${quote(name)} with ${quote(outcome)}`, `${quote(name)} مع ${quote(outcome)}`)}${held(t)}`;
 
   if (result.analysis === "many_answers") {
     const factors = find(result, "answer_factors");
     wholeModel("answer_model", factors?.rows.flatMap((r) => r.label.names) ?? []);
     const oddsRatio = L("odds ratio", "نسبة الأرجحية");
     if (find(result, "ordered_coefficients")) {
-      factorsOf("ordered_coefficients", "odds", oddsRatio, [L("It goes with lower answers", "يرتبط بإجابات أقل"), L("It goes with higher answers", "يرتبط بإجابات أعلى")], heldText);
+      factorsOf("ordered_coefficients", "odds", oddsRatio, [L("It goes with lower answers", "يرتبط بإجابات أقل"), L("It goes with higher answers", "يرتبط بإجابات أعلى")], heldText(factors));
     } else {
       factors?.rows.forEach((row, i) => {
         const name = row.label.names.join(" - ");
-        byP(cell(factors, i, "p"), { key: `whole:${row.label.key}`, names: [name, outcome], main: false, label: heldText(name) }, part("χ²", "chi2", cell(factors, i, "chi2"), [cell(factors, i, "df")]));
+        byP(cell(factors, i, "p"), { key: `whole:${row.label.key}`, names: [name, outcome], main: false, label: heldText(factors)(name) }, part("χ²", "chi2", cell(factors, i, "chi2"), [cell(factors, i, "df")]));
       });
       const base = result.notes.find((n) => n.code === "compared_with")?.detail.names[0] ?? "";
       factorsOf("unordered_coefficients", "odds", oddsRatio, [L(`${quote(base)} is more likely`, `احتمال ${quote(base)} أكبر`), L(`${quote(base)} is less likely`, `احتمال ${quote(base)} أقل`)], (name) => L(`${name}, against ${quote(base)}`, `${name}، مقابل ${quote(base)}`));
@@ -655,7 +661,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   if (result.analysis === "counts") {
     const t = find(result, "count_coefficients");
     wholeModel("count_model", t?.rows.flatMap((r) => r.label.names.slice(0, 1)) ?? []);
-    factorsOf("count_coefficients", "rate_ratio", L("rate ratio", "نسبة المعدلين"), together, heldText);
+    factorsOf("count_coefficients", "rate_ratio", L("rate ratio", "نسبة المعدلين"), together, heldText(t));
   }
 
   if (result.analysis === "waiting") {
@@ -667,7 +673,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       byP(cell(pairs, i, "p_holm"), { key: `pair:${row.label.key}`, names: [outcome, by, a, b], main: false, label: L(`${outcome}: ${a} against ${b}`, `${outcome}: ${a} مقابل ${b}`) }, part("χ²", "chi2", cell(pairs, i, "chi2"), [cell(pairs, i, "df")]));
     });
     wholeModel("cox_model", t?.rows.flatMap((r) => r.label.names.slice(0, 1)) ?? [], !test);
-    factorsOf("cox_coefficients", "hazard_ratio", L("hazard ratio", "نسبة الخطر"), [L("It comes later", "يحدث أبطأ"), L("It comes sooner", "يحدث أسرع")], heldText);
+    factorsOf("cox_coefficients", "hazard_ratio", L("hazard ratio", "نسبة الخطر"), [L("It comes later", "يحدث أبطأ"), L("It comes sooner", "يحدث أسرع")], heldText(t));
   }
 
   if (result.analysis === "weighted") {
@@ -818,7 +824,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
     const [model, t] = [find(result, "missing_model"), find(result, "missing_coefficients")];
     const factors = t?.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names) ?? [];
     byP(cell(model, "filled", "p"), { key: "model", names: [outcome, ...factors], label: L(`All factors together with ${quote(outcome)}`, `كل العوامل معًا مع ${quote(outcome)}`) }, part("F", "f", cell(model, "filled", "f"), [cell(model, "filled", "df1"), cell(model, "filled", "df2")]), part("R²", "r2", cell(model, "filled", "r2")));
-    factorRows(t, L(", the other factors held constant", "، بتثبيت باقي العوامل"));
+    factorRows(t, held(t));
   }
 
   if (result.analysis === "profiles") {

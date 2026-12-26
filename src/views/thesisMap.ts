@@ -52,6 +52,10 @@ export interface MapStep {
   state: "waiting" | "running" | "done" | "failed";
   itemId: string | null;
   error: unknown;
+  /** What the hypothesis had alone, while it is tested together with the others of its outcome. */
+  alone?: Pick<MapStep, "choices" | "reason" | "why">;
+  /** The person changed it while it was tested with the others, so it goes its own way. */
+  apart?: true;
 }
 
 export interface MapRow {
@@ -308,6 +312,9 @@ export async function drawMap(
   // A step and a missing column do not go together: the step would test something else.
   return { ...at, axes, rows: rows.map((r) => (r.steps.length > 0 ? { ...r, lacks: "" } : r)), names: [], dropped, unfit: allOf(unfit) };
 }
+
+/** The steps that R runs: hypotheses that share an analysis have one result. */
+export const analysesIn = (steps: MapStep[]): MapStep[] => steps.filter((s, i) => steps.findIndex((o) => sameChoices(o.choices, s.choices)) === i);
 
 /** Whether two steps are one analysis of the same columns. */
 export function sameChoices(a: Choices, b: Choices): boolean {

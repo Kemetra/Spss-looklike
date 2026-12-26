@@ -24,10 +24,13 @@ const SOURCES: { table: string; value: string; low: string; high: string; none: 
   { table: "coefficients", value: "b", low: "ci_low", high: "ci_high", none: 0 },
 ];
 
-export function miniLines(result: DataAnalysisResult): { none: number | null; lines: Line[] } | null {
+/** `about`: the names that a hypothesis speaks of. Of a result with a line for each factor, only theirs are drawn. */
+export function miniLines(result: DataAnalysisResult, about: string[] = []): { none: number | null; lines: Line[] } | null {
   for (const { table, value, low, high, none, most = 5 } of SOURCES) {
     const t = find(result, table);
+    const own = t?.rows.filter((r) => r.label.names.length > 0 && r.label.names.every((n) => about.includes(n))) ?? [];
     const lines = t?.rows.flatMap((r, i): Line[] => {
+      if (own.length > 0 && !own.includes(r)) return [];
       const [v, a, b] = [value, low, high].map((key) => cell(t, i, key));
       return v === null || a === null || b === null || r.label.key === "constant" || r.label.key === "total" ? [] : [{ name: r.label.names.join(" - "), value: v, low: a, high: b }];
     });
@@ -37,9 +40,9 @@ export function miniLines(result: DataAnalysisResult): { none: number | null; li
 }
 
 /** The result as a small drawing: a point with its 95% interval, and a dashed line where nothing would be. */
-export const MiniResult: React.FC<{ result: DataAnalysisResult }> = ({ result }) => {
+export const MiniResult: React.FC<{ result: DataAnalysisResult; about?: string[] }> = ({ result, about }) => {
   const { tx } = useI18n();
-  const drawing = miniLines(result);
+  const drawing = miniLines(result, about);
   if (!drawing) return null;
   const { none, lines } = drawing;
   const ends = [...lines.flatMap((l) => [l.low, l.high]), ...(none === null ? [] : [none])];
