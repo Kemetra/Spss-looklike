@@ -46,6 +46,12 @@ export function inLines(text: string, room: number, most: number, size: number, 
   return lines.length > 0 ? lines : [""];
 }
 
+/** The size and the room of a name in its shape. A file has nothing to point at, so letters become smaller before a name is cut. Smaller ones need less air beside them. */
+export function sizeOfName(name: string, room: number, weight = 400): { size: number; room: number } {
+  const sizes = [14, 13, 12, 11].map((size) => ({ size, room: room + Math.max(0, 4 * (13 - size)) }));
+  return sizes.find((s) => !inLines(name, s.room, 2, s.size, weight).some((line) => line.endsWith("…"))) ?? sizes[1];
+}
+
 /**
  * Words inside a drawing, in lines of their own. A drawing that is saved as a file has no page around it to break its lines,
  * so nothing in a drawing is written with HTML. Pointing at words that were cut shows all of them.
