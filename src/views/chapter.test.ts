@@ -46,6 +46,19 @@ describe("reading hypotheses", () => {
   });
 });
 
+describe("the number of a hypothesis", () => {
+  it("may come without a colon, and a name in the text is no number", () => {
+    const list = parseHypotheses("H1a. Pay affects satisfaction\nH2 There is no difference between schools\nH1 يؤثر الأجر في الرضا\nH2 blockers reduce acid\nH01: The groups are equal");
+    expect(list).toEqual([
+      { text: "Pay affects satisfaction", kind: "research" },
+      { text: "There is no difference between schools", kind: "null" },
+      { text: "يؤثر الأجر في الرضا", kind: "research" },
+      { text: "H2 blockers reduce acid", kind: "research" },
+      { text: "The groups are equal", kind: "null" },
+    ]);
+  });
+});
+
 describe("findings", () => {
   it("use the p-value that the result page uses, for every analysis that has a test", () => {
     const without = Object.entries(results).filter(([, r]) => findingsOf(r, "en").length === 0).map(([k]) => k);

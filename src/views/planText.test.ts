@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanLine } from "../types/dataAnalysis";
-import { hypothesesIn, leftOut, linesOfText, sectionsOf } from "./planText";
+import { hypothesesIn, leftOut, linesOfText, sectionsOf, tickedFirst } from "./planText";
 
 const line = (text: string, level: number | null = null, bold = false, table = false): PlanLine => ({ text, level, bold, table });
 const shape = (lines: PlanLine[]) => sectionsOf(lines).map((s) => [s.title, s.kind, s.lines.length]);
@@ -85,5 +85,67 @@ describe("the hypotheses of a plan", () => {
   it("can be pasted without a heading", () => {
     const pasted = sectionsOf(linesOfText("الفرضيات\n\n1. توجد علاقة بين المناخ والرضا\n2. توجد فروق في الرضا حسب الخبرة"));
     expect(hypothesesIn(pasted)).toHaveLength(2);
+  });
+});
+
+describe("a whole thesis instead of a plan", () => {
+  const read = (lines: PlanLine[]) => {
+    const sections = sectionsOf(lines);
+    const ticked = sections.filter((s) => tickedFirst(sections).includes(s.id));
+    return { ticked: ticked.map((s) => s.title), found: hypothesesIn(ticked).map((h) => h.text) };
+  };
+  const results = [
+    line("4.8 Research hypotheses and their tests", 2),
+    line("The first hypothesis of the study was tested with one regression model."),
+    line("Hypothesis | B | p", null, false, true),
+    line("H1 Climate | 0.412 | 0.004", null, false, true),
+    line("H1a Pay | 0.371 | 0.021", null, false, true),
+  ];
+  const scattered = [
+    line("1.6 Research questions", 2),
+    line("How is school climate related to job satisfaction?"),
+    line("2.3 Conceptual framework", 2),
+    line("Earlier work links the climate of a school to the satisfaction of its teachers."),
+    line("H1. School climate is positively related to job satisfaction."),
+    line("2.4 Pay", 2),
+    line("H1a. Pay is positively related to job satisfaction."),
+  ];
+
+  it("finds hypotheses that stand one by one between the paragraphs, and not the tables of results", () => {
+    expect(read([...scattered, ...results])).toEqual({
+      ticked: ["1.6 Research questions", "Hypotheses (H1 – H1a)"],
+      found: ["School climate is positively related to job satisfaction.", "Pay is positively related to job satisfaction."],
+    });
+  });
+
+  it("leaves the summary in the other language alone", () => {
+    const summary = [line("فرضيات البحث", 2), line("H1 يرتبط مناخ المدرسة إيجابًا بالرضا الوظيفي."), line("أسئلة البحث", 2), line("ما علاقة مناخ المدرسة بالرضا الوظيفي؟")];
+    expect(read([...scattered, ...summary]).ticked).toEqual(["1.6 Research questions", "Hypotheses (H1 – H1a)"]);
+    // Alone, it is all there is.
+    expect(read(summary).found).toEqual(["يرتبط مناخ المدرسة إيجابًا بالرضا الوظيفي."]);
+  });
+
+  it("does not take the test of a hypothesis for a hypothesis", () => {
+    const plan = [
+      line("Hypotheses", 1),
+      line("School climate is related to job satisfaction."),
+      line("There is a difference in satisfaction between men and women."),
+      line("Analysis", 1),
+      line("H1: Pearson correlation will be used here."),
+      line("H2: Welch's t-test will be used here."),
+    ];
+    expect(read(plan).found).toHaveLength(2);
+    expect(read(plan).ticked).toEqual(["Hypotheses"]);
+  });
+
+  it("adds a numbered hypothesis that its section leaves out", () => {
+    const plan = [line("الفرضية الرئيسة", 1), line("H1: يرتبط مناخ المدرسة بالرضا الوظيفي."), line("الأجر", 1), line("H1a: يرتبط الأجر بالرضا الوظيفي.")];
+    expect(read(plan).found).toEqual(["يرتبط مناخ المدرسة بالرضا الوظيفي.", "يرتبط الأجر بالرضا الوظيفي."]);
+  });
+
+  it("keeps the usual levels, and reads a table of hypotheses", () => {
+    const levels = ["النوع", "العمر", "الخبرة"].map((x) => line(`توجد فروق دالة إحصائيًا عند مستوى 0.05 في الرضا تبعًا لمتغير ${x}`));
+    expect(read([line("الفرضيات", 1), line("جدول (1): فرضيات الدراسة"), ...levels]).found).toHaveLength(3);
+    expect(read([line("الفرضيات", 1), line("م | الفرضية | الاختبار", null, false, true), line("1 | توجد علاقة بين المناخ والرضا | بيرسون", null, false, true)]).found).toEqual(["توجد علاقة بين المناخ والرضا"]);
   });
 });

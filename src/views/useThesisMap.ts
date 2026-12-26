@@ -5,7 +5,7 @@ import type { PlanFile, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { newLink, withHypotheses, type Hypothesis } from "./chapter";
 import type { OutputItem } from "./outputs";
-import { SENT_FIRST, linesOfText, sameHypothesis, sectionsOf, type FoundHypothesis, type PlanSection } from "./planText";
+import { tickedFirst, linesOfText, sameHypothesis, sectionsOf, type FoundHypothesis, type PlanSection } from "./planText";
 import { NO_ANSWERS, answered, directionOf, drawMap, isReady, newRow, newStep, preparationOf, questionsOf, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -40,7 +40,7 @@ export interface ThesisMap extends Drawing {
 const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const planOf = (file: Pick<PlanFile, "fileName" | "words" | "lines">): PlanText => {
   const sections = sectionsOf(file.lines);
-  return { fileName: file.fileName, words: file.words, sections, ticked: sections.filter((s) => SENT_FIRST.includes(s.kind)).map((s) => s.id) };
+  return { fileName: file.fileName, words: file.words, sections, ticked: tickedFirst(sections) };
 };
 /** Whether a new result answers the very question that an earlier one did. */
 const isSameQuestion = (a: OutputItem | undefined, b: OutputItem | undefined) =>
