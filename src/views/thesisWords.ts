@@ -241,6 +241,10 @@ export function setName(words: ThesisWords, name: string, locale: Locale, value:
   return { ...words, names: next.ar.trim() || next.en.trim() ? [...others, next] : others };
 }
 
+/** A column of names, copied from a sheet, goes into the cells one under another. */
+export const linesOf = (pasted: string) => pasted.replace(/\r?\n$/, "").split(/\r?\n/).map((line) => line.split("\t")[0].trim());
+export const setNames = (words: ThesisWords, names: string[], locale: Locale, values: string[]): ThesisWords => names.slice(0, values.length).reduce((w, name, i) => setName(w, name, locale, values[i]), words);
+
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
