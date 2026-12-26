@@ -70,6 +70,8 @@ export interface OutputsDraft {
   /** The item that automatic updates on the analysis page belong to. */
   liveId: string | null;
   path: string | null;
+  /** When the file at `path` was saved, as it was opened or written here. Drafts of older versions do not say. */
+  savedAt: string | null;
   unsaved: boolean;
   /** The data of the thesis as they were last saved, and their entry in the list of data files. */
   work: SavedSession | null;
@@ -275,7 +277,7 @@ const readEarlier = (raw: unknown): EarlierResult[] =>
     .filter((e): e is EarlierResult => isObject(e) && isText(e.replacedAt) && isTextOrNull(e.aiDraft) && isResult(e.result) && (e.names === undefined || (isObject(e.names) && Object.values(e.names).every(isText))))
     .map((e) => ({ ...e, result: withPreparation(e.result), made: readMade(e.made) }));
 
-type SavedList = Pick<OutputsDraft, "items" | "work" | "workId" | "shelf" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "unread">;
+type SavedList = Pick<OutputsDraft, "items" | "savedAt" | "work" | "workId" | "shelf" | "chapter" | "viva" | "papers" | "comments" | "prior" | "words" | "unread">;
 /** The list in a file or in the automatic saving; null when it is neither. One entry that cannot be shown leaves the others as they are. */
 export function readOutputs(raw: unknown): SavedList | null {
   if (!isObject(raw) || !Array.isArray(raw.items)) return null;
@@ -291,7 +293,7 @@ export function readOutputs(raw: unknown): SavedList | null {
   // In a file the open entry says the same as `work`. An older version changed only `work`, perhaps to another file.
   const shelf = raw.data && work ? withOpen(saved, work, entryFor(saved, work)) : saved;
   const workId = typeof raw.workId === "string" ? raw.workId : work && shelf.open;
-  return { items, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), unread };
+  return { items, savedAt: typeof raw.savedAt === "string" ? raw.savedAt : null, work, workId, shelf, chapter: readChapter(raw.chapter), viva: readViva(raw.viva), papers: readPapers(raw.papers), comments: readDesk(raw.comments), prior: readBoard(raw.prior), words: readWords(raw.words), unread };
 }
 
 /** Whether a list holds an entry or an analysis that only a later version knows. */

@@ -587,10 +587,11 @@ fn save_output_file(
     state: State<'_, AppState>,
     path: String,
     doc: serde_json::Value,
+    replaces: Option<String>,
 ) -> Result<(), String> {
     state
         .service
-        .save_output_file(&path, &doc)
+        .save_output_file(&path, &doc, replaces.as_deref())
         .map_err(Into::into)
 }
 

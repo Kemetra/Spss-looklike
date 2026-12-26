@@ -503,8 +503,14 @@ impl AppService {
             .load_state(ANALYSIS_HISTORY)
     }
 
-    pub fn save_output_file(&self, path: &str, doc: &serde_json::Value) -> CoreResult<()> {
-        crate::output_file::save(Path::new(path), doc)
+    /// `replaces`: when the file was saved that this one takes the place of, unless the person chose the place just now.
+    pub fn save_output_file(
+        &self,
+        path: &str,
+        doc: &serde_json::Value,
+        replaces: Option<&str>,
+    ) -> CoreResult<()> {
+        crate::output_file::save(Path::new(path), doc, replaces)
     }
 
     pub fn open_output_file(&self, path: &str) -> CoreResult<serde_json::Value> {

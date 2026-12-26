@@ -67,6 +67,35 @@ fn a_result_that_is_not_text_is_refused_in_words() {
     assert_eq!(said.unwrap_err(), "data_error|r_incomplete|");
 }
 
+/// The file was worked on elsewhere since this app opened it: at another computer, or in a shared folder.
+#[test]
+fn a_thesis_that_was_saved_elsewhere_since_is_not_replaced_unasked() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("رسالتي.tsout");
+    let path = path.to_str().unwrap();
+    let app = AppService::open_in_memory(None).unwrap();
+    let doc = |at: &str| serde_json::json!({"format": "thesis-studio-output", "v": 1, "savedAt": at, "items": [at]});
+    // The first saving of this thesis, and the next one over it.
+    app.save_output_file(path, &doc("1"), Some("0")).unwrap();
+    app.save_output_file(path, &doc("2"), Some("1")).unwrap();
+    app.save_output_file(path, &doc("other computer"), None)
+        .unwrap();
+    let refused = app.save_output_file(path, &doc("3"), Some("2"));
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        "data_error|output_changed|"
+    );
+    assert_eq!(app.open_output_file(path).unwrap(), doc("other computer"));
+    // The person chose this very place again in the save window.
+    app.save_output_file(path, &doc("3"), None).unwrap();
+    assert_eq!(app.open_output_file(path).unwrap(), doc("3"));
+    fs::write(path, "half of a fi").unwrap();
+    assert!(app.save_output_file(path, &doc("4"), Some("3")).is_err());
+    // A memory stick that was emptied has nothing to lose.
+    fs::remove_file(path).unwrap();
+    app.save_output_file(path, &doc("4"), Some("3")).unwrap();
+}
+
 /// Everything the app shows about R waits for this answer.
 #[test]
 fn an_r_that_never_answers_is_given_up_with_all_it_started() {

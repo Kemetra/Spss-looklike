@@ -71,7 +71,9 @@ fn kind_of(path: &Path) -> (&'static str, u64) {
     }
 }
 
-pub fn save(path: &Path, doc: &Value) -> CoreResult<()> {
+/// `replaces` is when the file was saved that the open thesis came from. When another one is there by now,
+/// from another computer or a folder that is shared, it stays: the work in it is nowhere else.
+pub fn save(path: &Path, doc: &Value, replaces: Option<&str>) -> CoreResult<()> {
     let (what, ending) = match doc["format"].as_str() {
         Some(SETTINGS_FORMAT) => ("settings", SETTINGS_EXTENSION),
         _ => ("output", EXTENSION),
@@ -85,7 +87,23 @@ pub fn save(path: &Path, doc: &Value) -> CoreResult<()> {
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(CoreError::data("output_too_large", ""));
     }
+    if replaces.is_some_and(|last| is_another(path, last)) {
+        return Err(CoreError::data("output_changed", ""));
+    }
     replace(path, &bytes).map_err(|e| CoreError::data("output_save_failed", e.to_string()))
+}
+
+/// Whether the file is not the one that was saved at `last`. One that is gone is no other file.
+fn is_another(path: &Path, last: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Saved {
+        #[serde(rename = "savedAt")]
+        at: String,
+    }
+    // What cannot be read at all cannot be replaced either, and the writing says why.
+    fs::read(path).is_ok_and(|bytes| {
+        serde_json::from_slice::<Saved>(&bytes).map_or(true, |saved| saved.at != last)
+    })
 }
 
 /// Written beside the old file and then moved over it, so a power cut keeps one of the two.
