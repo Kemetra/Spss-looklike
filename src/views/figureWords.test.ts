@@ -30,6 +30,7 @@ describe("the answer of a result", () => {
     expect(isAnswer(["متوسط «العمر» هو 21.256 بانحراف معياري 1.753.", "متوسط «الرضا» هو 3.458 بانحراف معياري 0.853."])).toBe(false);
     expect(isAnswer(["One sentence."])).toBe(true);
     expect(isAnswer([])).toBe(false);
+    expect(isAnswer(["متوسط «العمر» هو 21.256 بانحراف معياري 1.753.", "أكثر إجابة في «النوع» هي «أنثى» (120 من 228، أي 52.6%)."])).toBe(false);
   });
 });
 

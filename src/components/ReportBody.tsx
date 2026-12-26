@@ -125,8 +125,12 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
   </div>
 );
 
+/** A sentence that only describes one column, and stands beside such sentences about others. */
+const DESCRIBES = /^(The average of “[^”]*” is|The most frequent answers? to|متوسط «[^»]*» هو|أكثر إجاب(ة|تين) في)/;
+
 /** The first sentence is the answer, unless it is only the first line of a list such as an average for each column. */
 export function isAnswer([first, second]: string[]): boolean {
+  if (first !== undefined && second !== undefined && DESCRIBES.test(first) && DESCRIBES.test(second)) return false;
   const frame = (text: string) => text.replace(/«[^»]*»|“[^”]*”|[-\d.\u200e]+/g, "");
   return first !== undefined && (second === undefined || frame(first) !== frame(second));
 }

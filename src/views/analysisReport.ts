@@ -540,7 +540,30 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `متوسط «${label(row.label)}» هو ${m} بانحراف معياري ${s || "غير متاح"}.`,
       );
     });
-    if ((t?.rows.length ?? 0) > 5) say(...OTHERS);
+    // The commonest answer of each column of answers in words. A column with an average has its sentence already.
+    const spread = result.tables.filter((x) => x.id === "frequencies" && !t?.rows.some((r) => r.label.key === x.subject?.key));
+    const commonest = spread.flatMap<readonly [en: string, ar: string]>((x) => {
+      const answers = x.rows.flatMap((r, i) => (r.label.names.length > 0 && at(x, i, "n") !== null ? [{ name: label(r.label), n: at(x, i, "n")!, share: at(x, i, "valid_percent") }] : []));
+      const all = answers.reduce((sum, r) => sum + r.n, 0);
+      const most = Math.max(0, ...answers.map((r) => r.n));
+      const top = answers.filter((r) => r.n === most);
+      if (answers.length < 2 || most < 2 || top.length > 2 || !x.subject) return [];
+      const [column, share] = [label(x.subject), top[0].share === null ? "" : ltr(`${formatNumber("valid_percent", top[0].share)}%`, locale)];
+      const [n, of] = [num("n", most), num("n", all)];
+      return [
+        top.length === 1
+          ? [
+              `The most frequent answer to “${column}” is “${top[0].name}” (${n} of ${of}${share && `, ${share}`}).`,
+              `أكثر إجابة في «${column}» هي «${top[0].name}» (${n} من ${of}${share && `، أي ${share}`}).`,
+            ]
+          : [
+              `The most frequent answers to “${column}” are “${top[0].name}” and “${top[1].name}” (${n} of ${of} each${share && `, ${share}`}).`,
+              `أكثر إجابتين في «${column}» هما «${top[0].name}» و«${top[1].name}» (${n} من ${of} لكل منهما${share && `، أي ${share}`}).`,
+            ],
+      ];
+    });
+    commonest.slice(0, 5).forEach((pair) => say(...pair));
+    if ((t?.rows.length ?? 0) > 5 || commonest.length > 5) say(...OTHERS);
   }
 
   if (result.analysis === "item_table") {
