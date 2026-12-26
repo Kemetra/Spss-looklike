@@ -3,6 +3,7 @@ import { contentsOf, isObject, readPreparation, sameContents, type Contents } fr
 import { PERSON_TABLES } from "./furtherReport";
 import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { readNamed, type Named } from "./plannedMethods";
 import { inSpssOrder } from "./spssOrder";
 import { statesDirection } from "./statedDirection";
 
@@ -53,6 +54,8 @@ export interface Chapter {
   appendix?: boolean;
   /** In the order they were made. */
   changes?: ChapterChange[];
+  /** The methods that the research plan names, to see whether the chapter keeps its word. */
+  named?: Named[];
 }
 
 /** What was changed after the first results were seen: for the sentences of the chapter, and for the way back. */
@@ -145,8 +148,10 @@ export function readChapter(raw: unknown): Chapter | null {
   const kinds: HypothesisKind[] = ["research", "null", "question"];
   const ids = new Set<string>();
   const changes = (Array.isArray(raw.changes) ? raw.changes : []).flatMap(readChange);
+  const named = readNamed(raw.named);
   return {
     ...(changes.length > 0 && { changes }),
+    ...(named.length > 0 && { named }),
     title: isText(raw.title) ? raw.title : "",
     number: isText(raw.number) ? raw.number : NEW_CHAPTER.number,
     feminine: raw.feminine === true,
@@ -200,13 +205,16 @@ export const newLink = (itemId: string): LinkedResult => ({ itemId, findings: nu
 /** Results that describe the data and test nothing. */
 export const DESCRIBING = ["descriptives", "item_table", "reliability"];
 
+/** Where a description stands among the others. */
+const PLACES = ["descriptives", "item_table", "shape", "reliability", "steadiness", "find_factors", "correlation"];
+
 /** The chapter with one more description before the hypotheses: who took part, then the axes, then how far their items agree. */
 export function withDescription(chapter: Chapter, itemId: string, items: OutputItem[]): Chapter {
   if (chapter.before.some((l) => l.itemId === itemId)) return chapter;
   const rank = (id: string) => {
     const item = items.find((i) => i.id === id);
-    const at = item?.kind === "analysis" ? DESCRIBING.indexOf(item.result.analysis) : -1;
-    return at < 0 ? DESCRIBING.length : at;
+    const at = item?.kind === "analysis" ? PLACES.indexOf(item.result.details?.shape ? "shape" : item.result.analysis) : -1;
+    return at < 0 ? PLACES.length : at;
   };
   const at = chapter.before.findIndex((l) => rank(l.itemId) > rank(itemId));
   const place = at < 0 ? chapter.before.length : at;

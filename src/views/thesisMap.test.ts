@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AiReply, AiStep } from "../types/ai";
 import type { ColumnOrigin, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
-import { NO_ANSWERS, answered, directionOf, drawMap, formOf, isReady, preparationOf, questionsOf, readForm, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
+import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, formOf, isReady, newStep, preparationOf, questionsOf, readForm, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
 
 const AGREE = ["لا أوافق بشدة", "لا أوافق", "محايد", "أوافق", "أوافق بشدة"];
 const words = { coded: "بالأرقام", reversed: "معكوسة" };
@@ -254,6 +254,14 @@ describe("a step that the person fills in", () => {
     const made = readForm(map.data, { analysis: "compare_groups", outcome: "S1", group: "V8", variables: ["S2"] });
     expect(made && formOf(made)).toEqual({ analysis: "compare_groups", outcome: "S1", group: "V8", variables: [] });
   });
+});
+
+it("runs one analysis for two hypotheses only when both have the same test", async () => {
+  const { data: now } = await drawMap(data, NO_PREPARATION, source, words, look);
+  const two = readForm(now, { analysis: "correlation", outcome: "", group: "", variables: ["S1", "S2"] })!;
+  const groups = readForm(now, { analysis: "compare_groups", outcome: "S1", group: "V8", variables: [] })!;
+  const steps = [two, { ...two, chosen: [...two.chosen].reverse() }, { ...two, method: "spearman" as const }, groups, { ...groups, ranks: true }];
+  expect(analysesIn(steps.map((c) => newStep(c))).map((s) => s.choices)).toEqual([steps[0], steps[2], steps[3], steps[4]]);
 });
 
 it("reads a direction only when the hypothesis states one", () => {

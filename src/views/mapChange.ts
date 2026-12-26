@@ -30,15 +30,15 @@ export type MapChange = { id: string } & (
   | { type: "join"; column: string; texts: string[]; to: string; unknown: string[] }
   /** `turn`: whether an added item runs against the others; null until the person says so. */
   | { type: "scale"; key: string; turn: Record<string, boolean | null>; remove: string[] }
-  /** A new question, or an analysis for a hypothesis of the chapter. `instead`: the description in the chapter that it takes the place of. */
-  | { type: "test"; hypothesis: string | null; text: string; choices: Choices; reason: string; instead?: string }
+  /** A new question, or an analysis for a hypothesis of the chapter. `instead`: the description in the chapter that it takes the place of. `describes`: it stands before the hypotheses, because the plan names it. */
+  | { type: "test"; hypothesis: string | null; text: string; choices: Choices; reason: string; instead?: string; describes?: true }
 );
 export type ChangeOf<T extends MapChange["type"]> = Extract<MapChange, { type: T }>;
 export const isChange = <T extends MapChange["type"]>(type: T) => (c: MapChange): c is ChangeOf<T> => c.type === type;
 
 /** Analyses that describe the data and test no hypothesis. */
 const DESCRIBES: readonly string[] = ["descriptives", "item_table", "reliability", "steadiness", "find_factors"];
-export const describes = (choices: Choices) => DESCRIBES.includes(choices.kind);
+export const describes = (change: Pick<ChangeOf<"test">, "choices" | "describes">) => change.describes === true || DESCRIBES.includes(change.choices.kind);
 /** Checks of how far the items of an axis go together. They name the items, not the axis. */
 export const isAgreement = ({ kind }: Pick<Choices, "kind">) => kind === "reliability" || kind === "steadiness";
 
@@ -302,7 +302,7 @@ export function isWhole(change: MapChange, data: DatasetSummary, answers: MapAns
   if (change.type === "join") return joins(change, data);
   if (change.type === "leave_out") return change.answers.length > 0 || change.below !== null || change.above !== null;
   if (change.type === "scale") return change.remove.length + Object.keys(change.turn).length > 0 && Object.values(change.turn).every((t) => t !== null);
-  if (change.type === "test") return (change.text.trim() !== "" || describes(change.choices)) && isReady(after, newStep(change.choices), answers);
+  if (change.type === "test") return (change.text.trim() !== "" || describes(change)) && isReady(after, newStep(change.choices), answers);
   return true;
 }
 export const choicesOf = (change: ChangeOf<"test">, answers: MapAnswers): Choices => answered(change.choices, answers);

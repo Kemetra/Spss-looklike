@@ -87,7 +87,7 @@ function wordsOf(change: MapChange, data: DatasetSummary, preparation: Preparati
       const parts = columnsOf(data, change, locale).map(([label, names]) => `${label}: ${names}`);
       const about = chapter.hypotheses.find((h) => h.id === change.hypothesis);
       const kind = dataAnalysisText[locale].kinds[change.choices.kind][0];
-      if (!about && describes(change.choices)) {
+      if (!about && describes(change)) {
         const axis = axisOf(data, change.choices);
         const names = listed(change.choices.chosen.map(nameOf), locale);
         return { title: `${kind}: ${axis ?? names}`, more: [...(axis ? [names] : []), ...(change.instead ? [chapterNeedsText[locale].renewed(quoted(axis ?? names, locale))] : []), ...(change.reason ? [change.reason] : [])] };
@@ -440,7 +440,7 @@ export const ChangeView: React.FC<{
   const free = scalesOf(preparation).filter((a) => !changes.some((c) => c.type === "scale" && c.key === a.key));
   const touches = changes.some((c) => c.type !== "test") || (changes.length === 0 && !about);
   /** What the chapter calls exploratory: not a description, and not the first analysis of a hypothesis that it has. */
-  const explores = tests.some((c) => (c.hypothesis === null ? !describes(c.choices) : (chapter.hypotheses.find((h) => h.id === c.hypothesis)?.results.length ?? 0) > 0));
+  const explores = tests.some((c) => (c.hypothesis === null ? !describes(c) : (chapter.hypotheses.find((h) => h.id === c.hypothesis)?.results.length ?? 0) > 0));
   /** The hypothesis that this page was opened for, until it has its analysis. */
   const first = about && !tests.some((c) => c.hypothesis === about.id) ? about : undefined;
   const inGroups = groupable(data, preparation);
@@ -457,7 +457,7 @@ export const ChangeView: React.FC<{
     if (c.type === "test")
       return (
         <div className="stack ch-editor">
-          {c.hypothesis === null && !describes(c.choices) && (
+          {c.hypothesis === null && !describes(c) && (
             <label className="da-field">
               <span>{t.newText}</span>
               <input className="input" dir="auto" value={c.text} onChange={(e) => session.patch<"test">(c, { text: e.target.value })} />

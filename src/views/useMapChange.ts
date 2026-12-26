@@ -4,6 +4,7 @@ import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { isStep, reopen, repeatStep } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { changesOfReply, choicesOf, describes, effectOf, followAnswers, hasSeen, isChange, isWhole, knownAnswers, linkedSteps, questionsAbout, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import type { MethodId } from "./plannedMethods";
 import { sameHypothesis } from "./planText";
 import type { Describing } from "./chapterNeeds";
 import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
@@ -173,7 +174,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     outputs.addText(record, title);
 
     // The chapter says what changed before the first new number is there.
-    const fresh = tests.filter((c) => c.hypothesis === null && !describes(c.choices));
+    const fresh = tests.filter((c) => c.hypothesis === null && !describes(c));
     const own = new Map(fresh.map((c) => [c.id, crypto.randomUUID()]));
     const change: ChapterChange = {
       id: draft.id,
@@ -281,11 +282,13 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going,
     begin, receive, approve, goBack,
     /** What the chapter still needs, as a list to approve. */
-    complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", ...(instead && { instead }) })) }),
+    complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", describes: true as const, ...(instead && { instead }) })) }),
     /** An analysis for a hypothesis that has none, chosen by hand. */
     choose: (hypothesis: string) => start({ request: "", from: "chapter", state: "open", about: hypothesis }),
     /** The reason for a change that was made before, for the chapter. */
     explain: (id: string, why: string) => outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes?.map((c) => (c.id === id ? { ...c, why } : c)) })),
+    /** A method that the plan names and the study does not need any more. */
+    notNeeded: (id: MethodId) => outputs.changeChapter((ch) => ({ ...ch, named: ch.named?.map((n) => (n.id === id ? { ...n, off: true } : n)) })),
     /** The list without the assistant, to be filled by hand. */
     byHand: () => edit(() => ({ state: "open" })),
     /** Back to the words of the request. */

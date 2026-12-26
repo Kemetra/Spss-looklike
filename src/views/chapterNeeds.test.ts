@@ -4,6 +4,7 @@ import { NO_CHOICES, type Choices } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, readChapter, withDescription, type Chapter, type ChapterChange } from "./chapter";
 import { describingFor, describingLeft, sampleColumns, yoursIn } from "./chapterNeeds";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import type { MethodId } from "./plannedMethods";
 import sample from "./testData/sampleResults.json";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
@@ -74,6 +75,29 @@ describe("the descriptions of a study", () => {
     expect(kinds(describingFor(data, ["S1", "S2"], all))).toEqual([["axes", "Trust"], ["reliability", "Trust"]]);
   });
 
+  it("hold what the plan names besides, for the axes and the amounts that the hypotheses use", () => {
+    const items = ["V6", "V7", "V8", "V9"];
+    const numbers = { ...data, columns: data.columns.map((c) => (items.includes(c.key) ? { ...c, kind: "numeric" as const } : c)) };
+    const all = new Set(["shape", "omega", "factors", "relations", "ranks"] as const);
+    const found = describingFor(numbers, ["S3", "V3"], [], [], {}, new Set(), all);
+    expect(kinds(found).slice(1)).toEqual([
+      ["axes", "Climate", "Trust", "Both"],
+      ["shape", "Climate", "Trust", "Both", "Age"],
+      ["reliability", "Climate"], ["reliability", "Trust"],
+      ["omega", "Climate"], ["omega", "Trust"],
+      ["factors", "Climate", "Trust"],
+      // A total and its own parts hold the same answers.
+      ["relations", "Climate", "Trust", "Age"], ["ranks", "Climate", "Trust", "Age"],
+    ]);
+    expect(found.filter((d) => ["shape", "factors", "ranks"].includes(d.kind)).map((d) => d.choices)).toMatchObject([
+      { kind: "descriptives", shape: true, chosen: ["S1", "S2", "S3", "V3"] },
+      { kind: "find_factors", chosen: items },
+      { kind: "correlation", method: "spearman", chosen: ["S1", "S2", "V3"] },
+    ]);
+    // A correlation needs two columns.
+    expect(kinds(describingFor(numbers, ["S1"], [], [], {}, new Set(), new Set(["relations"] as const))).map(([kind]) => kind)).toEqual(["sample", "axes", "reliability"]);
+  });
+
   it("put a new reliability in the place of the one of the same axis before its items changed", () => {
     const old = have("old", { kind: "reliability", chosen: ["V6", "V7", "V10"] });
     const far = have("far", { kind: "reliability", chosen: ["V3", "V4", "V9"] });
@@ -111,6 +135,16 @@ describe("what a chapter lacks", () => {
   it("does not doubt a description of other data", () => {
     const bare = { ...made("d1", "descriptives", {}, {}), made: null };
     expect(kinds(describingLeft({ ...chapter, before: [newLink("d1")] }, [test, bare], data, null)!).map(([kind]) => kind)).not.toContain("sample");
+  });
+
+  it("holds the plan to its word", () => {
+    const named = (id: MethodId, off = false) => ({ id, text: id, section: "Method", off });
+    const promised: Chapter = { ...chapter, named: [named("alpha"), named("shape"), named("spearman", true), named("pearson"), named("anova"), named("mann_whitney"), named("chi_square", true)] };
+    // The hypothesis is tested with a Pearson correlation already.
+    expect(kinds(describingLeft(promised, [test], data, null)!).map(([kind]) => kind)).toEqual(["sample", "axes", "shape", "reliability", "reliability"]);
+    expect(yoursIn(promised, [test], "en").methods.map((m) => m.id)).toEqual(["anova", "mann_whitney"]);
+    expect(yoursIn(chapter, [test], "en").methods).toEqual([]);
+    expect(readChapter(JSON.parse(JSON.stringify(promised)))?.named).toEqual(promised.named);
   });
 
   it("asks the person for a result, a direction, a reason and an interpretation", () => {
