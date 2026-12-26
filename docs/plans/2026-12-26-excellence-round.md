@@ -55,6 +55,10 @@ Release build, 4 cores, middle of several runs, before and after:
 
 A file of 200 rows and 30 columns opens in 0.02 s, one of 5,000 and 100 in 0.8 s, and the usual analyses take 0.6 to 3 s, R's start included. 864 answers over 216 files are the same as before the change.
 
+## The checks of the whole
+
+After everything was joined: type check, lint and build; 1,839 interface tests; `cargo fmt`, clippy with warnings as errors, 502 Rust tests, with one left out because it needs a real key; all 69 browser scripts. On GitHub's Windows Server: the same tests, the installer, and the first journey, which now also makes a second analysis, saves the thesis, starts the app a second time, installs again and opens the thesis with both results ([Windows guide, section 5](../USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run)).
+
 ## `NOT RUN`
 
 - On Windows itself: Excel holding the file that is saved, paths over 260 characters, names that Windows reserves, a newer app over an older one with work in it.
