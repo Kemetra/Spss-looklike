@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { classicText } from "../i18n/classicAnalyses";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Factoring } from "../types/dataAnalysis";
-import type { Choices, readChoices } from "./analysisChoices";
+import { madeFirst, type Choices, type readChoices } from "./analysisChoices";
 import { FactorRule } from "./DetailsPicker";
 
 type Part = { form: ReturnType<typeof readChoices>; choices: Choices; change: (patch: Partial<Choices>) => void };
@@ -59,7 +59,7 @@ export const FactorialPicker: React.FC<Part> = ({ form, choices, change }) => {
           </summary>
           <p className="sheet-meta">{t.covariatesHint}</p>
           <div className="da-columns">
-            {form.constants.map((c) => (
+            {madeFirst(form.constants).map((c) => (
               <label key={c.key} className="da-check">
                 <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                 <span>

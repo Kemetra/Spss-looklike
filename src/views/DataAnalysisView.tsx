@@ -38,6 +38,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { ratersText } from "../i18n/raters";
 import { ColumnList } from "../components/ColumnList";
+import { ColumnOptions } from "../components/ColumnOptions";
 import { ColumnTray } from "../components/ColumnTray";
 import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
@@ -60,7 +61,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, fileColumnNames, isMade, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, fileColumnNames, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import type { useHistory } from "./useHistory";
@@ -352,11 +353,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const toggle = (key: string) =>
     change({ chosen: choices.chosen.includes(key) ? choices.chosen.filter((k) => k !== key) : [...choices.chosen, key] });
 
-  /** Axes stand apart from the columns of the file, and before them. Without axes there is one list and no titles. */
-  const inGroups = (list: DataColumn[], draw: (group: [string | null, DataColumn[]]) => React.ReactNode) => {
-    const [made, own] = [list.filter(isMade), list.filter((c) => !isMade(c))];
-    return made.length > 0 && own.length > 0 ? [draw([load.made, made]), draw([load.own, own])] : draw([null, list]);
-  };
   const columnSelect = (id: string, label: string, value: string, list: DataColumn[], field: "outcome" | "group") => (
     <div className="da-field" data-drop={field}>
       <label className="field-label" htmlFor={id}>
@@ -364,21 +360,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       </label>
       <select id={id} className="select" value={value} onChange={(e) => change({ [field]: e.target.value })}>
         <option value="">{t.choose}</option>
-        {inGroups(list.filter((c) => c.valid > 0), ([title, columns]) => {
-          const options = columns.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.name}
-              {c.description ? ` - ${c.description}` : ""}
-            </option>
-          ));
-          return title ? (
-            <optgroup key={title} label={title}>
-              {options}
-            </optgroup>
-          ) : (
-            options
-          );
-        })}
+        <ColumnOptions columns={list.filter((c) => c.valid > 0)} />
       </select>
     </div>
   );

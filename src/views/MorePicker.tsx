@@ -5,7 +5,7 @@ import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { moreText } from "../i18n/more";
 import type { CorrelationMethod, DataColumn } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
-import { MAX_HIDDEN_GROUPS } from "./analysisChoices";
+import { MAX_HIDDEN_GROUPS, madeFirst } from "./analysisChoices";
 import { MANY_ANSWERS, MAX_STEPS, TASKS, USUAL_CUT, markId, readKey, stepOf, type MoreForm } from "./moreChoices";
 
 type Part = { form: MoreForm; columns: DataColumn[]; choices: Choices; change: (patch: Partial<Choices>) => void };
@@ -85,7 +85,7 @@ const Shares: React.FC<Part> = ({ form, columns, choices, change }) => {
       <legend className="field-label">{t.raked}</legend>
       <p className="sheet-meta">{t.rakedHint}</p>
       <div className="da-columns">
-        {form.otherOptions.map((c) => (
+        {madeFirst(form.otherOptions).map((c) => (
           <label key={c.key} className="da-check">
             <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => change({ others: flip(form.others, c.key) })} />
             <bdi>{c.name}</bdi>
@@ -314,7 +314,7 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
             <legend className="field-label">{t.held}</legend>
             <p className="sheet-meta">{t.heldHint}</p>
             <div className="da-columns">
-              {form.otherOptions.map((c) => (
+              {madeFirst(form.otherOptions).map((c) => (
                 <label key={c.key} className="da-check">
                   <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => change({ others: flip(form.others, c.key) })} />
                   <bdi>{c.name}</bdi>

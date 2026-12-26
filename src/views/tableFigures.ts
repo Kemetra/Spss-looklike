@@ -251,6 +251,8 @@ const bare = (header: string) => header.replace(/\s*(%|\((count|العدد)\))$/
 /** The drawings of the tables of a result. `drawn`: what its report has drawn already. */
 export function tableFigures(result: DataAnalysisResult, tables: Table[], locale: "ar" | "en", drawn: ReportFigure[]): ReportFigure[] {
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
+  // The marks keep "95% CI" in its own order beside an Arabic word.
+  const interval = L(["[95% CI]", "\u200e[95% CI]\u200e"]);
   const shown = tables.flatMap(shownOf);
   const of = (id: string) => shown.filter((t) => t.id === id);
   const made: ReportFigure[] = [];
@@ -286,7 +288,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
     });
     if (rows.length < (plan.least ?? 2) || rows.length > MOST) return [];
     const heading = (c: string) => (c === "p" ? "p" : c === "p_holm" ? L(["p (Holm)", "p (هولم)"]) : c === "beta" ? "β" : shortHeading(t.headers[t.columns.indexOf(c)]));
-    const lines = plan.value === "b" && plan.low === "b_lowest" ? "" : " [95% CI]";
+    const lines = plan.value === "b" && plan.low === "b_lowest" ? "" : ` ${interval}`;
     return [
       {
         type: "forest",
@@ -323,7 +325,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
     const rows = [...range(effects.keys.length).flatMap((i) => row(effects, i, "ci_low", "ci_high", effects.names[i])), ...range(indirect.keys.length).flatMap((i) => row(indirect, i, "boot_low", "boot_high", indirect.names[i]))];
     if (rows.length > 1 && rows.length <= MOST) {
       const name: Pair = ["The total, direct and indirect relationships with their 95% intervals", "العلاقة الكلية والمباشرة وغير المباشرة مع فترات الثقة 95%"];
-      made.push({ type: "forest", title: L(name), caption: L(["All of them are B values in the units of the result, so they can be compared.", "كلها معاملات B بوحدة النتيجة، لذلك يمكن مقارنتها ببعضها."]), x: L(name), none: 0, heads: ["B [95% CI]"], rows });
+      made.push({ type: "forest", title: L(name), caption: L(["All of them are B values in the units of the result, so they can be compared.", "كلها معاملات B بوحدة النتيجة، لذلك يمكن مقارنتها ببعضها."]), x: L(name), none: 0, heads: [`B ${interval}`], rows });
     }
   }
 

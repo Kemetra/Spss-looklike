@@ -1,10 +1,11 @@
 import React from "react";
+import { ColumnOptions } from "../components/ColumnOptions";
 import { PathDiagram } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { DataColumn } from "../types/dataAnalysis";
-import { MAX_MEDIATORS, type Choices, type readChoices } from "./analysisChoices";
+import { MAX_MEDIATORS, madeFirst, type Choices, type readChoices } from "./analysisChoices";
 
 type Model = NonNullable<ReturnType<typeof readChoices>["model"]>;
 
@@ -30,19 +31,14 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
       </label>
       <select id={id} className="select" value={value} onChange={(e) => change(patchOf(field, e.target.value))}>
         <option value="">{t.choose}</option>
-        {list.map((c) => (
-          <option key={c.key} value={c.key}>
-            {c.name}
-            {c.description ? ` - ${c.description}` : ""}
-          </option>
-        ))}
+        <ColumnOptions columns={list} />
       </select>
     </div>
   );
 
   const checks = (list: DataColumn[], chosen: string[], field: "mediators" | "covariates") => (
     <div className="da-columns">
-      {list.map((c) => {
+      {madeFirst(list).map((c) => {
         const place = chosen.indexOf(c.key);
         return (
           <label key={c.key} className="da-check">

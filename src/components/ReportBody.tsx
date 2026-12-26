@@ -128,7 +128,7 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
 /** The first sentence is the answer, unless it is only the first line of a list such as an average for each column. */
 export function isAnswer([first, second]: string[]): boolean {
   const frame = (text: string) => text.replace(/«[^»]*»|“[^”]*”|[-\d.\u200e]+/g, "");
-  return second !== undefined && frame(first) !== frame(second);
+  return first !== undefined && (second === undefined || frame(first) !== frame(second));
 }
 
 /** Tables and drawings for the reader who asks for more. */

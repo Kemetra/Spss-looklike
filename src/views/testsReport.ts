@@ -103,6 +103,9 @@ interface Tools {
   ltr: (s: string) => string;
 }
 
+/** What a missing proof does not say, in the gender of the noun: وجود فرق، وجود علاقة. */
+export const notProof = (what: string) => (/^علاقة/.test(what) ? "وهذا لا يثبت عدم وجودها" : "وهذا لا يثبت عدم وجوده");
+
 /** The sentences and the notes under the tables. Both are empty for the other analyses. */
 export function describeTests(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools): { paragraphs: string[]; footnotes: string[] } {
   const paragraphs: string[] = [];
@@ -113,7 +116,7 @@ export function describeTests(result: DataAnalysisResult, { locale, label, num, 
   const notEnough = (enWhat: string, arWhat: string, p: number) =>
     say(
       `There is no sufficient evidence of ${enWhat} (${pText(p)}). This does not prove that there is none.`,
-      `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، وهذا لا يثبت عدم وجوده.`,
+      `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، ${notProof(arWhat)}.`,
     );
   const find = (id: string) => result.tables.find((t) => t.id === id);
   const value = (id: string, col: string, row: string | number = 0): number | null => {

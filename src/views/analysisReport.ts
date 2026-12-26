@@ -5,7 +5,7 @@ import { describePairs, pairsOf } from "./pairs";
 import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
-import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
+import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof } from "./testsReport";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
@@ -528,7 +528,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const notEnough = (enWhat: string, arWhat: string, p?: number) =>
     [
       `There is no sufficient evidence of ${enWhat}${p === undefined ? "" : ` (${pText(p)})`}. This does not prove that there is none.`,
-      p === undefined ? `لا توجد أدلة كافية على وجود ${arWhat}. وهذا لا يثبت عدم وجوده.` : `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، وهذا لا يثبت عدم وجوده.`,
+      p === undefined ? `لا توجد أدلة كافية على وجود ${arWhat}. ${notProof(arWhat)}.` : `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، ${notProof(arWhat)}.`,
     ] as const;
 
   if (result.analysis === "descriptives") {
