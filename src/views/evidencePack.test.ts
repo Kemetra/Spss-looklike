@@ -100,6 +100,21 @@ describe("a pack of evidence", () => {
     }
   }, 20_000);
 
+  it("keeps every part of a statistic on one line, and changes no letter of it", () => {
+    for (const locale of ["en", "ar"] as const) {
+      const files = packFiles(ask(["anova", "correlation"].map((id) => item(id)), { locale, chapter: chapterOf(["anova", "correlation"]) }));
+      const told = (JSON.parse(file(files, "study.json")) as { hypotheses: { found: { numbers: string[] }[] }[] }).hypotheses.flatMap((h) => h.found.flatMap((f) => f.numbers));
+      const parts = [...page(files).querySelectorAll(".part")].map((x) => x.textContent!);
+      const read = (text: string) => text.replace(/\u200e/g, "").replace(/\u00a0/g, " ");
+      expect(read(parts.join(" "))).toBe(told.join(" "));
+      // "p =" is never apart from its number, and the two numbers of "F(2, 57)" are one part.
+      expect(parts.filter((x) => / [=<>] /.test(x))).toEqual([]);
+      expect(parts.some((x) => /^\W*F\(\d+, [\d.]+\)\u00a0=/.test(x))).toBe(true);
+      expect(parts.filter((x) => /CI/.test(x)).every((x) => /95%\u00a0CI \[\S+,\u00a0\S+\]/.test(x))).toBe(true);
+      expect(parts.every((x) => (x.match(/[=<>[]/g) ?? []).length === 1)).toBe(true);
+    }
+  });
+
   it("holds no table that tells what one row of the file holds, in any kind of analysis", () => {
     // The app names such a row by its place in the file. A pack with the answers has them.
     const rows = (answers: boolean) => {
