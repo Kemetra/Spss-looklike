@@ -70,6 +70,8 @@ export interface ChapterChange {
   /** Columns whose people came back. */
   back: string[];
   scales: { name: string; added: string[]; removed: string[] }[];
+  /** Answers of a column that count as one since. */
+  joined: { column: string; texts: string[]; to: string }[];
   /** Hypotheses that came with it. */
   added: string[];
   /** Hypotheses that got another analysis, with the results they had. */
@@ -119,6 +121,7 @@ function readChange(raw: unknown): ChapterChange[] {
       out: list(raw.out).flatMap(({ column, text, side, count }) => (isText(column) && isText(text) && isCount(count) ? [{ column, text, count, ...((side === "below" || side === "above") && { side }) }] : [])),
       back: texts(raw.back),
       scales: list(raw.scales).flatMap((s) => (isText(s.name) ? [{ name: s.name, added: texts(s.added), removed: texts(s.removed) }] : [])),
+      joined: list(raw.joined).flatMap((j) => (isText(j.column) && isText(j.to) && isTexts(j.texts) ? [{ column: j.column, texts: j.texts, to: j.to }] : [])),
       added: texts(raw.added),
       replaced: list(raw.replaced).flatMap((r) => (isText(r.hypothesis) ? [{ hypothesis: r.hypothesis, results: readLinks(r.results) }] : [])),
       described: texts(raw.described),
