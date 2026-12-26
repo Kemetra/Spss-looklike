@@ -8,7 +8,7 @@ import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
 import { modelView } from "./modelView";
-import { cellOf, KEYS, keyNumbers, partsOfReport } from "./presentation";
+import { cellOf, KEYS, keyNumbers, partsOfReport, statParts, type KeyNumber } from "./presentation";
 import { reportsOf, tablesBefore } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { choiceFor, newChoice, publication, tablesIn, withoutPeople } from "./publication";
@@ -25,10 +25,11 @@ describe.each(RESULTS)("the four views of %s", (_, result) => {
     const report = buildReport(result, locale);
     const cells = new Set(tablesOf(report).flatMap((t) => t.rows.flat()));
     // A kind without numbers of its own shows what its tests say, in the words that the chapter uses.
-    const said = [String(result.rowsUsed), ...findingsOf(result, locale).map((f) => f.stat)];
+    const said = findingsOf(result, locale).map((f) => f.stat.replace(/\u200e/g, ""));
     // The people of each pair are the fewest and the most, two cells of one table.
     const isCell = (v: string) => cells.has(v) || (/^\D*(\d+) (to|إلى) (\d+)$/.exec(v)?.filter((x) => /^\d+$/.test(x)).every((x) => cells.has(x)) ?? false);
-    for (const k of keyNumbers(result, report)) expect(isCell(k.value) || said.includes(k.value), `${k.name}: ${k.value}`).toBe(true);
+    const whole = (k: KeyNumber) => [k.term ? `${k.term} = ${k.value}` : k.value, ...(k.beside?.split(" · ") ?? [])].join(", ");
+    for (const k of keyNumbers(result, report)) expect(isCell(k.value) || k.value === String(result.rowsUsed) || said.includes(whole(k)), `${k.name}: ${k.value}`).toBe(true);
     // Each table stands in the details once.
     const placed = partsOfReport(report).flatMap((p) => p.cards.flatMap((c) => c.tables));
     expect(placed).toHaveLength(tablesOf(report).length);
@@ -181,6 +182,14 @@ describe("what a reader has to keep in mind", () => {
     const people = (r: DataAnalysisResult) => keyNumbers(r, buildReport(r, "en")).at(-1)!;
     expect(people(usual)).toMatchObject({ value: "120", beside: "of 120 in the file" });
     expect(people(some)).toMatchObject({ name: "People in each pair", value: "113 to 120" });
+  });
+
+  it("sets only the number of a test large, and the rest of what it says small beside it", () => {
+    expect(statParts("\u200eF(1.813, 105.17) = 13.207, ηp² = 0.185, p < .001\u200e")).toEqual({ term: "F(1.813, 105.17)", value: "13.207", beside: "ηp² = 0.185 · p < .001" });
+    expect(statParts("κ = 0.412, 95% CI [0.201, 0.622]")).toEqual({ term: "κ", value: "0.412", beside: "95% CI [0.201, 0.622]" });
+    expect(statParts("68.3%, p = .235")).toEqual({ value: "68.3%", beside: "p = .235" });
+    const ticks = with_("choices_ticks", {});
+    expect(keyNumbers(ticks, buildReport(ticks, "en"))[0]).toMatchObject({ term: "χ²(1)", value: "0.587", beside: "p > .999" });
   });
 
   it("gives the interval of RMSEA its own level", () => {

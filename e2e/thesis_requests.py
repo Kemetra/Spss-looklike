@@ -215,7 +215,6 @@ def main():
                 page.get_by_text("تعليقات من لقاء أو ورقة أو رسالة").click()
             field.fill(COMMENT)
             button("أضف").click()
-            page.locator(".dk-page article button[aria-expanded]").first.click()
             button("اعرض ما سيغيّره هذا التعليق").click()
             expect(page.locator(".ch-request")).to_contain_text("تعليق المشرف")
             send.click()

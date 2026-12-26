@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { AiChangeReply, AiTask } from "../types/ai";
+import type { AiChanges, AiTask } from "../types/ai";
 import type { DataColumn, DatasetSummary, Exclusion, Preparation } from "../types/dataAnalysis";
 import { isSameData, type Choices, type Made } from "./analysisChoices";
 import type { PlannedKind } from "./assistantPlan";
@@ -30,15 +30,15 @@ export type MapChange = { id: string } & (
   | { type: "join"; column: string; texts: string[]; to: string; unknown: string[] }
   /** `turn`: whether an added item runs against the others; null until the person says so. */
   | { type: "scale"; key: string; turn: Record<string, boolean | null>; remove: string[] }
-  /** A new question, or an analysis for a hypothesis of the chapter. `instead`: the description in the chapter that it takes the place of. */
-  | { type: "test"; hypothesis: string | null; text: string; choices: Choices; reason: string; instead?: string }
+  /** A new question, or an analysis for a hypothesis of the chapter. `instead`: the description in the chapter that it takes the place of. `describes`: it stands before the hypotheses, because the plan names it. */
+  | { type: "test"; hypothesis: string | null; text: string; choices: Choices; reason: string; instead?: string; describes?: true }
 );
 export type ChangeOf<T extends MapChange["type"]> = Extract<MapChange, { type: T }>;
 export const isChange = <T extends MapChange["type"]>(type: T) => (c: MapChange): c is ChangeOf<T> => c.type === type;
 
 /** Analyses that describe the data and test no hypothesis. */
 const DESCRIBES: readonly string[] = ["descriptives", "item_table", "reliability", "steadiness", "find_factors"];
-export const describes = (choices: Choices) => DESCRIBES.includes(choices.kind);
+export const describes = (change: Pick<ChangeOf<"test">, "choices" | "describes">) => change.describes === true || DESCRIBES.includes(change.choices.kind);
 /** Checks of how far the items of an axis go together. They name the items, not the axis. */
 export const isAgreement = ({ kind }: Pick<Choices, "kind">) => kind === "reliability" || kind === "steadiness";
 
@@ -87,7 +87,7 @@ export const scalesOf = ({ axes }: Preparation) => axes.filter((a) => !a.items.s
 const id = () => crypto.randomUUID();
 /** What the reply asks for, as changes that fit this study. Those that do not are counted. */
 export function changesOfReply(
-  reply: AiChangeReply,
+  reply: AiChanges,
   data: DatasetSummary,
   preparation: Preparation,
   hypotheses: Hypothesis[],
@@ -302,7 +302,7 @@ export function isWhole(change: MapChange, data: DatasetSummary, answers: MapAns
   if (change.type === "join") return joins(change, data);
   if (change.type === "leave_out") return change.answers.length > 0 || change.below !== null || change.above !== null;
   if (change.type === "scale") return change.remove.length + Object.keys(change.turn).length > 0 && Object.values(change.turn).every((t) => t !== null);
-  if (change.type === "test") return (change.text.trim() !== "" || describes(change.choices)) && isReady(after, newStep(change.choices), answers);
+  if (change.type === "test") return (change.text.trim() !== "" || describes(change)) && isReady(after, newStep(change.choices), answers);
   return true;
 }
 export const choicesOf = (change: ChangeOf<"test">, answers: MapAnswers): Choices => answered(change.choices, answers);
@@ -310,20 +310,20 @@ export const choicesOf = (change: ChangeOf<"test">, answers: MapAnswers): Choice
 /** Whether the study has this very analysis already. */
 export const isThere = (steps: Step[], choices: Choices) => steps.some((s) => sameChoices(s.made.work.choices, choices));
 
-/** What a service gets to read: the request, and what the study is made of. No result and no answer of a participant. */
-export function changeTask(request: string, chapter: Chapter, items: OutputItem[], data: DatasetSummary, preparation: Preparation, kinds: Record<PlannedKind, readonly [string, string]>, locale: "ar" | "en"): AiTask {
+/** The open data by one name: another working copy or another file has other columns under the same keys. */
+export const fileKey = (data: DatasetSummary | null, entry: string | null): string | null => (data ? `${data.sha256}|${data.sheet}|${entry}` : null);
+
+/** What the study is made of, for a service. No result and no answer of a participant. */
+export function studyForAi(chapter: Chapter, items: OutputItem[], data: DatasetSummary, preparation: Preparation, kinds: Record<PlannedKind, readonly [string, string]>, language: "ar" | "en") {
   const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? key;
-  const comma = locale === "ar" ? "، " : ", ";
   const said = (itemId: string) => {
     const item = items.find((i) => i.id === itemId);
     if (!item || !isStep(item)) return [];
     const { choices } = item.made.work;
-    return [`${kinds[choices.kind as PlannedKind]?.[0] ?? choices.kind}: ${keysOf(choices).map(nameOf).join(comma)}`];
+    return [`${kinds[choices.kind as PlannedKind]?.[0] ?? choices.kind}: ${keysOf(choices).map(nameOf).join(language === "ar" ? "، " : ", ")}`];
   };
   return {
-    task: "change",
-    language: locale,
-    request: request.trim(),
+    language,
     hypotheses: chapter.hypotheses.map((h) => ({ text: h.text, analyses: h.results.flatMap((l) => said(l.itemId)) })),
     scales: scalesOf(preparation).map(({ key, name, items: keys }) => ({ key, name, items: keys })),
     left_out: [...new Set((preparation.excluded ?? []).flatMap((e) => (e.type === "rows" ? [] : [e.column])))],
@@ -331,3 +331,12 @@ export function changeTask(request: string, chapter: Chapter, items: OutputItem[
     analyses: analysesForAi(data, kinds),
   };
 }
+type StudyForAi = ReturnType<typeof studyForAi>;
+/** What a service gets to read for one request. */
+export const changeTask = (request: string, study: StudyForAi): AiTask => ({ task: "change", request: request.trim(), ...study });
+/** The same for the comments of a supervisor, with the words that each marks in the thesis. */
+export const commentsTask = (comments: { text: string; quote: string }[], study: StudyForAi): AiTask => ({
+  task: "comments",
+  comments: comments.map(({ text, quote }) => ({ text: text.trim(), ...(quote.trim() && { marked: quote.trim() }) })),
+  ...study,
+});

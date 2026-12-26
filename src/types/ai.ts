@@ -36,6 +36,7 @@ export type AiTask =
   | { task: "plan"; language: Language; request: string; hypotheses: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "map"; language: Language; sections: AiPlanSection[]; questionnaire: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "change"; language: Language; request: string; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
+  | { task: "comments"; language: Language; comments: { text: string; marked?: string }[]; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "explain" | "draft"; language: Language; result: AiResultText }
   | { task: "answer"; language: Language; question: string; hypotheses: AiDecided[]; changes: string[]; results: AiResultText[]; columns: string[]; analyses: string[] }
   | { task: "review"; language: Language; paragraphs: string[]; results: AiResultText[] }
@@ -132,8 +133,7 @@ export interface ClaudeAnswer {
 }
 
 /** What a request asks to change. Columns, scales and steps are named as in a plan. */
-export interface AiChangeReply {
-  type: "change";
+export interface AiChanges {
   /** `answers` as the request says them; `quote`: the words of the request that say who. */
   leaveOut: { column: string; answers: string[]; below: number | null; above: number | null; quote: string }[];
   bringBack: string[];
@@ -146,11 +146,14 @@ export interface AiChangeReply {
   dropped: number;
   note: string;
 }
+export type AiChangeReply = AiChanges & { type: "change" };
 
 export type AiReply =
   | { type: "plan"; steps: AiStep[]; dropped: number; note: string }
   | { type: "map"; hypotheses: AiHypothesis[]; axes: AiAxis[]; steps: AiStep[]; dropped: number; lost: number; note: string }
   | AiChangeReply
+  /** `number`: the place of the comment in the list that was sent, from 1. One that was passed over is not there. */
+  | { type: "comments"; comments: (AiChanges & { number: number })[] }
   | { type: "text"; segments: AiSegment[] }
   | { type: "answer"; sentences: AiSentence[]; suggestion: string }
   | { type: "review"; findings: AiFinding[]; dropped: number }

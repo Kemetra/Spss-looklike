@@ -1,9 +1,3 @@
-.vv-ask {
-  margin: 0;
-  font-size: 1.35rem;
-  line-height: 1.5;
-}
-
 .vv-answer {
   display: flex;
   flex-direction: column;
@@ -28,16 +22,10 @@
   margin-block-end: var(--sp-3);
 }
 
-.vv-source .link,
-.vv-all .link {
+.vv-source .link {
   text-align: start;
 }
 
 .vv-clock {
   font-variant-numeric: tabular-nums;
-}
-
-.vv-ready {
-  margin-inline-start: var(--sp-2);
-  white-space: nowrap;
 }

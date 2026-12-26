@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { AiChangeReply } from "../types/ai";
+import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { isStep, reopen, repeatStep } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
-import { changesOfReply, choicesOf, describes, effectOf, followAnswers, hasSeen, isChange, isWhole, knownAnswers, linkedSteps, questionsAbout, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import { answered, reopened, replyTo } from "./commentReply";
+import { changesNow, readingOf, withReadings } from "./commentReading";
+import type { CommentCard } from "./comments";
+import { changesOfReply, choicesOf, describes, effectOf, fileKey, followAnswers, hasSeen, isChange, isWhole, knownAnswers, linkedSteps, questionsAbout, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import type { MethodId } from "./plannedMethods";
 import { sameHypothesis } from "./planText";
 import type { Describing } from "./chapterNeeds";
 import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
@@ -21,6 +25,8 @@ export interface Draft {
   from: "person" | "supervisor" | "chapter";
   /** The hypothesis that the person wants an analysis for. */
   about: string | null;
+  /** The card of the supervisor's comment that this answers. */
+  comment: string | null;
   /** "words": still to be read. "open": a list of changes to approve. */
   state: "words" | "open" | "running" | "finished";
   changes: MapChange[];
@@ -31,11 +37,15 @@ export interface Draft {
   cannot: string[];
   note: string;
   dropped: number;
+  /** The changes that the assistant found, by id. */
+  found: string[];
   /** By the id of a result or of a change. */
   progress: Record<string, Progress>;
 }
 
 const names = (data: DatasetSummary, keys: string[]) => keys.map((k) => data.columns.find((c) => c.key === k)?.name ?? k);
+
+type Sentence = (choices: ChangeOf<"test">["choices"]) => string;
 
 /** Changes to a study that has results already. Lives in the app, so that a request can come from any page. */
 export function useMapChange(session: ReturnType<typeof useDataAnalysis>, outputs: ReturnType<typeof useOutputs>) {
@@ -60,7 +70,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   // The list belongs to one working copy of a file. Another one has other columns.
-  const file = data ? `${data.sha256}|${data.sheet}|${entry}` : null;
+  const file = fileKey(data, entry);
   const last = useRef(file);
   useEffect(() => {
     if (last.current !== file) leave();
@@ -120,13 +130,25 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     // A change that is being made is finished first.
     if (running) return;
     setError(null);
-    setDraft({ id: crypto.randomUUID(), about: null, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, progress: {}, ...first });
+    setDraft({ id: crypto.randomUUID(), about: null, comment: null, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, found: [], progress: {}, ...first });
   };
-  const begin = (request: string, from: Draft["from"] = "person") => start({ request, from });
-  const receive = (reply: AiChangeReply, sentence: (choices: ChangeOf<"test">["choices"]) => string, locale: "ar" | "en") => {
-    if (!data) return;
+  const begin = (request: string) => start({ request, from: "person" });
+  /** A reply as a list to approve. */
+  const listOf = (reply: AiChanges, data: DatasetSummary, sentence: Sentence, locale: "ar" | "en") => {
     const read = changesOfReply(reply, data, preparation, chapter?.hypotheses ?? [], sentence, locale);
-    edit(() => ({ state: "open", changes: read.changes, dropped: read.dropped, cannot: reply.cannot, note: reply.note }));
+    return { state: "open" as const, ...read, found: read.changes.map((c) => c.id), cannot: reply.cannot, note: reply.note };
+  };
+  const receive = (reply: AiChanges, sentence: Sentence, locale: "ar" | "en") => {
+    if (!data || !file) return;
+    // The reading stays with the comment, so that it is not sent again.
+    const { comment } = draft ?? {};
+    if (comment) outputs.setComments((desk) => withReadings(desk, [comment], [{ ...reply, number: 1 }], file, chapter ?? NEW_CHAPTER));
+    edit(() => listOf(reply, data, sentence, locale));
+  };
+  /** A comment of the supervisor. What was read in it opens as a list. Without a reading, its words do. */
+  const beginComment = (card: CommentCard, sentence: Sentence, locale: "ar" | "en") => {
+    const reading = readingOf(card, file);
+    start({ request: card.text.trim(), from: "supervisor", comment: card.id, ...(reading && data && listOf(changesNow(reading, chapter ?? NEW_CHAPTER), data, sentence, locale)) });
   };
 
   /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
@@ -151,7 +173,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   /** `record` goes to Output before anything runs. */
-  const approve = async ({ record, title }: { record: string; title: string }) => {
+  const approve = async ({ record, title, locale }: { record: string; title: string; locale: "ar" | "en" }) => {
     if (!data || !draft || !effect || !ready) return;
     const { again, renewed, preparation: next, people } = effect;
     // Words that the chapter has already are no new hypothesis.
@@ -159,6 +181,11 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const made = new Map<string, LinkedResult[]>();
     const mine = (turn.current += 1);
     const left = () => turn.current !== mine;
+    const failed = new Set<string>();
+    const show = (id: string, progress: Progress) => {
+      if (progress.state === "failed") failed.add(id);
+      set(id, progress);
+    };
     const at = new Date().toISOString();
     setError(null);
     setDraft({ ...draft, state: "running", progress: Object.fromEntries([...again.map((s) => s.id), ...tests.map((c) => c.id)].map((id) => [id, { state: "waiting", error: null }])) });
@@ -173,7 +200,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     outputs.addText(record, title);
 
     // The chapter says what changed before the first new number is there.
-    const fresh = tests.filter((c) => c.hypothesis === null && !describes(c.choices));
+    const fresh = tests.filter((c) => c.hypothesis === null && !describes(c));
     const own = new Map(fresh.map((c) => [c.id, crypto.randomUUID()]));
     const change: ChapterChange = {
       id: draft.id,
@@ -201,8 +228,9 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     }));
 
     try {
-      await makeAgain(change.again, next, left, set);
+      await makeAgain(change.again, next, left, show);
     } catch (e) {
+      change.again.forEach((id) => failed.add(id));
       setError(e);
     }
     if (left()) return;
@@ -210,11 +238,11 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       tests.map((c) => choicesOf(c, draft.answers)),
       {
         stopped: left,
-        start: (n) => set(tests[n].id, { state: "running", error: null }),
+        start: (n) => show(tests[n].id, { state: "running", error: null }),
         end: (n, outcome) => {
           const test = tests[n];
-          if ("error" in outcome) return set(test.id, { state: "failed", error: outcome.error });
-          set(test.id, { state: "done", error: null });
+          if ("error" in outcome) return show(test.id, { state: "failed", error: outcome.error });
+          show(test.id, { state: "done", error: null });
           const { itemId } = outcome;
           if (!itemId || left()) return;
           const target = test.hypothesis ?? own.get(test.id);
@@ -237,7 +265,23 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
         },
       },
     );
+    if (draft.comment && !left()) {
+      // A part without a change, or one that the person took out, is still to be answered.
+      const whole = failed.size === 0 && draft.cannot.length === 0 && draft.dropped === 0 && draft.found.every((id) => draft.changes.some((c) => c.id === id));
+      outputs.setComments((desk, { chapter, items }) => {
+        const said = chapter?.changes?.find((c) => c.id === change.id);
+        if (!chapter || !said) return desk;
+        const reply = replyTo(said, chapter, items, said.again.filter((id) => !failed.has(id)).length, locale);
+        return desk.map((c) => (c.id === draft.comment ? answered(c, said.id, reply, whole) : c));
+      });
+    }
     setDraft((d) => (d?.id === change.id ? { ...d, state: "finished" } : d));
+  };
+
+  /** How many changes that fit the study a comment asks for. Null when it was not read for these data, or when its changes were made. */
+  const asks = (card: CommentCard): number | null => {
+    const reading = card.answers ? null : readingOf(card, file);
+    return reading && data && changesOfReply(changesNow(reading, chapter ?? NEW_CHAPTER), data, preparation, chapter?.hypotheses ?? [], () => "", "en").changes.length;
   };
 
   const latest = chapter?.changes?.at(-1) ?? null;
@@ -269,6 +313,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
         hypotheses: ch.hypotheses.filter((h) => !latest.added.includes(h.id)).map((h) => ({ ...h, results: latest.replaced.find((r) => r.hypothesis === h.id)?.results ?? h.results })),
         changes: ch.changes?.filter((c) => c.id !== latest.id),
       }));
+      outputs.setComments((desk) => desk.map((c) => reopened(c, latest.id)));
       setDraft(null);
     } catch (e) {
       setError(e);
@@ -278,19 +323,21 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   };
 
   return {
-    draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going,
-    begin, receive, approve, goBack,
+    draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going, file, asks,
+    begin, beginComment, receive, approve, goBack,
     /** What the chapter still needs, as a list to approve. */
-    complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", ...(instead && { instead }) })) }),
+    complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", describes: true as const, ...(instead && { instead }) })) }),
     /** An analysis for a hypothesis that has none, chosen by hand. */
     choose: (hypothesis: string) => start({ request: "", from: "chapter", state: "open", about: hypothesis }),
     /** The reason for a change that was made before, for the chapter. */
     explain: (id: string, why: string) => outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes?.map((c) => (c.id === id ? { ...c, why } : c)) })),
+    /** A method that the plan names and the study does not need any more. */
+    notNeeded: (id: MethodId) => outputs.changeChapter((ch) => ({ ...ch, named: ch.named?.map((n) => (n.id === id ? { ...n, off: true } : n)) })),
     /** The list without the assistant, to be filled by hand. */
     byHand: () => edit(() => ({ state: "open" })),
     /** Back to the words of the request. */
     rewrite: () => {
-      edit(() => ({ state: "words", changes: [], cannot: [], note: "", dropped: 0 }));
+      edit(() => ({ state: "words", changes: [], cannot: [], note: "", dropped: 0, found: [] }));
       forget();
     },
     say: (request: string) => edit(() => ({ request })),

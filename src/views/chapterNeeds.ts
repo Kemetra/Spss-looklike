@@ -4,12 +4,15 @@ import { NO_CHOICES, questionOf, type Choices } from "./analysisChoices";
 import { DESCRIBING, decide, isLinked, isTold, newLink, resolve, type Chapter, type ChapterChange, type Hypothesis } from "./chapter";
 import { fileColumnOf, isAgreement, linkedSteps } from "./mapChange";
 import type { OutputItem } from "./outputs";
+import { compareMethods, extrasOf, isUsual, keysOfResult, type Compared, type Extra, type Named } from "./plannedMethods";
 import { plainText, suggestOrder } from "./questionnaire";
-import { sameKeys } from "./thesisMap";
+import { NO_ANSWERS, isReady, newStep, sameKeys } from "./thesisMap";
 
 /** What a results chapter holds besides its tests, and what is not in it yet. All of it is found here: nothing is sent. */
 
-export type DescribingKind = "sample" | "axes" | "reliability";
+export type DescribingKind = "sample" | "axes" | "reliability" | Extra;
+/** In the order of a chapter. */
+export const DESCRIBING_KINDS: readonly DescribingKind[] = ["sample", "axes", "shape", "reliability", "omega", "factors", "relations", "ranks"];
 /** An analysis that describes the study and tests nothing. */
 export interface Describing {
   kind: DescribingKind;
@@ -78,12 +81,32 @@ export function sampleColumns(data: DatasetSummary, used: string[]): DataColumn[
   return free.filter((c) => chosen.includes(c));
 }
 
+/** What the plan names besides: the shape of the answers, omega, the factors of the items, and the correlations. */
+function extrasFor(data: DatasetSummary, used: string[], axes: DataColumn[], extras: ReadonlySet<Extra>): Describing[] {
+  const start = { ...NO_CHOICES, ...analysisStart() };
+  const items = axes.map((axis) => ({ axis, items: itemsOf(axis) })).filter((a) => a.items.length > 0);
+  const amounts = data.columns.filter((c) => used.includes(c.key) && c.kind === "numeric" && !c.categorical && c.origin?.type !== "score");
+  const measured = [...axes, ...amounts];
+  // A total and its own parts hold the same answers.
+  const parts = measured.filter((c) => !(c.origin?.type === "score" && c.origin.total));
+  const names = (list: DataColumn[]) => list.map((c) => c.name);
+  const keys = (list: DataColumn[]) => list.map((c) => c.key);
+  const all: Describing[] = [
+    { kind: "shape", choices: { ...start, kind: "descriptives", chosen: keys(measured), shape: true }, names: names(measured) },
+    ...items.map(({ axis, items: own }): Describing => ({ kind: "omega", choices: { ...start, kind: "steadiness", task: "once", chosen: own }, names: [axis.name] })),
+    { kind: "factors", choices: { ...start, kind: "find_factors", chosen: [...new Set(items.flatMap((a) => a.items))] }, names: items.map((a) => a.axis.name) },
+    ...(["pearson", "spearman"] as const).map((method): Describing => ({ kind: method === "pearson" ? "relations" : "ranks", choices: { ...start, kind: "correlation", method, chosen: keys(parts) }, names: names(parts) })),
+  ];
+  // What the form would not take, such as a correlation of one column, is not offered.
+  return all.filter((d) => extras.has(d.kind as Extra) && d.choices.chosen.length > 0 && isReady(data, newStep(d.choices), NO_ANSWERS));
+}
+
 /**
  * The analyses that describe a study which uses these columns, without those that are there already. `roles`: what the
  * person said about columns of whole numbers. `sure`: kinds that need no look, because a result of theirs is there and
- * does not say what it is about.
+ * does not say what it is about. `extras`: what only this plan asks for.
  */
-export function describingFor(data: DatasetSummary, used: string[], have: Have[] = [], groups: string[] = [], roles: Choices["roles"] = {}, sure: ReadonlySet<DescribingKind> = new Set()): Describing[] {
+export function describingFor(data: DatasetSummary, used: string[], have: Have[] = [], groups: string[] = [], roles: Choices["roles"] = {}, sure: ReadonlySet<DescribingKind> = new Set(), extras: ReadonlySet<Extra> = new Set()): Describing[] {
   const start = { ...NO_CHOICES, ...analysisStart() };
   const list: Describing[] = [];
   const isScore = (key: string) => data.columns.some((c) => c.key === key && c.origin?.type === "score");
@@ -123,15 +146,30 @@ export function describingFor(data: DatasetSummary, used: string[], have: Have[]
       list.push({ kind: "reliability", choices: { ...start, kind: "reliability", chosen: items }, names: [axis.name], ...(before && { instead: before.id }) });
     }
   }
-  return list;
+  const more = extrasFor(data, used, axes, extras);
+  return DESCRIBING_KINDS.flatMap((kind) => [...list, ...more].filter((d) => d.kind === kind));
 }
 
 const KIND_OF: Partial<Record<string, DescribingKind>> = { descriptives: "sample", item_table: "axes", reliability: "reliability", steadiness: "reliability" };
 /** Analyses that say which columns belong together, before any of them is used. */
 const LOOKS: readonly string[] = [...Object.keys(KIND_OF), "find_factors"];
 
+/** What a map brings to a chapter before its analyses have run. */
+export interface Coming {
+  used: string[];
+  groups: string[];
+  roles: Choices["roles"];
+  /** The methods that its plan names. */
+  named: Named[];
+  /** What its analyses will be, by the keys of `plannedMethods.ts`. */
+  keys: string[];
+}
+
+/** The methods that the results of a chapter are. */
+export const keysOfChapter = (chapter: Chapter, items: OutputItem[]) => items.flatMap((i) => (i.kind === "analysis" && isLinked(chapter, i.id) ? keysOfResult(i.result) : []));
+
 /** What describes the study in a chapter and is not in it yet. null: no result of the chapter comes from the data that are open. */
-export function describingLeft(chapter: Chapter, items: OutputItem[], data: DatasetSummary, open: string | null, more: { used: string[]; groups: string[]; roles: Choices["roles"] } = { used: [], groups: [], roles: {} }): Describing[] | null {
+export function describingLeft(chapter: Chapter, items: OutputItem[], data: DatasetSummary, open: string | null, more: Coming = { used: [], groups: [], roles: {}, named: [], keys: [] }): Describing[] | null {
   // The first hypotheses of a chapter bring every description that is in Output with them.
   const empty = chapter.hypotheses.length + chapter.before.length === 0;
   const all: Chapter = empty ? { ...chapter, before: items.filter((i) => i.kind === "analysis" && DESCRIBING.includes(i.result.analysis)).map((i) => newLink(i.id)) } : chapter;
@@ -146,7 +184,8 @@ export function describingLeft(chapter: Chapter, items: OutputItem[], data: Data
   const have = steps.map((s) => ({ id: s.id, choices: s.made.work.choices }));
   const old = new Set(chapter.before.map((l) => l.itemId));
   // Only a result that stands before the hypotheses can give way to another.
-  return describingFor(data, used, have, groups, roles, sure).map(({ instead, ...d }) => ({ ...d, ...(instead && old.has(instead) && { instead }) }));
+  const extras = extrasOf(more.named.length > 0 ? more.named : (chapter.named ?? []), new Set([...keysOfChapter(all, items), ...more.keys]));
+  return describingFor(data, used, have, groups, roles, sure, extras).map(({ instead, ...d }) => ({ ...d, ...(instead && old.has(instead) && { instead }) }));
 }
 
 /** What only the person can add to the chapter. */
@@ -159,6 +198,8 @@ export interface Yours {
   reasons: ChapterChange[];
   /** Results without the person's own words after them. */
   words: Hypothesis[];
+  /** Methods that the plan names and no result is, where the person has to choose whom or what they are about. */
+  methods: Compared[];
 }
 export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "en"): Yours {
   const all = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale) }));
@@ -168,5 +209,6 @@ export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "e
     direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
     reasons: (chapter.changes ?? []).filter((c) => isTold(c) && !c.why.trim()),
     words: tested.filter(({ h }) => !h.comment.trim()).map((x) => x.h),
+    methods: compareMethods(chapter.named ?? [], new Set(keysOfChapter(chapter, items))).filter((m) => m.state === "missing" && !m.extra && !m.off && !isUsual(m.id)),
   };
 }

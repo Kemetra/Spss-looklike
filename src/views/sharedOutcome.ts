@@ -1,7 +1,7 @@
 import type { DatasetSummary } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { partsOf, stepChoices } from "./assistantPlan";
-import { headingOf, type PlanSection } from "./planText";
+import { cutAround, headingOf, saysHow, sentencesOf, type PlanSection } from "./planText";
 import type { MapAxis, MapRow, MapStep } from "./thesisMap";
 
 /** Hypotheses about one outcome: each factor alone, or all of them together in one regression. The person decides, before any result. */
@@ -89,28 +89,15 @@ const TOGETHER = new RegExp(
   ].join("|"),
   "i",
 );
-/** Sections that say how the study is analysed. Earlier studies used many methods that are not the plan's own. */
-const METHODS = /منهج|طريق[ةه]|[إا]جراءات|[أا]ساليب|تحليل|[إا]حصائ|نموذج|\b(method|analy[sz]|statistic|procedure|model|design)/i;
-const OTHERS = /دراسات|سابق|مراجع|أدبيات|literature|previous|prior|related|references|review/i;
-const LONGEST = 200;
-/** A long sentence is cut around the place that matters, between two words. */
-function around(text: string, at: number): string {
-  if (text.length <= LONGEST) return text;
-  const from = Math.max(0, at - LONGEST / 2);
-  const part = text.slice(from, from + LONGEST);
-  const start = from > 0 ? `…${part.replace(/^\S*\s/, "")}` : part;
-  return from + LONGEST < text.length ? `${start.replace(/\s\S*$/, "")}…` : start;
-}
 
 /** Where the plan itself says that the factors are tested together: its own words, and the heading above them. */
 export function saysTogether(sections: PlanSection[]): { text: string; section: string } | null {
   for (const s of sections) {
     for (const [i, line] of s.lines.entries()) {
-      const title = headingOf(s, i);
-      if ((s.kind !== "hypotheses" && !METHODS.test(title)) || OTHERS.test(title)) continue;
-      const said = line.split(/(?<=[.!?؟])\s+/).find((x) => TOGETHER.test(x))?.trim();
+      if (!saysHow(s, i)) continue;
+      const said = sentencesOf(line).find((x) => TOGETHER.test(x));
       if (!said) continue;
-      return { text: around(said, said.search(TOGETHER)), section: title };
+      return { text: cutAround(said, said.search(TOGETHER), 200), section: headingOf(s, i) };
     }
   }
   return null;

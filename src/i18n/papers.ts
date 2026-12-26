@@ -34,6 +34,8 @@ const en = {
   saved: (file: string) => `Saved: ${file}`,
   slide: (n: number, all: number) => `Slide ${n} of ${all}`,
   preview: "Preview",
+  outline: "the papers",
+  only: "Page only",
 };
 
 const ar: typeof en = {
@@ -68,6 +70,8 @@ const ar: typeof en = {
   saved: (file) => `تم الحفظ: ${file}`,
   slide: (n, all) => `الشريحة ${n} من ${all}`,
   preview: "معاينة",
+  outline: "الأوراق",
+  only: "الصفحة فقط",
 };
 
 export const papersText = { en, ar };

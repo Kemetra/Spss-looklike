@@ -7,6 +7,7 @@ import { JoinAnswers } from "../components/JoinAnswers";
 import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
+import { commentsText } from "../i18n/comments";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { mapChangeText } from "../i18n/mapChange";
@@ -18,8 +19,10 @@ import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { fileColumns, type Choices } from "./analysisChoices";
 import { namesOf, type PlannedKind } from "./assistantPlan";
 import { NEW_CHAPTER, kindOf, type Chapter } from "./chapter";
+import { after } from "./commentReading";
+import type { CommentCard, Desk } from "./comments";
 import { Answer, StepEditor } from "./MapParts";
-import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, studyForAi, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { groupable, joinOf } from "./mends";
 import type { OutputItem } from "./outputs";
 import { isQuestion } from "./questionOrRequest";
@@ -87,7 +90,7 @@ function wordsOf(change: MapChange, data: DatasetSummary, preparation: Preparati
       const parts = columnsOf(data, change, locale).map(([label, names]) => `${label}: ${names}`);
       const about = chapter.hypotheses.find((h) => h.id === change.hypothesis);
       const kind = dataAnalysisText[locale].kinds[change.choices.kind][0];
-      if (!about && describes(change.choices)) {
+      if (!about && describes(change)) {
         const axis = axisOf(data, change.choices);
         const names = listed(change.choices.chosen.map(nameOf), locale);
         return { title: `${kind}: ${axis ?? names}`, more: [...(axis ? [names] : []), ...(change.instead ? [chapterNeedsText[locale].renewed(quoted(axis ?? names, locale))] : []), ...(change.reason ? [change.reason] : [])] };
@@ -233,6 +236,7 @@ export const ChangeView: React.FC<{
   draft: Draft;
   chapter: Chapter | null;
   items: OutputItem[];
+  comments: Desk;
   data: DatasetSummary | null;
   preparation: Preparation;
   busy: boolean;
@@ -240,7 +244,9 @@ export const ChangeView: React.FC<{
   onSettings: () => void;
   /** The text asks about the results, and changes nothing. */
   onQuestion: (question: string) => void;
-}> = ({ session, draft, chapter: saved, items, data, preparation, busy, onData, onSettings, onQuestion }) => {
+  onAnswer: (card: CommentCard) => void;
+  onComments: (id: string) => void;
+}> = ({ session, draft, chapter: saved, items, comments, data, preparation, busy, onData, onSettings, onQuestion, onAnswer, onComments }) => {
   const { locale } = useI18n();
   const t = mapChangeText[locale];
   const m = thesisMapText[locale].map;
@@ -254,7 +260,7 @@ export const ChangeView: React.FC<{
   const { state, changes, request } = draft;
   const words = state === "words";
   const open = state === "open";
-  const task = useMemo<AiTask | null>(() => (words && data && ai.on && request.trim() ? changeTask(request, chapter, items, data, preparation, kinds, locale) : null), [words, data, ai.on, request, chapter, items, preparation, kinds, locale]);
+  const task = useMemo<AiTask | null>(() => (words && data && ai.on && request.trim() ? changeTask(request, studyForAi(chapter, items, data, preparation, kinds, locale)) : null), [words, data, ai.on, request, chapter, items, preparation, kinds, locale]);
 
   const back = [...new Set((preparation.excluded ?? []).flatMap((e) => (e.type === "rows" ? [] : [e.column])))].filter((c) => !changes.some((x) => x.type === "bring_back" && x.column === c));
   const start = (change: MapChange) => {
@@ -309,8 +315,12 @@ export const ChangeView: React.FC<{
       {assistantText[locale].ask.isQuestion}
     </button>
   );
+  const leave = () => {
+    session.close();
+    if (draft.comment) onComments(draft.comment);
+  };
   const nothing = (
-    <button type="button" className="btn btn-large" onClick={session.close}>
+    <button type="button" className="btn btn-large" onClick={leave}>
       {t.nothing}
     </button>
   );
@@ -364,7 +374,7 @@ export const ChangeView: React.FC<{
                   {t.words.byHand}
                 </button>
                 {isAsk}
-                <button type="button" className="link" onClick={session.close}>
+                <button type="button" className="link" onClick={leave}>
                   {t.nothing}
                 </button>
               </div>
@@ -393,6 +403,9 @@ export const ChangeView: React.FC<{
 
   if (!open) {
     const failed = Object.values(draft.progress).some((p) => p.state === "failed");
+    const c = commentsText[locale].asked;
+    const comment = comments.find((x) => x.id === draft.comment);
+    const next = comment ? after(comments, comment.id, (x) => (session.asks(x) ?? 0) > 0) : [];
     const line = (key: string, icon: LucideIcon, title: string, old: boolean) => {
       const p = draft.progress[key];
       return (
@@ -410,6 +423,26 @@ export const ChangeView: React.FC<{
           <h2 className="ch-title" role="status">
             {state === "running" ? t.runningTitle : failed ? t.finished : t.finishedAll}
           </h2>
+          {state === "finished" && (
+            <>
+              {comment && <p className={`callout ${comment.state === "done" ? "callout-ok" : "callout-warn"}`}>{comment.state === "done" ? c.answered : c.leftOpen}</p>}
+              <div className="row-wrap">
+                {next.length > 0 && (
+                  <button type="button" className="btn btn-primary btn-large" onClick={() => onAnswer(next[0])}>
+                    {c.next(next.length)}
+                  </button>
+                )}
+                {comment && (
+                  <button type="button" className={`btn btn-large${next.length > 0 ? "" : " btn-primary"}`} onClick={leave}>
+                    {c.see}
+                  </button>
+                )}
+                <button type="button" className={`btn btn-large${comment ? "" : " btn-primary"}`} onClick={session.close}>
+                  {t.results}
+                </button>
+              </div>
+            </>
+          )}
           <ul className="ch-list">
             {(effect?.again ?? []).map((s) => {
               const { choices } = s.made.work;
@@ -418,13 +451,6 @@ export const ChangeView: React.FC<{
             {(effect?.renewed ?? []).map((r) => line(r.id, RefreshCw, chapterNeedsText[locale].renews(renewedName(r, effect!, locale)), true))}
             {changes.map((c) => c.type === "test" && line(c.id, Plus, wordsOf(c, data, preparation, effect, chapter, items, locale).title, false))}
           </ul>
-          {state === "finished" && (
-            <div>
-              <button type="button" className="btn btn-primary btn-large" onClick={session.close}>
-                {t.results}
-              </button>
-            </div>
-          )}
         </section>
       </div>
     );
@@ -436,7 +462,7 @@ export const ChangeView: React.FC<{
   const free = scalesOf(preparation).filter((a) => !changes.some((c) => c.type === "scale" && c.key === a.key));
   const touches = changes.some((c) => c.type !== "test") || (changes.length === 0 && !about);
   /** What the chapter calls exploratory: not a description, and not the first analysis of a hypothesis that it has. */
-  const explores = tests.some((c) => (c.hypothesis === null ? !describes(c.choices) : (chapter.hypotheses.find((h) => h.id === c.hypothesis)?.results.length ?? 0) > 0));
+  const explores = tests.some((c) => (c.hypothesis === null ? !describes(c) : (chapter.hypotheses.find((h) => h.id === c.hypothesis)?.results.length ?? 0) > 0));
   /** The hypothesis that this page was opened for, until it has its analysis. */
   const first = about && !tests.some((c) => c.hypothesis === about.id) ? about : undefined;
   const inGroups = groupable(data, preparation);
@@ -453,7 +479,7 @@ export const ChangeView: React.FC<{
     if (c.type === "test")
       return (
         <div className="stack ch-editor">
-          {c.hypothesis === null && !describes(c.choices) && (
+          {c.hypothesis === null && !describes(c) && (
             <label className="da-field">
               <span>{t.newText}</span>
               <input className="input" dir="auto" value={c.text} onChange={(e) => session.patch<"test">(c, { text: e.target.value })} />
@@ -629,7 +655,7 @@ export const ChangeView: React.FC<{
             type="button"
             className="btn btn-primary btn-large"
             disabled={!session.ready || busy}
-            onClick={() => effect && void session.approve({ record: recordOf(draft, data, preparation, effect, chapter, items, locale), title: t.record.title })}
+            onClick={() => effect && void session.approve({ record: recordOf(draft, data, preparation, effect, chapter, items, locale), title: t.record.title, locale })}
           >
             <Check size={18} aria-hidden="true" />
             {t.approve}

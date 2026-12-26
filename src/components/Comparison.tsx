@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
-import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { repeatText } from "../i18n/repeat";
 import { useLook } from "../look";
+import { Mixed } from "./Mixed";
+import { TableScroll } from "./TableScroll";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "../views/analysisReport";
 import { changedTables } from "../views/compareResults";
@@ -47,12 +48,12 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
       {tables.map((table, n) => (
         <div key={n}>
           <h4 className="da-table-title">{table.title}</h4>
-          <div className="table-scroll">
+          <TableScroll name={table.title}>
             <table className="data-table result-table">
               <thead>
                 <tr>
                   {table.headers.map((h, i) => (
-                    <th key={i}>
+                    <th key={i} scope="col">
                       <Mixed>{h}</Mixed>
                     </th>
                   ))}
@@ -61,9 +62,9 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
               <tbody>
                 {table.rows.map((row, i) => (
                   <tr key={i}>
-                    <td>
+                    <th scope="row">
                       <Mixed>{row.label}</Mixed>
-                    </td>
+                    </th>
                     {row.cells.map((c, j) => (
                       <td key={j} className="tabular">
                         {c.before === c.after ? (
@@ -87,7 +88,7 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>
       ))}
     </div>

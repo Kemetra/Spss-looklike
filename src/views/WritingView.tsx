@@ -1,7 +1,8 @@
-import React, { useState } from "react";
-import { MessageCircleQuestion, ArrowLeft, ArrowRight, FileSearch, FileText, Files, Library, MessageSquareText, MessagesSquare, Presentation, Languages } from "lucide-react";
-import { useI18n } from "../i18n";
+import React, { useMemo, useState } from "react";
+import { FileSearch, FileText, Files, Languages, Library, MessageCircleQuestion, MessageSquareText, MessagesSquare, Presentation } from "lucide-react";
 import { loadAiSettings } from "../ai";
+import { PageIndex, type IndexEntry } from "../components/PageIndex";
+import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterText } from "../i18n/chapter";
 import { commentsText } from "../i18n/comments";
@@ -11,39 +12,46 @@ import { thesisText } from "../i18n/thesis";
 import { vivaText } from "../i18n/viva";
 import { wordsText } from "../i18n/words";
 import type { NavSection } from "../types/domain";
+import { useThesisNames } from "./thesisFiles";
+import { thesisProgress, type ThesisPart } from "./thesisProgress";
 import type { useOutputs } from "./useOutputs";
-import "../styles/home.css";
 
-/** Everything that comes after the analysis, in the order of writing, checking and defending. */
+/** Everything that comes after the analysis, in the order of writing, checking and defending, and how far each part is. */
 export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onOpen: (section: NavSection) => void; onSlides: () => void; onAnalyse: () => void }> = ({ outputs, onOpen, onSlides, onAnalyse }) => {
-  const { locale, tx, dir } = useI18n();
-  const Forward = dir === "rtl" ? ArrowLeft : ArrowRight;
-  const some = outputs.items.some((i) => i.kind === "analysis");
+  const { locale, tx } = useI18n();
   const [ai] = useState(loadAiSettings);
+  const { found } = useThesisNames();
+  const some = outputs.items.some((i) => i.kind === "analysis");
+  const { items, chapter, papers, prior, words, comments, viva } = outputs;
+  const progress = useMemo(() => thesisProgress({ items, chapter, papers, prior, words, comments, viva }, found, locale), [items, chapter, papers, prior, words, comments, viva, found, locale]);
+  const waits = tx("Needs a saved result", "يحتاج إلى نتيجة محفوظة");
+  const tool = (id: ThesisPart | "thesis" | "ask", icon: IndexEntry["icon"], name: string, what: string, open: () => void, off = false): IndexEntry => ({
+    id, icon, name, what, open, off, state: off ? waits : id === "thesis" || id === "ask" ? undefined : progress[id],
+  });
   const go = (section: NavSection) => () => onOpen(section);
-  const groups: { title: string; tools: { icon: typeof Files; name: string; what: string; open: () => void; /** It has nothing to work on yet. */ off?: boolean }[] }[] = [
+  const groups: { title: string; tools: IndexEntry[] }[] = [
     {
       title: tx("Write", "اكتب"),
       tools: [
-        { icon: FileText, name: chapterText[locale].open, what: chapterText[locale].subtitle, open: go("chapter") },
-        { icon: Files, name: papersText[locale].open, what: papersText[locale].subtitle, open: go("papers"), off: !some },
-        { icon: Library, name: priorText[locale].open, what: priorText[locale].subtitle, open: go("prior"), off: !some && outputs.prior.questions.length === 0 },
-        { icon: Languages, name: wordsText[locale].open, what: wordsText[locale].subtitle, open: go("words") },
+        tool("chapter", FileText, chapterText[locale].open, tx("Each hypothesis with its result, its tables and its decision, in a Word file.", "كل فرض بنتيجته وجداوله وقراره، في ملف Word."), go("chapter")),
+        tool("papers", Files, papersText[locale].open, tx("The method, the references, the definitions and a plain summary, written from your results.", "المنهج والمراجع وجدول التعريفات وشرح مبسط، مكتوبة من نتائجك."), go("papers"), !some),
+        tool("prior", Library, priorText[locale].open, tx("Who agrees with your results and who differs, in a table for the discussion.", "من يتفق مع نتائجك ومن يختلف، في جدول لفصل المناقشة."), go("prior"), !some && prior.questions.length === 0),
+        tool("words", Languages, wordsText[locale].open, tx("Each name in both languages, and the words that your supervisor prefers.", "كل اسم باللغتين، والكلمات التي يفضلها مشرفك."), go("words")),
       ],
     },
     {
       title: tx("Check", "راجع"),
       tools: [
-        { icon: FileSearch, name: thesisText[locale].open, what: thesisText[locale].subtitle, open: go("thesis"), off: outputs.items.length === 0 },
-        ...(ai.on ? [{ icon: MessageCircleQuestion, name: assistantText[locale].ask.open, what: assistantText[locale].ask.subtitle, open: go("ask"), off: !some }] : []),
-        { icon: MessageSquareText, name: commentsText[locale].open, what: commentsText[locale].subtitle, open: go("comments") },
+        tool("thesis", FileSearch, thesisText[locale].open, tx("Compares the numbers in the tables of your Word file with your saved results.", "يقارن أرقام الجداول في ملف Word بنتائجك المحفوظة."), go("thesis"), items.length === 0),
+        ...(ai.on ? [tool("ask", MessageCircleQuestion, assistantText[locale].ask.open, assistantText[locale].ask.subtitle, go("ask"), !some)] : []),
+        tool("comments", MessageSquareText, commentsText[locale].open, tx("Every comment in the Word file becomes a task, with what you did about it.", "كل تعليق في ملف Word يصبح مهمة، ومعها ما فعلته."), go("comments")),
       ],
     },
     {
       title: tx("Defend", "ناقش"),
       tools: [
-        { icon: MessagesSquare, name: vivaText[locale].open, what: vivaText[locale].subtitle, open: go("viva"), off: !some },
-        { icon: Presentation, name: tx("Defence slides", "شرائح العرض"), what: tx("A PowerPoint file from the results you choose.", "ملف PowerPoint من النتائج التي تختارها."), open: onSlides, off: !some },
+        tool("viva", MessagesSquare, vivaText[locale].open, tx("Questions that the committee may ask about your own results.", "أسئلة قد تسألها اللجنة عن نتائجك أنت."), go("viva"), !some),
+        tool("slides", Presentation, tx("Defence slides", "شرائح العرض"), tx("A PowerPoint file from the results you choose.", "ملف PowerPoint من النتائج التي تختارها."), onSlides, !some),
       ],
     },
   ];
@@ -64,20 +72,7 @@ export const WritingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; onO
       {groups.map((g) => (
         <section key={g.title} className="writing-group">
           <h2>{g.title}</h2>
-          <ul className="home-steps">
-            {g.tools.map(({ icon: Icon, name, what, open, off }) => (
-              <li key={name}>
-                <button type="button" onClick={open} disabled={off}>
-                  <span className="tile"><Icon size={20} aria-hidden="true" /></span>
-                  <span className="writing-tool">
-                    <strong>{name}</strong>
-                    <span>{what}</span>
-                  </span>
-                  <Forward size={17} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <PageIndex entries={g.tools} />
         </section>
       ))}
     </div>

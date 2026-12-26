@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+import type { DataAnalysisResult, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import { NO_CHOICES, type Choices } from "./analysisChoices";
+import { compareMethods, extrasOf, keysOfChoices, keysOfResult, methodsIn, readNamed, type MethodId } from "./plannedMethods";
+import type { PlanSection } from "./planText";
+import sample from "./testData/sampleResults.json";
+
+const section = (title: string, ...lines: string[]): PlanSection => ({ id: 1, title, kind: "other", lines });
+const ids = (...lines: string[]) => methodsIn([section("Statistical analysis", ...lines)]).map((m) => m.id);
+
+describe("the methods that a plan names", () => {
+  const each: [string, MethodId[]][] = [
+    ["المتوسطات الحسابية والانحرافات المعيارية لوصف المحاور", ["means"]],
+    ["التكرارات والنسب المئوية لوصف العينة", ["counts"]],
+    ["معامل ألفا كرونباخ لقياس الثبات", ["alpha"]],
+    ["معامل أوميجا للثبات", ["omega"]],
+    ["الثبات بطريقة التجزئة النصفية ومعادلة سبيرمان براون", ["halves"]],
+    ["معامل ارتباط بيرسون بين كل فقرة والدرجة الكلية لمحورها", ["items"]],
+    ["اختبار كولموجوروف-سميرنوف للتحقق من التوزيع الطبيعي", ["shape"]],
+    ["اختبار كولمجروف سمرنوف، واختبار شابيرو-ويلك", ["shape"]],
+    ["التحليل العاملي الاستكشافي", ["factors"]],
+    ["التحليل العاملي التوكيدي", ["cfa"]],
+    ["معامل ارتباط بيرسون لقياس العلاقة بين المتغيرين", ["pearson"]],
+    ["معاملات الارتباط بين المتغيرات", ["pearson"]],
+    ["معامل ارتباط الرتب لسبيرمان", ["spearman"]],
+    ["اختبار (ت) لعينتين مستقلتين", ["t_two"]],
+    ["اختبار ت لدلالة الفروق بين متوسطين", ["t_two"]],
+    ["اختبار T-test للفروق حسب النوع", ["t_two"]],
+    ["اختبار ت للعينات المرتبطة", ["t_pair"]],
+    ["اختبار ت لعينة واحدة", ["t_one"]],
+    ["تحليل التباين الأحادي ANOVA", ["anova"]],
+    ["تحليل التباين الثنائي", ["anova_two"]],
+    ["تحليل التباين المصاحب", ["ancova"]],
+    ["تحليل التباين للقياسات المتكررة", ["repeated"]],
+    ["اختبار مان ويتني", ["mann_whitney"]],
+    ["اختبار كروسكال واليس", ["kruskal"]],
+    ["اختبار ويلكوكسون", ["wilcoxon"]],
+    ["اختبار فريدمان", ["friedman"]],
+    ["اختبار مربع كاي للاستقلالية", ["chi_square"]],
+    ["اختبار كا² لحسن التوزيع", ["chi_square"]],
+    ["الانحدار الخطي البسيط", ["simple"]],
+    ["تحليل الانحدار المتعدد", ["multiple"]],
+    ["تحليل الانحدار المتعدد التدريجي", ["stepwise"]],
+    ["الانحدار المتعدد الهرمي", ["blocks"]],
+    ["معامل تضخم التباين للتأكد من عدم وجود تداخل خطي", ["vif"]],
+    ["الانحدار اللوجستي الثنائي", ["logistic"]],
+    ["تحليل المتغير الوسيط باختبار سوبل", ["mediation"]],
+    ["النمذجة بالمعادلات البنائية ببرنامج AMOS", ["sem"]],
+    ["نمذجة المعادلات البنائية بالمربعات الصغرى الجزئية Smart PLS", ["pls"]],
+    ["Means and standard deviations describe the axes", ["means"]],
+    ["Cronbach's alpha and McDonald's omega", ["alpha", "omega"]],
+    ["The Shapiro-Wilk test, skewness and kurtosis", ["shape"]],
+    ["An exploratory factor analysis of the items", ["factors"]],
+    ["A confirmatory factor analysis", ["cfa"]],
+    ["The Pearson correlation of the two axes", ["pearson"]],
+    ["Corrected correlations of the items with their axis", ["items"]],
+    ["Spearman's rank correlation", ["spearman"]],
+    ["An independent-samples t-test", ["t_two"]],
+    ["A paired-samples t-test", ["t_pair"]],
+    ["A one-sample t-test against the middle of the scale", ["t_one"]],
+    ["One-way ANOVA", ["anova"]],
+    ["A two-way ANOVA", ["anova_two"]],
+    ["A repeated measures ANOVA", ["repeated"]],
+    ["The Mann-Whitney U test and the Kruskal-Wallis test", ["mann_whitney", "kruskal"]],
+    ["The chi-square test of independence", ["chi_square"]],
+    ["Multiple linear regression, with the VIF of each factor", ["multiple", "vif"]],
+    ["Stepwise multiple regression", ["stepwise"]],
+    ["Hierarchical multiple regression", ["blocks"]],
+    ["Binary logistic regression", ["logistic"]],
+    ["A mediation analysis with bootstrap intervals", ["mediation"]],
+    ["Structural equation modelling in AMOS", ["sem"]],
+  ];
+  it.each(each)("%s", (text, expected) => expect(ids(text)).toEqual(expected));
+
+  const lists: [string, MethodId[]][] = [
+    ["تستخدم الدراسة المتوسطات الحسابية والانحرافات المعيارية، ومعامل ارتباط بيرسون، واختبار ت للعينات المستقلة، وتحليل التباين الأحادي، وتحليل الانحدار المتعدد.", ["means", "pearson", "t_two", "anova", "multiple"]],
+    ["معامل ألفا كرونباخ لثبات الأداة، ومعامل ارتباط بيرسون لصدق الاتساق الداخلي، ومعامل ارتباط بيرسون للعلاقة بين المتغيرات، وتحليل التباين الأحادي، والانحدار البسيط.", ["alpha", "items", "pearson", "anova", "simple"]],
+    ["اختبار (ت) للعينات المستقلة واختبار (ت) للعينات المرتبطة.", ["t_pair", "t_two"]],
+    ["اختبار ت للعينات المستقلة والمرتبطة.", ["t_pair", "t_two"]],
+    ["تحليل التباين الأحادي وتحليل التباين الثنائي للكشف عن الفروق.", ["anova", "anova_two"]],
+    ["تحليل التباين الأحادي والثنائي.", ["anova", "anova_two"]],
+    ["تحليل الانحدار البسيط والمتعدد لاختبار الفرضيات.", ["simple", "multiple"]],
+    ["معاملا ارتباط بيرسون وسبيرمان بين المتغيرات.", ["pearson", "spearman"]],
+    ["An independent samples t-test, a paired samples t-test, one-way ANOVA, Pearson correlation and multiple regression.", ["pearson", "t_pair", "t_two", "anova", "multiple"]],
+    ["One-way ANOVA compares the groups, and two-way ANOVA looks at gender and stage together.", ["anova", "anova_two"]],
+    ["Cronbach's alpha for the items, Pearson correlation coefficients between the axes, and stepwise regression.", ["alpha", "pearson", "stepwise"]],
+    ["Simple and multiple linear regression test the hypotheses.", ["simple", "multiple"]],
+    ["Paired and independent samples t-tests.", ["t_pair", "t_two"]],
+  ];
+  it.each(lists)("in one sentence: %s", (text, expected) => expect(ids(text)).toEqual(expected));
+
+  const about: [string, MethodId[]][] = [
+    // What stands before the first method is said of all of them.
+    ["لحساب صدق الاتساق الداخلي للفقرات، يُستخدم معامل ارتباط بيرسون.", ["items"]],
+    ["لحساب ثبات فقرات الأداة وصدقها: معامل ألفا كرونباخ، ومعامل ارتباط بيرسون.", ["alpha", "items"]],
+    ["Pearson and Spearman correlations of each item with its axis.", ["items"]],
+    ["معامل ارتباط بيرسون، لقياس ارتباط كل فقرة بمحورها.", ["items"]],
+    ["تحليل الانحدار المتعدد، بالطريقة التدريجية.", ["stepwise"]],
+    ["نمذجة المعادلات البنائية، ببرنامج Smart PLS.", ["pls"]],
+    ["اختبار التوزيع الطبيعي للبيانات، وللبواقي بعد الانحدار المتعدد.", ["shape", "multiple"]],
+  ];
+  it.each(about)("are read with what the sentence says about them: %s", (text, expected) => expect(ids(text)).toEqual(expected));
+
+  it("are promised also where the plan asks whether something is so", () => {
+    expect(ids("اختبار ت لمعرفة ما إذا كانت هناك فروق بين المجموعتين.")).toEqual(["t_two"]);
+    expect(ids("يُستخدم تحليل التباين الأحادي لتحديد فيما إذا كانت الفروق دالة.")).toEqual(["anova"]);
+    expect(ids("An independent samples t-test will determine if the two groups differ.")).toEqual(["t_two"]);
+    for (const text of ["وإذا كانت البيانات غير طبيعية يُستخدم اختبار مان ويتني.", "ولم يُستخدم تحليل الانحدار المتعدد.", "لا يُستخدم تحليل التباين، ولا تحليل الانحدار المتعدد."]) expect(ids(text)).toEqual([]);
+  });
+
+  it("show the part of a long sentence that names them", () => {
+    const long = `${"This part of the study describes the people who answered, ".repeat(5)}and a paired samples t-test compares their first and last answers${", which were given in the same room".repeat(5)}.`;
+    const [pair] = methodsIn([section("Data analysis", long)]);
+    expect(pair.id).toBe("t_pair");
+    expect(pair.text).toMatch(/^….*paired samples t-test.*…$/);
+    expect(pair.text.length).toBeLessThanOrEqual(162);
+  });
+
+  it("are found once each, in the order of a chapter, with the words of the plan", () => {
+    const found = methodsIn([section("الأساليب الإحصائية", "يُستخدم اختبار ت لعينتين مستقلتين. ثم معامل ألفا كرونباخ.", "ومعامل ألفا كرونباخ لكل محور.")]);
+    expect(found).toEqual([
+      { id: "alpha", text: "ثم معامل ألفا كرونباخ.", section: "الأساليب الإحصائية", off: false },
+      { id: "t_two", text: "يُستخدم اختبار ت لعينتين مستقلتين.", section: "الأساليب الإحصائية", off: false },
+    ]);
+    expect(methodsIn([section("Data analysis", `Cronbach's alpha ${"of each axis ".repeat(30)}`)])[0].text).toMatch(/^Cronbach.*(of|each|axis)…$/);
+  });
+
+  it("are no methods of earlier studies, of another part, or of a sentence that takes them back", () => {
+    const alpha = "Cronbach's alpha was used.";
+    expect(methodsIn([section("2.2 Previous studies and their analysis", alpha), section("Introduction", alpha), section("الدراسات السابقة", "معامل ألفا كرونباخ")])).toEqual([]);
+    for (const text of ["Stepwise regression is not used.", "If the data are not normal, the Mann-Whitney test is used.", "لن يُستخدم اختبار ت.", "في حال عدم اعتدالية البيانات يُستخدم اختبار مان ويتني.", "Multiple regression was used instead of a t-test."]) expect(ids(text)).toEqual([]);
+  });
+
+  it("are not read where a finished thesis tells its results", () => {
+    for (const text of ["Table 4-3: Spearman correlations", "The Pearson correlations stand in Table (4.2).", "Cronbach's alpha was .81 for the first axis and .77 for the second.", "بلغ معامل ألفا كرونباخ = ٠٫٨١", "جدول (4-2): معامل ارتباط بيرسون"]) expect(ids(text)).toEqual([]);
+    // A rule with one number is still a plan.
+    expect(ids("Cronbach's alpha of .70 or more is accepted.")).toEqual(["alpha"]);
+  });
+
+  it("are not mistaken for words that only look alike", () => {
+    for (const text of ["The normality of the residuals is looked at", "التوزيع الطبيعي للبواقي", "The intraclass correlation coefficient", "اختبارات تحصيلية", "The variables of the model"]) expect(ids(text)).toEqual([]);
+  });
+});
+
+const column = (key: string, distinct: number, over: Partial<DataColumn> = {}): DataColumn => ({ key, name: key, description: null, kind: "text", valid: 100, missing: 0, distinct, strayText: [], strayCells: 0, categorical: true, labelled: false, suspectCodes: [], answers: [], origin: null, ...over });
+const data: DatasetSummary = { token: "t", fileName: "f.csv", sheet: null, sheets: [], encoding: null, sha256: "x", rows: 100, preview: [], columns: [column("V1", 2), column("V2", 4), column("V3", 40, { kind: "numeric", categorical: false })] };
+const keys = (choices: Partial<Choices>) => keysOfChoices({ ...NO_CHOICES, ...choices }, data);
+const named = (...list: MethodId[]) => list.map((id) => ({ id, text: id, section: "Method", off: false }));
+
+describe("the analyses that are there", () => {
+  it("are known before they run", () => {
+    expect(keys({ kind: "compare_groups", group: "V1" })).toEqual(["welch"]);
+    expect(keys({ kind: "compare_groups", group: "V2" })).toEqual(["welch_anova"]);
+    expect(keys({ kind: "compare_groups", group: "V2", ranks: true })).toEqual(["kruskal"]);
+    expect(keys({ kind: "repeated", chosen: ["V3", "V4"] })).toEqual(["paired_test"]);
+    expect(keys({ kind: "correlation", method: "spearman" })).toEqual(["spearman"]);
+    expect(keys({ kind: "regression", chosen: ["V3"] })).toEqual(["simple"]);
+    expect(keys({ kind: "regression", chosen: ["V3", "V4"] })).toEqual(["multiple", "vif"]);
+    expect(keys({ kind: "descriptives", shape: true })).toEqual(["descriptives", "shape"]);
+    expect(keys({ kind: "outcomes", group: "V3" })).toEqual(["outcomes_relation"]);
+    expect(keys({ kind: "outcomes", group: "V2" })).toEqual(["outcomes_many"]);
+    expect(keys({ kind: "reliability" })).toEqual(["reliability"]);
+  });
+
+  it("are the same as what their results say", () => {
+    const results = sample as unknown as Record<string, DataAnalysisResult>;
+    const found = Object.values(results).flatMap(keysOfResult);
+    for (const key of ["welch", "welch_anova", "pearson", "multiple", "vif", "reliability"]) expect(found).toContain(key);
+  });
+
+  it("stand beside the plan: there, in another way, or missing", () => {
+    const list = compareMethods(named("alpha", "shape", "spearman", "mann_whitney", "anova"), new Set(["reliability", "welch", "pearson"]));
+    expect(list.map((m) => [m.id, m.state, m.instead, m.extra])).toEqual([
+      ["alpha", "there", [], undefined],
+      ["shape", "missing", [], "shape"],
+      ["spearman", "other", ["pearson"], "ranks"],
+      ["mann_whitney", "other", ["welch"], undefined],
+      ["anova", "missing", [], undefined],
+    ]);
+  });
+
+  it("give the descriptions that the plan asks for, without those that were taken off", () => {
+    const list = [...named("alpha", "omega", "halves", "shape"), { ...named("pearson")[0], off: true }];
+    expect([...extrasOf(list, new Set())]).toEqual(["omega", "shape"]);
+    expect([...extrasOf(list, new Set(["steady_once"]))]).toEqual(["shape"]);
+  });
+
+  it("are read again from a saved chapter, without what cannot be read", () => {
+    const list = [...named("alpha"), { ...named("shape")[0], off: true }];
+    expect(readNamed(JSON.parse(JSON.stringify(list)))).toEqual(list);
+    expect(readNamed([null, 3, { id: "nothing", text: "", section: "" }, { id: "alpha", text: 1, section: "" }, ...list, list[0]])).toEqual(list);
+    expect(readNamed("alpha")).toEqual([]);
+  });
+});

@@ -38,7 +38,9 @@ import { ChapterView } from "./views/ChapterView";
 import { VivaView } from "./views/VivaView";
 import { PapersView } from "./views/PapersView";
 import { VersionsView } from "./views/VersionsView";
+import type { CommentCard } from "./views/comments";
 import { CommentsView } from "./views/CommentsView";
+import { sentenceOf } from "./views/ChangeView";
 import { PriorStudiesView } from "./views/PriorStudiesView";
 import { WordsView } from "./views/WordsView";
 import { AskResultsView } from "./views/AskResultsView";
@@ -382,8 +384,18 @@ const WorkspaceApp: React.FC = () => {
   /** The hypothesis that the page of the chapter opens at. */
   const [chapterAt, setChapterAt] = useState<string | null>(null);
   /** A request from any page goes to the map, which shows what it would change. */
-  const request = (text: string, from?: "supervisor") => {
-    change.begin(text, from);
+  const request = (text: string) => {
+    change.begin(text);
+    openMenu("map");
+  };
+  /** The comment that the page of comments opens at. */
+  const [commentAt, setCommentAt] = useState<string | null>(null);
+  const showComment = (id: string | null) => {
+    setCommentAt(id);
+    handleNavigate({ section: "comments" });
+  };
+  const answerComment = (card: CommentCard) => {
+    change.beginComment(card, (choices) => (openData ? sentenceOf(openData, choices, locale) : ""), locale);
     openMenu("map");
   };
   /** A question goes to the page that answers from the results, ready to send. */
@@ -548,8 +560,12 @@ const WorkspaceApp: React.FC = () => {
             onData={() => openMenu("data")}
             onCheck={() => { openMenu("data"); setTab("check"); }}
             onSettings={() => openMenu("settings")}
+            empty={!theses.hasWork}
+            onOwn={() => void theses.start()}
             onAsk={ask}
             onQuestion={askResults}
+            onAnswer={answerComment}
+            onComments={showComment}
             answers={talk.answers.length}
             onAnswers={() => handleNavigate({ section: "ask" })}
           />
@@ -589,7 +605,7 @@ const WorkspaceApp: React.FC = () => {
         {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
-        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onAsk={(text) => request(text, "supervisor")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} session={change} at={commentAt} onAnswer={answerComment} onSettings={() => openMenu("settings")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "ask" && (
           <AskResultsView

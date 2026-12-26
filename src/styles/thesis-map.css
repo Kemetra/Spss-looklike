@@ -18,15 +18,14 @@
   min-height: 11.5rem;
   padding: 22px 16px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--surface-paper);
-  box-shadow: var(--shadow-card);
   color: inherit;
   text-align: center;
   cursor: pointer;
-  transition: border-color 160ms, box-shadow 160ms;
+  transition: border-color 160ms, background-color 160ms;
 }
-.tm-file > button:first-child:hover:not(:disabled) { border-color: var(--accent-tint); box-shadow: var(--shadow-lift); }
+.tm-file > button:first-child:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-subtle); }
 .tm-file > button:first-child:disabled { cursor: not-allowed; }
 .tm-file strong { max-width: 100%; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
 .tm-file.tm-empty > button:first-child { border: 1.5px dashed var(--border-strong); background: transparent; box-shadow: none; }
@@ -47,18 +46,21 @@
   cursor: pointer;
 }
 .tm-file-remove:hover { background: var(--surface-subtle); color: var(--text-primary); }
+.tm-offer { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.tm-offer .sheet-meta { max-width: 40rem; text-wrap: balance; }
+.tm-example { margin-block-end: var(--sp-4); }
 .tm-paste { justify-items: center; }
 .tm-paste > .row-wrap { justify-content: center; gap: 4px 28px; }
 .tm-paste > form { width: 100%; }
 .tm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--sp-4) var(--sp-6); }
-.tm-send h2 { display: flex; align-items: center; gap: 9px; font-size: 0.98rem; font-weight: 650; }
-.tm-send h2 svg { flex: none; color: var(--accent); }
+.tm-send :is(h2, h3) { display: flex; align-items: center; gap: 9px; font-size: 0.98rem; font-weight: 650; }
+.tm-send :is(h2, h3) svg { flex: none; color: var(--accent); }
 .tm-send ul { margin: 8px 0 0; padding-inline-start: 22px; line-height: 1.95; }
 .tm-sections { display: grid; gap: 4px; max-height: 17rem; overflow: auto; padding: 4px; }
 
 /* What only the person knows */
 .tm-questions { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: var(--sp-4); }
-.tm-question { display: grid; align-content: space-between; gap: 10px; min-width: 0; margin: 0; padding: 16px 20px; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: var(--surface-paper); box-shadow: var(--shadow-card); }
+.tm-question { display: grid; align-content: space-between; gap: 10px; min-width: 0; margin: 0; padding: 16px 20px; border: 1px solid var(--border-subtle); border-radius: var(--r-md); }
 .tm-question legend { float: inline-start; width: 100%; padding: 0; font-weight: 600; line-height: 1.7; }
 .tm-options { display: flex; flex-wrap: wrap; gap: 8px; clear: both; }
 .tm-options label { position: relative; display: inline-flex; align-items: center; min-height: 38px; padding: 4px 18px; border: 1px solid var(--border-button); border-radius: var(--r-md); background: var(--surface-paper); cursor: pointer; }
@@ -66,8 +68,14 @@
 .tm-options label.tm-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .tm-options label:focus-within { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .tm-means { display: grid; gap: 6px; }
-.tm-means p, .tm-means figure, .tm-means blockquote { margin: 0; }
-.tm-means figure { margin-top: 4px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border-subtle); color: var(--text-muted); font-size: var(--text-sm); }
+.tm-means p, .tm-says, .tm-says blockquote { margin: 0; }
+.tm-says { margin-top: 4px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border-subtle); color: var(--text-muted); font-size: var(--text-sm); }
+
+/* What the plan says it will use */
+.tm-named { display: grid; margin: 0; padding: 0; list-style: none; }
+.tm-named li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 8px 20px; padding-block: 12px; }
+.tm-named li + li { border-top: 1px solid var(--border-subtle); }
+.tm-named p, .tm-named .tm-says { margin: 0; }
 
 /* The names that the file does not have */
 .tm-names ul { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -78,7 +86,7 @@
 .tm-names li > .select { width: 100%; }
 .tm-names li > .tm-editor { grid-column: 1 / -1; margin: 4px 0; }
 @container (max-width: 40rem) {
-  .tm-names li { grid-template-columns: minmax(0, 1fr); }
+  .tm-names li, .tm-named li { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* The lanes */

@@ -1,14 +1,17 @@
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
-import type { AiChangeReply, AiReply, AiStep, AiTask } from "../types/ai";
+import type { AiChangeReply, AiChanges, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
 import sample from "./testData/sampleResults.json";
 import { isQuestion } from "./questionOrRequest";
 import { ThesisMapView } from "./ThesisMapView";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useOutputs } from "./useOutputs";
+import { typedCards, type CommentCard } from "./comments";
+import { CommentsView } from "./CommentsView";
 import { useMapChange } from "./useMapChange";
 import { useThesisMap } from "./useThesisMap";
 
@@ -42,16 +45,22 @@ const reply = (steps: AiStep[]): AiReply => ({
 
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
-let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange> };
-const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn() };
+let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange>; comments: () => void };
+const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn(), own: vi.fn() };
 
 const Page = () => {
   const outputs = useOutputs();
   const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
   const map = useThesisMap(session, outputs);
   const change = useMapChange(session, outputs);
-  now = { session, outputs, map, change };
-  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} answers={0} onAnswers={on.answers} />;
+  const [comment, setComment] = useState<string | null | undefined>();
+  now = { session, outputs, map, change, comments: () => setComment(null) };
+  const answer = (card: CommentCard) => {
+    change.beginComment(card, () => "There are differences", "en");
+    setComment(undefined);
+  };
+  if (comment !== undefined) return <CommentsView outputs={outputs} data={session.data} preparation={session.preparation} session={change} at={comment} onAnswer={answer} onSettings={on.settings} onGoTo={on.data} onShowResult={on.table} onBack={() => setComment(undefined)} />;
+  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} onAnswer={answer} onComments={setComment} answers={0} onAnswers={on.answers} empty={outputs.items.length === 0} onOwn={on.own} />;
 };
 const press = async (name: string | RegExp) => {
   const button = await screen.findByRole("button", { name });
@@ -191,7 +200,10 @@ describe("hypotheses with one outcome", () => {
     expect(within(question).getByText(methods)).toBeInTheDocument();
     expect(within(question).getByText("Your plan says, in “Statistical analysis”:")).toBeInTheDocument();
     alone();
+    // The plan's own method hangs on the answer, so the list does not call it missing before.
+    expect(screen.getByText(/^Your answer to the question about the hypotheses/)).toBeInTheDocument();
     fireEvent.click(within(question).getByLabelText("Each one alone"));
+    expect(screen.queryByText(/^Your answer to the question about the hypotheses/)).toBeNull();
     expect(within(question).queryByText(/what each factor adds/)).not.toBeInTheDocument();
     await press("Approve, and run 2 analyses");
     expect(chosen()).toEqual([["V3"], ["V4"]]);
@@ -497,6 +509,113 @@ describe("what the chapter still needs", () => {
   });
 });
 
+describe("the comments of a supervisor", () => {
+  const nothing: AiChanges = { leaveOut: [], bringBack: [], join: [], scales: [], steps: [], cannot: [], dropped: 0, note: "" };
+  const TITLE = "The supervisor's comments";
+  const READ = [
+    { ...nothing, number: 1, steps: [step(2, "compare_groups", { outcome: "V2", group: "V1" })] },
+    { ...nothing, number: 2, note: "This is about the wording." },
+    { ...nothing, number: 3, steps: [step(0, "compare_groups", { outcome: "V3", group: "V1" })], cannot: ["the font"] },
+  ];
+  const cards = () => now.outputs.comments;
+  /** The page of comments with a result of the first hypothesis, and three comments. */
+  async function commented(on: boolean) {
+    await drawn([correlation]);
+    await press("Approve, and run the analysis");
+    vi.mocked(api.runDataAnalysis).mockClear();
+    localStorage.setItem("thesis-studio-ai", JSON.stringify({ ...loadAiSettings(), on }));
+    act(() => now.outputs.setComments(() => typedCards("Test the second hypothesis\nThis sentence is too long\nAdd ease by gender, and change the font", "Dr. PRIVATE-NAME").map((c, i) => ({ ...c, id: `k${i + 1}`, quote: i === 0 ? "The second hypothesis" : "", reply: i === 1 ? "MY-OWN-WORDS" : "" }))));
+    act(() => now.comments());
+    ask.mockReset().mockResolvedValue({ type: "comments", comments: READ });
+  }
+
+  it("are read in one go, and each says what it asks for", async () => {
+    await commented(true);
+    await press("See what the 3 open comments ask for");
+    expect(ask).not.toHaveBeenCalled();
+    await press("Send, and show what they ask for");
+    const [, task] = ask.mock.calls[0] as [unknown, AiTask];
+    expect(task).toMatchObject({ task: "comments", comments: [{ text: "Test the second hypothesis", marked: "The second hypothesis" }, { text: "This sentence is too long" }, { text: "Add ease by gender, and change the font" }], hypotheses: [{ analyses: ["Relationship between columns: Satisfaction, Ease"] }, {}, {}] });
+    expect(JSON.stringify(task)).not.toMatch(/PRIVATE|MY-OWN|ROW-MARKER|secret/);
+    expect(screen.getByText("2 comments ask for changes that the app can calculate.")).toBeInTheDocument();
+    // Nothing is left to send, and nothing ran.
+    expect(screen.queryByRole("button", { name: /^See what the/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^This sentence is too long.*nothing to calculate/ }));
+    expect(screen.getByText("The assistant found nothing to calculate in this comment.")).toBeInTheDocument();
+    expect(screen.getByText("This is about the wording.")).toBeInTheDocument();
+    expect(ran()).toEqual([]);
+  });
+
+  it("go from the change to a linked reply, on to the next one, and back", async () => {
+    await commented(true);
+    await press("See what the 3 open comments ask for");
+    await press("Send, and show what they ask for");
+    ask.mockClear();
+    await press("Begin with the first");
+    expect(screen.getByText("Your supervisor's comment")).toBeInTheDocument();
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    await press("I agree, make the changes");
+    expect(await screen.findByText(/^The comment is marked as done/)).toBeInTheDocument();
+    // What was read before is not sent again.
+    expect(ask).not.toHaveBeenCalled();
+    const made = now.outputs.items.at(-1)!;
+    expect(cards()[0]).toMatchObject({ state: "done", links: [made.id], reply: expect.stringMatching(/^New result: .+\. .+/) });
+    expect(now.outputs.chapter!.hypotheses[1].results.map((l) => l.itemId)).toEqual([made.id]);
+
+    // The third asks for something that is no change, so it stays open.
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("Next comment (the last one)");
+    expect(screen.getByText("the font")).toBeInTheDocument();
+    const yes = screen.queryByLabelText("Yes");
+    if (yes) fireEvent.click(yes);
+    await press("I agree, make the changes");
+    expect(await screen.findByText(/^The comment is still open, because a part/)).toBeInTheDocument();
+    expect(cards()[2]).toMatchObject({ state: "todo", reply: expect.stringMatching(/^New result/) });
+    // Its change was made, so it is not offered again.
+    expect(now.change.asks(cards()[2])).toBeNull();
+    await press("See the reply");
+    expect(screen.queryByRole("button", { name: /^Begin with/ })).toBeNull();
+    expect(screen.getByText("the font")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: TITLE })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Your reply" })).toHaveValue(cards()[2].reply);
+
+    await act(() => now.change.goBack({ record: "back", title: "back" }));
+    expect(cards()[2]).toMatchObject({ state: "todo", links: [], reply: "" });
+    await act(() => now.change.goBack({ record: "back", title: "back" }));
+    expect(cards()[0]).toMatchObject({ state: "todo", links: [], reply: "" });
+    expect(cards()[0].answers).toBeUndefined();
+    expect(now.change.asks(cards()[0])).toBe(1);
+  });
+
+  it("stay open when a change that they ask for is taken out", async () => {
+    await commented(true);
+    ask.mockResolvedValue({ type: "comments", comments: [{ ...READ[0], steps: [...READ[0].steps, ...READ[2].steps] }] });
+    await press("See what the 3 open comments ask for");
+    await press("Send, and show what they ask for");
+    await press("Begin with it");
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Take out: New/ }))[0]);
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    await press("I agree, make the changes");
+    expect(await screen.findByText(/^The comment is still open/)).toBeInTheDocument();
+    expect(cards()[0]).toMatchObject({ state: "todo", reply: expect.stringMatching(/^New result/) });
+  });
+
+  it("are answered by hand without the assistant, and a comment that is left goes back to its place", async () => {
+    await commented(false);
+    expect(screen.getByText(/It is off\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Test the second hypothesis/ }));
+    await press("Show what this comment would change");
+    await press("Choose the changes");
+    await press("Change nothing");
+    expect(screen.getByRole("heading", { name: TITLE })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Test the second hypothesis/ })).toHaveAttribute("aria-current", "true");
+    expect(cards()[0]).toMatchObject({ state: "todo", reply: "" });
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 describe("a request", () => {
   const REQUEST = "Leave out everyone with an ease below 2, and add the differences by gender";
   const change = (patch: Partial<AiChangeReply> = {}): AiReply => ({ type: "change", leaveOut: [], bringBack: [], join: [], scales: [], steps: [], cannot: [], dropped: 0, note: "", ...patch });
@@ -649,5 +768,73 @@ describe("a request", () => {
     expect(await screen.findByText("10 people will be left out: Gender = f")).toBeInTheDocument();
     expect(ask).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByRole("button", { name: "I agree, make the changes" })).toBeEnabled());
+  });
+});
+
+describe("the methods that the plan names", () => {
+  const pair = ["There is a relationship between ease and satisfaction", "There is a relationship between support and satisfaction"];
+  beforeEach(() => {
+    const methods = ["Cronbach's alpha checks each axis.", "Skewness and kurtosis show the shape of the answers.", "Pearson correlations test the hypotheses.", "One-way ANOVA compares the regions."];
+    vi.spyOn(api, "readPlan").mockResolvedValue({ ...plan, lines: [line("Research hypotheses", 1), ...pair.map((t) => line(`${t}.`)), line("Statistical analysis", 1), ...methods.map((m) => line(m))] });
+  });
+  const list = () => screen.getByRole("region", { name: "What your plan says it will use" });
+
+  it("stand beside those of the map: there, to be added, or for the person to add", async () => {
+    await begin(null);
+    await press("Draw the map");
+    expect(now.map.map!.named.map((m) => m.id)).toEqual(["alpha", "shape", "pearson", "anova"]);
+    expect(within(list()).getByText(/^On the map: .*Pearson's correlation\.$/)).toBeInTheDocument();
+    expect(within(list()).getByText(/No hypothesis on the map is tested with it/)).toBeInTheDocument();
+    expect(within(list()).getByText("One-way ANOVA compares the regions.")).toBeInTheDocument();
+    const box = within(list()).getByRole("checkbox", { name: "The check of a normal distribution: It is added before the hypotheses" });
+    expect(box).toBeChecked();
+    expect(now.map.before.map((d) => d.kind)).toContain("shape");
+    fireEvent.click(box);
+    expect(now.map.before.map((d) => d.kind)).not.toContain("shape");
+    // It stays off when the map is drawn again.
+    await act(async () => void (await now.map.redraw({} as never)));
+    expect(within(list()).getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("go with the map into the chapter", async () => {
+    await begin(null);
+    await press("Draw the map");
+    alone();
+    // Without the descriptions, only the tests are compared.
+    expect(within(list()).queryByRole("checkbox")).toBeNull();
+    await press("Approve, and run 2 analyses");
+    expect(now.outputs.chapter!.named!.map((m) => [m.id, m.off])).toEqual([["alpha", false], ["shape", false], ["pearson", false], ["anova", false]]);
+  });
+
+  it("are not spoken of where the plan names none", async () => {
+    vi.spyOn(api, "readPlan").mockResolvedValue({ ...plan, lines: [line("Research hypotheses", 1), ...pair.map((t) => line(`${t}.`))] });
+    await begin(null);
+    await press("Draw the map");
+    expect(screen.queryByRole("region", { name: "What your plan says it will use" })).toBeNull();
+  });
+});
+
+describe("the ready example", () => {
+  const offer = "See it with a ready example";
+  it("fills the three cards at one press, and says that it is one until the person begins the own thesis", async () => {
+    localStorage.setItem("thesis-studio-ai", JSON.stringify({ ...loadAiSettings(), on: false }));
+    const sampled = vi.spyOn(api, "openSampleDataset").mockResolvedValue(data);
+    render(<Page />);
+    await press(offer);
+    expect(sampled).toHaveBeenCalledWith("en");
+    expect(screen.getByRole("button", { name: "Research plan: Example plan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Questionnaire: Example questionnaire" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: offer })).toBeNull();
+    await press("Draw the map");
+    expect(now.map.map!.rows).toHaveLength(5);
+    expect(screen.getByText(/This is an example with made-up answers/)).toBeInTheDocument();
+    await press("Start with my own thesis");
+    expect(on.own).toHaveBeenCalledOnce();
+  });
+
+  it("is not offered beside work of the person", async () => {
+    await begin(null);
+    expect(screen.queryByRole("button", { name: offer })).toBeNull();
+    expect(screen.queryByText(/This is an example/)).toBeNull();
   });
 });
