@@ -1,5 +1,5 @@
 import { isMust } from "./strongerReport";
-import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { comparedWith } from "./factorWords";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
@@ -215,8 +215,23 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
   return TESTS[key][at] + (isRobust(result) ? ROBUST[at] : "");
 }
 
+/** How many people stand behind the pairs of a correlation, the fewest and the most, where that is not the same for all of them. */
+export function pairCounts(result: DataAnalysisResult): [least: number, most: number] | null {
+  const t = result.analysis === "correlation" ? find(result, "correlation_pairs") : undefined;
+  const counts = (t?.rows ?? []).flatMap((_, i) => cell(t, i, "n") ?? []);
+  const [least, most] = [Math.min(...counts), Math.max(...counts)];
+  return counts.length > 0 && least < most ? [least, most] : null;
+}
+
+/** The number of people of a result as it is written after "n =". */
+export function peopleOf(result: DataAnalysisResult, locale: Locale): string {
+  const pairs = pairCounts(result);
+  if (!pairs) return String(result.rowsUsed);
+  return locale === "ar" ? `من ${pairs[0]} إلى ${pairs[1]}` : `${pairs[0]} to ${pairs[1]}`;
+}
+
 /** The letters that stand for the effect sizes of the tests. */
-const SIZES: Record<string, string> = {
+export const SIZES: Record<string, string> = {
   cohen_d: "d",
   cohen_dz: "dz",
   eta_squared: "η²",
@@ -851,21 +866,43 @@ function forms(word: string): string[] {
   return all;
 }
 
-/** How much of a name a text mentions, from 0 to 1. `plain`: also for a name of nothing but such words, as "Total score" is, when all of them are there. */
-export function mentions(text: string, name: string, plain = false): number {
+const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+/** The words of a name that count, and which of them a text has. `plain`: also for a name of nothing but words such as "Total score", when all of them are there. */
+function found(text: string, name: string, plain: boolean) {
   const said = words(text).flatMap(forms);
-  const all = words(name).filter((w) => w.length > 1);
-  const wanted = all.filter((w) => !FILLERS.has(w));
-  const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
   const isSaid = (w: string) => said.some((s) => same(s, w));
-  if (wanted.length === 0) return plain && all.length > 0 && all.every(isSaid) ? 1 : 0;
-  return wanted.filter(isSaid).length / wanted.length;
+  const all = words(name).filter((w) => w.length > 1);
+  const own = all.filter((w) => !FILLERS.has(w));
+  const wanted = own.length === 0 && plain && all.every(isSaid) ? all : own;
+  return { wanted, had: wanted.filter(isSaid) };
+}
+
+/** How much of a name a text mentions, from 0 to 1. `plain`: also for a name of nothing but words such as "Total score", when all of them are there. */
+export function mentions(text: string, name: string, plain = false): number {
+  const { wanted, had } = found(text, name, plain);
+  return wanted.length === 0 ? 0 : had.length / wanted.length;
 }
 const HALF = 0.5;
 
+/**
+ * How much of each name a text mentions, when the names stand beside one another. In "leadership and job performance",
+ * the word "job" belongs to "job performance", which is there as a whole, so it does not speak of "job satisfaction".
+ */
+export function mentioned(text: string, names: string[], plain = false): (name: string) => number {
+  const all = new Map([...new Set(names)].map((name) => [name, { ...found(text, name, plain), share: mentions(text, name, plain) }]));
+  const taken = (name: string) => {
+    const { had, share } = all.get(name)!;
+    return share < 1 && had.length > 0 && [...all.values()].some((other) => other.share > share && had.every((w) => other.had.some((o) => same(o, w))));
+  };
+  return (name) => (!all.has(name) ? mentions(text, name, plain) : taken(name) ? 0 : all.get(name)!.share);
+}
+
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
 export function findingsFor(all: Finding[], text: string): Finding[] {
-  const namedBy = (plain: boolean) => all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => mentions(text, n, plain) >= HALF));
+  const namedBy = (plain: boolean) => {
+    const share = mentioned(text, all.flatMap((f) => f.names), plain);
+    return all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => share(n) >= HALF));
+  };
   // "Score" is in the text about many things, so it counts only where no other name is meant.
   const named = all.length < 2 ? [] : namedBy(false).length > 0 ? namedBy(false) : namedBy(true);
   // The route through a third column says more than the two ends of it.
@@ -876,16 +913,45 @@ export function findingsFor(all: Finding[], text: string): Finding[] {
   return leading.length > 0 ? leading : exact.length > 0 ? exact : all.filter((f) => f.main);
 }
 
+/** What the words of a hypothesis ask for, the most telling words first: "أثر الوسيط" speaks of a mediator before it speaks of an effect. */
+const ASKED: [RegExp, AnalysisKind[]][] = [
+  [/وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i, ["mediation", "pls", "sem"]],
+  [/معدل|(ي|ت)عدل|\bmoderat|\binteract/i, ["moderation", "factorial"]],
+  [/فروق|فرق|(ي|ت)ختلف|اختلاف|\bdiffer/i, ["compare_groups", "factorial", "repeated", "outcomes"]],
+  [/[أا]ثر|ت[أا]ثير|(ي|ت)[ؤو]ثر|تنب[ؤو]|(ي|ت)تنب[أا]|(ي|ت)سهم|(ي|ت)فسر|\beffects?\b|\baffect|\binfluenc|\bimpact|\bpredict/i, ["regression", "blocks", "importance", "logistic", "pls", "sem"]],
+  [/ارتباط|(ي|ت)رتبط|علاقة|\bcorrelat|\brelat|\bassociat/i, ["correlation", "partial", "association"]],
+];
+const VOWELS = /[\u064b-\u0652\u0640]/g;
+/** Whether a result is of the kind that the words of a text ask for. It only decides between results that fit the text equally well. */
+export function suits(result: DataAnalysisResult, text: string): number {
+  const asked = ASKED.filter(([words]) => words.test(text.replace(VOWELS, "")));
+  const at = asked.findIndex(([, kinds]) => kinds.includes(result.analysis));
+  return at < 0 ? 0 : asked.length - at;
+}
+
+/** The results that fit a text, best first. */
+export const fitting = <T extends { result: DataAnalysisResult }>(items: T[], text: string, count: number): T[] =>
+  items
+    .map((item) => ({ item, score: fit(item.result, text), kind: suits(item.result, text), columns: new Set(findingsOf(item.result, "en").flatMap((f) => f.names)).size }))
+    .filter((x) => x.score > 0)
+    // Of two that fit alike, the one about fewer other columns is closer to the question.
+    .sort((a, b) => b.score - a.score || b.kind - a.kind || a.columns - b.columns)
+    .slice(0, count)
+    .map((x) => x.item);
+
 /** How well a result fits a text: how many of the columns behind it are mentioned. */
-export function fit(result: DataAnalysisResult, text: string): number {
+function fit(result: DataAnalysisResult, text: string): number {
   const columns = findingsOf(result, "en").map((f) => f.names);
   if (columns.length === 0) return 0;
   const groups = result.group ? (find(result, "group_stats") ?? find(result, "group_ranks"))?.rows.flatMap((r) => r.label.names) ?? [] : [];
+  const share = (plain: boolean) => mentioned(text, columns.flat().filter((n) => !groups.includes(n)), plain);
+  const [named, plainly] = [share(false), share(true)];
   const score = (names: string[], plain: boolean) => {
     const distinct = [...new Set(names)].filter((n) => !groups.includes(n));
-    const found = distinct.map((n) => (n === result.group ? Math.max(mentions(text, n, plain), ...groups.map((g) => mentions(text, g))) : mentions(text, n, plain)));
+    const of = plain ? plainly : named;
+    const parts = distinct.map((n) => (n === result.group ? Math.max(of(n), ...groups.map((g) => mentions(text, g))) : of(n)));
     // Every column must be mentioned, at least in part.
-    return found.length > 0 && found.every((v) => v >= HALF) ? found.reduce((a, b) => a + b, 0) : 0;
+    return parts.length > 0 && parts.every((v) => v >= HALF) ? parts.reduce((a, b) => a + b, 0) : 0;
   };
   const best = (plain: boolean) => Math.max(...columns.map((names) => score(names, plain)));
   return best(false) || best(true) / 2;

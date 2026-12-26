@@ -33,7 +33,7 @@ import { isLinked } from "./chapter";
 import type { StepPage } from "./nextSteps";
 import type { useTheses } from "./useTheses";
 import "../styles/ease.css";
-import { OldNumbers } from "../components/OldNumbers";
+import { OldMark, OldNumbers } from "../components/OldNumbers";
 import { RepeatPanel } from "./RepeatPanel";
 import type { useRepeat } from "./useRepeat";
 import "../styles/outputs.css";
@@ -98,6 +98,7 @@ const ListRow: React.FC<{ item: OutputItem; name: string; current: boolean; entr
       <button type="button" className="outline-item" aria-current={current ? "page" : undefined} onClick={onSelect}>
         <Icon size={15} aria-hidden="true" />
         <bdi>{name}</bdi>
+        <OldMark item={item} />
       </button>
       <ActionMenu label={outputsText[locale].acts} entries={entries} area={row} onArea={onSelect} bare />
     </div>

@@ -8,7 +8,7 @@ import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
 import { modelView } from "./modelView";
-import { keyNumbers, partsOfReport } from "./presentation";
+import { cellOf, KEYS, keyNumbers, partsOfReport } from "./presentation";
 import { reportsOf, tablesBefore } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { choiceFor, newChoice, publication, tablesIn, withoutPeople } from "./publication";
@@ -26,7 +26,9 @@ describe.each(RESULTS)("the four views of %s", (_, result) => {
     const cells = new Set(tablesOf(report).flatMap((t) => t.rows.flat()));
     // A kind without numbers of its own shows what its tests say, in the words that the chapter uses.
     const said = [String(result.rowsUsed), ...findingsOf(result, locale).map((f) => f.stat)];
-    for (const k of keyNumbers(result, report)) expect(cells.has(k.value) || said.includes(k.value), `${k.name}: ${k.value}`).toBe(true);
+    // The people of each pair are the fewest and the most, two cells of one table.
+    const isCell = (v: string) => cells.has(v) || (/^\D*(\d+) (to|إلى) (\d+)$/.exec(v)?.filter((x) => /^\d+$/.test(x)).every((x) => cells.has(x)) ?? false);
+    for (const k of keyNumbers(result, report)) expect(isCell(k.value) || said.includes(k.value), `${k.name}: ${k.value}`).toBe(true);
     // Each table stands in the details once.
     const placed = partsOfReport(report).flatMap((p) => p.cards.flatMap((c) => c.tables));
     expect(placed).toHaveLength(tablesOf(report).length);
@@ -151,6 +153,34 @@ describe("what a reader has to keep in mind", () => {
     const tests = (r: DataAnalysisResult) => keyNumbers(r, buildReport(r, "en")).filter((k) => k.term === "F");
     expect(tests(usual)).toHaveLength(1);
     expect(tests(robust)).toEqual([expect.objectContaining({ value: "7.770", beside: "df = 2, 97 · p = .031" })]);
+  });
+
+  it("finds each number that it looks for in a result of that kind", () => {
+    const missing = Object.entries(KEYS).flatMap(([kind, wanted]) => {
+      const reports = RESULTS.filter(([, r]) => r.analysis === kind).map(([, r]) => buildReport(r, "en"));
+      return wanted.filter((w) => !reports.some((r) => cellOf(r, w.table, w.column, w.row))).map((w) => `${kind}: ${w.table} ${w.row ?? ""} ${w.column}`);
+    });
+    // The people of a repeated measure have one table for the size, whatever the test is.
+    expect(missing.filter((m) => !/^repeated: (anova_)?effect_size/.test(m))).toEqual([]);
+  });
+
+  it("shows the difference, its test and the size of the effect of two groups, and the size beside every other test", () => {
+    const keys = (name: string) => keyNumbers(with_(name, {}), buildReport(with_(name, {}), "en")).map((k) => `${k.term ?? k.name} = ${k.value}${k.beside ? `; ${k.beside}` : ""}`);
+    expect(keys("welch").slice(0, 3)).toEqual(["Difference of the averages = -0.034; 95% CI [-0.346, 0.279]", "t = -0.213; df = 111.71 · p = .831", "d = -0.039; 95% CI [-0.399, 0.320]"]);
+    expect(keys("anova")[1]).toBe("η² = 0.091; 95% CI [0.011, 0.191]");
+    for (const [name, size] of [["mann_whitney", "r_rb"], ["kruskal", "ε²"], ["paired", "dz"], ["repeated", "ηp²"], ["wilcoxon", "r_rb"], ["friedman", "W"], ["association", "V"]]) expect(keys(name).some((k) => k.startsWith(`${size} = `)), name).toBe(true);
+    expect(keys("two_way").slice(0, 3)).toEqual(["F = 6.063; df = 2, 114 · p = .003 · ηp² = 0.096", "F = 0.040; df = 1, 114 · p = .841 · ηp² = 0.00035", "F = 0.444; df = 2, 114 · p = .643 · ηp² = 0.008"]);
+    expect(keys("ancova")[0]).toMatch(/^F = 5\.377/);
+  });
+
+  it("says how many people stand behind the pairs where some answers are missing", () => {
+    const usual = with_("kendall", {});
+    const at = usual.tables.find((t) => t.id === "correlation_pairs")!;
+    const n = at.columns.findIndex((c) => c.key === "n");
+    const some = { ...usual, tables: usual.tables.map((t) => (t === at ? { ...t, rows: t.rows.map((r, i) => (i === 0 ? { ...r, cells: r.cells.map((c, k) => (k === n ? 113 : c)) } : r)) } : t)) };
+    const people = (r: DataAnalysisResult) => keyNumbers(r, buildReport(r, "en")).at(-1)!;
+    expect(people(usual)).toMatchObject({ value: "120", beside: "of 120 in the file" });
+    expect(people(some)).toMatchObject({ name: "People in each pair", value: "113 to 120" });
   });
 
   it("gives the interval of RMSEA its own level", () => {

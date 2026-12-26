@@ -16,6 +16,7 @@ const NEW: Option<Reading> = Some(Reading {
     short_names: false,
     arabic_letters: false,
     label_names: true,
+    answer_order: thesis_studio_core::order::LATEST,
     propose: true,
 });
 
@@ -155,6 +156,22 @@ fn a_code_that_is_named_as_no_answer_is_pointed_out() {
         words,
     );
     assert!(codes(&path).is_empty());
+}
+
+#[test]
+fn words_stand_in_their_own_order_in_a_new_file_only() {
+    let words = ["دكتوراه", "بكالوريوس", "ماجستير"];
+    let answers = [(1.0, "نعم"), (2.0, "لا")];
+    let new = read("المؤهل", &answers, words, NEW).summary;
+    let ordered = ["بكالوريوس", "ماجستير", "دكتوراه"];
+    assert_eq!(texts(&new).2, ordered);
+    let kept = new.reading.unwrap();
+    assert_eq!(kept.answer_order, thesis_studio_core::order::LATEST);
+    let again = read("المؤهل", &answers, words, Some(kept)).summary;
+    assert_eq!(texts(&again).2, ordered);
+    // Earlier results were made with the numbers of the alphabet.
+    let before = read("المؤهل", &answers, words, None).summary;
+    assert_eq!(texts(&before).2, ["بكالوريوس", "دكتوراه", "ماجستير"]);
 }
 
 /// Answers to four items, with a mean that the file calls by the name of the axis.

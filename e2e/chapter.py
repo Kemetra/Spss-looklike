@@ -22,6 +22,11 @@ BRIDGE, UI = 14531, 14532
 MARKS = re.compile("[\u200e\u200f]")
 
 
+def decisions(doc):
+    """The table of decisions, which the supporting tables may follow."""
+    return next(t for t in doc.tables if MARKS.sub("", t.rows[0].cells[-1].text) == "القرار")
+
+
 def main():
     work = Path(tempfile.mkdtemp())
     saved = SHOTS / "chapter.docx"
@@ -125,9 +130,27 @@ def main():
             r = cell(by("correlation")[0], "correlation_pairs", "r")
             t = cell(by("compare_groups")[0], "t_test", "t")
             f = cell(by("compare_groups")[1], "welch_anova", "f")
-            rows = [[MARKS.sub("", c.text).replace("\u00a0", " ") for c in row.cells] for row in doc.tables[-1].rows]
+            rows = [[MARKS.sub("", c.text).replace("\u00a0", " ") for c in row.cells] for row in decisions(doc).rows]
             assert f") = {r:.3f}" in rows[1][2] and f"= {t:.3f}" in rows[2][2] and f"= {f:.3f}" in rows[3][2], rows
             assert [row[3] for row in rows[1:]] == ["مدعوم", "لم يُرفض الفرض الصفري", "مدعوم"], rows
+
+            # The supporting tables stand at the end, and no row of a chapter with every table in its place is missing.
+            assert heads.index("الجداول التفصيلية") > heads.index("ملخص القرارات"), heads
+            cells = lambda d: sorted("|".join(MARKS.sub("", c.text) for c in row.cells) for t in d.tables for row in t.rows)
+            page.get_by_role("combobox", name="الجداول التفصيلية").select_option(label="كل جدول مع نتيجته")
+            page.get_by_role("heading", name="الجداول التفصيلية").wait_for(state="detached")
+            os.remove(saved)
+            button("احفظه في Word").click()
+            for _ in range(50):
+                if os.path.exists(saved) and os.path.getsize(saved):
+                    break
+                page.wait_for_timeout(200)
+            beside = Document(saved)
+            assert "الجداول التفصيلية" not in [MARKS.sub("", x.text) for x in beside.paragraphs]
+            assert set(cells(beside)) <= set(cells(doc)), set(cells(beside)) - set(cells(doc))
+            page.get_by_role("combobox", name="الجداول التفصيلية").select_option(label="في آخر الفصل")
+            page.get_by_role("heading", name="الجداول التفصيلية").wait_for()
+            page.wait_for_timeout(900)
 
             # 4. The chapter comes back after a restart.
             page.reload()
@@ -135,6 +158,7 @@ def main():
             shell.thesis(page, "اكتب فصل النتائج")
             expect(cards).to_have_count(4)
             expect(cards.nth(0).get_by_label("تفسيرك")).to_have_value("كلام الباحث هنا.")
+            expect(page.get_by_role("combobox", name="الجداول التفصيلية")).to_have_value("end")
 
             # 5. A deleted result is named, and nothing breaks.
             page.locator(".ch-link .link").first.click()

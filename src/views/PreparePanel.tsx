@@ -4,6 +4,7 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
+import { OrderAnswers } from "../components/OrderAnswers";
 import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { besideName, fileColumns, isTotal } from "./analysisChoices";
 import { askDirections, directionsOf } from "./axisDirections";
@@ -605,6 +606,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
         )}
       </section>
       <OpenAnswersPanel session={session} />
+      <OrderAnswers key={data.fileName} data={data} preparation={preparation} busy={working} onSave={({ orders }) => apply({ orders })} />
       <JoinSection data={data} busy={working} apply={apply} />
     </div>
   );

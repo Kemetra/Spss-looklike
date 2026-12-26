@@ -64,6 +64,7 @@
 .summary-figures.many { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 28px 32px; }
 @container result (min-width: 60rem) {
   .summary-body.has-figure { grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr); }
+  .has-figure > .summary-figures { order: -1; }
   .summary-words { padding-top: 2px; }
 }
 

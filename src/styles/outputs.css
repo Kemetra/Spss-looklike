@@ -101,6 +101,13 @@
   color: var(--text-muted);
 }
 
+.old-mark {
+  flex: none;
+  display: inline-flex;
+  margin-inline-start: auto;
+  color: var(--state-warn-fg);
+}
+
 /* The tools stand in one line. The looks open under it, over the whole width. */
 .out-tools {
   gap: var(--sp-3);

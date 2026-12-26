@@ -13,6 +13,7 @@ import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { DESCRIBING, NEW_CHAPTER, decide, disagreements, isLinked, isPrivate, kindOf, mixesVersions, needsDirection, newLink, orderIn, parseHypotheses, resolve, suggest, tableKeys, withHypotheses, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
+import { detailsIn } from "./chapterTables";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { useDataToday } from "./filesNow";
 import { findingsOf, testName } from "./findings";
@@ -36,15 +37,18 @@ const LinkEditor: React.FC<{
   text: string | null;
   /** What the numbers of this result lack by now. */
   old: React.ReactNode;
+  /** Supporting tables stand at the end of the chapter. */
+  appendix: boolean;
   onChange: (link: LinkedResult) => void;
   onRemove: () => void;
   onShow: () => void;
-}> = ({ linked, text, old, onChange, onRemove, onShow }) => {
+}> = ({ linked, text, old, appendix, onChange, onRemove, onShow }) => {
   const { link, item, all, chosen } = linked;
   const { locale } = useI18n();
   const t = chapterText[locale];
   const keys = useMemo(() => tableKeys(item.result), [item.result]);
   const offered = keys.filter((_, i) => !isPrivate(item.result, i));
+  const atEnd = useMemo(() => (appendix ? detailsIn(item.result) : []), [appendix, item.result]);
   const tables = useReport(item.result)?.tables ?? [];
   const { words } = useThesisNames();
   // Read only: what is chosen here is kept by its key, which no language changes.
@@ -156,7 +160,10 @@ const LinkEditor: React.FC<{
           {keys.map((key, i) => isPrivate(item.result, i) ? null : (
             <label key={key} className="da-check">
               <input type="checkbox" checked={!link.skip.includes(key)} onChange={(e) => onChange({ ...link, skip: toggle(link.skip, key, !e.target.checked) })} />
-              <bdi>{tables[i]?.title}</bdi>
+              <span>
+                <bdi>{tables[i]?.title}</bdi>
+                {atEnd[i] && <span className="sheet-meta"> ({t.atEnd})</span>}
+              </span>
             </label>
           ))}
         </div>
@@ -339,6 +346,7 @@ export const ChapterView: React.FC<{
                 linked={one}
                 text={h.kind === "research" ? h.text : null}
                 old={<OldNumbers item={one.item} data={data} />}
+                appendix={chapter.appendix === true}
                 onShow={() => onShowResult(one.item.id)}
                 onRemove={() => edit(h.id, { results: h.results.filter((l) => l !== one.link) })}
                 onChange={(next) => edit(h.id, { results: h.results.map((l) => (l === one.link ? next : l)) })}
@@ -476,6 +484,14 @@ export const ChapterView: React.FC<{
               <span>{t.chapterNumber}</span>
               <input className="input ch-number" value={chapter.number} maxLength={6} onChange={(e) => change({ number: e.target.value })} />
               <span className="sheet-meta">{t.numberHint}</span>
+            </label>
+            <label className="da-field">
+              <span>{t.details}</span>
+              <select className="select" value={chapter.appendix ? "end" : "beside"} onChange={(e) => change({ appendix: e.target.value === "end" })}>
+                <option value="end">{t.detailsPlaces.end}</option>
+                <option value="beside">{t.detailsPlaces.beside}</option>
+              </select>
+              <span className="sheet-meta">{t.detailsHint}</span>
             </label>
             {locale === "ar" && (
               <label className="da-field">

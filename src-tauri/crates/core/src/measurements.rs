@@ -828,6 +828,7 @@ fn spss(made: &Computed, files: &[Dataset], how: &Combining, dest: &Path) -> Cor
         String::new(),
         Commas::default(),
         labels,
+        0,
     )?;
     crate::spss_file::sav(&data).map_err(|e| CoreError::data("measure_save_failed", e))
 }

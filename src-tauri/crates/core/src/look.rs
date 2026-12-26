@@ -2,7 +2,7 @@
 //! never touches a number.
 
 use crate::export_docs::{w_line, xml_escape, SimpleTable};
-use crate::table_shape::{has_two_rows, one_letter, plain, shape, term_of, PAGE, SIDE};
+use crate::table_shape::{has_two_rows, one_letter, plain, sentences, shape, term_of, PAGE, SIDE};
 use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder};
 use std::fmt::Write as _;
 
@@ -144,6 +144,22 @@ impl Look {
         style("Source", "Source Line", &source, self.note_size(), &note);
         let answer = r#"<w:spacing w:after="120" w:line="300" w:lineRule="auto"/>"#;
         style("Answer", "Answer", answer, text + 1, "<w:b/><w:bCs/>");
+        // Not a heading, or the list would hold its own name.
+        let ink_of = format!(r#"<w:b/><w:bCs/><w:color w:val="{ink}"/>"#);
+        style(
+            "Contents",
+            "Contents Title",
+            r#"<w:spacing w:after="200"/>"#,
+            text + 3,
+            &ink_of,
+        );
+        style(
+            "TOC1",
+            "toc 1",
+            r#"<w:spacing w:before="60" w:after="60"/>"#,
+            text,
+            "",
+        );
         // The caption stays with its table. Word can make a list of tables from this name.
         let caption = format!(
             r#"<w:keepNext/><w:spacing w:before="240" w:after="100"/><w:jc w:val="{}"/>"#,
@@ -393,6 +409,7 @@ impl Look {
             }
             xml.push_str("</w:tr>");
         }
+        let told = sentences(table);
         for (r, row) in table.rows.iter().enumerate() {
             let _ = write!(xml, "{START}</w:trPr>");
             for column in 0..columns {
@@ -417,6 +434,9 @@ impl Look {
                         &own,
                     ),
                     None if column == 0 => w_line(&one_letter(text), "CellName", rtl, "", &own),
+                    None if told.get(column) == Some(&true) => {
+                        w_line(text, "CellName", rtl, "", &own)
+                    }
                     None => w_line(text, "Cell", rtl, "", &own),
                 };
                 cell(&mut xml, at, 1, "", &inside);

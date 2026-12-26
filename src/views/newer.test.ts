@@ -43,6 +43,10 @@ describe("a file under another name", () => {
     // The decisions go by the whole names, so the newer file is read with them too.
     expect(readingOf(shelf.all[0].work, summary)).toMatchObject({ shortNames: false });
     expect(readingOf(session("/a.csv"), seen(NAMES))).toBeUndefined();
+    // The results go by the order of the answers too: the alphabet, or the one that the app gave them.
+    const ordered = { header: null, decimalComma: false, answerOrder: 1 };
+    expect(readingOf(session("/a.csv"), { ...seen(NAMES), reading: ordered })?.answerOrder).toBeUndefined();
+    expect(readingOf(session("/a.csv", { reading: ordered }), seen(NAMES))?.answerOrder).toBe(1);
   });
 
   it("is recognised by the names in an SPSS file, whatever its columns are called on the page", () => {

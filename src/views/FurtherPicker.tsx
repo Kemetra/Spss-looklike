@@ -1,9 +1,10 @@
 import React from "react";
+import { ColumnOptions } from "../components/ColumnOptions";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { furtherText } from "../i18n/further";
 import type { DataColumn } from "../types/dataAnalysis";
-import { MAX_HIDDEN_GROUPS, besideName, timeOf, type Choices, type FurtherKind, type readChoices } from "./analysisChoices";
+import { MAX_HIDDEN_GROUPS, besideName, madeFirst, timeOf, type Choices, type FurtherKind, type readChoices } from "./analysisChoices";
 
 const SECOND_LIST = { growth: "reasons", missing_answers: "helpers", profiles: "compare" } as const satisfies Partial<Record<FurtherKind, string>>;
 
@@ -77,9 +78,7 @@ export const FurtherPicker: React.FC<{
               <bdi>{nameOf(key)}</bdi>
               <select className="select" value={form.partners[i]} onChange={(e) => change({ partners: { ...choices.partners, [key]: e.target.value } })}>
                 <option value="">{t.pickPartner}</option>
-                {form.options.map((c) => (
-                  <option key={c.key} value={c.key}>{c.name}</option>
-                ))}
+                <ColumnOptions columns={form.options} />
               </select>
             </label>
           ))}
@@ -93,7 +92,7 @@ export const FurtherPicker: React.FC<{
           {kind === "missing_answers" && <p className="sheet-meta">{t.helpersHint}</p>}
           <p className="sheet-meta">{common.selected(form.others.length)}</p>
           <div className="da-columns">
-            {form.options.map((c) => (
+            {madeFirst(form.options).map((c) => (
               <label key={c.key} className="da-check">
                 <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => toggle(c.key)} />
                 <span>

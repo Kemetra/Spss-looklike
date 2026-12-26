@@ -6,7 +6,7 @@ use crate::data_analysis::MissingCode;
 use crate::dataset::{Column, ColumnKind, ColumnSummary, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::join::{join, Join};
-use crate::mend::{mend, Mend, MendRecord};
+use crate::mend::{mend, AnswerOrder, Mend, MendRecord};
 use crate::themes::{add_themes, ThemeSet};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -22,6 +22,9 @@ pub struct Preparation {
     /// Decisions about single answers, applied first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub mends: Vec<Mend>,
+    /// The order of the answers of a column, where the person gave another one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub orders: Vec<AnswerOrder>,
     /// Whole people whom the person leaves out, before anything is calculated.
     pub excluded: Vec<Exclusion>,
     pub missing: Vec<MissingCode>,
@@ -222,6 +225,7 @@ fn parts_of_total(data: &Dataset, axis: &Axis) -> CoreResult<(Vec<usize>, i64, i
 impl Preparation {
     pub fn is_empty(&self) -> bool {
         self.mends.is_empty()
+            && self.orders.is_empty()
             && self.excluded.is_empty()
             && self.missing.is_empty()
             && self.codings.is_empty()
@@ -349,7 +353,7 @@ fn leave_out(
 
 /// Replays the decisions on the file as it was opened.
 pub fn prepare(base: &Arc<Dataset>, preparation: &Preparation) -> CoreResult<Dataset> {
-    let mended = mend(base, &preparation.mends)?;
+    let mended = mend(base, &preparation.mends, &preparation.orders)?;
     // Every later decision is about the answers as they are now.
     let file = mended.as_ref().map_or(&**base, |m| &m.file);
     let mut data = Dataset::clone(file);

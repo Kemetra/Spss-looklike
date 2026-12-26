@@ -118,6 +118,7 @@
   padding: var(--sp-1) var(--sp-2);
   border-bottom: 1px solid var(--border-subtle);
   text-align: start;
+  white-space: pre-line;
 }
 
 .pp-drawing figcaption,

@@ -60,6 +60,24 @@ Tried with 12 axes, 48 items and 17 relationships.
 - A saved result talks about the study and not to the person who uses the app (`asHandedIn`). Advice such as "check your file" stays on the screen, and what to do next is a next step, not a sentence of the result.
 - The title of a result names its columns: the first ones, and how many more.
 
+- A file of four or more results starts with a list of them: with page numbers in a PDF, with links in Word, and as the first sheet in Excel.
+- In a table, a column of sentences (`sentences` in `table_shape.rs`, `isTold` on the screen) is read from the side where its row starts and gets the spare room. Short answers stand in the middle.
+- A sign stays with its number at the end of a line, and a number that stands before a bracket in an Arabic sentence is read before it.
+
+## Rules for the results chapter
+
+- Each drawing stands beside the table that it draws. The traits of the people share one table, and so does the reliability of the axes; every cell of these is a cell of the table that it comes from.
+- What only supports a result, such as the steps of a calculation, stands at the end of the chapter (`chapterTables.ts`), and the text says where. A chapter that was written before keeps its tables in their places until the person chooses the end.
+- A hypothesis rests on the results that it names, also when the names share a word. The list of results to link starts with those about its columns alone.
+- The slides of a defence follow the hypotheses, and each has the numbers of its own result.
+- A paper of the thesis (method, definitions, in plain words) says what several axes share once, and names every axis.
+
+## Rules for the order of answers
+
+- In a new file, answers in words stand in their own order: ages, years, degrees, "never" to "always" (`order.rs`). Where the answers say none, the alphabet stands.
+- The order is part of how a file is read (`Reading.answerOrder`), so work that is there keeps the order that it had, and so do its numbers.
+- The person can put the answers of a column in another order under "Prepare the questionnaire". A result from before says so, and is marked in the list of results.
+
 ## Rules for drawings
 
 - SVG with plain shapes and text, colours from the names in `tokens.css`, words in the colours of words.
@@ -79,7 +97,9 @@ Tried with 12 axes, 48 items and 17 relationships.
 1. The three screens in the app itself, for all analyses.
 2. Drawings of the other analyses, each saved as SVG and PNG with a size on paper.
 3. Word, PDF, Excel, slides and the page for a browser with the same presets and drawings.
-4. The other pages, the installed app on Windows, and a last look at every gate: numbers before and after, both languages, keyboard, sizes and old files.
+4. Large models, and files that talk about the study.
+5. The whole way from a file of answers to the results chapter, in both languages, and what stopped a researcher on it.
+6. The other pages, the installed app on Windows, and a last look at every gate: numbers before and after, both languages, keyboard, sizes and old files.
 
 ## Numbers before and after
 

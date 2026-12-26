@@ -1,6 +1,6 @@
 import type { CommentsFile, ThesisFile, WordComment } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
-import { findingsFor, findingsOf, fit } from "./findings";
+import { findingsFor, findingsOf, fitting } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import type { CheckedTable } from "./thesisCheck";
 
@@ -135,13 +135,7 @@ const about = (c: CommentCard) => [c.text, c.quote, c.passage, c.heading].join("
 export const suggestedFor = (card: CommentCard, items: OutputItem[], count = 2): AnalysisItem[] =>
   card.links.length > 0
     ? []
-    : items
-        .filter((i): i is AnalysisItem => i.kind === "analysis")
-        .map((item) => ({ item, score: fit(item.result, about(card)) }))
-        .filter((x) => x.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, count)
-        .map((x) => x.item);
+    : fitting(items.filter((i): i is AnalysisItem => i.kind === "analysis"), about(card), count);
 
 /** The numbers of a result that belong to a comment, one to a line. */
 export const numbersFor = (card: CommentCard, item: AnalysisItem, locale: "ar" | "en"): string[] =>

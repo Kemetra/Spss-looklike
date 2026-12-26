@@ -62,7 +62,7 @@ function shaped(t: ReportTable, title: string | undefined, hidden: number[] = []
 }
 
 /** The title without the names after it, which stay as the person wrote them. */
-const beforeNames = (title: string, change: (text: string) => string) => {
+export const beforeNames = (title: string, change: (text: string) => string) => {
   const [name, ...names] = title.split(": ");
   return [change(name), ...names].join(": ");
 };

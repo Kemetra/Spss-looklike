@@ -205,10 +205,17 @@ export type Mend =
 /** The same in a result, where `column` is a name. */
 export type MendRecord = { type: "numbers"; column: string; given: { text: string; value: number }[]; none: string[]; cells: number } | { type: "same"; column: string; texts: string[]; to: string; grouped?: boolean };
 
+/** The answers of a column of words, from the first to the last, as the person put them. */
+export interface AnswerOrder {
+  column: string;
+  answers: string[];
+}
+
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {
   /** Applied first, so that everything else is about the answers as they are now. */
   mends?: Mend[];
+  orders?: AnswerOrder[];
   excluded?: Exclusion[];
   missing: { column: string; value: number }[];
   codings: { columns: string[]; answers: CodedAnswer[] }[];
@@ -254,6 +261,8 @@ export interface Reading {
   withoutEnd?: boolean;
   /** "Rate these [The site is clear]" is called "The site is clear" where that says enough. */
   shortNames?: boolean;
+  /** Answers in words are numbered in the order that they have by themselves, as the app with this number knew it. Without it: by the alphabet. */
+  answerOrder?: number;
   /** An old SPSS file that does not say which letters it uses has Arabic ones. */
   arabicLetters?: boolean;
   /** The columns of an SPSS file are called by their questions, and not `a1` or `sex`. */
@@ -710,6 +719,8 @@ export type ReportFigure = Drawing & {
   title?: string;
   /** It shows once more what another drawing of the result says already. A chapter leaves it out. */
   again?: boolean;
+  /** The table that it was drawn from, by `tableName`. */
+  drawnFrom?: string;
 };
 
 /** A number of a drawing with its text, as the table writes it. */

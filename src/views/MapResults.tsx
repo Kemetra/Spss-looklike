@@ -38,8 +38,10 @@ import type { ChangeSession } from "./useMapChange";
 
 type Locale = "ar" | "en";
 
-/** The part of the chapter about one hypothesis. Each has one heading of the third level, after the heading of them all. */
-function blocksOf(blocks: ReportBlock[], count: number, at: number): ReportBlock[] {
+/** The part of the chapter about one hypothesis. Each has one heading of the third level, after the heading of them all and before `end`, the heading of the tables at the end. */
+function blocksOf(all: ReportBlock[], end: string, count: number, at: number): ReportBlock[] {
+  const stop = all.findIndex((b) => b.type === "heading" && b.level === 2 && b.text === end);
+  const blocks = stop < 0 ? all : all.slice(0, stop);
   const heads = blocks.flatMap((b, i) => (b.type === "heading" && b.level === 3 ? [i] : []));
   // The headings of the results before the hypotheses come first.
   const from = heads[heads.length - count + at];
@@ -112,7 +114,7 @@ export const MapResults: React.FC<{
 
   const terms = useTerms(locale);
   const report = useMemo(() => reportWith(chapterReport(chapter, items, files.words, look, locale), terms), [chapter, items, files.words, look, locale, terms]);
-  const blocks = blocksOf(report.blocks ?? [], entries.length, at);
+  const blocks = blocksOf(report.blocks ?? [], d.details, entries.length, at);
   const shown = useMemo(() => itemsIn(items, files.words, locale), [items, files.words, locale]);
   const places = useMemo(() => {
     const own = entry?.linked.map((l) => l.item.id) ?? [];

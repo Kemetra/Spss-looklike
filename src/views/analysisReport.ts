@@ -1,3 +1,4 @@
+import { pairCounts, peopleOf } from "./findings";
 import { whoIsOut } from "../i18n/questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import { OTHERS, columnOf, describeFactors } from "./factorWords";
@@ -5,7 +6,7 @@ import { describePairs, pairsOf } from "./pairs";
 import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
-import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
+import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof } from "./testsReport";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
@@ -273,8 +274,8 @@ const WORDS: Record<string, Pair> = {
   direct_effect: ["Direct", "المباشرة"],
   total_indirect: ["All routes together", "كل المسارات معًا"],
   boot_se: ["SE", "الخطأ المعياري"],
-  boot_low: ["95% CI, low", "فترة الثقة 95%: من"],
-  boot_high: ["95% CI, high", "فترة الثقة 95%: إلى"],
+  boot_low: ["95% CI, Lower", "فترة الثقة 95%: من"],
+  boot_high: ["95% CI, Upper", "فترة الثقة 95%: إلى"],
   r2_change: ["Added R²", "الزيادة في معامل التحديد"],
   w_value: ["At the value", "عند القيمة"],
   p16: ["Low", "منخفض"],
@@ -528,7 +529,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const notEnough = (enWhat: string, arWhat: string, p?: number) =>
     [
       `There is no sufficient evidence of ${enWhat}${p === undefined ? "" : ` (${pText(p)})`}. This does not prove that there is none.`,
-      p === undefined ? `لا توجد أدلة كافية على وجود ${arWhat}. وهذا لا يثبت عدم وجوده.` : `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، وهذا لا يثبت عدم وجوده.`,
+      p === undefined ? `لا توجد أدلة كافية على وجود ${arWhat}. ${notProof(arWhat)}.` : `لا توجد أدلة كافية على وجود ${arWhat} (${pText(p)})، ${notProof(arWhat)}.`,
     ] as const;
 
   if (result.analysis === "descriptives") {
@@ -540,7 +541,30 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `متوسط «${label(row.label)}» هو ${m} بانحراف معياري ${s || "غير متاح"}.`,
       );
     });
-    if ((t?.rows.length ?? 0) > 5) say(...OTHERS);
+    // The commonest answer of each column of answers in words. A column with an average has its sentence already.
+    const spread = result.tables.filter((x) => x.id === "frequencies" && !t?.rows.some((r) => r.label.key === x.subject?.key));
+    const commonest = spread.flatMap<readonly [en: string, ar: string]>((x) => {
+      const answers = x.rows.flatMap((r, i) => (r.label.names.length > 0 && at(x, i, "n") !== null ? [{ name: label(r.label), n: at(x, i, "n")!, share: at(x, i, "valid_percent") }] : []));
+      const all = answers.reduce((sum, r) => sum + r.n, 0);
+      const most = Math.max(0, ...answers.map((r) => r.n));
+      const top = answers.filter((r) => r.n === most);
+      if (answers.length < 2 || most < 2 || top.length > 2 || !x.subject) return [];
+      const [column, share] = [label(x.subject), top[0].share === null ? "" : ltr(`${formatNumber("valid_percent", top[0].share)}%`, locale)];
+      const [n, of] = [num("n", most), num("n", all)];
+      return [
+        top.length === 1
+          ? [
+              `The most frequent answer to “${column}” is “${top[0].name}” (${n} of ${of}${share && `, ${share}`}).`,
+              `أكثر إجابة في «${column}» هي «${top[0].name}» (${n} من ${of}${share && `، أي ${share}`}).`,
+            ]
+          : [
+              `The most frequent answers to “${column}” are “${top[0].name}” and “${top[1].name}” (${n} of ${of} each${share && `, ${share}`}).`,
+              `أكثر إجابتين في «${column}» هما «${top[0].name}» و«${top[1].name}» (${n} من ${of} لكل منهما${share && `، أي ${share}`}).`,
+            ],
+      ];
+    });
+    commonest.slice(0, 5).forEach((pair) => say(...pair));
+    if ((t?.rows.length ?? 0) > 5 || commonest.length > 5) say(...OTHERS);
   }
 
   if (result.analysis === "item_table") {
@@ -1270,7 +1294,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       ...(t.subject ? { about: label(t.subject) } : {}),
       ...marksOf(t.id, numbers, keys, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
       ...ownMarks(t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
-      of: { id: t.id, columns: t.columns.map((c) => c.format), rows: t.rows.map((r) => r.label.key) },
+      of: { id: t.id, columns: t.columns.map((c) => c.id ?? c.format), rows: t.rows.map((r) => r.label.key) },
     };
   });
   const tables = written(inSpssOrder(result));
@@ -1311,6 +1335,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           "Calculated from the numbers of a published study, typed by the researcher. The answers of its people were not available.",
           "محسوب من أرقام بحث منشور كتبها الباحث بنفسه. إجابات الأشخاص الأصلية غير متاحة.",
         ])
+      : pairCounts(result)
+      ? L([`Rows in the file: ${result.rowsTotal}. People behind each pair: ${peopleOf(result, "en")}, because some did not answer both columns.`, `عدد الصفوف في الملف: ${result.rowsTotal}. عدد المشاركين في كل ارتباط: ${peopleOf(result, "ar")}، لأن بعضهم لم يجب عن العمودين معًا.`])
       : locale === "ar"
       ? `عدد الصفوف في الملف: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `Rows in the file: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
@@ -1674,7 +1700,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : "";
   const facts: [string, string][] = [
     ...(result.fileName ? [[L(typed ? ["Source", "المصدر"] : ["Data file", "ملف البيانات"]), `${result.fileName}${sheet}`] as [string, string]] : []),
-    ...(typed ? [] : [[L(["People used", "عدد المستخدم"]), L([`${result.rowsUsed} of ${result.rowsTotal}`, `${ltr(String(result.rowsUsed), locale)} من ${ltr(String(result.rowsTotal), locale)}`])] as [string, string]]),
+    ...(typed ? [] : pairCounts(result) ? [[L(["People in each pair", "عدد المشاركين في كل ارتباط"]), peopleOf(result, locale)] as [string, string]] : [[L(["People used", "عدد المستخدم"]), L([`${result.rowsUsed} of ${result.rowsTotal}`, `${ltr(String(result.rowsUsed), locale)} من ${ltr(String(result.rowsTotal), locale)}`])] as [string, string]]),
     [L(["Calculated on", "تاريخ الحساب"]), Number.isNaN(ran.getTime()) ? day : ran.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" })],
     [L(["Programs", "البرامج"]), `Thesis Studio ${result.appVersion}, R ${result.rVersion}`],
   ];

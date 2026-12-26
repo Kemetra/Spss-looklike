@@ -107,6 +107,7 @@ export function carry(work: SavedSession, at: number, places: Place[], names: st
   return {
     ...before,
     ...(before.mends && { mends: all((p) => p.mends ?? []) }),
+    ...(before.orders && { orders: all((p) => p.orders ?? []) }),
     // A measurement without the column has nobody to leave out by it.
     excluded: all((p) => (p.excluded ?? []).filter((e) => e.type === "rows" || e.column)),
     missing: all((p) => p.missing),

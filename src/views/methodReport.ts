@@ -3,10 +3,11 @@ import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
-import { find, testKey, testName } from "./findings";
+import { find, pairCounts, peopleOf, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
+import { columnsIn } from "./resultNames";
 import { scaleOf } from "./scaleName";
 import { inThesisVoice } from "./thesisVoice";
 
@@ -35,6 +36,9 @@ function about(r: DataAnalysisResult, locale: Locale): string {
     const scale = scaleOf(r)?.name;
     return `${scale ? `${scale}: ` : ""}${count(names.length, "items", "فقرات عددها")[ar ? 1 : 0]}`;
   }
+  // A title has no room for all names, and a method has.
+  const columns = r.outcome ? [] : columnsIn(r);
+  if (columns.length > 0) return listed(columns, count(columns.length, "columns", "أعمدة عددها"));
   const title = buildReport(r, locale).title.split(": ").slice(1).join(": ");
   if (r.analysis !== "regression") return title;
   const factors = [...new Set(r.factors?.map((f) => f.name) ?? find(r, "coefficients")?.rows.flatMap((row) => row.label.names) ?? [])];
@@ -144,7 +148,8 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
       const cited = (sourcesOf(result) ?? []).map((id) => inText(SOURCES[id])).join("; ");
       const one = tests.get(key) ?? { name: testName(result, locale) ?? buildReport(result, locale).title.split(": ")[0], sources: cited, parts: [], why: [] };
       // A row of these is a published study, and k is the usual letter for their number.
-      const n = result.rowsUsed > 0 ? ltr(`${result.tables.some((t) => t.id === "meta_model") ? "k" : "n"} = ${result.rowsUsed}`) : "";
+      const letter = result.tables.some((t) => t.id === "meta_model") ? "k" : "n";
+      const n = result.rowsUsed <= 0 ? "" : pairCounts(result) ? `${letter} = ${peopleOf(result, locale)}` : ltr(`${letter} = ${result.rowsUsed}`);
       const what = about(result, locale);
       const part = [what, n && (what ? `(${n})` : n)].filter(Boolean).join(" ");
       if (part && !one.parts.includes(part)) one.parts.push(part);
@@ -185,12 +190,18 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   }
   const results = chosen.map((i) => i.result);
   const holm = results.some((r) => r.tables.some((t) => t.columns.some((c) => c.key === "p_holm")));
-  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && r.rowsUsed < r.rowsTotal);
+  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && (r.rowsUsed < r.rowsTotal || pairCounts(r) !== null));
   if (gaps) say(L("Each analysis used the people who had answers in the columns that it needed, so the number of people can differ from one analysis to another.", "دخل في كل تحليل من لديه إجابات في الأعمدة التي يحتاجها، ولذلك قد يختلف عدد الأشخاص من تحليل إلى آخر."));
   say(
     L("The significance level is 0.05.", "مستوى الدلالة المعتمد هو \u200e0.05\u200e."),
     holm && L(`Where several tests answered one question together, the p-values were adjusted by Holm's method (${inText(SOURCES.holm)}).`, `وعندما أجابت عدة اختبارات معًا عن سؤال واحد، عُدلت قيم الدلالة بطريقة هولم ${ltr(`(${inText(SOURCES.holm)})`)}.`),
   );
+  // Who repeats the study needs the number of the random samples, and where they began.
+  const noted = (r: DataAnalysisResult, code: string) => r.notes.filter((n) => n.code === code).map((n) => n.detail.names[0] || n.detail.key)[0];
+  for (const drawn of new Set(results.flatMap((r) => (noted(r, "boot_samples") && noted(r, "boot_seed") ? [`${noted(r, "boot_samples")}|${noted(r, "boot_seed")}`] : [])))) {
+    const [samples, seed] = drawn.split("|");
+    say(L(`The bootstrap intervals rest on ${samples} random samples with the seed ${seed}, so the same data give the same numbers every time.`, `تستند فترات الثقة بإعادة المعاينة (Bootstrap) إلى ${samples} عينة عشوائية ببداية ثابتة ${ltr(seed)}، ولذلك تعطي البيانات نفسها الأرقام نفسها في كل مرة.`));
+  }
   for (const matters of new Set(results.flatMap((r) => (r.matters != null ? [r.matters] : [])))) {
     const those = [...new Set(results.filter((r) => r.matters === matters).map((r) => about(r, locale)).filter(Boolean))].join(L("; ", "؛ "));
     say(L(`The smallest value set as important was ${fixed(matters, 2)}${those && ` (${those})`}.`, `أصغر قيمة اعتُبرت مهمة هي ${ltr(fixed(matters, 2))}${those && ` (${those})`}.`));

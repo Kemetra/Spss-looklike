@@ -576,3 +576,35 @@ describe("how a result was calculated", () => {
     expect(Object.keys(how(means, "en"))).not.toContain("Significance level");
   });
 });
+
+describe("answers in words", () => {
+  const counted = (rows: [name: string, n: number, share: number][], missing = 0): DataAnalysisResult => ({
+    ...tTest(0.03, -0.9),
+    analysis: "descriptives",
+    tables: [
+      {
+        id: "frequencies",
+        subject: { key: "V1", names: ["النوع"] },
+        columns: [word("n"), word("percent"), word("valid_percent")],
+        rows: [
+          ...rows.map(([name, n, share], i) => ({ label: { key: `V1=${i + 1}`, names: [name] }, cells: [n, share, share] })),
+          ...(missing ? [{ label: { key: "missing", names: [] }, cells: [missing, 1, null] }] : []),
+          { label: { key: "total", names: [] }, cells: [rows.reduce((sum, r) => sum + r[1], missing), 100, null] },
+        ],
+      },
+    ],
+  });
+  const said = (r: DataAnalysisResult, locale: "ar" | "en") => buildReport(r, locale).paragraphs.map((p) => p.replace(/\u200e/g, ""));
+
+  it("have a sentence for the commonest one, out of those who answered", () => {
+    const one = counted([["ذكر", 108, 47.368], ["أنثى", 120, 52.632]], 3);
+    expect(said(one, "ar")).toEqual(["أكثر إجابة في «النوع» هي «أنثى» (120 من 228، أي 52.6%)."]);
+    expect(said(one, "en")).toEqual(["The most frequent answer to “النوع” is “أنثى” (120 of 228, 52.6%)."]);
+  });
+
+  it("name both answers when two are equally common, and none when all differ or all are the same", () => {
+    expect(said(counted([["أ", 10, 40], ["ب", 10, 40], ["ج", 5, 20]]), "ar")).toEqual(["أكثر إجابتين في «النوع» هما «أ» و«ب» (10 من 25 لكل منهما، أي 40.0%)."]);
+    expect(said(counted([["أ", 5, 33.3], ["ب", 5, 33.3], ["ج", 5, 33.3]]), "ar")).toEqual([]);
+    expect(said(counted([["أ", 1, 50], ["ب", 1, 50]]), "ar")).toEqual([]);
+  });
+});

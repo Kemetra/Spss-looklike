@@ -56,6 +56,14 @@ describe("what was decided about one measurement", () => {
     expect(made([], PLACES, { missing: [{ column: "V2", value: 9 }, { column: "V3", value: 9 }] }).missing.map((m) => m.column)).toEqual(["V2", "V3", "V7"]);
   });
 
+  it("keeps the order of the answers for the same question of every measurement", () => {
+    const data = inFile(PLACES);
+    const words = { ...data, columns: data.columns.map((c) => ({ ...c, kind: "text" })) } as unknown as DatasetSummary;
+    const answers = ["low", "middle", "high"];
+    const kept = carry(work([], { orders: [{ column: "V2", answers }, { column: "V3", answers }] }), 0, PLACES, NAMES, words);
+    expect(kept.orders).toEqual([{ column: "V2", answers }, { column: "V3", answers }, { column: "V7", answers }]);
+  });
+
   it("finds the questions by the names in the file that was prepared", () => {
     // The second file calls them otherwise, and the work was done in the second.
     const places = [{ name: "Code", from: ["ID", "Code"], time: null }, ...["a1", "a2"].flatMap((n) => each(n, [`${n} pre`, n]))];

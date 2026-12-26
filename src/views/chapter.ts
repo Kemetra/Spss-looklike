@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { contentsOf, isObject, readPreparation, sameContents, type Contents } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
-import { findingsFor, findingsOf, fit, type Finding } from "./findings";
+import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { inSpssOrder } from "./spssOrder";
 import { statesDirection } from "./statedDirection";
@@ -49,6 +49,8 @@ export interface Chapter {
   /** Results that stand before the hypotheses, such as the description of the sample. */
   before: LinkedResult[];
   hypotheses: Hypothesis[];
+  /** The supporting tables stand at the end. Missing for a chapter of an earlier version, whose tables keep their places and numbers. */
+  appendix?: boolean;
   /** In the order they were made. */
   changes?: ChapterChange[];
 }
@@ -90,7 +92,7 @@ export interface ChapterChange {
 /** Whether the chapter tells of a change in the data. A new analysis is told beside its hypothesis. */
 export const isTold = (c: ChapterChange) => c.seen && c.out.length + c.back.length + c.scales.length + c.joined.length > 0;
 
-export const NEW_CHAPTER: Chapter = { title: "", number: "4", feminine: false, before: [], hypotheses: [] };
+export const NEW_CHAPTER: Chapter = { title: "", number: "4", feminine: false, before: [], hypotheses: [], appendix: true };
 
 const isText = (x: unknown): x is string => typeof x === "string";
 const texts = (x: unknown): string[] => (Array.isArray(x) ? x.filter(isText) : []);
@@ -149,6 +151,7 @@ export function readChapter(raw: unknown): Chapter | null {
     number: isText(raw.number) ? raw.number : NEW_CHAPTER.number,
     feminine: raw.feminine === true,
     before: readLinks(raw.before),
+    ...(typeof raw.appendix === "boolean" && { appendix: raw.appendix }),
     hypotheses: raw.hypotheses.flatMap((h) => {
       if (!isObject(h) || !isText(h.id) || !isText(h.text) || ids.has(h.id)) return [];
       ids.add(h.id);
@@ -308,13 +311,7 @@ export function reconsidered(chapter: Chapter, items: OutputItem[], before: Map<
 
 /** Saved results that fit the text and are not linked yet, best first. */
 export function suggest(text: string, linked: LinkedResult[], items: OutputItem[], count = 3): AnalysisItem[] {
-  return items
-    .filter((i): i is AnalysisItem => i.kind === "analysis" && !linked.some((l) => l.itemId === i.id))
-    .map((item) => ({ item, score: fit(item.result, text) }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, count)
-    .map((x) => x.item);
+  return fitting(items.filter((i): i is AnalysisItem => i.kind === "analysis" && !linked.some((l) => l.itemId === i.id)), text, count);
 }
 
 /** Other saved results of the same file that answer a chosen question the other way. */

@@ -5,7 +5,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/d
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, decide, disagreements, isLinked, mixesVersions, parseHypotheses, readChapter, reconsidered, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type LinkedResult } from "./chapter";
 import { buildChapter } from "./chapterReport";
-import { findingsFor, findingsOf, mentions, testName } from "./findings";
+import { findingsFor, findingsOf, mentioned, mentions, testName } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON } from "./thesisVoice";
@@ -152,6 +152,17 @@ describe("findings", () => {
     expect(mentions("توجد علاقة بين الدافعية والتحصيل", "العمر")).toBe(0);
   });
 
+  it("do not take a word that two names share for both of them", () => {
+    const named = (from: DataAnalysisResult) => JSON.parse(JSON.stringify(from).replaceAll("Mean ease", "القيادة التحويلية").replaceAll("Mean interaction", "الرضا الوظيفي").replaceAll("Mean satisfaction", "الأداء الوظيفي")) as DataAnalysisResult;
+    const keys = (text: string) => findingsFor(findingsOf(named(results.correlations), "ar"), text).map((f) => f.key);
+    expect(keys("توجد علاقة ارتباطية بين القيادة التحويلية والأداء الوظيفي")).toEqual(["V17|V19"]);
+    expect(keys("توجد علاقة بين القيادة والأداء الوظيفي")).toEqual(["V17|V19"]);
+    expect(keys("توجد علاقة بين الرضا والأداء الوظيفي")).toEqual(["V18|V19"]);
+    expect(keys("توجد علاقات بين القيادة التحويلية والرضا الوظيفي والأداء الوظيفي")).toEqual(["V17|V18", "V17|V19", "V18|V19"]);
+    // Of a name that stands alone, one word is still enough.
+    expect(mentioned("توجد علاقة بين القيادة والأداء", ["القيادة التحويلية", "الرضا الوظيفي"])("القيادة التحويلية")).toBe(0.5);
+  });
+
   it("know a column whose name is nothing but a word such as score, where no other column is meant", () => {
     expect([mentions("تختلف الدرجة الكلية باختلاف النوع", "الدرجة الكلية"), mentions("تختلف الدرجة الكلية باختلاف النوع", "الدرجة الكلية", true), mentions("تختلف الدرجة باختلاف النوع", "الدرجة الكلية", true)]).toEqual([0, 1, 0]);
     const named = (key: string, ...names: string[]) => ({ ...findingsOf(results.correlation, "en")[0], key, names, main: true });
@@ -169,6 +180,22 @@ describe("suggesting results", () => {
     expect(ids("Satisfaction differs between study years")).toEqual(expect.arrayContaining(["anova", "kruskal"]));
     expect(ids("Satisfaction differs between study years", [link("anova")])).not.toContain("anova");
     expect(ids("Income is related to sleep")).toEqual([]);
+  });
+
+  it("puts the kind of analysis that the words ask for first", () => {
+    const first = (text: string) => suggest(text, [], ["mediation", "regression", "correlations", "anova"].map((id) => item(id)))[0]?.id;
+    expect(first("Ease is correlated with satisfaction")).toBe("correlations");
+    expect(first("توجد علاقة ارتباطية بين ease و satisfaction")).toBe("correlations");
+    expect(first("يوجد أثر ل ease في satisfaction")).toBe("regression");
+    expect(first("Satisfaction differs between study years")).toBe("anova");
+    expect(first("Interaction mediates the relationship between ease and satisfaction")).toBe("mediation");
+  });
+
+  it("puts a result about these columns before one about many others too", () => {
+    const wide = item("wide", { result: results.correlations });
+    const narrow = item("narrow", { result: { ...results.correlations, tables: results.correlations.tables.map((t) => (t.id === "correlation_pairs" ? { ...t, rows: t.rows.filter((r) => /ease/i.test(r.label.names.join()) && /satisfaction/i.test(r.label.names.join())) } : t)) } });
+    expect(new Set(findingsOf(narrow.result, "en").flatMap((f) => f.names)).size).toBe(2);
+    expect(suggest("Ease is correlated with satisfaction", [], [wide, narrow]).map((i) => i.id)).toEqual(["narrow", "wide"]);
   });
 
   it("finds a column called only the score, after those with a name of their own", () => {
@@ -272,7 +299,7 @@ describe("the chapter", () => {
     ]);
     expect(text.slice(text.indexOf("Question 1"), text.indexOf("Hypothesis 5")).join()).not.toContain("Decision:");
     expect(text).toContain("[No result is linked to this hypothesis yet]");
-    const summary = tablesOf(buildChapter(full, items, look, "en")).at(-1)!;
+    const summary = tablesOf(buildChapter(full, items, look, "en")).find((t) => t.title.includes("Decisions on the hypotheses"))!;
     expect(summary.rows.map((r) => r.at(-1))).toEqual(["Supported", "No sufficient evidence", "No sufficient evidence", "No sufficient evidence", "Not tested yet"]);
   });
 
@@ -282,7 +309,8 @@ describe("the chapter", () => {
     expect(text.join()).not.toMatch(/Mann-Whitney/);
     const notes = text.slice(text.indexOf("Notes on the calculations"));
     expect(notes.filter((t) => t.startsWith("File: "))).toHaveLength(1);
-    expect(text.filter((t) => t.startsWith("Rows in the file"))).toHaveLength(1);
+    // The pairs of the correlation have numbers of people of their own.
+    expect(text.filter((t) => t.startsWith("Rows in the file")).map((t) => t.replace(/\u00a0/g, " "))).toEqual(["Rows in the file: 120. People behind each pair: 117 to 120, because some did not answer both variables.", "Rows in the file: 120. Used: 120. Left out for missing answers: 0."]);
   });
 
   it("leaves out unticked tables and keeps the reason for the analysis", () => {
@@ -336,8 +364,10 @@ describe("a saved chapter", () => {
     expect(readChapter(JSON.parse(JSON.stringify(chapterOf([found]))))?.hypotheses).toEqual([found]);
     expect(readChapter({ hypotheses: [{ ...hypothesis("b", []), source: { file: 3 }, lacks: 4 }] })?.hypotheses).toEqual([hypothesis("b", [])]);
     expect(readChapter({ hypotheses: [{ id: "1", text: "ok", kind: "other", results: [{ itemId: 3 }, { itemId: "a", expected: 7 }] }, { text: 5 }] })).toEqual(
-      chapterOf([{ id: "1", text: "ok", kind: "research", comment: "", results: [link("a")] }]),
+      // A chapter of an earlier version keeps its tables where they were.
+      chapterOf([{ id: "1", text: "ok", kind: "research", comment: "", results: [link("a")] }], { appendix: undefined }),
     );
+    expect(readChapter({ hypotheses: [], appendix: "yes" })?.appendix).toBeUndefined();
     expect(isLinked(chapter, "y")).toBe(true);
     expect(isLinked(chapter, "z")).toBe(false);
     expect(isLinked(null, "x")).toBe(false);

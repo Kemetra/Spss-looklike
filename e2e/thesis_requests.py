@@ -245,7 +245,7 @@ def main():
             bar.fill(GROUPS)
             bar.press("Enter")
             send.click()
-            expect(change).to_contain_text("في «المؤهل العلمي» تصبح «دكتوراه»، «ماجستير» فئة واحدة: «دراسات عليا»")
+            expect(change).to_contain_text("في «المؤهل العلمي» تصبح «ماجستير»، «دكتوراه» فئة واحدة: «دراسات عليا»")
             expect(change).to_contain_text("مجموعات «المؤهل العلمي» تصبح 2 بدلًا من 3")
             expect(change).to_contain_text("يُعاد حساب تحليلين")
             expect(button("موافق، نفّذ التغييرات")).to_be_enabled()
@@ -266,7 +266,7 @@ def main():
             button("احفظ السبب").click()
             expect(needs).not_to_contain_text("سبب أحد التعديلات")
             text, _ = in_word()
-            for words in ("وسبب ذلك: عدد حملة الدكتوراه قليل", "جُمعت في «المؤهل العلمي» هذه الإجابات وتُحسب إجابة واحدة باسم «دراسات عليا»: «دكتوراه»، «ماجستير»",):
+            for words in ("وسبب ذلك: عدد حملة الدكتوراه قليل", "جُمعت في «المؤهل العلمي» هذه الإجابات وتُحسب إجابة واحدة باسم «دراسات عليا»: «ماجستير»، «دكتوراه»",):
                 assert words in text, (words, text)
             button("ارجع إلى ما قبل هذا التعديل").click()
             expect(last).to_have_count(0, timeout=60000)

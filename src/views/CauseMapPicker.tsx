@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { DiagramCanvas, freePlace } from "../components/DiagramCanvas";
+import { ColumnOptions } from "../components/ColumnOptions";
 import { useI18n } from "../i18n";
 import { causeMapText } from "../i18n/causeMap";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -76,11 +77,7 @@ export const CauseMapPicker: React.FC<{ cause: Cause; columns: DataColumn[]; cha
       </label>
       <select id={id} className="select" value={value} onChange={(e) => setEnd(field, e.target.value)}>
         <option value="">{t.choose}</option>
-        {list.map((c) => (
-          <option key={c.key} value={c.key}>
-            {c.name}
-          </option>
-        ))}
+        <ColumnOptions columns={list} />
       </select>
     </div>
   );
@@ -109,11 +106,7 @@ export const CauseMapPicker: React.FC<{ cause: Cause; columns: DataColumn[]; cha
           </label>
           <select id="da-map-add" className="select" value="" disabled={cause.full} onChange={(e) => draw({ nodes: withNode(map.nodes, e.target.value) })}>
             <option value="">{t.choose}</option>
-            {cause.others.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
-            ))}
+            <ColumnOptions columns={cause.others} />
           </select>
         </div>
         <form

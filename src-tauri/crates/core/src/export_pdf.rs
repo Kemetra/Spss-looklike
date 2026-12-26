@@ -2,9 +2,13 @@
 //! Typst's language and set by its library, inside the app. Every text is passed as a quoted
 //! string, so nothing in a result is read as a command.
 
-use crate::export_docs::{Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone};
+use crate::export_docs::{
+    contents, Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone,
+};
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
-use crate::table_shape::{has_two_rows, one_letter, plain, shape, term_of, with_marks, SIDE};
+use crate::table_shape::{
+    has_two_rows, one_letter, plain, sentences, shape, term_of, unbroken, with_marks, SIDE,
+};
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 use typst::diag::{FileError, FileResult};
@@ -105,7 +109,8 @@ struct Writer<'a> {
 
 impl Writer<'_> {
     fn paragraph(&mut self, text: &str, rtl: bool, letters: &str) {
-        let _ = writeln!(self.code, "#par(text({letters}{}))", words(text, rtl));
+        let text = words(&unbroken(text), rtl);
+        let _ = writeln!(self.code, "#par(text({letters}{text}))");
     }
 
     fn note(&mut self, text: &str, rtl: bool) {
@@ -157,12 +162,13 @@ impl Writer<'_> {
         )
     }
 
-    /// Adds content that stays on one page when `whole`.
-    fn block(&mut self, inside: &str, whole: bool) {
+    /// Adds content that stays on one page when `whole`, with the note after it when `noted`.
+    fn block(&mut self, inside: &str, whole: bool, noted: bool) {
         let _ = writeln!(
             self.code,
-            "#block(above: 18pt, below: 12pt, breakable: {}, width: 100%, {{\n{inside}}})",
-            !whole
+            "#block(above: 18pt, below: 12pt, breakable: {}, sticky: {}, width: 100%, {{\n{inside}}})",
+            !whole,
+            whole && noted
         );
     }
 
@@ -242,6 +248,7 @@ impl Writer<'_> {
             }
         }
         code.push_str("),\n");
+        let told = sentences(table);
         for (r, row) in table.rows.iter().enumerate() {
             for column in 0..columns {
                 let text = row.get(column).map_or("", String::as_str);
@@ -266,13 +273,16 @@ impl Writer<'_> {
                     None if column == 0 => {
                         ("start", format!("text({})", words(&one_letter(text), rtl)))
                     }
+                    None if told.get(column) == Some(&true) => {
+                        ("start", format!("text({})", words(text, rtl)))
+                    }
                     None => ("center", format!("text({})", words(text, rtl))),
                 };
                 code.push_str(&cell(at, 1, 1, align, &inside));
             }
         }
         code.push_str(")\n");
-        self.block(&code, whole);
+        self.block(&code, whole, !table.note.is_empty());
         if !table.note.is_empty() {
             self.note(&table.note, rtl);
         }
@@ -303,7 +313,7 @@ impl Writer<'_> {
             Some(svg) => Bytes::from_string(svg.to_string()),
             None => Bytes::new(plot.png),
         });
-        self.block(&code, true);
+        self.block(&code, true, !reading.is_empty());
         for text in reading {
             self.note(text, rtl);
         }
@@ -332,7 +342,7 @@ impl Writer<'_> {
             );
         }
         code.push_str(")\n");
-        self.block(&code, false);
+        self.block(&code, false, false);
     }
 
     fn code_lines(&mut self, text: &str) {
@@ -487,6 +497,14 @@ fn set(docs: &[SimpleDoc], look: &Look) -> Result<PagedDocument, String> {
         ),
         pictures: Vec::new(),
     };
+    if let Some((name, rtl)) = contents(docs) {
+        let dir = if rtl { "rtl" } else { "ltr" };
+        let _ = writeln!(
+            writer.code,
+            "#[#set text(dir: {dir})\n#set par(leading: 0.8em, spacing: 1.2em)\n#heading(level: 1, outlined: false, bookmarked: false, {})\n#outline(title: none, depth: 1)]\n#pagebreak()",
+            words(name, rtl)
+        );
+    }
     for doc in docs {
         writer.doc(doc);
     }

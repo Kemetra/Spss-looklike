@@ -3,8 +3,8 @@
 //! "no answer" stay in the file, declared as missing, which is how SPSS keeps them.
 
 use crate::dataset::{
-    build_dataset, extension, file_name, read_limited, ColumnKind, ColumnSummary, Dataset,
-    SpssLabels, MAX_CELLS, MAX_COLUMNS, MAX_ROWS,
+    build_dataset, extension, file_name, order_kept, read_limited, ColumnKind, ColumnSummary,
+    Dataset, SpssLabels, MAX_CELLS, MAX_COLUMNS, MAX_ROWS,
 };
 use crate::error::{CoreError, CoreResult};
 use crate::output_file::replace;
@@ -99,6 +99,7 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
     reading = Reading {
         arabic_letters: reading.arabic_letters || old_letters,
         label_names: reading.label_names,
+        answer_order: reading.answer_order,
         ..Reading::default()
     };
     if reading.arabic_letters {
@@ -117,7 +118,15 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
     let table = crate::table_file::split(grid, None)?;
-    let mut data = build_dataset(table, file_name(path), sha256, Commas::default(), labels)?;
+    let mut data = build_dataset(
+        table,
+        file_name(path),
+        sha256,
+        Commas::default(),
+        labels,
+        reading.answer_order,
+    )?;
+    reading.answer_order = order_kept(&data, reading.answer_order);
     // A weight of 1 for everybody changes nothing.
     data.summary.weighted_by = weight.filter(|weight| {
         let column = data.summary.columns.iter().position(|c| c.name == *weight);

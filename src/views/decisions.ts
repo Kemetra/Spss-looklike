@@ -5,7 +5,7 @@ import { keysOf } from "./repeat";
 
 /** Something that was decided in another way when a result was calculated. */
 export interface Changed {
-  what: "words" | "groups" | "numbers" | "missing" | "written" | "axis" | "axis_gone" | "people" | "pairs";
+  what: "words" | "groups" | "order" | "numbers" | "missing" | "written" | "axis" | "axis_gone" | "people" | "pairs";
   name: string;
 }
 
@@ -24,6 +24,7 @@ function byName({ columns, choices, preparation = NO_PREPARATION }: Pick<SavedSe
     nameOf,
     groups: (column: string) => sorted((preparation.mends ?? []).flatMap((m) => (m.type === "same" && isGroup(m) && of(column)(m.column) ? [{ to: m.to, texts: sorted(m.texts) }] : []))),
     words: (column: string) => (preparation.mends ?? []).filter((m) => !isGroup(m) && of(column)(m.column)).map((m) => (m.type === "same" ? { to: m.to, texts: sorted(m.texts) } : sorted(m.answers))),
+    order: (column: string) => (preparation.orders ?? []).filter((o) => of(column)(o.column)).map((o) => o.answers),
     numbers: (column: string) => preparation.codings.filter((c) => c.columns.some(of(column))).map((c) => sorted(c.answers)),
     missing: (column: string) => sorted(preparation.missing.filter((m) => of(column)(m.column)).map((m) => m.value)),
     /** Numbers such as 99, and whether the person said that they mean no answer. */
@@ -50,7 +51,7 @@ export function changedSince(made: Made, now: SavedSession): Changed[] {
   const axes = then.preparation.axes.filter((a) => keys.includes(a.key));
   const columns = [...new Set(keys.filter((k) => !k.startsWith("S")).map((k) => then.nameOf(k).slice(2)))];
   const found: Changed[] = [];
-  for (const what of ["words", "groups", "numbers", "missing", "written"] as const) {
+  for (const what of ["words", "groups", "order", "numbers", "missing", "written"] as const) {
     // A number that nobody was asked about today says nothing.
     const isOther = (name: string) => what === "missing" && [...today.codes(name)].some(([value, isCode]) => isCode !== (then.codes(name).get(value) ?? false));
     for (const name of columns) if (text(then[what](name)) !== text(today[what](name)) || isOther(name)) found.push({ what, name });

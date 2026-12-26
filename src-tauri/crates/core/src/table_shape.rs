@@ -71,6 +71,14 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         while let Some((start, end)) = bracket(&all, done, from, to) {
             (from, to) = (start, end);
         }
+        // In "عددها 5 (n = 220)" the number belongs to the Arabic words before it: in one part
+        // with the bracket it would stand after it.
+        if let Some(end) = all[from..to].iter().position(|&c| c == ' ') {
+            let own = |c: &char| c.is_ascii_digit() || "-−+.,%".contains(*c);
+            if all[from..from + end].iter().all(own) && all[from + end + 1] == '(' {
+                to = from + end;
+            }
+        }
         if from > done {
             found.push((all[done..from].iter().collect(), false));
         }
@@ -83,6 +91,9 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
     for (part, left) in &mut found {
         if !*left {
             *part = part.replace(ARROW, "\u{200f}←\u{200f}");
+            if part == " " {
+                *part = "\u{200f} ".into();
+            }
             // Between two parts that are read from the left, a comma alone would join them into one.
             if part.contains('،') && !part.chars().any(char::is_alphanumeric) {
                 *part = part.replace('،', "\u{200f}،\u{200f}");
@@ -342,6 +353,52 @@ fn numbers_of(table: &SimpleTable, column: usize, wide: bool) -> Option<Numbers>
     (column > 0 && found * 2 > cells.len()).then_some(all)
 }
 
+/// The same words with "r = 0.44" and "p < .001" in one piece: at the end of a line the sign would
+/// stand without its number.
+pub(crate) fn unbroken(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find([' ', '\u{a0}']) {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        let mut next = from.chars().skip(1);
+        let sign = next.next().filter(|c| "=<>≤≥".contains(*c));
+        let spaced = matches!(next.next(), Some(' ' | '\u{a0}'));
+        let number =
+            (next.find(|c| !"-−.\u{200e}".contains(*c))).is_some_and(|c| c.is_ascii_digit());
+        let name = before.ends_with(|c: char| c.is_alphanumeric() || "²)\u{200e}".contains(c));
+        let space = from.chars().next().map_or(1, char::len_utf8);
+        rest = match sign {
+            Some(sign) if spaced && number && name => {
+                out.extend(['\u{a0}', sign, '\u{a0}']);
+                let after = &from[space + sign.len_utf8()..];
+                &after[after.chars().next().map_or(0, char::len_utf8)..]
+            }
+            _ => {
+                out.push_str(&from[..space]);
+                &from[space..]
+            }
+        };
+    }
+    out + rest
+}
+
+/// Whether each column holds sentences, such as the items of a questionnaire. They are read from the
+/// side where the row starts; short answers and names stand in the middle. As `isTold` on the screen.
+pub(crate) fn sentences(table: &SimpleTable) -> Vec<bool> {
+    const WORDS: usize = 5;
+    let word = |w: &&str| w.contains(char::is_alphabetic);
+    let long =
+        |cell: &String| (cell.lines()).any(|l| l.split_whitespace().filter(word).count() >= WORDS);
+    (0..table.headers.len())
+        .map(|c| {
+            c > 0
+                && numbers_of(table, c, false).is_none()
+                && (table.rows.iter().filter_map(|row| row.get(c))).any(long)
+        })
+        .collect()
+}
+
 /// The widths that a column asks for, in shares of the letter size.
 #[derive(Debug, Clone, Copy)]
 struct Wants {
@@ -349,6 +406,8 @@ struct Wants {
     number: f64,
     /// No word is cut either.
     need: f64,
+    /// The same with less room beside the words of the heading, for a table that is full.
+    tight: f64,
     /// Most cells take one line.
     want: f64,
 }
@@ -364,30 +423,43 @@ fn wants(table: &SimpleTable, heads: &[String], column: usize, wide: bool) -> Wa
     // Headings are bold, and may take two lines. The computer may use another font, so words get
     // some room more than they need: a word that is cut is worse than a wide column.
     let mut need = words(head) * 1.4;
+    let mut tight = words(head) * 1.2;
     let mut want = need.max(width(&term_of(head).0, wide) * 1.1 / 1.8);
     let mut number: f64 = 0.0;
     for cell in table.rows.iter().filter_map(|row| row.get(column)) {
-        let whole = width(&plain(cell), wide);
+        let text = plain(cell);
+        // A cell may hold several lines of its own.
+        let whole = text.split('\n').map(|l| width(l, wide)).fold(0.0, f64::max);
         let is_number = cut(&plain(cell)).is_some();
         if is_number {
             number = number.max(whole);
         }
         // An arrow at the end of a line points at nothing, so short names keep to one line.
         let route = cell.contains([ARROW, '→']) && whole < 9.0;
-        need = need.max(match (is_number, route) {
+        // Some programs cut "الثابت (Constant)" inside its English word and not at the space.
+        let parts = pieces(cell);
+        let term = |(part, left): &(String, bool)| {
+            *left && part.starts_with('(') && part.contains(char::is_alphabetic)
+        };
+        let both = parts.len() > 1 && parts.last().is_some_and(term) && whole < 9.0;
+        // "B = 0.051," is one word in the file, so it is one here.
+        let held: String = parts.into_iter().map(|(part, _)| part).collect();
+        let least = match (is_number, route || both) {
             (true, _) => whole,
             (_, true) => whole * 1.15,
-            _ => words(cell) * 1.15,
-        });
+            _ => words(&held) * 1.15,
+        };
+        (need, tight) = (need.max(least), tight.max(least));
         want = want.max(whole);
     }
     if let Some(n) = numbers_of(table, column, wide) {
         number = number.max(n.before + n.after);
     }
-    need = need.max(number);
+    (need, tight) = (need.max(number), tight.max(number));
     Wants {
         number,
         need,
+        tight,
         want: want.max(need),
     }
 }
@@ -411,6 +483,64 @@ pub(crate) fn has_two_rows(table: &SimpleTable) -> bool {
     columns == table.headers.len() && table.heads.iter().any(|h| !h.parts.is_empty())
 }
 
+/// Shares out the room that columns of text have left, bit by bit, each time to the column that
+/// makes the most rows high. Then a long list beside a short word does not stand in a thin column.
+fn lowest_rows(
+    table: &SimpleTable,
+    heads: &[String],
+    from: Vec<f64>,
+    em: f64,
+    wide: bool,
+) -> Vec<f64> {
+    const BIT: f64 = 40.0;
+    let mut widths = from;
+    let lines = |cells: &[String]| -> Vec<Vec<f64>> {
+        let cell = |text: &String| {
+            plain(text)
+                .split('\n')
+                .map(|l| width(l, wide) * 1.1 * em)
+                .collect()
+        };
+        cells.iter().take(heads.len()).map(cell).collect()
+    };
+    let rows: Vec<Vec<Vec<f64>>> = std::iter::once(lines(heads))
+        .chain(table.rows.iter().map(|r| lines(r)))
+        .collect();
+    let mut left = PAGE - widths.iter().sum::<f64>();
+    while left > BIT {
+        let mut gain = vec![0.0; widths.len()];
+        for row in &rows {
+            let high = |(c, cell): (usize, &Vec<f64>)| {
+                let room = widths[c] - 2.0 * SIDE;
+                let long = cell.iter().filter(|l| **l > room).map(|l| l / room);
+                (
+                    c,
+                    cell.iter().map(|l| (l / room).max(1.0)).sum::<f64>(),
+                    long.sum::<f64>() / room,
+                )
+            };
+            let highest = row
+                .iter()
+                .enumerate()
+                .map(high)
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((c, _, less)) = highest {
+                gain[c] += less;
+            }
+        }
+        let Some((most, _)) = (gain.iter().enumerate())
+            .filter(|(_, g)| **g > 0.0)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+        else {
+            break;
+        };
+        widths[most] += BIT;
+        left -= BIT;
+    }
+    let more = left / widths.len() as f64;
+    widths.iter().map(|w| w + more).collect()
+}
+
 pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     let columns = table.headers.len().max(1);
     let heads = lowest_heads(table);
@@ -426,6 +556,7 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
                 let part = width(&plain(&head.text), wide) * 1.25 / count as f64;
                 for one in &mut each[column..column + count] {
                     (one.need, one.want) = (one.need.max(part), one.want.max(part));
+                    one.tight = one.tight.max(part);
                 }
             }
             column += count;
@@ -459,16 +590,46 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     let want: Vec<f64> = (each.iter().enumerate())
         .map(|(c, w)| (w.want * em + sides).min(most(c)).max(need[c]))
         .collect();
+    let tight: Vec<f64> = each.iter().map(|w| w.tight * em + sides).collect();
     let (needed, wanted): (f64, f64) = (need.iter().sum(), want.iter().sum());
+    // Beside many columns of numbers, a long name asks for two lines before the headings get more
+    // room than their words need.
+    let two_lines = (each[0].want * 1.1 / 2.0 * em + sides).min(most(0));
+    let (spare, asked) = (PAGE - tight.iter().sum::<f64>(), two_lines - need[0]);
+    let full = numbers && spare >= 0.0 && PAGE - needed < asked;
     let widths = if wanted <= PAGE {
         let mut from = want;
         if numbers {
             let whole = (each[0].want * em + sides).min(PAGE * 0.55);
             from[0] = whole.clamp(from[0], from[0] + PAGE - wanted);
         }
-        // What is left is shared out evenly, so that columns of numbers keep one width.
-        let more = (PAGE - from.iter().sum::<f64>()) / columns as f64;
-        from.iter().map(|w| w + more).collect()
+        // What is left goes to the sentences. Without any it is shared out evenly, so that columns
+        // of numbers keep one width.
+        let told = sentences(table);
+        let takers = match told.iter().filter(|t| **t).count() {
+            0 => columns,
+            some => some,
+        };
+        let more = (PAGE - from.iter().sum::<f64>()) / takers as f64;
+        (from.iter().enumerate())
+            .map(|(c, w)| match takers == columns || told[c] {
+                true => w + more,
+                false => *w,
+            })
+            .collect()
+    } else if full {
+        let mut from = tight;
+        let name = asked.clamp(0.0, spare);
+        from[0] += name;
+        let headings: f64 = need.iter().skip(1).sum::<f64>() - from.iter().skip(1).sum::<f64>();
+        let part = ((spare - name) / headings.max(1.0)).min(1.0);
+        for (own, need) in from.iter_mut().zip(&need).skip(1) {
+            *own += (need - *own) * part;
+        }
+        from[0] += PAGE - from.iter().sum::<f64>();
+        from
+    } else if needed <= PAGE && !numbers {
+        lowest_rows(table, &heads, need, em, wide)
     } else if needed <= PAGE {
         let mut from = need;
         if numbers {
@@ -481,11 +642,16 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
             .collect()
     } else {
         // Words may be cut, a number never is: it would read as two.
-        let least: Vec<f64> = each.iter().map(|w| w.number * em + sides).collect();
+        // The headings give way first, because the names of the rows say what the numbers are about.
+        let mut least: Vec<f64> = each.iter().map(|w| w.number * em + sides).collect();
+        let others: f64 = least.iter().skip(1).sum();
+        if numbers && others + need[0] < PAGE {
+            least[0] = need[0];
+        }
         let numbers: f64 = least.iter().sum();
-        let part = (PAGE - numbers) / (needed - numbers).max(1.0);
+        let part = (PAGE - numbers) / (tight.iter().sum::<f64>() - numbers).max(1.0);
         match numbers < PAGE {
-            true => (least.iter().zip(&need))
+            true => (least.iter().zip(&tight))
                 .map(|(l, n)| l + (n - l) * part)
                 .collect(),
             false => least.iter().map(|l| l * PAGE / numbers).collect(),
@@ -502,6 +668,16 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_and_its_number_stay_in_one_line() {
+        assert_eq!(
+            unbroken("up (r = -0.442, p < .001). A = B, 5 < x"),
+            "up (r\u{a0}=\u{a0}-0.442, p\u{a0}<\u{a0}.001). A = B, 5 < x"
+        );
+        let same = "R²\u{a0}=\u{a0}0.29 of it ";
+        assert_eq!(unbroken(same), same);
+    }
 
     fn left(text: &str) -> Vec<String> {
         let mut parts = pieces(text);
@@ -550,6 +726,17 @@ mod tests {
         assert_eq!(with_marks(&format!("\u{200f}{route}")), route);
         assert_eq!(left("المسار: EASE ← الرضا ← STAY."), ["EASE", "STAY"]);
         assert_eq!(pieces("فرق (p = .643).")[1].0, "(p\u{a0}=\u{a0}.643)");
+        // A number and the bracket after it follow one another from the right.
+        assert_eq!(left("عددها 5 (n = 220)؛"), ["5", "(n = 220)"]);
+        assert_eq!(
+            left("إصدار 4.3.3 (R Core Team, 2024)."),
+            ["4.3.3", "(R Core Team, 2024)"]
+        );
+        assert_eq!(left("القيمة F = 5.4 (p = .005)."), ["F = 5.4 (p = .005)"]);
+        assert_eq!(
+            with_marks("عددها 5 (n)"),
+            "عددها 5\u{200f} \u{200e}(n)\u{200e}"
+        );
         // A long row of numbers goes on after a comma, never inside a number or a bracket.
         let parts =
             pieces("الفرق: F(2, 76.772) = 6.960, p = .002، حجمه 95% [0.066, 0.934]، p = .020");
@@ -646,6 +833,24 @@ mod tests {
     }
 
     #[test]
+    fn a_statistic_in_an_arabic_cell_has_room_for_its_number() {
+        let long = "الفرض الرابع: تؤثر القيادة التحويلية والرضا الوظيفي والالتزام في الأداء";
+        let test = "تحليل الوساطة بالانحدار الخطي، مع فترات ثقة بإعادة المعاينة";
+        let result = "القيادة التحويلية: B = 0.051, t(219) = 0.817, p = .415";
+        let t = table(
+            &["الفرض", "الاختبار", "النتيجة", "القرار"],
+            &[&[long, test, result, "مدعوم جزئيًا (2 من 3)"]],
+        );
+        let s = shape(&t, 10.0, true);
+        let room = |c: usize| (s.widths[c] - 2.0 * SIDE) / (s.size * 20.0);
+        assert!(room(2) >= width("t(219) = 0.817,", true), "{s:?}");
+        // The short decision may take two lines; the English name of a row does not.
+        let t = table(&["", "ب"], &[&["الثابت (Constant)", "2.098"]]);
+        let s = shape(&t, 10.0, true);
+        assert!(s.widths[0] - 2.0 * SIDE >= width("الثابت (Constant)", true) * s.size * 20.0);
+    }
+
+    #[test]
     fn numbers_stay_whole_beside_long_headings_and_names_get_the_spare_room() {
         let room = |s: &Shape, c: usize| (s.widths[c] - 2.0 * SIDE) / (s.size * 20.0);
         let mut heads = vec![""];
@@ -666,6 +871,54 @@ mod tests {
         let heads = ["", "أ", "ب", "ج", "د", "ه", "و"];
         let names = shape(&table(&heads, &[&row]), 10.0, true);
         assert!(room(&names, 0) >= width(name, true), "{names:?}");
+    }
+
+    #[test]
+    fn long_text_gets_the_room_that_short_text_does_not_need() {
+        let long =
+            "يوجد أثر ذو دلالة إحصائية للقيادة التحويلية في الأداء الوظيفي لدى العاملين في المستشفى";
+        let list =
+            "القيادة التحويلية والأداء الوظيفي: r = 0.343\nالرضا الوظيفي والأداء الوظيفي: r = 0.511";
+        let s = shape(
+            &table(
+                &["الفرضية", "الاختبار", "النتيجة", "القرار"],
+                &[
+                    &[long, "ارتباط بيرسون", list, "تأكد"],
+                    &[long, "الانحدار الخطي المتعدد", list, "تأكد جزئيًا"],
+                ],
+            ),
+            10.0,
+            true,
+        );
+        assert!((s.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+        assert!(
+            s.widths[0] > s.widths[1] && s.widths[2] > s.widths[1] * 1.3,
+            "{s:?}"
+        );
+        assert!(s.widths[3] < s.widths[1], "{s:?}");
+    }
+
+    #[test]
+    fn a_long_name_beside_many_numbers_takes_the_room_of_the_headings_first() {
+        let heads = [
+            "",
+            "المعامل",
+            "الخطأ المعياري",
+            "المعامل المعياري",
+            "قيمة ت",
+            "الاحتمالية",
+            "التباين المشترك",
+            "الارتباط الجزئي",
+            "تضخم التباين",
+            "الحد الأدنى",
+        ];
+        let name = "القيادة التحويلية في المؤسسة";
+        let mut row = vec![name];
+        row.extend(["0.343"; 9]);
+        let s = shape(&table(&heads, &[&row]), 10.0, true);
+        let room = (s.widths[0] - 2.0 * SIDE) / (s.size * 20.0);
+        assert!((s.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+        assert!(room * 2.0 >= width(name, true), "{s:?}");
     }
 
     #[test]
