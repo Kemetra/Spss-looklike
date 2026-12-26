@@ -225,6 +225,16 @@ fn people_stay_left_out_when_their_word_gets_a_meaning_later() {
     assert_eq!((before.summary.rows, after.summary.rows), (10, 10));
     assert_eq!(before.row_numbers, after.row_numbers);
     assert_eq!(after.summary.columns[0].kind, ColumnKind::Numeric);
+
+    // A limit is about the numbers as they are now: 25, 28, 29 and 27, and not "30 سنة".
+    let young = json!([{"type": "range", "column": "V1", "below": 30}]);
+    let kept = mended(&file, json!({"mends": [ages()], "excluded": young})).unwrap();
+    assert_eq!(kept.summary.rows, 7);
+    assert_eq!(
+        code(mended(&file, json!({"excluded": young}))).0,
+        "not_numeric",
+        "a column of words has no limits, and nobody comes back by mistake"
+    );
 }
 
 #[test]
@@ -263,7 +273,7 @@ fn the_r_code_and_the_result_repeat_the_decisions() {
     let ask: RCodeRequest = serde_json::from_value(json!({
         "path": null, "sheet": null, "encoding": null, "sha256": "", "sampleLocale": "ar", "locale": "ar", "request": request,
         "preparation": {"mends": [ages(), women(), absent], "excluded": [
-            {"type": "rows", "rows": [2]}, {"type": "answer", "column": "V1", "text": "لا أعرف"},
+            {"type": "rows", "rows": [2]}, {"type": "answer", "column": "V1", "text": "لا أعرف"}, {"type": "range", "column": "V1", "above": 50},
         ]},
     }))
     .unwrap();
@@ -275,8 +285,8 @@ fn the_r_code_and_the_result_repeat_the_decisions() {
             "{}",
             script.code
         );
-        // Only what this result needs: the ages are not in it. A mended word goes by its row.
-        assert!(!script.code.contains("30 سنة"), "{}", script.code);
+        // The ages say who takes part, with their mended words. A word without a number goes by its row.
+        assert!(script.code.contains("30 سنة"), "{}", script.code);
         assert!(
             script.code.contains("seq_len(nrow(file)) %in% c(3)"),
             "{}",
@@ -286,6 +296,7 @@ fn the_r_code_and_the_result_repeat_the_decisions() {
         assert_eq!(
             record,
             json!([
+                {"type": "numbers", "column": "العمر", "given": [{"text": "30 سنة", "value": 30.0}], "none": ["لا أعرف"], "cells": 1},
                 {"type": "same", "column": "النوع", "texts": ["أنثي", "انثى"], "to": "أنثى"},
                 {"type": "numbers", "column": "الدرجة", "given": [], "none": ["لم يحضر"], "cells": 1},
             ])

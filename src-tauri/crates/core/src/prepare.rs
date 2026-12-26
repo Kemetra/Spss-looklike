@@ -777,7 +777,15 @@ pub fn record_of(data: &Dataset, keys: &[String]) -> (PreparationRecord, Vec<Str
     }
     let done = data.mended.iter().flat_map(|m| &m.done);
     // With two people in a row, the column `V3` became `V3a` and `V3b`.
-    let used = |c: &String| (seen.iter()).any(|k| k.trim_end_matches(['a', 'b']) == c);
+    // Columns that say who takes part matter to every result.
+    let joined = (data.preparation.joined.iter()).flat_map(|j| [&j.unit, &j.role]);
+    let chose = |c: &String| {
+        data.preparation.excluded.iter().any(|e| match e {
+            Exclusion::Answer { column, .. } | Exclusion::Range { column, .. } => column == c,
+            Exclusion::Rows { .. } => false,
+        }) || joined.clone().any(|k| k == c)
+    };
+    let used = |c: &String| chose(c) || (seen.iter()).any(|k| k.trim_end_matches(['a', 'b']) == c);
     record.mended = (done.filter(|(c, _)| used(c)).map(|(_, m)| m.clone())).collect();
     (record, seen)
 }
