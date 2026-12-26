@@ -35,11 +35,11 @@ pub enum CoreError {
     #[error("Database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
+    Io(std::io::Error),
     #[error("Serialization error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("CSV error: {0}")]
-    Csv(#[from] csv::Error),
+    Csv(csv::Error),
     #[error("Archive error: {0}")]
     Zip(#[from] zip::result::ZipError),
 }
@@ -53,6 +53,30 @@ impl CoreError {
     }
 }
 
+/// Everything the app calculates passes through files, so a full disk can stop it anywhere.
+fn is_full(e: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+    matches!(e.kind(), StorageFull | QuotaExceeded)
+}
+
+impl From<std::io::Error> for CoreError {
+    fn from(e: std::io::Error) -> Self {
+        if is_full(&e) {
+            return Self::data("disk_full", "");
+        }
+        Self::Io(e)
+    }
+}
+
+impl From<csv::Error> for CoreError {
+    fn from(e: csv::Error) -> Self {
+        match e.kind() {
+            csv::ErrorKind::Io(io) if is_full(io) => Self::data("disk_full", ""),
+            _ => Self::Csv(e),
+        }
+    }
+}
+
 impl From<CoreError> for String {
     fn from(err: CoreError) -> Self {
         err.to_string()
@@ -60,3 +84,21 @@ impl From<CoreError> for String {
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_said_in_words() {
+        let full = || std::io::Error::from(std::io::ErrorKind::StorageFull);
+        for e in [
+            CoreError::from(full()),
+            CoreError::from(csv::Error::from(full())),
+        ] {
+            assert_eq!(String::from(e), "data_error|disk_full|");
+        }
+        let other = CoreError::from(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert!(matches!(other, CoreError::Io(_)));
+    }
+}

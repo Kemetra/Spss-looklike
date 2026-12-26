@@ -60,10 +60,10 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     return gave || (!own && now.source.type === "file") ? { work: now, isOwn: false } : { work: own, isOwn: true };
   };
 
-  const saveIn = async (dest: string, asked: boolean): Promise<boolean> => {
+  const saveIn = async (dest: string, asked: boolean, how: "chosen" | "changed" | "same" = "changed"): Promise<boolean> => {
     const { work, isOwn } = workOf(asked);
     const { open } = analysis.park();
-    const done = (await outputs.saveTo(dest, work, isOwn ? outputs.workId : open)) === true;
+    const done = (await outputs.saveTo(dest, work, isOwn ? outputs.workId : open, how)) === true;
     setNotice(done ? null : { lines: [], failed: "save" });
     return done;
   };
@@ -72,7 +72,7 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   const saveNew = async (asked: boolean, first = path ?? `${suggested}.${EXTENSION}`): Promise<boolean> => {
     // Work that still waits on the start page belongs to this thesis as well.
     const dest = await pickSaveFileDialog(t.save, first, EXTENSION, t.fileKind);
-    return dest !== null && (await saveIn(dest, asked));
+    return dest !== null && (await saveIn(dest, asked, "chosen"));
   };
   /** Also the way out when the place of the thesis is gone, such as a memory stick. */
   const saveElsewhere = () => saveNew(true);
@@ -114,7 +114,7 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     setNotice(null);
     if (busy) return setNotice({ lines: [(t) => t.wait], warn: true });
     if (path) {
-      if (await saveIn(path, false)) await next(unsaved ? [(t) => t.savedFirst(thesisName(path))] : [])();
+      if (await saveIn(path, false, unsaved ? "changed" : "same")) await next(unsaved ? [(t) => t.savedFirst(thesisName(path))] : [])();
       // The person can still go on, with the thesis in another place or without it.
       else setAsked({ next: next([]), elsewhere: true });
       return;

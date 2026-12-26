@@ -944,7 +944,8 @@ pub(crate) fn run_script(
     run_in_folder(rscript, work, "analyze_data.R", args, limit)
 }
 
-/// Runs a script that is already in the folder and reads the `result.csv` it leaves there.
+/// Runs a script that is already in the folder and reads the `result.csv` it leaves there. When the disk is
+/// full, R cuts that file short and still ends as if all went well. A part of a result is never shown.
 pub(crate) fn run_in_folder(
     rscript: &Path,
     work: &WorkDir,
@@ -952,12 +953,25 @@ pub(crate) fn run_in_folder(
     args: &[String],
     limit: Duration,
 ) -> CoreResult<Vec<RawRow>> {
-    let result = run_for_file(rscript, work, script, args, limit, "result.csv")?;
+    let result = fs::read(run_for_file(
+        rscript,
+        work,
+        script,
+        args,
+        limit,
+        "result.csv",
+    )?)?;
+    let incomplete = || CoreError::data("r_incomplete", "");
     let mut rows = Vec::new();
-    for record in csv::Reader::from_path(result)?.records() {
-        let record = record?;
+    for record in csv::Reader::from_reader(&result[..]).records() {
+        let record = record.map_err(|_| incomplete())?;
         let at = |i: usize| record.get(i).unwrap_or_default().to_string();
         rows.push([at(0), at(1), at(2), at(3)]);
+    }
+    // The version of R is always the last row, unless the script refused the choices.
+    let ends = (rows.last()).is_some_and(|row: &RawRow| matches!(&*row[0], "_r" | "_error"));
+    if !ends || !result.ends_with(b"\n") {
+        return Err(incomplete());
     }
     Ok(rows)
 }

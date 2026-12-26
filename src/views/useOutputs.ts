@@ -14,9 +14,9 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, isFromNewerVersion, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 
-const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, unread: NOTHING_UNREAD };
+const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, savedAt: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, chapter: null, viva: {}, papers: NO_PAPERS, comments: [], prior: NO_BOARD, words: NO_WORDS, unread: NOTHING_UNREAD };
 
 /** Two runs of the same thing on the same answers, whenever they ran. */
 const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof a) => {
@@ -330,9 +330,21 @@ export function useOutputs() {
     }
   };
 
-  /** `work` is the open data file, and `workId` its entry; without one, the file keeps the one it came with. */
-  const saveTo = (path: string, work: SavedSession | null, workId: string | null = null) =>
-    working(async () => {
+  /** One after another: each has to know the file that the one before it left. */
+  const writing = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = <T,>(write: () => Promise<T>): Promise<T> => {
+    const turn = writing.current.then(write);
+    writing.current = turn.catch(() => undefined);
+    return turn;
+  };
+
+  /**
+   * `work` is the open data file, and `workId` its entry; without one, the file keeps the one it came with.
+   * A file that was saved elsewhere since it was opened here is replaced only when the person has "chosen" its place just now.
+   * "same": nothing changed here, so the newer file simply stays.
+   */
+  const saveTo = (path: string, work: SavedSession | null, workId: string | null = null, how: "chosen" | "changed" | "same" = "changed") =>
+    working(() => inTurn(async () => {
       const saved = now.current;
       const { items, chapter, viva, papers, comments, prior, words } = saved;
       const { all } = saved.shelf;
@@ -341,11 +353,18 @@ export function useOutputs() {
       const keptId = work ? workId : saved.workId;
       const data = all.length > 0 ? { data: { open: keptId, all } } : {};
       const look = getLook();
-      await api.saveOutputFile(path, withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt: new Date().toISOString(), work: kept, ...data, items, chapter, viva, papers, comments, prior, words, look: keptLook(look) }, saved.unread));
+      const savedAt = new Date().toISOString();
+      const doc: OutputFile = withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt, work: kept, ...data, items, chapter, viva, papers, comments, prior, words, look: keptLook(look) }, saved.unread);
+      try {
+        await api.saveOutputFile(path, doc, how !== "chosen" && path === saved.path ? saved.savedAt : null);
+      } catch (e) {
+        if (how === "same" && String(e).includes("output_changed")) return true;
+        throw e;
+      }
       rememberThesis(path);
-      put({ ...now.current, path, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) || getLook() !== look });
+      put({ ...now.current, path, savedAt, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) || getLook() !== look });
       return true;
-    });
+    }));
 
   /** Returns the data file the results came from, so that it can be opened too. */
   const openFrom = (path: string) =>

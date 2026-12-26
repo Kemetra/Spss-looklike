@@ -667,3 +667,53 @@ it("gives results the place of a newer file, with the numbers and contents that 
   expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/f (1).csv" }, { type: "file", path: "/other.csv" }]);
   expect(o.current.items.map((i) => i.kind === "analysis" && [i.result, i.made?.work.sha256])).toEqual(before.map((i) => i.kind === "analysis" && [i.result, "one"]));
 });
+
+describe("a thesis file that was saved elsewhere while it was open here", () => {
+  /** A disk with one file, which refuses like the app does. */
+  const disk = (path: string, first: OutputFile) => {
+    const files: Record<string, OutputFile> = { [path]: first };
+    readFile.mockImplementation(async (p) => structuredClone(files[p]));
+    writeFile.mockImplementation(async (p, doc, replaces) => {
+      if (replaces && files[p] && files[p].savedAt !== replaces) throw "data_error|output_changed|";
+      files[p] = structuredClone(doc);
+    });
+    return files;
+  };
+  const file = (savedAt: string, text: string): OutputFile => ({ format: "thesis-studio-output", v: 1, savedAt, work: null, items: [{ id: text, kind: "text", title: null, addedAt: "x", text }] });
+
+  it("is not replaced until the person chooses that place", async () => {
+    const files = disk("/a.tsout", file("monday", "one"));
+    const o = await started();
+    await act(() => o.current.openFrom("/a.tsout"));
+    act(() => o.current.rename("one", "Mine"));
+    // Saving again and again is always over the own file, also when two savings follow each other at once.
+    await act(() => o.current.saveTo("/a.tsout", null));
+    await act(() => Promise.all([o.current.saveTo("/a.tsout", null), o.current.saveTo("/a.tsout", null)]));
+    expect(files["/a.tsout"].items[0].title).toBe("Mine");
+    expect([o.current.error, o.current.unsaved]).toEqual([null, false]);
+
+    files["/a.tsout"] = file("tuesday", "two");
+    act(() => o.current.rename("one", "Mine again"));
+    expect(await act(() => o.current.saveTo("/a.tsout", null))).toBeUndefined();
+    expect(files["/a.tsout"]).toEqual(file("tuesday", "two"));
+    expect([o.current.error, o.current.unsaved]).toEqual(["data_error|output_changed|", true]);
+
+    await act(() => o.current.saveTo("/a.tsout", null, null, "chosen"));
+    expect(files["/a.tsout"].items[0].title).toBe("Mine again");
+  });
+
+  it("is known after the app was closed too, and stays as it is when nothing changed here", async () => {
+    const files = disk("/a.tsout", file("monday", "one"));
+    const first = await started();
+    await act(() => first.current.openFrom("/a.tsout"));
+    await wait(3000);
+    loadDraft.mockResolvedValue(JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0])));
+    files["/a.tsout"] = file("tuesday", "two");
+    const again = await started();
+    expect(await act(() => again.current.saveTo("/a.tsout", null))).toBeUndefined();
+    expect(await act(() => again.current.saveTo("/a.tsout", null, null, "same"))).toBe(true);
+    expect(files["/a.tsout"]).toEqual(file("tuesday", "two"));
+    // Going on here afterwards still does not replace it.
+    expect(await act(() => again.current.saveTo("/a.tsout", null))).toBeUndefined();
+  });
+});

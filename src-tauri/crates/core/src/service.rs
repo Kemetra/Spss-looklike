@@ -181,6 +181,12 @@ impl AppService {
         Ok(svc)
     }
 
+    /// Where the store of the app was put when it was damaged beyond opening. The app started without it.
+    pub fn damaged_store(&self) -> Option<PathBuf> {
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        db.damaged.clone()
+    }
+
     pub fn open_in_memory(bridge_script_path: Option<PathBuf>) -> CoreResult<Self> {
         let store = SqliteStore::open_in_memory()?;
         Ok(Self {
@@ -497,8 +503,14 @@ impl AppService {
             .load_state(ANALYSIS_HISTORY)
     }
 
-    pub fn save_output_file(&self, path: &str, doc: &serde_json::Value) -> CoreResult<()> {
-        crate::output_file::save(Path::new(path), doc)
+    /// `replaces`: when the file was saved that this one takes the place of, unless the person chose the place just now.
+    pub fn save_output_file(
+        &self,
+        path: &str,
+        doc: &serde_json::Value,
+        replaces: Option<&str>,
+    ) -> CoreResult<()> {
+        crate::output_file::save(Path::new(path), doc, replaces)
     }
 
     pub fn open_output_file(&self, path: &str) -> CoreResult<serde_json::Value> {

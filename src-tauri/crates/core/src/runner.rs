@@ -354,7 +354,11 @@ pub fn spawn_rscript_with(
         .stdout(log_out)
         .stderr(log_err);
     configure(&mut cmd);
+    spawn_contained(cmd)
+}
 
+/// Starts a program so that it can be stopped with every process it starts. Also gives its start time.
+pub(crate) fn spawn_contained(mut cmd: Command) -> CoreResult<(std::process::Child, Option<u64>)> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -376,7 +380,8 @@ pub fn spawn_rscript_with(
 
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut child = cmd.spawn().map_err(|e| {
-        CoreError::ProcessControl(format!("Failed to launch {}: {e}", rscript_path.display()))
+        let program = Path::new(cmd.get_program()).display();
+        CoreError::ProcessControl(format!("Failed to launch {program}: {e}"))
     })?;
     let pid = child.id();
 

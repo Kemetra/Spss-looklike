@@ -1063,12 +1063,12 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     let path = dir.path().join("مخرجات.tsout");
     let path = path.to_str().unwrap();
     let doc = |n: f64| json!({ "format": "thesis-studio-output", "v": 1, "items": [n] });
-    svc.save_output_file(path, &doc(0.1 + 0.2)).unwrap();
+    svc.save_output_file(path, &doc(0.1 + 0.2), None).unwrap();
     assert_eq!(svc.open_output_file(path).unwrap(), doc(0.1 + 0.2));
-    svc.save_output_file(path, &doc(2.0)).unwrap();
+    svc.save_output_file(path, &doc(2.0), None).unwrap();
     // A name as long as a disk allows leaves no room for a longer one beside it.
     let long = dir.path().join(format!("{}.tsout", "ر".repeat(124)));
-    svc.save_output_file(long.to_str().unwrap(), &doc(2.0))
+    svc.save_output_file(long.to_str().unwrap(), &doc(2.0), None)
         .unwrap();
     assert_eq!(svc.open_output_file(path).unwrap(), doc(2.0));
     // Only these two files: no half-written copy stays behind, whatever its name.
@@ -1095,17 +1095,21 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     );
     // A data file can never be overwritten by mistake.
     assert!(svc
-        .save_output_file(dir.path().join("data.sav").to_str().unwrap(), &doc(1.0))
+        .save_output_file(
+            dir.path().join("data.sav").to_str().unwrap(),
+            &doc(1.0),
+            None
+        )
         .is_err());
 
     // Settings have a name of their own, and neither file passes for the other.
     let mine = dir.path().join("إعداداتي.tsset");
     let mine = mine.to_str().unwrap();
     let settings = |v: u64| json!({ "format": "thesis-studio-settings", "v": v, "textSize": 115 });
-    svc.save_output_file(mine, &settings(1)).unwrap();
+    svc.save_output_file(mine, &settings(1), None).unwrap();
     assert_eq!(svc.open_output_file(mine).unwrap(), settings(1));
-    assert!(svc.save_output_file(mine, &doc(1.0)).is_err());
-    svc.save_output_file(mine, &settings(2)).unwrap();
+    assert!(svc.save_output_file(mine, &doc(1.0), None).is_err());
+    svc.save_output_file(mine, &settings(2), None).unwrap();
     assert_eq!(code(svc.open_output_file(mine)), "output_newer");
     std::fs::write(mine, doc(1.0).to_string()).unwrap();
     assert_eq!(code(svc.open_output_file(mine)), "output_unreadable");
@@ -2320,8 +2324,8 @@ fn a_list_too_large_to_open_again_is_not_saved() {
     let path = path.to_str().unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
     let doc = |n: usize| serde_json::json!({"format": "thesis-studio-output", "v": 1, "items": ["x".repeat(n)]});
-    svc.save_output_file(path, &doc(10)).unwrap();
-    let refused = svc.save_output_file(path, &doc(101 * 1024 * 1024));
+    svc.save_output_file(path, &doc(10), None).unwrap();
+    let refused = svc.save_output_file(path, &doc(101 * 1024 * 1024), None);
     assert_eq!(error_code(refused), "output_too_large");
     assert_eq!(svc.open_output_file(path).unwrap(), doc(10));
 }

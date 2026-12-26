@@ -86,8 +86,11 @@ switch ($Do) {
     Start-Sleep -Milliseconds 500
     Shot $Name
     Write-Output ([Hands]::Words($d))
-    # No, so that no browser opens.
-    [Hands]::Press([Hands]::GetDlgItem($d, 7))
+    # No, so that no browser opens. A message without a question has only its OK.
+    foreach ($id in 7, 2, 1) {
+      $button = [Hands]::GetDlgItem($d, $id)
+      if ($button -ne [IntPtr]::Zero) { [Hands]::Press($button); break }
+    }
   }
   'file' {
     $d = Wait-Dialog 20

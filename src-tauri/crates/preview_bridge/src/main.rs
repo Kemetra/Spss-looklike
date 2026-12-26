@@ -477,7 +477,11 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             .map(|v| v.unwrap_or(Value::Null))
             .map_err(|e| e.to_string()),
         "save_output_file" => svc
-            .save_output_file(&req_s("path")?, args.get("doc").ok_or("Missing doc")?)
+            .save_output_file(
+                &req_s("path")?,
+                args.get("doc").ok_or("Missing doc")?,
+                args.get("replaces").and_then(Value::as_str),
+            )
             .map(|()| Value::Null)
             .map_err(|e| e.to_string()),
         "free_path" => svc
