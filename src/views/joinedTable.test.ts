@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_LOOK, changeLook } from "../look";
 import type { DataAnalysisResult, JoinedPick, JoinedRecord } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { NEW_CHAPTER } from "./chapter";
+import { NEW_CHAPTER, newLink } from "./chapter";
+import { buildChapter } from "./chapterReport";
 import { effectForests } from "./effectForest";
-import { findingsOf } from "./findings";
+import { findingsOf, testName } from "./findings";
 import { firstPick, keptPick, movedIn, readyWay, resultOf, sourceOf, whyNot, withChanges, withNewNumbers } from "./joinedFit";
 import { sourcesOfTable } from "./joinedReport";
 import { offered, tablesShared } from "./joinedTable";
@@ -282,6 +283,17 @@ describe("an entry of the list like any other", () => {
     expect(effectForests(all, "en")).toEqual(effectForests(items, "en"));
     expect(vivaQuestions(all, NEW_CHAPTER, "en")).toEqual(vivaQuestions(items, NEW_CHAPTER, "en"));
     expect(resultsForAi(all, "en")).toEqual(resultsForAi(items, "en"));
+  });
+  it("adds no method to the list of the chapter, also where a test has no name of its own", () => {
+    // A test that came with a later version has only the title of its result.
+    const unnamed = [results.paired, like(results.paired, "Mean", "Average")].map((r) => ({ ...r, tables: r.tables.filter((t) => t.id !== "paired_test") }));
+    expect(testName(unnamed[0], "en")).toBeNull();
+    for (const own of [welch, unnamed]) {
+      const each = listOf(...own);
+      const methods = (list: OutputItem[]) => buildChapter({ ...NEW_CHAPTER, before: list.map((i) => newLink(i.id)) }, list, DEFAULT_LOOK, "en").blocks!.flatMap((b) => (b.type === "text" && b.text.startsWith("•") ? [b.text] : []));
+      expect(methods(each).length).toBeGreaterThan(0);
+      expect(methods([...each, tableOf(each)])).toEqual(methods(each));
+    }
   });
   it("speaks with the names of the thesis, and the choice of columns holds", () => {
     const words = setName(setName(NO_WORDS, "Mean ease", "ar", "سهولة الاستخدام"), "Gender", "ar", "النوع");
