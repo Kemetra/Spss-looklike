@@ -117,7 +117,6 @@
 
   /* Shadows */
   --shadow-control: 0 1px 2px rgb(16 41 44 / 0.06);
-  --shadow-card: 0 1px 2px rgb(16 41 44 / 0.04), 0 4px 14px rgb(16 41 44 / 0.04);
   --shadow-lift: 0 2px 4px rgb(16 41 44 / 0.05), 0 10px 26px rgb(16 41 44 / 0.09);
   --shadow-list: 0 4px 10px rgb(16 41 44 / 0.06), 0 16px 40px rgb(16 41 44 / 0.16);
   --shadow-primary: 0 1px 2px rgb(0 82 90 / 0.3), 0 4px 12px rgb(0 116 125 / 0.2);
@@ -225,7 +224,6 @@
   --fill-4: #dfa01f;
 
   --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 14px rgb(0 0 0 / 0.18);
   --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 10px 26px rgb(0 0 0 / 0.35);
   --shadow-list: 0 4px 10px rgb(0 0 0 / 0.35), 0 16px 40px rgb(0 0 0 / 0.5);
   --shadow-primary: 0 1px 2px rgb(0 0 0 / 0.4);
@@ -235,18 +233,7 @@
 }
 
 :root {
-  /* The band of the start page is the same in both themes */
-  --band-from: #00525a;
-  --band-to: #00747d;
-  --on-band: #ffffff;
-  --band-soft: #d8ecec;
-  --band-ink: #00525a;
-  --band-press: #e3f1f1;
-  --band-tile: rgb(255 255 255 / 0.14);
-  --band-hover: rgb(255 255 255 / 0.12);
-  --band-off: rgb(255 255 255 / 0.2);
-  --band-line: rgb(255 255 255 / 0.45);
-  --shadow-band: 0 12px 30px rgb(0 82 90 / 0.2);
+  /* What is dragged */
   --shadow-flying: 0 6px 18px rgb(0 0 0 / 0.18);
 
   /* What R says while it works, and the white page under a file that is shown */

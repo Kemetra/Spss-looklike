@@ -1,12 +1,4 @@
 /* Papers of the thesis, comparison of two files, and the questions that lead to an analysis. */
-.pp-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  max-width: 28rem;
-  min-width: min(100%, 15rem);
-}
-
 .pp-details {
   display: flex;
   flex-wrap: wrap;
@@ -17,8 +9,8 @@
   border: 0;
 }
 
-.pp-details > .pp-field {
-  flex: 1;
+.pp-details > .field-over {
+  flex: 1 1 100%;
   max-width: none;
 }
 
@@ -26,10 +18,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-}
-
-.pp-paper {
-  max-width: 60rem;
 }
 
 .pp-source {
@@ -75,10 +63,10 @@
 
 .pp-slides {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
   gap: var(--sp-4);
   margin: 0;
-  padding: 0;
+  padding: 20px;
   list-style: none;
 }
 
@@ -87,10 +75,8 @@
   flex-direction: column;
   gap: var(--sp-2);
   min-width: 0;
-  min-height: 14rem;
-  padding: var(--sp-4);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
+  aspect-ratio: 16 / 9;
+  padding: var(--sp-5) var(--sp-6);
   background: var(--surface-paper);
   overflow-wrap: anywhere;
 }
@@ -219,3 +205,5 @@
 .pp-definitions .result-table th:first-child {
   width: 3rem;
 }
+
+.sheet > .field-over { max-width: 28rem; }

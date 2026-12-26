@@ -8,6 +8,7 @@ export function PageTabs<T extends string>({
   current,
   onSelect,
   end,
+  upright = false,
   children,
 }: {
   label: string;
@@ -16,6 +17,8 @@ export function PageTabs<T extends string>({
   onSelect: (id: T) => void;
   /** Stands at the far end of the row of tabs. */
   end?: React.ReactNode;
+  /** One under another, where the tabs stand beside what they show. */
+  upright?: boolean;
   children: React.ReactNode;
 }) {
   const { dir } = useI18n();
@@ -23,8 +26,7 @@ export function PageTabs<T extends string>({
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const at = tabs.findIndex((x) => x.id === current);
-    const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
-    const back = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+    const [back, forward] = upright ? ["ArrowUp", "ArrowDown"] : dir === "rtl" ? ["ArrowRight", "ArrowLeft"] : ["ArrowLeft", "ArrowRight"];
     const next =
       e.key === forward
         ? (at + 1) % tabs.length
@@ -43,12 +45,13 @@ export function PageTabs<T extends string>({
 
   return (
     <div className="stack stack-page">
-      <div className={end ? "tabs-line" : undefined} style={{ marginTop: -10 }}>
+      <div className={end ? "tabs-line" : undefined} style={upright ? undefined : { marginTop: -10 }}>
       <div
         ref={listRef}
         className="page-tabs"
         role="tablist"
         aria-label={label}
+        aria-orientation={upright ? "vertical" : undefined}
         onKeyDown={onKeyDown}
       >
         {tabs.map((x) => (

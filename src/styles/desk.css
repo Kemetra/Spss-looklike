@@ -1,129 +1,33 @@
 /* The supervisor's comments, and the earlier studies beside the results. */
-.dk-page .da-field {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-1);
-  min-width: 0;
-  max-width: 100%;
-}
+.dk-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 
-.dk-page .da-field > .textarea,
-.dk-page .da-field > .input,
-.dk-page .da-field > .select {
-  align-self: stretch;
-  max-width: 100%;
-}
+.dk-quote { margin: 0; padding-inline-start: var(--sp-3); border-inline-start: 3px solid var(--accent-tint); overflow-wrap: anywhere; }
+.dk-quote p { margin: 0; }
 
-.dk-toggle {
-  display: flex;
-  flex: 1;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  min-width: 0;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
+.dk-list { margin: 0; padding-inline-start: var(--sp-5); }
+.dk-list .link { text-align: start; }
 
-.dk-toggle > svg {
-  flex: none;
-  margin-block-start: 0.3em;
-  transition: transform 120ms;
-}
+.dk-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3) var(--sp-4); min-width: 0; }
+.dk-row > .field-over { flex: 1 1 12rem; }
+.dk-row > .field-over.dk-short { flex: 0 1 8rem; }
+.dk-row > .field-over.dk-page { flex: 0 1 13rem; }
 
-.dk-toggle[aria-expanded="false"] > svg {
-  transform: rotate(90deg);
-}
-
-[dir="ltr"] .dk-toggle[aria-expanded="false"] > svg {
-  transform: rotate(-90deg);
-}
-
-.dk-said {
-  display: block;
-  font-weight: 600;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.dk-toggle[aria-expanded="false"] .dk-said {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.dk-from {
-  display: block;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.dk-quote {
-  margin: 0;
-  padding-inline-start: var(--sp-3);
-  border-inline-start: 3px solid var(--accent-tint);
-  overflow-wrap: anywhere;
-}
-
-.dk-quote p {
-  margin: 0;
-}
-
-.dk-list {
-  margin: 0;
-  padding-inline-start: var(--sp-5);
-}
-
-.dk-list .link {
-  text-align: start;
-}
-
-.dk-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--sp-3) var(--sp-4);
-  min-width: 0;
-}
-
-.dk-row > .da-field {
-  flex: 1 1 12rem;
-}
-
-.dk-row > .da-field.dk-short {
-  flex: 0 1 8rem;
-}
-
-.dk-row > p {
-  margin-block-end: var(--sp-2);
-}
-
-.dk-row > .da-field:has(+ p) {
-  flex: 0 1 20rem;
-}
-
-.dk-study {
-  min-width: 0;
-  margin: 0;
-  padding: var(--sp-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-}
-
-.dk-verdict {
-  margin: 0;
-  font-weight: 600;
-}
+/* The studies one under another. A written one is a line. */
+.dk-studies { border-block: 1px solid var(--pane-line); }
+.dk-study { min-width: 0; }
+.dk-study + .dk-study { border-block-start: 1px solid var(--pane-line); }
+.dk-study > h3 { font-size: inherit; font-weight: inherit; }
+.dk-study > h3 > button { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; width: 100%; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.dk-study > h3 > button:hover { background: var(--surface-hover); }
+.dk-study > h3 bdi { font-weight: 650; }
+.dk-study > h3 .sheet-meta { margin-inline-start: auto; }
+.dk-study > h3 svg { flex: none; color: var(--accent); transition: rotate 140ms; }
+.dk-study > h3 > button[aria-expanded="false"] svg { rotate: 90deg; }
+[dir="ltr"] .dk-study > h3 > button[aria-expanded="false"] svg { rotate: -90deg; }
+.dk-body { padding: 4px 4px 20px; }
+.dk-body[hidden] { display: none; }
+.dk-verdict { margin: 0; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) {
-  .dk-toggle > svg {
-    transition: none;
-  }
+  .dk-study > h3 svg { transition: none; }
 }

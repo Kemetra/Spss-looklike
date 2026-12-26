@@ -1,10 +1,11 @@
 import React from "react";
 import { useI18n } from "../i18n";
+import { isolated } from "../i18n/direction";
 import { spssFilesText } from "../i18n/spssFiles";
 import type { SpssOutput, SpssPart } from "../types/spssFiles";
 import { LookFrame } from "./LookFrame";
 import { Mixed } from "./Mixed";
-import { isolated } from "../i18n/direction";
+import { TableScroll } from "./TableScroll";
 
 /** What an output file of SPSS holds, in its own order. The tables read from left to right, as SPSS made them. */
 export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: number) => string }> = ({ output, tableId }) => {
@@ -49,7 +50,7 @@ export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: num
         <h4 className="da-table-title" dir="ltr">
           <Mixed>{part.title}</Mixed>
         </h4>
-        <div className="table-scroll" dir="ltr">
+        <TableScroll name={part.title} dir="ltr">
           <table className="data-table rs-table">
             <thead>
               <tr>
@@ -72,7 +73,7 @@ export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: num
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
         {part.footnotes.map((note, n) => (
           <p key={n} className="sheet-meta" dir="auto">
             {note}

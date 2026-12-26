@@ -43,7 +43,10 @@ Three working screens were built first, with made-up data, and compared with the
 - The choices stand beside the result. The line between them can be moved, the choices fold to a strip, and they fold by themselves when a small window has no room for the first result.
 - "Result only" hides the menu and the choices. Esc brings them back.
 - One list for columns, which can also be dragged to the outcome.
+- A section is a heading under a thin line, and never a card. A list of pages or steps says how far each one is.
+- A page of the thesis has its list at the side and the open part beside it. It opens on the first part that still needs work. A comment, a study or a result that is taken out there can be brought back.
 - Numbers stand in one width, from left to right, in both languages.
+- In a table the name of a row is its heading, a column of words starts where its words start, and a table that is wider than its place can be reached and moved with the keyboard.
 - A result never gets wider than its pane. What changes with the width of a page (`@container`) is measured in `rem`, so that large letters ask for the layout of a smaller window.
 
 ## Rules for large models
@@ -106,4 +109,4 @@ Tried with 12 axes, 48 items and 17 relationships.
 
 ## Numbers before and after
 
-On 2026-12-26 a store with the 28 ready examples, written by the version before this work, was opened with the new one. All 28 results opened. In the Excel files of both versions 2,724 of 2,726 number cells are the same. The other two belong to a table about one person, which a file now leaves out unless the person asks for it, and says so.
+On 2026-12-26 a store with the 28 ready examples, written by the version before this work, was opened with the new one. All 28 results opened. In the Excel files of both versions 2,724 of 2,726 number cells are the same. The other two belong to a table about one person, which a file now leaves out unless the person asks for it, and says so. The same store was opened once more after the last stage, with the same outcome.

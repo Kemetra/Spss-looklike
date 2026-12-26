@@ -146,8 +146,24 @@ def main():
 
             # 4. Names in both languages and a word of the supervisor, in two files with the same numbers.
             shell.thesis(page, "الأسماء والكلمات")
+            cell = lambda name: page.get_by_label(f"بالإنجليزية: {name}", exact=True)
             for name, english in (("الدرجة", "Score"), ("النوع", "Gender"), ("العمر", "Age"), ("ذكر", "Male"), ("أنثى", "Female")):
-                page.get_by_label(f"بالإنجليزية: {name}", exact=True).fill(english)
+                cell(name).fill(english)
+            # A column copied from a sheet goes into the cells under one another, and can be taken back. Enter goes to the next row.
+            rows = page.locator(".words-table tbody tr")
+            values = lambda: [rows.nth(i).locator("textarea").nth(1).input_value() for i in range(rows.count())]
+            typed = values()
+            rows.nth(1).locator("textarea").nth(1).evaluate("""(cell) => {
+                const clipboardData = new DataTransfer();
+                clipboardData.setData('text', 'First\\r\\nSecond\\r\\n');
+                cell.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+            }""")
+            expect(page.get_by_text("الخانات التي مُلئت: 2.")).to_be_visible()
+            assert values() == [typed[0], "First", "Second", *typed[3:]], values()
+            button("تراجع").click()
+            assert values() == typed, values()
+            rows.nth(0).locator("textarea").nth(1).press("Enter")
+            expect(rows.nth(1).locator("textarea").nth(1)).to_be_focused()
             shot("names")
             assert not overflow()
             page.locator(".file-language select").select_option("both")

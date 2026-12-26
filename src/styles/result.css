@@ -1,13 +1,5 @@
 /* One result in four views. White paper, hairlines and numbers of one width; no card inside a card. */
-.pane-main > .an-answer {
-  min-height: 100%;
-  margin: 0;
-  padding: 0 24px 40px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
+.pane-main > .an-answer { min-width: 0; min-height: 100%; padding: 0 24px 40px; }
 .an-answer > div:first-child:not(:empty) { padding-top: 16px; }
 .rw-head {
   display: flex;
@@ -53,6 +45,8 @@
 .keys dt { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.6; }
 .keys dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; }
 .key-term { color: var(--text-secondary); font-family: var(--font-read); font-size: 0.9375rem; font-style: italic; }
+/* Arabic letters have no italics. */
+.key-term[dir="rtl"] { font-style: normal; }
 .key-value { color: var(--text-primary); font-family: var(--font-read); font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.5; }
 .key-beside { flex-basis: 100%; color: var(--text-secondary); font-family: var(--font-read); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .key-beside bdi { white-space: nowrap; }

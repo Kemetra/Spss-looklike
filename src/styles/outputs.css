@@ -11,6 +11,13 @@
   align-items: flex-start;
 }
 
+/* The title is a heading that can be written in. */
+.out-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .out-title {
   /* As high as its words, beside the buttons. */
   field-sizing: content;

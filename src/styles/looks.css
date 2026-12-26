@@ -50,7 +50,7 @@
   background: #ffffff;
 }
 
-.main-content .look:not(.look-app) .data-table th {
+.main-content .look:not(.look-app) .data-table thead th {
   position: static;
   padding: 4px 8px;
   border: 0;
@@ -96,12 +96,23 @@
   text-align: start;
 }
 
+.main-content .look:not(.look-app) .result-table tbody tr th {
+  position: static;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: inherit;
+  text-align: start;
+}
+
 .look:not(.look-app) .data-table td.told {
   text-align: start;
 }
 
 /* These looks keep the lines of a printed page, so the row under the pointer is shaded. */
-.look:not(.look-app) .data-table tbody tr:hover td {
+.look:not(.look-app) .data-table tbody tr:hover td,
+.main-content .look:not(.look-app) .result-table tbody tr:hover th {
   background: var(--accent-soft);
 }
 
@@ -143,7 +154,7 @@
   font-size: calc(9pt * var(--text-scale, 1));
 }
 
-.main-content .look-spss.look .data-table th {
+.main-content .look-spss.look .data-table thead th {
   border: 1px solid #000000;
   border-bottom-width: 2px;
   font-weight: 400;
@@ -154,7 +165,12 @@
   text-align: end;
 }
 
+.main-content .look-spss.look:not(.look-app) .result-table tbody tr th {
+  border: 1px solid #000000;
+}
+
 .look-spss.look:not(.look-app) .data-table td:first-child,
+.main-content .look-spss.look:not(.look-app) .result-table tbody tr th,
 .main-content .look-spss.look .data-table tr:first-child th:first-child {
   border-inline-end-width: 2px;
   text-align: start;
@@ -189,7 +205,7 @@
   border-block: 1.5px solid #000000;
 }
 
-.main-content .look-apa.look .data-table th {
+.main-content .look-apa.look .data-table thead th {
   border-bottom: 1px solid #000000;
   font-weight: 400;
 }
@@ -209,13 +225,14 @@
   font-size: calc(var(--look-table) * var(--text-scale, 1));
 }
 
-.main-content .look-thesis.look .data-table th {
+.main-content .look-thesis.look .data-table thead th {
   border: 1px solid #000000;
   background: #e7e6e6;
   font-weight: 700;
 }
 
-.look-thesis.look:not(.look-app) .data-table td {
+.look-thesis.look:not(.look-app) .data-table td,
+.main-content .look-thesis.look:not(.look-app) .result-table tbody tr th {
   border: 1px solid #000000;
 }
 
@@ -300,7 +317,7 @@
 }
 
 /* The columns always fit in a sample, also beside large text. */
-.main-content .look-sample .look .data-table th,
+.main-content .look-sample .look .data-table thead th,
 .main-content .look-sample .look .data-table td {
   padding-inline: 6px;
 }

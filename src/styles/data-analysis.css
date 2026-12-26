@@ -767,24 +767,6 @@
 .an-page { min-height: 100%; }
 .main-content > .an-page { max-width: 1500px; }
 .main-content > .an-page > .cat { flex: 1; }
-/* The choices and the result are two cards side by side. */
-.an-form,
-.an-answer {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  background: var(--surface-paper);
-  box-shadow: var(--shadow-card);
-}
-.an-form {
-  position: sticky;
-  top: calc(-0.5 * var(--page-top));
-  max-height: calc(100vh - var(--header-height) - 28px);
-  margin-top: calc(-0.5 * var(--page-top));
-  padding: 14px 18px 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-.an-answer { min-width: 0; min-height: 60vh; margin-top: calc(-0.5 * var(--page-top)); padding: 18px 22px 24px; }
 .an-answer .page-tabs { flex-wrap: wrap; }
 .an-answer .sheet { border-top: 0; padding-top: 4px; }
 .an-answer > .sheet + .sheet { border-top: 1px solid var(--border-subtle); padding-top: 18px; }
@@ -801,7 +783,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-form .da-role > bdi { grid-column: 1 / -1; }
 .an-form .da-question { padding: 0; background: none; }
 .an-form .da-question legend { font-size: var(--text-sm); }
-.an-form .da-run { position: sticky; bottom: 0; margin: auto -18px 0; padding: var(--sp-3) 18px; border-top: 1px solid var(--border-subtle); background: var(--surface-paper); }
+.an-form .da-run { position: sticky; bottom: 0; margin: auto -16px 0; padding: 10px 16px 12px; border-top: 1px solid var(--border-subtle); background: var(--pane); }
 .an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
 .an-more summary { width: fit-content; color: var(--accent); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .an-more summary .sheet-meta { font-weight: 400; }

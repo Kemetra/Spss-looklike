@@ -1,0 +1,21 @@
+/* A list beside the one that is open */
+.pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pick h2 { padding-block-end: 4px; border-block-end: 1px solid var(--pane-line); color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; }
+.pick ul { margin: 0; padding: 0; list-style: none; }
+.pick li { border-block-end: 1px solid var(--border-subtle); }
+.pick section > ul:first-child { border-block-start: 1px solid var(--pane-line); }
+.pick button { display: grid; gap: 2px; width: 100%; min-height: 44px; align-content: center; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; line-height: 1.6; text-align: left; cursor: pointer; }
+[dir="rtl"] .pick button { text-align: right; }
+.pick button:hover { background: var(--surface-hover); }
+.pick button[aria-current] { background: var(--surface-paper); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+[dir="rtl"] .pick button[aria-current] { box-shadow: inset -3px 0 0 var(--accent); }
+.pick-name { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.pick-state { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--text-xs); font-weight: 400; }
+.pick-done { color: var(--frame); font-weight: 600; }
+.pick-count { font-weight: 650; }
+
+/* The open one, beside its list */
+.pick-open { max-width: 58rem; padding: 24px 28px 40px; }
+.pick-title { margin: 0; font-size: 1.35rem; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.pick-long { font-size: var(--text-md); font-weight: 600; line-height: 1.7; }
+.pick-move { display: flex; flex-wrap: wrap; gap: 8px; padding-block-start: 14px; border-block-start: 1px solid var(--border-subtle); }

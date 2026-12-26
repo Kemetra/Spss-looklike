@@ -1,5 +1,5 @@
 import "../styles/words.css";
-import React, { createContext, useContext, useMemo } from "react";
+import React, { createContext, useContext, useMemo, useState } from "react";
 import { Languages } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
 import { InLanguage, useI18n } from "../i18n";
@@ -63,13 +63,24 @@ export function useReport(result: DataAnalysisResult | null | undefined): Analys
 const ENDINGS: Record<Locale, string> = { ar: "عربي", en: "English" };
 const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
+/** What is written, and where. */
+interface ThesisFile {
+  title: string;
+  name: (locale: Locale) => string;
+  ext: string;
+  kind?: string;
+  write: (dest: string, locale: Locale, terms: Say) => Promise<void>;
+}
+/** What came of the last save. */
+export type Saved = { file: string } | { error: unknown } | null;
+
 /** Saving a file of the thesis in the language that was chosen for its files, which can be both. */
 export function useThesisFiles() {
   const { locale } = useI18n();
   const { words, terms } = useThesisNames();
   const locales = useMemo(() => fileLocales(words.language, locale).sort((a, b) => Number(b === locale) - Number(a === locale)), [words.language, locale]);
   /** Asks for one place and gives the names of the files that were written; null when the person changed their mind. */
-  const save = async (file: { title: string; name: (locale: Locale) => string; ext: string; kind?: string; write: (dest: string, locale: Locale, terms: Say) => Promise<void> }): Promise<string | null> => {
+  const save = async (file: ThesisFile): Promise<string | null> => {
     const [first, second] = locales;
     const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first))}.${file.ext}`, file.ext, file.kind);
     if (!dest) return null;
@@ -81,6 +92,26 @@ export function useThesisFiles() {
     return `${nameOf(dest)}${locale === "ar" ? "، " : ", "}${nameOf(other)}`;
   };
   return { words, locales, /** The language that a preview shows. */ shown: locales[0], save };
+}
+
+/** The save of a page: one at a time, and what came of the last one. */
+export function useThesisSave() {
+  const files = useThesisFiles();
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<Saved>(null);
+  const save = async (file: ThesisFile) => {
+    setSaving(true);
+    try {
+      const written = await files.save(file);
+      if (written) setSaved({ file: written });
+    } catch (error) {
+      setSaved({ error });
+    } finally {
+      setSaving(false);
+    }
+  };
+  /** The page changed, so the file is no longer what the page says. */
+  return { files, save, saving, saved, forget: () => setSaved(null) };
 }
 
 /** A file as it will be written, in its own language and direction. */

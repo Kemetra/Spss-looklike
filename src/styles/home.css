@@ -1,77 +1,58 @@
 /* The start page, and the page of everything around the thesis. */
-.home { gap: var(--sp-6); }
-.tile {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  transition: background-color 160ms, color 160ms;
-}
+.home, .writing { gap: var(--sp-6); container: page / inline-size; }
 
 /* The one strong place of the page: the file, and the step that comes now. */
 .home-file {
-  --border-focus: var(--on-band);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-4) var(--sp-5);
-  padding: 26px 28px;
-  border-radius: 20px;
-  background: linear-gradient(120deg, var(--band-from), var(--band-to));
-  box-shadow: var(--shadow-band);
-  color: var(--on-band);
+  gap: var(--sp-3) var(--sp-4);
+  padding: 18px 20px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-soft);
 }
-.home-file .tile { width: 52px; height: 52px; border-radius: 15px; background: var(--band-tile); color: var(--on-band); }
+.home-file > svg { flex: none; color: var(--accent); }
 .home-file > div:first-of-type { flex: 1 1 16rem; min-width: 0; }
 .home-file strong { font-size: var(--text-lg); font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
-.home-file p { color: var(--band-soft); font-size: var(--text-sm); }
-.home-file .btn { min-height: 44px; padding-inline: 20px; border-color: var(--band-line); background: none; box-shadow: none; color: var(--on-band); }
-.home-file .btn > svg { color: inherit; }
-.home-file .btn:hover:not(:disabled) { border-color: var(--on-band); background: var(--band-hover); color: var(--on-band); }
-.home-file .btn-primary { border-color: transparent; background: var(--on-band); color: var(--band-ink); }
-.home-file .btn-primary:hover:not(:disabled) { background: var(--band-press); color: var(--band-ink); }
-.home-file .btn:disabled { background: var(--band-off); color: var(--on-band); }
+.home-file p { color: var(--text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }
 
-.home-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: var(--sp-3); margin: var(--sp-3) 0 0; padding: 0; list-style: none; }
-.home-steps li { display: grid; }
-/* The way through all the steps lies over them. */
-.home-wide { grid-column: 1 / -1; }
-.home-wide .home-foot { padding-top: 0; }
-.home-steps button {
+.home-parts { display: grid; gap: var(--sp-8); }
+.home-parts > * { min-width: 0; }
+.home-parts .row-wrap { margin-top: var(--sp-4); }
+
+/* Pages one under another, with thin lines between them. */
+.index { margin: 0; padding: 0; list-style: none; }
+.index li { border-block-end: 1px solid var(--border-subtle); }
+.index button {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 18px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
-  background: var(--surface-paper);
-  box-shadow: var(--shadow-card);
+  align-items: center;
+  gap: 4px var(--sp-4);
+  width: 100%;
+  min-height: 60px;
+  padding: 9px 10px;
+  border: 0;
+  background: none;
   color: inherit;
   text-align: start;
   cursor: pointer;
-  transition: border-color 160ms, box-shadow 160ms, translate 160ms var(--ease);
 }
-.home-steps button:hover:not(:disabled) { border-color: var(--button-line-hover); box-shadow: var(--shadow-lift); translate: 0 -2px; }
-.home-steps button:active:not(:disabled) { translate: 0; box-shadow: var(--shadow-card); }
-.home-steps button:hover:not(:disabled) .tile { background: var(--accent); color: var(--text-on-accent); }
-.home-steps button:disabled { box-shadow: none; cursor: not-allowed; }
-.home-steps button:disabled > * { opacity: 0.55; }
-.home-steps button > strong { margin-top: 10px; font-size: var(--text-md); font-weight: 650; }
-.home-steps button > svg, .home-foot > svg { flex: none; color: var(--accent); }
-.home-what { color: var(--text-muted); font-size: var(--text-xs); }
-.home-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-2); width: 100%; margin-top: auto; padding-top: 14px; }
-.home-state { min-width: 0; color: var(--frame); font-size: var(--text-xs); font-weight: 600; line-height: 1.55; overflow-wrap: anywhere; }
+.index button:hover:not(:disabled) { background: var(--surface-subtle); }
+.index button:disabled { cursor: not-allowed; }
+.index button > svg { flex: none; color: var(--accent); }
+.index button:disabled > svg { color: var(--border-strong); }
+.index-name { display: grid; flex: 1 1 auto; min-width: 0; }
+.index-name strong { font-size: var(--text-base); font-weight: 650; }
+.index-name > span { max-width: 74ch; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.6; }
+.index-state { flex: none; max-width: 40%; color: var(--frame); font-size: var(--text-xs); font-weight: 600; line-height: 1.55; text-align: end; overflow-wrap: anywhere; }
+.index button:disabled :is(strong, .index-state) { color: var(--text-muted); }
 
-.writing { gap: var(--sp-6); }
-.writing-group h2 { color: var(--text-primary); font-size: var(--text-md); font-weight: 650; }
-.writing-group .home-steps { grid-template-columns: repeat(auto-fill, minmax(min(100%, 23rem), 1fr)); }
-.writing-group button { flex-direction: row; gap: var(--sp-4); }
-.writing-group button > svg { align-self: center; }
-.writing-tool { flex: 1; display: grid; gap: 2px; align-content: start; min-width: 0; }
-.writing-tool strong { font-size: var(--text-base); font-weight: 650; }
-.writing-tool span { color: var(--text-muted); font-size: var(--text-xs); }
+/* The name of a group stands beside its pages, where there is room for it. */
+.writing-group { border-block-start: 1px solid var(--border-strong); }
+.writing-group h2 { padding: 14px 0 4px; font-size: var(--text-md); font-weight: 650; }
+.writing-group li:last-child { border-block-end: 0; }
+@container page (min-width: 46rem) {
+  .writing-group { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--sp-4); }
+}
+@container page (min-width: 60rem) {
+  .home-parts { grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); gap: 44px; }
+}

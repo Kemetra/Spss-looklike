@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Play } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
 import { SpssTrial } from "../components/SpssTrial";
+import { TableScroll } from "../components/TableScroll";
 import { useI18n } from "../i18n";
 import { Mixed } from "../components/Mixed";
 import { explainError } from "../i18n/dataAnalysis";
@@ -116,7 +117,7 @@ export const NumberChecksView: React.FC = () => {
               {t.groups[source].title}
             </h2>
             <p className="checks-text">{t.groups[source].text}</p>
-            <div className="table-scroll">
+            <TableScroll name={t.groups[source].title}>
               <table className="data-table checks-table">
                 <thead>
                   <tr>
@@ -153,7 +154,7 @@ export const NumberChecksView: React.FC = () => {
                   </tbody>
                 ))}
               </table>
-            </div>
+            </TableScroll>
             {urls.length > 0 && (
               <p className="sheet-meta checks-urls">
                 {t.source}:{" "}

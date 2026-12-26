@@ -12,7 +12,7 @@ import { readOutputs } from "./outputs";
 import { NO_PAPERS } from "./papers";
 import { NO_BOARD, mineOf, newQuestion } from "./priorStudies";
 import sample from "./testData/sampleResults.json";
-import { AS_IS, NO_WORDS, boardIn, chapterIn, clashesIn, fileLocales, itemsIn, missingIn, namesIn, readWords, reportWith, sayIn, setName, termsFor, translated, type ThesisWords } from "./thesisWords";
+import { AS_IS, NO_WORDS, boardIn, chapterIn, clashesIn, fileLocales, itemsIn, linesOf, missingIn, namesIn, readWords, reportWith, sayIn, setName, setNames, termsFor, translated, type ThesisWords } from "./thesisWords";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const item = (id: string, patch: Partial<AnalysisItem> = {}): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: results[id], ...patch });
@@ -156,5 +156,15 @@ describe("saving", () => {
     expect(fileLocales("screen", "ar")).toEqual(["ar"]);
     expect(fileLocales("en", "ar")).toEqual(["en"]);
     expect(fileLocales("both", "ar")).toEqual(["ar", "en"]);
+  });
+});
+
+describe("a column pasted from a sheet", () => {
+  it("fills the names under one another, and leaves the rest and the other language as they are", () => {
+    const before = setName(setName(NO_WORDS, "العمر", "en", "Age"), "النوع", "ar", "الجنس");
+    const lines = linesOf("Gender\tx\r\n\r\nPlace\r\n");
+    expect(lines).toEqual(["Gender", "", "Place"]);
+    const after = setNames(before, ["النوع", "الوظيفة"], "en", lines);
+    expect(after.names).toEqual([{ name: "العمر", ar: "", en: "Age" }, { name: "النوع", ar: "الجنس", en: "Gender" }]);
   });
 });
