@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleHelp, FileDown, Link2, Plus, Trash2, Unlink } from "lucide-react";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
+import { ChapterNeeds } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
@@ -13,6 +14,8 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { DESCRIBING, NEW_CHAPTER, decide, disagreements, isLinked, isPrivate, kindOf, mixesVersions, needsDirection, newLink, orderIn, parseHypotheses, resolve, suggest, tableKeys, withHypotheses, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
 import { detailsIn } from "./chapterTables";
+import { describingLeft, yoursIn } from "./chapterNeeds";
+import { useDataToday } from "./filesNow";
 import { findingsOf, testName } from "./findings";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
@@ -20,7 +23,8 @@ import { statesDirection } from "./statedDirection";
 import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisNames } from "./thesisFiles";
 import { itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
 import { titleOf } from "./outputExport";
-import type { AnalysisItem, OutputItem } from "./outputs";
+import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import type { ChangeSession } from "./useMapChange";
 import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
 
@@ -168,14 +172,29 @@ const LinkEditor: React.FC<{
   );
 };
 
+/** The card of a hypothesis, with the cursor where its interpretation goes. */
+function goTo(id: string) {
+  const card = document.getElementById(`hypothesis-${id}`);
+  card?.scrollIntoView?.({ block: "start" });
+  card?.querySelector<HTMLTextAreaElement>(".ch-comment")?.focus({ preventScroll: true });
+}
+
 export const ChapterView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
   data: DatasetSummary | null;
+  /** What the chapter still needs is added on the map, which shows it first. */
+  change: ChangeSession;
+  busy: boolean;
+  /** The hypothesis to open at. */
+  at: string | null;
+  onShown: () => void;
   onShowResult: (itemId: string) => void;
   onBack: () => void;
   /** Opens the questions that lead to an analysis. */
   onChooser: () => void;
-}> = ({ outputs, data, onShowResult, onBack, onChooser }) => {
+  onMap: () => void;
+  onData: () => void;
+}> = ({ outputs, data, change: request, busy, at, onShown, onShowResult, onBack, onChooser, onMap, onData }) => {
   const { locale, dir } = useI18n();
   const t = chapterText[locale];
   const { items } = outputs;
@@ -217,6 +236,17 @@ export const ChapterView: React.FC<{
     return { h, index, name: d[kind](++count[kind]), linked, decision: decide(h.kind, linked, h.text) };
   });
   const open = cards.filter((c) => c.linked.length === 0).length;
+  const { open: entry } = outputs.shelf;
+  const today = useDataToday();
+  const tested = open < cards.length;
+  const found = useMemo(() => (data && tested ? describingLeft(chapter, items, data, entry) : null), [chapter, items, data, entry, tested]);
+  const yours = useMemo(() => yoursIn(chapter, items, locale), [chapter, items, locale]);
+  const old = cards.some((c) => c.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
+  useEffect(() => {
+    if (at === null) return;
+    goTo(at);
+    onShown();
+  }, [at, onShown]);
   const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
 
   return (
@@ -271,7 +301,7 @@ export const ChapterView: React.FC<{
         const link = (id: string) => id && edit(h.id, { results: [...h.results, newLink(id)] });
         const isGone = (l: LinkedResult) => !items.some((i) => i.id === l.itemId);
         return (
-          <article key={h.id} className="sheet stack" aria-label={name}>
+          <article key={h.id} id={`hypothesis-${h.id}`} className="sheet stack" aria-label={name}>
             <div className="out-head">
               <h2 className="sheet-title ch-name">{name}</h2>
               <button type="button" className="btn btn-sm" aria-label={t.up} title={t.up} onClick={() => swap(index, index - 1)} disabled={index === 0}>
@@ -384,11 +414,40 @@ export const ChapterView: React.FC<{
             )}
             <label className="da-field">
               <span>{t.comment}</span>
-              <textarea className="textarea" rows={3} placeholder={t.commentHint} value={h.comment} onChange={(e) => edit(h.id, { comment: e.target.value })} />
+              <textarea className="textarea ch-comment" rows={3} placeholder={t.commentHint} value={h.comment} onChange={(e) => edit(h.id, { comment: e.target.value })} />
             </label>
           </article>
         );
       })}
+
+      {tested && (
+        <ChapterNeeds
+          found={found}
+          old={old}
+          yours={yours}
+          nameOf={(h) => cards.find((c) => c.h.id === h.id)?.name ?? ""}
+          busy={busy}
+          onAdd={(list) => {
+            request.complete(list);
+            onMap();
+          }}
+          onChoose={(h) => {
+            request.choose(h.id);
+            onMap();
+          }}
+          onAsk={
+            ai.on
+              ? (text) => {
+                  request.begin(text);
+                  onMap();
+                }
+              : null
+          }
+          onReason={request.explain}
+          onWrite={(h) => goTo(h.id)}
+          onData={onData}
+        />
+      )}
 
       {cards.length > 0 && describing.length > 0 && (
         <fieldset className="sheet stack ch-before">

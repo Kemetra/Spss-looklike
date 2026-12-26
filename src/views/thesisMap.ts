@@ -101,7 +101,7 @@ export function sourceOfPlan(sections: PlanSection[], file: string): MapSource {
 }
 
 export const codedOf = (data: DatasetSummary, key: string) => data.columns.find((c) => c.origin?.type === "coded" && c.origin.from === key)?.key;
-const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
+export const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
 /** The chapter puts its own full stop after a hypothesis. */
 export const newRow = (h: MapSource["hypotheses"][number]): MapRow => ({ id: crypto.randomUUID(), ...h, text: h.text.replace(/[\s.،,؛;]+$/, ""), steps: [] });
@@ -154,7 +154,7 @@ export async function drawMap(data: DatasetSummary, base: Preparation, source: M
     for (const axis of source.axes) {
       const numbered = (list: string[]) => [...new Set(list.map((k) => codedOf(now, k) ?? k))].filter((k) => usable.has(k));
       const items = numbered(axis.items);
-      const known = base.axes.find((a) => same(a.items, items));
+      const known = base.axes.find((a) => sameKeys(a.items, items));
       if (known) {
         keys.set(axis.key, known.key);
         if (!axes.some((a) => a.key === known.key)) axes.push({ key: known.key, name: known.name, items: known.items, turn: Object.fromEntries(known.reversed.map((k) => [k, true])), own: true });
@@ -197,7 +197,7 @@ export async function drawMap(data: DatasetSummary, base: Preparation, source: M
 /** Whether two steps are one analysis of the same columns. */
 export function sameChoices(a: Choices, b: Choices): boolean {
   const [x, y] = [partsOf(a), partsOf(b)];
-  return a.kind === b.kind && same(x.outcome, y.outcome) && same(x.group, y.group) && same(x.variables, y.variables);
+  return a.kind === b.kind && sameKeys(x.outcome, y.outcome) && sameKeys(x.group, y.group) && sameKeys(x.variables, y.variables);
 }
 
 export const keysOf = (choices: Choices): string[] => {
@@ -210,7 +210,8 @@ const twiceKey = (c: Choices) => [c.outcome, c.group].sort().join("|");
 export const answered = (choices: Choices, { once, roles, noAnswer, twice }: MapAnswers): Choices => ({
   ...choices,
   paired: once === null ? null : !once,
-  roles,
+  // A description knows itself which of its columns hold groups.
+  roles: { ...choices.roles, ...roles },
   noAnswer,
   askedTwice: twice[twiceKey(choices)] ?? null,
 });
@@ -238,7 +239,7 @@ export function questionsOf(map: Pick<Drawing, "data" | "axes" | "rows">, answer
     forms.filter(({ form }) => form.maybeTwice).map(({ s }) => ({ key: twiceKey(s.choices), names: [s.choices.outcome, s.choices.group].map((k) => column.get(k)?.name ?? ""), answer: answers.twice[twiceKey(s.choices)] ?? null })),
     (x) => x.key,
   );
-  const askRole = once(forms.flatMap(({ form }) => form.askRole), (c) => c.key);
+  const askRole = once(forms.flatMap(({ s, form }) => form.askRole.filter((c) => !s.choices.roles[c.key])), (c) => c.key);
   const asksOnce = forms.some(({ form }) => form.asGroups);
   return {
     turn,

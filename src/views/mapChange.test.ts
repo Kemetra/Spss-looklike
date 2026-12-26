@@ -141,6 +141,18 @@ describe("the effect of a change", () => {
     expect(followAnswers([join], { data, preparation: base }, now)).toBeNull();
   });
 
+  it("checks an axis with its new items in the place of the old check, and leaves the check of another axis", async () => {
+    const check = (id: string, chosen: string[]) => made(id, { kind: "reliability", chosen }, chosen);
+    const own = [...saved, check("r1", ["V3", "V4"]), check("r2", ["V5", "V6"])];
+    const linked: Chapter = { ...chapter, before: ["r1", "r2"].map(newLink) };
+    const wider: MapChange = { ...scale, turn: { V5: false } };
+    const look = async () => ({ ...data, columns: data.columns.map((c) => (c.key === "S1" ? score("S1", "الرضا", ["V3", "V4", "V5"]) : c)) });
+    const effect = await effectOf(linked, own, data, base, [wider], null, look);
+    expect(effect.renewed).toMatchObject([{ type: "test", instead: "r1", choices: { kind: "reliability", chosen: ["V3", "V4", "V5"] } }]);
+    expect(effect.again.map((s) => s.id)).toEqual(["a", "c"]);
+    expect((await effectOf(linked, own, data, base, [out], null, async () => data)).again.map((s) => s.id)).toEqual(["a", "b", "c", "r1", "r2"]);
+  });
+
   it("does not make a result again that another analysis takes the place of", () => {
     expect(again(out, { id: "3", type: "test", hypothesis: "hb", text: "", choices: NO_CHOICES, reason: "" })).toEqual(["a", "c"]);
   });

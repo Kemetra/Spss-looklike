@@ -368,6 +368,8 @@ const WorkspaceApp: React.FC = () => {
     },
   });
   useClosing(() => theses.setNotice({ lines: [(w) => w.running], warn: true }));
+  /** The hypothesis that the page of the chapter opens at. */
+  const [chapterAt, setChapterAt] = useState<string | null>(null);
   /** A request from any page goes to the map, which shows what it would change. */
   const ask = (text: string, from?: "supervisor") => {
     change.begin(text, from);
@@ -520,7 +522,10 @@ const WorkspaceApp: React.FC = () => {
               showResult(id);
               code.show(id);
             }}
-            onChapter={() => handleNavigate({ section: "chapter" })}
+            onChapter={(at) => {
+              setChapterAt(at ?? null);
+              handleNavigate({ section: "chapter" });
+            }}
             onData={() => openMenu("data")}
             onSettings={() => openMenu("settings")}
           />
@@ -542,7 +547,21 @@ const WorkspaceApp: React.FC = () => {
             onBack={showWriting}
           />
         )}
-        {activeSection === "chapter" && <ChapterView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} onChooser={openChooser} />}
+        {activeSection === "chapter" && (
+          <ChapterView
+            outputs={outputs}
+            data={dataAnalysis.data}
+            change={change}
+            busy={dataAnalysis.busy !== null}
+            at={chapterAt}
+            onShown={() => setChapterAt(null)}
+            onShowResult={showResult}
+            onBack={showWriting}
+            onChooser={openChooser}
+            onMap={() => openMenu("map")}
+            onData={() => openMenu("data")}
+          />
+        )}
         {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { AiChangeReply } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { isStep, reopen, repeatStep } from "./repeat";
-import { NEW_CHAPTER, kindOf, newLink, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
+import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { changesOfReply, choicesOf, describes, effectOf, followAnswers, hasSeen, isChange, isWhole, knownAnswers, linkedSteps, questionsAbout, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { sameHypothesis } from "./planText";
+import type { Describing } from "./chapterNeeds";
 import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -16,8 +17,10 @@ export type Progress = Pick<MapStep, "state" | "error">;
 export interface Draft {
   id: string;
   request: string;
-  /** A request of the person, or a comment from the page of comments. */
-  from: "person" | "supervisor";
+  /** A request of the person, a comment from the page of comments, or what the app found missing in the chapter. */
+  from: "person" | "supervisor" | "chapter";
+  /** The hypothesis that the person wants an analysis for. */
+  about: string | null;
   /** "words": still to be read. "open": a list of changes to approve. */
   state: "words" | "open" | "running" | "finished";
   changes: MapChange[];
@@ -113,12 +116,13 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   const edit = (change: (draft: Draft) => Partial<Draft>) => setDraft((d) => (d && d.state !== "running" ? { ...d, ...change(d) } : d));
   const set = (id: string, progress: Progress) => setDraft((d) => d && { ...d, progress: { ...d.progress, [id]: progress } });
 
-  const begin = (request: string, from: Draft["from"] = "person") => {
+  const start = (first: Pick<Draft, "request" | "from"> & Partial<Draft>) => {
     // A change that is being made is finished first.
     if (running) return;
     setError(null);
-    setDraft({ id: crypto.randomUUID(), request, from, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, progress: {} });
+    setDraft({ id: crypto.randomUUID(), about: null, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, progress: {}, ...first });
   };
+  const begin = (request: string, from: Draft["from"] = "person") => start({ request, from });
   const receive = (reply: AiChangeReply, sentence: (choices: ChangeOf<"test">["choices"]) => string, locale: "ar" | "en") => {
     if (!data) return;
     const read = changesOfReply(reply, data, preparation, chapter?.hypotheses ?? [], sentence, locale);
@@ -149,9 +153,9 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   /** `record` goes to Output before anything runs. */
   const approve = async ({ record, title }: { record: string; title: string }) => {
     if (!data || !draft || !effect || !ready) return;
-    const { again, preparation: next, people } = effect;
+    const { again, renewed, preparation: next, people } = effect;
     // Words that the chapter has already are no new hypothesis.
-    const tests = draft.changes.filter(isChange("test")).map((c) => ({ ...c, hypothesis: c.hypothesis ?? chapter?.hypotheses.find((h) => sameHypothesis(h.text, c.text))?.id ?? null }));
+    const tests = draft.changes.filter(isChange("test")).map((c) => ({ ...c, hypothesis: c.hypothesis ?? (c.text.trim() ? chapter?.hypotheses.find((h) => sameHypothesis(h.text, c.text))?.id : null) ?? null })).concat(renewed);
     const made = new Map<string, LinkedResult[]>();
     const mine = (turn.current += 1);
     const left = () => turn.current !== mine;
@@ -190,7 +194,6 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       before: preparation,
       after: next,
     };
-    const patchChange = (patch: (c: ChapterChange) => Partial<ChapterChange>) => outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes?.map((c) => (c.id === change.id ? { ...c, ...patch(c) } : c)) }));
     outputs.changeChapter((ch) => ({
       ...ch,
       hypotheses: [...ch.hypotheses, ...fresh.map((c): Hypothesis => ({ id: own.get(c.id)!, text: c.text.trim().replace(/[\s.،,؛;]+$/, ""), kind: kindOf(c.text), results: [], comment: "" }))],
@@ -216,8 +219,16 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
           if (!itemId || left()) return;
           const target = test.hypothesis ?? own.get(test.id);
           if (!target) {
-            outputs.changeChapter((ch) => (ch.before.some((l) => l.itemId === itemId) ? ch : { ...ch, before: [...ch.before, newLink(itemId)] }));
-            return patchChange((c) => ({ described: [...c.described, itemId] }));
+            return outputs.changeChapter((ch, all) => {
+              const at = ch.before.findIndex((l) => l.itemId === test.instead);
+              const old = ch.before[at];
+              // The chapter can have this very result already. Then it is not this change that brought it.
+              const there = ch.before.some((l) => l.itemId === itemId);
+              return {
+                ...(old ? { ...ch, before: ch.before.flatMap((l) => (l !== old ? [l] : there ? [] : [newLink(itemId)])) } : withDescription(ch, itemId, all)),
+                changes: ch.changes?.map((c) => (c.id === change.id ? { ...c, described: there ? c.described : [...c.described, itemId], ...(old && { gone: [...(c.gone ?? []), { link: old, at }] }) } : c)),
+              };
+            });
           }
           const link = { ...newLink(itemId), expected: directionOf(test.text, test.choices.kind) };
           const links = [...(made.get(target) ?? []), link];
@@ -251,7 +262,10 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       if (failed.length > 0) setError(failed[0]);
       outputs.changeChapter((ch) => ({
         ...ch,
-        before: ch.before.filter((l) => !latest.described.includes(l.itemId)),
+        before: (latest.gone ?? []).reduce(
+          (all, { link, at }) => (all.some((l) => l.itemId === link.itemId) ? all : [...all.slice(0, at), link, ...all.slice(at)]),
+          ch.before.filter((l) => !latest.described.includes(l.itemId)),
+        ),
         hypotheses: ch.hypotheses.filter((h) => !latest.added.includes(h.id)).map((h) => ({ ...h, results: latest.replaced.find((r) => r.hypothesis === h.id)?.results ?? h.results })),
         changes: ch.changes?.filter((c) => c.id !== latest.id),
       }));
@@ -266,6 +280,12 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   return {
     draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going,
     begin, receive, approve, goBack,
+    /** What the chapter still needs, as a list to approve. */
+    complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", ...(instead && { instead }) })) }),
+    /** An analysis for a hypothesis that has none, chosen by hand. */
+    choose: (hypothesis: string) => start({ request: "", from: "chapter", state: "open", about: hypothesis }),
+    /** The reason for a change that was made before, for the chapter. */
+    explain: (id: string, why: string) => outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes?.map((c) => (c.id === id ? { ...c, why } : c)) })),
     /** The list without the assistant, to be filled by hand. */
     byHand: () => edit(() => ({ state: "open" })),
     /** Back to the words of the request. */

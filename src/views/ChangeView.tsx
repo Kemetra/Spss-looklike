@@ -2,8 +2,10 @@ import React, { useMemo, useState } from "react";
 import { BookOpenText, Check, CircleAlert, Combine, Lock, MessageSquareQuote, Plus, RefreshCw, Rows3, Send, Undo2, Users, Waypoints, type LucideIcon } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { AiSend, receiverOf } from "../components/AiSend";
+import { ChangeLine } from "../components/ChangeLine";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { useI18n } from "../i18n";
+import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { mapChangeText } from "../i18n/mapChange";
 import { quoted } from "../i18n/mends";
@@ -15,13 +17,13 @@ import { fileColumns, type Choices } from "./analysisChoices";
 import { namesOf, type PlannedKind } from "./assistantPlan";
 import { NEW_CHAPTER, kindOf, type Chapter } from "./chapter";
 import { Answer, StepEditor } from "./MapParts";
-import { changeTask, describes, hasSeen, isThere, joins, scalesOf, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { groupable, joinOf } from "./mends";
 import type { OutputItem } from "./outputs";
 import { columnsOf } from "./PlanPanel";
 import { itemColumns, questionName } from "./questionnaire";
 import { NumberQuestions } from "./StepQuestions";
-import { formOf } from "./thesisMap";
+import { formOf, sameKeys } from "./thesisMap";
 import type { ChangeSession, Draft } from "./useMapChange";
 
 type Locale = "ar" | "en";
@@ -33,10 +35,20 @@ export function sentenceOf(data: DatasetSummary, choices: Choices, locale: Local
   return mapChangeText[locale].sentence(choices.kind as PlannedKind, outcome[0] ?? "", group[0] ?? "", variables);
 }
 
+/** The axis that a check of items is about, by the items that it has now. */
+const axisOf = (data: DatasetSummary, choices: Choices) =>
+  isAgreement(choices) ? data.columns.find((c) => c.origin?.type === "score" && !c.origin.total && sameKeys(c.origin.items, choices.chosen))?.name : undefined;
+/** The axis of a check that is made anew because its items change. */
+const renewedName = ({ choices }: ChangeOf<"test">, effect: Effect, locale: Locale) => quoted(axisOf(effect.data, choices) ?? "", locale);
+
 /** A change in words: what it is, and what stands under it. */
-function wordsOf(change: MapChange, data: DatasetSummary, preparation: Preparation, effect: Effect | null, chapter: Chapter, locale: Locale): { title: string; more: string[] } {
+function wordsOf(change: MapChange, data: DatasetSummary, preparation: Preparation, effect: Effect | null, chapter: Chapter, items: OutputItem[], locale: Locale): { title: string; more: string[] } {
   const t = mapChangeText[locale];
-  const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? key;
+  /** Items by the words of the question, also where their answers are read as numbers. */
+  const nameOf = (key: string) => {
+    const column = data.columns.find((c) => c.key === key);
+    return column ? questionName(data, column) : key;
+  };
   switch (change.type) {
     case "leave_out": {
       const { column, answers, below, above } = change;
@@ -71,8 +83,16 @@ function wordsOf(change: MapChange, data: DatasetSummary, preparation: Preparati
     case "test": {
       const parts = columnsOf(data, change, locale).map(([label, names]) => `${label}: ${names}`);
       const about = chapter.hypotheses.find((h) => h.id === change.hypothesis);
-      const head = about ? `${t.other}: ${about.text}` : describes(change.choices) ? t.describes : `${kindOf(change.text) === "question" ? t.newQuestion : t.newHypothesis}: ${change.text}`;
-      return { title: head, more: [`${dataAnalysisText[locale].kinds[change.choices.kind][0]}. ${parts.join(locale === "ar" ? "؛ " : "; ")}`, ...(change.reason ? [change.reason] : [])] };
+      const kind = dataAnalysisText[locale].kinds[change.choices.kind][0];
+      if (!about && describes(change.choices)) {
+        const axis = axisOf(data, change.choices);
+        const names = listed(change.choices.chosen.map(nameOf), locale);
+        return { title: `${kind}: ${axis ?? names}`, more: [...(axis ? [names] : []), ...(change.instead ? [chapterNeedsText[locale].renewed(quoted(axis ?? names, locale))] : []), ...(change.reason ? [change.reason] : [])] };
+      }
+      // A hypothesis without a result gets its first analysis, not another one.
+      const first = about && !about.results.some((l) => items.some((i) => i.id === l.itemId));
+      const head = about ? (first ? thesisMapText[locale].map.editor(about.text) : `${t.other}: ${about.text}`) : `${kindOf(change.text) === "question" ? t.newQuestion : t.newHypothesis}: ${change.text}`;
+      return { title: head, more: [`${kind}. ${parts.join(locale === "ar" ? "؛ " : "; ")}`, ...(change.reason ? [change.reason] : [])] };
     }
   }
 }
@@ -82,7 +102,7 @@ const whenOf = (locale: Locale) => new Date().toLocaleString(locale === "ar" ? "
 function recordOf(draft: Draft, data: DatasetSummary, preparation: Preparation, effect: Effect, chapter: Chapter, items: OutputItem[], locale: Locale): string {
   const { record: t } = mapChangeText[locale];
   const changes = draft.changes.map((c, i) => {
-    const { title, more } = wordsOf(c, data, preparation, effect, chapter, locale);
+    const { title, more } = wordsOf(c, data, preparation, effect, chapter, items, locale);
     return [`${i + 1}. ${title}`, ...(c.type === "test" || c.type === "scale" ? more.map((m) => `   ${m}`) : [])].join("\n");
   });
   return [
@@ -93,6 +113,7 @@ function recordOf(draft: Draft, data: DatasetSummary, preparation: Preparation, 
     "",
     t.changes,
     ...changes,
+    ...effect.renewed.map((r) => chapterNeedsText[locale].renews(renewedName(r, effect, locale))),
     ...(effect.people.before === effect.people.after ? [] : ["", t.people(effect.people.before, effect.people.after)]),
   ].join("\n");
 }
@@ -100,26 +121,6 @@ export const recordOfReturn = (request: string, locale: Locale) => {
   const { record: t } = mapChangeText[locale];
   return { record: [t.back(whenOf(locale), request), t.backMore].join("\n"), title: t.backTitle };
 };
-
-const Line: React.FC<{ icon: LucideIcon; title: string; more?: string[]; children?: React.ReactNode; actions?: React.ReactNode }> = ({ icon: Icon, title, more = [], children, actions }) => (
-  <li className="ch-line">
-    <Icon size={20} aria-hidden="true" />
-    <div>
-      <div className="ch-head">
-        <strong>
-          <bdi>{title}</bdi>
-        </strong>
-        {actions && <span className="ch-actions">{actions}</span>}
-      </div>
-      {more.map((m) => (
-        <p key={m} className="tm-muted">
-          <bdi>{m}</bdi>
-        </p>
-      ))}
-      {children}
-    </div>
-  </li>
-);
 
 /** Who is left out: a column, and its answers or a limit. */
 const OutEditor: React.FC<{ data: DatasetSummary; change: ChangeOf<"leave_out">; onChange: (next: Partial<ChangeOf<"leave_out">>) => void }> = ({ data, change, onChange }) => {
@@ -246,7 +247,8 @@ export const ChangeView: React.FC<{
   const chapter = saved ?? NEW_CHAPTER;
   const [ai] = useState(loadAiSettings);
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const about = chapter.hypotheses.find((h) => h.id === draft.about);
+  const [adding, setAdding] = useState(about !== undefined);
   const { effect, questions, looking } = session;
   const { state, changes, request } = draft;
   const words = state === "words";
@@ -265,12 +267,12 @@ export const ChangeView: React.FC<{
     <section className="sheet ch-request">
       <MessageSquareQuote size={22} aria-hidden="true" />
       <div>
-        <p className="tm-muted">{draft.from === "supervisor" ? t.supervisor : t.yours}</p>
+        <p className="tm-muted">{draft.from === "supervisor" ? t.supervisor : draft.from === "chapter" ? t.chapterNeeds : t.yours}</p>
         {words ? (
           <textarea className="textarea" rows={3} dir={request ? "auto" : undefined} aria-label={t.yours} placeholder={t.example} value={request} onChange={(e) => session.say(e.target.value)} />
         ) : (
           <p className="ch-words" dir="auto">
-            {request.trim() || t.title}
+            {request.trim() || (draft.from !== "chapter" ? t.title : about ? about.text : t.completes)}
           </p>
         )}
       </div>
@@ -379,9 +381,9 @@ export const ChangeView: React.FC<{
       const p = draft.progress[key];
       return (
         p && (
-          <Line key={key} icon={p.state === "failed" ? CircleAlert : p.state === "done" ? Check : icon} title={title}>
+          <ChangeLine key={key} icon={p.state === "failed" ? CircleAlert : p.state === "done" ? Check : icon} title={title}>
             {p.state === "failed" ? <p className="tm-failed">{`${old ? t.failed : t.failedNew} ${explainError(p.error, locale)}`}</p> : <p className="tm-muted">{p.state === "done" ? t.worked : p.state === "running" ? t.running : t.next}</p>}
-          </Line>
+          </ChangeLine>
         )
       );
     };
@@ -397,7 +399,8 @@ export const ChangeView: React.FC<{
               const { choices } = s.made.work;
               return line(s.id, RefreshCw, `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}`, true);
             })}
-            {changes.map((c) => c.type === "test" && line(c.id, Plus, wordsOf(c, data, preparation, effect, chapter, locale).title, false))}
+            {(effect?.renewed ?? []).map((r) => line(r.id, RefreshCw, chapterNeedsText[locale].renews(renewedName(r, effect!, locale)), true))}
+            {changes.map((c) => c.type === "test" && line(c.id, Plus, wordsOf(c, data, preparation, effect, chapter, items, locale).title, false))}
           </ul>
           {state === "finished" && (
             <div>
@@ -415,7 +418,11 @@ export const ChangeView: React.FC<{
   const tests = changes.filter((c): c is ChangeOf<"test"> => c.type === "test");
   /** Axes without a change of their own yet. */
   const free = scalesOf(preparation).filter((a) => !changes.some((c) => c.type === "scale" && c.key === a.key));
-  const touches = changes.some((c) => c.type !== "test");
+  const touches = changes.some((c) => c.type !== "test") || (changes.length === 0 && !about);
+  /** What the chapter calls exploratory: not a description, and not the first analysis of a hypothesis that it has. */
+  const explores = tests.some((c) => (c.hypothesis === null ? !describes(c.choices) : (chapter.hypotheses.find((h) => h.id === c.hypothesis)?.results.length ?? 0) > 0));
+  /** The hypothesis that this page was opened for, until it has its analysis. */
+  const first = about && !tests.some((c) => c.hypothesis === about.id) ? about : undefined;
   const inGroups = groupable(data, preparation);
   const icons: Record<MapChange["type"], LucideIcon> = { leave_out: Users, bring_back: Undo2, join: Combine, scale: Rows3, test: Plus };
   const editorOf = (c: MapChange) => {
@@ -478,13 +485,13 @@ export const ChangeView: React.FC<{
                 </span>
               </p>
             )}
-            {changes.length === 0 && <p>{t.empty}</p>}
+            {changes.length === 0 && !adding && <p>{t.empty}</p>}
             <ul className="ch-list">
               {changes.map((c) => {
-                const { title, more } = wordsOf(c, data, preparation, effect, chapter, locale);
+                const { title, more } = wordsOf(c, data, preparation, effect, chapter, items, locale);
                 const on = editing === c.id;
                 return (
-                  <Line
+                  <ChangeLine
                     key={c.id}
                     icon={icons[c.type]}
                     title={title}
@@ -510,14 +517,17 @@ export const ChangeView: React.FC<{
                         const column = data.columns.find((x) => x.key === key);
                         return column && <Answer key={key} name={`ch-turn-${c.id}-${key}`} question={m.turn(questionName(data, column), preparation.axes.find((a) => a.key === c.key)?.name ?? "")} value={answer} yes={m.turnYes} no={m.turnNo} onChange={(v) => session.patch<"scale">(c, { turn: { ...c.turn, [key]: v } })} />;
                       })}
-                  </Line>
+                  </ChangeLine>
                 );
               })}
               {effect && changes.length > 0 && (
                 <>
-                  {effect.again.length > 0 && <Line icon={RefreshCw} title={t.again(effect.again.length)} more={effect.groups.map((g) => t.groups(g.name, g.before, g.after))} />}
-                  {effect.again.length === 0 && effect.groups.length > 0 && <Line icon={Users} title={effect.groups.map((g) => t.groups(g.name, g.before, g.after)).join(" ")} />}
-                  {(effect.again.length > 0 || tests.length > 0) && <Line icon={BookOpenText} title={t.chapter} more={effect.again.length > 0 ? [t.chapterMore] : []} />}
+                  {effect.again.length > 0 && <ChangeLine icon={RefreshCw} title={t.again(effect.again.length)} more={effect.groups.map((g) => t.groups(g.name, g.before, g.after))} />}
+                  {effect.renewed.map((r) => (
+                    <ChangeLine key={r.id} icon={RefreshCw} title={chapterNeedsText[locale].renews(renewedName(r, effect, locale))} />
+                  ))}
+                  {effect.again.length === 0 && effect.groups.length > 0 && <ChangeLine icon={Users} title={effect.groups.map((g) => t.groups(g.name, g.before, g.after)).join(" ")} />}
+                  {(effect.again.length > 0 || tests.length > 0) && <ChangeLine icon={BookOpenText} title={t.chapter} more={effect.again.length > 0 ? [t.chapterMore] : []} />}
                 </>
               )}
             </ul>
@@ -526,10 +536,10 @@ export const ChangeView: React.FC<{
               <div className="sheet-inset">
                 <StepEditor
                   data={effect?.data ?? data}
-                  text={t.editor}
+                  text={first?.text ?? t.editor}
                   from={null}
                   onKeep={(choices) => {
-                    session.add({ id: id(), type: "test", hypothesis: null, text: sentenceOf(data, choices, locale), choices, reason: "" });
+                    session.add({ id: id(), type: "test", hypothesis: first?.id ?? null, text: first?.text ?? sentenceOf(data, choices, locale), choices, reason: "" });
                     setAdding(false);
                   }}
                   onCancel={() => setAdding(false)}
@@ -575,13 +585,13 @@ export const ChangeView: React.FC<{
             {questions && (questions.askRole.length > 0 || questions.suspects.length > 0) && <NumberQuestions name="ch" form={questions} choices={draft.answers} change={({ roles, noAnswer }) => session.answer({ ...(roles && { roles }), ...(noAnswer && { noAnswer }) })} />}
           </div>
           <div className="stack ch-side">
-            {seen && (
+            {seen && (touches || explores) && (
               <div className="callout callout-warn ch-honest">
                 <strong>{t.honesty}</strong>
-                <span>{touches || tests.length === 0 ? t.honestyText : t.honestyNew}</span>
+                <span>{touches ? t.honestyText : t.honestyNew}</span>
               </div>
             )}
-            {(touches || tests.length === 0) && (
+            {touches && (
               <label className="da-field">
                 <span>{t.why}</span>
                 <textarea className="textarea" rows={3} dir={draft.why ? "auto" : undefined} placeholder={t.whyHint} value={draft.why} onChange={(e) => session.setWhy(e.target.value)} />
@@ -602,9 +612,11 @@ export const ChangeView: React.FC<{
             <Check size={18} aria-hidden="true" />
             {t.approve}
           </button>
-          <button type="button" className="btn btn-large" onClick={session.rewrite}>
-            {t.rewrite}
-          </button>
+          {draft.from !== "chapter" && (
+            <button type="button" className="btn btn-large" onClick={session.rewrite}>
+              {t.rewrite}
+            </button>
+          )}
           {nothing}
           <span className="tm-muted" role="status">
             {looking ? t.looking : !session.ready && changes.length > 0 ? t.finishFirst : ""}

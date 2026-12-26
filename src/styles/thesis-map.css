@@ -91,6 +91,10 @@
 .tm-running { display: inline-flex; align-items: center; gap: 7px; color: var(--accent); font-weight: 600; }
 .tm-running svg { animation: tm-turn 1.1s linear infinite; }
 @keyframes tm-turn { to { rotate: 360deg; } }
+.tm-before { background: var(--surface-subtle); }
+.tm-before .tm-hypothesis { font-family: inherit; font-weight: 650; }
+.tm-before .tm-hypothesis small { font-weight: 400; }
+.tm-before .da-check { font-size: var(--text-sm); font-weight: 400; }
 .tm-editor { margin: 0 18px 14px; padding: 16px 18px; border-radius: var(--r-md); background: var(--surface-subtle); }
 .tm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-4); }
 .tm-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 2px 16px; max-height: 15rem; overflow: auto; }
@@ -217,7 +221,7 @@
 .ch-editor { padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-subtle); }
 .ch-editor .tm-editor, .sheet-inset .tm-editor { margin: 0; padding: 0; }
 .sheet-inset { padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-subtle); }
-.ch-editor .da-field > .input, .ch-editor .da-field > .select { display: block; width: 100%; margin-block-start: 4px; }
+.ch-editor .da-field > .input, .ch-editor .da-field > .select, .sheet-inset .da-field > .select { display: block; width: 100%; margin-block-start: 4px; }
 .ch-limit { flex: 1 1 10rem; }
 .ch-cannot { display: grid; gap: 4px; }
 .ch-cannot ul { margin: 0; padding-inline-start: 20px; }
@@ -229,3 +233,16 @@
 @container (max-width: 60rem) {
   .ch-split { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* What the chapter still needs */
+.cn { container-type: inline-size; scroll-margin-block-start: var(--sp-4); }
+.cn:focus { outline: none; }
+.cn-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--sp-4) var(--sp-6); align-items: start; }
+.cn-two:empty { display: none; }
+.cn-two h3 { color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
+.cn-two > div > .row-wrap { margin-block-start: 8px; }
+.cn-done { display: flex; gap: 10px; }
+.cn-done > svg { flex: none; margin-block-start: 4px; color: var(--accent); }
+.cn-reason { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.cn-reason .da-field { flex: 1 1 14rem; }
+.cn-reason .input { display: block; width: 100%; margin-block-start: 4px; }

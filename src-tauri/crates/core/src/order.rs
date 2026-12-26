@@ -442,7 +442,7 @@ fn amount(tokens: &[Token]) -> Amount {
                 match said.numbers.last_mut().filter(|_| words_before) {
                     // "Five and twenty", "fifteen" in two words, and "twenty-five".
                     Some((last, _))
-                        if (*last < 10.0 && n >= 10.0 && n < 100.0)
+                        if (*last < 10.0 && (10.0..100.0).contains(&n))
                             || (*last >= 20.0 && *last < 100.0 && n < 10.0) =>
                     {
                         *last += n

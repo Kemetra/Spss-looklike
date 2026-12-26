@@ -10,7 +10,7 @@ import type { OutputItem } from "./outputs";
 import { groupable, isJoin, joinOf, nameOfJoin, withMend } from "./mends";
 import { itemColumns, plainText } from "./questionnaire";
 import { isStep, type Step } from "./repeat";
-import { NO_ANSWERS, answered, codedOf, fitStep, isReady, keysOf, newStep, questionsOf, sameChoices, type MapAnswers, type MapQuestions } from "./thesisMap";
+import { NO_ANSWERS, answered, codedOf, fitStep, isReady, keysOf, newStep, questionsOf, sameChoices, sameKeys, type MapAnswers, type MapQuestions } from "./thesisMap";
 
 /** From a request to a list of changes, and from the list to what it does. Nothing here changes the open data or the chapter. */
 
@@ -30,15 +30,17 @@ export type MapChange = { id: string } & (
   | { type: "join"; column: string; texts: string[]; to: string; unknown: string[] }
   /** `turn`: whether an added item runs against the others; null until the person says so. */
   | { type: "scale"; key: string; turn: Record<string, boolean | null>; remove: string[] }
-  /** A new question, or another analysis for a hypothesis of the chapter. */
-  | { type: "test"; hypothesis: string | null; text: string; choices: Choices; reason: string }
+  /** A new question, or an analysis for a hypothesis of the chapter. `instead`: the description in the chapter that it takes the place of. */
+  | { type: "test"; hypothesis: string | null; text: string; choices: Choices; reason: string; instead?: string }
 );
 export type ChangeOf<T extends MapChange["type"]> = Extract<MapChange, { type: T }>;
 export const isChange = <T extends MapChange["type"]>(type: T) => (c: MapChange): c is ChangeOf<T> => c.type === type;
 
 /** Analyses that describe the data and test no hypothesis. */
-const DESCRIBES: readonly string[] = ["descriptives", "item_table", "reliability", "find_factors"];
+const DESCRIBES: readonly string[] = ["descriptives", "item_table", "reliability", "steadiness", "find_factors"];
 export const describes = (choices: Choices) => DESCRIBES.includes(choices.kind);
+/** Checks of how far the items of an axis go together. They name the items, not the axis. */
+export const isAgreement = ({ kind }: Pick<Choices, "kind">) => kind === "reliability" || kind === "steadiness";
 
 /** The column of the file behind a column, because people are left out by what they answered. */
 export function fileColumnOf(data: DatasetSummary, key: string): DataColumn | null {
@@ -203,6 +205,18 @@ export function againFor(chapter: Chapter, items: OutputItem[], data: DatasetSum
   return steps.filter((s) => namesOne(s.made, keys));
 }
 
+function renewedFor(chapter: Chapter, items: OutputItem[], data: DatasetSummary, next: DatasetSummary, changes: MapChange[], open: string | null): ChangeOf<"test">[] {
+  const checks = linkedSteps({ ...chapter, hypotheses: [] }, items, data, open).filter((s) => isAgreement(s.made.work.choices));
+  return changes.filter(isChange("scale")).flatMap(({ key }) => {
+    const [was, is] = [data, next].map((d) => columnOf(d, key)?.origin);
+    if (was?.type !== "score" || is?.type !== "score" || sameKeys(was.items, is.items)) return [];
+    const { items: chosen } = is;
+    return checks
+      .filter((s) => sameKeys(s.made.work.choices.chosen, was.items))
+      .map((s) => ({ id: `renewed-${s.id}`, type: "test" as const, hypothesis: null, text: "", reason: "", choices: { ...s.made.work.choices, chosen }, instead: s.id }));
+  });
+}
+
 export interface Effect {
   preparation: Preparation;
   /** The columns as they would be. */
@@ -215,6 +229,8 @@ export interface Effect {
   /** Columns of groups that lose or gain a group. */
   groups: { name: string; before: number; after: number }[];
   again: Step[];
+  /** Checks of an axis whose items change: made for its new items, in the place of the old ones. */
+  renewed: ChangeOf<"test">[];
   /** Results of the chapter that a change in the data does not reach: of another file or copy, or kept without their choices. */
   left: number;
 }
@@ -223,7 +239,8 @@ export interface Effect {
 export async function effectOf(chapter: Chapter, items: OutputItem[], data: DatasetSummary, base: Preparation, changes: MapChange[], open: string | null, look = (p: Preparation) => api.tryPreparation(data.token, p)): Promise<Effect> {
   const preparation = preparationAfter(base, changes, data);
   const next = preparation === base ? data : await look(preparation);
-  const again = preparation === base ? [] : againFor(chapter, items, data, base, changes, open);
+  const renewed = preparation === base ? [] : renewedFor(chapter, items, data, next, changes, open);
+  const again = preparation === base ? [] : againFor(chapter, items, data, base, changes, open).filter((s) => !renewed.some((r) => r.instead === s.id));
   const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name;
   const out = Object.fromEntries(
     changes.filter(isChange("leave_out")).map((c) => {
@@ -244,7 +261,7 @@ export async function effectOf(chapter: Chapter, items: OutputItem[], data: Data
   const own = new Set(linkedSteps(chapter, items, data, open).map((s) => s.id));
   const linked = new Set([...chapter.before, ...chapter.hypotheses.flatMap((h) => h.results)].map((l) => l.itemId));
   const left = preparation === base ? 0 : items.filter((i) => i.kind === "analysis" && linked.has(i.id) && !own.has(i.id)).length;
-  return { preparation, data: next, people: { before: data.rows, after: next.rows }, out, joined, groups, again, left };
+  return { preparation, data: next, people: { before: data.rows, after: next.rows }, out, joined, groups, again, renewed, left };
 }
 
 /** Whether the person saw a result of these data already, or of an earlier version of the file. */
@@ -285,7 +302,7 @@ export function isWhole(change: MapChange, data: DatasetSummary, answers: MapAns
   if (change.type === "join") return joins(change, data);
   if (change.type === "leave_out") return change.answers.length > 0 || change.below !== null || change.above !== null;
   if (change.type === "scale") return change.remove.length + Object.keys(change.turn).length > 0 && Object.values(change.turn).every((t) => t !== null);
-  if (change.type === "test") return change.text.trim() !== "" && isReady(after, newStep(change.choices), answers);
+  if (change.type === "test") return (change.text.trim() !== "" || describes(change.choices)) && isReady(after, newStep(change.choices), answers);
   return true;
 }
 export const choicesOf = (change: ChangeOf<"test">, answers: MapAnswers): Choices => answered(change.choices, answers);
