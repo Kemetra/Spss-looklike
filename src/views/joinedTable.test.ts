@@ -111,6 +111,8 @@ describe("one table from several results", () => {
     expect(note(welch, { note: "Only the first visit" })).toMatch(/^Note of the researcher: Only the first visit\. /);
     expect(note(welch, { note: "الزيارة الأولى فقط." }, "ar")).toMatch(/^ملاحظة الباحث: الزيارة الأولى فقط\. /);
     expect(note(welch)).not.toContain("Note of the researcher");
+    // Two regressions of one outcome are two models, and two comparisons are not.
+    expect(note([welch[0], { ...welch[0], rowsUsed: 118 }])).toContain("“Result 1” (n = 120), “Result 2” (n = 118)");
   });
 
   it("keeps what each result warns of, with the name of the result", () => {

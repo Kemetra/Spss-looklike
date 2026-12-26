@@ -31,7 +31,7 @@ function namesFor(sources: JoinedRecord["sources"], reports: AnalysisReport[], l
     (outcome && group && results.every((r) => r.outcome === outcome) && only((r) => r.group)) ||
     reports.map((r) => r.heading?.about ?? r.title);
   // Several models of one outcome all have its name, and a model of many axes has a long list of them.
-  const models = results.every((r) => r.structure?.paths.length) || (same(about) && reports[0].heading && outcome);
+  const models = results.every((r) => r.structure?.paths.length) || (same(about) && reports[0].heading && outcome && results[0].tables.some((x) => COEFFICIENTS.test(x.id)));
   const own = groupsIn(results)?.groups ?? (models ? about.map((_, i) => t.model(i + 1)) : same(about) ? about.map((_, i) => t.result(i + 1)) : about);
   const names = sources.map((s, i) => s.name?.trim() || own[i]);
   return names.map((name, i) => (names.indexOf(name) === i ? name : `${name} (${names.slice(0, i + 1).filter((n) => n === name).length})`));
