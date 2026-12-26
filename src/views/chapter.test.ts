@@ -302,7 +302,8 @@ describe("the chapter", () => {
     expect(text.join()).not.toMatch(/Mann-Whitney/);
     const notes = text.slice(text.indexOf("Notes on the calculations"));
     expect(notes.filter((t) => t.startsWith("File: "))).toHaveLength(1);
-    expect(text.filter((t) => t.startsWith("Rows in the file"))).toHaveLength(1);
+    // The pairs of the correlation have numbers of people of their own.
+    expect(text.filter((t) => t.startsWith("Rows in the file")).map((t) => t.replace(/\u00a0/g, " "))).toEqual(["Rows in the file: 120. People behind each pair: 117 to 120, because some did not answer both variables.", "Rows in the file: 120. Used: 120. Left out for missing answers: 0."]);
   });
 
   it("leaves out unticked tables and keeps the reason for the analysis", () => {

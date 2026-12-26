@@ -8,7 +8,7 @@ fn deck(locale: &str) -> Deck {
             {"title": "A & B <1>", "cover": true, "lines": ["Name"], "bars": null, "table": null, "note": ""},
             {"title": "One", "cover": false, "lines": ["Clear"], "note": "t = 2",
              "bars": {"caption": "Mean", "max": 5.0, "bars": [{"name": "x", "value": 2.5, "text": "2.5"}, {"name": "y", "value": 0.0, "text": "0"}]},
-             "table": {"headers": ["Q", "N", "C"], "rows": [["a", "r = -0.2", "Yes"], ["b"]]}},
+             "table": {"headers": ["Q", "N", "C"], "rows": [["a", "r = -0.2", "Yes"], ["b", "x: r = 0.1\ny: r = 0.2", "No"]]}},
         ],
     }))
     .unwrap()
@@ -60,6 +60,9 @@ fn every_part_that_is_named_is_in_the_file_and_can_be_read() {
         assert!(first.contains("A &amp; B &lt;1&gt;") && first.contains(r#"<p:ph type="title"/>"#));
         let second = read("ppt/slides/slide2.xml");
         assert_eq!(second.contains(r#"rtl="1""#), locale == "ar");
+        // Two findings in one cell are two lines.
+        assert_eq!(second.matches(": r = 0.").count(), 2);
+        assert!(!second.contains("0.1\ny"));
         // Half of the scale is half of the longest bar, and nothing is a line that can still be seen.
         let wide = |color: &str| -> Vec<i64> {
             (second

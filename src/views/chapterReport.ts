@@ -3,7 +3,7 @@ import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { decide, resolve, type Chapter, type Linked } from "./chapter";
+import { decide, resolve, type Chapter, type Hypothesis, type Linked } from "./chapter";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -67,6 +67,29 @@ function shortLabels(found: Finding[]): (string | undefined)[] {
   return same ? names.map((n) => n[0]) : [];
 }
 
+/** Numbers one after the other. Where the next one begins with a word of Arabic, so does its comma. */
+const numbersOf = (texts: (string | undefined)[]) =>
+  keepTogether(texts.filter(Boolean).reduce((all: string, x) => (all ? `${all}${/^\p{Script=Arabic}/u.test(x!) ? "، " : ", "}${x}` : x!), ""));
+
+/** "Hypothesis 1", "Question 1": each of the two has a count of its own. */
+export function partNames(hypotheses: Hypothesis[], d: ChapterWords): string[] {
+  const count = { hypothesis: 0, question: 0 };
+  return hypotheses.map((h) => {
+    const kind = h.kind === "question" ? "question" : "hypothesis";
+    return d[kind](++count[kind]);
+  });
+}
+
+/** One row of the decisions: the hypothesis, its test, the numbers and the decision. Each finding has a line of its own. */
+export function decisionRow(name: string, h: Hypothesis, linked: Linked[], locale: Locale, d: ChapterWords): string[] {
+  const found = linked.flatMap((l) => l.chosen);
+  const short = shortLabels(found);
+  // Of several, the size stands in the text of the chapter.
+  const stats = found.map((f, i) => (found.length > 1 ? `${short[i] ?? inThesisVoice(f.label, locale)}: ${numbersOf([f.stat])}` : numbersOf([f.stat, f.size])));
+  const tests = [...new Set(linked.flatMap((l) => (l.chosen.length > 0 ? [testName(l.item.result, locale) ?? ""] : [])))].filter(Boolean).join(locale === "ar" ? "، " : ", ");
+  return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), d.short(decide(h.kind, linked, h.text))];
+}
+
 type ReportOf = (r: DataAnalysisResult) => AnalysisReport;
 /** How many tables and drawings stand before those at the end. */
 interface Count {
@@ -88,9 +111,6 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
   const d = documentText(locale, chapter.feminine);
   const comma = locale === "ar" ? "، " : ", ";
   const voice = (text: string) => keepTogether(inThesisVoice(text, locale));
-  /** Numbers one after the other. Where the next one begins with a word of Arabic, so does its comma. */
-  const numbersOf = (texts: (string | undefined)[]) =>
-    keepTogether(texts.filter(Boolean).reduce((all: string, x) => (all ? `${all}${/^\p{Script=Arabic}/u.test(x!) ? "، " : ", "}${x}` : x!), ""));
   const blocks: ReportBlock[] = [];
   const heading = (level: 2 | 3, text: string) => blocks.push({ type: "heading", level, text });
   const say = (text: string, tone?: "strong" | "note") => {
@@ -187,11 +207,11 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
   };
   const joined = (...parts: string[]) => parts.filter(Boolean).join(" ");
 
-  const names = [...new Set(results.map((r) => testName(r, locale) ?? reportOf(r).title))];
-  if (names.length > 0) {
+  const tests = [...new Set(results.map((r) => testName(r, locale) ?? reportOf(r).title))];
+  if (tests.length > 0) {
     heading(2, d.methods);
     say(d.methodsIntro);
-    names.forEach((name) => say(`• ${name}.`));
+    tests.forEach((name) => say(`• ${name}.`));
     if (parts.length > 0) say(d.level);
   }
 
@@ -232,14 +252,14 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
 
   const summary: string[][] = [];
   const said = new Set<string>(before.map((l) => l.item.id));
-  const parted = { hypothesis: 0, question: 0 };
+  const names = partNames(chapter.hypotheses, d);
   if (parts.length > 0) {
     const kinds = new Set(parts.map(({ h }) => h.kind === "question"));
     heading(2, kinds.size > 1 ? d.both : kinds.has(true) ? d.questions : d.tests);
   }
-  for (const { h, linked } of parts) {
+  for (const [at, { h, linked }] of parts.entries()) {
     const kind = h.kind === "question" ? "question" : "hypothesis";
-    const name = d[kind](++parted[kind]);
+    const name = names[at];
     heading(3, name);
     say(d.says(kind, h.text.trim()));
     if (later.has(h.id)) say(d.addedLater(kind));
@@ -265,11 +285,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     const decision = decide(h.kind, linked, h.text);
     if (h.kind !== "question") {
       say(`${d.decisionLabel}: ${d.decision(decision)}`, "strong");
-      // Each finding has a line of its own. Of several, the size stands in the text above.
-      const found = linked.flatMap((l) => l.chosen);
-      const short = shortLabels(found);
-      const stats = found.map((f, i) => (found.length > 1 ? `${short[i] ?? inThesisVoice(f.label, locale)}: ${numbersOf([f.stat])}` : numbersOf([f.stat, f.size])));
-      summary.push([`${name}: ${h.text.trim()}`, [...new Set(linked.flatMap((l) => (l.chosen.length > 0 ? [testName(l.item.result, locale) ?? ""] : [])))].filter(Boolean).join(comma), stats.join("\n"), d.short(decision)]);
+      summary.push(decisionRow(name, h, linked, locale, d));
     }
     const own = h.comment.split("\n").filter((line) => line.trim());
     if (own.length > 0) own.forEach((line) => say(line.trim()));

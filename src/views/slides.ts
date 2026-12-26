@@ -1,8 +1,11 @@
+import { documentText } from "../i18n/chapter";
 import type { Bars, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { resolve, type Chapter } from "./chapter";
+import { decisionRow, partNames } from "./chapterReport";
 import { figureWords } from "./figureWords";
-import { findingsOf, testName } from "./findings";
-import type { AnalysisItem } from "./outputs";
+import { findingsOf, pairCounts, peopleOf, testName } from "./findings";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { onSlides, overTime, sameWork, type Papers } from "./papers";
 import { explain } from "./plainReport";
 import { inThesisVoice } from "./thesisVoice";
@@ -25,8 +28,40 @@ export interface Deck {
   slides: Slide[];
 }
 
-const MOST_ROWS = 5;
+const MOST_ROWS = 8;
 const MOST_LINES = 4;
+
+/** The height of a slide under its title, in points, and of what stands in it. PowerPoint makes a row as high as its words need. */
+const ROOM = 340;
+const HEADINGS = 38;
+/** How many letters fit in a line of each column, as `export_pptx.rs` divides the table. */
+const LETTERS = [52, 43, 13];
+const linesIn = (text: string, letters: number) => text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / letters)), 0);
+const rowHeight = (row: string[]) => Math.max(38, ...row.map((cell, c) => 7 + 18 * linesIn(cell, LETTERS[c])));
+const lineHeight = (line: string) => 9 + 22 * linesIn(line, 88);
+
+/** As many on each slide as it has room for. */
+function pages<T>(all: T[], height: (x: T) => number, room: number): T[][] {
+  const made: T[][] = [];
+  let left = 0;
+  for (const x of all) {
+    if (made.length === 0 || height(x) > left) {
+      made.push([]);
+      left = room;
+    }
+    made.at(-1)!.push(x);
+    left -= height(x);
+  }
+  return made;
+}
+
+/** The hypotheses of the results chapter, and the whole list that their results are in. */
+export interface Tested {
+  chapter: Chapter;
+  items: OutputItem[];
+}
+
+export const testedIn = (chapter: Chapter | null | undefined): string[] => chapter?.hypotheses.flatMap((h) => h.results.map((r) => r.itemId)) ?? [];
 
 /** What the people in the room should see of a result: the model where there is one, or else the first drawing of its report. */
 function drawingOf(result: DataAnalysisResult, locale: "ar" | "en"): Slide["drawing"] {
@@ -36,28 +71,55 @@ function drawingOf(result: DataAnalysisResult, locale: "ar" | "en"): Slide["draw
   return figure ? { type: "figure", figure, alt: inThesisVoice(figureWords(figure, locale).title, locale) } : null;
 }
 
-/** Five to twelve slides from the chosen results. What the results mean for the field stays for the person to write. */
-export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" | "en"): Deck {
+/**
+ * The slides of a defence from the chosen results: the hypotheses, a result for each, and what was decided, in the words of the chapter.
+ * What the results mean for the field stays for the person to write.
+ */
+export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" | "en", tested: Tested | null = null): Deck {
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const comma = L(", ", "، ");
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
   const slide = (title: string, more: Partial<Slide>): Slide => ({ title, cover: false, lines: [], bars: null, table: null, drawing: null, note: "", ...more });
-  const shown = onSlides(chosen, papers);
+  const shown = onSlides(chosen, papers, testedIn(tested?.chapter));
+
+  const d = documentText(locale, tested?.chapter.feminine ?? false);
+  const names = partNames(tested?.chapter.hypotheses ?? [], d);
+  const parts = (tested?.chapter.hypotheses ?? []).map((h, i) => ({ h, name: names[i], linked: resolve(h.results, tested!.items, h.text, locale) }));
+  /** What rests on a result, and the findings that count there. */
+  const restsOn = (item: AnalysisItem) => parts.flatMap(({ name, linked }) => linked.filter((l) => l.item.id === item.id).map((l) => ({ name, keys: l.chosen.map((f) => f.key) })));
+  const numbered = (title: string, i: number, all: number) => (all > 1 ? `${title} ${L(`(${i + 1} of ${all})`, `(${i + 1} من ${all})`)}` : title);
+  const kinds = new Set(parts.map(({ h }) => h.kind === "question"));
+  const asked = pages(parts.map(({ h, name }) => `${name}: ${h.text.trim()}`), lineHeight, ROOM).map((lines, i, all) => slide(numbered(d.stated(kinds), i, all.length), { lines }));
+  const decided = parts.filter(({ h, linked }) => h.kind !== "question" && linked.length > 0);
+  const [hypothesis, , numbersHead, decision] = d.summaryHeads;
+  const decisions = pages(
+    decided.map(({ h, name, linked }) => decisionRow(name, h, linked, locale, d)).map(([what, , stats, short]) => [what, stats, short]),
+    rowHeight,
+    ROOM - HEADINGS,
+  ).map((rows, i, all) => slide(numbered(d.summaryTable, i, all.length), { table: { headers: [hypothesis, numbersHead, decision], rows } }));
+  const inTable = new Set(decided.flatMap(({ linked }) => linked.map((l) => l.item.id)));
 
   const works = sameWork(chosen);
   const people = [...new Set(works.filter((w) => !w.items.every(overTime)).map((w) => w.people))];
   const scores = [...new Set(works.flatMap((w) => w.preparation.scores.filter((s) => !s.total).map((s) => quote(s.name))))];
   const tests = [...new Set(shown.flatMap((i) => testName(i.result, locale) ?? []))];
 
-  const results = shown.flatMap(({ result }) => {
+  const results = shown.flatMap((item) => {
+    const { result } = item;
     const { ask, bars, say, silent } = explain(result, locale);
-    const findings = findingsOf(result, locale);
+    const for_ = restsOn(item);
+    const counts = new Set(for_.flatMap((x) => x.keys));
+    const all = findingsOf(result, locale);
+    // Beside a hypothesis stand the numbers that it rests on.
+    const findings = counts.size > 0 ? all.filter((f) => counts.has(f.key)) : all;
     const main = findings.filter((f) => f.main);
     const test = testName(result, locale);
     // One number stands in the note; several need a table.
-    const rows = !bars && findings.length > 1 ? findings.slice(0, MOST_ROWS).map((f) => [f.label, f.stat, f.clear ? L("Yes", "نعم") : L("No", "لا")]) : null;
-    const numbers = result.rowsUsed > 0 ? L(`n = ${result.rowsUsed}`, `\u200en = ${result.rowsUsed}\u200e`) : null;
+    const lines = findings.map((f) => [f.label, f.stat, f.clear ? L("Yes", "نعم") : L("No", "لا")]);
+    const rows = !bars && lines.length > 1 ? pages(lines.slice(0, MOST_ROWS), rowHeight, ROOM - HEADINGS)[0] : null;
+    const why = [...new Set(for_.map((x) => x.name))].join(d.and);
+    const numbers = result.rowsUsed > 0 ? (ar && !pairCounts(result) ? `\u200en = ${result.rowsUsed}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
     // Bars can be changed in PowerPoint, so a result that has them needs no picture.
     const drawing = bars ? null : drawingOf(result, locale);
     // What a dashed arrow or a hollow circle means stands on the slide too.
@@ -67,10 +129,10 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
       bars,
       drawing: rows ? null : drawing,
       table: rows && { headers: [L("Question", "السؤال"), L("Numbers", "الأرقام"), L("Clear?", "واضح؟")], rows },
-      note: [rows && findings.length > MOST_ROWS ? L(`${findings.length - MOST_ROWS} more in the thesis`, `والباقي في الرسالة: ${findings.length - MOST_ROWS}`) : null, test, main.length === 1 ? main[0].stat : null, numbers].filter(Boolean).join(comma),
+      note: [why, rows && findings.length > rows.length ? L(`${findings.length - rows.length} more in the thesis`, `والباقي في الرسالة: ${findings.length - rows.length}`) : null, test, main.length === 1 ? main[0].stat : null, numbers].filter(Boolean).join(comma),
     });
     // From the back of a room, a table of numbers needs a slide of its own.
-    return rows && drawing ? [slide(ask, { drawing, lines: reading, note: [test, numbers].filter(Boolean).join(comma) }), whole] : [whole];
+    return rows && drawing ? [slide(ask, { drawing, lines: reading, note: [why, test, numbers].filter(Boolean).join(comma) }), whole] : [whole];
   });
 
   return {
@@ -85,10 +147,12 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
           ...(tests.length > 0 ? [L(`Methods: ${tests.join("; ")}`, `الأساليب: ${tests.join("؛ ")}`)] : []),
         ],
       }),
+      ...asked,
       ...results,
-      slide(L("What the results say", "ماذا تقول النتائج"), {
+      ...decisions,
+      slide(decisions.length > 0 ? L("What the results mean", "ماذا تعني النتائج") : L("What the results say", "ماذا تقول النتائج"), {
         lines: [
-          ...shown.map(({ result }) => {
+          ...shown.filter((i) => !inTable.has(i.id)).map(({ result }) => {
             const { ask, clear } = explain(result, locale);
             const answer = clear === null ? "" : clear ? L("a clear answer", "نتيجة واضحة") : L("no clear answer", "لا توجد نتيجة واضحة");
             return answer ? `${ask} ${L("-", "-")} ${answer}` : ask;

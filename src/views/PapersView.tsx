@@ -16,13 +16,13 @@ import { buildDefinitions } from "./definitionsReport";
 import { buildMethod } from "./methodReport";
 import { saveDeck, saveReports } from "./saveReports";
 import { FileLanguagePicker, FilePreview, useItemsShown, useTerms, useThesisFiles } from "./thesisFiles";
-import { dataIn, itemsIn, papersIn, withTerms } from "./thesisWords";
+import { chapterIn, dataIn, itemsIn, papersIn, withTerms } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { MOST_RESULT_SLIDES, analysesIn, chosenIn, mixesCopies, onSlides, type Papers } from "./papers";
 import { buildPlain } from "./plainReport";
 import { buildReferences } from "./referencesReport";
-import { buildDeck, type Slide } from "./slides";
+import { buildDeck, testedIn, type Slide } from "./slides";
 import type { useOutputs } from "./useOutputs";
 import "../styles/papers.css";
 
@@ -92,7 +92,7 @@ export const PapersView: React.FC<{
   const { locale, dir } = useI18n();
   const t = papersText[locale];
   const look = useLook();
-  const { items, papers, setPapers } = outputs;
+  const { items, papers, setPapers, chapter } = outputs;
   const [tab, setTab] = useState<PaperId>(first);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
@@ -119,13 +119,13 @@ export const PapersView: React.FC<{
     [tab, data, preparation, chosen, papers, words],
   );
   const deckIn = useCallback(
-    (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l)), papersIn(papers, words, l), l) : null),
-    [tab, chosen, papers, words],
+    (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l)), papersIn(papers, words, l), l, chapter && { chapter: chapterIn(chapter, items, words, l), items: itemsIn(items, words, l) }) : null),
+    [tab, chosen, papers, words, chapter, items],
   );
   const report = useMemo(() => reportIn(inFile), [reportIn, inFile]);
   const terms = useTerms(inFile);
   const deck = useMemo(() => withTerms(deckIn(inFile), terms), [deckIn, inFile, terms]);
-  const shown = onSlides(chosen, papers).map((i) => i.id);
+  const shown = onSlides(chosen, papers, testedIn(chapter)).map((i) => i.id);
 
   const save = async (kind: "docx" | "pdf") => {
     const [ext, name] = deck ? ["pptx", "PowerPoint"] : [kind, kind.toUpperCase()];

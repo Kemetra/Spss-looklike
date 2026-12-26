@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AnalysisReport, DataAnalysisResult, DataColumn, DatasetSummary, VersionChanges } from "../types/dataAnalysis";
+import { DEFAULT_LOOK } from "../look";
 import { NO_CHOICES, NO_PREPARATION, type Made } from "./analysisChoices";
+import { NEW_CHAPTER, newLink, type Hypothesis } from "./chapter";
+import { buildChapter } from "./chapterReport";
 import { buildDefinitions } from "./definitionsReport";
 import { TEST_KEYS } from "./findings";
 import { buildMethod } from "./methodReport";
@@ -51,6 +54,18 @@ describe("references", () => {
   });
 });
 
+describe("a question for people who never studied statistics", () => {
+  it("names what is between two columns, and what a relationship changes with", () => {
+    expect(explain(byName("mediation"), "en")).toMatchObject({ ask: "Is “Mean ease” related to “Mean satisfaction” through “Mean interaction”?", say: ["The answers do not show this clearly. That does not mean that there is nothing there."] });
+    const clear = byName("mediation");
+    const through = { ...clear, tables: clear.tables.map((t) => (t.id === "indirect" ? { ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c, i) => (t.columns[i].key === "boot_low" ? 0.01 : c)) })) } : t)) };
+    expect(explain(through, "ar").say).toEqual(["يرتبط «Mean ease» بـ«Mean satisfaction» من خلال «Mean interaction».", "ووجود علاقة لا يعني أن أحدهما سبب للآخر."]);
+    expect(explain(byName("moderation"), "en").ask).toBe("Does the relationship of “Mean ease” with “Mean satisfaction” change with “Mean interaction”?");
+    expect(explain(byName("two_way"), "en").ask).toBe("Does “Mean satisfaction” differ by “Study year” and “Gender”?");
+    expect(explain(byName("pls"), "en").ask).toBe("How do these go together: Ease, Interaction, Satisfaction?");
+  });
+});
+
 describe("the papers of a thesis", () => {
   it("never speaks to the person, in any result", () => {
     for (const locale of LOCALES)
@@ -68,16 +83,58 @@ describe("the papers of a thesis", () => {
       }
   });
 
-  it("writes five to twelve slides", () => {
+  it("writes a slide or two for each of the first results", () => {
     for (const locale of LOCALES)
       for (const chosen of [items.slice(0, 1), items.slice(0, 2), items]) {
         const { slides } = buildDeck(chosen, NO_PAPERS, locale);
         expect(slides.length).toBeGreaterThanOrEqual(5);
         expect(slides.length).toBeLessThanOrEqual(12);
-        expect(slides.every((s) => s.title.trim() && s.lines.length <= 7 && (s.table?.rows.length ?? 0) <= 5)).toBe(true);
+        expect(slides.every((s) => s.title.trim() && s.lines.length <= 7 && (s.table?.rows.length ?? 0) <= 8)).toBe(true);
       }
     expect(onSlides(items, { ...NO_PAPERS, slides: items.map((i) => i.id) })).toHaveLength(MOST_RESULT_SLIDES);
     expect(onSlides(items, { ...NO_PAPERS, slides: ["i3", "gone"] }).map((i) => i.id)).toEqual(["i3"]);
+  });
+
+  it("follows the hypotheses of the chapter: their words, a result for each, and the decisions", () => {
+    const [correlations, two, many, regression] = ["kendall", "welch", "anova", "regression"].map((name) => items[results.findIndex(([n]) => n === name)]);
+    const all = [correlations, two, many, regression];
+    const h = (id: string, text: string, i: AnalysisItem | null, more: Partial<Hypothesis> = {}): Hypothesis => ({ id, text, kind: "research", results: i ? [newLink(i.id)] : [], comment: "", ...more });
+    const chapter = {
+      ...NEW_CHAPTER,
+      hypotheses: [
+        h("a", "There are differences in mean satisfaction by study year.", many),
+        h("b", "Mean ease is related to mean satisfaction.", correlations),
+        h("c", "What goes with mean satisfaction?", regression, { kind: "question" }),
+        h("d", "There are differences in mean ease by gender.", null),
+      ],
+    };
+    const { slides } = buildDeck(all, NO_PAPERS, "en", { chapter, items: all });
+    const titles = slides.map((s) => s.title);
+    expect(titles[2]).toBe("The hypotheses and questions");
+    expect(slides[2].lines).toEqual(["Hypothesis 1: There are differences in mean satisfaction by study year.", "Hypothesis 2: Mean ease is related to mean satisfaction.", "Question 1: What goes with mean satisfaction?", "Hypothesis 3: There are differences in mean ease by gender."]);
+    // Its own result first, and what nothing rests on has no slide.
+    expect(titles[3]).toBe(explain(many.result, "en").ask);
+    expect(slides[3].note).toMatch(/^Hypothesis 1, Welch/);
+    expect(titles).not.toContain(explain(two.result, "en").ask);
+    // Of all the pairs, the one that the hypothesis is about.
+    const about = slides.filter((s) => s.note.startsWith("Hypothesis 2"));
+    expect(about.at(-1)!.note).toContain("τb = 0.334");
+    expect(about.every((s) => !s.table)).toBe(true);
+    // The decisions are those of the chapter, and what has no result yet is not among them.
+    const decided = slides.find((s) => s.title === "Decisions on the hypotheses")!.table!;
+    const inChapter = buildChapter(chapter, all, DEFAULT_LOOK, "en").blocks!.flatMap((b) => (b.type === "table" && b.title.includes("Decisions on the hypotheses") ? b.rows : []));
+    expect(decided.rows).toEqual(inChapter.filter((r) => !r[0].startsWith("Hypothesis 3")).map(([what, , stats, short]) => [what, stats, short]));
+    expect(slides.at(-2)).toMatchObject({ title: "What the results mean", lines: [`${explain(regression.result, "en").ask} - a clear answer`, "[What this means for the field, and its limits]"] });
+  });
+
+  it("puts long decisions on several slides", () => {
+    const many = items[results.findIndex(([n]) => n === "regression")];
+    const chapter = { ...NEW_CHAPTER, hypotheses: Array.from({ length: 9 }, (_, i) => ({ id: `h${i}`, text: `The factors of this study are related to mean satisfaction, as the earlier studies of number ${i} say.`, kind: "research" as const, results: [newLink(many.id)], comment: "" })) };
+    const { slides } = buildDeck([many], NO_PAPERS, "ar", { chapter, items: [many] });
+    const decided = slides.filter((s) => s.title.startsWith("القرارات الخاصة بالفروض"));
+    expect(decided.length).toBeGreaterThan(1);
+    expect(decided[1].title).toBe(`القرارات الخاصة بالفروض (2 من ${decided.length})`);
+    expect(decided.flatMap((s) => s.table!.rows)).toHaveLength(9);
   });
 
   it("shows the drawing of a result before its numbers, and leaves bars that can be changed as they are", () => {

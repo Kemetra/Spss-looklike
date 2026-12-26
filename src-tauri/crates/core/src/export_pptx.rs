@@ -241,16 +241,22 @@ impl Page {
                 color: if row.is_none() { DEEP } else { INK },
                 bold: row.is_none(),
             };
-            // "r = -0.2" keeps its order inside Arabic.
-            let plain = self.rtl && !text.chars().any(|c| ('\u{621}'..='\u{64a}').contains(&c));
-            let text = match plain {
-                true => format!("\u{200e}{}\u{200e}", text.trim_matches('\u{200e}')),
-                false => text.to_string(),
-            };
-            let words = match column {
-                0 => self.paragraph(&text, letters),
-                _ => self.placed(&text, letters, "ctr"),
-            };
+            // Each finding of a hypothesis has a line of its own.
+            let words: String = (text.split('\n'))
+                .map(|line| {
+                    // "r = -0.2" keeps its order inside Arabic.
+                    let plain =
+                        self.rtl && !line.chars().any(|c| ('\u{621}'..='\u{64a}').contains(&c));
+                    let line = match plain {
+                        true => format!("\u{200e}{}\u{200e}", line.trim_matches('\u{200e}')),
+                        false => line.to_string(),
+                    };
+                    match column {
+                        0 => self.paragraph(&line, letters),
+                        _ => self.placed(&line, letters, "ctr"),
+                    }
+                })
+                .collect();
             let strong = |side, is: bool, width| match is {
                 true => line(side, width, ACCENT),
                 false => line(side, 6_350, THIN),

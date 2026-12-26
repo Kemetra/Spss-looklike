@@ -212,6 +212,21 @@ export function testName(result: DataAnalysisResult, locale: Locale): string | n
   return TESTS[key][at] + (isRobust(result) ? ROBUST[at] : "");
 }
 
+/** How many people stand behind the pairs of a correlation, the fewest and the most, where that is not the same for all of them. */
+export function pairCounts(result: DataAnalysisResult): [least: number, most: number] | null {
+  const t = result.analysis === "correlation" ? find(result, "correlation_pairs") : undefined;
+  const counts = (t?.rows ?? []).flatMap((_, i) => cell(t, i, "n") ?? []);
+  const [least, most] = [Math.min(...counts), Math.max(...counts)];
+  return counts.length > 0 && least < most ? [least, most] : null;
+}
+
+/** The number of people of a result as it is written after "n =". */
+export function peopleOf(result: DataAnalysisResult, locale: Locale): string {
+  const pairs = pairCounts(result);
+  if (!pairs) return String(result.rowsUsed);
+  return locale === "ar" ? `من ${pairs[0]} إلى ${pairs[1]}` : `${pairs[0]} to ${pairs[1]}`;
+}
+
 /** The letters that stand for the effect sizes of the tests. */
 export const SIZES: Record<string, string> = {
   cohen_d: "d",

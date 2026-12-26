@@ -164,7 +164,32 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     const names = [...new Set(main.flatMap((f) => f.names))].map(quote).join(comma);
     ask = names ? L(`Do ${names} agree?`, `هل يتفق ${names}؟`) : ask;
     say.push(...(clear && main[0].sign >= 0 ? [L("They agree more often than chance alone would give.", "يتفقون أكثر مما تعطيه المصادفة وحدها."), L("That alone does not mean that they agree well.", "وهذا وحده لا يعني أن اتفاقهم كبير.")] : [unclear]));
+  } else if (analysis === "mediation" && main.length > 0) {
+    const and = L(" and ", " و");
+    const between = [...new Set(main.flatMap((f) => f.names.slice(1, -1)))].map(quote);
+    const [from, to] = [quote(main[0].names[0]), quote(main[0].names.at(-1)!)];
+    ask = L(`Is ${from} related to ${to} through ${between.join(and)}?`, `هل يرتبط ${from} بـ${to} من خلال ${between.join(and)}؟`);
+    const found = main.filter((f) => f.clear);
+    for (const f of found.slice(0, MOST)) {
+      const way = f.names.slice(1, -1).map(quote).join(L(" and then ", " ثم "));
+      say.push(L(`${from} is related to ${to} through ${way}.`, `يرتبط ${from} بـ${to} من خلال ${way}.`));
+    }
+    if (found.length > MOST) say.push(L(`Other ways between them: ${found.length - MOST}.`, `طرق أخرى بينهما: ${found.length - MOST}.`));
+    if (found.length === 0) say.push(unclear);
+    else {
+      if (main.length > found.length) say.push(L(`Ways where the answers show nothing clear: ${main.length - found.length}.`, `طرق لا تُظهر الإجابات فيها شيئًا واضحًا: ${main.length - found.length}.`));
+      say.push(together);
+    }
   } else if (main.length > 0 && analysis !== "profiles") {
+    const { focal, moderator } = result.model ?? {};
+    if (analysis === "moderation" && focal && moderator) ask = L(`Does the relationship of ${quote(focal)} with ${quote(outcome ?? "")} change with ${quote(moderator)}?`, `هل تتغير علاقة ${quote(focal)} بـ${quote(outcome ?? "")} حسب ${quote(moderator)}؟`);
+    if (analysis === "logistic") ask = L(`What goes together with ${quote(outcome ?? "")}?`, `ما الذي يرتبط بـ${quote(outcome ?? "")}؟`);
+    if (analysis === "factorial") {
+      const by = [result.group, result.second].filter((g): g is string => Boolean(g)).map(quote).join(L(" and ", " و"));
+      ask = L(`Does ${quote(outcome ?? "")} differ by ${by}?`, `هل يختلف ${quote(outcome ?? "")} حسب ${by}؟`);
+    }
+    // The title names as many axes as it has room for.
+    if ((analysis === "pls" || analysis === "sem") && ask.includes(": ")) ask = L(`How do these go together: ${ask.split(": ").slice(1).join(": ")}?`, `كيف ترتبط هذه ببعضها: ${ask.split(": ").slice(1).join(": ")}؟`);
     for (const f of main.slice(0, MOST)) {
       const [a, b] = f.names.map(quote);
       if (f.clear && f.names.length === 2 && f.directions?.[1] === L("They go up together", "علاقة طردية")) {

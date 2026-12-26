@@ -1,5 +1,5 @@
 import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
-import { findingsOf, SIZES } from "./findings";
+import { findingsOf, pairCounts, peopleOf, SIZES } from "./findings";
 
 /**
  * How one finished result is laid out for reading: its model in one line, the few numbers that carry it, and its tables in parts.
@@ -166,15 +166,6 @@ function effectsOf(result: DataAnalysisResult, report: AnalysisReport): KeyNumbe
   });
 }
 
-/** How many people stand behind each pair of columns, where that is not the same for all of them. */
-function inEachPair(report: AnalysisReport, L: (p: Pair) => string): KeyNumber | null {
-  const table = report.tables.find((t) => t.of?.id === "correlation_pairs");
-  const at = table?.of?.columns.indexOf("n") ?? -1;
-  const counts = (table?.numbers ?? []).flatMap((row, i) => (at < 0 || row[at] === null ? [] : [{ n: row[at]!, text: table!.rows[i][at + 1] }])).sort((a, b) => a.n - b.n);
-  if (counts.length === 0 || counts[0].n === counts.at(-1)!.n) return null;
-  return { name: L(["People in each pair", "عدد المشاركين في كل ارتباط"]), term: "N", value: L([`${counts[0].text} to ${counts.at(-1)!.text}`, `من ${counts[0].text} إلى ${counts.at(-1)!.text}`]), beside: L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) };
-}
-
 const MOST_KEYS = 5;
 
 /** The few numbers over a result. A kind without a list of its own shows who was in it and what its tests say. */
@@ -194,8 +185,8 @@ export function keyNumbers(result: DataAnalysisResult, report: AnalysisReport): 
     const findings = findingsOf(result, report.locale).filter((f) => f.main && f.stat);
     if (findings.length <= 3) for (const f of findings) keys.push({ name: f.label, value: f.stat });
   }
-  const each = result.analysis === "correlation" ? inEachPair(report, L) : null;
-  const people: KeyNumber[] = each ? [each] : result.rowsTotal > 0 ? [{ name: L(["People in it", "عدد المشاركين"]), term: "N", value: String(result.rowsUsed), beside: L([`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]) }] : [];
+  const beside = pairCounts(result) ? L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) : L([`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]);
+  const people: KeyNumber[] = result.rowsTotal > 0 ? [{ name: L(pairCounts(result) ? ["People in each pair", "عدد المشاركين في كل ارتباط"] : ["People in it", "عدد المشاركين"]), term: "N", value: peopleOf(result, report.locale), beside }] : [];
   return [...keys.slice(0, MOST_KEYS), ...people];
 }
 

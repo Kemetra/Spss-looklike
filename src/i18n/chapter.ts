@@ -215,6 +215,9 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     toWrite: L("[Your interpretation and comparison with earlier studies go here]", "[اكتب هنا تفسيرك ومقارنة النتيجة بالدراسات السابقة]"),
     toTest: L("[No result is linked to this hypothesis yet]", "[لم تُربط نتيجة بهذا الجزء بعد]"),
     summary: L("Summary of the decisions", "ملخص القرارات"),
+    /** The heading over the texts themselves, on a slide. */
+    stated: (questions: Set<boolean>) =>
+      questions.size > 1 ? L("The hypotheses and questions", f ? "الفرضيات والأسئلة" : "الفروض والأسئلة") : questions.has(true) ? L("The study questions", "أسئلة الدراسة") : L("The hypotheses", f ? "الفرضيات" : "الفروض"),
     summaryTable: L("Decisions on the hypotheses", f ? "القرارات الخاصة بالفرضيات" : "القرارات الخاصة بالفروض"),
     range: (from: string, to: string, drawings = false) => L(`${drawings ? "Figures" : "Tables"} ${from} to ${to}`, `${drawings ? "الأشكال" : "الجداول"} من \u200e(${from})\u200e إلى \u200e(${to})\u200e`),
     summaryHeads: [L("Hypothesis", it), L("Test", "الاختبار"), L("Result", "النتيجة"), L("Decision", "القرار")],
