@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { evidencePackText } from "../i18n/evidencePack";
 import core from "../../src-tauri/crates/core/src/r_code.rs?raw";
-import type { DataAnalysisResult, RCode, ResultTable } from "../types/dataAnalysis";
+import type { DataAnalysisResult, JoinedPick, RCode, ResultTable } from "../types/dataAnalysis";
 import type { Made } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, type Chapter, type ChapterChange } from "./chapter";
 import { ROW_TABLES, packFiles, whyFailed, whyNoCode, type CodeOf, type PackAsk } from "./evidencePack";
+import { firstPick, resultOf, sourceOf } from "./joinedFit";
+import { sourcesOfTable } from "./joinedReport";
+import { offered, tablesShared } from "./joinedTable";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 
@@ -127,6 +131,47 @@ describe("a pack of evidence", () => {
     const list = /ROW_TABLES: \[&str; \d+\] = \[([^\]]*)\]/.exec(core)![1];
     expect([...list.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort()).toEqual([...ROW_TABLES].sort());
   }, 20_000);
+
+  it("tells nothing about single people by a table that is put together from other results", () => {
+    const table = (all: AnalysisItem[], picked?: JoinedPick): AnalysisItem => {
+      const sources = all.map(sourceOf);
+      return { id: "joined", kind: "analysis", title: null, addedAt: "", aiDraft: null, made: null, result: resultOf({ sources, picked: picked ?? firstPick(sourcesOfTable({ sources, digits: null }, "en", buildReport)), digits: null, title: "", note: "" }) };
+    };
+    const pack = (all: AnalysisItem[], of: AnalysisItem, answers: boolean) => {
+      const codes = new Map<string, CodeOf>([...all.map((i): [string, CodeOf] => [i.id, ran(i, answers)]), ["joined", { why: "joined" }]]);
+      return packFiles(ask([...all, of], { answers, codes }));
+    };
+    const own = (files: ReturnType<typeof packFiles>) => `${page(files).querySelector("#r03")!.textContent}\n${file(files, "results/03/tables.csv")}`;
+    const two = (one: AnalysisItem) => [one, { ...one, id: `${one.id}-2`, result: { ...one.result, rowsUsed: 118 } }];
+
+    // A far value is the answer of one person.
+    const far = item("welch");
+    far.result.notes = [...far.result.notes, { code: "far_value", detail: { key: "V6", names: ["Mean satisfaction", "97.31"] } }];
+    // A column where nearly everybody wrote something else, such as a village, as the groups of a comparison.
+    const written = item("anova");
+    const stats = written.result.tables.find((t) => t.id === "group_stats")!;
+    const rows = Array.from({ length: 17 }, (_, i) => ({ label: { key: `V9=${i}`, names: [`Zahraa ${i}`] }, cells: stats.rows[0].cells }));
+    written.result = { ...written.result, tables: [{ ...stats, rows }, ...written.result.tables.filter((t) => t.id === "effect_size")] };
+    const groups = offered(sourcesOfTable({ sources: two(written).map(sourceOf), digits: null }, "en", buildReport), { layout: "beside", table: "group_stats" });
+    const cases: [AnalysisItem[], AnalysisItem, RegExp][] = [
+      [two(far), table(two(far)), /97\.31/],
+      [two(written), table(two(written), { layout: "beside", table: "group_stats", columns: groups.columns.map((c) => c.key), rows: groups.rows.map((r) => r.key) }), /Zahraa/],
+    ];
+    for (const [all, joined, told] of cases) {
+      expect(own(pack(all, joined, true))).toMatch(told);
+      expect(own(pack(all, joined, false))).not.toMatch(told);
+    }
+    // What tells about single rows of the file is never offered for such a table.
+    for (const id of Object.keys(results)) {
+      const { sources } = table([item(id), item(id)], { layout: "lines", table: "", columns: [], rows: [] }).result.joined!;
+      expect(tablesShared(sourcesOfTable({ sources, digits: null }, "en", buildReport)).filter((t) => ROW_TABLES.includes(t.key.split("#")[0])), id).toEqual([]);
+    }
+    const files = pack(two(item("welch")), table(two(item("welch"))), false);
+    expect(own(files)).toContain("Result 1,Female: Mean,3.443,");
+    expect(JSON.parse(file(files, "results/03/settings.json"))).toMatchObject({ analysis: "joined", made_of_results: ["01", "02"] });
+    expect(page(files).body.textContent).toContain("120 of 120, 118 of 120");
+    expect(page(files).body.textContent).not.toContain("0 of 0");
+  });
 
   it("holds no answer of a person from everything behind a model, or from the periods of a trend", () => {
     // No two answers are the same, also with the three decimals of a printout, so each can be looked for.

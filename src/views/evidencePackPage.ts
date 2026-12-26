@@ -1,6 +1,6 @@
 import { evidencePackText } from "../i18n/evidencePack";
 import { directionOn } from "../i18n/direction";
-import type { ReportTable } from "../types/dataAnalysis";
+import type { DataAnalysisResult, ReportTable } from "../types/dataAnalysis";
 import type { PackFacts, PackedResult } from "./evidencePack";
 
 type Locale = "ar" | "en";
@@ -66,6 +66,7 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
 
   const found = (f: PackFacts["hypotheses"][number]["found"][number]) => [`${link(`#r${f.n}`, name(f))}${f.about ? `: ${said(f.about)}` : ""}`, ...(f.numbers.length > 0 ? [f.numbers.map(statisticIn(locale)).join(comma)] : [])].join("<br>");
   const files = (r: PackedResult) => [link(`results/${r.n}/tables.csv`, t.tables), ...("code" in r.code ? [link(`results/${r.n}/code.R`, t.code)] : []), link(`results/${r.n}/settings.json`, t.settings)].join(comma);
+  const people = (r: DataAnalysisResult) => unique((r.joined?.sources.map((s) => s.result) ?? [r]).map((x) => t.of(x.rowsUsed, x.rowsTotal))).join(comma);
   const numbers = ({ code }: PackedResult) => plain("code" in code ? t.allSame(code.code.numbers) : t.noCode);
 
   const parts = [
@@ -85,7 +86,7 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
     `<h2>${plain(t.results)}</h2>`,
     table(
       [t.result, t.about, t.people, t.numbers, t.files],
-      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(t.of(r.item.result.rowsUsed, r.item.result.rowsTotal)), numbers(r), files(r)]),
+      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(people(r.item.result)), numbers(r), files(r)]),
     ),
     ...results.map((r) =>
       [
