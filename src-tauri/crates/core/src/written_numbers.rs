@@ -104,6 +104,10 @@ fn grouped(whole: &str, mark: char) -> bool {
 /// The cell in plain digits, with what its marks say. `None` when it is not a number.
 /// `arabic`: the comma of an Arabic keyboard counts as one too.
 fn read(cell: &str, arabic: bool) -> Option<(String, Marks)> {
+    // Most cells of a questionnaire are digits and nothing else.
+    if !cell.is_empty() && cell.bytes().all(|b| b.is_ascii_digit()) {
+        return Some((cell.to_string(), Marks::None));
+    }
     let mut text: String = cell
         .chars()
         .filter(|c| *c != '٬')

@@ -594,23 +594,31 @@ fn sums_up(row: &[String], above: &[(usize, Vec<String>)]) -> bool {
         }
     }
     // Each number with those of the people above it.
-    let pairs: Vec<(f64, Vec<f64>)> = (row.iter().enumerate())
-        .filter_map(|(i, c)| Some((alone(c)?, numbers_above(i)?)))
-        .collect();
+    let pairs = (row.iter().enumerate()).filter_map(|(i, c)| Some((alone(c)?, numbers_above(i)?)));
     if labelled.is_some() {
+        let pairs: Vec<(f64, Vec<f64>)> = pairs.collect();
         let telling = pairs.iter().filter(|(v, above)| {
             let top = above.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             *v > top || (v.fract() != 0.0 && whole(above)) || near(*v, mean(above))
         });
         return telling.count() * 2 > pairs.len();
     }
-    // Without a word every number must be the sum, or the mean, of its column.
-    let all = |f: fn(&[f64]) -> f64| pairs.iter().all(|(v, above)| near(*v, f(above)));
-    let between = pairs.iter().any(|(v, a)| v.fract() != 0.0 && whole(a));
-    pairs.len() > 1
-        && pairs.len() == filled(row)
-        && above.len() > 4
-        && (all(|a| a.iter().sum()) || (between && all(mean)))
+    // Without a word every number must be the sum, or the mean, of its column. The row of a person is
+    // told from that by its first numbers, without reading the whole table for the others.
+    if above.len() <= 4 {
+        return false;
+    }
+    let (mut count, mut sums, mut means, mut between) = (0, true, true, false);
+    for (v, above) in pairs {
+        count += 1;
+        sums &= near(v, above.iter().sum());
+        means &= near(v, mean(&above));
+        between |= v.fract() != 0.0 && whole(&above);
+        if !sums && !means {
+            return false;
+        }
+    }
+    count > 1 && count == filled(row) && (sums || (between && means))
 }
 
 /// The rows that Excel does not show in this sheet, because of a filter or because somebody hid them.
@@ -718,6 +726,11 @@ fn is_note(row: &[String], above: &[(usize, Vec<String>)]) -> bool {
 fn with_comma(names: &[String], rows: &Grid) -> Option<WithComma> {
     let width = rows.iter().map(|(_, r)| r.len()).max().unwrap_or(0);
     (0..width).find_map(|i| {
+        // Most columns have no comma at all, and need no closer look.
+        let mut cells = rows.iter().filter_map(|(_, row)| row.get(i));
+        if !cells.any(|c| c.contains([',', '،'])) {
+            return None;
+        }
         let mut example = None;
         for (_, row) in rows {
             let Some(cell) = row.get(i).filter(|c| !is_missing(c)) else {
@@ -736,6 +749,12 @@ fn with_comma(names: &[String], rows: &Grid) -> Option<WithComma> {
             example: example?,
         })
     })
+}
+
+/// The rows that `notice` needs of a grid. The table keeps the others.
+pub(crate) fn first_rows(grid: &Grid) -> Grid {
+    let rows = grid.iter().filter(|(_, r)| filled(r) > 0);
+    rows.take(LOOKED_AT).cloned().collect()
 }
 
 /// `asks`: nobody has said yet what a comma means here.
