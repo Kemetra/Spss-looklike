@@ -9,7 +9,8 @@ import { readDesk, type Desk } from "./comments";
 import { readBoard, type PriorBoard } from "./priorStudies";
 import { readWords, type ThesisWords } from "./thesisWords";
 import { entryFor, readShelf, withOpen, type DataShelf } from "./dataShelf";
-import { KINDS, inOrder, isObject, isShakeRecord, readMade, readSession, type Made, type SavedSession } from "./analysisChoices";
+import { KINDS, contentsOf, inOrder, isObject, isShakeRecord, readMade, readSession, sameContents, type Made, type SavedSession } from "./analysisChoices";
+import { NO_FILES, type FilesNow } from "./filesNow";
 
 interface Common {
   id: string;
@@ -307,13 +308,18 @@ export function isFromNewerVersion(raw: unknown): boolean {
   });
 }
 
+type OpenData = Pick<DatasetSummary, "fileName" | "sheet" | "sha256" | "contents"> | null;
 /** Whether the open file is the one the result came from, but with other contents. */
-export const isOutOfDate = (result: Pick<KeptScript, "fileName" | "sheet" | "fileSha256">, data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null) =>
+export const isOutOfDate = (result: Pick<KeptScript, "fileName" | "sheet" | "fileSha256">, data: OpenData) =>
   data !== null && result.fileName === data.fileName && result.sheet === data.sheet && result.fileSha256 !== data.sha256;
 
-/** The same for an entry of the list. After a repeat on newer answers, it is the open file that is old. */
-export const isItemOutOfDate = (item: Pick<AnalysisItem, "result" | "earlier">, data: Parameters<typeof isOutOfDate>[1]) =>
-  isOutOfDate(item.result, data) && !item.earlier?.some((e) => e.result.fileSha256 === data?.sha256);
+type Entry = Pick<AnalysisItem, "result" | "earlier"> & Partial<Pick<AnalysisItem, "made">>;
+/** The same for an entry of the list. Its own file on the disk decides, when the app can see it. Otherwise the open file does, unless the entry was repeated on newer answers since. */
+export const isItemOutOfDate = (item: Entry, data: OpenData, files: FilesNow = NO_FILES) => {
+  const now = item.made && files(item.made.work);
+  if (now) return !sameContents(contentsOf(item), now);
+  return data !== null && isOutOfDate(item.result, data) && !sameContents(contentsOf(item), data) && !item.earlier?.some((e) => e.result.fileSha256 === data.sha256);
+};
 
 /** What a result is about, whatever its numbers are. Two results with the same text answer the same question in the same way. */
 export const questionOf = (r: DataAnalysisResult) =>

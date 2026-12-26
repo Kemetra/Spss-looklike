@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useI18n } from "../i18n";
+import { fileNowText } from "../i18n/fileNow";
 import { mendsText, quoted, readBeside, shortList } from "../i18n/mends";
 import type { DataCheck, DataColumn, Mend } from "../types/dataAnalysis";
 import { readNumber } from "../views/planning";
@@ -8,12 +9,23 @@ import { readNumber } from "../views/planning";
 const FEW = 8;
 
 /** The words of a column of numbers, with a place for the number that each stands for. */
-export const StrayWords: React.FC<{ column: DataColumn; words: DataColumn["strayText"]; busy: boolean; onMend: (mend: Mend) => void }> = ({ column, words, busy, onMend }) => {
+export const StrayWords: React.FC<{
+  column: DataColumn;
+  words: DataColumn["strayText"];
+  /** What the person said about these words in an older version of the file. */
+  before?: { text: string; value: number | null }[];
+  busy: boolean;
+  onMend: (mend: Mend) => void;
+}> = ({ column, words: all, before = [], busy, onMend }) => {
   const { locale } = useI18n();
   const t = mendsText[locale];
   const [typed, setTyped] = useState<Record<string, string>>({});
-  /** What the person typed, or else the number that the app read in "35 years". */
-  const shown = ({ text, number }: (typeof words)[number]) => typed[text] ?? (number === undefined ? "" : String(number));
+  const knownAs = (text: string) => before.find((b) => b.text === text);
+  const fresh = before.length > 0 ? all.filter((w) => !knownAs(w.text)) : [];
+  /** New words come first: they are what is left to answer. */
+  const words = fresh.length > 0 ? [...fresh, ...all.filter((w) => knownAs(w.text))] : all;
+  /** What the person typed, now or before, or else the number that the app read in "35 years". */
+  const shown = ({ text, number }: (typeof words)[number]) => typed[text] ?? String((knownAs(text) ? knownAs(text)!.value : number) ?? "");
   const answers = words.map((word) => {
     const { text } = word;
     const said = shown(word).trim();
@@ -70,6 +82,7 @@ export const StrayWords: React.FC<{ column: DataColumn; words: DataColumn["stray
       }}
     >
       <p>{allRead ? t.strayRead(column.name, words[0].text, `\u2066${words[0].number}\u2069`) : t.stray(column.name, words.reduce((n, w) => n + w.count, 0))}</p>
+      {fresh.length > 0 && fresh.length < all.length && <p>{fileNowText[locale].keptNumbers(shortList(fresh.map((w) => quoted(w.text, locale)), locale))}</p>}
       {!allRead && <p className="sheet-meta">{t.strayHint}</p>}
       {allRead && words.length > FEW ? (
         <details>

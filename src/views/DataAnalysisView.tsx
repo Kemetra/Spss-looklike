@@ -43,6 +43,7 @@ import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
 import { FileNotes, NamesRow, PracticeNotice } from "../components/FileNotes";
+import { NewerFile } from "../components/NewerFile";
 import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
 import { isLinked } from "./chapter";
@@ -63,12 +64,15 @@ import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from 
 import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, fileColumnNames, isMade, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
+import { useDataToday } from "./filesNow";
 import type { useHistory } from "./useHistory";
 import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestAxes, suggestCodings } from "./questionnaire";
-import { mendsText } from "../i18n/mends";
+import { fileNowText, sayDecided } from "../i18n/fileNow";
+import { mendsText, quoted, shortList } from "../i18n/mends";
+import { repeatText } from "../i18n/repeat";
 import { strayWords } from "./mends";
 import type { Planning } from "./usePlanning";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
@@ -254,6 +258,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
   /** What the questionnaire still needs before its scores can be analysed. */
   const toPrepare = wordColumns > 0 ? { label: q.goPrepare, why: load.words(wordColumns) } : axesInNames > 0 ? { label: load.goAxes, why: load.axes(axesInNames) } : null;
+  /** Someone who looks through new answers came for the results from before them. */
+  const { old, again: calculate } = useDataToday();
+  const again = old.length > 0 ? calculate : null;
   /** The part of the questionnaire's page that comes next; a new object for each press. */
   const [part, setPart] = useState<{ id: string } | null>(null);
   useEffect(() => {
@@ -772,9 +779,24 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const analysing = tab === "analyse" && !look;
   const notices = (
     <>
-      {fileChanged && <p className="callout callout-warn">{t.work.changed}</p>}
+      {(fileChanged || lostSteps.length > 0) && (
+        <div className="callout callout-warn">
+          <div className="callout-lines">
+            {fileChanged && (
+              <p>
+                {t.work.changed} {session.goneColumns.length > 0 && fileNowText[locale].goneColumns(shortList(session.goneColumns.map((n) => quoted(n, locale)), locale))}
+              </p>
+            )}
+            {lostSteps.length > 0 && (
+              <p>
+                {fileNowText[locale].lost(shortList(lostSteps.map((s) => sayDecided(s, locale)), locale))} {lostSteps.some((s) => s.what === "words") && fileNowText[locale].lostWords}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
-      {lostSteps > 0 && <p className="callout callout-warn">{q.lost(lostSteps)}</p>}
+
       {session.foundBeside && <p className="callout">{load.foundBeside}</p>}
       <StrayText columns={columns} preparation={preparation} onMend={(column) => { setTab("check"); setGoTo({ column }); }} />
     </>
@@ -885,6 +907,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             </strong>{" "}
             <span className="sheet-meta">{t.fileFacts(look.summary.rows, look.summary.columns.length)}</span>
           </p>
+          <NewerFile session={session} />
           <FileNotes session={session} />
           <NamesRow session={session} />
           <div className="da-look">
@@ -920,15 +943,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             )}
           </div>
-          <div className="row-wrap">
-            <strong>{look.summary.encoding ? t.look.question : t.look.questionPlain}</strong>
-            <button type="button" className="btn btn-primary" onClick={openLooked} disabled={busy !== null}>
-              {busy === "open" ? t.opening : t.look.use}
-            </button>
-            <button type="button" className="btn" onClick={cancelLook} disabled={busy !== null}>
-              {t.look.cancel}
-            </button>
-          </div>
+          {!look.older && (
+            <div className="row-wrap">
+              <strong>{look.summary.encoding ? t.look.question : t.look.questionPlain}</strong>
+              <button type="button" className="btn btn-primary" onClick={openLooked} disabled={busy !== null}>
+                {busy === "open" ? t.opening : t.look.use}
+              </button>
+              <button type="button" className="btn" onClick={cancelLook} disabled={busy !== null}>
+                {t.look.cancel}
+              </button>
+            </div>
+          )}
         </section>
       )}
 
@@ -1019,8 +1044,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (
             <p className="row-wrap da-next">
-              <button type="button" className="btn" onClick={tab === "check" && toPrepare ? goPrepare : onChooseAnalysis} disabled={busy !== null}>
-                {load.next(tab === "check" && toPrepare ? toPrepare.label : tx("Choose the analysis", "اختر التحليل"))}
+              <button type="button" className="btn" onClick={tab === "check" && toPrepare ? goPrepare : again ? () => again(old) : onChooseAnalysis} disabled={busy !== null}>
+                {load.next(tab === "check" && toPrepare ? toPrepare.label : again ? repeatText[locale].againTitle : tx("Choose the analysis", "اختر التحليل"))}
                 <Forward size={16} aria-hidden="true" />
               </button>
             </p>

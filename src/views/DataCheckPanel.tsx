@@ -260,7 +260,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
         <div className="stack">
           <h3>{mendsText[locale].strayTitle}</h3>
           {strays.map(({ column, words }) => (
-            <StrayWords key={column.key} column={column} words={words} busy={busy !== null} onMend={onMend} />
+            <StrayWords key={column.key} column={column} words={words} before={session.lostSteps.flatMap(({ mend }) => (mend?.type === "numbers" && mend.column === column.key ? mend.answers : []))} busy={busy !== null} onMend={onMend} />
           ))}
         </div>
       )}

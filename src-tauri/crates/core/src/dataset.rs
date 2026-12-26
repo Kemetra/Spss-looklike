@@ -12,6 +12,7 @@ use std::sync::Arc;
 use crate::join::Joined;
 use crate::mend::{Mended, Mixed, Stray};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
+use crate::security::Contents;
 use crate::table_file::{
     content, hidden_rows, names_below, notice, short_names, split, unmarked_utf16, Content,
     Noticed, Reading, Table,
@@ -102,6 +103,8 @@ pub struct DatasetSummary {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left_below: Vec<usize>,
     pub sha256: String,
+    /// The same for two savings of one table: its names, its cells and the places of its rows.
+    pub contents: String,
     pub rows: usize,
     pub columns: Vec<ColumnSummary>,
     /// Set when a row stands for a unit with two people instead of one person.
@@ -668,6 +671,38 @@ fn suspect_codes(values: &[Option<f64>]) -> Vec<f64> {
         .collect()
 }
 
+/// Programs write a file anew each time it is saved, so the file alone does not tell whether an answer changed.
+fn contents_of(
+    names: &[String],
+    row_numbers: &[usize],
+    grid: &[Vec<String>],
+    commas: Commas,
+    spss: &SpssLabels,
+) -> String {
+    let mut all = Contents::default();
+    // "60,5" is another number when the file is read in another way.
+    all.add(&format!("{} {}", commas.semicolons, commas.agreed));
+    let texts = |all: &mut Contents, row: &[String]| {
+        // Empty cells at the end of a row are there or not as the program that saved it likes.
+        let last = row.iter().rposition(|c| !c.is_empty()).map_or(0, |i| i + 1);
+        all.add(&last.to_string());
+        row[..last].iter().for_each(|c| all.add(c));
+    };
+    texts(&mut all, names);
+    for (number, row) in row_numbers.iter().zip(grid) {
+        all.add(&number.to_string());
+        texts(&mut all, row);
+    }
+    for (values, about) in spss.values.iter().zip(&spss.descriptions) {
+        all.add(about.as_deref().unwrap_or_default());
+        for (code, text) in values {
+            all.add(&code.to_string());
+            all.add(text);
+        }
+    }
+    all.done()
+}
+
 /// Turns a table into typed columns.
 pub(crate) fn build_dataset(
     table: Table,
@@ -687,6 +722,7 @@ pub(crate) fn build_dataset(
     let grid: Vec<Vec<String>> = (grid.into_iter())
         .map(|row| row.iter().map(|c| without_marks(c)).collect())
         .collect();
+    let contents = contents_of(&header, &row_numbers, &grid, commas, &spss);
     let cell = |row: &Vec<String>, i: usize| row.get(i).cloned().unwrap_or_default();
     let writing = Writing::of(
         commas,
@@ -793,6 +829,7 @@ pub(crate) fn build_dataset(
             reading: None,
             left_below: vec![],
             sha256: sha256.clone(),
+            contents,
             rows: grid.len(),
             columns: summaries,
             joined: None,

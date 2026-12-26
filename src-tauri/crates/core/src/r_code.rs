@@ -71,8 +71,10 @@ pub struct RCodeRequest {
     pub reading: Option<crate::table_file::Reading>,
     /// The language of the sample.
     pub sample_locale: String,
-    /// The file must still be the one that gave the result.
+    /// The file must still be the one that gave the result, or another saving of the same table.
     pub sha256: String,
+    #[serde(default)]
+    pub contents: Option<String>,
     pub preparation: Preparation,
     pub request: DataAnalysisRequest,
     /// The language of the comments and headings.

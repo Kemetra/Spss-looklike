@@ -848,19 +848,23 @@ function forms(word: string): string[] {
   return all;
 }
 
-/** How much of a name a text mentions, from 0 to 1. */
-export function mentions(text: string, name: string): number {
+/** How much of a name a text mentions, from 0 to 1. `plain`: also for a name of nothing but such words, as "Total score" is, when all of them are there. */
+export function mentions(text: string, name: string, plain = false): number {
   const said = words(text).flatMap(forms);
-  const wanted = words(name).filter((w) => !FILLERS.has(w) && w.length > 1);
-  if (wanted.length === 0) return 0;
+  const all = words(name).filter((w) => w.length > 1);
+  const wanted = all.filter((w) => !FILLERS.has(w));
   const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-  return wanted.filter((w) => said.some((s) => same(s, w))).length / wanted.length;
+  const isSaid = (w: string) => said.some((s) => same(s, w));
+  if (wanted.length === 0) return plain && all.length > 0 && all.every(isSaid) ? 1 : 0;
+  return wanted.filter(isSaid).length / wanted.length;
 }
 const HALF = 0.5;
 
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
 export function findingsFor(all: Finding[], text: string): Finding[] {
-  const named = all.length > 1 ? all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => mentions(text, n) >= HALF)) : [];
+  const namedBy = (plain: boolean) => all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => mentions(text, n, plain) >= HALF));
+  // "Score" is in the text about many things, so it counts only where no other name is meant.
+  const named = all.length < 2 ? [] : namedBy(false).length > 0 ? namedBy(false) : namedBy(true);
   // The route through a third column says more than the two ends of it.
   const longest = Math.max(0, ...named.map((f) => f.names.length));
   const exact = named.filter((f) => f.names.length === longest);
@@ -874,11 +878,12 @@ export function fit(result: DataAnalysisResult, text: string): number {
   const columns = findingsOf(result, "en").map((f) => f.names);
   if (columns.length === 0) return 0;
   const groups = result.group ? (find(result, "group_stats") ?? find(result, "group_ranks"))?.rows.flatMap((r) => r.label.names) ?? [] : [];
-  const score = (names: string[]) => {
+  const score = (names: string[], plain: boolean) => {
     const distinct = [...new Set(names)].filter((n) => !groups.includes(n));
-    const found = distinct.map((n) => (n === result.group ? Math.max(mentions(text, n), ...groups.map((g) => mentions(text, g))) : mentions(text, n)));
+    const found = distinct.map((n) => (n === result.group ? Math.max(mentions(text, n, plain), ...groups.map((g) => mentions(text, g))) : mentions(text, n, plain)));
     // Every column must be mentioned, at least in part.
     return found.length > 0 && found.every((v) => v >= HALF) ? found.reduce((a, b) => a + b, 0) : 0;
   };
-  return Math.max(...columns.map(score));
+  const best = (plain: boolean) => Math.max(...columns.map((names) => score(names, plain)));
+  return best(false) || best(true) / 2;
 }

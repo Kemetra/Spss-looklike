@@ -69,6 +69,22 @@ describe("after answers of the same file were put together", () => {
     await expect(again(waiting, {}, mended)).rejects.toMatchObject({ code: "answers_gone" });
   });
 
+  it("follows an answer by its words into a newer file, where one word more gives it another number", async () => {
+    now = file(["score", "passed"], "new", { passed: texts("fail", "ill", "late", "pass") });
+    const moved: Partial<DataAnalysisResult> = { notes: [{ code: "event", detail: { key: "V2=4", names: ["pass"] } }] };
+    run.mockImplementation(async (r) => answerTo(r, moved));
+    const { made } = await again(waiting);
+    expect([run.mock.lastCall![0].event, made.work.choices.event]).toEqual([4, "4"]);
+    // Also where the app had chosen the answer by itself.
+    const own = { ...waiting, made: { ...waiting.made, work: { ...waiting.made.work, said: undefined, choices: { ...waiting.made.work.choices, event: "" } } } };
+    await again(own);
+    expect(run.mock.lastCall![0].event).toBe(4);
+    run.mockClear();
+    now = file(["score", "passed"], "new", { passed: texts("fail", "ill", "late") });
+    await expect(again(waiting)).rejects.toMatchObject({ code: "answers_gone" });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("counts two answers of a table as one row when they are one now", async () => {
     const table = (...names: string[]): Partial<DataAnalysisResult> => ({ tables: [{ id: "answer_counts", subject: null, columns: [{ key: "n", names: [] }], rows: names.map((n, i) => ({ label: { key: `V3=${i + 1}`, names: [n] }, cells: [30] })) }] });
     const counted = step({ chosen: ["V2", "V4"] }, NO_PREPARATION, apart, table("Bachelor", "Doctorate", "Master"));
@@ -203,6 +219,55 @@ describe("repeating one result", () => {
     expect(there.made.leaveOut).toBeUndefined();
     expect(there.notices).toEqual([{ code: "rows_kept", detail: "" }]);
   });
+});
+
+describe("with the decisions of today", () => {
+  const axis = { key: "S1", name: "Axis", items: ["V2", "V3"], reversed: [] as string[], min: 1, max: 5, minAnswered: 1 };
+  const withScore = (sha256: string) => ({ ...file(["age", "score", "extra", "unused"], sha256), columns: [...old.columns, column("S1", "Axis")] });
+  const turned = { ...NO_PREPARATION, axes: [{ ...axis, reversed: ["V3"] }], missing: [{ column: "V1", value: 7 }] };
+  const s = step({ chosen: ["V1", "S1"] }, { ...NO_PREPARATION, axes: [axis] }, withScore("old"));
+  const today = (preparation: Preparation, sha256 = "new", choices: Partial<Choices> = {}) => ({ ...s.made.work, sha256, preparation, choices: { ...NO_CHOICES, ...choices } });
+  const wanted = () => prepare.mock.lastCall![1];
+  const repeated = async (work: ReturnType<typeof today>, whole: boolean) => repeatStep(s, await reopen(source, {}), {}, { today: { work, whole } });
+  beforeEach(() => void (now = withScore("new")));
+
+  it("prepares the new answers as they are prepared today, and keeps that with the result", async () => {
+    const { made, notices } = await repeated(today(turned), true);
+    expect(wanted()).toMatchObject({ axes: [{ reversed: ["V3"] }], missing: [{ column: "V1", value: 7 }] });
+    expect([made.work.preparation!.axes[0].reversed, notices]).toEqual([["V3"], []]);
+  });
+
+  it("leaves the decisions of the result where the person wants that, and takes over mended answers only", async () => {
+    const mends = [{ type: "numbers" as const, column: "V1", answers: [{ text: "fifty", value: 50 }] }];
+    await repeated(today({ ...turned, mends }), false);
+    expect(wanted()).toMatchObject({ axes: [{ reversed: [] }], missing: [], mends });
+  });
+
+  it("goes on with the axis of the result when it was deleted since, and says so", async () => {
+    const { notices } = await repeated(today({ ...NO_PREPARATION, missing: [{ column: "V1", value: 7 }] }), true);
+    expect(wanted()).toMatchObject({ axes: [{ key: "S1" }], missing: [] });
+    expect(notices).toEqual([{ code: "own_decisions", detail: "Axis" }]);
+  });
+
+  it("counts a number such as 99 as the person does today", async () => {
+    now = { ...now, columns: now.columns.map((c) => (c.key === "V1" ? { ...c, suspectCodes: [99] } : c)) };
+    await repeated(today({ ...NO_PREPARATION, axes: [axis] }, "new", { noAnswer: { "V1:99": true } }), true);
+    expect(run.mock.lastCall![0].missingCodes).toEqual([{ column: "V1", value: 99 }]);
+    await repeated(today({ ...NO_PREPARATION, axes: [axis] }, "new", { noAnswer: { "V1:99": true } }), false);
+    expect(run.mock.lastCall![0].missingCodes).toEqual([]);
+  });
+});
+
+it("opens for the results that were asked for elsewhere, and reads their own file at once", async () => {
+  now = file(["age", "score", "extra", "unused"], "new");
+  const { result: r } = renderHook(() => useRepeat(() => {}));
+  const s = step({});
+  await act(async () => void (await r.current.show([s])));
+  expect([r.current.shown, r.current.asked, r.current.file?.summary.sha256]).toEqual([true, ["1"], "new"]);
+  act(() => r.current.close());
+  expect([r.current.shown, r.current.asked, r.current.file]).toEqual([false, null, null]);
+  await act(async () => void (await r.current.show()));
+  expect([r.current.shown, r.current.asked, r.current.file]).toEqual([true, null, null]);
 });
 
 it("knows the columns behind a score", () => {

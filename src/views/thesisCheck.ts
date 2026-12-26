@@ -3,8 +3,9 @@ import { LATER_TITLES } from "./laterReport";
 import { MORE_TITLES } from "./moreReport";
 import { DRAWN_ONLY, STRONGER_TITLES } from "./strongerReport";
 import { SURVEY_POINTS, SURVEY_TITLES } from "./surveyReport";
-import type { DataAnalysisResult, DatasetSummary, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
+import type { DataAnalysisResult, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import type { FilesNow } from "./filesNow";
 import { renamed } from "./repeat";
 import { P_KEYS, rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
@@ -395,7 +396,7 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
 
 type Saved = { names: string[][]; lines: Line[]; newer: Map<Line, Line>; pairs: Line[]; stale: Set<string> };
 
-function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1]): Saved {
+function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1], files?: FilesNow): Saved {
   const lines = savedLines(items);
   const latest = new Map<string, Line>();
   for (const line of lines) {
@@ -415,7 +416,7 @@ function prepare(items: OutputItem[], data: Parameters<typeof isItemOutOfDate>[1
     const [a, b] = [last.result, line.result];
     if (a.fileSha256 !== b.fileSha256 && a.fileName === b.fileName && a.sheet === b.sheet) newer.set(line, last);
   }
-  const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data) ? [i.id] : [])));
+  const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data, files) ? [i.id] : [])));
   const names = new Map(lines.flatMap((l) => [...l.names.filter((n) => n.length === 1).flat(), ...l.about]).map((n) => [n.join(" "), n]));
   return { names: [...names.values()], lines, newer, pairs: lines.filter((l) => l.tableId === "correlation_pairs"), stale };
 }
@@ -645,7 +646,7 @@ function checkTable(table: ThesisTable, saved: Saved): CheckedTable {
 }
 
 /** Compares every number in the tables of a thesis with the saved results. */
-export function checkThesis(thesis: ThesisFile, items: OutputItem[], data: Pick<DatasetSummary, "fileName" | "sheet" | "sha256"> | null): CheckedTable[] {
-  const saved = prepare(items, data);
+export function checkThesis(thesis: ThesisFile, items: OutputItem[], data: Parameters<typeof prepare>[1], files?: FilesNow): CheckedTable[] {
+  const saved = prepare(items, data, files);
   return thesis.tables.map((t) => checkTable(t, saved));
 }
