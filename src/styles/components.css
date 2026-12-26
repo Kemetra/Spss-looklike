@@ -1326,6 +1326,10 @@ details:not([open]) > summary::before {
   font-size: var(--text-sm);
 }
 
+.callout.row-wrap {
+  align-items: center;
+}
+
 .callout > svg {
   flex: none;
   margin-top: 4px;

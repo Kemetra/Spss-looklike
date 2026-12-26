@@ -98,7 +98,7 @@ def main():
             button("افتح").click()
             look = page.locator("section[aria-label='ألقِ نظرة على الملف أولًا']")
             look.get_by_text("أنثى").first.wait_for()
-            letters = look.get_by_role("combobox")
+            letters = look.get_by_label("إذا ظهرت الحروف غير مفهومة")
             assert letters.input_value() == "windows-1256"
             shot("4-look")
             letters.select_option("windows-1252")

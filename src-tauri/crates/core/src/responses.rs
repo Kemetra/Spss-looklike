@@ -2,7 +2,7 @@
 //! responses, and what is new goes to its end. The answers are only ever in the person's own files.
 //! The rules are in `docs/plans/2026-12-25-responses.md`.
 
-use crate::dataset::{extension, file_name, read_cells, read_limited, MAX_FILE_BYTES};
+use crate::dataset::{cell_text_with_time, extension, file_name, read_cells, read_limited, Cells};
 use crate::error::{CoreError, CoreResult};
 use crate::security::sha256_bytes;
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
@@ -10,7 +10,6 @@ use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{Cursor, Read};
 use std::path::Path;
 
 /// Answers that two rows of one moment share when they are one response that was edited.
@@ -176,32 +175,14 @@ fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn unzipped(bytes: &[u8]) -> CoreResult<Vec<u8>> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
-    let names: Vec<String> = archive.file_names().map(String::from).collect();
-    let mut tables = names
-        .into_iter()
-        .filter(|n| n.to_ascii_lowercase().ends_with(".csv") && !n.starts_with("__MACOSX"));
-    let (Some(name), None) = (tables.next(), tables.next()) else {
-        return Err(CoreError::data("zip_without_responses", ""));
-    };
-    let mut out = vec![];
-    archive
-        .by_name(&name)?
-        .take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut out)?;
-    if out.len() as u64 > MAX_FILE_BYTES {
-        return Err(CoreError::data("file_too_large", ""));
-    }
-    Ok(out)
-}
-
 fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
     let bytes = read_limited(path)?;
-    let (mut grid, sheet, sheets) = match extension(path).as_str() {
-        "zip" => read_cells("csv", &unzipped(&bytes)?, None)?,
-        other => read_cells(other, &bytes, sheet)?,
-    };
+    let Cells {
+        mut grid,
+        sheet,
+        sheets,
+        ..
+    } = read_cells(&extension(path), &bytes, sheet, None, cell_text_with_time)?;
     // What an Excel file cannot hold is dropped now, or the same answer would look different later.
     for (_, row) in &mut grid {
         for cell in row {

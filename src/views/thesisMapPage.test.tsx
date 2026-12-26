@@ -23,6 +23,7 @@ const data: DatasetSummary = {
     column("V2", "Satisfaction"), column("V3", "Ease"), column("V4", "Support"),
   ],
 };
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
 const line = (text: string, level: number | null = null): PlanLine => ({ text, level, bold: false, table: false });
 const TEXTS = ["There is a positive relationship between ease and satisfaction", "Satisfaction differs between women and men", "Satisfaction depends on income"];
 const plan: PlanFile = {
@@ -82,7 +83,7 @@ beforeEach(() => {
   vi.spyOn(api, "saveAnalysisSession").mockResolvedValue(undefined);
   vi.spyOn(api, "loadOutputsDraft").mockResolvedValue(null);
   vi.spyOn(api, "saveOutputsDraft").mockResolvedValue(undefined);
-  vi.spyOn(api, "previewDataset").mockResolvedValue(data);
+  vi.spyOn(api, "previewDataset").mockResolvedValue({ ...data, noticed: PLAIN });
   vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(data);
   vi.spyOn(api, "openDataset").mockResolvedValue(data);
 });
@@ -179,7 +180,7 @@ describe("a map", () => {
     await press("Draw it again");
     expect(ask).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Approve, and run the analysis" })).toBeEnabled();
-    vi.mocked(api.previewDataset).mockResolvedValue({ ...data, sha256: "two" });
+    vi.mocked(api.previewDataset).mockResolvedValue({ ...data, sha256: "two", noticed: PLAIN });
     vi.mocked(api.openPreviewedDataset).mockResolvedValue({ ...data, sha256: "two" });
     await act(async () => void (await now.session.openAt("/g.csv")));
     expect(now.map.map).toBeNull();

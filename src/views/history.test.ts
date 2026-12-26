@@ -7,6 +7,8 @@ import { NO_CHOICES, NO_PREPARATION, type Choices, type SavedSession } from "./a
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useHistory } from "./useHistory";
 
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
+
 const column = (key: string, name: string): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 90, missing: 0, distinct: 60, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null,
 });
@@ -25,7 +27,7 @@ beforeEach(() => {
   save.mockReset().mockResolvedValue(undefined);
   load.mockReset().mockResolvedValue(null);
   open.mockReset().mockResolvedValue(data);
-  vi.spyOn(api, "previewDataset").mockResolvedValue(data);
+  vi.spyOn(api, "previewDataset").mockResolvedValue({ ...data, noticed: PLAIN });
   vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(data);
   vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
   vi.spyOn(api, "saveAnalysisSession").mockResolvedValue(undefined);
@@ -120,4 +122,10 @@ it("keeps the reading of written answers as one step", () => {
   // A step with the person's own words stays as it is.
   steps = withStep([steps[0], { ...steps[1], reason: "first round" }], "prepare", work(6));
   expect(steps).toHaveLength(3);
+});
+
+it("takes another way of reading the file for a change", () => {
+  const work: SavedSession = { v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: null, sha256: "one", columns: ["a"], choices: NO_CHOICES, showResult: false, autoUpdate: true, savedAt: "" };
+  expect(sameState(work, { ...work, savedAt: "later" })).toBe(true);
+  expect(sameState(work, { ...work, reading: { header: null, decimalComma: true } })).toBe(false);
 });

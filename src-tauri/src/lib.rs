@@ -21,6 +21,7 @@ use thesis_studio_core::r_jobs::{JobView, Library, LibraryAction};
 use thesis_studio_core::responses::{Added, Addition, Followed, Look as ResponsesLook, Progress};
 use thesis_studio_core::spss_trial::{TrialFile, TrialResult};
 use thesis_studio_core::spv_file::SpssOutput;
+use thesis_studio_core::table_file::{DatasetLook, Reading};
 use thesis_studio_core::themes::WrittenAnswers;
 use thesis_studio_core::versions::{FileVersion, VersionChanges};
 use thesis_studio_core::AppService;
@@ -409,10 +410,11 @@ fn open_dataset(
     path: String,
     sheet: Option<String>,
     encoding: Option<String>,
+    reading: Option<Reading>,
 ) -> Result<DatasetSummary, String> {
     state
         .service
-        .open_dataset(&path, sheet.as_deref(), encoding.as_deref())
+        .open_dataset(&path, sheet.as_deref(), encoding.as_deref(), reading)
         .map_err(Into::into)
 }
 
@@ -422,10 +424,11 @@ fn preview_dataset(
     path: String,
     sheet: Option<String>,
     encoding: Option<String>,
-) -> Result<DatasetSummary, String> {
+    reading: Option<Reading>,
+) -> Result<DatasetLook, String> {
     state
         .service
-        .preview_dataset(&path, sheet.as_deref(), encoding.as_deref())
+        .preview_dataset(&path, sheet.as_deref(), encoding.as_deref(), reading)
         .map_err(Into::into)
 }
 
@@ -446,6 +449,7 @@ fn open_repeat_dataset(
     path: Option<String>,
     sheet: Option<String>,
     encoding: Option<String>,
+    reading: Option<Reading>,
     locale: String,
 ) -> Result<DatasetSummary, String> {
     state
@@ -454,6 +458,7 @@ fn open_repeat_dataset(
             path.as_deref(),
             sheet.as_deref(),
             encoding.as_deref(),
+            reading,
             &locale,
         )
         .map_err(Into::into)

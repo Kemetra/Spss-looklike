@@ -6,7 +6,7 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import { NO_CHOICES, NO_PREPARATION, type Made, type SavedSession } from "./analysisChoices";
 import { NEW_CHAPTER } from "./chapter";
-import { parked, withCopy } from "./dataShelf";
+import { openEntry, parked, withCopy } from "./dataShelf";
 import { isItemOutOfDate, isOutOfDate, readOutputs, type OutputFile } from "./outputs";
 import { useOutputs } from "./useOutputs";
 
@@ -353,6 +353,26 @@ it("keeps every data file of the thesis with its own preparation, and never lets
   expect([other.current.shelf.all.map((e) => e.id), other.current.work]).toEqual([[original, copy], work]);
 });
 
+it("drops a sheet that was only opened, and keeps one with a decision, a choice, a copy or a result", async () => {
+  const o = await started();
+  const sheet = (name: string, more: Partial<SavedSession> = {}): SavedSession => ({ ...work, choices: NO_CHOICES, preparation: NO_PREPARATION, sheet: name, ...more });
+  const leave = (left: SavedSession) => {
+    act(() => void o.current.changeShelf((s) => parked(s, left)));
+    const id = o.current.shelf.open!;
+    act(() => void o.current.changeShelf((s) => parked(s, sheet("last"))));
+    act(() => o.current.forgetGlance(id));
+    return o.current.shelf.all.some((e) => e.id === id);
+  };
+  expect(leave(sheet("looked at"))).toBe(false);
+  expect(o.current.unsaved).toBe(false);
+  expect(leave(sheet("read another way", { reading: { header: 3, decimalComma: false } }))).toBe(true);
+  expect(leave(sheet("chosen", { choices: { ...NO_CHOICES, outcome: "V1" } }))).toBe(true);
+  expect(leave(sheet("prepared", { preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } }))).toBe(true);
+  // The open one stays, whatever is asked.
+  act(() => o.current.forgetGlance(o.current.shelf.open!));
+  expect(openEntry(o.current.shelf)?.work.sheet).toBe("last");
+});
+
 it("saves the newest preparation of the thesis's own data, also when nothing is open", async () => {
   const o = await started();
   act(() => void o.current.changeShelf((s) => parked(s, work)));
@@ -595,4 +615,32 @@ it("saves comments and earlier studies, reads them back, and keeps the result th
   readFile.mockResolvedValue(JSON.parse(JSON.stringify(file)));
   await act(() => o.current.openFrom("/x.tsout"));
   expect([o.current.comments, o.current.prior]).toEqual([[card], prior]);
+});
+
+it("offers to take practice results out once the thesis has data of its own, and brings them all back", async () => {
+  const o = await started();
+  const sample = { ...made, work: { ...work, source: { type: "sample" as const, locale: "ar" as const } } };
+  act(() => void o.current.add(answer("P1"), "beside", sample));
+  act(() => void o.current.add(answer("P2"), "beside", sample));
+  expect(o.current.practice).toEqual([]);
+  act(() => void o.current.changeShelf((s) => parked(s, work)));
+  act(() => void o.current.add(answer("A"), "beside", made));
+  act(() => void o.current.add(answer("P3"), "beside", sample));
+  const before = o.current.items.map((i) => i.id);
+  expect(o.current.practice).toEqual([before[0], before[1], before[3]]);
+  act(() => o.current.removeAll(o.current.practice));
+  expect([o.current.items.map((i) => i.id), o.current.selected?.id, o.current.practice]).toEqual([[before[2]], before[2], []]);
+  act(() => o.current.undoRemove());
+  expect(o.current.items.map((i) => i.id)).toEqual(before);
+  act(() => o.current.keepPractice());
+  expect(o.current.practice).toEqual([]);
+});
+
+it("moves the results along when their data were found in another place", async () => {
+  const o = await started();
+  act(() => void o.current.add(answer("A"), "beside", made));
+  act(() => void o.current.add(answer("B"), "beside", { ...made, work: { ...work, sha256: "older" } }));
+  const from = work.source.type === "file" ? work.source.path : "";
+  act(() => o.current.moveData(from, "/new/f.csv", work.sha256));
+  expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/new/f.csv" }, work.source]);
 });

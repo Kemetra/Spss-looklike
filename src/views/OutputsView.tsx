@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
+import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
 import { api } from "../api/client";
 import { Comparison } from "../components/Comparison";
@@ -220,9 +221,10 @@ export const OutputsView: React.FC<{
       {missing && missing === work && <p className="callout callout-warn">{t.dataMissing}</p>}
       {unread > 0 && <p className="callout callout-warn">{t.unread(unread)}</p>}
 
+      <PracticeNotice outputs={outputs} />
       {removed && (
         <div className="callout row-wrap" role="status">
-          <span>{t.removed(titleOf(removed.item, locale))}</span>
+          <span>{removed.length === 1 ? t.removed(titleOf(removed[0].item, locale)) : t.removedMany(removed.length)}</span>
           <button type="button" className="btn btn-sm" onClick={outputs.undoRemove}>
             {t.undo}
           </button>

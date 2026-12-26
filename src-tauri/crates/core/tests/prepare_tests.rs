@@ -17,7 +17,7 @@ fn open(text: &str) -> Arc<Dataset> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("data.csv");
     std::fs::write(&path, text).unwrap();
-    Arc::new(load_table_file(&path, None, None).unwrap())
+    Arc::new(load_table_file(&path, None, None, None).unwrap())
 }
 
 fn error<T>(result: CoreResult<T>) -> (String, String) {
@@ -725,7 +725,7 @@ fn trying_a_preparation_leaves_the_open_data_as_they_are() {
     std::fs::write(&path, "a,b\n1,5\n2,4\n3,3\n").unwrap();
     let svc = thesis_studio_core::AppService::open_in_memory(None).unwrap();
     let open = svc
-        .open_dataset(path.to_str().unwrap(), None, None)
+        .open_dataset(path.to_str().unwrap(), None, None, None)
         .unwrap();
     let wanted = Preparation {
         axes: vec![axis("S1", "المجموع", &["V1", "V2"], &["V2"], 5)],

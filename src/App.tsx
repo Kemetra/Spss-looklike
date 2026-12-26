@@ -47,7 +47,7 @@ import { ThesisNamesProvider } from "./views/thesisFiles";
 import { itemsIn } from "./views/thesisWords";
 import { ThesisNotices } from "./components/ThesisNotices";
 import { useClosing } from "./views/useClosing";
-import { droppedAs, useFileDrop } from "./views/useFileDrop";
+import { droppedAs, firstToOpen, useFileDrop } from "./views/useFileDrop";
 import { useTheses } from "./views/useTheses";
 import { thesesText } from "./i18n/theses";
 import { useDataForSpss } from "./views/useDataForSpss";
@@ -93,6 +93,9 @@ const WorkspaceApp: React.FC = () => {
     },
     onShelf: outputs.changeShelf,
     knows: (path) => history.steps.some((s) => s.work.source.type === "file" && samePlace(s.work.source.path, path)),
+    thesis: outputs.path,
+    onMoved: outputs.moveData,
+    onLeft: outputs.forgetGlance,
   });
   const plan = usePlan(dataAnalysis, outputs);
   const map = useThesisMap(dataAnalysis, outputs);
@@ -334,7 +337,7 @@ const WorkspaceApp: React.FC = () => {
   const takeFiles = (paths: string[]) => {
     if (theses.asking) return;
     if (theses.busy) return theses.setNotice({ lines: [(w) => w.wait], warn: true });
-    const path = paths.find((p) => droppedAs(p) !== null);
+    const path = firstToOpen(paths);
     const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
     // On the page of the map a Word file is the plan, and after it the questionnaire.
     const word = paths.find((p) => /\.docx$/i.test(p));

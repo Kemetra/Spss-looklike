@@ -216,6 +216,37 @@ export interface DataCheck {
   smallGroups: { column: string; text: string; count: number }[];
 }
 
+/** Mirrors `table_file.rs`: how a table is read where the ordinary way does not fit. */
+export interface Reading {
+  /** The row with the names of the columns, as the spreadsheet counts; 0: the file has none; null: the first filled row. */
+  header: number | null;
+  /** 60,5 is sixty and a half. */
+  decimalComma: boolean;
+  /** The app looks for the row of the names itself. Never comes back. */
+  propose?: boolean;
+}
+/** Which table of a file, and how it is read. */
+export interface ReadAs {
+  sheet?: string | null;
+  encoding?: string | null;
+  reading?: Reading | null;
+}
+
+/** What the app noticed about the table of a file that is looked at. */
+export interface Noticed {
+  /** The first filled rows with their first words. Empty for SPSS files. */
+  top: { number: number; cells: string[] }[];
+  /** The row that the names were taken from; 0 for none. */
+  namesRow: number | null;
+  /** The first row looks like the answers of a person. */
+  startsWithPerson: boolean;
+  /** A column of numbers that are written with a comma, and one of them. */
+  withComma: { column: string; example: string } | null;
+  /** The last row looks like a sum or a mean of the others. */
+  totalRow: number | null;
+}
+export type DatasetLook = DatasetSummary & { noticed: Noticed };
+
 export interface DatasetSummary {
   token: string;
   fileName: string;
@@ -223,6 +254,8 @@ export interface DatasetSummary {
   sheets: string[];
   /** How the letters of a CSV file were read; null for other files. */
   encoding: string | null;
+  /** Set when the ordinary way to read the table did not fit. */
+  reading?: Reading | null;
   sha256: string;
   rows: number;
   columns: DataColumn[];
@@ -876,6 +909,7 @@ export interface RCodeRequest {
   sampleLocale: "ar" | "en";
   sheet: string | null;
   encoding: string | null;
+  reading: Reading | null;
   sha256: string;
   preparation: Preparation;
   request: DataAnalysisRequest;
@@ -899,6 +933,7 @@ export interface FileVersion {
   path: string | null;
   sheet: string | null;
   encoding: string | null;
+  reading: Reading | null;
 }
 interface VersionFacts {
   fileName: string;

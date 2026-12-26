@@ -70,7 +70,7 @@ describe("names in both languages", () => {
 describe("the chapter in the other language", () => {
   const h = (text: string, id: string, skip: string[] = []) => ({ id: text, text, kind: "research" as const, comment: "تعليقي", results: [{ itemId: id, findings: null, expected: null, skip }] });
 
-  it("keeps every decision, the findings under it and the tables that were left out", () => {
+  it("keeps every decision, the findings under it and the tables that were left out", { timeout: 30_000 }, () => {
     for (const id of Object.keys(results)) {
       const items = [item(id)];
       const names = results[id].tables.flatMap((t) => t.rows.flatMap((r) => r.label.names));

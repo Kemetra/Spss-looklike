@@ -233,7 +233,8 @@
   white-space: nowrap;
 }
 
-.sheet > .row-wrap + .callout {
+.sheet:not(.stack) > .row-wrap + .callout,
+.sheet:not(.stack) > .callout + .row-wrap {
   margin-top: var(--sp-3);
 }
 

@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetSummary, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { Added, Addition, Progress } from "../types/responses";
@@ -111,7 +111,7 @@ export async function pickOpenFileDialog(title: string, ext: string, kind = ext.
   return null;
 }
 
-export const DATA_EXTENSIONS = ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav", "zsav"];
+export const DATA_EXTENSIONS = ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv", "txt", "sav", "zsav", "zip"];
 
 export async function pickDataFileDialog(title: string): Promise<string | null> {
   if (!isTauriRuntime()) return null;
@@ -119,7 +119,7 @@ export async function pickDataFileDialog(title: string): Promise<string | null> 
   const chosen = await open({
     multiple: false,
     title,
-    filters: [{ name: "Excel, CSV, SPSS", extensions: DATA_EXTENSIONS }],
+    filters: [{ name: "Excel, CSV, SPSS, Zip", extensions: DATA_EXTENSIONS }],
   });
   return typeof chosen === "string" ? chosen : null;
 }
@@ -166,16 +166,15 @@ export async function pickSaveFileDialog(title: string, defaultPath: string, ext
   return null;
 }
 
+const readAs = ({ sheet, encoding, reading }: ReadAs) => ({ sheet: sheet ?? null, encoding: encoding ?? null, reading: reading ?? null });
+
 export const api = {
   isTauri: isTauriRuntime,
-  openDataset: (path: string, sheet?: string | null, encoding?: string | null) =>
-    callBackend<DatasetSummary>("open_dataset", { path, sheet: sheet ?? null, encoding: encoding ?? null }),
-  previewDataset: (path: string, sheet?: string | null, encoding?: string | null) =>
-    callBackend<DatasetSummary>("preview_dataset", { path, sheet: sheet ?? null, encoding: encoding ?? null }),
+  openDataset: (path: string, as: ReadAs = {}) => callBackend<DatasetSummary>("open_dataset", { path, ...readAs(as) }),
+  previewDataset: (path: string, as: ReadAs = {}) => callBackend<DatasetLook>("preview_dataset", { path, ...readAs(as) }),
   openPreviewedDataset: (token: string) => callBackend<DatasetSummary>("open_previewed_dataset", { token }),
   /** Reads a file to repeat earlier analyses on; the open file stays open. */
-  openRepeatDataset: (path: string | null, sheet: string | null, encoding: string | null, locale: "ar" | "en") =>
-    callBackend<DatasetSummary>("open_repeat_dataset", { path, sheet, encoding, locale }),
+  openRepeatDataset: (path: string | null, as: ReadAs, locale: "ar" | "en") => callBackend<DatasetSummary>("open_repeat_dataset", { path, ...readAs(as), locale }),
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
   /** What the data would look like. The open data stay as they are. */
   tryPreparation: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("try_preparation", { token, preparation }),
