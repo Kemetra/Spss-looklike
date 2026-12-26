@@ -456,3 +456,38 @@ fn a_question_that_was_copied_is_named() {
     assert_eq!(ask(json!(["V1", "V2", "V3", "V4"])), ["V1|V4"]);
     assert!(ask(json!(["V1", "V2", "V3"])).is_empty());
 }
+
+/// Nine people cannot fill the correlations of nine items: what is left of them is rounding, and the
+/// logarithm of that stood in the table as a chi-square of some hundreds.
+#[test]
+fn a_model_with_fewer_people_than_it_needs_has_no_chi_square() {
+    if !has_r() {
+        return;
+    }
+    let nine = "4,3,5,3,4,3,-0.5,-0.5,10.0 3,4,4,3,4,3,-0.56,1.4,12.0 2,2,2,2,3,3,-0.33,-0.3,13.0 3,4,5,5,4,4,0.43,0.8,11.0 4,2,4,5,4,5,-0.32,-0.9,11.0 2,3,3,4,2,4,0.32,0.0,11.0 3,3,2,3,3,3,-1.98,-2.1,8.0 5,4,5,4,4,5,0.75,-0.8,11.0 1,2,4,2,4,4,-1.12,-1.0,12.0";
+    let model = |rows: String| {
+        let text = format!("a1,a2,a3,b1,b2,b3,c1,c2,y\n{rows}");
+        let axis = |name: &str, items: &[&str]| json!({ "name": name, "items": items, "formative": name == "C" });
+        run(
+            &load_built_in_csv("data.csv", text.as_bytes()).unwrap(),
+            json!({ "analysis": "pls", "variables": [], "structure": {
+                "constructs": [axis("A", &["V1", "V2", "V3"]), axis("B", &["V4", "V5", "V6"]), axis("C", &["V7", "V8"]), axis("Y", &["V9"])],
+                "paths": [[0, 1], [0, 3], [1, 3], [2, 3]] } }),
+        )
+    };
+    let few = model(nine.replace(' ', "\n"));
+    for row in ["d_g", "chi2", "nfi"] {
+        for col in ["saturated", "estimated"] {
+            assert_eq!(cell(&few, "pls_fit", row, col), None, "{row}");
+        }
+    }
+    assert!(cell(&few, "pls_fit", "srmr", "saturated").is_some());
+    let mut chance = chance();
+    let mut answer = |mood: f64| ((mood + chance()) * 50.0).round().to_string();
+    let forty = (0..40).map(|i| {
+        let answers: Vec<String> = (0..9).map(|_| answer(f64::from(i % 7) / 7.0)).collect();
+        answers.join(",")
+    });
+    let enough = model(forty.collect::<Vec<_>>().join("\n"));
+    assert!(cell(&enough, "pls_fit", "chi2", "saturated").is_some());
+}
