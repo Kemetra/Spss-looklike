@@ -1,12 +1,4 @@
 /* Papers of the thesis, comparison of two files, and the questions that lead to an analysis. */
-.pp-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  max-width: 28rem;
-  min-width: min(100%, 15rem);
-}
-
 .pp-details {
   display: flex;
   flex-wrap: wrap;
@@ -17,7 +9,7 @@
   border: 0;
 }
 
-.pp-details > .pp-field {
+.pp-details > .field-over {
   flex: 1 1 100%;
   max-width: none;
 }

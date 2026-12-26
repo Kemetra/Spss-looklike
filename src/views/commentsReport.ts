@@ -14,11 +14,13 @@ export function buildReplies(desk: Desk, locale: "ar" | "en"): AnalysisReport {
   const comma = locale === "ar" ? "، " : ", ";
   const place = (c: CommentCard) => [line(c.heading), c.quote && `${open}${line(c.quote)}${close}`, c.page.trim() && t.pageIn(c.page.trim())].filter(Boolean).join(comma);
   const blocks: ReportBlock[] = [];
-  for (const author of [...new Set(desk.map((c) => c.author))]) {
+  const authors = [...new Set(desk.map((c) => c.author))];
+  for (const author of authors) {
     blocks.push({
       type: "table",
       own: true,
-      title: author ? t.of(author) : t.sheet,
+      // One table without a name stands under the title of the file.
+      title: author ? t.of(author) : authors.length > 1 ? t.sheet : "",
       headers: t.headers,
       rows: desk.filter((c) => c.author === author).map((c, i) => [`${i + 1}. ${line(c.text) || t.noText}`, place(c), isUnanswered(c) ? t.noReply : line(c.reply), t.states[c.state]]),
     });

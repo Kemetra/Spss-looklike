@@ -145,7 +145,7 @@ export const PapersView: React.FC<{
 
   const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   const field = (key: "study" | "author" | "place") => (
-    <label className="pp-field">
+    <label className="field-over">
       <span className="field-label">{t[key]}</span>
       <input className="input" dir={papers[key] ? "auto" : undefined} value={papers[key]} onChange={(e) => change({ [key]: e.target.value })} />
     </label>

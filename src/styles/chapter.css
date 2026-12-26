@@ -167,7 +167,7 @@
 .cw-paper { min-height: 100%; background: var(--surface-canvas); }
 .cw-head { position: sticky; z-index: 5; top: 0; display: grid; gap: 4px; padding: 10px 20px; border-block-end: 1px solid var(--border-subtle); background: var(--surface-paper); }
 .cw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
-.cw-says { font-weight: 650; }
+.cw-says { flex: 1 1 6rem; min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .cw-files { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
 .cw-bar .file-language { font-size: var(--text-sm); }
 .cw-bar .file-language .select { min-height: 36px; }

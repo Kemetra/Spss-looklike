@@ -1235,6 +1235,10 @@ details:not([open]) > summary::before {
   margin-top: 3px;
 }
 
+/* The question stands above its box. */
+.field-over { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; max-width: 100%; }
+.field-over > :is(.input, .select, .textarea) { width: 100%; max-width: 100%; }
+
 .field-label {
   display: block;
   margin-bottom: 4px;

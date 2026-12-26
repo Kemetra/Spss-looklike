@@ -123,7 +123,7 @@ def main():
             shot("4-hypothesis")
 
             # 6. The Word sheet has every question, its numbers and the answer.
-            count = page.locator(".vv-all li").count()
+            count = page.locator(".pick li").count()
             button("احفظها في Word").click()
             page.get_by_text("تم الحفظ: viva.docx").wait_for()
             doc = Document(saved)

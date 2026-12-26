@@ -71,7 +71,7 @@ export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: st
       <section className="pp-file" aria-label={t[which]}>
         <h2 className="sheet-title">{t[which]}</h2>
         {which === "old" && behind.length > 1 && (
-          <label className="pp-field">
+          <label className="field-over">
             <span className="field-label">{t.behind}</span>
             <select className="select" value={behind.findIndex((b) => b.path === file?.path && b.sheet === file?.sheet)} onChange={(e) => choose("old", behind[Number(e.target.value)])}>
               {!behind.some((b) => b.path === file?.path && b.sheet === file?.sheet) && <option value={-1} />}
@@ -86,7 +86,7 @@ export const VersionsView: React.FC<{ items: OutputItem[]; onShowResult: (id: st
         )}
         <p>{file?.path ? <bdi title={file.path}>{nameOf(file.path)}</bdi> : <span className="sheet-meta">{t.none}</span>}</p>
         {facts && facts.sheets.length > 1 && file && (
-          <label className="pp-field">
+          <label className="field-over">
             <span className="field-label">{t.sheet}</span>
             <select
               className="select"
@@ -185,7 +185,7 @@ const Changes: React.FC<{ changes: VersionChanges; comma: string; onBy: (by: str
         {t.matched(c.matched, c.key)} {c.reordered && t.reordered}
       </p>
       {c.keys.length > 0 ? (
-        <label className="pp-field">
+        <label className="field-over">
           <span className="field-label">{t.match}</span>
           <select className="select" value={c.key ?? ""} onChange={(e) => onBy(e.target.value)}>
             <option value="">{t.byContents}</option>

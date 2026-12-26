@@ -108,15 +108,17 @@ def main():
             nav("المخرجات")
             shell.thesis(page, "تعليقات المشرف")
             button("افتح الملف الذي عليه التعليقات").click()
-            cards = page.locator("article")
+            cards = page.get_by_role("navigation", name="التعليقات", exact=True).get_by_role("button")
             expect(cards).to_have_count(3)
-            card = lambda text: page.locator("article", has_text=text)
-            toggle = lambda text: card(text).locator(".dk-toggle").click()
-            toggle("هل هذه الأرقام صحيحة؟")
+            card = lambda text: page.get_by_role("article", name=text)
+            # The first one that needs work is open, and the others are one press away.
+            expect(card("أضف حجم الأثر")).to_be_visible()
+            pick = lambda text: cards.filter(has_text=text).click()
+            pick("هل هذه الأرقام صحيحة؟")
             expect(card("هل هذه الأرقام صحيحة؟").get_by_text("ربطها البرنامج")).to_be_visible()
             expect(card("هل هذه الأرقام صحيحة؟").get_by_role("button", name=re.compile("^المقارنة بين المجموعات"))).to_be_visible()
             shot("1-linked")
-            toggle("أضف حجم الأثر")
+            button("السابق").click()
             effect = card("أضف حجم الأثر")
             effect.get_by_role("button", name=re.compile("^اربط: العلاقة بين الأعمدة")).click()
             effect.get_by_role("button", name="ضع أرقامها في الرد").click()
@@ -133,21 +135,33 @@ def main():
             expect(cards).to_have_count(4)
             expect(page.get_by_text("انتهيت من 1 من 4")).to_be_visible()
             assert f"{r:.3f}" in effect.get_by_label("ردك").input_value()
+            page.get_by_role("combobox", name=re.compile("^اعرض")).select_option("todo")
+            expect(cards).to_have_count(4)
+            button("التالي").click()
+            expect(cards).to_have_count(3)
+            page.get_by_role("combobox", name=re.compile("^اعرض")).select_option("all")
 
             # 4. A remark from a meeting, one deleted and brought back.
             page.get_by_role("button", name="تعليقات من لقاء أو ورقة أو رسالة").click()
             page.get_by_role("textbox", name="تعليقات من لقاء أو ورقة أو رسالة").fill("1- راجع العنوان\n2- قارن بالدراسات السابقة")
             button("أضف").click()
             expect(cards).to_have_count(6)
-            toggle("راجع العنوان")
+            pick("راجع العنوان")
             card("راجع العنوان").get_by_role("button", name="احذف", exact=True).click()
             expect(cards).to_have_count(5)
             button("تراجع").click()
             expect(cards).to_have_count(6)
-            shot("3-all", True)
+            expect(card("راجع العنوان")).to_be_visible()
+            shot("3-all")
 
-            # 5. The table in Word.
-            button("احفظ جدول الردود في Word").click()
+            # 5. The table as it will be saved, then in Word.
+            page.get_by_role("navigation", name="جدول التعليقات والردود").get_by_role("button").click()
+            sheet = page.get_by_role("article", name="الصفحة كما ستُحفظ")
+            expect(sheet.locator("tbody tr")).to_have_count(6)
+            expect(sheet).to_contain_text(f"{r:.3f}")
+            expect(page.get_by_text("تعليقات بلا رد حتى الآن: 5")).to_be_visible()
+            shot("3-sheet")
+            button("احفظ الجدول في Word").click()
             page.get_by_text("تم الحفظ: replies.docx").wait_for()
             tables = Document(replies).tables
             assert len(tables) == 1 and len(tables[0].rows) == 7, [len(t.rows) for t in tables]
@@ -162,7 +176,7 @@ def main():
             shell.thesis(page, "الدراسات السابقة")
             choose = page.get_by_label("أضف نتيجة من نتائجك")
             choose.select_option(index=[o.strip() for o in choose.locator("option").all_inner_texts()].index(next(o.strip() for o in choose.locator("option").all_inner_texts() if " و" in o and "مقابل" not in o)))
-            question = page.locator("article")
+            question = page.locator("article.pick-open")
             for n, (name, people, found) in enumerate((("أحمد وسالم", "150", "up"), ("منى", "40", "none"))):
                 question.get_by_role("button", name="أضف دراسة", exact=True).click()
                 study = question.locator(".dk-study").nth(n)
@@ -170,6 +184,8 @@ def main():
                 study.get_by_label("السنة").fill("2020")
                 study.get_by_label("عدد الأشخاص").first.fill(people)
                 study.get_by_label("ماذا وجدت").select_option(found)
+            # The first study is written, so it is one line that says what came of it.
+            expect(question.locator(".dk-study").nth(0).get_by_label("أسماء الباحثين")).to_have_count(0)
             expect(question.get_by_text("تتفق مع نتيجتك")).to_be_visible()
             expect(question.get_by_text("تختلف: أنت وجدت أدلة كافية وهي لم تجد")).to_be_visible()
             expect(question.get_by_text("تتفق هذه النتيجة مع دراسة أحمد وسالم (2020)، وتختلف عن دراسة منى (2020).")).to_be_visible()
@@ -186,7 +202,7 @@ def main():
             assert math.isclose(compared["q"], z * z, rel_tol=1e-6), (compared, z * z)
             assert math.isclose(compared["p"], math.erfc(abs(z) / math.sqrt(2)), rel_tol=1e-6), compared
             expect(study.get_by_text("قد يكون سبب اختلاف الإجابتين هو عدد الأشخاص")).to_be_visible()
-            shot("5-prior", True)
+            shot("5-prior")
             study.scroll_into_view_if_needed()
             shot("6-sizes")
             study.get_by_label("معامل الارتباط فيها").fill("-0.28")
@@ -196,7 +212,7 @@ def main():
 
             # 8. Two groups: the size goes through Hedges' correction, calculated here a second time.
             choose.select_option(index=next(i for i, o in enumerate(choose.locator("option").all_inner_texts()) if "مقابل" in o))
-            question = page.locator("article").nth(1)
+            expect(question.get_by_role("heading", level=2)).to_contain_text("مقابل")
             question.get_by_label("أضف دراسة كتبتها من قبل").select_option(label="منى (2020)")
             question.get_by_role("button", name="قارن حجم الأثر أيضًا").click()
             study = question.locator(".dk-study")
@@ -217,10 +233,18 @@ def main():
             for value, numbers in ((compared["mine"][0], (*a, *b)), (compared["theirs"][0], (0.9, 1, 60, 0, 1, 60))):
                 assert math.isclose(value, hedges(*numbers)[0], abs_tol=2e-4), (value, hedges(*numbers))
             shot("7-groups")
+            question.get_by_role("button", name=re.compile("^أخرج هذه الدراسة")).click()
+            expect(study).to_have_count(0)
+            button("تراجع").click()
+            expect(study.get_by_role("button", name=re.compile("^منى"))).to_be_visible()
+            assert draft()["prior"]["questions"][1]["entries"][0]["compared"] == compared
 
             # 9. The Word file, then everything again after a restart.
             dialogs(prior, first)
-            button("احفظ في Word").click()
+            page.get_by_role("button", name="الدراسات السابقة بجانب نتائج هذه الدراسة").click()
+            expect(page.get_by_role("article", name="الصفحة كما ستُحفظ").locator("table")).to_have_count(2)
+            shot("8-sheet")
+            button("احفظ الجدول في Word").click()
             page.get_by_text("تم الحفظ: earlier-studies.docx").wait_for()
             doc = Document(prior)
             assert [len(t.rows) for t in doc.tables] == [4, 3], [len(t.rows) for t in doc.tables]
@@ -231,11 +255,13 @@ def main():
             page.reload()
             nav("المخرجات")
             shell.thesis(page, "الدراسات السابقة")
-            expect(page.locator("article")).to_have_count(2)
+            results = page.get_by_role("navigation", name="نتائجك").get_by_role("button")
+            expect(results).to_have_count(3)
+            results.nth(2).click()
             expect(page.get_by_text("يختلف الحجمان أكثر مما تفسره الصدفة")).to_have_count(1)
             nav("المخرجات")
             shell.thesis(page, "تعليقات المشرف")
-            expect(page.locator("article")).to_have_count(6)
+            expect(cards).to_have_count(6)
             expect(page.get_by_text("انتهيت من 1 من 6")).to_be_visible()
             assert not errors, errors
         print("Comments and earlier studies: all checks passed. Screenshots:", SHOTS)
