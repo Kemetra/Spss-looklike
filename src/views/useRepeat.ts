@@ -16,12 +16,17 @@ export interface Job {
   renames: Renames;
   /** The new results stand in the place of the old ones, which are kept with them. */
   inPlace: boolean;
+  /** With everything that is decided about the answers today, and not as it was for each result. */
+  asNow?: boolean;
 }
 
 const sameSource = (a: DataSource, b: DataSource) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Repeats entries of the output list on another data file, one after another. Lives in the app, so leaving the page does not stop it. */
-export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, made: Made, names: Renames, title: string | null) => void) {
+/**
+ * Repeats entries of the output list on another data file, one after another. Lives in the app, so leaving the page does not stop it.
+ * `todayOf`: the data of a result as they are prepared today; null when they are not in the thesis any more.
+ */
+export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, made: Made, names: Renames, title: string | null) => void, todayOf: (made: Made) => SavedSession | null = () => null) {
   const [file, setFile] = useState<Reopened | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [done, setDone] = useState<Repeated[]>([]);
@@ -30,6 +35,13 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   const [state, setState] = useState<"idle" | "opening" | "running" | "stopped" | "finished">("idle");
   const [error, setError] = useState<unknown>(null);
   const stopping = useRef(false);
+  /** The panel is on the page of the output. */
+  const [shown, setShown] = useState(false);
+  /** The results that the person asked for from another place, already ticked; null for all of one file. */
+  const [asked, setAsked] = useState<string[] | null>(null);
+  // The person can mend an answer between a stop and the next try.
+  const today = useRef(todayOf);
+  today.current = todayOf;
 
   /** `known`: the work that the results were made in, when its own file is opened again. */
   const open = async (source: DataSource, as: ReadAs, known?: SavedSession) => {
@@ -69,7 +81,9 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
         if (stopping.current) return setState("stopped");
         const { step, title } = job.steps[i];
         try {
-          const { result, made, notices } = await repeatStep(step, file, job.renames);
+          // Another file has answers of its own.
+          const now = isOwnFile(step, file) ? today.current(step.made) : null;
+          const { result, made, notices } = await repeatStep(step, file, job.renames, { today: now && { work: now, whole: job.asNow ?? false } });
           onRepeated(step.id, result, made, job.renames, job.inPlace ? null : `${title} (${file.summary.fileName})`);
           setDone((all) => [...all, { id: step.id, title, before: step.result, after: result, notices }]);
         } catch (e) {
@@ -90,7 +104,19 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   /** Goes on after a stop: again with the same step, or with the one after it. */
   const goOn = (skip: boolean) => file && job && work(file, job, at + (skip ? 1 : 0));
 
+  /** Opens the panel, for these results if some are named. Their own file is read at once, because that is what they wait for. */
+  const show = (steps?: Step[]) => {
+    setShown(true);
+    const first = steps && byFile(steps)[0];
+    setAsked(first?.map((s) => s.id) ?? null);
+    if (!first) return;
+    const { work } = first[0].made;
+    return open(work.source, { sheet: work.sheet, encoding: work.encoding, reading: work.reading }, work);
+  };
+
   const close = () => {
+    setShown(false);
+    setAsked(null);
     setFile(null);
     setJob(null);
     setDone([]);
@@ -98,7 +124,7 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
     setState("idle");
   };
 
-  return { file, job, done, at, state, error, open, start, goOn, stop: () => void (stopping.current = true), close };
+  return { file, job, done, at, state, error, shown, asked, show, todayOf, open, start, goOn, stop: () => void (stopping.current = true), close };
 }
 
 /** What has to be settled before `steps` can run on `file`: columns that are gone, and what each could be now. */

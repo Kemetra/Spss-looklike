@@ -4,6 +4,7 @@ import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
+import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import { explainOutputError } from "../i18n/outputs";
@@ -18,7 +19,7 @@ import { statesDirection } from "./statedDirection";
 import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisNames } from "./thesisFiles";
 import { itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
 import { titleOf } from "./outputExport";
-import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
 
@@ -29,11 +30,12 @@ const LinkEditor: React.FC<{
   linked: Linked;
   /** The text of a hypothesis that says something is there; null for a question or a null hypothesis, which have no direction. */
   text: string | null;
-  stale: boolean;
+  /** What the numbers of this result lack by now. */
+  old: React.ReactNode;
   onChange: (link: LinkedResult) => void;
   onRemove: () => void;
   onShow: () => void;
-}> = ({ linked, text, stale, onChange, onRemove, onShow }) => {
+}> = ({ linked, text, old, onChange, onRemove, onShow }) => {
   const { link, item, all, chosen } = linked;
   const { locale } = useI18n();
   const t = chapterText[locale];
@@ -68,7 +70,7 @@ const LinkEditor: React.FC<{
           {t.unlink}
         </button>
       </div>
-      {stale && <p className="callout callout-warn">{t.outOfDate}</p>}
+      {old}
       {all.length === 0 && <p className="sheet-meta">{t.noFinding}</p>}
       {all.length === 1 && (
         <p className="sheet-meta">
@@ -306,7 +308,7 @@ export const ChapterView: React.FC<{
                 key={one.item.id}
                 linked={one}
                 text={h.kind === "research" ? h.text : null}
-                stale={isItemOutOfDate(one.item, data)}
+                old={<OldNumbers item={one.item} data={data} />}
                 onShow={() => onShowResult(one.item.id)}
                 onRemove={() => edit(h.id, { results: h.results.filter((l) => l !== one.link) })}
                 onChange={(next) => edit(h.id, { results: h.results.map((l) => (l === one.link ? next : l)) })}

@@ -14,6 +14,7 @@ use crate::export_docs::{
     generate_apa_docx_bytes, generate_printable_html, simple_docx, DocxInput, SimpleDoc,
 };
 use crate::export_pptx::Deck;
+use crate::file_now::{FileNow, KnownFile, Seen};
 use crate::gates::evaluate_analysis_gates;
 use crate::lineage::{build_lineage_graph, trace_lineage};
 use crate::look::Look;
@@ -84,6 +85,8 @@ pub struct AppService {
     library_source: String,
     /// A file the person is looking at before opening it. The open file stays as it is.
     previewed: Mutex<Option<Dataset>>,
+    /// Data files that were looked at again, so that one that nobody touched is not read each time.
+    seen: Mutex<Seen>,
 }
 
 /// What the exit watcher needs to finalize an `rscript` run.
@@ -170,6 +173,7 @@ impl AppService {
             library_root: db_path.with_file_name("r-library"),
             library_source: CRAN.into(),
             previewed: Mutex::new(None),
+            seen: Mutex::default(),
         };
         svc.recover_all_orphaned_runs()?;
         crate::data_analysis::remove_stale_run_folders();
@@ -194,6 +198,7 @@ impl AppService {
             library_root: std::env::temp_dir().join("thesis-studio-r-library"),
             library_source: CRAN.into(),
             previewed: Mutex::new(None),
+            seen: Mutex::default(),
         })
     }
 
@@ -320,6 +325,16 @@ impl AppService {
         let summary = dataset.summary.clone();
         *self.repeated.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(dataset));
         Ok(summary)
+    }
+
+    /// How data files stand on the disk now. The open file stays as it is.
+    pub fn files_now(&self, files: &[KnownFile]) -> Vec<Option<FileNow>> {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        let read = |f: &FileVersion| {
+            let path = f.path.as_deref().unwrap_or_default();
+            self.read_dataset(path, f.sheet.as_deref(), f.encoding.as_deref(), f.reading)
+        };
+        files.iter().map(|f| seen.now(f, read)).collect()
     }
 
     /// The file that `token` names, and where it is kept.
@@ -559,7 +574,8 @@ impl AppService {
             ask.reading,
             &ask.sample_locale,
         )?;
-        if data.summary.sha256 != ask.sha256 {
+        let same = ask.contents.as_ref() == Some(&data.summary.contents);
+        if data.summary.sha256 != ask.sha256 && !same {
             return Err(CoreError::data("source_changed", ""));
         }
         crate::r_code::r_code(&Arc::new(data), ask, &self.rscript()?)

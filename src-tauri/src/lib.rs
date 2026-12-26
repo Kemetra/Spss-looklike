@@ -10,6 +10,7 @@ use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
 use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::export_pptx::Deck;
+use thesis_studio_core::file_now::{FileNow, KnownFile};
 use thesis_studio_core::look::Look;
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
@@ -462,6 +463,11 @@ fn open_repeat_dataset(
             &locale,
         )
         .map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn files_now(state: State<'_, AppState>, files: Vec<KnownFile>) -> Vec<Option<FileNow>> {
+    state.service.files_now(&files)
 }
 
 #[tauri::command(async)]
@@ -1020,6 +1026,7 @@ pub fn run() {
             preview_dataset,
             open_previewed_dataset,
             open_repeat_dataset,
+            files_now,
             open_sample_dataset,
             prepare_dataset,
             try_preparation,

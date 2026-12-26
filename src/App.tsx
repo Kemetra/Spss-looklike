@@ -22,7 +22,10 @@ import { DataAnalysisView } from "./views/DataAnalysisView";
 import { NumberChecksView } from "./views/NumberChecksView";
 import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
-import { openEntry } from "./views/dataShelf";
+import { entryFor, isFar, openEntry } from "./views/dataShelf";
+import { DataTodayContext, useFilesNow, type DataToday } from "./views/filesNow";
+import { isItemOutOfDate } from "./views/outputs";
+import { isStep, type Step } from "./views/repeat";
 import { samePlace } from "./recentTheses";
 import { useDataAnalysis } from "./views/useDataAnalysis";
 import { useHistory } from "./views/useHistory";
@@ -47,6 +50,7 @@ import { answerCall } from "./views/claudeTools";
 import { useClaudeLink } from "./views/useClaudeLink";
 import { ThesisNamesProvider } from "./views/thesisFiles";
 import { itemsIn } from "./views/thesisWords";
+import { DataNotice } from "./components/DataNotice";
 import { ThesisNotices } from "./components/ThesisNotices";
 import { useClosing } from "./views/useClosing";
 import { droppedAs, firstToOpen, useFileDrop } from "./views/useFileDrop";
@@ -63,7 +67,7 @@ import { EvidenceReportsView } from "./views/EvidenceReportsView";
 import { SettingsView } from "./views/SettingsView";
 import { HomeView } from "./views/HomeView";
 import { WritingView } from "./views/WritingView";
-import { fileColumnNames } from "./views/analysisChoices";
+import { fileColumnNames, type Made } from "./views/analysisChoices";
 import { rememberKind } from "./views/catalogue";
 import { titleOf } from "./views/outputExport";
 import { assistantText } from "./i18n/assistant";
@@ -82,10 +86,14 @@ import { vivaText } from "./i18n/viva";
 import { wordsText } from "./i18n/words";
 
 const R_LOOK_EVERY = 5000;
+/** The pages that show the data, or numbers that came from them. */
+const DATA_SECTIONS: NavSection[] = ["home", "map", "data", "outputs", "writing", "chapter", "papers", "prior", "viva", "thesis", "comments", "versions", "words", "ask"];
 
 const WorkspaceApp: React.FC = () => {
   const outputs = useOutputs();
   const history = useHistory();
+  /** Whether a data file was opened from this place before, on this computer. */
+  const knows = (path: string) => history.steps.some((s) => s.work.source.type === "file" && samePlace(s.work.source.path, path));
   const dataAnalysis = useDataAnalysis({
     onResult: outputs.add,
     onDraft: outputs.setDraft,
@@ -94,15 +102,23 @@ const WorkspaceApp: React.FC = () => {
       history.add(what, work, run, open && { id: open.id, name: open.name });
     },
     onShelf: outputs.changeShelf,
-    knows: (path) => history.steps.some((s) => s.work.source.type === "file" && samePlace(s.work.source.path, path)),
+    knows,
     thesis: outputs.path,
     onMoved: outputs.moveData,
+    onNewer: outputs.moveWork,
     onLeft: outputs.forgetGlance,
   });
   const plan = usePlan(dataAnalysis, outputs);
   const map = useThesisMap(dataAnalysis, outputs);
   const change = useMapChange(dataAnalysis, outputs);
-  const repeat = useRepeat(outputs.addRepeated);
+  /** The data of a result as they are prepared today, in its own place in the list of the data files. */
+  const preparedNow = (made: Made) => {
+    const { shelf } = outputs;
+    if (made.work.source.type === "sample") return dataAnalysis.source?.type === "sample" ? dataAnalysis.snapshot() : null;
+    const entry = shelf.all.find((e) => e.id === made.entry?.id) ?? entryFor(shelf, made.work);
+    return (entry && entry.id === shelf.open && (dataAnalysis.snapshot() ?? dataAnalysis.offer)) || (entry?.work ?? null);
+  };
+  const repeat = useRepeat(outputs.addRepeated, preparedNow);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
   const planning = usePlanning();
@@ -311,6 +327,28 @@ const WorkspaceApp: React.FC = () => {
     handleNavigate({ section: "papers" });
   };
 
+  const { data: openData, source: openSource, offer } = dataAnalysis;
+  /** What the results and the open data were read from. */
+  const behind = useMemo(
+    () => [...outputs.items.flatMap((i) => (i.kind === "analysis" && i.made ? [i.made.work] : [])), ...(openData && openSource ? [{ ...openData, source: openSource }] : offer ? [offer] : [])],
+    [outputs.items, openData, openSource, offer],
+  );
+  const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source) && !knows(source.path));
+  /** Leads to the panel that calculates results again, which stands on the page of the output. */
+  const again = (steps: Step[]) => {
+    showOutputs();
+    void repeat.show(steps);
+  };
+  const old = outputs.items.filter(isStep).filter((i) => isItemOutOfDate(i, openData, files));
+  const today: DataToday = { files, old, preparedNow, again: repeat.state === "running" || repeat.state === "opening" ? null : again };
+  /** New answers in the file: the app reads it again, and the person looks through them first. */
+  const openNew = () => {
+    openMenu("data");
+    setTab("check");
+    void (openData ? dataAnalysis.refresh() : dataAnalysis.restore(undefined, true));
+  };
+  const aboutData = DATA_SECTIONS.includes(activeSection) && !dataAnalysis.look && !(activeSection === "outputs" && repeat.shown);
+
   const openPage = (section: "chapter" | "prior" | "papers") => (section === "papers" ? openPapers("method") : handleNavigate({ section }));
   const theses = useTheses({
     outputs,
@@ -414,6 +452,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   return (
+    <DataTodayContext.Provider value={today}>
     <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
       <AppShell
         activeSection={activeSection}
@@ -450,6 +489,7 @@ const WorkspaceApp: React.FC = () => {
           error={outputs.error}
           onFindData={() => openMenu("analyse")}
         />
+        {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onOpenNew={openNew} />}
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (
           <div className="callout callout-info row-wrap" role="status">
             <span>{assistantText[locale].claude.proposal(plan.plan.steps.length)}</span>
@@ -491,7 +531,7 @@ const WorkspaceApp: React.FC = () => {
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
         {activeSection === "outputs" && (
-          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} />
+          <OutputsView outputs={outputs} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} />
         )}
         {activeSection === "thesis" && (
           <ThesisView
@@ -583,6 +623,7 @@ const WorkspaceApp: React.FC = () => {
         )}
       </AppShell>
     </ThesisNamesProvider>
+    </DataTodayContext.Provider>
   );
 };
 

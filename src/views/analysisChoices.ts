@@ -1,5 +1,5 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
-import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
+import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Mend, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
 import { chosenWords, type ChosenWords } from "./followWords";
 import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
@@ -609,6 +609,8 @@ export interface SavedSession {
   /** Missing where the table is read in the ordinary way. */
   reading?: Reading;
   sha256: string;
+  /** Tells another saving of the same table from new answers. Missing in older work. */
+  contents?: string;
   /** Column names in order, so that choices can follow a column in a file that changed. */
   columns: string[];
   choices: Choices;
@@ -664,6 +666,7 @@ export function sessionOf(data: DatasetSummary, source: DataSource, choices: Cho
     encoding: data.encoding,
     ...(data.reading && { reading: data.reading }),
     sha256: data.sha256,
+    ...(data.contents && { contents: data.contents }),
     columns: fileColumnNames(data),
     choices,
     ...(Object.keys(said).length > 0 && { said }),
@@ -793,9 +796,16 @@ export async function readAsBefore<T extends DatasetSummary>(read: (reading: Rea
   return stands ? found : read(proposed(reading));
 }
 
+export type Contents = { sha256: string; contents?: string | null };
+/** Whether two files hold the same table: the very same file, or one that was only saved again. */
+export const sameContents = (a: Contents, b: Contents) => a.sha256 === b.sha256 || (Boolean(a.contents) && a.contents === b.contents);
+
+/** What a result was calculated from. */
+export const contentsOf = ({ result, made }: { result: Pick<DataAnalysisResult, "fileSha256">; made?: Made | null }): Contents => ({ sha256: result.fileSha256, contents: made?.work.contents });
+
 export const isSameData = (saved: SavedSession, data: DatasetSummary) => {
   const columns = fileColumnNames(data);
-  return saved.sha256 === data.sha256 && saved.columns.length === columns.length && saved.columns.every((n, i) => n === columns[i]);
+  return sameContents(saved, data) && saved.columns.length === columns.length && saved.columns.every((n, i) => n === columns[i]);
 };
 
 /**

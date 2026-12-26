@@ -270,7 +270,7 @@ it("saves the preparation, restores it before the choices, and keeps what still 
   await wait(0);
   await act(() => again.current.restore());
   expect(prepare).toHaveBeenLastCalledWith("t1", prepared);
-  expect([again.current.choices.chosen, again.current.lostSteps, again.current.fileChanged]).toEqual([["S1", "V1"], 0, false]);
+  expect([again.current.choices.chosen, again.current.lostSteps.length, again.current.fileChanged]).toEqual([["S1", "V1"], 0, false]);
 
   // The axis no longer works: the other steps stay, and the choice of its score goes.
   prepare.mockImplementation(async (_, p) => {
@@ -281,11 +281,40 @@ it("saves the preparation, restores it before the choices, and keeps what still 
   await wait(0);
   await act(() => third.current.restore());
   expect(third.current.preparation).toMatchObject({ missing: prepared.missing, codings: prepared.codings, axes: [] });
-  expect([third.current.choices.chosen, third.current.lostSteps]).toEqual([["V1"], 1]);
+  expect([third.current.choices.chosen, third.current.lostSteps.map((s) => s.what)]).toEqual([["V1"], ["axis"]]);
 
   // A decision the data refuses changes nothing and is explained.
   await act(async () => expect(await third.current.prepare(prepared)).toBeInstanceOf(Error));
   expect(third.current.preparation.axes).toEqual([]);
+});
+
+it("brings back what waited for a new word, once the person has said what it means", async () => {
+  const mend = (texts: string[]) => ({ type: "numbers" as const, column: "V1", answers: texts.map((text) => ({ text, value: 30 })) });
+  const axis = { key: "S1", name: "x", items: ["V1", "V2"], reversed: [], min: 1, max: 5, minAnswered: 1 };
+  const saved = session({ preparation: { ...NO_PREPARATION, mends: [mend(["thirty"])], axes: [axis], excluded: [{ type: "rows", rows: [4, 9] }] }, choices: NO_CHOICES });
+  const fresh = file("n1", ["a", "b"], "new");
+  open.mockResolvedValue({ ...fresh, columns: fresh.columns.map((c) => (c.key === "V1" ? { ...c, kind: "text" as const } : c)) });
+  // The new version has another word, and an axis of words cannot be calculated.
+  vi.spyOn(api, "prepareDataset").mockReset().mockImplementation(async (_, p) => {
+    const words = p.mends?.flatMap((m) => (m.type === "numbers" ? m.answers.map((a) => a.text) : [])) ?? [];
+    if ((p.mends ?? []).length > 0 && !words.includes("fifty")) throw new Error("data_error|mend_incomplete|fifty");
+    if (p.axes.length > 0 && words.length === 0) throw new Error("data_error|not_numeric|a");
+    if (p.excluded?.some((e) => e.type === "rows" && e.rows.length === 0)) throw new Error("data_error|no_rows|");
+    return { ...file("n2", ["a", "b"]), sha256: "new" };
+  });
+  load.mockResolvedValue(saved);
+  const s = renderHook(() => useDataAnalysis()).result;
+  await wait(0);
+  await act(() => s.current.restore(undefined, true));
+  expect(s.current.lostSteps.map((d) => [d.what, d.names, d.detail])).toEqual([["words", ["a"], undefined], ["rows", [], "4، 9"], ["axis", ["x"], undefined]]);
+  expect([s.current.tab, s.current.goneColumns]).toEqual([expect.any(String), ["c"]]);
+
+  await act(async () => expect(await s.current.prepare({ ...s.current.preparation, mends: [mend(["thirty", "fifty"])] })).toBeNull());
+  expect(s.current.preparation.axes).toEqual([axis]);
+  // Rows of the older file wait until the person names rows again.
+  expect(s.current.lostSteps.map((d) => d.what)).toEqual(["rows"]);
+  await act(async () => expect(await s.current.prepare({ ...s.current.preparation, excluded: [{ type: "rows", rows: [5] }] })).toBeNull());
+  expect(s.current.lostSteps).toEqual([]);
 });
 
 it("builds a model from columns that can take their place, and moves it with a changed file", () => {
@@ -741,6 +770,49 @@ it("finds the same data beside a thesis that was moved, and no others", async ()
   expect([s.current.source, s.current.foundBeside]).toEqual([{ type: "file", path: "D:\\new\\f.csv" }, true]);
   expect(list().all.map((e) => e.work.source)).toEqual([{ type: "file", path: "D:\\new\\f.csv" }]);
   expect(onMoved).toHaveBeenCalledWith("C:\\old\\f.csv", "D:\\new\\f.csv", "one");
+});
+
+it("asks about a download under another name, and lets it take the place of the older file with all that was decided", async () => {
+  const onNewer = vi.fn();
+  const compare = vi.spyOn(api, "compareVersions").mockRejectedValue("data_error|file_not_found|/f.csv");
+  const { s, openFile, list } = await withList(true, { onNewer });
+  await openFile("/f.csv", "one");
+  act(() => s.current.setTab("prepare"));
+  await act(async () => void (await s.current.prepare(nine)));
+  await act(async () => void (await s.current.duplicate(list().all[0].id, "Women only", false)));
+  const newer = { ...file("two", undefined, "two"), fileName: "f (1).csv" };
+  vi.mocked(api.previewDataset).mockResolvedValue({ ...newer, noticed: PLAIN });
+  open.mockResolvedValue(newer);
+  // A plain file is not opened before the person has answered.
+  let went = "";
+  await act(async () => void (went = await s.current.openAt("/f (1).csv")));
+  const [first] = list().all;
+  expect([went, s.current.look?.older?.entry.id, s.current.look?.older?.changes]).toEqual(["look", first.id, null]);
+  expect(compare.mock.lastCall!.slice(0, 3)).toEqual([{ path: "/f.csv", sheet: null, encoding: "UTF-8", reading: null }, { path: "/f (1).csv", sheet: null, encoding: "UTF-8", reading: null }, ""]);
+  vi.mocked(api.prepareDataset).mockResolvedValue({ ...newer, token: "newer, prepared" });
+  await act(() => s.current.openAsNewer());
+  expect([s.current.look, s.current.error, s.current.source, s.current.preparation.missing]).toEqual([null, null, { type: "file", path: "/f (1).csv" }, nine.missing]);
+  expect([s.current.fileChanged, list().open]).toEqual([true, first.id]);
+  // The copy waits with its older contents, so that opening it says what changed.
+  expect(list().all.map(({ id, work }) => [id === first.id, work.fileName, work.source, work.sha256])).toEqual([
+    [true, "f (1).csv", { type: "file", path: "/f (1).csv" }, "two"],
+    [false, "f (1).csv", { type: "file", path: "/f (1).csv" }, "one"],
+  ]);
+  const move = onNewer.mock.lastCall![0] as (w: SavedSession) => SavedSession;
+  expect([move(session()).source, move(session({ source: { type: "file", path: "/g.csv" } })).source]).toEqual([{ type: "file", path: "/f (1).csv" }, { type: "file", path: "/g.csv" }]);
+});
+
+it("keeps another file with the same columns beside the first one", async () => {
+  const onNewer = vi.fn();
+  vi.spyOn(api, "compareVersions").mockRejectedValue("gone");
+  const { s, openFile, list } = await withList(true, { onNewer });
+  await openFile("/before.csv", "one");
+  await openFile("/after.csv", "two");
+  expect([list().all.map((e) => e.work.fileName), onNewer.mock.calls.length, s.current.source]).toEqual([["before.csv", "after.csv"], 0, { type: "file", path: "/after.csv" }]);
+  // Both are known now, so nothing is asked again.
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("one"), noticed: PLAIN });
+  await act(() => s.current.lookAt("/before.csv"));
+  expect(s.current.look?.older).toBeNull();
 });
 
 it("looks for the names again when the contents of the file are others and the names are gone from their row", async () => {
