@@ -47,8 +47,8 @@ function shaped(t: ReportTable, title: string | undefined, hidden: number[] = []
 /** The report with only what was chosen. */
 export function publication(report: AnalysisReport, choice: PublishChoice): AnalysisReport {
   const { more, printout, ...rest } = report;
-  // They stand among the sentences.
-  delete rest.cautions;
+  // They stand among the sentences, and the last note says where the numbers come from, as in the file.
+  for (const only of ["cautions", "how", "from"] as const) delete rest[only];
   const tables = tablesIn(report, choice.preset).flatMap((t, i) => {
     const key = tableKey(t, i);
     return choice.without.includes(key) ? [] : [shaped(t, choice.titles[key], choice.hidden[key])];

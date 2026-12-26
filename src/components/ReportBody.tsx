@@ -153,6 +153,32 @@ const MoreOfIt: React.FC<{ more: NonNullable<AnalysisReport["more"]>; locale: "a
 };
 
 /** The sentences, drawings, tables and footnotes of one result. `tableId` gives each table an address to go to. */
+/** What the numbers rest on, line by line. */
+export const HowList: React.FC<{ report: AnalysisReport }> = ({ report }) => (
+  <dl className="da-how">
+    {(report.how ?? []).map(([name, value]) => (
+      <div key={name}>
+        <dt>{name}</dt>
+        <dd>
+          <bdi>{setText(value)}</bdi>
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
+export const howTitle = (locale: "ar" | "en") => (locale === "ar" ? "كيف حُسبت هذه النتيجة" : "How this was calculated");
+
+export const HowCalculated: React.FC<{ report: AnalysisReport }> = ({ report }) =>
+  report.how ? (
+    <Disclosure title={howTitle(report.locale)} hint={report.from}>
+      <HowList report={report} />
+    </Disclosure>
+  ) : null;
+
+/** The notes under a report. The last one says where the numbers come from, and so does the fold. */
+export const notesUnder = (report: AnalysisReport) => (report.how ? report.footnotes.filter((f) => !f.includes("Thesis Studio")) : report.footnotes);
+
 export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report: plain, tableId }) => {
   const terms = useTerms(plain.locale);
   const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
@@ -172,13 +198,11 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
       </div>
       {report.more && <MoreOfIt more={report.more} locale={report.locale} />}
       <div className="sheet-meta da-notes">
-        {report.footnotes.map((f, i) => (
-          // The last one says where the numbers come from.
-          <p key={f} className={i > 0 && i === report.footnotes.length - 1 && f.includes("Thesis Studio") ? "da-source" : undefined}>
-            {setText(listInOrder(f, report.locale))}
-          </p>
+        {notesUnder(report).map((f) => (
+          <p key={f}>{setText(listInOrder(f, report.locale))}</p>
         ))}
       </div>
+      <HowCalculated report={report} />
     </LookFrame>
   );
 };

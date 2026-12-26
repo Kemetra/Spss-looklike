@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SAVED, NEW_SETUP, keepTogether, listInOrder, lookOf, numberTables, readLook, setText, type Look } from "./look";
+import { DEFAULT_LOOK, earlierSetups, keepTogether, keptLook, listInOrder, numberTables, readLook, setText, takeLook, type Look } from "./look";
 import type { AnalysisReport } from "./types/dataAnalysis";
 
 const report: AnalysisReport = {
   locale: "ar", title: "r", paragraphs: ["p"], footnotes: [],
   tables: ["أ", "ب"].map((title) => ({ title, headers: ["", "p"], rows: [["x", ".035"]], numbers: [[0.0351]] })),
 };
-const look = (change: Partial<Look>): Look => ({ ...lookOf(DEFAULT_SAVED), ...change });
+const look = (change: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...change });
 const titles = (r: AnalysisReport) => r.tables.map((t) => t.title);
 
 describe("the look of the tables", () => {
@@ -21,19 +21,29 @@ describe("the look of the tables", () => {
     expect(numbered.tables.map((t, i) => ({ ...t, title: report.tables[i].title }))).toEqual(report.tables);
   });
 
-  it("keeps a setup for each thesis, and uses the chosen one", () => {
+  it("comes back from a file as it was, also from the list of setups of older versions", () => {
+    const mine = look({ style: "thesis", font: "Sakkal Majalla", textSize: 16, tableSize: 11, firstTable: 5, digits: 2, zero: true, stars: true, levels: "3", manySamples: true });
+    expect(readLook(JSON.parse(JSON.stringify(keptLook(mine))))).toEqual(mine);
     const setups = [{ name: "MA", font: "Sakkal Majalla", textSize: 16, tableSize: 11 }, { name: "PhD", font: "Arial", textSize: 13, tableSize: 10 }];
-    const saved = readLook({ style: "thesis", firstTable: 5, setups, chosen: 1 });
-    expect(saved.setups).toEqual(setups);
-    expect(lookOf(saved)).toEqual({ style: "thesis", firstTable: 5, font: "Arial", textSize: 13, tableSize: 10 });
+    expect(readLook({ style: "thesis", firstTable: 5, setups, chosen: 1 })).toEqual(look({ style: "thesis", firstTable: 5, font: "Arial", textSize: 13, tableSize: 10 }));
+  });
+
+  it("puts the other setups of an older version aside instead of losing them", () => {
+    const setups = [{ name: "MA", font: "Sakkal Majalla", textSize: 16, tableSize: 11 }, { name: "PhD", font: "Arial", textSize: 13, tableSize: 10 }];
+    takeLook({ style: "thesis", firstTable: 1, setups, chosen: 1 });
+    takeLook({ style: "thesis", firstTable: 1, setups, chosen: 0 });
+    expect(earlierSetups()).toEqual(setups);
+    takeLook({ style: "thesis", firstTable: 1, setups: setups.slice(1), chosen: 0 });
+    expect(earlierSetups()).toEqual(setups);
+    takeLook(null);
+    localStorage.clear();
+    expect(earlierSetups()).toEqual([]);
   });
 
   it("falls back to the default for a saved choice that cannot be used", () => {
-    expect(readLook(null)).toEqual(DEFAULT_SAVED);
-    expect(readLook({ setups: [], chosen: 3 })).toEqual(DEFAULT_SAVED);
-    expect(readLook({ style: "x", firstTable: 2.5, chosen: 1, setups: [{ font: 'A"; }', textSize: 0, tableSize: "9" }] })).toEqual({
-      ...DEFAULT_SAVED, setups: [{ ...NEW_SETUP, font: "A" }],
-    });
+    expect(readLook(null)).toEqual(DEFAULT_LOOK);
+    expect(readLook({ setups: [], chosen: 3 })).toEqual(DEFAULT_LOOK);
+    expect(readLook({ style: "x", firstTable: 2.5, setup: { font: 'A"; }', textSize: 0, tableSize: "9" }, numbers: { digits: 1, zero: "yes", stars: 1 }, analyses: { levels: "7", manySamples: "yes" } })).toEqual({ ...DEFAULT_LOOK, font: "A" });
   });
 
   it("keeps a p-value on one line", () => {

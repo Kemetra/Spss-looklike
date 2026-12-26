@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useKeeper } from "../keep";
+import { analysisStart } from "../look";
 import { samePlace } from "../recentTheses";
 import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetLook, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ReadAs, Reading, ShakeRecord, ThemeSet } from "../types/dataAnalysis";
 import {
@@ -15,6 +16,7 @@ import {
   movePreparation,
   readAsBefore,
   readChoices,
+  readDetails,
   readSession,
   sessionOf,
   type Choices,
@@ -211,12 +213,24 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setLive(false);
   };
 
+  /** What the thesis gave to this form at its beginning. */
+  const begun = useRef(analysisStart());
   const change = (patch: Partial<Choices>) => {
-    if (patch.kind && patch.kind !== choices.kind) startOver();
+    // The same analysis from the list again is a new one only when the thesis says something else now that matters to it.
+    const start = analysisStart();
+    const next = { ...choices };
+    if (choices.levels === begun.current.levels) next.levels = start.levels;
+    if (choices.manySamples === begun.current.manySamples) next.manySamples = start.manySamples;
+    const same = patch.kind === choices.kind;
+    const another = patch.kind !== undefined && (!same || JSON.stringify(readDetails(next)) !== JSON.stringify(readDetails(choices)));
+    if (another) {
+      startOver();
+      begun.current = start;
+    }
     if (patch.kind) setPicking(false);
     // A smallest difference is in the units of one result, so it does not go to another.
     const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
-    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...patch }));
+    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples } : start)), ...patch }));
     setAiDraft(null);
     setError(null);
     setFailed(null);
@@ -348,6 +362,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setData(opened);
     setSource(from);
     setChoices(next);
+    begun.current = { levels: next.levels, manySamples: next.manySamples };
     setPreparation(prepared);
     setLostSteps(0);
     // A file that was just opened stays on the page where it was opened. Work that comes back goes on with its analysis.
@@ -633,6 +648,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setSource(null);
     setLook(null);
     setChoices(NO_CHOICES);
+    begun.current = { levels: NO_CHOICES.levels, manySamples: NO_CHOICES.manySamples };
     setPreparation(NO_PREPARATION);
     setLostSteps(0);
     setPicking(true);

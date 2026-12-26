@@ -4,7 +4,7 @@ import { LookFrame } from "../components/LookFrame";
 import { PageTabs } from "../components/PageTabs";
 import { ModelExplorer } from "../components/model/ModelExplorer";
 import { ReportFigures } from "../components/ReportFigures";
-import { ReportTable, isAnswer } from "../components/ReportBody";
+import { HowCalculated, HowList, ReportTable, howTitle, isAnswer, notesUnder } from "../components/ReportBody";
 import { useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
@@ -206,7 +206,7 @@ const DetailsView: React.FC<{ report: AnalysisReport }> = ({ report }) => {
           ))}
           <section className="details-notes" aria-label={tx("Notes on the method", "ملاحظات على الطريقة")}>
             <h2 className="details-part">{tx("Notes on the method", "ملاحظات على الطريقة")}</h2>
-            {[...(report.more?.notes ?? []), ...report.footnotes].map((f) => (
+            {[...(report.more?.notes ?? []), ...notesUnder(report)].map((f) => (
               <p key={f}>{setText(listInOrder(f, report.locale))}</p>
             ))}
           </section>
@@ -268,28 +268,11 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
           </p>
         </section>
       )}
-      <section aria-label={tx("Where the numbers come from", "من أين جاءت الأرقام")}>
-        <h3 className="evidence-title">{tx("Where the numbers come from", "من أين جاءت الأرقام")}</h3>
-        <dl className="facts">
-          {(report.facts ?? []).map(([name, value]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>
-                <bdi>{value}</bdi>
-              </dd>
-            </div>
-          ))}
-          {result.fileSha256 && (
-            <div>
-              <dt>{tx("Fingerprint of the file", "بصمة الملف")}</dt>
-              <dd dir="ltr" className="facts-code">
-                {result.fileSha256}
-              </dd>
-            </div>
-          )}
-        </dl>
+      <section aria-label={howTitle(report.locale)}>
+        <h3 className="evidence-title">{howTitle(report.locale)}</h3>
+        <HowList report={report} />
         <div className="evidence-notes">
-          {report.footnotes.slice(0, -1).map((f) => (
+          {notesUnder(report).map((f) => (
             <p key={f}>{setText(listInOrder(f, report.locale))}</p>
           ))}
         </div>
@@ -380,6 +363,8 @@ export function ResultWorkspace<T extends string>({
           <EvidenceView report={report} result={result} tools={checks} open={check?.id ?? null} onOpen={(id) => onSelect(id ?? "evidence")} />
         </div>
         {shown === "publish" && <PublishView result={result} fresh={fresh} onSaved={onSaved} />}
+        {/* The evidence has it open, on the page itself. */}
+        {["result", "details", "publish"].includes(shown) && <HowCalculated report={report} />}
         {others.map((x) => (
           <div key={x.id} hidden={shown !== x.id}>
             {x.panel}

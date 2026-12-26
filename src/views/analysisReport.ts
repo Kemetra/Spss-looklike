@@ -19,8 +19,9 @@ import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAI
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
+import { getLook } from "../look";
 import { estimateFigures } from "./estimateFigures";
-import { explainedIn, marksOf, ownMarks, placeOf } from "./reportParts";
+import { explainedIn, guideKey, marksOf, ownMarks, placeOf, sameSide } from "./reportParts";
 
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
 import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
@@ -340,13 +341,21 @@ const ANSWERS = new Set(["min", "q1", "median", "q3", "max"]);
 /** Plain text fragment that keeps "-0.5" and "< .001" readable inside Arabic. */
 const ltr = (s: string, locale: Locale) => (locale === "ar" ? `\u200e${s}\u200e` : s);
 
+/** Three digits, also where the thesis writes other numbers with two. */
 export function formatP(p: number): string {
-  if (p < 0.001) return "< .001";
   // Never round a value above .05 down to .050 or up to 1.000.
-  const text = p > 0.999 ? "> .999" : p.toFixed(3);
-  const shown = text === "0.050" && p !== 0.05 ? p.toFixed(4) : text;
-  return shown.replace(/^0/, "");
+  const text = p < 0.001 ? "< 0.001" : p > 0.999 ? "> 0.999" : p.toFixed(3);
+  // With stars, .010 beside two of them would look wrong.
+  const hides = (text === "0.050" && p !== 0.05) || (text === "0.010" && p < 0.01 && getLook().stars);
+  const shown = hides ? p.toFixed(4) : text;
+  return getLook().zero ? shown : shown.replace("0.", ".");
 }
+
+const STARS: Pair = ["* p < .05, ** p < .01. The value itself is written beside the star.", "\u200e* p < .05\u200e، \u200e** p < .01\u200e. والقيمة نفسها مكتوبة بجانب النجمة."];
+/** Probabilities that are not the p-value of one test, and never get a star. */
+const NO_STARS = new Set(["cvm_p", "same_p", "mean_p", "spread_p", "p_low", "p_high", "p_lowest", "p_highest", "reported_p"]);
+/** The stars of a p-value in a table, for a thesis that wants them. */
+const starsOf = (key: string, p: number | null) => (!getLook().stars || p === null || p >= 0.05 || !PROBABILITIES.has(key) || NO_STARS.has(key) ? "" : p < 0.01 ? "**" : "*");
 
 /** Rounds halves away from zero: 3.4125 is stored as 3.41249999..., and `toFixed` alone would print 3.412. */
 export function fixed(value: number, digits: number): string {
@@ -356,7 +365,8 @@ export function fixed(value: number, digits: number): string {
   return value < 0 ? `-${rounded}` : rounded;
 }
 
-export function formatNumber(key: string, value: number | null): string {
+/** `guide`: the name under which the usual guides know this number, where it is written under another one. */
+export function formatNumber(key: string, value: number | null, guide = key, digits: 2 | 3 = getLook().digits): string {
   if (value === null) return "";
   // "count|V4=5": how many gave this answer.
   key = key.split("|")[0];
@@ -369,7 +379,9 @@ export function formatNumber(key: string, value: number | null): string {
   const size = Math.abs(value);
   // The bias of the samples, and what stands beside it, is read as "none at three decimals".
   if (size > 0 && size < 0.001 && key !== "bias") return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
-  const text = fixed(value, size >= 100 ? 2 : 3);
+  // Two digits never hide that a value is not zero, nor on which side of its usual guide it lies.
+  const two = size >= 100 || (digits === 2 && size >= 0.005 && key !== "bias" && sameSide(guide, Number(fixed(size, 3)), Number(fixed(size, 2))));
+  const text = fixed(value, two ? 2 : 3);
   return Number(text) === 0 ? text.replace("-", "") : text;
 }
 
@@ -1086,7 +1098,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       title: `${tableName(t.id)}${subject}`,
       ...(term(t.id) ? { term: term(t.id) } : {}),
       headers: ["", ...t.columns.map((c) => heading(t, c.label))],
-      rows: t.rows.map((row) => [
+      rows: t.rows.map((row, r) => [
         t.id === "expected" && question
           ? `${question.factor}: ${ends[row.label.key === "from" ? 0 : 1]}`
           : [row.about && label(row.about), rowLabel(t, row.label)].filter(Boolean).join(": "),
@@ -1095,7 +1107,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           if (t.id === "recipe_parts") return partMark(v);
           if (t.columns[i].format === "direction") return L(DIRECTIONS[String(v ?? 0)]);
           if (whole[i] && v !== null) return String(v);
-          return isLevel(i) ? levelText(label(t.subject ?? row.label), v) : formatNumber(t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format)), v);
+          if (isLevel(i)) return levelText(label(t.subject ?? row.label), v);
+          const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
+          return `${formatNumber(key, v, guideKey(t.id, keys[r][i]))}${starsOf(key, v)}`;
         }),
       ]),
       ...(PERSON_TABLES.includes(t.id) ? { onePerRow: true } : {}),
@@ -1486,6 +1500,14 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     [L(["Calculated on", "تاريخ الحساب"]), Number.isNaN(ran.getTime()) ? day : ran.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" })],
     [L(["Programs", "البرامج"]), `Thesis Studio ${result.appVersion}, R ${result.rVersion}`],
   ];
+  const judged = inSpssOrder(result).some((t) => t.columns.some((c) => PROBABILITIES.has(c.format)) || t.rows.some((r) => PROBABILITIES.has(r.format ?? "")));
+  const intervals = [...new Set(tables.flatMap((t) => [...t.headers, ...t.rows.map((r) => r[0])].flatMap((h) => /فترة الثقة (\d+%)|(\d+%) CI/.exec(h)?.slice(1).filter(Boolean) ?? [])))];
+  const how: [string, string][] = [
+    ...(judged ? [[L(["Significance level", "مستوى الدلالة"]), L(["0.05, two-sided", "0.05 من طرفين"])] as [string, string]] : []),
+    ...(intervals.length > 0 ? [[L(["Confidence intervals", "فترات الثقة"]), intervals.map((x) => ltr(x, locale)).join(comma)] as [string, string]] : []),
+    ...facts,
+    ...(typed || !hash ? [] : [[L(["Fingerprint of the file", "بصمة الملف"]), ltr(hash, locale)] as [string, string]]),
+  ];
   return {
     locale,
     title: (about ? `${title}: ${about}` : title) + without,
@@ -1493,8 +1515,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     paragraphs,
     ...(cautions.length > 0 ? { cautions } : {}),
     tables,
-    footnotes,
+    footnotes: tables.some((t) => t.rows.some((row) => row.slice(1).some((cell) => /[\d\u200e]\*{1,2}$/.test(cell)))) ? [...footnotes.slice(0, -1), L(STARS), ...footnotes.slice(-1)] : footnotes,
     facts,
+    how,
+    ...(result.dataName ? { from: L([`Data: “${result.dataName}”`, `البيانات: «${result.dataName}»`]) } : {}),
     ...(figures.length > 0 ? { figures } : {}),
     ...(behind.tables.length + behind.figures.length > 0 ? { more: behind } : {}),
     ...(printout && printout.tables.length > 0 ? { printout } : {}),

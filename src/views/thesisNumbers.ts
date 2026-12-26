@@ -217,7 +217,7 @@ export function agrees(n: ThesisNumber, saved: number): boolean {
   if (n.bound) return n.bound === "<" ? saved < n.value : saved > n.value;
   // Most pairs are far apart. Rounding is slow, and a long thesis compares millions of pairs.
   if (Math.abs(n.value - saved) > 0.5 * 10 ** -n.decimals + 0.002 + Math.abs(saved) * 1e-11) return false;
-  // The app shows three decimals, so 3.4449 may have been read as 3.445 and written as 3.45.
+  // Seen with three decimals, as SPSS and the app show it, 3.4449 may have been read as 3.445 and written as 3.45.
   const shown = Math.sign(saved) * Number(`${Math.round(Number(`${Math.abs(saved).toPrecision(12)}`) * 1000 + 1e-9)}e-3`);
   const near = (x: number) => Math.abs(n.value - x) <= 0.5 * 10 ** -n.decimals + 1e-9;
   if (n.decimals > 12) return Math.abs(n.value - saved) <= 0.5 * 10 ** -n.decimals * (1 + 1e-6);

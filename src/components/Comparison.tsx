@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { useI18n } from "../i18n";
 import { repeatText } from "../i18n/repeat";
+import { useLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "../views/analysisReport";
 import { changedTables } from "../views/compareResults";
@@ -16,9 +17,11 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
   const t = repeatText[locale];
   const same = sameNumbers(before, after);
   const { words, terms } = useThesisNames();
+  const look = useLook();
   const [was, is] = useMemo(
     () => [renamed(before, names), after].map((r) => reportWith(buildReport(translated(r, sayIn(words, locale)), locale), terms[locale])),
-    [before, after, names, words, terms, locale],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- The numbers in it are written as the look says.
+    [before, after, names, words, terms, locale, look],
   );
   const tables = useMemo(() => changedTables(was, is), [was, is]);
   if (same) return <p>{t.identical}</p>;

@@ -1,3 +1,4 @@
+import { analysisStart } from "../look";
 import type { AiAnalysis, AiColumn, AiStep } from "../types/ai";
 import type { AnalysisKind, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, readChoices, type Choices } from "./analysisChoices";
@@ -51,14 +52,15 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   const group = needsGroup ? (step.group ?? "") : "";
   if ((needsOutcome && !outcome) || (needsGroup && !group) || variables.length < minVariables) return null;
   const one = variables.length === 1;
+  const start = { ...NO_CHOICES, ...analysisStart() };
   const choices: Choices =
     kind === "mediation"
-      ? { ...NO_CHOICES, kind, outcome, focal: group, mediators: variables }
+      ? { ...start, kind, outcome, focal: group, mediators: variables }
       : kind === "moderation"
-        ? { ...NO_CHOICES, kind, outcome, focal: group, moderator: variables[0] }
+        ? { ...start, kind, outcome, focal: group, moderator: variables[0] }
         : kind === "factorial"
-          ? { ...NO_CHOICES, kind, outcome, group, second: variables[0] }
-          : { ...NO_CHOICES, kind, outcome, group, chosen: minVariables > 0 ? variables : [] };
+          ? { ...start, kind, outcome, group, second: variables[0] }
+          : { ...start, kind, outcome, group, chosen: minVariables > 0 ? variables : [] };
   if ((kind === "moderation" || kind === "factorial") && !one) return null;
   // The form drops what does not fit it, so a step fits when nothing was dropped.
   const form = readChoices(data, choices);

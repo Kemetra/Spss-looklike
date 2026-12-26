@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from "react";
 import { ChevronDown, FileDown, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
+import { Choice } from "../components/Choice";
 import { Disclosure } from "../components/Disclosure";
 import { ReportBody } from "../components/ReportBody";
 import { useRoom } from "../components/useRoom";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { looksText } from "../i18n/looks";
-import { LOOK_STYLES, isNumbered, numberTables, setLook, useLook } from "../look";
+import { LOOK_STYLES, changeLook, isNumbered, numberTables, useLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { plainTitle } from "./presentation";
@@ -41,7 +42,7 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
     setState({});
   };
   const inLanguage = (l: "ar" | "en", all = false) => buildReport(translated(result, sayIn(files.words, l)), l, all);
-  const whole = useMemo(() => inLanguage(files.shown), [result, files.words, files.shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const whole = useMemo(() => inLanguage(files.shown), [result, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useMemo(() => numberTables(publication(whole, choice), look), [whole, choice, look]);
   const offered = tablesIn(whole, choice.preset);
   const people = result.printout?.some((t) => t.id === "pls_answers") ?? false;
@@ -88,22 +89,15 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
             </label>
           ))}
         </fieldset>
-        <fieldset>
-          <legend>{looksText[locale].title}</legend>
-          <div className="segmented" role="group" aria-label={looksText[locale].title}>
-            {LOOK_STYLES.map((s) => (
-              <button key={s} type="button" aria-pressed={look.style === s} onClick={() => setLook({ style: s })}>
-                {looksText[locale].styles[s][0]}
-              </button>
-            ))}
-          </div>
+        <div>
+          <Choice label={looksText[locale].title} value={look.style} options={LOOK_STYLES.map((style) => ({ value: style, label: looksText[locale].styles[style][0] }))} onChange={(style) => changeLook({ style })} />
           {isNumbered(look) && (
             <label className="publish-number">
               {looksText[locale].firstTable}
-              <input className="input" type="number" min={1} max={999} dir="ltr" value={look.firstTable} onChange={(e) => setLook({ firstTable: Number(e.target.value) })} />
+              <input className="input" type="number" min={1} max={999} dir="ltr" value={look.firstTable} onChange={(e) => changeLook({ firstTable: Number(e.target.value) })} />
             </label>
           )}
-        </fieldset>
+        </div>
         <Disclosure title={tx("What is in it", "محتوى الملف")} hint={tx(`${page.tables.length} of ${offered.length} tables`, `${page.tables.length} من ${offered.length} جدول`)}>
           {tick(tx("The sentences", "الجمل المكتوبة"), choice.sentences, (sentences) => set({ sentences }))}
           {whole.figures && whole.figures.length > 0 && tick(tx("The drawings", "الرسوم"), choice.drawings, (drawings) => set({ drawings }))}

@@ -1,5 +1,6 @@
-//! The saved output file: every result the person kept, as JSON. The screen owns its contents;
-//! this module makes sure that a file is ours, and that saving never leaves half a file.
+//! The saved files of the app, as JSON: a thesis with every result the person kept, and their
+//! settings. The screen owns the contents; this module makes sure that a file is ours, and that
+//! saving never leaves half a file.
 
 use crate::dataset::{extension, read_limited, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
@@ -12,11 +13,27 @@ pub const EXTENSION: &str = "tsout";
 const FORMAT: &str = "thesis-studio-output";
 /// 2: more than one data file in the list. The screen writes 1 while there is one, so that an older version can open it.
 const VERSION: u64 = 2;
+/// The choices of a person, to take them to another computer.
+const SETTINGS_EXTENSION: &str = "tsset";
+const SETTINGS_FORMAT: &str = "thesis-studio-settings";
+const SETTINGS_VERSION: u64 = 1;
+
+/// What a file with this name has to say about itself.
+fn kind_of(path: &Path) -> (&'static str, u64) {
+    match extension(path).as_str() {
+        SETTINGS_EXTENSION => (SETTINGS_FORMAT, SETTINGS_VERSION),
+        _ => (FORMAT, VERSION),
+    }
+}
 
 pub fn save(path: &Path, doc: &Value) -> CoreResult<()> {
-    if extension(path) != EXTENSION {
+    let (what, ending) = match doc["format"].as_str() {
+        Some(SETTINGS_FORMAT) => ("settings", SETTINGS_EXTENSION),
+        _ => ("output", EXTENSION),
+    };
+    if extension(path) != ending {
         return Err(CoreError::InvalidArgument(format!(
-            "The output file name must end in .{EXTENSION}"
+            "The {what} file name must end in .{ending}"
         )));
     }
     let bytes = serde_json::to_vec(doc)?;
@@ -44,12 +61,13 @@ pub(crate) fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 pub fn open(path: &Path) -> CoreResult<Value> {
     let unreadable = || CoreError::data("output_unreadable", "");
     let doc: Value = serde_json::from_slice(&read_limited(path)?).map_err(|_| unreadable())?;
-    if doc["format"] != FORMAT {
+    let (format, version) = kind_of(path);
+    if doc["format"] != format {
         return Err(unreadable());
     }
     match doc["v"].as_u64() {
-        Some(1..=VERSION) => Ok(doc),
-        Some(v) if v > VERSION => Err(CoreError::data("output_newer", "")),
+        Some(v) if (1..=version).contains(&v) => Ok(doc),
+        Some(v) if v > version => Err(CoreError::data("output_newer", "")),
         _ => Err(unreadable()),
     }
 }

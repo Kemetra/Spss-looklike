@@ -1095,6 +1095,20 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
         .save_output_file(dir.path().join("data.sav").to_str().unwrap(), &doc(1.0))
         .is_err());
 
+    // Settings have a name of their own, and neither file passes for the other.
+    let mine = dir.path().join("إعداداتي.tsset");
+    let mine = mine.to_str().unwrap();
+    let settings = |v: u64| json!({ "format": "thesis-studio-settings", "v": v, "textSize": 115 });
+    svc.save_output_file(mine, &settings(1)).unwrap();
+    assert_eq!(svc.open_output_file(mine).unwrap(), settings(1));
+    assert!(svc.save_output_file(mine, &doc(1.0)).is_err());
+    svc.save_output_file(mine, &settings(2)).unwrap();
+    assert_eq!(code(svc.open_output_file(mine)), "output_newer");
+    std::fs::write(mine, doc(1.0).to_string()).unwrap();
+    assert_eq!(code(svc.open_output_file(mine)), "output_unreadable");
+    std::fs::write(path, settings(1).to_string()).unwrap();
+    assert_eq!(code(svc.open_output_file(path)), "output_unreadable");
+
     assert_eq!(svc.load_outputs_draft().unwrap(), None);
     svc.save_outputs_draft(&doc(3.0)).unwrap();
     assert_eq!(svc.load_outputs_draft().unwrap(), Some(doc(3.0)));

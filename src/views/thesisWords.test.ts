@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { READY_TERMS } from "../i18n/words";
-import { DEFAULT_SAVED, lookOf } from "../look";
+import { DEFAULT_LOOK } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, decide, resolve, tableKeys, type Chapter } from "./chapter";
@@ -20,7 +20,7 @@ const words = (patch: Partial<ThesisWords>): ThesisWords => ({ ...NO_WORDS, ...p
 const foundIn = (items: AnalysisItem[], chapter: Chapter | null = null) => namesIn({ items, chapter, papers: NO_PAPERS, prior: NO_BOARD, viva: {}, comments: [], data: null });
 /** A translation for every name, that no other text holds. */
 const allNames = (items: AnalysisItem[]) => words({ names: foundIn(items).map((f, i) => ({ name: f.name, ar: `«اسم${i}»`, en: `<name${i}>` })) });
-const look = lookOf(DEFAULT_SAVED);
+const look = DEFAULT_LOOK;
 
 describe("names in both languages", () => {
   it("change every name of a result, and none of its numbers", () => {
