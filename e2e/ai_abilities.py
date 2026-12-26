@@ -168,7 +168,7 @@ def main():
             shell.thesis(page, "اكتب فصل النتائج")
             for n in range(3):
                 expect(page.locator("article").nth(n)).to_contain_text(HYPOTHESES[n])
-            review = page.locator("section[aria-label='راجعه قبل المشرف']")
+            review = shell.part(page, "راجعه قبل المشرف")
             review.get_by_label("نص من Word").check()
             review.get_by_role("textbox").fill("اختلف المتوسطان.\nوهذا يثبت أن النوع يسبب الرضا عند الجميع.")
             button("راجع النص", review).click()

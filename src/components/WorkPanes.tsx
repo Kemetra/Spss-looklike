@@ -5,7 +5,7 @@ import "../styles/workspace.css";
 
 const WIDTH_KEY = "thesis-studio-setup-width";
 const FOLD_KEY = "thesis-studio-setup-folded";
-export const SETUP = { least: 272, usual: 330, wide: 440, most: 640 };
+export const SETUP = { least: 272, usual: 330, wide: 440, chapter: 390, most: 640 };
 
 /** A choice about the screen that this computer remembers. */
 export const read = (key: string) => {
@@ -52,8 +52,10 @@ interface Focus {
   /** The result alone, without the menu and the choices. */
   focused: boolean;
   setFocused: (on: boolean) => void;
+  /** Brings the choices back beside the result. */
+  unfold: () => void;
 }
-const FocusContext = createContext<Focus>({ focused: false, setFocused: () => {} });
+const FocusContext = createContext<Focus>({ focused: false, setFocused: () => {}, unfold: () => {} });
 export const useFocus = () => useContext(FocusContext);
 
 /** The choices of an analysis beside its result. The line between them can be moved, and the choices fold to a strip. */
@@ -64,19 +66,25 @@ export const WorkPanes: React.FC<{
   strip: string;
   /** Drawings and long lists of axes begin with more room, and keep a width of their own. */
   wide?: boolean;
+  /** The parts of the chapter have a width of their own too. */
+  place?: "chapter";
   /** There is no result yet, and the choices take the whole page. */
   alone?: boolean;
   /** There is a result to read. */
   done?: boolean;
   children: React.ReactNode;
-}> = ({ setupLabel, setup, strip, wide = false, alone = false, done = false, children }) => {
+}> = ({ setupLabel, setup, strip, wide = false, place, alone = false, done = false, children }) => {
   const { dir, tx } = useI18n();
-  const key = wide ? `${WIDTH_KEY}-wide` : WIDTH_KEY;
-  const usual = wide ? SETUP.wide : SETUP.usual;
+  const key = place ? `${WIDTH_KEY}-${place}` : wide ? `${WIDTH_KEY}-wide` : WIDTH_KEY;
+  const usual = place ? SETUP[place] : wide ? SETUP.wide : SETUP.usual;
+  const foldKey = place ? `${FOLD_KEY}-${place}` : FOLD_KEY;
+  const [hide, showAgain] = place
+    ? [tx(`Hide: ${setupLabel}`, `أخفِ ${setupLabel}`), tx(`Show: ${setupLabel}`, `أظهر ${setupLabel}`)]
+    : [tx("Hide the choices", "أخفِ الاختيارات"), tx("Show the choices", "أظهر الاختيارات")];
   const [widths, setWidths] = useState<Record<string, number>>({});
   const width = widths[key] ?? within(Number(read(key)) || usual);
   const setWidth = useCallback((to: number) => setWidths((w) => ({ ...w, [key]: to })), [key]);
-  const [folded, setFolded] = useState(() => read(FOLD_KEY) === "yes");
+  const [folded, setFolded] = useState(() => read(foldKey) === "yes");
   const [focused, setFocused] = useState(false);
   const narrow = useNarrow();
   const panes = useRef<HTMLDivElement | null>(null);
@@ -84,7 +92,11 @@ export const WorkPanes: React.FC<{
 
   const fold = (on: boolean) => {
     setFolded(on);
-    keep(FOLD_KEY, on ? "yes" : "no");
+    keep(foldKey, on ? "yes" : "no");
+  };
+  const unfold = () => {
+    setFocused(false);
+    if (folded) fold(false);
   };
   const resize = (to: number) => {
     const next = within(to);
@@ -99,10 +111,10 @@ export const WorkPanes: React.FC<{
   });
   useEffect(() => {
     const all = panes.current?.clientWidth ?? 0;
-    setFolded(read(FOLD_KEY) === "yes" || (done && all > 0 && (narrow || all - taken.current < RESULT_LEAST)));
+    setFolded(read(foldKey) === "yes" || (done && all > 0 && (narrow || all - taken.current < RESULT_LEAST)));
     // There is nothing to look at alone any more, and the choices are needed.
     if (!done) setFocused(false);
-  }, [done, narrow]);
+  }, [done, narrow, foldKey]);
 
   // The menu and the bar above belong to the shell, which only needs to know that they are not wanted now.
   useEffect(() => {
@@ -130,17 +142,17 @@ export const WorkPanes: React.FC<{
   const hidden = !alone && (folded || focused);
 
   return (
-    <FocusContext.Provider value={{ focused, setFocused }}>
-      <div ref={panes} className="panes" data-folded={hidden || undefined} data-alone={alone || undefined} data-stacked={narrow || undefined} style={{ "--setup-width": `${width}px` } as React.CSSProperties}>
+    <FocusContext.Provider value={{ focused, setFocused, unfold }}>
+      <div ref={panes} className="panes" data-place={place} data-folded={hidden || undefined} data-alone={alone || undefined} data-stacked={narrow || undefined} style={{ "--setup-width": `${width}px` } as React.CSSProperties}>
         {/* Hidden and not taken away, so that nothing typed is lost. */}
         <div className="pane-setup" hidden={hidden}>
-          {!alone && <button type="button" className="pane-fold" onClick={() => fold(true)} title={tx("Hide the choices", "أخفِ الاختيارات")} aria-label={tx("Hide the choices", "أخفِ الاختيارات")}>
+          {!alone && <button type="button" className="pane-fold" onClick={() => fold(true)} title={hide} aria-label={hide}>
             <Close size={17} aria-hidden="true" />
           </button>}
           {setup}
         </div>
         {hidden && !focused && (
-          <button type="button" className="pane-strip" onClick={() => fold(false)} title={tx("Show the choices", "أظهر الاختيارات")}>
+          <button type="button" className="pane-strip" onClick={() => fold(false)} title={showAgain}>
             <Open size={17} aria-hidden="true" />
             <span>{strip}</span>
           </button>

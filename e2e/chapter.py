@@ -49,9 +49,9 @@ def main():
             shot = lambda name: page.screenshot(path=SHOTS / f"chapter-{name}.png")
 
             def whole(name):
-                """The page scrolls inside the window, so the window grows for the picture."""
+                """The chapter scrolls inside its pane, so the window grows for the picture."""
                 size = page.viewport_size
-                tall = page.evaluate("document.querySelector('.main-content').scrollHeight") + 120
+                tall = page.evaluate("Math.max(...[...document.querySelectorAll('.pane-setup, .pane-main')].map((e) => e.scrollHeight))") + 120
                 page.set_viewport_size({"width": size["width"], "height": tall})
                 shot(name)
                 page.set_viewport_size(size)
@@ -83,30 +83,41 @@ def main():
                 "هل يختلف الرضا حسب مكان السكن؟"
             )
             button("أضف").click()
-            cards = page.locator("article")
+            cards = page.locator("article.cw-part")
             expect(cards).to_have_count(4)
-            expect(cards.nth(1).locator("select").first).to_have_value("null")
-            expect(cards.nth(3).locator("select").first).to_have_value("question")
+            expect(shell.part(page, 1).locator("select").first).to_have_value("null")
+            expect(shell.part(page, 3).locator("select").first).to_have_value("question")
+            # One part is open at a time.
+            expect(cards.locator("[aria-expanded=true]")).to_have_count(1)
             for n in range(3):
-                cards.nth(n).get_by_role("button", name=re.compile("^اربط: ")).first.click()
+                shell.part(page, n).get_by_role("button", name=re.compile("^اربط: ")).first.click()
                 expect(cards.nth(n).get_by_role("status")).to_contain_text("القرار: ")
-            expect(cards.nth(0).get_by_role("status")).to_have_text(re.compile("تدعم النتائج الفرض"))
-            expect(cards.nth(1).get_by_role("status")).to_contain_text("لا يمكن رفض الفرض الصفري")
+                # The page beside it says the same, and stands at the same hypothesis.
+                expect(page.locator(".ch-part[data-current]")).to_contain_text("القرار: ")
+            expect(cards.nth(0)).to_contain_text("مدعوم")
+            expect(cards.nth(1)).to_contain_text("لم يُرفض الفرض الصفري")
+            expect(shell.part(page, 0).get_by_role("status")).to_have_text(re.compile("تدعم النتائج الفرض"))
+            expect(shell.part(page, 1).get_by_role("status")).to_contain_text("لا يمكن رفض الفرض الصفري")
             whole("2-linked")
             # The stated direction counts.
-            direction = cards.nth(0).get_by_label("الاتجاه المذكور في الفرض")
+            direction = shell.part(page, 0).get_by_label("الاتجاه المذكور في الفرض")
             direction.select_option("-1")
             expect(cards.nth(0).get_by_role("status")).to_contain_text("عكس الاتجاه المتوقع")
             direction.select_option("1")
             cards.nth(0).get_by_label("تفسيرك").fill("كلام الباحث هنا.")
-            # Deleting can be undone.
-            cards.nth(3).get_by_role("button", name="احذف").click()
+            expect(page.locator(".publish-page")).to_contain_text("كلام الباحث هنا.")
+            # Deleting can be undone, in the place where the hypothesis was.
+            shell.part(page, 3).get_by_role("button", name="احذف").click()
             expect(cards).to_have_count(3)
             button("تراجع").click()
             expect(cards).to_have_count(4)
+            # From the page to the part that it shows, also while the parts are folded away.
+            button("أخفِ أجزاء الفصل").click()
+            button("عدّل: الفرض الثاني").click()
+            expect(cards.nth(1).locator("h2 > button")).to_have_attribute("aria-expanded", "true")
+            shell.alone(page, "الفصل فقط", "أظهر كل شيء")
 
             # 3. The Word file has the same words and numbers as the results.
-            button("شاهد الفصل").click()
             page.get_by_role("heading", name="ملخص القرارات").wait_for()
             expect(page.locator(".title-term")).to_have_count(0)
             whole("3-preview")
@@ -137,6 +148,7 @@ def main():
             # The supporting tables stand at the end, and no row of a chapter with every table in its place is missing.
             assert heads.index("الجداول التفصيلية") > heads.index("ملخص القرارات"), heads
             cells = lambda d: sorted("|".join(MARKS.sub("", c.text) for c in row.cells) for t in d.tables for row in t.rows)
+            shell.part(page, "العنوان")
             page.get_by_role("combobox", name="الجداول التفصيلية").select_option(label="كل جدول مع نتيجته")
             page.get_by_role("heading", name="الجداول التفصيلية").wait_for(state="detached")
             os.remove(saved)
@@ -157,21 +169,21 @@ def main():
             nav("المخرجات")
             shell.thesis(page, "اكتب فصل النتائج")
             expect(cards).to_have_count(4)
-            expect(cards.nth(0).get_by_label("تفسيرك")).to_have_value("كلام الباحث هنا.")
+            expect(shell.part(page, 0).get_by_label("تفسيرك")).to_have_value("كلام الباحث هنا.")
+            shell.part(page, "العنوان")
             expect(page.get_by_role("combobox", name="الجداول التفصيلية")).to_have_value("end")
 
             # 5. A deleted result is named, and nothing breaks.
-            page.locator(".ch-link .link").first.click()
+            shell.part(page, 0).locator(".ch-link .link").first.click()
             shell.result_menu(page, "remove")
             shell.thesis(page, "اكتب فصل النتائج")
-            expect(cards.nth(0)).to_contain_text("نتيجة مرتبطة حُذفت من القائمة")
+            expect(shell.part(page, 0)).to_contain_text("نتيجة مرتبطة حُذفت من القائمة")
 
             # 6. Both languages, every supported size.
-            button("شاهد الفصل").click()
             for lang in ("ar", "en"):
                 for size in ((1024, 680), (1280, 860)):
                     page.set_viewport_size({"width": size[0], "height": size[1]})
-                    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth"), f"{lang} {size}"
+                    assert not page.evaluate("document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.work-area, .pane-setup, .pane-main')].some((e) => e.scrollWidth > e.clientWidth)"), f"{lang} {size}"
                     shot(f"6-{lang}-{size[0]}")
                 if lang == "en":
                     whole("6-en-whole")

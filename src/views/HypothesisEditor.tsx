@@ -1,0 +1,159 @@
+import React from "react";
+import { ArrowDown, ArrowUp, CircleHelp, Link2, Trash2 } from "lucide-react";
+import { LinkEditor } from "../components/LinkEditor";
+import { Mixed } from "../components/Mixed";
+import { OldNumbers } from "../components/OldNumbers";
+import { useI18n } from "../i18n";
+import { chapterText, documentText } from "../i18n/chapter";
+import type { DatasetSummary } from "../types/dataAnalysis";
+import { disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
+import type { ChapterEntry } from "./chapterEntries";
+import type { AnalysisItem, OutputItem } from "./outputs";
+
+const KINDS: HypothesisKind[] = ["research", "null", "question"];
+
+/** One hypothesis of the chapter: its words, the results that answer it, and what the person says of them. */
+export const HypothesisEditor: React.FC<{
+  entry: ChapterEntry;
+  chapter: Chapter;
+  items: OutputItem[];
+  data: DatasetSummary | null;
+  /** The title of a result in the language of the screen. */
+  titleShown: (item: AnalysisItem) => string;
+  onEdit: (patch: Partial<Hypothesis>) => void;
+  /** null: it is the first or the last already. */
+  onUp: (() => void) | null;
+  onDown: (() => void) | null;
+  onRemove: () => void;
+  onShowResult: (itemId: string) => void;
+  onChooser: () => void;
+  /** The hypothesis after it. */
+  next: { name: string; onOpen: () => void } | null;
+}> = ({ entry: { h, linked, decision }, chapter, items, data, titleShown, onEdit, onUp, onDown, onRemove, onShowResult, onChooser, next }) => {
+  const { locale } = useI18n();
+  const t = chapterText[locale];
+  const d = documentText(locale, chapter.feminine);
+  const free = items.filter((i): i is AnalysisItem => i.kind === "analysis" && !h.results.some((l) => l.itemId === i.id));
+  const suggested = linked.length === 0 ? suggest(h.text, h.results, items) : [];
+  const others = disagreements(linked, items, locale);
+  const link = (id: string) => id && onEdit({ results: [...h.results, newLink(id)] });
+  const isGone = (l: LinkedResult) => !items.some((i) => i.id === l.itemId);
+  return (
+    <>
+      <textarea
+        className="textarea"
+        rows={2}
+        dir="auto"
+        aria-label={t.hypothesisText}
+        value={h.text}
+        onChange={(e) => onEdit({ text: e.target.value, ...(h.kind === kindOf(h.text) ? { kind: kindOf(e.target.value) } : {}) })}
+      />
+      <label className="da-field">
+        <span>{t.kind}</span>
+        <select className="select" value={h.kind} onChange={(e) => onEdit({ kind: KINDS.find((k) => k === e.target.value) ?? "research" })}>
+          {KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t.kinds[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {linked.map((one) => (
+        <LinkEditor
+          key={one.item.id}
+          linked={one}
+          text={h.kind === "research" ? h.text : null}
+          old={<OldNumbers item={one.item} data={data} />}
+          appendix={chapter.appendix === true}
+          onShow={() => onShowResult(one.item.id)}
+          onRemove={() => onEdit({ results: h.results.filter((l) => l !== one.link) })}
+          onChange={(to) => onEdit({ results: h.results.map((l) => (l === one.link ? to : l)) })}
+        />
+      ))}
+      {h.results.some(isGone) && (
+        <div className="callout callout-warn row-wrap">
+          <span>{t.gone}</span>
+          <button type="button" className="btn btn-sm" onClick={() => onEdit({ results: h.results.filter((l) => !isGone(l)) })}>
+            {t.forget}
+          </button>
+        </div>
+      )}
+      {suggested.length > 0 && (
+        <div className="stack ch-suggest">
+          <p className="sheet-meta">{t.suggested}</p>
+          {suggested.map((i) => (
+            <div key={i.id} className="row-wrap">
+              <button type="button" className="btn btn-sm" onClick={() => link(i.id)} aria-label={`${t.link}: ${titleShown(i)}`}>
+                <Link2 size={15} aria-hidden="true" />
+                {t.link}
+              </button>
+              <Mixed>{titleShown(i)}</Mixed>
+            </div>
+          ))}
+        </div>
+      )}
+      {free.length > 0 && (
+        <label className="da-field">
+          <span>{t.linkOther}</span>
+          <select className="select" value="" onChange={(e) => link(e.target.value)}>
+            <option value="">{t.choose}</option>
+            {free.map((i) => (
+              <option key={i.id} value={i.id}>
+                {titleShown(i)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {others.length > 0 && (
+        <div className="callout callout-warn">
+          <p>{t.disagree}</p>
+          {others.map((i) => (
+            <button key={i.id} type="button" className="link" onClick={() => onShowResult(i.id)}>
+              <Mixed>{titleShown(i)}</Mixed>
+            </button>
+          ))}
+        </div>
+      )}
+      {h.kind !== "question" && (
+        <p role="status" className="ch-decision">
+          {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${d.decision(decision)}`}
+        </p>
+      )}
+      {linked.length === 0 && suggested.length === 0 && (
+        <p className="row-wrap">
+          <button type="button" className="btn btn-sm" onClick={onChooser}>
+            <CircleHelp size={16} aria-hidden="true" />
+            {t.whichAnalysis}
+          </button>
+          <span className="sheet-meta">{t.whichHint}</span>
+        </p>
+      )}
+      <label className="da-field">
+        <span>{t.comment}</span>
+        <textarea className="textarea ch-comment" rows={4} dir={h.comment ? "auto" : undefined} placeholder={t.commentHint} value={h.comment} onChange={(e) => onEdit({ comment: e.target.value })} />
+      </label>
+      <div className="cw-foot">
+        {next && (
+          <button type="button" className="btn btn-sm" onClick={next.onOpen}>
+            {t.next(next.name)}
+          </button>
+        )}
+        <span className="cw-order">
+          <button type="button" className="btn btn-sm" aria-label={t.up} title={t.up} onClick={onUp ?? undefined} disabled={!onUp}>
+            <ArrowUp size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-sm" aria-label={t.down} title={t.down} onClick={onDown ?? undefined} disabled={!onDown}>
+            <ArrowDown size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="btn btn-sm" onClick={onRemove}>
+            <Trash2 size={15} aria-hidden="true" />
+            {t.remove}
+          </button>
+        </span>
+      </div>
+    </>
+  );
+};

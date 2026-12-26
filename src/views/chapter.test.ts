@@ -22,6 +22,21 @@ const textOf = (r: AnalysisReport) => r.blocks!.flatMap((b) => ("text" in b ? [b
 const tablesOf = (r: AnalysisReport) => r.blocks!.filter((b): b is Extract<ReportBlock, { type: "table" }> => b.type === "table");
 const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en"), h.text);
 
+describe("what a line of a model says about the other factors", () => {
+  const labels = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => findingsOf(r, locale).filter((f) => f.key !== "model").map((f) => f.label);
+  const keep = (r: DataAnalysisResult, ...keys: string[]): DataAnalysisResult => ({ ...r, tables: r.tables.map((t) => (["coefficients", "factor_shares"].includes(t.id) ? { ...t, rows: t.rows.filter((row) => keys.includes(row.label.key)) } : t)) });
+  it("is that they are held constant, and nothing when there are none", () => {
+    expect(labels(results.robust)).toEqual(["“Mean ease” with “Mean satisfaction”, the other factors held constant", "“Mean interaction” with “Mean satisfaction”, the other factors held constant"]);
+    const one = keep(results.robust, "constant", "V17");
+    expect(labels(one)).toEqual(["“Mean ease” with “Mean satisfaction”"]);
+    expect(labels(one, "ar")).toEqual(["«Mean ease» مع «Mean satisfaction»"]);
+    expect(labels(results.counts_poisson)).toEqual(["“Motivation” with “Questions asked”"]);
+    expect(labels(results.counts_wide).every((l) => l.endsWith("the other factors held constant"))).toBe(true);
+    // Two groups of one factor are no two factors.
+    expect(labels(keep(results.whole_factor, "constant", "V4", "V4=2", "V4=3")).some((l) => l.includes("held constant"))).toBe(false);
+  });
+});
+
 describe("reading hypotheses", () => {
   it("drops the numbering and tells a null hypothesis and a question apart", () => {
     const list = parseHypotheses("H1: Ease affects satisfaction\n\n2) There is no difference between men and women\nH0: The groups are equal\nRQ3: What do students think?\n- Ease does not affect satisfaction");

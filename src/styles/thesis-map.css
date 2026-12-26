@@ -65,6 +65,9 @@
 .tm-options label:hover { border-color: var(--accent); }
 .tm-options label.tm-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .tm-options label:focus-within { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.tm-means { display: grid; gap: 6px; }
+.tm-means p, .tm-means figure, .tm-means blockquote { margin: 0; }
+.tm-means figure { margin-top: 4px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border-subtle); color: var(--text-muted); font-size: var(--text-sm); }
 
 /* The names that the file does not have */
 .tm-names ul { display: grid; margin: 0; padding: 0; list-style: none; }

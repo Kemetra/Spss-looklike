@@ -3,7 +3,7 @@ import { ARABIC_RUN } from "../components/RText";
 import { outputsText } from "../i18n/outputs";
 import { STARTERS, scriptFacts, scriptText } from "../i18n/scripts";
 import { spssFilesText } from "../i18n/spssFiles";
-import { numberTables, type Look } from "../look";
+import { getLook, numberTables, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { isOfPeople } from "./furtherReport";
@@ -25,9 +25,19 @@ export const hasAnswers = (result: DataAnalysisResult) => result.printout?.some(
 /** Whether one of the results holds something about single people, for a page in a browser that has it. */
 export const hasPeople = (items: OutputItem[]) => items.some((i) => i.kind === "analysis" && (hasAnswers(i.result) || i.result.tables.some((t) => isOfPeople(t.id))));
 
+/** Every list asks for the titles, and the title of a result needs its whole report. */
+const titles = new WeakMap<DataAnalysisResult, { look: Look } & Partial<Record<Locale, string>>>();
+function titleOfResult(result: DataAnalysisResult, locale: Locale): string {
+  const look = getLook();
+  const before = titles.get(result);
+  const known = before?.look === look ? before : { look };
+  titles.set(result, known);
+  return (known[locale] ??= buildReport(result, locale).title);
+}
+
 export function titleOf(item: OutputItem, locale: Locale): string {
   if (item.title) return item.title;
-  if (item.kind === "analysis") return buildReport(item.result, locale).title;
+  if (item.kind === "analysis") return titleOfResult(item.result, locale);
   if (item.kind === "script") {
     const line = firstLine(item.code);
     return `${outputsText[locale].script}${line && `: ${line}`}`;

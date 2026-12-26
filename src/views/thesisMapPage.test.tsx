@@ -167,6 +167,100 @@ describe("the start of a map", () => {
   });
 });
 
+describe("hypotheses with one outcome", () => {
+  const pair = ["Ease has a positive effect on satisfaction", "Support has a positive effect on satisfaction"];
+  const methods = "Multiple regression tests the factors together.";
+  beforeEach(() => {
+    vi.spyOn(api, "readPlan").mockResolvedValue({ ...plan, lines: [line("Research hypotheses", 1), ...pair.map((t) => line(`${t}.`)), line("Statistical analysis", 1), line(methods)] });
+    // The names of the sample results are those of these columns.
+    const names: Record<string, string> = { "Mean satisfaction": "Satisfaction", "Mean ease": "Ease", "Mean interaction": "Support" };
+    const told = JSON.parse(JSON.stringify(results.robust), (_, v) => (typeof v === "string" ? (names[v] ?? v) : v)) as DataAnalysisResult;
+    vi.spyOn(api, "runDataAnalysis").mockReset().mockResolvedValue(told);
+  });
+  const chosen = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.variables);
+
+  it("wait for the person, who sees what the plan says and what both ways mean", async () => {
+    await begin(null);
+    await press("Draw the map");
+    const question = screen.getByRole("group", { name: "2 hypotheses speak of one outcome, “Satisfaction”. How should they be tested?" });
+    expect(within(question).getByLabelText("Each one alone")).not.toBeChecked();
+    expect(within(question).getByText(/what each factor adds/)).toBeInTheDocument();
+    expect(within(question).getByText(/how each factor goes with the outcome/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Approve/ })).toBeDisabled();
+    expect(screen.getByText(/Answer one question first/)).toBeInTheDocument();
+    expect(within(question).getByText(methods)).toBeInTheDocument();
+    expect(within(question).getByText("Your plan says, in “Statistical analysis”:")).toBeInTheDocument();
+    alone();
+    fireEvent.click(within(question).getByLabelText("Each one alone"));
+    expect(within(question).queryByText(/what each factor adds/)).not.toBeInTheDocument();
+    await press("Approve, and run 2 analyses");
+    expect(chosen()).toEqual([["V3"], ["V4"]]);
+    expect(JSON.stringify(now.outputs.items[0])).toContain("chosen before the results: Each one alone.");
+  });
+
+  it("share one analysis after a press, which runs once and answers each of them by its own line", async () => {
+    await begin(null);
+    await press("Draw the map");
+    alone();
+    fireEvent.click(screen.getByLabelText("Together in one analysis"));
+    expect(screen.getAllByText("Together with the factors of the other hypotheses, which are held constant.")).toHaveLength(2);
+    await press("Approve, and run the analysis");
+    expect(chosen()).toEqual([["V3", "V4"]]);
+    const { outputs } = now;
+    const [record, result] = outputs.items;
+    expect(outputs.items).toHaveLength(2);
+    expect(JSON.stringify(record)).toContain("which are held constant");
+    expect(JSON.stringify(record)).toContain("chosen before the results: Together in one analysis.");
+    expect(outputs.chapter!.hypotheses.map((h) => h.results.map((r) => [r.itemId, r.expected]))).toEqual([[[result.id, 1]], [[result.id, 1]]]);
+    // Each hypothesis has the numbers of its own factor, and a drawing of that factor alone.
+    const list = within(screen.getByRole("list", { name: "Your hypotheses and their results" })).getAllByRole("button");
+    const stats = list.map((b) => b.querySelector("small[dir=ltr]")?.textContent);
+    expect(new Set(stats).size).toBe(2);
+    expect(list.map((b) => b.querySelectorAll(".tm-point").length)).toEqual([1, 1]);
+  });
+
+  it("keep the first answer in the chapter when a second map tests them the other way", async () => {
+    await begin(null);
+    await press("Draw the map");
+    alone();
+    fireEvent.click(screen.getByLabelText("Each one alone"));
+    await press("Approve, and run 2 analyses");
+    await press("Draw a new map");
+    await press("Draw the map");
+    alone();
+    fireEvent.click(screen.getByLabelText("Together in one analysis"));
+    await press("Approve, and run the analysis");
+    expect(now.outputs.chapter!.hypotheses.map((h) => h.results.length)).toEqual([2, 2]);
+  });
+
+  it("go back to their own analyses, and one that the person changes goes its own way", async () => {
+    await begin(null);
+    await press("Draw the map");
+    alone();
+    fireEvent.click(screen.getByLabelText("Together in one analysis"));
+    fireEvent.click(screen.getByLabelText("Each one alone"));
+    expect(now.map.map!.rows.map((r) => r.steps.map((s) => s.choices.chosen))).toEqual([[["V3"]], [["V4"]]]);
+    fireEvent.click(screen.getByLabelText("Together in one analysis"));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Change/ })[0]);
+    const editor = screen.getByRole("group", { name: /The analysis of/ });
+    fireEvent.click(within(editor).getByLabelText("Support"));
+    fireEvent.click(within(editor).getByRole("button", { name: "Use it" }));
+    // One hypothesis is left for this outcome, so there is nothing to put together.
+    expect(now.map.map!.rows.map((r) => r.steps.map((s) => s.choices.chosen))).toEqual([[["V3"]], [["V4"]]]);
+    expect(screen.queryByLabelText("Together in one analysis")).not.toBeInTheDocument();
+  });
+
+  it("stay together when the map is drawn again", async () => {
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByLabelText("Together in one analysis"));
+    await act(async () => void (await now.session.prepare({ ...now.session.preparation, axes: [{ key: "S1", name: "Other", items: ["V2", "V3"], reversed: [], min: 1, max: 5, minAnswered: 0.8 }] })));
+    await press("Draw it again");
+    expect(screen.getByLabelText("Together in one analysis")).toBeChecked();
+    expect(now.map.map!.rows.map((r) => r.steps.map((s) => s.choices.chosen))).toEqual([[["V3", "V4"]], [["V3", "V4"]]]);
+  });
+});
+
 describe("what stands out in the file", () => {
   const clean = { token: data.token, incomplete: [], incompleteTotal: 0, countedColumns: 0, repeated: [], repeatedTotal: 0, comparedColumns: 0, twice: [], several: [], below: [], hidden: [], sameAnswer: [], sameAnswerTotal: 0, items: 0, odd: [], spellings: [], smallGroups: [] };
   beforeEach(() => {

@@ -88,7 +88,16 @@ def main():
             asked = page.locator(".newer-file")
             word = lambda text: page.get_by_label(f"رقم «{text}»", exact=True)
             wide = lambda: page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
-            chapter = lambda: shell.thesis(page, "اكتب فصل النتائج")
+
+            def chapter():
+                """The chapter, at the hypothesis that its result decides about."""
+                shell.thesis(page, "اكتب فصل النتائج")
+                shell.part(page, 0)
+
+            def calculated():
+                """Back to the chapter from the results that were calculated again."""
+                panel.get_by_role("button", name="إلى فصل النتائج").click()
+                shell.part(page, 0)
 
             def run():
                 button("شغّل التحليل").click()
@@ -122,14 +131,14 @@ def main():
             shell.pick(page, "descriptives")
             page.get_by_label("العمر", exact=True).check()
             run()
-            chapter()
+            shell.thesis(page, "اكتب فصل النتائج")
             page.get_by_label("أضف فروضك").fill("تختلف الدرجة باختلاف النوع")
             button("أضف").click()
             page.get_by_role("button", name=re.compile("^اربط")).first.click()
             t, df = welch(first)
             expect(page.locator(".ch-page")).to_contain_text("لا توجد أدلة كافية")
             assert t in clean(page.locator(".ch-page").inner_text())
-            page.locator(".ch-page textarea").last.fill("لا فرق، لأن التدريب واحد.")
+            page.locator(".ch-comment").fill("لا فرق، لأن التدريب واحد.")
 
             # 2. Another saving of the same answers is no news.
             write(data, first, "\r\n")
@@ -181,7 +190,7 @@ def main():
             shot("4-calculated")
 
             # 7. The chapter has the numbers of all the answers, and nothing is old any more.
-            panel.get_by_role("button", name="إلى فصل النتائج").click()
+            calculated()
             t, df = welch(both)
             said = clean(page.locator(".ch-page").inner_text())
             assert t in said and df in said and "تدعم النتائج الفرض" in said, (t, df, said)
@@ -210,10 +219,10 @@ def main():
             then.check()
             calculate("أعد حساب النتيجة")
             expect(panel.locator(".disclosure-hint")).to_have_text("كل الأرقام هي نفسها بالضبط.")
-            panel.get_by_role("button", name="إلى فصل النتائج").click()
+            calculated()
             old.get_by_role("button", name="أعد الحساب").click()
             calculate("أعد حساب النتيجة")
-            panel.get_by_role("button", name="إلى فصل النتائج").click()
+            calculated()
             expect(old).to_have_count(0)
             t, df = welch(both[2:])  # the names stand in row 1, so rows 2 and 3 are the first two people
             said = clean(page.locator(".ch-page").inner_text())
@@ -232,7 +241,7 @@ def main():
             expect(notice).to_contain_text("نتيجتان محفوظتان من النسخة القديمة")
             notice.get_by_role("button", name="أعد الحساب").click()
             calculate("أعد حساب النتيجتين")
-            panel.get_by_role("button", name="إلى فصل النتائج").click()
+            calculated()
             expect(old).to_have_count(0)
             t, df = welch(everyone)
             said = clean(page.locator(".ch-page").inner_text())
