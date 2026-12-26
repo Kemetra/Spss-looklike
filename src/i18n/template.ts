@@ -34,6 +34,7 @@ const en = {
     left: "These entries are not in the template:",
     why: {
       no_choices: "it is a script or an SPSS file, or was made without your data",
+      joined: "it is a table of several results; make it again from the new results",
       other_data: "it came from another data file",
       old_axis: "its axis is no longer in your data",
       pairs: "it is about pairs of people",
@@ -108,6 +109,7 @@ const ar: typeof en = {
     left: "هذه ليست في القالب:",
     why: {
       no_choices: "سكريبت أو ملف SPSS، أو لم تأتِ من بياناتك",
+      joined: "جدول من عدة نتائج، فكوّنه من جديد من النتائج الجديدة",
       other_data: "جاءت من ملف بيانات آخر",
       old_axis: "محورها لم يعد في بياناتك",
       pairs: "عن أزواج من الأشخاص",

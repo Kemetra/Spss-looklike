@@ -7,6 +7,7 @@ import {
 import { NEW_CHAPTER, type Chapter, type HypothesisKind, type LinkedResult } from "./chapter";
 import { changedSince, checkNow, isOwnOnly } from "./decisions";
 import { chosenWords, followWords, moveWords, type ChosenWords } from "./followWords";
+import { isTable } from "./joinedFit";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { guessRange } from "./questionnaire";
@@ -54,7 +55,7 @@ const ABOUT: InBoth = {
 };
 
 /** Why a result of the list gives no step of the template. */
-export type WhyLeft = "no_choices" | "other_data" | "old_axis" | "pairs" | "rows" | "written" | "cannot";
+export type WhyLeft = "no_choices" | "joined" | "other_data" | "old_axis" | "pairs" | "rows" | "written" | "cannot";
 
 const text = (x: unknown) => JSON.stringify(x);
 const pick = <T extends object>(from: T, names: (keyof T)[]) => Object.fromEntries(names.map((n) => [n, from[n]])) as Partial<T>;
@@ -137,7 +138,7 @@ export function templateOf({ items, chapter, look, work, data, now }: { items: O
   let noAnswer = noAnswerOf(NO_CHOICES, work.choices);
   for (const item of items) {
     if (item.kind === "text") continue;
-    const found = isStep(item) ? stepOf(item, now(item.made), data, String(steps.length + 1)) : "no_choices";
+    const found = isTable(item) ? "joined" : isStep(item) ? stepOf(item, now(item.made), data, String(steps.length + 1)) : "no_choices";
     if (typeof found === "string") {
       left.push({ item, why: found });
       continue;

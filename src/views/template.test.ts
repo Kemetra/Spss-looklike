@@ -120,12 +120,13 @@ describe("what a template holds", () => {
     const script = { id: "script", title: null, addedAt: "x", kind: "script" } as unknown as OutputItem;
     const without = { ...difference, id: "without", made: { ...difference.made!, leaveOut: [3] } };
     const old = { ...ages, id: "old", made: null };
+    const table = { ...old, id: "table", result: { ...ages.result, analysis: "joined", joined: { sources: [] } } } as unknown as OutputItem;
     const gone = item("gone", { kind: "correlation", chosen: ["S1", "V3"], roles: { V3: "amount" } });
     gone.made!.work.preparation = { ...PREPARED, axes: [{ ...TRUST, key: "S1", name: "Something else", items: ["V6", "V3"] }] };
     const twin = { ...difference, id: "twin" };
     const other = { ...ages, id: "other", made: { ...ages.made!, entry: { id: "other data" } } };
-    const { file, left, behind } = make([script, without, old, gone, difference, twin, other], (made) => (made.entry ? null : today));
-    expect(left.map(({ item, why }) => [item.id, why])).toEqual([["script", "no_choices"], ["without", "rows"], ["old", "no_choices"], ["gone", "old_axis"], ["other", "other_data"]]);
+    const { file, left, behind } = make([script, without, old, table, gone, difference, twin, other], (made) => (made.entry ? null : today));
+    expect(left.map(({ item, why }) => [item.id, why])).toEqual([["script", "no_choices"], ["without", "rows"], ["old", "no_choices"], ["table", "joined"], ["gone", "old_axis"], ["other", "other_data"]]);
     expect(file.steps.map((s) => s.title.en)).toEqual(["en difference"]);
     expect(file.chapter?.hypotheses[0].results).toEqual([{ step: "1", expected: 0 }]);
     expect(behind).toEqual(["people", "words", "written"]);
