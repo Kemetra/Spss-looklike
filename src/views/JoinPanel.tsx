@@ -8,7 +8,7 @@ import { joinedText, type JoinedWords } from "../i18n/joined";
 import { useLook } from "../look";
 import type { JoinedPick, JoinedRecord } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { firstPick, isTable, keptPick, readyWay, resultOf, sourceOf, whyNot } from "./joinedFit";
+import { firstPick, isTable, keptPick, readyWay, resultOf, sourceOf, whyOut } from "./joinedFit";
 import { sourcesOfTable, usualTitle } from "./joinedReport";
 import { offered, type Choice } from "./joinedTable";
 import { JoinedTop } from "./JoinedEntry";
@@ -164,7 +164,7 @@ export const JoinPanel: React.FC<{ items: OutputItem[]; of: AnalysisItem | null;
             {results.map((i) => {
               const on = sources.some((s) => s.id === i.id);
               const first = sources.find((s) => s.id !== i.id);
-              const why = !on && first ? whyNot(first.result, (items.find((x) => x.id === i.id) as AnalysisItem).result, locale) : null;
+              const why = !on && first ? whyOut(first, items.find((x) => x.id === i.id) as AnalysisItem, locale) : null;
               return (
                 <label key={i.id} className="da-check">
                   <input type="checkbox" checked={on} disabled={why !== null} onChange={() => tick(i.id)} />

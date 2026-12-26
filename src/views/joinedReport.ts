@@ -1,6 +1,7 @@
 import { joinedText } from "../i18n/joined";
 import type { AnalysisReport, DataAnalysisResult, JoinedRecord } from "../types/dataAnalysis";
 import { peopleOf } from "./findings";
+import { aboutAxes } from "./joinedAxes";
 import { twoModels, type TwoModels } from "./joinedModels";
 import { arrange, type Arranged, type Build, type Source } from "./joinedTable";
 
@@ -11,6 +12,13 @@ export const isJoined = (r: DataAnalysisResult) => r.analysis === "joined";
 const same = <T>(list: T[]) => new Set(list).size <= 1;
 const COMMA = { ar: "، ", en: ", " };
 const quote = (s: string, locale: Locale) => (locale === "ar" ? `«${s}»` : `“${s}”`);
+
+/** The groups of one column, where every result is about another one of them. */
+function groupsIn(results: DataAnalysisResult[]): { column: string; groups: string[] } | null {
+  const column = results[0].only?.column;
+  const groups = results.flatMap((r) => (r.only && r.only.column === column ? [r.only.text] : []));
+  return column && groups.length === results.length && new Set(groups).size === groups.length ? { column, groups } : null;
+}
 
 /** What the table calls each result: the person's name for it, or what tells it from the others. */
 function namesFor(sources: JoinedRecord["sources"], reports: AnalysisReport[], locale: Locale): string[] {
@@ -24,7 +32,7 @@ function namesFor(sources: JoinedRecord["sources"], reports: AnalysisReport[], l
     reports.map((r) => r.heading?.about ?? r.title);
   // Several models of one outcome all have its name, and a model of many axes has a long list of them.
   const models = results.every((r) => r.structure?.paths.length) || (same(about) && reports[0].heading && outcome);
-  const own = models ? about.map((_, i) => t.model(i + 1)) : same(about) ? about.map((_, i) => t.result(i + 1)) : about;
+  const own = groupsIn(results)?.groups ?? (models ? about.map((_, i) => t.model(i + 1)) : same(about) ? about.map((_, i) => t.result(i + 1)) : about);
   const names = sources.map((s, i) => s.name?.trim() || own[i]);
   return names.map((name, i) => (names.indexOf(name) === i ? name : `${name} (${names.slice(0, i + 1).filter((n) => n === name).length})`));
 }
@@ -33,15 +41,20 @@ function namesFor(sources: JoinedRecord["sources"], reports: AnalysisReport[], l
 export function sourcesOfTable({ sources, digits }: Pick<JoinedRecord, "sources" | "digits">, locale: Locale, build: Build): Source[] {
   const reports = sources.map((s) => build(s.result, locale, false, digits));
   const names = namesFor(sources, reports, locale);
-  return sources.map((s, i) => ({ id: s.id, name: names[i], result: s.result, report: reports[i] }));
+  return sources.map((s, i) => ({ id: s.id, name: names[i], result: s.result, report: reports[i], ...(s.axes && { axes: s.axes }) }));
 }
 
 /** The title that the table gets when the person writes none. */
 export function usualTitle(sources: Source[], locale: Locale): string {
   const [{ report, result }] = sources;
+  const t = joinedText[locale];
   const what = report.heading?.name ?? report.title;
-  if (result.group && sources.every((s) => s.result.group === result.group)) return joinedText[locale].by(what, result.group);
-  return result.outcome && sources.every((s) => s.result.outcome === result.outcome) ? `${what}: ${result.outcome}` : what;
+  const alike = (of: (r: DataAnalysisResult) => string | null) => Boolean(of(result)) && sources.every((s) => of(s.result) === of(result));
+  const apart = groupsIn(sources.map((s) => s.result));
+  // Of several groups the results are all about one thing, and the title says about which.
+  const outcome = alike((r) => r.outcome) ? `${what}: ${result.outcome}` : what;
+  const title = alike((r) => r.group) ? t.by(apart ? outcome : what, result.group!) : outcome;
+  return apart ? t.eachGroup(title, apart.column) : title;
 }
 
 const isP = (kind: string) => /^p(_(two|exact|approx|plain|nested|change|partial))?$/.test(kind);
@@ -58,7 +71,8 @@ export const twoGroups = (r: DataAnalysisResult): [string, string] | null => {
 };
 
 /** What a reader has to know before comparing the rows. Each is a fact about the results, and none is a judgement of them. */
-function notesOn(sources: Source[], { cells, kindOf, columnOf, ways }: Arranged, locale: Locale): string[] {
+function notesOn(sources: Source[], arranged: Arranged, told: string[], locale: Locale): string[] {
+  const { cells, kindOf, columnOf, ways } = arranged;
   const t = joinedText[locale];
   const each = (of: (s: Source) => string) => sources.map((s) => `${quote(s.name, locale)} ${of(s)}`).join(COMMA[locale]);
   // The name of a file stays apart from the words around it, whichever language it has.
@@ -79,12 +93,16 @@ function notesOn(sources: Source[], { cells, kindOf, columnOf, ways }: Arranged,
   const factors = sources.map((s, i) => [...new Set(models.filter((c) => c.source === i).map((c) => s.report.tables[c.table].rows[c.row][0]))].sort().join("|"));
   const inUnits = all.some((c) => kindOf(c) === "b" || columnOf(c) === "diff" || columnOf(c) === "mean");
 
+  const apart = groupsIn(results);
   return [
+    apart ? t.groups(quote(apart.column, locale), each((s) => `(n = ${peopleOf(s.result, locale)})`)) : "",
     !same(files)
       ? t.otherData(each((s) => t.from(`${mark}${quote([s.result.fileName, s.result.sheet].filter(Boolean).join(COMMA[locale]), locale)}${mark}`, peopleOf(s.result, locale))))
+      : apart ? ""
       : !same(people)
         ? t.otherPeople(each((s) => `(n = ${peopleOf(s.result, locale)})`))
         : results[0].rowsUsed > 0 ? t.samePeople(peopleOf(results[0], locale)) : "",
+    ...aboutAxes(sources, arranged, told, locale),
     signs && pairs.every((p) => p !== null) ? (same(pairs.map((p) => p.join("|"))) ? t.direction(minus(pairs[0])) : t.directions(sources.map((s, i) => `${quote(s.name, locale)}: ${minus(pairs[i])}`).join(COMMA[locale]))) : "",
     models.length > 0 && !same(factors) ? t.held : "",
     inUnits && !same(results.map((r) => r.outcome ?? "")) ? t.units : "",
@@ -136,7 +154,7 @@ export function joinedReport(record: JoinedRecord, locale: Locale, build: Build)
   const own = written ? [t.own(/[.!?؟:]$/.test(written) ? written : `${written}.`)] : [];
   const cautions = [...old, ...notesTogether(sources, (r) => r.cautions ?? [], locale)];
   const { rows, models } = withModels(sources, arranged, locale);
-  const table = { ...arranged.table, rows, note: [...own, ...old, ...(models?.apart ? [models.apart] : []), ...notesOn(sources, arranged, locale)].join(" ") };
+  const table = { ...arranged.table, rows, note: [...own, ...old, ...(models?.apart ? [models.apart] : []), ...notesOn(sources, arranged, models ? sources.flatMap((s) => s.result.structure?.constructs.map((c) => c.name) ?? []) : [], locale)].join(" ") };
   const how = sources.map((s): [string, string] => [s.name, [s.report.title, `n = ${peopleOf(s.result, locale)}`, ...(s.report.facts ?? []).slice(-2).map(([, value]) => value)].join(COMMA[locale])]);
   return {
     locale,

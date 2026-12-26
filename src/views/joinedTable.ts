@@ -1,4 +1,4 @@
-import type { AnalysisReport, CellSource, DataAnalysisResult, JoinedPick, JoinedRecord, ReportTable } from "../types/dataAnalysis";
+import type { AnalysisReport, AxisMade, CellSource, DataAnalysisResult, JoinedPick, JoinedRecord, ReportTable } from "../types/dataAnalysis";
 
 type Locale = "ar" | "en";
 type Digits = JoinedRecord["digits"];
@@ -12,6 +12,7 @@ export interface Source {
   name: string;
   result: DataAnalysisResult;
   report: AnalysisReport;
+  axes?: AxisMade[];
 }
 
 /** The place of one cell in a report: its table, its row, and its column after the row's name. */

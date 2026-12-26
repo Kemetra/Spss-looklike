@@ -3,6 +3,7 @@ import { joinedText } from "../i18n/joined";
 import type { DataAnalysisResult, JoinedPick, JoinedRecord, ResultTable } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { isRobust, testKey, testName } from "./findings";
+import { axesOf, whyApart } from "./joinedAxes";
 import { areVersions } from "./joinedModels";
 import { isJoined, sourcesOfTable, twoGroups } from "./joinedReport";
 import { carried, offered, tablesShared, type Choice, type Source } from "./joinedTable";
@@ -46,7 +47,7 @@ export function whyNot(first: DataAnalysisResult, other: DataAnalysisResult, loc
 
 /** A model of the list with its newest other version, in the order of the list; null when there is none. */
 export function versionsOf(item: AnalysisItem, items: OutputItem[]): string[] | null {
-  const other = items.filter((i): i is AnalysisItem => i.kind === "analysis" && i.id !== item.id && areVersions(item.result, i.result) && !whyNot(item.result, i.result, "en")).at(-1);
+  const other = items.filter((i): i is AnalysisItem => i.kind === "analysis" && i.id !== item.id && areVersions(item.result, i.result) && !whyOut(sourceOf(item), i, "en")).at(-1);
   return other ? items.filter((i) => i === other || i.id === item.id).map((i) => i.id) : null;
 }
 
@@ -146,7 +147,12 @@ export function keptPick(before: Source[], now: Source[], pick: JoinedPick): Joi
 function trimmed({ printout: _, ...result }: DataAnalysisResult): DataAnalysisResult {
   return result;
 }
-export const sourceOf = (item: AnalysisItem): JoinedRecord["sources"][number] => ({ id: item.id, name: item.title, result: trimmed(item.result) });
+export const sourceOf = (item: AnalysisItem): JoinedRecord["sources"][number] => {
+  const axes = axesOf(item);
+  return { id: item.id, name: item.title, result: trimmed(item.result), ...(axes && { axes }) };
+};
+/** Why an entry of the list cannot stand in one table with a result that is in it; null when it can. */
+export const whyOut = (first: JoinedRecord["sources"][number], item: AnalysisItem, locale: Locale): string | null => whyNot(first.result, item.result, locale) ?? whyApart(first, sourceOf(item), locale);
 
 /** The entry that a joined table is in the list. It has no numbers of its own, so that nothing counts them twice. */
 export function resultOf(record: JoinedRecord): DataAnalysisResult {
@@ -168,7 +174,7 @@ export function movedIn(record: JoinedRecord, items: OutputItem[]): Map<string, 
       const item = items.find((i) => i.id === s.id);
       if (item?.kind !== "analysis") return [[s.id, "gone"]];
       if (item.result === s.result || sameNumbers(s.result, item.result)) return [];
-      return [[s.id, whyNot(record.sources.find((x) => x.id !== s.id)!.result, item.result, "en") || !sameSubject(s.result, item.result) ? "other" : "new"]];
+      return [[s.id, whyOut(record.sources.find((x) => x.id !== s.id)!, item, "en") || !sameSubject(s.result, item.result) ? "other" : "new"]];
     }),
   );
 }
@@ -193,7 +199,7 @@ export function withNewNumbers(record: JoinedRecord, items: OutputItem[]): Joine
   const moved = movedIn(record, items);
   const sources = record.sources.map((s) => {
     const item = items.find((i) => i.id === s.id);
-    return moved.get(s.id) === "new" && item?.kind === "analysis" ? { ...s, result: trimmed(item.result) } : s;
+    return moved.get(s.id) === "new" && item?.kind === "analysis" ? { ...sourceOf(item), name: s.name } : s;
   });
   const read = (r: JoinedRecord["sources"]) => sourcesOfTable({ sources: r, digits: record.digits }, "en", buildReport);
   const left = sources.filter((s) => moved.get(s.id) === "other").map((s) => s.id);

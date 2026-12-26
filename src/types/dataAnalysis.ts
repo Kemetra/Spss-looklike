@@ -594,7 +594,7 @@ export interface ResultTable {
 /** One table out of several results, as the person arranged it. */
 export interface JoinedRecord {
   /** The results as they were when the table was made: newer numbers wait for the word of the person. `id`: their entry in the list. `name`: what the table calls them, when the person gave them a name. */
-  sources: { id: string; name: string | null; result: DataAnalysisResult }[];
+  sources: { id: string; name: string | null; result: DataAnalysisResult; /** Missing where the app does not know what the axes were made of. */ axes?: AxisMade[] }[];
   picked: JoinedPick;
   /** Null: as many as the rest of the thesis has. */
   digits: 2 | 3 | null;
@@ -603,6 +603,12 @@ export interface JoinedRecord {
   note: string;
   /** Entries that hold other numbers now than this table. */
   changed?: string[];
+}
+/** The items of an axis by their names in the file. */
+export interface AxisMade {
+  name: string;
+  items: string[];
+  reversed: string[];
 }
 /** What stands in such a table. `lines`: one row for each result. Otherwise the same `table` of each: `under` one another, or `beside` one another. Columns and rows by their keys. */
 export interface JoinedPick {

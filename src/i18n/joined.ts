@@ -41,6 +41,7 @@ const en = {
     order: (first: string, other: string) => `The other direction: here it is ${other}, and in the first one ${first}. The signs would say the opposite.`,
     event: (first: string, other: string) => `The other direction: here the model is about the answer “${other}”, and in the first one about “${first}”.`,
     turned: (name: string) => `The other direction: the answers of “${name}” are reversed in one of them and not in the other.`,
+    units: (axis: string, mean: string, low: number, high: number) => `Other units: the mean of “${axis}” is ${mean} in one of them, and in the other it can only lie between ${low} and ${high}. One looks like the sum of the answers, and the other like their mean.`,
     joined: "This is such a table already.",
   },
   /** Said by the entry itself, on the screen. */
@@ -71,6 +72,23 @@ const en = {
   held: "Each model holds its own other factors constant, so one factor can have another coefficient in each.",
   units: "The results are about different outcomes. Numbers in the units of an outcome, such as a mean, B or a difference, can be compared only where the outcomes have the same scale.",
   empty: "An empty cell: that result has no such number.",
+  /** Results that are about one group of the people each. */
+  eachGroup: (title: string, column: string) => `${title}, for each group of “${column}”`,
+  groups: (column: string, each: string) => `Each result is about one group of ${column}: ${each}. A clear result in one group and none in another does not show that the groups differ; only a test with the groups in one analysis can show that.`,
+  /** One name that was not made in the same way in every result. */
+  made: {
+    items: (axis: string, each: string) => `${axis} is not made of the same items: ${each}.`,
+    only: (names: string, items: string) => `only in ${names}: ${items}`,
+    then: "; ",
+    more: (n: number) => `and ${n} more`,
+    count: (axis: string, each: string) => `${axis} is not made of the same number of items: ${each}.`,
+    of: (name: string, n: number) => `${name} ${n}`,
+    reversed: (axis: string, each: string) => `Not the same items of ${axis} were reversed: ${each}.`,
+    so: "A difference between the results can come from that too.",
+    scale: (axis: string, each: string) => `The answers behind ${axis} do not have the same scale: ${each}. Numbers in its units, such as a mean, B or a difference, cannot be compared.`,
+    range: (name: string, low: number, high: number) => `${name} from ${low} to ${high}`,
+    column: (axis: string, made: string, inFile: string) => `${axis} is the mean of its items in ${made}, and a column of the file as it is in ${inFile}. If that column is a sum, numbers in its units, such as a mean, B or a difference, cannot be compared.`,
+  },
   /** Two versions of one model beside each other. */
   models: {
     open: "Compare it with another version of this model",
@@ -136,6 +154,7 @@ const ar: JoinedWords = {
     order: (first, other) => `الاتجاه معكوس: هنا ${other}، وفي الأولى ${first}، فتصبح الإشارات متعاكسة.`,
     event: (first, other) => `الاتجاه معكوس: النموذج هنا عن الإجابة «${other}»، وفي الأولى عن «${first}».`,
     turned: (name) => `الاتجاه معكوس: إجابات «${name}» معكوسة في إحداهما وليست معكوسة في الأخرى.`,
+    units: (axis, mean, low, high) => `وحدات مختلفة: متوسط «${axis}» في إحداهما ${mean}، وفي الأخرى لا يمكن أن يخرج عن المدى من ${low} إلى ${high}. يبدو أن إحداهما مجموع الإجابات والأخرى متوسطها.`,
     joined: "هذا جدول مجمّع بالفعل.",
   },
   sources: "من أين جاءت هذه الأرقام",
@@ -164,6 +183,21 @@ const ar: JoinedWords = {
   held: "كل نموذج يثبّت عوامله الأخرى، ولذلك قد يختلف معامل العامل نفسه من نموذج إلى آخر.",
   units: "النتائج عن متغيرات تابعة مختلفة. الأرقام المحسوبة بوحدة المتغير التابع، مثل المتوسط أو معامل الانحدار (B) أو الفرق، لا تصح مقارنتها إلا إذا كان للمتغيرات نفس المقياس.",
   empty: "الخلية الفارغة: لا يوجد هذا الرقم في تلك النتيجة.",
+  eachGroup: (title, column) => `${title}، لكل مجموعة من «${column}»`,
+  groups: (column, each) => `كل نتيجة عن مجموعة واحدة من ${column}: ${each}. ووضوح النتيجة في مجموعة وعدم وضوحها في أخرى لا يعني أن المجموعات مختلفة، ولا يُظهر ذلك إلا اختبار فيه كل المجموعات في تحليل واحد.`,
+  made: {
+    items: (axis, each) => `${axis} ليس من نفس الفقرات في كل النتائج: ${each}.`,
+    only: (names, items) => `في ${names} فقط: ${items}`,
+    then: "؛ ",
+    more: (n) => `وفقرات أخرى عددها ${n}`,
+    count: (axis, each) => `عدد فقرات ${axis} مختلف: ${each}.`,
+    of: (name, n) => `${name} ${n}`,
+    reversed: (axis, each) => `الفقرات المعكوسة في ${axis} ليست نفسها في كل النتائج: ${each}.`,
+    so: "وقد يكون هذا من أسباب الفرق بين النتائج.",
+    scale: (axis, each) => `إجابات ${axis} ليست على نفس المقياس: ${each}. الأرقام المحسوبة بوحدته، مثل المتوسط أو معامل الانحدار (B) أو الفرق، لا تصح مقارنتها.`,
+    range: (name, low, high) => `${name} من ${low} إلى ${high}`,
+    column: (axis, made, inFile) => `${axis} هو متوسط فقراته في ${made}، وعمود موجود في الملف كما هو في ${inFile}. إذا كان هذا العمود مجموعًا وليس متوسطًا، فالأرقام المحسوبة بوحدته، مثل المتوسط أو معامل الانحدار (B) أو الفرق، لا تصح مقارنتها.`,
+  },
   models: {
     open: "قارنه بنسخة أخرى من هذا النموذج",
     arrow: (from, to) => `${from} \u200f←\u200f ${to}`,
