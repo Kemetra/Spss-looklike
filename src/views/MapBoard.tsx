@@ -1,9 +1,11 @@
 import React, { useState } from "react";
 import { Check, LoaderCircle, Minus, Play, Undo2 } from "lucide-react";
+import { describingLines } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { MiniResult } from "../components/MiniResult";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
+import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
@@ -88,6 +90,83 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
   );
 };
 
+/** What describes the study before the first hypothesis: one lane, taken or left as a whole. */
+const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session, map }) => {
+  const { locale } = useI18n();
+  const t = chapterNeedsText[locale];
+  const { map: m } = thesisMapText[locale];
+  const open = map.state === "open";
+  const list = open ? session.offered : map.before;
+  if (list.length === 0) return null;
+  const on = !open || map.describe;
+  const axes = list.filter((d) => d.kind !== "sample").flatMap((d) => d.names);
+  const chips = [...list.filter((d) => d.kind === "sample").flatMap((d) => d.names).map((name) => ({ name, axis: false })), ...[...new Set(axes)].map((name) => ({ name, axis: true }))];
+  const stateOf = (steps: MapStep[]) => {
+    const failed = steps.find((s) => s.state === "failed");
+    if (failed) return <span className="tm-failed">{`${m.failed}: ${explainError(failed.error, locale)}`}</span>;
+    const done = steps.filter((s) => s.state === "done").length;
+    if (done === steps.length)
+      return (
+        <span className="tm-ready">
+          <Check size={16} aria-hidden="true" /> {t.done}
+        </span>
+      );
+    if (steps.some((s) => s.state === "running") || (done > 0 && map.state === "running"))
+      return (
+        <span className="tm-running">
+          <LoaderCircle size={16} aria-hidden="true" /> {steps.length > 1 ? t.finished(done, steps.length) : m.running}
+        </span>
+      );
+    return <span className="tm-muted">{done > 0 ? t.finished(done, steps.length) : m.next}</span>;
+  };
+  return (
+    <div role="rowgroup" className="tm-row tm-before">
+      <div role="row" className="tm-lane">
+        <div role="cell" className="tm-hypothesis">
+          {t.before}
+          <small>{t.beforeMore}</small>
+          {open && (
+            <label className="da-check">
+              <input type="checkbox" checked={map.describe} onChange={(e) => session.setDescribe(e.target.checked)} />
+              <span>{t.beforeAdd}</span>
+            </label>
+          )}
+        </div>
+        {on ? (
+          <>
+            <div role="cell">
+              <ul className="tm-chips">
+                {chips.map(({ name, axis }) => (
+                  <li key={`${axis}${name}`} className={axis ? "tm-axis" : undefined}>
+                    <bdi>{name}</bdi>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div role="cell">
+              {describingLines(list, locale).map(({ kind, title }) => (
+                <div key={kind} className="tm-step">
+                  <strong>{title}</strong>
+                </div>
+              ))}
+            </div>
+            <div role="cell" className="tm-states" aria-live={open ? undefined : "polite"}>
+              {open && <span className="tm-muted">{m.waits}</span>}
+              {(open ? [] : describingLines(list, locale)).map(({ kind }) => (
+                <div key={kind}>{stateOf(list.filter((d) => d.kind === kind).map((d) => d.step))}</div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div role="cell" className="tm-wide">
+            <p className="tm-muted">{t.beforeOff}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 /** The map itself: every hypothesis with its columns, its analysis and, after the approval, its result. */
 export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: OutputItem[]; busy: boolean }> = ({ session, map, items, busy }) => {
   const { locale } = useI18n();
@@ -106,7 +185,17 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
   const coded = data.columns.flatMap((c) => (c.origin?.type === "coded" && map.codings.some((x) => x.columns.includes(c.origin?.type === "coded" ? c.origin.from : "")) ? [c.origin] : []));
   const scales = [...new Map(coded.map((o) => [JSON.stringify(o.answers), o.answers])).values()];
 
-  const approve = () => session.approve({ record: recordOf(rows, data, items, locale, map.source.from === "ai"), title: assistantText[locale].plan.recordTitle, words });
+  /** The analyses of the hypotheses that run, or that will once the questions are answered. */
+  const count = waiting ? whole.reduce((n, r) => n + r.steps.length, 0) : ready.length;
+  const approve = () =>
+    session.approve({
+      record: [
+        recordOf(rows, data, items, locale, map.source.from === "ai"),
+        ...(session.before.length > 0 ? ["", `${chapterNeedsText[locale].before}:`, ...describingLines(session.before, locale).map(({ title, more }) => `   ${title}. ${more.join(" ")}`)] : []),
+      ].join("\n"),
+      title: assistantText[locale].plan.recordTitle,
+      words,
+    });
 
   const stateOf = (step: MapStep) => {
     if (step.state === "done") {
@@ -225,7 +314,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         {open ? (
           <button type="button" className="btn btn-primary btn-large" disabled={busy || stale || waiting || ready.length === 0} onClick={approve}>
             <Play size={17} aria-hidden="true" />
-            {t.approve(waiting ? whole.reduce((n, r) => n + r.steps.length, 0) : ready.length)}
+            {t.approve(count && count + session.before.length)}
           </button>
         ) : (
           <button type="button" className="btn btn-large" onClick={map.state === "running" ? session.stop : session.restart}>
@@ -286,6 +375,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
             ))}
           </div>
         </div>
+        <BeforeLane session={session} map={map} />
         {rows.map(lane)}
       </section>
 

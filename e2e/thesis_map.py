@@ -184,10 +184,16 @@ def main():
             expect(page.get_by_text("الالتزام تبعًا للعمر")).to_have_count(0)
             approve = page.locator(".page-header .btn-primary")
             expect(approve).to_be_disabled()
+            # What describes the study is on the map without a word of the assistant, and asks nothing.
+            lane = page.locator(".tm-before")
+            for words in ("النوع", "المؤهل العلمي", "المناخ المدرسي", "وصف العينة", "مستوى كل محور", "ثبات كل محور"):
+                expect(lane).to_contain_text(words)
             fits("2-map")
             for question in page.locator(".tm-question").all():
                 question.locator("label").first.click()
             expect(approve).to_be_enabled()
+            # Four hypotheses, the sample, the level of the axes and the reliability of three.
+            expect(approve).to_contain_text("9 تحليلات")
             fits("3-answered")
 
             # 3. One approval runs all of it, and the results stand beside the chapter.
@@ -218,10 +224,12 @@ def main():
             page.get_by_text("تم الحفظ").wait_for()
             text = "\n".join(p.text for p in Document(word).paragraphs)
             assert all(h in text for h in HYPOTHESES), text
+            tables = "\n".join(c.text for t in Document(word).tables for r in t.rows for c in r.cells)
+            assert all(w in tables for w in ("ذكر", "دكتوراه", "أفخر بعملي في هذه المدرسة")), tables[:2000]
             trace.get_by_role("button").last.click()
             page.locator("pre.rs-output").wait_for()
             order = page.locator(".sidepanel .outline-item:not(.out-table)").all_inner_texts()
-            assert "خطة" in order[0] and len(order) == 5, order
+            assert "خطة" in order[0] and len(order) == 10, order
 
             # 5. The same without the assistant: the hypotheses come from the plan, and the person chooses the rest.
             page.evaluate("localStorage.removeItem('thesis-studio-ai')")
@@ -238,6 +246,8 @@ def main():
             fits("7-alone")
             button("استخدمه", editor).click()
             page.locator(".tm-question label").first.click()
+            # The chapter has its descriptions, so the map offers none again.
+            expect(page.locator(".tm-before")).to_have_count(0)
             approve.click()
             page.locator(".tm-results").wait_for(timeout=60000)
             # The hypotheses are there already, and one of them has one more answer.
