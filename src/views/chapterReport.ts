@@ -5,6 +5,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/d
 import { buildReport } from "./analysisReport";
 import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
 import { disagreeing, isLimited, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
+import { laterChanges } from "./chapterLater";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -262,19 +263,21 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
   // A change that touched only one hypothesis is told there.
   const after = (chapter.changes ?? []).filter((c) => c.seen);
   const changed = after.filter(isTold);
-  if (changed.length > 0) {
+  const names = partNames(chapter.hypotheses, d);
+  const by = laterChanges(chapter, parts.map(({ linked }, i) => ({ name: names[i], linked })), d, locale);
+  if (changed.length + by.length > 0) {
     heading(2, d.changes);
     for (const change of changed) {
       changeInWords(change, chapter.feminine, locale).forEach((sentence) => say(sentence));
       say(d.changedWhy(change.why.trim()));
     }
+    by.forEach((sentence) => say(sentence));
   }
   const later = new Set(after.flatMap((c) => c.added));
   const other = new Set(after.flatMap((c) => c.replaced.flatMap((r) => (r.results.length > 0 ? [r.hypothesis] : []))));
 
   const summary: string[][] = [];
   const said = new Set<string>(before.map((l) => l.item.id));
-  const names = partNames(chapter.hypotheses, d);
   if (parts.length > 0) {
     const kinds = new Set(parts.map(({ h }) => h.kind === "question"));
     heading(2, kinds.size > 1 ? d.both : kinds.has(true) ? d.questions : d.tests);

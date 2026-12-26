@@ -1,4 +1,5 @@
 import type { Decision } from "../views/chapter";
+import type { Changed } from "../views/decisions";
 import { arabicCount } from "./thesisMap";
 
 /** Texts of the page that builds the results chapter, and of the chapter itself. */
@@ -239,6 +240,22 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         .filter(Boolean)
         .join(" "),
     changedWhy: (reason: string) => (reason ? L(`The reason: ${reason}`, `وسبب ذلك: ${reason}`) : L("[Write the reason for this change here]", "[اكتب هنا سبب هذا التعديل]")),
+    /** The person changed the data by hand, and calculated a result again that was there already. */
+    laterAgain: (parts: string, what: string) => L(`After the first results were seen, the numbers of these parts were calculated again: ${parts}. What had changed in the data: ${what}.`, `بعد الاطلاع على النتائج الأولى، أُعيد حساب أرقام هذه الأجزاء: ${parts}. وما تغيّر في البيانات: ${what}.`),
+    laterFile: (before: number, now: number) => L(`the data file itself (rows before: ${before}, now: ${now})`, `ملف البيانات نفسه (عدد الصفوف من قبل: ${before}، والآن: ${now})`),
+    laterWhat: (what: Changed["what"], names: string): string =>
+      ({
+        people: L("who is left out", "من استُبعدوا"),
+        axis: L(`how these axes are calculated: ${names}`, `طريقة حساب هذه المحاور: ${names}`),
+        axis_gone: L(`how these axes are calculated: ${names}`, `طريقة حساب هذه المحاور: ${names}`),
+        words: L(`corrected answers in ${names}`, `إجابات صُححت في ${names}`),
+        groups: L(`answers put together in ${names}`, `إجابات جُمعت معًا في ${names}`),
+        order: L(`the order of the answers in ${names}`, `ترتيب الإجابات في ${names}`),
+        numbers: L(`the numbers of the answers in ${names}`, `أرقام الإجابات في ${names}`),
+        missing: L(`which values mean no answer in ${names}`, `القيم التي تعني «بلا إجابة» في ${names}`),
+        written: L(`the ideas in the written answers of ${names}`, `الأفكار في الإجابات المكتوبة في ${names}`),
+        pairs: L("two people in one row", "جمع كل شخصين في صف واحد"),
+      })[what],
     addedLater: (kind: "hypothesis" | "question") =>
       kind === "question"
         ? L("This question was added after the first results were seen, so its answer is exploratory.", "أُضيف هذا السؤال بعد الاطلاع على النتائج الأولى، لذلك تُعد إجابته استكشافية.")
