@@ -81,7 +81,7 @@ export function useThesisFiles() {
   /** Asks for one place and gives the names of the files that were written; null when the person changed their mind. */
   const save = async (file: ThesisFile): Promise<string[] | null> => {
     const [first, second] = locales;
-    const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first))}.${file.ext}`, file.ext, file.kind);
+    const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first)) || "thesis"}.${file.ext}`, file.ext, file.kind);
     if (!dest) return null;
     await file.write(dest, first, terms[first]);
     if (!second) return [dest];

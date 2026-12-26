@@ -189,6 +189,11 @@ describe("a pack of evidence", () => {
     expect(packFiles(ask(again))).toEqual(packFiles(ask(items)));
   });
 
+  it("never names a file after a title, so none is one that a system cannot unpack", () => {
+    const files = packFiles(ask(["CON", "NUL.csv", "../../out", "a:b"].map((title, i) => ({ ...item("welch"), id: String(i), title }))));
+    expect(files.length).toBeGreaterThan(8);
+    for (const f of files) expect(f.name).toMatch(/^(README\.html|study\.json|results\.csv|results\/\d\d\/(tables\.csv|settings\.json|code\.R|data\.csv))$/);
+  });
   it("tells every cell twice: as it is shown and as a full number", () => {
     const files = packFiles(ask([item("welch")]));
     const lines = file(files, "results/01/tables.csv").split("\r\n");
