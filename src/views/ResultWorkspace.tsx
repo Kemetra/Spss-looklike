@@ -69,7 +69,7 @@ const KeyStrip: React.FC<{ keys: KeyNumber[] }> = ({ keys }) => {
         <div key={`${k.name}${k.term ?? ""}`}>
           <dt>{k.name}</dt>
           <dd>
-            {k.term && <span className="key-term" dir="ltr">{k.term}</span>}
+            <Mixed className="key-term">{k.term}</Mixed>
             <span className="key-value">
               <Mixed>{k.value}</Mixed>
             </span>
