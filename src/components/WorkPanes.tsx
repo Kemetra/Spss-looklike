@@ -7,14 +7,15 @@ const WIDTH_KEY = "thesis-studio-setup-width";
 const FOLD_KEY = "thesis-studio-setup-folded";
 export const SETUP = { least: 272, usual: 330, wide: 440, most: 640 };
 
-const read = (key: string) => {
+/** A choice about the screen that this computer remembers. */
+export const read = (key: string) => {
   try {
     return localStorage.getItem(key);
   } catch {
     return null;
   }
 };
-const keep = (key: string, value: string) => {
+export const keep = (key: string, value: string) => {
   try {
     localStorage.setItem(key, value);
   } catch {

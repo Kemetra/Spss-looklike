@@ -73,11 +73,16 @@ export const ColumnList: React.FC<{
           const [Kind, kind] = c.origin ? [Sigma, tx("Made in the app", "مكوّن في البرنامج")] : c.kind === "text" ? [Tags, tx("Words", "كلمات")] : [Hash, tx("Numbers", "أرقام")];
           return (
             <label key={c.key} className="da-check" data-column={c.key} title={c.description ?? undefined} onPointerDown={elsewhere ? take(c) : undefined}>
-              <input type="checkbox" checked={at >= 0} aria-describedby={`${id}${c.key}`} onChange={() => onToggle(c.key)} />
+              <input type="checkbox" checked={at >= 0} aria-labelledby={`${id}${c.key}-name`} aria-describedby={`${c.description ? `${id}${c.key}-about ` : ""}${id}${c.key}`} onChange={() => onToggle(c.key)} />
               <span>
-                <bdi>{c.name}</bdi>
+                <bdi id={`${id}${c.key}-name`}>{c.name}</bdi>
                 {ordered && at >= 0 && <span className="sheet-meta"> ({at + 1})</span>}
-                {c.description && <span className="sheet-meta"> {c.description}</span>}
+                {c.description && (
+                  <span id={`${id}${c.key}-about`} className="sheet-meta">
+                    {" "}
+                    {c.description}
+                  </span>
+                )}
               </span>
               <span className="col-kind" id={`${id}${c.key}`} aria-hidden="true">
                 {c.missing > 0 && <span title={tx(`${c.missing} people gave no answer`, `${c.missing} من غير إجابة`)}>{tx(`${c.missing} empty`, `${c.missing} فارغة`)}</span>}

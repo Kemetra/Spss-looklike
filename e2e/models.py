@@ -30,6 +30,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            shell.reads_tables(page)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"
@@ -50,7 +51,7 @@ def main():
             # 1. One route, from the ready question.
             shell.example(page, "هل ترتبط السهولة بالرضا من خلال التفاعل؟")
             settled()
-            page.get_by_text("لا توجد أدلة كافية على وجود علاقة غير مباشرة").wait_for()
+            expect(result).to_contain_text("لا توجد أدلة كافية على وجود علاقة غير مباشرة")
             expect(result.locator(".path-box")).to_have_count(3)
             shot("1-mediation")
 
@@ -85,7 +86,7 @@ def main():
             # 4. A model of three axes; then an arrow less, a circle that is not offered, and one more axis.
             shell.example(page, "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟")
             settled()
-            expect(result.locator(".path-construct")).to_have_count(3)
+            expect(result.locator(".xp-axis")).to_have_count(3)
             page.get_by_role("heading", name="الصدق التمايزي: مؤشر HTMT").wait_for()
             shot("6-pls")
             page.locator(".da-construct").first.locator("xpath=ancestor::fieldset").screenshot(path=SHOTS / "6-pls-form.png")
@@ -93,21 +94,26 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 4200})
             result.screenshot(path=SHOTS / "6-pls-result.png")
             page.set_viewport_size({"width": 1280, "height": 860})
-            # What only a careful reader asks for is folded, and opens in the same place.
-            more = result.locator(".disclosure", has_text="تفاصيل أكثر")
-            expect(more.locator("table")).to_have_count(0)
-            more.get_by_role("button", name="تفاصيل أكثر").click()
-            expect(more.locator(".whole-model")).to_have_count(1)
-            more.get_by_role("heading", name="هل كانت العينة كافية؟").wait_for()
-            # Beside the menu of a small window a wide table scrolls by itself, and the card holds everything else.
+            # What only a careful reader asks for stands among the tables, and a list goes to each of them.
+            page.get_by_role("heading", name="هل كانت العينة كافية؟").wait_for()
+            page.get_by_label("اذهب إلى").select_option(label="هل كانت العينة كافية؟")
+            expect(page.get_by_role("heading", name="هل كانت العينة كافية؟")).to_be_in_viewport()
+            # Beside the menu of a small window a wide table scrolls by itself, and the page holds everything else.
             page.set_viewport_size({"width": 1024, "height": 860})
             page.wait_for_timeout(300)
-            assert not overflow(), "the details are wider than the page"
-            wide = more.evaluate("m => [...m.querySelectorAll('figure, .table-scroll')].filter((e) => e.getBoundingClientRect().width > m.getBoundingClientRect().width + 1).length")
-            assert wide == 0, "the details are wider than their card"
+            assert not overflow(), "the tables are wider than the page"
+            wide = result.evaluate("m => [...m.querySelectorAll('figure, .table-scroll')].filter((e) => e.getBoundingClientRect().width > m.getBoundingClientRect().width + 1).length")
+            assert wide == 0, "a table is wider than its place"
             page.set_viewport_size({"width": 1280, "height": 860})
-            shot("6-pls-more")
-            more.get_by_role("button", name="تفاصيل أكثر").click()
+            # The drawing: an arrow says its numbers, and the whole model has every item.
+            shell.answer(page)
+            result.locator(".xp-line").first.focus()
+            page.keyboard.press("Enter")
+            expect(result.locator(".xp-inspector")).to_contain_text("95% CI")
+            result.locator(".xp-switch label").last.click()
+            expect(result.locator(".xp-item")).to_have_count(12)
+            shot("6-pls-drawing")
+            shell.tables(page)
             arrows = result.locator("h3", has_text="العلاقات المباشرة").locator("..").locator("tbody tr")
             expect(arrows).to_have_count(3)
             expect(page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox").first).to_be_disabled()
@@ -143,8 +149,8 @@ def main():
             # 5. The same axes as a confirmatory factor analysis, then with an arrow and a pair of items.
             shell.example(page, "هل تقيس الفقرات محاورها الثلاثة فعلًا؟")
             settled(60_000)
-            expect(result.locator(".path-construct")).to_have_count(3)
-            expect(result.locator(".path-item")).to_have_count(12)
+            expect(result.locator(".xp-axis")).to_have_count(3)
+            expect(result.locator(".xp-item")).to_have_count(12)
             page.get_by_role("heading", name="مؤشرات جودة المطابقة").wait_for()
             expect(result.locator("h3", has_text="العلاقات المباشرة")).to_have_count(0)
             shot("8-cfa")
@@ -154,7 +160,7 @@ def main():
             page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="السهولة").check()
             settled(60_000)
             expect(arrows).to_have_count(1)
-            expect(result.locator(".path-construct")).to_have_count(6)
+            expect(result.locator(".xp-line")).to_have_count(1)
             page.get_by_text("فقرتان متشابهتان (اختياري)").click()
             for n in (1, 2):
                 page.get_by_label(f"الفقرة {n} من الزوج").select_option(index=n)

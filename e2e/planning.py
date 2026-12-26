@@ -44,6 +44,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -162,7 +163,7 @@ def main():
             button("الثبات").first.click()
             button("شغّل التحليل").click()
             expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
-            assert f"{alpha(rows, 3, 5, {4}):.3f}" in clean(result.inner_text()), clean(result.inner_text())
+            assert f"{alpha(rows, 3, 5, {4}):.3f}" in clean(result.text_content()), clean(result.text_content())
 
             # 5. The axes of the file go back to the library under another name.
             shell.side(page, "جهّز الاستبيان")

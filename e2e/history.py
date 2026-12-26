@@ -29,6 +29,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 900})
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))

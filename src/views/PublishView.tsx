@@ -172,7 +172,7 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
         <div className="publish-desk" ref={desk}>
           <FilePreview locale={files.shown}>
             {/* The whole page becomes smaller, so that its lines break where they will break in the file. */}
-            <article className="publish-page" style={{ width: PAGE, zoom: Math.min(1, (room?.w ?? PAGE) / PAGE) }} aria-label={tx("The page as it will be saved", "الصفحة كما ستُحفظ")}>
+            <article className="publish-page on-paper" style={{ width: PAGE, zoom: Math.min(1, (room?.w ?? PAGE) / PAGE) }} aria-label={tx("The page as it will be saved", "الصفحة كما ستُحفظ")}>
               <h2>{page.title}</h2>
               <ReportBody report={page} />
             </article>

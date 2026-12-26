@@ -8,9 +8,9 @@ import { HowCalculated, HowList, ReportTable, howTitle, isAnswer, notesUnder } f
 import { useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
-import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { modelView } from "./modelView";
-import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine } from "./presentation";
+import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine, type Part } from "./presentation";
 import { useTerms, useThesisNames } from "./thesisFiles";
 import { reportWith, sayIn, translated } from "./thesisWords";
 import { PublishView } from "./PublishView";
@@ -18,6 +18,9 @@ import "../styles/result.css";
 
 /** The four ways to look at one result, and the tools that start from it. */
 export type ResultView = "result" | "details" | "evidence" | "publish";
+
+/** The views that are the result itself, in one place on the page. */
+const pages: string[] = ["result", "details", "publish"] satisfies ResultView[];
 
 /** A question that can still be asked about a result. */
 export interface ResultTool<T extends string> {
@@ -104,6 +107,33 @@ const Cautions: React.FC<{ list: string[]; report: AnalysisReport }> = ({ list, 
   );
 };
 
+/** A still drawing of a model, which the one to look into takes the place of. */
+const isModel = (f: ReportFigure) => f.type === "structure" || f.type === "measurement";
+
+const MOST_NAMED = 8;
+/** The names of the tables under the summary, each of which opens its table. */
+const TableIndex: React.FC<{ parts: Part[]; onOpen: (card: string) => void }> = ({ parts, onOpen }) => {
+  const { tx } = useI18n();
+  const cards = parts.flatMap((p) => p.cards);
+  if (cards.length === 0) return null;
+  const more = cards.length > MOST_NAMED;
+  return (
+    <nav className="table-index" aria-label={tx("Tables of this result", "جداول هذه النتيجة")}>
+      <span>{tx("Tables:", "الجداول:")}</span>
+      {cards.slice(0, MOST_NAMED).map((c) => (
+        <button key={c.id} type="button" onClick={() => onOpen(c.id)}>
+          {c.title}
+        </button>
+      ))}
+      {more && (
+        <button type="button" onClick={() => onOpen(cards[0].id)}>
+          {tx(`all ${cards.length}`, `كلها (${cards.length})`)}
+        </button>
+      )}
+    </nav>
+  );
+};
+
 const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult; model?: React.ReactNode; children?: React.ReactNode }> = ({ report, result, model, children }) => {
   const keys = useMemo(() => keyNumbers(result, report), [result, report]);
   const cautions = report.cautions ?? [];
@@ -112,7 +142,7 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   const rest = lead ? said.slice(1) : said;
   const say = (p: string) => <p key={p}>{setText(listInOrder(p, report.locale))}</p>;
   // The drawing of the model stands in its own space, with every number that belongs to it.
-  const figures = (report.figures ?? []).filter((f) => !(model && (f.type === "structure" || f.type === "measurement")));
+  const figures = (report.figures ?? []).filter((f) => !(model && isModel(f)));
   const drawn = figures.length > 0;
   return (
     <LookFrame>
@@ -142,12 +172,11 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   );
 };
 
-const FROM_THE_TOP = 90;
+const FROM_THE_TOP = 110;
 
 /** Every table and note, with a list beside them that goes to each. */
-const DetailsView: React.FC<{ report: AnalysisReport }> = ({ report }) => {
+const DetailsView: React.FC<{ report: AnalysisReport; parts: Part[]; /** The card to begin at. */ at: string | null }> = ({ report, parts, at }) => {
   const { tx } = useI18n();
-  const parts = useMemo(() => partsOfReport(report), [report]);
   const [here, setHere] = useState("");
   const page = useRef<HTMLDivElement | null>(null);
   const cards = parts.flatMap((p) => p.cards);
@@ -169,6 +198,11 @@ const DetailsView: React.FC<{ report: AnalysisReport }> = ({ report }) => {
     card?.scrollIntoView({ block: "start" });
     card?.focus({ preventScroll: true });
   };
+  // Only on the way in: afterwards the person has moved on.
+  const begin = useRef(at);
+  useEffect(() => {
+    if (begin.current) go(begin.current);
+  }, []);
   return (
     <div className="details" ref={page}>
       {cards.length > 1 && (
@@ -188,6 +222,23 @@ const DetailsView: React.FC<{ report: AnalysisReport }> = ({ report }) => {
             </React.Fragment>
           ))}
         </nav>
+      )}
+      {/* The same list where there is no room beside the tables. */}
+      {cards.length > 1 && (
+        <label className="details-jump">
+          <span>{tx("Go to", "اذهب إلى")}</span>
+          <select className="select" value={here} onChange={(e) => go(e.target.value)}>
+            {parts.map((p) => (
+              <optgroup key={p.id} label={p.title}>
+                {p.cards.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
       )}
       <div className="details-body">
         <LookFrame>
@@ -311,6 +362,7 @@ export function ResultWorkspace<T extends string>({
   const terms = useTerms(locale);
   const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
   const { focused, setFocused } = useFocus();
+  const [card, setCard] = useState<string | null>(null);
   const checks = tools.filter((x) => x.check);
   const others = tools.filter((x) => !x.check);
   const check = checks.find((x) => x.id === current);
@@ -320,6 +372,7 @@ export function ResultWorkspace<T extends string>({
   const lines = useMemo(() => modelLines(named), [named]);
   const explored = useMemo(() => modelView(named, report), [named, report]);
   const model = explored && <ModelExplorer key={result.ranAt} view={explored} name={listInOrder(terms(report.heading?.name ?? report.title), locale)} />;
+  const parts = useMemo(() => partsOfReport(explored && report.more ? { ...report, more: { ...report.more, figures: report.more.figures.filter((f) => !isModel(f)) } } : report), [explored, report]);
   const views: { id: ResultView; label: string }[] = [
     { id: "result", label: tx("Summary", "الملخص") },
     { id: "details", label: tx("Scientific details", "التفاصيل العلمية") },
@@ -351,20 +404,24 @@ export function ResultWorkspace<T extends string>({
         label={tx("Views of the result, and what to ask about it", "طرق عرض النتيجة وما يمكن أن تسأله عنها")}
         tabs={[...views, ...others.map(({ id, label }) => ({ id: id as string, label }))]}
         current={shown}
-        onSelect={(id) => onSelect(id as ResultView | T)}
+        onSelect={(id) => (setCard(null), onSelect(id as ResultView | T))}
       >
-        <section hidden={shown !== "result"} aria-label={tx("The result", "النتيجة")} aria-busy={!fresh}>
-          <SummaryView report={report} result={named} model={model} />
-          {next}
-          {under}
+        {/* The evidence has the way of calculation open, on the page itself. */}
+        <section hidden={!pages.includes(shown)} aria-label={tx("Result", "النتيجة")} aria-busy={!fresh}>
+          <div hidden={shown !== "result"}>
+            <SummaryView report={report} result={named} model={model}>
+              <TableIndex parts={parts} onOpen={(card) => (setCard(card), onSelect("details"))} />
+            </SummaryView>
+            {next}
+            {under}
+          </div>
+          {shown === "details" && <DetailsView report={report} parts={parts} at={card} />}
+          {shown === "publish" && <PublishView result={result} fresh={fresh} onSaved={onSaved} />}
+          <HowCalculated report={report} />
         </section>
-        {shown === "details" && <DetailsView report={report} />}
         <div hidden={shown !== "evidence"}>
           <EvidenceView report={report} result={result} tools={checks} open={check?.id ?? null} onOpen={(id) => onSelect(id ?? "evidence")} />
         </div>
-        {shown === "publish" && <PublishView result={result} fresh={fresh} onSaved={onSaved} />}
-        {/* The evidence has it open, on the page itself. */}
-        {["result", "details", "publish"].includes(shown) && <HowCalculated report={report} />}
         {others.map((x) => (
           <div key={x.id} hidden={shown !== x.id}>
             {x.panel}

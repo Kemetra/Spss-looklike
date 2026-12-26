@@ -8,7 +8,7 @@ import { AiPlanForm, PlanCard } from "./PlanPanel";
 import type { PlanSession } from "./usePlan";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
 import { Chooser } from "../components/Chooser";
-import { WorkPanes } from "../components/WorkPanes";
+import { WorkPanes, keep, read } from "../components/WorkPanes";
 import { ResultWorkspace, type ResultTool, type ResultView } from "./ResultWorkspace";
 import { RCodePanel } from "./RCodePanel";
 import { aiText } from "../i18n/ai";
@@ -80,6 +80,10 @@ import { stillToDo } from "./stillToDo";
 const LOOK_ROWS = 8;
 type ToolTab = "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
 type ResultTab = ResultView | ToolTab;
+
+/** Some begin with the answer, others with the tables, and each finds the next result the same way. */
+const READ_KEY = "thesis-studio-result-view";
+const wayToRead = (): ResultTab => (read(READ_KEY) === "details" ? "details" : "result");
 
 const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, rows }) => {
   const { locale } = useI18n();
@@ -160,9 +164,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const entry = openEntry(outputs.shelf);
   const [path, setPath] = useState("");
   const [showPublished, setShowPublished] = useState(false);
-  const [resultTab, setResultTab] = useState<ResultTab>("result");
-  // Another kind of analysis begins with its own result.
-  useEffect(() => setResultTab("result"), [kind]);
+  const [resultTab, setResultTab] = useState<ResultTab>(wayToRead);
+  // Another kind of analysis begins with its own result, in the way that the person reads.
+  useEffect(() => setResultTab(wayToRead()), [kind]);
+  const showView = (to: ResultTab) => {
+    if (to === "result" || to === "details") keep(READ_KEY, to);
+    setResultTab(to);
+  };
   /** The list or the work of one analysis: a new page begins at its top. */
   const page = useRef<HTMLDivElement | null>(null);
   // Braces: a new Chromium answers scrollTo with a promise, which is no clean-up for an effect.
@@ -657,7 +665,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 fresh={fresh}
                 tools={tools}
                 current={resultTab}
-                onSelect={setResultTab}
+                onSelect={showView}
                 status={updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}
                 actions={
                   <>

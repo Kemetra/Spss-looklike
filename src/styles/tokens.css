@@ -21,6 +21,9 @@
   --pane: #f8fbfb;
   --pane-line: #d5e0e0;
 
+  /* An arrow of a model below zero, beside the accent for one above it */
+  --minus: #a8481a;
+
   /* Ink */
   --text-primary: #10292c;
   --text-secondary: #3d5659;

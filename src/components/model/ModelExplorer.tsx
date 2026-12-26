@@ -57,7 +57,7 @@ const Facts: React.FC<{ facts: Fact[] }> = ({ facts }) => {
               {f.mark === "low" ? " ▾" : f.mark === "high" ? " ▴" : ""}
             </bdi>
           </dd>
-          {f.guide && <small>{f.guide}</small>}
+          {f.guide && <dd className="xp-guide">{f.guide}</dd>}
         </div>
       ))}
     </dl>
@@ -297,7 +297,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
               const s = 0.6;
               const [x, y] = [line.a[0] + (line.b[0] - line.a[0]) * s, line.a[1] + (line.b[1] - line.a[1]) * s];
               return (
-                <g key={`${i}-${k}`} className={dim(lit?.axes.has(i) && light?.what === "axis")}>
+                <g key={`${i}-${k}`} className={`xp-item ${dim(lit?.axes.has(i) && light?.what === "axis")}`}>
                   <path d={d(line)} stroke="var(--accent)" strokeWidth={1.2} fill="none" markerEnd={view.axes[i].makes ? undefined : `url(#${id})`} markerStart={view.axes[i].makes ? `url(#${id})` : undefined} />
                   {loading.text && (
                     <>
@@ -497,6 +497,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
       )}
       {!picked && (
         <>
+          <h3 className="sr-only">{tx("The whole model", "النموذج كله")}</h3>
           <p className="xp-hint">{tx("Press an axis or an arrow to read its numbers. An axis can be moved.", "اضغط على محور أو سهم لتقرأ أرقامه. ويمكنك تحريك أي محور من مكانه.")}</p>
           {view.fit.length > 0 && (
             <>

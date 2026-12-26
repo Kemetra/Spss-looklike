@@ -113,7 +113,7 @@ export function figuresBefore(items: OutputItem[], id: string, locale: Locale): 
 }
 
 /** The entries as Word and Excel receive them: what the page shows, in the same order. `before`: the tables that stand before the first. `all`: with what only the page for a browser has room for. `people`: also the tables with a row for each person. */
-export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0, all = false, people = true): AnalysisReport[] {
+export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0, all = false, people = false): AnalysisReport[] {
   return items.map((item) => {
     const title = titleOf(item, locale);
     if (item.kind === "text") {
