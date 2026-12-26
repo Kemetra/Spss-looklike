@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Table2, Trash2 } from "lucide-react";
 import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
 import { api } from "../api/client";
@@ -14,6 +14,7 @@ import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
 import { evidencePackText } from "../i18n/evidencePack";
+import { joinedText } from "../i18n/joined";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
@@ -24,11 +25,14 @@ import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
 import { setName } from "./thesisWords";
 import { tablesBefore, titleOf } from "./outputExport";
-import { isOutOfDate, type OutputItem } from "./outputs";
+import { isOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { shortKinds, useExport } from "./useExport";
 import type { useOutputs } from "./useOutputs";
 import { EvidencePackPanel } from "./EvidencePackPanel";
+import { JoinPanel } from "./JoinPanel";
+import { JoinedEntry } from "./JoinedEntry";
+import { isTable } from "./joinedFit";
 import { RCodePanel } from "./RCodePanel";
 import { WholeResult } from "./ResultWorkspace";
 import { NextSteps } from "../components/NextSteps";
@@ -79,8 +83,8 @@ function useItemActs(outputs: Outputs, theses: ReturnType<typeof useTheses>, cod
     return [
       { id: "rename", label: t.renameAct, icon: PencilLine, keys: "F2", run: () => (outputs.select(item.id), toTitle()) },
       { id: "note", label: t.addAfter, icon: StickyNote, run: () => outputs.addText("", null, item.id) },
-      // Numbers typed from a published study have no answers behind them.
-      ...(item.kind === "analysis" && item.result.analysis !== "published" ? [{ id: "code", label: t.code, icon: Code2, run: () => (outputs.select(item.id), code.show(item.id)) }] : []),
+      // Numbers typed from a published study have no answers behind them, and a table of several results has none of its own.
+      ...(item.kind === "analysis" && item.result.analysis !== "published" && !isTable(item) ? [{ id: "code", label: t.code, icon: Code2, run: () => (outputs.select(item.id), code.show(item.id)) }] : []),
       "line",
       { id: "up", label: t.up, icon: ArrowUp, keys: "Alt+↑", off: index === 0 && t.first, run: () => outputs.move(item.id, -1) },
       { id: "down", label: t.down, icon: ArrowDown, keys: "Alt+↓", off: index === outputs.items.length - 1 && t.lastOne, run: () => outputs.move(item.id, 1) },
@@ -164,6 +168,8 @@ export const OutputsView: React.FC<{
   const { items, selected, removed, error, work, unread } = outputs;
   const [effects, setEffects] = useState(false);
   const [packing, setPacking] = useState(false);
+  /** The table of several results that is made or changed: its entry, or null for a new one. */
+  const [joining, setJoining] = useState<{ of: string | null } | null>(null);
   /** The work whose data file was not found. Another thesis has work of its own. */
   const [missing, setMissing] = useState<typeof work>(null);
   const look = useLook();
@@ -183,6 +189,15 @@ export const OutputsView: React.FC<{
     const pair = files.words.names.find((n) => n.name === item.title);
     if (item.title && pair?.[locale] && title.trim()) outputs.setWords(setName(files.words, item.title, locale, title.trim()));
     else outputs.rename(item.id, title);
+  };
+
+  /** Opens a result, and goes to one of its tables when that is named as the screen names it. */
+  const showResult = (id: string, table?: string) => {
+    outputs.select(id);
+    const item = shownItems.find((i) => i.id === id);
+    const at = item && table ? tableTitles(item, locale).indexOf(table) : -1;
+    // The result is on the page by then.
+    if (item && at >= 0) setTimeout(() => document.getElementById(tableId(item, at))?.scrollIntoView({ block: "start" }), 0);
   };
 
   const open = useRef(selected?.id);
@@ -214,6 +229,7 @@ export const OutputsView: React.FC<{
   }, []);
 
   const more: Entry[] = [
+    { id: "joined", label: joinedText[locale].open, icon: Table2, run: () => setJoining({ of: null }) },
     { id: "effects", label: t.effects.open, icon: ChartNoAxesGantt, run: () => setEffects(true) },
     { id: "repeat", label: repeatText[locale].open, icon: Repeat, run: () => void repeat.show() },
     { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
@@ -285,6 +301,18 @@ export const OutputsView: React.FC<{
       )}
 
       {packing && items.length > 0 && <EvidencePackPanel items={items} chapter={outputs.chapter} onClose={() => setPacking(false)} />}
+      {joining && items.length > 0 && (
+        <JoinPanel
+          key={joining.of}
+          items={items}
+          of={items.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === joining.of) ?? null}
+          onSave={(record) => {
+            outputs.putTable(record, joining.of);
+            setJoining(null);
+          }}
+          onClose={() => setJoining(null)}
+        />
+      )}
       {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
       {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
 
@@ -346,10 +374,22 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               <OldNumbers item={selected} data={analysis.data} />
-              {report && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} />}
-              <NextSteps result={selected.result} around={{ inChapter: isLinked(outputs.chapter, selected.id), done: new Set(), tabs: null }} onGo={(goal) => "page" in goal && onPage(goal.page)} />
+              {report && isTable(selected) && (
+                <JoinedEntry
+                  item={selected}
+                  items={items}
+                  report={numberTables(report, look, tablesBefore(items, selected.id, locale))}
+                  tableId={(i) => tableId(selected, i)}
+                  onEdit={() => setJoining({ of: selected.id })}
+                  onRenew={() => outputs.renewTable(selected.id)}
+                  onShow={showResult}
+                  onCode={(id) => (outputs.select(id), code.show(id))}
+                />
+              )}
+              {report && !isTable(selected) && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} />}
+              {!isTable(selected) && <NextSteps result={selected.result} around={{ inChapter: isLinked(outputs.chapter, selected.id), done: new Set(), tabs: null }} onGo={(goal) => "page" in goal && onPage(goal.page)} />}
               {/* This one has its reason already, written before its numbers. */}
-              {selected.result.analysis !== "shake" && <label className="da-field">
+              {selected.result.analysis !== "shake" && !isTable(selected) && <label className="da-field">
                 <span>{chapterText[locale].why}</span>
                 <textarea className="textarea" rows={2} placeholder={chapterText[locale].whyHint} value={selected.why ?? ""} onChange={(e) => outputs.setWhy(selected.id, e.target.value)} />
               </label>}

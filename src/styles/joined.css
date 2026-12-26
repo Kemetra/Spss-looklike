@@ -1,0 +1,43 @@
+/* One table from several results: what is in it, and in which order. Only what the function needs. */
+.join-results {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.join-why {
+  display: block;
+  color: var(--text-muted);
+}
+
+.join-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--sp-4);
+}
+
+.join-choices .input {
+  width: 100%;
+}
+
+.join-note {
+  grid-column: 1 / -1;
+}
+
+.join-order {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.join-order > li {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: center;
+  padding-block: 2px;
+}
+
+.join-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

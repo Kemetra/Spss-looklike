@@ -13,6 +13,7 @@ import { calledIn, fileColumnNames, proposed } from "./analysisChoices";
 import { titleOf } from "./outputExport";
 import { isLinked, reconsidered, type Chapter, type Reconsidered } from "./chapter";
 import { changedSince } from "./decisions";
+import { isTable } from "./joinedFit";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
 import { byFile, isOwnFile, questionsFor, type Repeated, type useRepeat } from "./useRepeat";
@@ -39,7 +40,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
     }
   }
   const [path, setPath] = useState("");
-  const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i));
+  const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i) && !isTable(i));
   const group = groups.find((g) => placeOf(g[0].made.work) === place) ?? groups[0];
   const busy = state === "opening" || state === "running";
   const reason = (e: unknown) => (e instanceof CannotRepeat ? t.reasons[e.code](e.detail) : explainError(e, locale));

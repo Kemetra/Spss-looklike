@@ -25,7 +25,8 @@ const text = (x: unknown) => (typeof x === "string" ? x : "");
 export const readPapers = (raw: unknown): Papers =>
   isObject(raw) ? { without: texts(raw.without), study: text(raw.study), author: text(raw.author), place: text(raw.place), slides: Array.isArray(raw.slides) ? texts(raw.slides) : null } : NO_PAPERS;
 
-export const analysesIn = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => i.kind === "analysis");
+/** A table that is put together only shows numbers of the others again, so the papers do not count it as an analysis. */
+export const analysesIn = (items: OutputItem[]) => items.filter((i): i is AnalysisItem => i.kind === "analysis" && !i.result.joined);
 
 /** The chosen results, in the order in which they were first made. */
 export const chosenIn = (items: OutputItem[], papers: Papers) =>
