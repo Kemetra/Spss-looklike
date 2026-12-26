@@ -68,7 +68,9 @@ def main():
             def run():
                 button("شغّل التحليل").click()
                 expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
-                return clean(result.inner_text())
+                said = result.inner_text()
+                shell.tables(page)  # what was done to the answers stands with the notes on the method
+                return clean(said + result.inner_text())
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
             page.locator(".home").wait_for()

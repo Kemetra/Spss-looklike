@@ -137,8 +137,19 @@ it("says under a result what was done, and cuts a long list", () => {
   expect(quoted("30 سنة", "ar")).toBe("«30 سنة»");
   expect(sayMended({ ...done, column: "العمر", given: [] }, "ar")).toBe("في «العمر» كلام وسط الأرقام. اعتُبر بلا إجابة: «?» (عدد الخلايا: 2).");
   expect(sayMended({ type: "same", column: "sex", texts: ["male"], to: "Male" }, "en")).toBe("One answer was written in several ways in “sex”: “male” counted as “Male”.");
+  // After its number the next word of an Arabic list begins from the right again.
+  expect(sayMended({ ...done, column: "العمر", given: [{ text: "30 سنة", value: 30 }, { text: "31 سنة", value: 31 }], none: [] }, "ar")).toContain("«30 سنة» = \u200e30\u200e\u200f، «31 سنة»");
   const many = Array.from({ length: 15 }, (_, i) => `w${i}`);
   expect(sayMended({ ...done, given: [], none: many, cells: 15 }, "en")).toContain("“w11”, and 3 more (cells: 15)");
+});
+
+it("names one example when each number was read from the words beside it", () => {
+  const given = ["24 سنة", "٢٥ عامًا", "28.5 سنة", "سنة 30"].map((text, i) => ({ text, value: [24, 25, 28.5, 30][i] }));
+  const record = { type: "numbers" as const, column: "العمر", given, none: [], cells: 0 };
+  expect(sayMended(record, "ar")).toBe("في «العمر» كلام بجانب الأرقام، مثل «24 سنة»، وقُرئ الرقم وحده.");
+  // One of them has another number than its words say, so the person sees them all.
+  expect(sayMended({ ...record, given: [...given, { text: "نحو 40 أو 41", value: 40 }] }, "ar")).toContain("«نحو 40 أو 41» =");
+  expect(sayMended({ ...record, given: given.map((g) => ({ ...g, value: g.value + 1 })) }, "ar")).toContain("«24 سنة» = \u200e25");
 });
 
 it("keeps the words of single people away from the optional AI", () => {

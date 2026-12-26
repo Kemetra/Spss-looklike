@@ -182,7 +182,14 @@ fn read_table(path: &Path, sheet: Option<&str>) -> CoreResult<Table> {
         sheet,
         sheets,
         ..
-    } = read_cells(&extension(path), &bytes, sheet, None, cell_text_with_time)?;
+    } = read_cells(
+        &extension(path),
+        &bytes,
+        sheet,
+        None,
+        false,
+        cell_text_with_time,
+    )?;
     // What an Excel file cannot hold is dropped now, or the same answer would look different later.
     for (_, row) in &mut grid {
         for cell in row {

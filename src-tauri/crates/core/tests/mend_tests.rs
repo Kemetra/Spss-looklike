@@ -106,6 +106,33 @@ fn numbers_beside_words_are_read_as_in_the_rest_of_the_file() {
 }
 
 #[test]
+fn a_number_beside_its_unit_is_proposed() {
+    let numbers = |text: &str| -> Vec<Option<f64>> {
+        let strays = open(text).summary.columns[0].stray_text.clone();
+        strays.iter().map(|s| s.number).collect()
+    };
+    let all = "العمر,ب\n39 سنة,1\n٤١ عامًا,2\n28سنة,3\n30 سنة,4\n28.5 سنة,5\n";
+    let expected = [28.5, 28.0, 30.0, 39.0, 41.0].map(Some);
+    let mut found = numbers(all);
+    found.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mut wanted = expected;
+    wanted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(found, wanted);
+    // Among numbers too, and what says something else than a number waits for the person.
+    let some =
+        "العمر,ب\n25,1\n26,2\n27,3\n28,4\n29,5\n31,6\n32,7\n33,8\n30 سنة,9\n30 سنة فأكثر,10\n";
+    assert_eq!(numbers(some), [Some(30.0), None]);
+    // A year and a half against six months: one column with two units has no one number.
+    let two = "المدة,ب\n2 سنة,1\n6 شهور,2\n3 سنوات,3\n8 شهور,4\n";
+    assert_eq!(numbers(two), [None; 4]);
+    // Ranges are answers in words.
+    let ranges = "العمر,ب\nأقل من 30 سنة,1\n30 - 40 سنة,2\nأكثر من 40 سنة,3\n";
+    assert!(numbers(ranges).is_empty());
+    // The proposal alone changes nothing.
+    assert_eq!(open(all).summary.columns[0].kind, ColumnKind::Text);
+}
+
+#[test]
 fn a_word_without_a_decision_is_never_a_gap() {
     let file = open(FILE);
     let half =

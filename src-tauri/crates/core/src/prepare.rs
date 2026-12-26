@@ -412,6 +412,7 @@ pub(crate) fn add_column(
         key,
         name: unique,
         description: None,
+        question: None,
         kind: ColumnKind::Numeric,
         valid: 0,
         missing: 0,

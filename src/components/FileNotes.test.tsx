@@ -9,9 +9,9 @@ afterEach(cleanup);
 
 const lookAt = vi.fn();
 const top = [{ number: 1, cells: ["Survey"] }, { number: 3, cells: ["age", "rate"] }, { number: 4, cells: ["20", "60,5"] }];
-function show(noticed: Partial<Noticed>, reading: Reading | null = null) {
+function show(noticed: Partial<Noticed>, reading: Reading | null = null, questions: string[] = []) {
   lookAt.mockClear();
-  const summary = { sheet: "S", encoding: null, reading, noticed: { top, namesRow: 1, startsWithPerson: false, withComma: null, totalRow: null, ...noticed } };
+  const summary = { sheet: "S", encoding: null, reading, columns: questions.map((question) => ({ question })), noticed: { top, namesRow: 1, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0, ...noticed } };
   const session = { look: { path: "/f.xlsx", summary }, busy: null, lookAt } as never;
   render(
     <I18nProvider>
@@ -44,4 +44,31 @@ it("asks about a file without names, and only then about its numbers with a comm
 it("shows nothing for a file that names its columns itself", () => {
   show({ top: [], namesRow: null });
   expect(screen.queryByRole("combobox")).toBeNull();
+});
+
+it("says which rows under the table are left out, and lets the person count them", () => {
+  const below = [{ number: 42, cells: ["Total", "1460", "110"] }, { number: 43, cells: ["Mean", "36.5"] }];
+  show({ below }, { header: 3, decimalComma: true, withoutEnd: true });
+  expect(document.body.textContent).toMatch(/42 .*Total.*43 .*Mean/);
+  fireEvent.click(screen.getAllByRole("button").at(-1)!);
+  expect(asked()?.[1].reading).toEqual({ header: 3, decimalComma: true, withoutEnd: false });
+  cleanup();
+  show({ below });
+  fireEvent.click(screen.getByRole("button"));
+  expect(asked()?.[1].reading).toEqual({ header: null, decimalComma: false, withoutEnd: true });
+});
+
+it("says that names are short, and writes the whole ones when the person wants them", () => {
+  show({ underOneQuestion: 5 }, { header: null, decimalComma: false, shortNames: true }, ["Rate these", "Rate these"]);
+  expect(document.body.textContent).toMatch(/5 .*Rate these/);
+  fireEvent.click(screen.getByRole("button"));
+  expect(asked()?.[1].reading).toEqual({ header: null, decimalComma: false, shortNames: false });
+  cleanup();
+  // Several questions are not listed.
+  show({ underOneQuestion: 5 }, { header: null, decimalComma: false, shortNames: true }, ["Rate these", "How often"]);
+  expect(document.body.textContent).not.toMatch(/Rate these|How often/);
+  cleanup();
+  show({ underOneQuestion: 5 });
+  fireEvent.click(screen.getByRole("button"));
+  expect(asked()?.[1].reading).toEqual({ header: null, decimalComma: false, shortNames: true });
 });

@@ -8,6 +8,7 @@ import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
 import type { DataCheck, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
 import { canJoin, strayWords, withMend, withoutMend } from "./mends";
+import { readNumber } from "./planning";
 import { readRows } from "./questionnaire";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
@@ -18,11 +19,18 @@ const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: 
   const { locale } = useI18n();
   const t = questionnaireText[locale].exclude;
   const [column, setColumn] = useState("");
+  const [how, setHow] = useState<"is" | "below" | "above">("is");
   const [text, setText] = useState("");
+  const [limit, setLimit] = useState("");
   const [rows, setRows] = useState("");
-  const columns = fileColumns(data).filter((c) => c.answers.length > 1);
+  const columns = fileColumns(data).filter((c) => c.answers.length > 1 || (c.kind === "numeric" && c.distinct > 1));
   const numbers = readRows(rows);
-  const answers = columns.find((c) => c.key === column)?.answers ?? [];
+  const chosen = columns.find((c) => c.key === column);
+  const answers = chosen?.answers ?? [];
+  const isNumber = chosen?.kind === "numeric";
+  const side = isNumber && answers.length <= 1 && how === "is" ? "below" : how;
+  const value = readNumber(limit);
+  const wanted: Exclusion | null = side === "is" ? (text ? { type: "answer", column, text } : null) : value === null ? null : { type: "range", column, [side]: value };
   return (
     <div className="stack">
       <div className="row-wrap sheet-meta">
@@ -34,6 +42,7 @@ const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: 
             onChange={(e) => {
               setColumn(e.target.value);
               setText("");
+              setHow("is");
             }}
           >
             <option value="">{t.choose}</option>
@@ -44,18 +53,29 @@ const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: 
             ))}
           </select>
         </label>
-        <label className="row-wrap">
-          {t.is}
-          <select className="select" value={text} disabled={!column} onChange={(e) => setText(e.target.value)}>
-            <option value="">{t.choose}</option>
-            {answers.map((a) => (
-              <option key={a.text} value={a.text}>
-                {`${a.text} (${a.count})`}
-              </option>
-            ))}
+        {isNumber && (
+          <select className="select" aria-label={t.how} value={side} onChange={(e) => setHow(e.target.value as typeof how)}>
+            {answers.length > 1 && <option value="is">{t.is}</option>}
+            <option value="below">{t.under}</option>
+            <option value="above">{t.over}</option>
           </select>
-        </label>
-        <button type="button" className="btn btn-sm" disabled={busy || !text} onClick={() => onLeaveOut({ type: "answer", column, text })}>
+        )}
+        {side === "is" ? (
+          <label className="row-wrap">
+            {!isNumber && t.is}
+            <select className="select" aria-label={t.is} value={text} disabled={!column} onChange={(e) => setText(e.target.value)}>
+              <option value="">{t.choose}</option>
+              {answers.map((a) => (
+                <option key={a.text} value={a.text}>
+                  {`${a.text} (${a.count})`}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <input className="input mend-number" dir="ltr" inputMode="decimal" maxLength={20} aria-label={t.number} placeholder={t.number} value={limit} onChange={(e) => setLimit(e.target.value)} />
+        )}
+        <button type="button" className="btn btn-sm" disabled={busy || !wanted} onClick={() => wanted && onLeaveOut(wanted)}>
           {t.apply}
         </button>
       </div>
@@ -79,7 +99,8 @@ const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: 
   );
 };
 
-export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis> }> = ({ session }) => {
+/** `goTo`: a column whose words the person wants to give a meaning, a new object for each press. `onCount`: counts the choices that stand together in the cells of a column. */
+export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis>; goTo?: { column: string } | null; onCount: (column: string) => void }> = ({ session, goTo = null, onCount }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].check;
   const { data, preparation, prepare, busy } = session;
@@ -100,11 +121,17 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     };
   }, [token, joined]);
 
+  const ready = found !== null;
+  useEffect(() => {
+    if (ready && goTo) document.getElementById(`stray-${goTo.column}`)?.querySelector<HTMLElement>("summary, input")?.focus();
+  }, [ready, goTo]);
+
   if (!data) return null;
   if (data.joined) return <p className="callout">{questionnaireText[locale].joined.locked}</p>;
   const list = (parts: string[]) => parts.join(locale === "ar" ? "، " : ", ");
   const some = (parts: string[], total = parts.length) =>
     list(parts.slice(0, LISTED)) + (total > LISTED ? `${locale === "ar" ? "، " : ", "}${t.more(total - Math.min(LISTED, parts.length))}` : "");
+  const and = (rows: number[]) => rows.slice(0, LISTED).join(locale === "ar" ? " و" : " and ");
   const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? key;
   const ltr = (v: number) => `\u2066${v}\u2069`;
 
@@ -138,6 +165,9 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       </button>
     );
 
+  /** The rows of the people who stand twice, without the one that stays. */
+  const twiceBut = (others: (rows: number[]) => number[]) => [...new Set(found?.twice.flatMap((s) => others(s.rows)))].sort((a, b) => a - b);
+
   const errorMessage = error !== null && (
     <p className="callout callout-err" role="alert">
       {explainError(error, locale)}
@@ -149,7 +179,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     .filter((c) => c.missing > 0)
     .sort((a, b) => b.missing - a.missing);
   const clean =
-    strays.length + found.odd.length + empty.length + found.incompleteTotal + found.repeatedTotal + found.sameAnswerTotal + found.spellings.length + found.smallGroups.length === 0;
+    strays.length + found.odd.length + empty.length + found.incompleteTotal + found.repeatedTotal + found.twice.length + found.below.length + found.hidden.length + found.several.length + found.sameAnswerTotal + found.spellings.length + found.smallGroups.length === 0;
 
   return (
     <section className="sheet stack qn" aria-label={t.title}>
@@ -159,6 +189,36 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       </div>
       {errorMessage}
       {clean && <p className="callout callout-ok">{t.clean}</p>}
+
+      {found.below.length > 0 && (
+        <div>
+          <h3>{t.belowTitle}</h3>
+          <p>{t.below(some(found.below.map(String)))}</p>
+          {leaveOutButton(x.theseRows, found.below, 1, 1)}
+        </div>
+      )}
+
+      {found.hidden.length > 0 && (
+        <div>
+          <h3>{t.hiddenTitle}</h3>
+          <p>{t.hidden(found.hidden.length, some(found.hidden.map(String)))}</p>
+          {leaveOutButton(x.theseRows, found.hidden, 1, 1)}
+        </div>
+      )}
+
+      {found.twice.length > 0 && (
+        <div>
+          <h3>{t.twiceTitle}</h3>
+          {found.twice.slice(0, LISTED).map(({ rows, mail }) => (
+            <p key={rows.join()}>{mail === null ? t.twiceSame(and(rows)) : t.twiceMail(nameOf(mail), and(rows))}</p>
+          ))}
+          {found.twice.length > LISTED && <p>{t.more(found.twice.length - LISTED)}</p>}
+          <p className="row-wrap">
+            {leaveOutButton(x.copies, twiceBut((rows) => rows.slice(1)), 1, 1)}
+            {found.twice.some((s) => s.mail !== null) && leaveOutButton(x.earlier, twiceBut((rows) => rows.slice(0, -1)), 1, 1)}
+          </p>
+        </div>
+      )}
 
       {strays.length > 0 && (
         <div className="stack">
@@ -170,6 +230,20 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       )}
 
       <Mended mends={mends} kept={(m) => !canJoin(m.column, preparation)} nameOf={nameOf} busy={busy !== null} onUndo={(m) => mendAs(withoutMend(preparation, m))} />
+
+      {found.several.length > 0 && (
+        <div>
+          <h3>{t.severalTitle}</h3>
+          {found.several.map(({ column, example }) => (
+            <p key={column} className="row-wrap">
+              <span>{t.several(nameOf(column), `\u2068${example}\u2069`)}</span>
+              <button type="button" className="btn btn-sm" disabled={busy !== null} aria-label={`${t.severalGo}: ${nameOf(column)}`} onClick={() => onCount(column)}>
+                {t.severalGo}
+              </button>
+            </p>
+          ))}
+        </div>
+      )}
 
       {found.odd.length > 0 && (
         <div>
@@ -228,7 +302,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           <p>{t.repeated(found.comparedColumns)}</p>
           <p className="sheet-meta">
             {some(
-              found.repeated.map((rows) => t.same(rows.slice(0, LISTED).join(locale === "ar" ? " و" : " and "))),
+              found.repeated.map((rows) => t.same(and(rows))),
               found.repeatedTotal,
             )}
           </p>

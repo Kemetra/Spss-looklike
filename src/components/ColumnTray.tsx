@@ -17,7 +17,7 @@ export const ColumnTray: React.FC<{
   const t = thesesText[locale];
   const [find, setFind] = useState("");
   const { take, flying, refused } = useColumnDrag({ places, onDrop });
-  const shown = columns.filter((c) => `${c.name} ${c.description ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const shown = columns.filter((c) => `${c.name} ${c.description ?? c.question ?? ""}`.toLowerCase().includes(find.trim().toLowerCase()));
   return (
     <details className="tray" open>
       <summary>
@@ -27,7 +27,7 @@ export const ColumnTray: React.FC<{
       {/* The lists below say the same to a screen reader. */}
       <div className="tray-columns" aria-hidden="true">
         {shown.map((c) => (
-          <span key={c.key} className="tray-column" data-column={c.key} title={c.description ?? undefined} onPointerDown={take(c)}>
+          <span key={c.key} className="tray-column" data-column={c.key} title={c.description ?? c.question} onPointerDown={take(c)}>
             <bdi>{c.name}</bdi>
           </span>
         ))}

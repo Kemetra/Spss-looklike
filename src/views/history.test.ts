@@ -7,7 +7,7 @@ import { NO_CHOICES, NO_PREPARATION, type Choices, type SavedSession } from "./a
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useHistory } from "./useHistory";
 
-const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 };
 
 const column = (key: string, name: string): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 90, missing: 0, distinct: 60, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null,
