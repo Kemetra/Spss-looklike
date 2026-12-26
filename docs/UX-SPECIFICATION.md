@@ -207,4 +207,6 @@ The foot of the menu always says that files stay local and whether R was found. 
 
 `e2e/drawings.py` enlarges a drawing with the keyboard, saves it in every kind of file in both languages, compares its numbers with the tables, and checks that both themes save the same picture.
 
+`e2e/same_everywhere.py` runs every ready example, writes the results as Word, Excel, PDF, HTML and slides in both languages and for each purpose of a file, and compares each row, caution and note of the files with the report on the page.
+
 `e2e/installed_app_smoke.cjs` opens the installed Windows app in CI and visits every section in both languages.
