@@ -68,8 +68,9 @@ def main():
 
             # 1. The questions, with the keyboard alone, end at an analysis and run nothing.
             page.goto(timeout=30000, url=f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
-            page.keyboard.press("Tab")
             skip = page.get_by_role("link", name="انتقل إلى محتوى الصفحة")
+            skip.wait_for(state="attached")
+            page.keyboard.press("Tab")
             expect(skip).to_be_focused()
             shot("0-skip")
             page.keyboard.press("Enter")

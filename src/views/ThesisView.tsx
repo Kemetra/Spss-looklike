@@ -15,6 +15,8 @@ import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, t
 import { changesOf, mentionsOf } from "./thesisUpdate";
 import type { useThesis } from "./useThesis";
 import "../styles/thesis.css";
+import { SavedFiles, fileNameOf } from "../components/SavedFiles";
+import { isolated } from "../i18n/direction";
 
 const STATES: NumberState[] = ["differs", "old", "match", "unknown"];
 const ICONS = { match: Check, differs: TriangleAlert, old: History, unknown: null };
@@ -338,8 +340,8 @@ export const ThesisView: React.FC<{
             </div>
           )}
           {copy && (
-            <div className="callout row-wrap" role="status">
-              <span>{t.copied(copy.path.split(/[\\/]/).at(-1)!, copy.count)}</span>
+            <div className="callout row-wrap">
+              <SavedFiles files={[copy.path]}>{t.copied(isolated(fileNameOf(copy.path), locale), copy.count)}</SavedFiles>
               <button type="button" className="btn btn-sm" onClick={() => read(copy.path)}>
                 {t.readCopy}
               </button>

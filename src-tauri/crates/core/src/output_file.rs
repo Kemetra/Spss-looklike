@@ -7,7 +7,8 @@ use crate::error::{CoreError, CoreResult};
 use serde_json::Value;
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub const EXTENSION: &str = "tsout";
 const FORMAT: &str = "thesis-studio-output";
@@ -17,6 +18,50 @@ const VERSION: u64 = 2;
 const SETTINGS_EXTENSION: &str = "tsset";
 const SETTINGS_FORMAT: &str = "thesis-studio-settings";
 const SETTINGS_VERSION: u64 = 1;
+
+/// The kinds that the app hands to the program of the person. A script can write any file, so the kinds
+/// that run by themselves are not here.
+const OPENS: [&str; 15] = [
+    "docx", "xlsx", "pptx", "pdf", "html", "png", "svg", "jpg", "jpeg", "csv", "tsv", "txt", "sav",
+    "sps", "mcpb",
+];
+/// How many files are remembered. A person goes back to the last ones only.
+const REMEMBERED: usize = 200;
+
+/// The files that the app wrote or opened since it started, each in a place that the person chose.
+static KNOWN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// From now on a page may ask to open this file or to show where it is.
+pub fn remember(path: &Path) {
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    known.retain(|p| p != path);
+    known.push(path.to_path_buf());
+    let extra = known.len().saturating_sub(REMEMBERED);
+    known.drain(..extra);
+}
+
+/// A file that a page asks to show in its folder. A path can come from inside a thesis that somebody
+/// else made, and Windows tells its user's name to any computer that a path leads to. So nothing but a
+/// remembered file is ever shown.
+pub fn to_show(path: &Path) -> CoreResult<()> {
+    let known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if !known.iter().any(|p| p == path) {
+        return Err(CoreError::data("saved_unknown", ""));
+    }
+    drop(known);
+    if !path.is_file() {
+        return Err(CoreError::data("saved_gone", ""));
+    }
+    Ok(())
+}
+
+/// The same for opening it in the program of its kind.
+pub fn to_open(path: &Path) -> CoreResult<()> {
+    if !OPENS.contains(&extension(path).as_str()) {
+        return Err(CoreError::data("saved_kind", ""));
+    }
+    to_show(path)
+}
 
 /// What a file with this name has to say about itself.
 fn kind_of(path: &Path) -> (&'static str, u64) {
@@ -53,6 +98,7 @@ pub(crate) fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     });
     written
         .and_then(|()| fs::rename(&draft, path))
+        .inspect(|()| remember(path))
         .inspect_err(|_| {
             let _ = fs::remove_file(&draft);
         })
@@ -66,7 +112,10 @@ pub fn open(path: &Path) -> CoreResult<Value> {
         return Err(unreadable());
     }
     match doc["v"].as_u64() {
-        Some(v) if (1..=version).contains(&v) => Ok(doc),
+        Some(v) if (1..=version).contains(&v) => {
+            remember(path);
+            Ok(doc)
+        }
         Some(v) if v > version => Err(CoreError::data("output_newer", "")),
         _ => Err(unreadable()),
     }

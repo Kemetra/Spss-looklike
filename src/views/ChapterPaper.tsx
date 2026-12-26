@@ -53,7 +53,6 @@ export const ChapterPaper: React.FC<{
         files={[{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
         saving={saving && t.saving}
         saved={saved}
-        savedText={t.saved}
         hint={t.inWord}
       />
       {untested > 0 && <p className="sheet-meta cw-note">{t.untested(untested)}</p>}

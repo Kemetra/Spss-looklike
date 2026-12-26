@@ -74,7 +74,12 @@ fn dispatch_link(link: &Link, cmd: &str, args: &Value) -> Option<Result<Value, S
                 args["id"].as_u64().ok_or("id")?,
                 serde_json::from_value(args["answer"].clone()).map_err(|e| e.to_string())?,
             )),
-            _ => json!(link.save_extension(Path::new(args["dest"].as_str().ok_or("dest")?))?),
+            _ => {
+                let dest = Path::new(args["dest"].as_str().ok_or("dest")?);
+                link.save_extension(dest)?;
+                thesis_studio_core::output_file::remember(dest);
+                Value::Null
+            }
         })
     };
     matches!(
@@ -478,6 +483,15 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
         "free_path" => svc
             .free_path(&req_s("path")?, &req_s("ending")?)
             .map(Value::String)
+            .map_err(|e| e.to_string()),
+        // The trial has no programs to open a file with, so it answers as if one did.
+        "open_saved" => svc
+            .may_open_saved(&req_s("path")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
+        "show_saved" => svc
+            .may_show_saved(&req_s("path")?)
+            .map(|()| Value::Null)
             .map_err(|e| e.to_string()),
         "open_output_file" => svc
             .open_output_file(&req_s("path")?)

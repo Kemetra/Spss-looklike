@@ -92,6 +92,7 @@ import { useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { stillToDo } from "./stillToDo";
 import { isolated } from "../i18n/direction";
+import { SavedFiles } from "../components/SavedFiles";
 
 const LOOK_ROWS = 8;
 type ToolTab = "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -362,7 +363,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setBusy("save");
     setError(null);
     try {
-      const file = await files.save({
+      const written = await files.save({
         title: t.saveWord,
         name: (l) => inLanguage(l).title,
         ext: "docx",
@@ -371,7 +372,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
         },
       });
-      if (file) setSaved(true);
+      if (written) setSaved(written);
     } catch (e) {
       setError(e);
     } finally {
@@ -754,6 +755,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 tools={tools}
                 current={resultTab}
                 onSelect={showView}
+                news={Array.isArray(saved) && <SavedFiles files={saved} />}
                 status={updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}
                 actions={
                   <>

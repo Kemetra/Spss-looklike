@@ -10,6 +10,7 @@ import type { ShownScript } from "../views/useScripts";
 import { LookFrame } from "./LookFrame";
 import { Mixed } from "./Mixed";
 import { RText } from "./RText";
+import { SavedFiles } from "./SavedFiles";
 
 /** What a script showed, in the order R produced it. The output list shows the same without the buttons. */
 export const ScriptBody: React.FC<{
@@ -18,8 +19,8 @@ export const ScriptBody: React.FC<{
   busy?: boolean;
   onInstall?: (name: string) => void;
   onSave?: (file: string) => void;
-  /** The file that was saved last. */
-  saved?: string | null;
+  /** The file that was saved last, and where. */
+  saved?: { name: string; path: string } | null;
 }> = ({ code, result, busy, onInstall, onSave, saved }) => {
   const { locale } = useI18n();
   const t = scriptText[locale];
@@ -80,7 +81,7 @@ export const ScriptBody: React.FC<{
                 <FileDown size={14} aria-hidden="true" />
                 {t.savePlot}
               </button>
-              {saved === block.file && <span role="status">{t.fileSaved}</span>}
+              {saved?.name === block.file && <SavedFiles files={[saved.path]} />}
             </figcaption>
           )}
         </figure>
@@ -150,7 +151,7 @@ export const ScriptOutput: React.FC<{
   const { locale } = useI18n();
   const t = scriptText[locale];
   const { result } = shown;
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ name: string; path: string } | null>(null);
   const canSave = kept && api.isTauri();
 
   const saveFile = async (name: string) => {
@@ -160,7 +161,7 @@ export const ScriptOutput: React.FC<{
     onError(null);
     try {
       await api.saveScriptFile(name, dest);
-      setSaved(name);
+      setSaved({ name, path: dest });
     } catch (e) {
       onError(e);
     }
@@ -195,7 +196,7 @@ export const ScriptOutput: React.FC<{
                     {t.saveFile}
                   </button>
                 )}
-                {saved === f && <span role="status">{t.fileSaved}</span>}
+                {saved?.name === f && <SavedFiles files={[saved.path]} />}
               </li>
             ))}
           </ul>

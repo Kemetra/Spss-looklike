@@ -8,6 +8,7 @@ import { DEFAULT_LOOK } from "../look";
 import { SETTINGS_EXTENSION, applySettings, changesBetween, readSettings, settingsFile, settingsNow, type Settings } from "../settingsFile";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Mixed } from "./Mixed";
+import { SavedFiles } from "./SavedFiles";
 
 /** The settings as a file for another computer, and the way back to how the app came. */
 export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
@@ -19,12 +20,14 @@ export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) =
   const [asking, setAsking] = useState(false);
   const [before, setBefore] = useState<Settings | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const [wrong, setWrong] = useState<string | null>(null);
 
   const start = () => {
     setFound(null);
     setBefore(null);
     setSaid(null);
+    setSaved(null);
     setWrong(null);
   };
   const attempt = async (work: () => Promise<void>) => {
@@ -41,7 +44,7 @@ export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) =
       const dest = await pickSaveFileDialog(t.save, `${t.fileName}.${SETTINGS_EXTENSION}`, SETTINGS_EXTENSION, t.fileKind);
       if (!dest) return;
       await api.saveSettingsFile(dest, settingsFile(settingsNow(locale)));
-      setSaid(t.saved(dest.split(/[\\/]/).pop() ?? dest));
+      setSaved(dest);
     });
   const open = () =>
     attempt(async () => {
@@ -113,6 +116,7 @@ export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) =
           </div>
         </div>
       )}
+      {saved && <SavedFiles files={[saved]} />}
       {said && (
         <div className="callout callout-ok row-wrap" role="status">
           <Mixed>{said}</Mixed>

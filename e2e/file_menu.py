@@ -153,6 +153,17 @@ def main():
             pick(save=work / "تسليم.docx")
             shell.file_menu(page, "docx")
             expect(page.locator(".thesis-notice")).to_contain_text("تم الحفظ: تسليم.docx")
+            # The two things that come next are beside it. The app opens only what it saved, and says so when the file has moved.
+            news = page.locator(".thesis-notice")
+            for name, cmd in (("افتحه", "open_saved"), ("اعرضه في مجلده", "show_saved")):
+                with page.expect_response(lambda r: r.url.endswith("/rpc") and cmd in (r.request.post_data or "")) as answer:
+                    news.get_by_role("button", name=name, exact=True).click()
+                assert "تسليم.docx" in json.loads(answer.value.request.post_data)["args"]["path"] and "error" not in answer.value.text().lower(), answer.value.text()
+            shot("5-after-saving")
+            (work / "تسليم.docx").rename(work / "منقول.docx")
+            news.get_by_role("button", name="افتحه", exact=True).click()
+            expect(news.get_by_role("alert")).to_contain_text("لم يعد في مكانه")
+            (work / "منقول.docx").rename(work / "تسليم.docx")
             pick(save=work / "بيانات.sav")
             shell.file_menu(page, "spss")
             expect(page.locator(".thesis-notice")).to_contain_text("بيانات.sav")

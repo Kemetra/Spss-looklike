@@ -263,7 +263,7 @@ export function smallestLetters(drawing: SVGSVGElement, units = roomy(drawing).w
   return sizes.length > 0 && units > 0 ? Math.min(...sizes) / units : null;
 }
 
-/** Writes a picture where the person says, and gives the name of the file. Null when they changed their mind. The program itself makes a PDF from an SVG. */
+/** Writes a picture where the person says, and gives the place of the file, or its name in a browser. Null when they changed their mind. The program itself makes a PDF from an SVG. */
 export async function keepPicture(ask: string, name: string, kind: "svg" | "png" | "pdf", picture: string | Uint8Array): Promise<string | null> {
   const first = `${cleanFileName(name.replace(/:\s/g, " - "))}.${kind}`;
   const file = new Blob([picture as BlobPart], { type: kind === "svg" ? "image/svg+xml" : "image/png" });
@@ -271,7 +271,7 @@ export async function keepPicture(ask: string, name: string, kind: "svg" | "png"
     const dest = await pickSaveFileDialog(ask, first, kind);
     if (!dest) return null;
     await api.savePicture(dest, typeof picture === "string" ? picture : (await base64(file)).split(",")[1]);
-    return dest.split(/[\\/]/).pop() ?? dest;
+    return dest;
   }
   const link = document.createElement("a");
   link.href = URL.createObjectURL(file);

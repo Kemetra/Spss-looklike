@@ -4,6 +4,7 @@ import { api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import type { ClaudeLinkSession } from "../views/useClaudeLink";
+import { SavedFiles } from "./SavedFiles";
 
 const FILE = "thesis-studio";
 
@@ -23,7 +24,7 @@ export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
     setSaving(true);
     try {
       await api.linkExtension(dest);
-      setSaved(dest.split(/[\\/]/).pop() ?? dest);
+      setSaved(dest);
     } catch (e) {
       setError(e);
     } finally {
@@ -59,7 +60,7 @@ export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
               <button type="button" className="btn" disabled={saving} onClick={() => void save()}>
                 {saving ? t.saving : t.save}
               </button>
-              {saved && <span role="status">{t.saved(saved)}</span>}
+              {saved && <SavedFiles files={[saved]} />}
             </div>
           ) : (
             <p className="sheet-meta">{t.desktopOnly}</p>

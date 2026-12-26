@@ -61,7 +61,6 @@ export function useReport(result: DataAnalysisResult | null | undefined): Analys
 }
 
 const ENDINGS: Record<Locale, string> = { ar: "عربي", en: "English" };
-const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** What is written, and where. */
 interface ThesisFile {
@@ -72,7 +71,7 @@ interface ThesisFile {
   write: (dest: string, locale: Locale, terms: Say) => Promise<void>;
 }
 /** What came of the last save. */
-export type Saved = { file: string } | { error: unknown } | null;
+export type Saved = { files: string[] } | { error: unknown } | null;
 
 /** Saving a file of the thesis in the language that was chosen for its files, which can be both. */
 export function useThesisFiles() {
@@ -80,16 +79,16 @@ export function useThesisFiles() {
   const { words, terms } = useThesisNames();
   const locales = useMemo(() => fileLocales(words.language, locale).sort((a, b) => Number(b === locale) - Number(a === locale)), [words.language, locale]);
   /** Asks for one place and gives the names of the files that were written; null when the person changed their mind. */
-  const save = async (file: ThesisFile): Promise<string | null> => {
+  const save = async (file: ThesisFile): Promise<string[] | null> => {
     const [first, second] = locales;
     const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first))}.${file.ext}`, file.ext, file.kind);
     if (!dest) return null;
     await file.write(dest, first, terms[first]);
-    if (!second) return nameOf(dest);
+    if (!second) return [dest];
     // The save window asked about the first name only.
     const other = await api.freePath(dest, ENDINGS[second]);
     await file.write(other, second, terms[second]);
-    return `${nameOf(dest)}${locale === "ar" ? "، " : ", "}${nameOf(other)}`;
+    return [dest, other];
   };
   return { words, locales, /** The language that a preview shows. */ shown: locales[0], save };
 }
@@ -103,7 +102,7 @@ export function useThesisSave() {
     setSaving(true);
     try {
       const written = await files.save(file);
-      if (written) setSaved({ file: written });
+      if (written) setSaved({ files: written });
     } catch (error) {
       setSaved({ error });
     } finally {

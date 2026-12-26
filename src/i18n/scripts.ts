@@ -34,7 +34,6 @@ const en = {
   editor: "R script",
   open: "Open a script",
   save: "Save the script",
-  savedAs: (name: string) => `Saved as ${name}.`,
   run: "Run the script",
   runHint: "or press Ctrl + Enter",
   running: "Running",
@@ -73,7 +72,6 @@ const en = {
   files: "Files the script wrote",
   filesHint: "They are kept until the next run. Save the ones you need.",
   saveFile: "Save",
-  fileSaved: "Saved.",
   facts: (file: string | null, r: string, when: string) => `${file ? `Data: ${file}. ` : ""}\u2066R ${r}\u2069. \u2068${when}\u2069`,
   usedLibraries: "Libraries used",
   libraries: {
@@ -125,7 +123,6 @@ const ar: typeof en = {
   editor: "سكريبت R",
   open: "افتح سكريبت",
   save: "احفظ السكريبت",
-  savedAs: (name) => `تم الحفظ باسم ${name}.`,
   run: "شغّل السكريبت",
   runHint: "أو اضغط Ctrl + Enter",
   running: "جارٍ التشغيل",
@@ -164,7 +161,6 @@ const ar: typeof en = {
   files: "ملفات كتبها السكريبت",
   filesHint: "تبقى حتى التشغيل التالي. احفظ ما تحتاجه منها.",
   saveFile: "احفظ",
-  fileSaved: "تم الحفظ.",
   facts: (file, r, when) => `${file ? `البيانات: ${file}. ` : ""}\u2066R ${r}\u2069. \u2068${when}\u2069`,
   usedLibraries: "المكتبات المستخدمة",
   libraries: {

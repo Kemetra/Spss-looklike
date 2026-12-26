@@ -219,7 +219,7 @@ def main():
             switch.check()
             way.get_by_text("يستطيع Claude الوصول").wait_for()
             button("احفظ ملف الإضافة", way).click()
-            way.get_by_text("حُفظ باسم").wait_for()
+            way.get_by_text("تم الحفظ: ").wait_for()
             claude = Claude(extension, work / "claude")
             columns = claude.tool(page, "list_columns")["columns"]
             assert columns[18]["name"] == "متوسط الرضا", columns

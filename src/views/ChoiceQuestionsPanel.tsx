@@ -11,6 +11,7 @@ import { MAX_PARTS, TIRING, choiceTitles, peopleNeeded, readChoiceForm, timesSho
 import type { Planning } from "./usePlanning";
 import { saveReports } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
+import { SavedFiles } from "../components/SavedFiles";
 
 /** The questions as people will see them, and how often each level appears. */
 function questionsReport(plan: ChoicePlan, locale: "ar" | "en"): AnalysisReport {
@@ -39,7 +40,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
   const t = planningText[locale].choices;
   const { choice, setChoiceForm, makeChoices, noRoom } = planning;
   const look = useLook();
-  const [done, setDone] = useState("");
+  const [done, setDone] = useState<string | string[]>("");
   const [failed, setFailed] = useState<unknown>(null);
   const plan = choice?.plan ?? null;
   const files = useThesisFiles();
@@ -76,8 +77,8 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
     if (!plan) return;
     try {
       setFailed(null);
-      const file = await files.save({ title: t.save, name: () => t.result, ext: "docx", write: (dest, l, terms) => saveReports(dest, [numberTables(questionsReport(plan, l), look)], look, 0, terms) });
-      if (file) setDone(t.saved);
+      const written = await files.save({ title: t.save, name: () => t.result, ext: "docx", write: (dest, l, terms) => saveReports(dest, [numberTables(questionsReport(plan, l), look)], look, 0, terms) });
+      if (written) setDone(written);
     } catch (e) {
       setFailed(e);
     }
@@ -159,7 +160,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
           <div className="sheet-header da-result-header">
             <h2 className="sheet-title">{report.title}</h2>
             <div className="row-wrap">
-              <span role="status">{done}</span>
+              <span role="status">{typeof done === "string" ? done : ""}</span>
               <button type="button" className="btn" onClick={() => copy(titles.map((q) => q.title).join("\n"))}>
                 <Copy size={15} aria-hidden="true" />
                 {t.copyAll}
@@ -172,6 +173,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
               )}
             </div>
           </div>
+          {typeof done !== "string" && <SavedFiles files={done} />}
           {stale && <p className="callout callout-warn">{t.stale}</p>}
           {failed !== null && (
             <p className="callout callout-err" role="alert">

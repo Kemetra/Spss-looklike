@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { api, pickSaveFileDialog } from "../api/client";
+import { whyNotOpened } from "../components/SavedFiles";
 import { useI18n } from "../i18n";
 import { explainOutputError } from "../i18n/outputs";
 import { thesesText, type ThesesText } from "../i18n/theses";
@@ -17,6 +18,8 @@ type Line = (t: ThesesText) => string;
 /** What the app says above every page until the person closes it. */
 export interface Notice {
   lines: Line[];
+  /** The lines are about these files, which were just saved. */
+  files?: string[];
   dataMissing?: boolean;
   warn?: boolean;
   /** Something did not work, and the lines say what. */
@@ -136,12 +139,18 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     try {
       await api.saveOutputFile(dest, (await api.openOutputFile(from)) as OutputFile);
       rememberThesis(dest);
-      setNotice({ lines: [(w) => w.copied(thesisName(dest))] });
+      setNotice({ lines: [(w) => w.copied(thesisName(dest))], files: [dest] });
     } catch (e) {
       setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true });
     }
   };
   const start = () => leave(empty);
+  /** Where the file of the open thesis is, for copying it to a memory stick or sending it. */
+  const showFile = async () => {
+    if (!path) return;
+    setNotice(null);
+    await api.showSaved(path).catch((e: unknown) => setNotice({ lines: [() => whyNotOpened(e, locale)], wrong: true }));
+  };
 
   const answer = async (first: "save" | "leave" | "stay") => {
     const now = asked;
@@ -152,5 +161,5 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     await now.next();
   };
 
-  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, start, duplicate, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
+  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, start, showFile, duplicate, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
 }

@@ -412,7 +412,6 @@ export const CommentsView: React.FC<{
               files={sending ? [] : [{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
               saving={saving && t.saving}
               saved={saved}
-              savedText={t.saved}
               later={asked.asking.length > 0 || asked.canRead}
             />
             {news}

@@ -148,7 +148,6 @@ export const VivaView: React.FC<{
             files={[{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
             saving={saving && t.saving}
             saved={saved}
-            savedText={t.saved}
           />
           <article className="stack pick-open" aria-label={t.place(index + 1, questions.length)}>
             <p className="sheet-meta">{t.place(index + 1, questions.length)}</p>

@@ -160,7 +160,7 @@ def main():
             expect(page.locator(".checks-differs")).to_have_count(0)
             shot("9-checks-after")
             button("احفظ في Word").click()
-            page.get_by_text("تم الحفظ.").wait_for()
+            page.get_by_text("تم الحفظ: checks.docx").wait_for()
             assert "3482258.63459582" in zipfile.ZipFile(word).read("word/document.xml").decode()
 
             for lang in ("ar", "en"):

@@ -137,7 +137,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "published" | "save" | null>(null);
-  const [saved, setSaved] = useState(false);
+  /** Whether this result was saved in a file, and where when the page has to say it. */
+  const [saved, setSaved] = useState<boolean | string[]>(false);
   /** An AI draft that the person chose to put in the Word file. */
   const [aiDraft, setAiDraft] = useState<string | null>(null);
 

@@ -28,13 +28,13 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
     setNotice(null);
     setExporting(true);
     try {
-      const file = await files.save({
+      const written = await files.save({
         title: t.exportTitle,
         name: (l) => cleanFileName(name(l)) || outputsText[l].defaultName,
         ext,
         write: (dest, l, say) => saveReports(dest, reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people), lookFor(ext, look), figuresBefore(items, which[0].id, l), say),
       });
-      if (file) setNotice({ lines: [(w) => w.exported(file)] });
+      if (written) setNotice({ lines: [], files: written });
     } catch (e) {
       setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true });
     } finally {
