@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
-import { mendsText } from "../i18n/mends";
+import { mendsText, quoted } from "../i18n/mends";
 import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
@@ -353,7 +353,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                 <li key={key}>
                   <div>
                     {small.map((g) => (
-                      <p key={g.text}>{t.group(nameOf(key), g.text, g.count)}</p>
+                      <p key={g.text}>{t.group(nameOf(key), quoted(g.text, locale), g.count)}</p>
                     ))}
                   </div>
                   {column && <GroupForm column={column} small={small.map((g) => g.text)} busy={busy !== null} onMend={onMend} />}

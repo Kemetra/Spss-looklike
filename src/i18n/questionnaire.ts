@@ -41,7 +41,7 @@ const en = {
     spellingTitle: "One word written in different ways",
     spelling: (column: string, texts: string) => `${column}: ${texts}. The app counts them as separate groups. Write them in one way in your file, then open it again.`,
     groupsTitle: "Small groups",
-    group: (column: string, text: string, n: number) => `${column}: “${text}” has only ${n}. Comparing such a group is weak.`,
+    group: (column: string, text: string, n: number) => `${column}: ${text} has only ${n}. Comparing such a group is weak.`,
     notChecked: "Not checked: repeated answers and one answer to every item, because this file has too few item columns that look alike.",
   },
   exclude: {
@@ -210,7 +210,7 @@ const ar: typeof en = {
     spellingTitle: "كلمة واحدة مكتوبة بأكثر من شكل",
     spelling: (column, texts) => `${column}: ${texts}. البرنامج يعدّها مجموعات مختلفة. اكتبها بشكل واحد في ملفك ثم افتحه من جديد.`,
     groupsTitle: "مجموعات صغيرة",
-    group: (column, text, n) => `${column}: عدد «${text}» هو ${n} فقط، والمقارنة بمجموعة صغيرة كهذه ضعيفة.`,
+    group: (column, text, n) => `${column}: عدد ${text} هو ${n} فقط، والمقارنة بمجموعة صغيرة كهذه ضعيفة.`,
     notChecked: "لم نفحص الإجابات المكررة ولا الإجابة الواحدة لكل الفقرات، لأن أعمدة الفقرات المتشابهة في هذا الملف قليلة.",
   },
   exclude: {
