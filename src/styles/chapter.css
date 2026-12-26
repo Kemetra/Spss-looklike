@@ -10,14 +10,31 @@
   align-self: stretch;
 }
 
-.ch-name {
-  flex: 1;
+.ch-link {
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--border-subtle);
 }
 
-.ch-link {
-  padding: var(--sp-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
+.ch-linked {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ch-linked .link {
+  padding-block: 4px;
+  line-height: 1.6;
+  text-align: start;
+}
+
+.ch-stat {
+  display: block;
+  text-align: end;
+}
+
+[dir="ltr"] .ch-stat {
+  text-align: start;
 }
 
 .ch-findings {
@@ -40,12 +57,6 @@
   margin: 0;
 }
 
-.ch-setup {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3) var(--sp-4);
-}
-
 .ch-number {
   width: 7rem;
 }
@@ -56,4 +67,115 @@
 
 .ch-heading {
   margin-block: var(--sp-5) var(--sp-2);
+}
+
+/* A part of the paper has a button beside its heading. The one that is open beside the paper has a line at its side. */
+.ch-top { display: flex; align-items: center; gap: 8px; }
+.ch-top > :first-child { min-width: 0; }
+.ch-edit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.ch-edit:hover { background: var(--accent-soft); }
+.ch-part { position: relative; }
+.ch-part[data-current]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -22px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* The parts of the chapter */
+.cw-outline { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; padding: 12px 16px 40px; font-size: var(--text-sm); }
+.cw-outline > header { padding-inline-end: 32px; }
+.cw-outline .page-title { font-size: var(--text-lg); }
+.panes[data-alone] .cw-outline { max-width: 52rem; margin-inline: auto; padding: 24px 24px 40px; font-size: inherit; }
+.panes[data-alone] .cw-outline .page-title { font-size: var(--text-xl); }
+.cw-first { margin-block-start: 6px; }
+.cw-parts { border-block: 1px solid var(--pane-line); }
+.cw-part + .cw-part, .cw-parts > * + .cw-part, .cw-parts > * + .cw-undo { border-block-start: 1px solid var(--pane-line); }
+.cw-part { scroll-margin-block: 8px; }
+.cw-part > h2 { font-size: inherit; font-weight: inherit; }
+.cw-part > h2 > button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cw-part > h2 > button:hover { background: var(--surface-hover); }
+.cw-part > h2 svg:first-child { color: var(--accent); transition: rotate 140ms; }
+.cw-part > h2 > button[aria-expanded="false"] > svg { rotate: 90deg; }
+[dir="ltr"] .cw-part > h2 > button[aria-expanded="false"] > svg { rotate: -90deg; }
+.cw-name { font-weight: 650; }
+.cw-mark { display: flex; margin-inline-start: auto; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--text-xs); }
+.cw-mark span { display: inline-flex; align-items: center; gap: 4px; }
+.cw-mark .cw-yes { color: var(--frame); font-weight: 650; }
+.cw-about {
+  display: -webkit-box;
+  flex: 1 0 100%;
+  overflow: hidden;
+  padding-inline-start: 24px;
+  color: var(--text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.cw-part[data-open] { background: var(--surface-paper); }
+.cw-part[data-open] > h2 > button { box-shadow: inset 3px 0 0 var(--accent); padding-inline: 10px 8px; }
+[dir="rtl"] .cw-part[data-open] > h2 > button { box-shadow: inset -3px 0 0 var(--accent); }
+.cw-body { padding: 4px 12px 18px; }
+.cw-body[hidden] { display: none; }
+.cw-body .select { width: 100%; }
+.cw-body .old-numbers { flex-wrap: wrap; }
+.cw-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-start: 6px; }
+.cw-order { display: flex; gap: 6px; margin-inline-start: auto; }
+.cw-undo { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: var(--state-info-bg); color: var(--state-info-fg); }
+.cw-ready { min-width: 0; margin: 0; padding: 12px 14px 14px; border: 0; border-inline-start: 3px solid var(--accent); background: var(--accent-soft); }
+.cw-ready legend { float: inline-start; width: 100%; padding: 0; font-weight: 650; }
+
+/* The page beside them */
+.cw-paper { min-height: 100%; background: var(--surface-canvas); }
+.cw-head { position: sticky; z-index: 5; top: 0; display: grid; gap: 4px; padding: 10px 20px; border-block-end: 1px solid var(--border-subtle); background: var(--surface-paper); }
+.cw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.cw-says { font-weight: 650; }
+.cw-files { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.cw-bar .file-language { font-size: var(--text-sm); }
+.cw-bar .file-language .select { min-height: 36px; }
+.cw-paper .publish-desk { border: 0; background: none; }
+.cw-paper .publish-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
+.cw-paper .ch-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin-block-start: 78px; }
+.cw-paper :is(.ch-title, .ch-heading) { margin: 0; }
+.cw-paper :is(.ch-part, h3.ch-heading, .ch-top) { margin-block-start: 10px; }
+.cw-paper .ch-part > .ch-top { margin-block-start: 0; }
+/* On white paper there is no second page around the look. */
+[data-theme="dark"] .on-paper .look:not(.look-app) { display: contents; }
+.cw-note { padding: 10px 20px 0; }
+@container result (max-width: 50rem) {
+  .cw-bar .file-language label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@container result (max-width: 44rem) {
+  .cw-paper .publish-page { padding: 36px 40px; }
+}
+@container result (max-width: 38rem) {
+  .cw-says, .cw-bar .file-language svg, .cw-files .btn:not(:first-child) svg { display: none; }
+  .cw-head { padding-inline: 12px; }
 }

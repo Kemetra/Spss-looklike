@@ -1,0 +1,107 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { documentText } from "../i18n/chapter";
+import { DEFAULT_LOOK } from "../look";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { NEW_CHAPTER, newLink, type Chapter, type Hypothesis } from "./chapter";
+import { BEFORE, placesOf } from "./chapterEntries";
+import { buildChapter } from "./chapterReport";
+import { ChapterView } from "./ChapterView";
+import type { AnalysisItem, OutputItem } from "./outputs";
+import sample from "./testData/sampleResults.json";
+import type { ChangeSession } from "./useMapChange";
+import type { useOutputs } from "./useOutputs";
+
+/** Real results of the app's own sample questionnaire, which holds invented answers. */
+const results = sample as unknown as Record<string, DataAnalysisResult>;
+const item = (id: string): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: results[id] });
+const YEARS = "Satisfaction differs between study years";
+const SEXES = "Female and male students differ in satisfaction";
+const hypothesis = (id: string, text: string, linked: string[] = [], patch: Partial<Hypothesis> = {}): Hypothesis => ({ id, text, kind: "research", results: linked.map(newLink), comment: "", ...patch });
+
+let now: Chapter | null;
+const on = { shown: vi.fn(), result: vi.fn(), back: vi.fn(), chooser: vi.fn(), map: vi.fn(), data: vi.fn() };
+const Page = ({ items, first, at = null }: { items: OutputItem[]; first: Chapter | null; at?: string | null }) => {
+  const [chapter, setChapter] = useState(first);
+  now = chapter;
+  const outputs = { items, chapter, setChapter, shelf: { open: null } } as unknown as ReturnType<typeof useOutputs>;
+  return <ChapterView outputs={outputs} data={null} change={{} as ChangeSession} busy={false} at={at} onShown={on.shown} onShowResult={on.result} onBack={on.back} onChooser={on.chooser} onMap={on.map} onData={on.data} />;
+};
+const part = (name: string) => screen.getAllByRole("article", { name })[0];
+const head = (name: string) => within(part(name)).getAllByRole("button")[0];
+const press = (button: HTMLElement) => act(async () => void fireEvent.click(button));
+
+beforeEach(() => localStorage.setItem("thesis-studio-locale", "en"));
+
+describe("the page of the results chapter", () => {
+  it("links the hypotheses that one saved result fits together, and leaves the others to the person", async () => {
+    render(<Page items={[item("welch"), item("anova"), item("reliability")]} first={null} />);
+    expect(screen.queryByRole("region", { name: "As it will be saved" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: `${SEXES}\n${YEARS}\nIncome is related to sleep` } });
+    await press(screen.getByRole("button", { name: "Add" }));
+    const offer = screen.getByRole("group", { name: "Saved results that fit your hypotheses" });
+    expect(within(offer).getAllByRole("checkbox")).toHaveLength(2);
+    // Nothing is linked before the person says so, and the offer names no finding.
+    expect(now!.hypotheses.every((h) => h.results.length === 0)).toBe(true);
+    expect(offer.textContent).not.toMatch(/p [=<]|support/i);
+    await press(within(offer).getByRole("checkbox", { name: /Hypothesis 2/ }));
+    await press(within(offer).getByRole("button", { name: "Link the chosen ones (1)" }));
+    expect(now!.hypotheses.map((h) => h.results.map((l) => l.itemId))).toEqual([["welch"], [], []]);
+    // The first one that still waits is open.
+    expect(head("Hypothesis 2")).toHaveAttribute("aria-expanded", "true");
+    expect(head("Hypothesis 1")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("lets the person choose where two saved results fit", () => {
+    render(<Page items={[item("welch"), item("mann_whitney")]} first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", SEXES), hypothesis("b", SEXES)] }} />);
+    expect(screen.queryByRole("group", { name: "Saved results that fit your hypotheses" })).toBeNull();
+    expect(within(part("Hypothesis 1")).getAllByRole("button", { name: /^Link: / })).toHaveLength(2);
+  });
+
+  it("says the same decision beside the page and on it, and opens a part from its heading there", async () => {
+    render(<Page items={[item("welch"), item("anova")]} first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", SEXES, ["welch"]), hypothesis("b", YEARS, ["anova"])] }} />);
+    const page = screen.getByRole("region", { name: "As it will be saved" });
+    // Nothing waits, so the parts stand closed.
+    expect(head("Hypothesis 1")).toHaveAttribute("aria-expanded", "false");
+    await press(within(page).getByRole("button", { name: "Edit: Hypothesis 2" }));
+    expect(head("Hypothesis 2")).toHaveAttribute("aria-expanded", "true");
+    const said = within(part("Hypothesis 2")).getByRole("status").textContent!;
+    expect(page.querySelector("[data-current]")).toHaveTextContent(said);
+    fireEvent.change(within(part("Hypothesis 2")).getByLabelText("Your interpretation"), { target: { value: "Older students know the site." } });
+    expect(await within(page).findByText("Older students know the site.")).toBeInTheDocument();
+  });
+
+  it("gives a deleted hypothesis back in its place", async () => {
+    render(<Page items={[item("welch")]} first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", SEXES, ["welch"], { comment: "Mine" }), hypothesis("b", YEARS)] }} at="a" />);
+    expect(on.shown).toHaveBeenCalled();
+    expect(document.activeElement).toBe(within(part("Hypothesis 1")).getByLabelText("Your interpretation"));
+    await press(within(part("Hypothesis 1")).getByRole("button", { name: "Delete" }));
+    expect(now!.hypotheses.map((h) => h.id)).toEqual(["b"]);
+    await press(screen.getByRole("button", { name: "Undo" }));
+    expect(now!.hypotheses.map((h) => [h.id, h.comment])).toEqual([["a", "Mine"], ["b", ""]]);
+  });
+});
+
+describe("where the parts stand on the page", () => {
+  const chapter = (patch: Partial<Chapter> = {}): Chapter => ({ ...NEW_CHAPTER, appendix: true, before: ["descriptives", "reliability"].map(newLink), hypotheses: [hypothesis("a", SEXES, ["welch"]), hypothesis("q", "What do students think?", [], { kind: "question" }), hypothesis("b", YEARS, ["anova"])], ...patch });
+  const items = ["descriptives", "reliability", "welch", "anova"].map(item);
+
+  it.each(["en", "ar"] as const)("begins each at its own heading, whatever stands before and after (%s)", (locale) => {
+    for (const patch of [{}, { before: [] }, { appendix: false }]) {
+      const c = chapter(patch);
+      const d = documentText(locale, false);
+      const blocks = buildChapter(c, items, DEFAULT_LOOK, locale).blocks!;
+      const places = placesOf(blocks, c.hypotheses.map((h) => h.id), d);
+      const heading = (i: number) => (blocks[i]?.type === "heading" ? blocks[i].text : null);
+      expect(places.map((p) => [p.id, heading(p.from)])).toEqual([...(c.before.length > 0 ? [[BEFORE, d.before]] : []), ["a", d.hypothesis(1)], ["q", d.question(1)], ["b", d.hypothesis(2)]]);
+      expect(places.every((p) => p.to > p.from && (p.to === blocks.length || heading(p.to) !== null))).toBe(true);
+      // The part of a hypothesis ends with it, and not with the table of all decisions.
+      expect(blocks.slice(places.at(-1)!.from, places.at(-1)!.to).filter((b) => b.type === "heading")).toHaveLength(1);
+    }
+  });
+
+  it("has no parts for a chapter without hypotheses", () => {
+    expect(placesOf(buildChapter(chapter({ hypotheses: [], before: [] }), items, DEFAULT_LOOK, "en").blocks!, [], documentText("en", false))).toEqual([]);
+  });
+});

@@ -72,6 +72,9 @@ Tried with 12 axes, 48 items and 17 relationships.
 - The slides of a defence follow the hypotheses, and each has the numbers of its own result.
 - A paper of the thesis (method, definitions, in plain words) says what several axes share once, and names every axis.
 
+- The page of the chapter shows it as it will be saved, letter for letter, and the hypotheses stand beside it. Only one of them is open at a time. The pencil beside a heading on the page opens its part, and opening a part brings its place on the page into sight.
+- Where saved results have the columns of several hypotheses, and each fits only one of them, the app offers to link them together. The person looks at the list first, and can take any of them out. Where two results fit, the person chooses.
+
 ## Rules for the order of answers
 
 - In a new file, answers in words stand in their own order: ages, years, degrees, "never" to "always" (`order.rs`). Where the answers say none, the alphabet stands.

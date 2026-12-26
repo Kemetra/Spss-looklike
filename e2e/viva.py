@@ -111,7 +111,7 @@ def main():
             page.get_by_label("أضف فروضك").fill("توجد فروق في الرضا بين الذكور والإناث\nتوجد علاقة بين سهولة الاستخدام والرضا")
             button("أضف").click()
             for n in range(2):
-                page.locator("article").nth(n).get_by_role("button", name=re.compile("^اربط: ")).first.click()
+                shell.part(page, n).get_by_role("button", name=re.compile("^اربط: ")).first.click()
             nav("المخرجات")
             shell.thesis(page, "استعد للمناقشة")
             expect(page.get_by_text("الأسئلة عن النتائج الموجودة في فصل النتائج")).to_be_visible()

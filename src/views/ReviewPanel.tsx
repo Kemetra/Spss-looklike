@@ -20,7 +20,9 @@ export const ReviewPanel: React.FC<{
   /** The chapter that the app would write; null while it has nothing in it. */
   report: AnalysisReport | null;
   results: AiResultText[];
-}> = ({ settings, report, results }) => {
+  /** The place where it stands has its title already. */
+  bare?: boolean;
+}> = ({ settings, report, results, bare = false }) => {
   const { locale } = useI18n();
   const t = assistantText[locale].review;
   const own = useMemo(() => (report ? paragraphsOf(report) : []), [report]);
@@ -37,9 +39,9 @@ export const ReviewPanel: React.FC<{
   };
 
   return (
-    <section className="sheet stack" aria-label={t.title}>
+    <section className={bare ? "stack" : "sheet stack"} aria-label={bare ? undefined : t.title}>
       <div>
-        <h2 className="sheet-title">{t.title}</h2>
+        {!bare && <h2 className="sheet-title">{t.title}</h2>}
         <p className="sheet-meta">{t.hint}</p>
       </div>
       {own.length > 0 && (

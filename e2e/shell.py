@@ -74,6 +74,28 @@ def thesis(page, tool):
     page.locator(".writing-group button", has_text=tool).click()
 
 
+def alone(page, press, back):
+    """The result, or the page of the chapter, without the menu and the choices: it takes the whole window, and Escape brings the rest back."""
+    page.get_by_role("button", name=press, exact=True).click()
+    box = page.locator(".pane-main").bounding_box()
+    assert abs(box["width"] - page.viewport_size["width"]) < 2 and box["height"] > 400, box
+    page.get_by_role("button", name=back, exact=True).wait_for()
+    page.keyboard.press("Escape")
+    page.locator(".pane-setup, .pane-strip").first.wait_for()
+
+
+def part(page, which):
+    """A part of the results chapter, open beside the page: a hypothesis by its place, counted from 0, or another part by the beginning of its name."""
+    if isinstance(which, int):
+        box = page.locator("article.cw-part").nth(which)
+    else:
+        box = page.locator(".cw-part").filter(has=page.get_by_role("button", name=re.compile("^" + re.escape(which))))
+    head = box.locator("h2 > button")
+    if head.get_attribute("aria-expanded") == "false":
+        head.click()
+    return box
+
+
 def more(page, action):
     """An action of the More list on Output."""
     page.locator(".out-tools .menu > button").last.click()

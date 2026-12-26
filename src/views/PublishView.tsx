@@ -3,9 +3,8 @@ import { ChevronDown, FileDown, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { Choice } from "../components/Choice";
 import { Disclosure } from "../components/Disclosure";
-import { DrawingRoom } from "../components/drawingRoom";
+import { PaperPage } from "../components/PaperPage";
 import { ReportBody } from "../components/ReportBody";
-import { useRoom } from "../components/useRoom";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { looksText } from "../i18n/looks";
@@ -17,7 +16,7 @@ import { plainTitle } from "./presentation";
 import { onPaper } from "./paper";
 import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
-import { FilePreview, useThesisFiles } from "./thesisFiles";
+import { useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 
 type Pair = readonly [en: string, ar: string];
@@ -26,9 +25,6 @@ const PRESET_WORDS: Record<Preset, [name: Pair, about: Pair]> = {
   review: [["Scientific review", "للتحكيم"], ["With the detailed tables and all notes, for a supervisor or a reviewer.", "مع الجداول التفصيلية وكل الملاحظات، للمشرف أو المحكّم."]],
   evidence: [["Full evidence", "الدليل الكامل"], ["Everything behind the numbers. The answers of people stay out unless you allow them.", "كل ما وراء الأرقام. وتبقى إجابات الأشخاص خارج الملف إلا إذا سمحت أنت."]],
 };
-
-/** The width of an A4 page on the screen, in the size that it is printed in. */
-const PAGE = 794;
 
 /** The result on its page, as the file will show it, with what goes into it beside it. */
 export const PublishView: React.FC<{
@@ -46,7 +42,6 @@ export const PublishView: React.FC<{
   const files = useThesisFiles();
   const [open, setOpen] = useState<string | null>(null);
   const [state, setState] = useState<{ saving?: FileKind; saved?: string; error?: unknown }>({});
-  const [desk, room] = useRoom<HTMLDivElement>();
   const set = (part: Partial<PublishChoice>) => {
     onChoice({ ...choice, ...part });
     setState({});
@@ -197,17 +192,10 @@ export const PublishView: React.FC<{
             {explainError(state.error, locale)}
           </p>
         )}
-        <div className="publish-desk" ref={desk}>
-          <FilePreview locale={files.shown}>
-            {/* The whole page becomes smaller, so that its lines break where they will break in the file. */}
-            <article className="publish-page on-paper" style={{ width: PAGE, zoom: Math.min(1, (room?.w ?? PAGE) / PAGE) }} aria-label={tx("The page as it will be saved", "الصفحة كما ستُحفظ")}>
-              <h2>{page.title}</h2>
-              <DrawingRoom.Provider value="paper">
-                <ReportBody report={page} />
-              </DrawingRoom.Provider>
-            </article>
-          </FilePreview>
-        </div>
+        <PaperPage locale={files.shown}>
+          <h2>{page.title}</h2>
+          <ReportBody report={page} />
+        </PaperPage>
       </div>
     </div>
   );
