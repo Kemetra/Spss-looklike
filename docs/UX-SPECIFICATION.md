@@ -142,6 +142,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 - In files a drawing is lines and stays sharp at any size. `drawPicture.tsx` gives each drawing twice: dots, and an SVG with its words (`linesOf`). The Rust side (`drawing.rs`) turns the letters into shapes for Word, PowerPoint and the page for a browser, because programs differ in their fonts and in how they set Arabic; a PDF keeps the words, so they can be searched and read aloud. Word and PowerPoint also hold the dots, for older versions. Excel holds dots at three times the size. A drawing with a letter that no font of the computer has goes in as dots.
 - The letters of drawings travel with the app (`src-tauri/resources/drawing_fonts`), so a file looks the same whatever is installed.
 - Names in a drawing are measured and broken by `Words.tsx`, which also sets their direction from their own letters.
+- A drawing asks `useWidth(least, most)` how wide to be. `least` is what its names, numbers and scale need. In files, and on the page that shows what will be saved, the answer is always `most`.
 
 ### Text of a result
 - IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. Alexandria is for the interface and page titles.
