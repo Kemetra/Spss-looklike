@@ -666,6 +666,17 @@ it("shows a new sheet first when something about it has to be decided, and goes 
   expect([s.current.look, s.current.data?.sheet, list().all.length]).toEqual([null, "Second", 3]);
 });
 
+it("opens a plain file at once from the map, and shows one first in which something has to be decided", async () => {
+  const { result } = renderHook(() => useDataAnalysis());
+  let went = "";
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t2"), noticed: { ...PLAIN, totalRow: 41 } });
+  await act(async () => void (went = await result.current.openAt("/sum.csv")));
+  expect([went, result.current.look?.path, result.current.data]).toEqual(["look", "/sum.csv", null]);
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t1"), noticed: PLAIN });
+  await act(async () => void (went = await result.current.openAt("/plain.csv")));
+  expect([went, result.current.look, result.current.source]).toEqual(["opened", null, { type: "file", path: "/plain.csv" }]);
+});
+
 it("tells which sheet was left for another one of the same file, and nothing for another file", async () => {
   const onLeft = vi.fn();
   const { s, openFile, list } = await withList(true, { onLeft });

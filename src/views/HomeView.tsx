@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, ArrowRight, BookOpenText, ChartColumn, CircleHelp, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenText, ChartColumn, CircleHelp, ClipboardList, FileSpreadsheet, FlaskConical, FolderOpen, ListChecks, Table2, Waypoints } from "lucide-react";
 import { api } from "../api/client";
 import type { MenuId } from "../components/AppShell";
 import { ThesisList } from "../components/ThesisList";
@@ -7,6 +7,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
 import { planningText } from "../i18n/planning";
+import { thesisMapText } from "../i18n/thesisMap";
 import { openEntry } from "./dataShelf";
 import { titleOf } from "./outputExport";
 import { useItemsShown } from "./thesisFiles";
@@ -46,7 +47,15 @@ export const HomeView: React.FC<{
     if (!data && !analysis.farPlace) analysis.restore();
   };
 
+  const tested = outputs.chapter?.hypotheses.filter((h) => h.results.length > 0).length ?? 0;
   const steps: { id: MenuId; icon: typeof Table2; name: string; what: string; state: string }[] = [
+    {
+      id: "map",
+      icon: Waypoints,
+      name: thesisMapText[locale].nav,
+      what: tx("From your research plan and your data to the results chapter, on one page", "من خطة البحث وبياناتك إلى فصل النتائج، في صفحة واحدة"),
+      state: tested > 0 ? tx(`Hypotheses with results: ${tested}`, `فرضيات لها نتائج: ${tested}`) : "",
+    },
     { id: "plan", icon: ClipboardList, name: planningText[locale].nav, what: tx("Scales, sample size and a rehearsal", "المقاييس وحجم العينة وبروفة الدراسة"), state: scales > 0 ? tx(`Scales saved: ${scales}`, `مقاييس محفوظة: ${scales}`) : "" },
     { id: "data", icon: Table2, name: t.nav, what: tx("Open the file, check it and make the axes", "افتح الملف وراجعه وجهّز المحاور"), state: data ? (axes > 0 ? tx(`File open, axes: ${axes}`, `الملف مفتوح، والمحاور: ${axes}`) : tx("File open", "الملف مفتوح")) : "" },
     { id: "analyse", icon: ChartColumn, name: t.navAnalyse, what: tx("Choose an analysis and read the result", "اختر التحليل واقرأ النتيجة"), state: last ? titleOf(last, locale) : "" },
@@ -102,7 +111,7 @@ export const HomeView: React.FC<{
         <h2 className="sheet-title">{tx("The steps of your work", "خطوات رسالتك")}</h2>
         <ul className="home-steps">
           {steps.map(({ id, icon: Icon, name, what, state }) => (
-            <li key={id}>
+            <li key={id} className={id === "map" ? "home-wide" : undefined}>
               <button type="button" onClick={() => onOpen(id)}>
                 <span className="tile"><Icon size={20} aria-hidden="true" /></span>
                 <strong>{name}</strong>

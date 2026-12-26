@@ -77,7 +77,7 @@ Six reviewers read the engine and ran it against known answers: scales, group te
 
 ### Words
 
-- A hypothesis that names a direction gets a decision only after the person said which direction it is.
+- A hypothesis that names a direction gets a decision only after the person said which direction it is. The thesis map reads the sign itself where the words leave no doubt.
 - Pairs that differ are named with the higher one first, by how much, and with the interval. The line of a result holds the effect size and the degrees of freedom.
 - The two parts of a mediation with opposite signs are pointed out. Its type follows Zhao, Lynch and Chen (2010).
 

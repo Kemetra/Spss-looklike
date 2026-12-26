@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BadgeCheck, BookOpenText, ChartColumn, ClipboardList, Code, FileSpreadsheet, FolderOpen, House, Languages, ListChecks, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings, Table2 } from "lucide-react";
+import { BadgeCheck, BookOpenText, ChartColumn, ClipboardList, Code, FileSpreadsheet, FolderOpen, House, Languages, ListChecks, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings, Table2, Waypoints } from "lucide-react";
 import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { outputsText } from "../i18n/outputs";
 import { planningText } from "../i18n/planning";
 import { scriptText } from "../i18n/scripts";
+import { thesisMapText } from "../i18n/thesisMap";
 import { shortNameById, shortName } from "../study/names";
 import {
   GROUP_LABELS,
@@ -20,7 +21,7 @@ import {
 import { StateIcon } from "./StateIcon";
 
 /** The entry of the menu that a page belongs to. */
-export type MenuId = "home" | "plan" | "data" | "analyse" | "outputs" | "writing" | "scripts" | "study" | "checks" | "settings";
+export type MenuId = "home" | "map" | "plan" | "data" | "analyse" | "outputs" | "writing" | "scripts" | "study" | "checks" | "settings";
 export const STUDY_SECTIONS: readonly NavSection[] = ["research", "analysis", "results", "evidence"];
 const WRITING_SECTIONS: readonly NavSection[] = ["writing", "thesis", "chapter", "viva", "papers", "comments", "prior", "words", "ask"];
 
@@ -186,6 +187,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <div className="sidebar">
         <nav className="nav-list" aria-label={tx("Main sections", "الأقسام الرئيسية")}>
           {menuButton("home", House, tx("Start", "البداية"))}
+          {menuButton("map", Waypoints, thesisMapText[locale].nav)}
           {menuButton("plan", ClipboardList, planningText[locale].nav)}
           {menuButton("data", Table2, dataAnalysisText[locale].nav)}
           {menuButton("analyse", ChartColumn, dataAnalysisText[locale].navAnalyse)}

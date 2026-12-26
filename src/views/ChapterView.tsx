@@ -7,17 +7,16 @@ import { Disclosure } from "../components/Disclosure";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import { explainOutputError } from "../i18n/outputs";
-import { useLook, type Look } from "../look";
+import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { DESCRIBING, NEW_CHAPTER, decide, disagreements, isLinked, isPrivate, kindOf, mixesVersions, needsDirection, newLink, orderIn, parseHypotheses, resolve, suggest, tableKeys, withHypotheses, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
-import { buildChapter } from "./chapterReport";
+import { chapterReport, useChapterFile } from "./chapterFile";
 import { findingsOf, testName } from "./findings";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
-import { saveReports } from "./saveReports";
 import { statesDirection } from "./statedDirection";
-import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisFiles, useThesisNames } from "./thesisFiles";
-import { chapterIn, itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
+import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisNames } from "./thesisFiles";
+import { itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import type { useOutputs } from "./useOutputs";
@@ -168,12 +167,11 @@ export const ChapterView: React.FC<{
 }> = ({ outputs, data, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
   const t = chapterText[locale];
-  const look = useLook();
   const { items } = outputs;
   const shownItems = useItemsShown(items);
   const titleShown = (item: AnalysisItem) => titleOf(shownItems.find((i) => i.id === item.id) ?? item, locale);
-  const files = useThesisFiles();
   const chapter = outputs.chapter ?? NEW_CHAPTER;
+  const { files, save, saving, saved, forget } = useChapterFile(chapter, items);
   const d = documentText(locale, chapter.feminine);
   const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
   const describing = analyses.filter((i) => DESCRIBING.includes(i.result.analysis) || chapter.before.some((l) => l.itemId === i.id));
@@ -181,11 +179,9 @@ export const ChapterView: React.FC<{
   const [ai] = useState(loadAiSettings);
   const [typed, setTyped] = useState("");
   const [removed, setRemoved] = useState<{ hypothesis: Hypothesis; index: number } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
 
   const change = (patch: Partial<Chapter>) => {
-    setSaved(null);
+    forget();
     outputs.setChapter({ ...chapter, ...patch });
   };
   const setHypotheses = (hypotheses: Hypothesis[]) => change({ hypotheses });
@@ -201,23 +197,6 @@ export const ChapterView: React.FC<{
     change(withHypotheses(chapter, found, items));
     setTyped("");
     setRemoved(null);
-  };
-
-  const save = async (kind: "docx" | "pdf") => {
-    setSaving(true);
-    try {
-      const file = await files.save({
-        title: t.save,
-        name: (l) => sayIn(files.words, l)(chapter.title.trim()) || documentText(l, chapter.feminine).title,
-        ext: kind,
-        write: (dest, l, terms) => saveReports(dest, [chapterReport(chapter, items, files.words, look, l)], look, 0, terms),
-      });
-      if (file) setSaved({ file });
-    } catch (error) {
-      setSaved({ error });
-    } finally {
-      setSaving(false);
-    }
   };
 
   const count = { hypothesis: 0, question: 0 };
@@ -482,10 +461,6 @@ const ChapterReview: React.FC<{ settings: AiSettingsValue; chapter: Chapter; ite
   }, [chapter, items, words, locale, look]);
   return <ReviewPanel key={locale} settings={settings} report={report} results={results} />;
 };
-
-/** The chapter in one language: the texts of the person are exchanged first, and the decisions stay. */
-const chapterReport = (chapter: Chapter, items: OutputItem[], words: ThesisWords, look: Look, locale: "ar" | "en") =>
-  buildChapter(chapterIn(chapter, items, words, locale), itemsIn(items, words, locale), look, locale);
 
 const ChapterPreview: React.FC<{ chapter: Chapter; items: OutputItem[]; words: ThesisWords }> = ({ chapter, items, words }) => {
   const { locale } = useI18n();

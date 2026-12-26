@@ -13,7 +13,7 @@ import { analysesForAi, columnsForAi, namesOf } from "./assistantPlan";
 import { parseHypotheses, type Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
-import type { Plan, PlanSession, PlanStep, Proposal } from "./usePlan";
+import type { PlanSession, PlanStep, Proposal } from "./usePlan";
 import "../styles/assistant.css";
 
 type Mode = "request" | "hypotheses";
@@ -106,20 +106,19 @@ export const AiPlanForm: React.FC<{
 };
 
 /** What is written in Output before the first result exists. */
-function recordOf(plan: Plan, data: DatasetSummary, items: OutputItem[], locale: "ar" | "en"): string {
+export function recordOf(planned: { text: string; lacks?: string; steps: Pick<PlanStep, "choices" | "reason">[] }[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en", byAi = true): string {
   const t = assistantText[locale].plan;
   const { kinds } = dataAnalysisText[locale];
   const when = new Date().toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
   const earlier = items.filter((i) => i.kind === "analysis" && i.result.fileSha256 === data.sha256).length;
-  const steps = plan.hypotheses.map((h, i) => {
-    const own = plan.steps.filter((s) => s.wanted && s.hypothesis === i + 1);
-    const lines = own.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
-    return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}`])].join("\n");
+  const steps = planned.map((h, i) => {
+    const lines = h.steps.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
+    return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}${h.lacks ? ` ${t.lacks(h.lacks)}` : ""}`])].join("\n");
   });
-  return [t.recordTime(when), t.recordEarlier(earlier), t.recordAi, "", ...steps].join("\n");
+  return [t.recordTime(when), t.recordEarlier(earlier), ...(byAi ? [t.recordAi] : []), "", ...steps].join("\n");
 }
 
-const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "choices">, locale: "ar" | "en"): [string, string][] => {
+export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "choices">, locale: "ar" | "en"): [string, string][] => {
   const t = assistantText[locale].plan;
   const { outcome, group, variables } = namesOf(data, choices);
   const { kind } = choices;
@@ -293,7 +292,7 @@ export const PlanCard: React.FC<{
             type="button"
             className="btn btn-primary"
             disabled={busy || !complete}
-            onClick={() => session.approve({ record: plan.hypotheses.length > 0 ? recordOf(plan, data, items, locale) : null, title: t.recordTitle, inChapter: inChapter && plan.hypotheses.length > 0 })}
+            onClick={() => session.approve({ record: plan.hypotheses.length > 0 ? recordOf(plan.hypotheses.map((h, n) => ({ ...h, steps: wanted.filter((s) => s.hypothesis === n + 1) })), data, items, locale) : null, title: t.recordTitle, inChapter: inChapter && plan.hypotheses.length > 0 })}
           >
             <Play size={15} aria-hidden="true" />
             {t.approve(wanted.length)}

@@ -1,4 +1,4 @@
-/** Whether a hypothesis says in which direction its result should go. Only read, never guessed at: the person names the direction. */
+/** Whether a hypothesis says in which direction its result should go, and the direction where its words leave no doubt. */
 
 /** One spelling for the letters that Arabic writers use for one another, and no vowel signs. */
 const plain = (text: string) =>
@@ -49,4 +49,24 @@ const ENGLISH = [
 export function statesDirection(text: string): boolean {
   const ar = plain(text);
   return ARABIC.some((r) => r.test(ar)) || ENGLISH.some((r) => r.test(text));
+}
+
+/** The words that say a sign themselves: "a positive relationship". The others only say that there is a direction. */
+const SIGNED_AR = 4;
+const SIGNED_EN = 3;
+const UP = /(?:ايجاب[يا]|طردي|موجب)|\b(?:positive|positively)\b/i;
+const DOWN = /(?:سلب[يا]|عكسي|سالب)|\b(?:negative|negatively|inverse|inversely)\b/i;
+/** With these, "a positive effect" may be a good one and still go down. */
+const FEWER = /خفض|تقليل|انخفاض|الحد من|\b(?:reduc|decreas|lower|less)/i;
+
+/**
+ * The sign that a hypothesis gives to its relationship. Null where the words name none, name both, or say more than a sign:
+ * "a positive effect on reducing anxiety" and "the more positive thinking, the less anxiety" are for the person to read.
+ */
+export function statedSign(text: string): 1 | -1 | null {
+  const ar = plain(text);
+  const said = ARABIC.slice(0, SIGNED_AR).some((r) => r.test(ar)) || ENGLISH.slice(0, SIGNED_EN).some((r) => r.test(text));
+  const more = ARABIC.slice(SIGNED_AR).some((r) => r.test(ar)) || ENGLISH.slice(SIGNED_EN).some((r) => r.test(text));
+  const [up, down] = [UP.test(ar), DOWN.test(ar)];
+  return !said || more || FEWER.test(ar) || up === down ? null : up ? 1 : -1;
 }

@@ -240,6 +240,122 @@ fn a_plan_of_hypotheses_sends_them_with_their_numbers() {
         .contains("one analysis for each hypothesis"));
 }
 
+fn map() -> Task {
+    task(json!({
+        "task": "map",
+        "language": "ar",
+        "sections": [
+            {"title": "أهداف الدراسة", "paragraphs": ["التعرف على علاقة المناخ بالرضا."]},
+            {"title": "فرضيات الدراسة", "paragraphs": [
+                "H1: توجد عَلاقة موجبة  بين المناخ والرضا.",
+                "2- توجد فروق في الرضا تبعًا للنوع، ويتأثر الرضا بالدخل.",
+            ]},
+        ],
+        "columns": [
+            {"key": "V1", "name": "النوع", "kind": "text", "distinct": 2, "values": ["ROW-MARKER"]},
+            {"key": "V2", "name": "أحب عملي", "kind": "numeric", "distinct": 5},
+            {"key": "V3", "name": "أفكر في ترك عملي", "kind": "numeric", "distinct": 5},
+            {"key": "V4", "name": "المناخ", "kind": "numeric", "distinct": 30},
+        ],
+        "analyses": [
+            {"id": "correlation", "purpose": "x", "needsOutcome": false, "needsGroup": false, "minVariables": 2},
+            {"id": "compare_groups", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 0},
+        ],
+    }))
+}
+
+#[test]
+fn a_map_keeps_only_the_words_of_the_plan_and_what_the_file_has() {
+    let asked =
+        |at: usize, exact: &str, lacks: &str| json!({"at": at, "exact": exact, "lacks": lacks});
+    let axis = |name: &str, items: &[&str], reversed: &[&str]| json!({"name": name, "items": items, "reversed": reversed});
+    let of = |hypothesis: usize, analysis: &str, outcome: &str, group: &str, variables: &[&str]| json!({"aim": "سبب", "hypothesis": hypothesis, "analysis": analysis, "outcome": outcome, "group": group, "variables": variables});
+    let reply = json!({
+        "asked": [
+            // The spaces and the vowel sign of the plan are kept, and the paragraph is found although another was named.
+            asked(1, "توجد علاقة موجبة بين المناخ والرضا", ""),
+            asked(3, "يوجد أثر للعمر في الرضا الوظيفي", ""),
+            asked(3, "توجد فروق في الرضا تبعًا للنوع", ""),
+            asked(3, "يتأثر الرضا بالدخل", ""),
+            asked(3, "ويتأثر الرضا بالدخل", " عمود للدخل "),
+            asked(2, "توجد علاقة موجبة بين المناخ والرضا", ""),
+        ],
+        "axes": [
+            axis("ثقافة المدرسة", &["V9", "V2"], &[]),
+            axis("الرضا", &["V2", "أفكر في ترك عملي", "V2"], &["V3", "V4"]),
+        ],
+        "note": "",
+        "steps": [
+            of(1, "correlation", "", "", &["V4", "A2"]),
+            of(2, "correlation", "", "", &["V4", "A2"]),
+            of(3, "compare_groups", "A2", "V1", &[]),
+            of(3, "compare_groups", "A1", "V1", &[]),
+            of(9, "correlation", "", "", &["V4", "A2"]),
+        ],
+    });
+    let Reply::Map {
+        hypotheses,
+        axes,
+        steps,
+        dropped,
+        lost,
+        note,
+    } = told(&map(), reply)
+    else {
+        panic!("not a map")
+    };
+    let quotes: Vec<(usize, &str, &str)> = hypotheses
+        .iter()
+        .map(|h| (h.paragraph, h.quote.as_str(), h.lacks.as_str()))
+        .collect();
+    assert_eq!(
+        quotes,
+        [
+            (2, "توجد عَلاقة موجبة  بين المناخ والرضا", ""),
+            (3, "توجد فروق في الرضا تبعًا للنوع", ""),
+            (3, "ويتأثر الرضا بالدخل", "عمود للدخل"),
+        ]
+    );
+    // One was invented, and one began in the middle of a word.
+    assert_eq!((lost, note.as_str()), (2, ""));
+    assert_eq!(axes.len(), 1);
+    assert_eq!(
+        (axes[0].key.as_str(), axes[0].name.as_str()),
+        ("A2", "الرضا")
+    );
+    assert_eq!(axes[0].items, ["V2", "V3"]);
+    assert_eq!(axes[0].reversed, ["V3"]);
+    let planned: Vec<(usize, &str, Option<&str>)> = steps
+        .iter()
+        .map(|s| (s.hypothesis, s.analysis.as_str(), s.outcome.as_deref()))
+        .collect();
+    assert_eq!(
+        planned,
+        [(1, "correlation", None), (2, "compare_groups", Some("A2"))]
+    );
+    assert_eq!(dropped, 3);
+}
+
+#[test]
+fn a_map_sends_the_ticked_sections_in_one_count_and_no_answers() {
+    let sent = map().preview().unwrap();
+    assert!(!sent.content.contains("ROW-MARKER"));
+    assert!(!sent.content.contains("questionnaire"));
+    let content: Value = serde_json::from_str(&sent.content).unwrap();
+    let numbers: Vec<u64> = content["plan"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["paragraphs"].as_array().unwrap())
+        .map(|p| p["number"].as_u64().unwrap())
+        .collect();
+    assert_eq!(numbers, [1, 2, 3]);
+    let empty = task(
+        json!({"task": "map", "language": "ar", "sections": [{"title": "x", "paragraphs": [" "]}], "columns": [], "analyses": []}),
+    );
+    assert_eq!(empty.preview(), Err(AiError::NothingToSend));
+}
+
 #[test]
 fn numbers_of_an_answer_are_looked_up_in_the_results_it_names() {
     let asked = task(json!({
