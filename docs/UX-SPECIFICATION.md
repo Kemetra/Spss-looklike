@@ -181,6 +181,8 @@ The foot of the menu always says that files stay local and whether R was found. 
 
 `e2e/new_answers.py` changes a data file after the chapter is written, with a new word and another spelling in it, and compares the numbers of the chapter with its own calculation. Then it opens a download under another name and a second measurement with the same columns.
 
+`e2e/answer_order.py` opens a new file with degrees and ages, puts the degrees in another order with the keyboard, finds the older results by their mark, calculates one again, and reads the list of results at the start of the saved Word and Excel files.
+
 `e2e/drawings.py` enlarges a drawing with the keyboard, saves it in every kind of file in both languages, compares its numbers with the tables, and checks that both themes save the same picture.
 
 `e2e/installed_app_smoke.cjs` opens the installed Windows app in CI and visits every section in both languages.
