@@ -124,8 +124,8 @@ def main():
             r = cell(by("correlation")[0], "correlation_pairs", "r")
             t = cell(by("compare_groups")[0], "t_test", "t")
             f = cell(by("compare_groups")[1], "welch_anova", "f")
-            rows = [[MARKS.sub("", c.text) for c in row.cells] for row in doc.tables[-1].rows]
-            assert f"r = {r:.3f}" in rows[1][2] and f"= {t:.3f}" in rows[2][2] and f"= {f:.3f}" in rows[3][2], rows
+            rows = [[MARKS.sub("", c.text).replace("\u00a0", " ") for c in row.cells] for row in doc.tables[-1].rows]
+            assert f") = {r:.3f}" in rows[1][2] and f"= {t:.3f}" in rows[2][2] and f"= {f:.3f}" in rows[3][2], rows
             assert [row[3] for row in rows[1:]] == ["مدعوم", "لم يُرفض الفرض الصفري", "مدعوم"], rows
 
             # 4. The chapter comes back after a restart.

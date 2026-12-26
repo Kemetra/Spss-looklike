@@ -81,6 +81,10 @@ Six reviewers read the engine and ran it against known answers: scales, group te
 - Pairs that differ are named with the higher one first, by how much, and with the interval. The line of a result holds the effect size and the degrees of freedom.
 - The two parts of a mediation with opposite signs are pointed out. Its type follows Zhao, Lynch and Chen (2010).
 
+### Results that are there already
+
+A saved result keeps its numbers. When a change gives the same request another number, `ENGINE` in `data_analysis.rs` goes up by one, every result carries that number, and a sentence that names the new rule asks `byNewRules` (`engineRules.ts`) first. A result without the number is from before the second set of rules.
+
 ### Not built, only listed
 
 Axes made of axes; moderation inside PLS-SEM; moderated mediation; models with unanswered questions left in; a text column as a control in models; subgroups of studies; random slopes; comparing two covariance models; one table of internal consistency for a whole questionnaire; the choice of the comparison group; goodness of fit of one column; comparing two correlations.
