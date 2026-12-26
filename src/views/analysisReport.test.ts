@@ -434,6 +434,9 @@ describe("cause map report", () => {
     expect(text).toContain("explains 23.1% of what is left");
     expect(text).toContain("must be 1.5 times as strong to make the result unclear, and 3.4 times to remove it");
     expect(text).toContain("do not contradict the map");
+    expect(text).not.toContain("could not be checked");
+    const partly = { ...causeMap(0.2, [], 0.5), notes: [{ code: "checks_left_out", detail: { key: "2", names: [] } }] };
+    expect(buildReport(partly, "en").paragraphs.join("\n")).toContain("could not be checked: 2.");
     expect(report.tables.at(-1)!.rows[0][0]).toBe("X - W (holding Z)");
     const figure = report.figures![0];
     expect(figure.type === "map" && [figure.arrows[0].text, figure.nodes[2].tone, figure.nodes[4].dashed]).toEqual(["0.500", "accent", true]);

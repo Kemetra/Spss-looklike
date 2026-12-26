@@ -106,7 +106,13 @@ export function mapParagraphs(result: DataAnalysisResult, map: CauseMapRecord, l
       `البيانات لا تعارض الخريطة فيما أمكن اختباره (أزواج لا سهم بينها: ${tested}). وقد تناسبها خريطة أخرى بنفس القدر.`,
     );
   }
-  if (tested === 0) say("The data cannot test this map, because it leaves no pair of columns that could be checked.", "لا تستطيع البيانات اختبار هذه الخريطة، لأنه لا يوجد فيها زوج أعمدة يمكن فحصه.");
+  const [untested] = result.notes.filter((n) => n.code === "checks_left_out").map((n) => n.detail.key);
+  if (untested) {
+    say(
+      `Pairs that your map calls unrelated but that could not be checked: ${untested}. Too few people have all the answers that this needs, or one column says the same as the others.`,
+      `أزواج تقول خريطتك إنه لا علاقة بينها وتعذر فحصها، وعددها ${untested}: إما أن من أجابوا عن كل ما يحتاجه الفحص قليلون جدًا، أو أن عمودًا يكرر ما تقوله الأعمدة الأخرى.`,
+    );
+  } else if (tested === 0) say("The data cannot test this map, because it leaves no pair of columns that could be checked.", "لا تستطيع البيانات اختبار هذه الخريطة، لأنه لا يوجد فيها زوج أعمدة يمكن فحصه.");
   out.push(causeMapText[locale].assumption);
   return out;
 }
