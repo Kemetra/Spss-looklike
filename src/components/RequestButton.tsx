@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { mapChangeText } from "../i18n/mapChange";
 import { RequestBar } from "./RequestBar";
 
-/** The way to a request from any page, in the bar at the top. */
+/** The way to a question or a request from any page, in the bar at the top. */
 export const RequestButton: React.FC<{ onAsk: (request: string) => void }> = ({ onAsk }) => {
   const t = mapChangeText[useI18n().locale];
   const [open, setOpen] = useState(false);
@@ -39,7 +39,7 @@ export const RequestButton: React.FC<{ onAsk: (request: string) => void }> = ({ 
               onAsk(text);
             }}
           />
-          <p className="tm-muted">{t.example}</p>
+          <p className="tm-muted">{t.examples}</p>
         </div>
       )}
     </div>

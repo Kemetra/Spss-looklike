@@ -3,7 +3,7 @@ import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { decide, isTold, resolve, type Chapter, type Hypothesis, type Linked } from "./chapter";
+import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -27,6 +27,19 @@ function sentences(result: DataAnalysisResult, chosen: string[] | null, locale: 
   const some = buildReport({ ...result, tables: result.tables.map((t) => (t === pairs ? only(t) : t)) }, locale).paragraphs;
   // How many relationships were tested together does not change with the ones that are shown.
   return [...some.filter((p) => !ADJUSTED.test(p)), ...all.filter((p) => ADJUSTED.test(p))];
+}
+
+/** What a change did to the data, as the chapter tells it. */
+export function changeInWords({ people, out, back, scales, joined }: ChapterChange, feminine: boolean, locale: Locale): string[] {
+  const d = documentText(locale, feminine);
+  const comma = locale === "ar" ? "، " : ", ";
+  const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`)).join(comma);
+  return [
+    ...(out.length > 0 ? [d.changedPeople(people.before, people.after, out.map((o) => `${whoIsOut(quoted([o.column]), o, locale)} (${o.count})`).join(comma))] : []),
+    ...(back.length > 0 ? [d.changedBack(people.before, people.after, quoted(back))] : []),
+    ...joined.map((j) => d.changedJoin(quoted([j.column]), quoted(j.texts), quoted([j.to]))),
+    ...scales.map((s) => d.changedScale(s.name, quoted(s.removed), quoted(s.added))),
+  ];
 }
 
 /** More names than this make a title of two lines, and the table names them anyway. */
@@ -233,18 +246,14 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     }
   }
 
-  const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`)).join(comma);
   // A change that touched only one hypothesis is told there.
   const after = (chapter.changes ?? []).filter((c) => c.seen);
   const changed = after.filter(isTold);
   if (changed.length > 0) {
     heading(2, d.changes);
-    for (const { people, out, back, scales, joined, why } of changed) {
-      if (out.length > 0) say(d.changedPeople(people.before, people.after, out.map((o) => `${whoIsOut(quoted([o.column]), o, locale)} (${o.count})`).join(comma)));
-      if (back.length > 0) say(d.changedBack(people.before, people.after, quoted(back)));
-      for (const j of joined) say(d.changedJoin(quoted([j.column]), quoted(j.texts), quoted([j.to])));
-      for (const s of scales) say(d.changedScale(s.name, quoted(s.removed), quoted(s.added)));
-      say(d.changedWhy(why.trim()));
+    for (const change of changed) {
+      changeInWords(change, chapter.feminine, locale).forEach((sentence) => say(sentence));
+      say(d.changedWhy(change.why.trim()));
     }
   }
   const later = new Set(after.flatMap((c) => c.added));

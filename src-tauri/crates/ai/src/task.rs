@@ -114,7 +114,17 @@ pub enum Task {
     Answer {
         language: Language,
         question: String,
+        #[serde(default)]
+        hypotheses: Vec<DecidedHypothesis>,
+        /// The app's own sentences about what changed in the study.
+        #[serde(default)]
+        changes: Vec<String>,
         results: Vec<ResultText>,
+        /// The names of the columns and of the analyses, for the wording of a request. Empty when no request can be made.
+        #[serde(default)]
+        columns: Vec<String>,
+        #[serde(default)]
+        analyses: Vec<String>,
     },
     /// Sentences of a results chapter that say more than its numbers.
     Review {
@@ -155,6 +165,20 @@ pub struct TestedHypothesis {
     /// Each analysis as the person reads it, such as "correlation: Climate, Satisfaction".
     #[serde(default)]
     pub analyses: Vec<String>,
+}
+
+/// A hypothesis with what the app decided from its results.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecidedHypothesis {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub decision: String,
+    /// The decision before the last change, when it was another one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub before: String,
+    /// The places of its results in the list that is sent, from 1.
+    #[serde(default)]
+    pub results: Vec<usize>,
 }
 
 /// A scale that the person made of several columns.
@@ -220,6 +244,8 @@ pub enum Reply {
     },
     Answer {
         sentences: Vec<Sentence>,
+        /// A request that would get what the results do not have. The person sends it, or not. Empty when there is none.
+        suggestion: String,
     },
     Review {
         findings: Vec<Finding>,
@@ -335,6 +361,7 @@ const MAX_ITEMS: usize = 60;
 const MIN_QUOTE_LETTERS: usize = 8;
 /// As long as a topic may be in the app.
 const MAX_TOPIC_CHARS: usize = 120;
+const MAX_REQUEST_CHARS: usize = 300;
 const FINDING_KINDS: [&str; 6] = ["cause", "proof", "equal", "size", "beyond", "number"];
 
 const COMMON: &str = "You help a university student who uses a statistics program. \
@@ -400,6 +427,15 @@ In steps, propose one analysis from the listed analyses for each new question of
 in hypothesis. Name a column or a scale by its key. \
 In cannot, copy the words of the request that ask for something else, such as writing, explaining \
 or removing a result.";
+
+const STUDY_RULES: &str = "When hypotheses are listed, they are those of the student in their order, \
+each with the decision that the program took from its results: explain that decision from the \
+numbers and never take another one. In before stands the decision that it had before the last \
+change. Name a hypothesis in words, such as the third hypothesis, and \
+not with a digit. When changes are listed, they say what the student changed in the study. In \
+suggestion, write one short request to the program, in the words of the student and naming columns as \
+they are listed, only when the results do not answer the question and one of the listed analyses \
+of the listed columns would. Otherwise use an empty string.";
 
 const NO_RESULTS: &str = "You have not seen any results, and must not guess them.";
 
@@ -520,7 +556,11 @@ tables have them. Do not discuss reasons or earlier studies. {RESULT_RULES}"
             Self::Answer {
                 language,
                 question,
+                hypotheses,
+                changes,
                 results,
+                columns,
+                analyses,
             } => {
                 let question = question.trim();
                 if question.is_empty() || !any_table(results) {
@@ -531,12 +571,23 @@ tables have them. Do not discuss reasons or earlier studies. {RESULT_RULES}"
                         "Answer the question from the numbered results only, in at most 8 short \
 sentences. For each sentence, list in results the numbers of the results it rests on. If the \
 results do not answer the question, say so in one sentence and name the kind of analysis that \
-would. Never mention the number of a result in the text. {RESULT_RULES}"
+would. Never mention the number of a result in the text. {STUDY_RULES} {RESULT_RULES}"
                     ),
                     *language,
                     pretty(&AnswerContent {
                         question,
+                        hypotheses: hypotheses
+                            .iter()
+                            .enumerate()
+                            .map(|(i, hypothesis)| NumberedDecision {
+                                number: i + 1,
+                                hypothesis,
+                            })
+                            .collect(),
+                        changes,
                         results: numbered_results(results),
+                        columns,
+                        analyses,
                     })?,
                 )
             }
@@ -725,14 +776,17 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                 ),
                 ("steps", between(0, MAX_STEPS, step())),
             ]),
-            Self::Answer { .. } => object(&[(
-                "sentences",
-                between(
-                    1,
-                    8,
-                    object(&[("results", between(0, 6, number())), ("text", text())]),
+            Self::Answer { .. } => object(&[
+                (
+                    "sentences",
+                    between(
+                        1,
+                        8,
+                        object(&[("results", between(0, 6, number())), ("text", text())]),
+                    ),
                 ),
-            )]),
+                ("suggestion", text()),
+            ]),
             Self::Review { .. } => object(&[(
                 "findings",
                 between(
@@ -805,7 +859,12 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                     segments: check(text, &self.preview()?.content),
                 })
             }
-            Self::Answer { results, .. } => read_answer(text, results),
+            Self::Answer {
+                results,
+                changes,
+                analyses,
+                ..
+            } => read_answer(text, results, changes, !analyses.is_empty()),
             Self::Review {
                 paragraphs,
                 results,
@@ -921,6 +980,15 @@ fn any_table(results: &[ResultText]) -> bool {
     results.iter().any(|r| !r.tables.is_empty())
 }
 
+/// One line in the person's voice. What is longer is no request but a text.
+fn one_request(said: &str) -> String {
+    let line = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() > MAX_REQUEST_CHARS {
+        return String::new();
+    }
+    line
+}
+
 /// The student's own words come first, so they see them at the top of the preview.
 #[derive(Serialize)]
 struct PlanContent<'a> {
@@ -962,9 +1030,24 @@ struct ChangeContent<'a> {
 }
 
 #[derive(Serialize)]
+struct NumberedDecision<'a> {
+    number: usize,
+    #[serde(flatten)]
+    hypothesis: &'a DecidedHypothesis,
+}
+
+#[derive(Serialize)]
 struct AnswerContent<'a> {
     question: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hypotheses: Vec<NumberedDecision<'a>>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    changes: &'a [String],
     results: Vec<NumberedResult<'a>>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    columns: &'a [String],
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    analyses: &'a [String],
 }
 
 #[derive(Serialize)]
@@ -1487,6 +1570,8 @@ fn is_arabic_sign(c: char) -> bool {
 #[derive(Deserialize)]
 struct RawAnswer {
     sentences: Vec<RawSentence>,
+    #[serde(default)]
+    suggestion: String,
 }
 
 #[derive(Deserialize)]
@@ -1496,7 +1581,13 @@ struct RawSentence {
     results: Vec<usize>,
 }
 
-fn read_answer(text: &str, results: &[ResultText]) -> Result<Reply, AiError> {
+/// `can_ask`: the app can run an analysis for a request now.
+fn read_answer(
+    text: &str,
+    results: &[ResultText],
+    changes: &[String],
+    can_ask: bool,
+) -> Result<Reply, AiError> {
     let raw: RawAnswer = read_json(text)?;
     let mut sentences = Vec::new();
     for sentence in raw.sentences {
@@ -1510,8 +1601,9 @@ fn read_answer(text: &str, results: &[ResultText]) -> Result<Reply, AiError> {
                 cited.push(n);
             }
         }
-        // A number of another result is as wrong here as an invented one.
-        let mut source = String::new();
+        // A number of another result is as wrong here as an invented one. What changed is about all of them.
+        let mut source = changes.join("\n");
+        source.push('\n');
         for n in &cited {
             source += &pretty(&results[n - 1])?;
             source.push('\n');
@@ -1524,7 +1616,14 @@ fn read_answer(text: &str, results: &[ResultText]) -> Result<Reply, AiError> {
     if sentences.is_empty() {
         return Err(AiError::Unreadable);
     }
-    Ok(Reply::Answer { sentences })
+    Ok(Reply::Answer {
+        sentences,
+        suggestion: if can_ask {
+            one_request(&raw.suggestion)
+        } else {
+            String::new()
+        },
+    })
 }
 
 #[derive(Deserialize)]

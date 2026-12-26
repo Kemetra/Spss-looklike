@@ -6,10 +6,12 @@ import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
+import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { RequestBar } from "../components/RequestBar";
 import { ReportTable } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
+import { assistantText } from "../i18n/assistant";
 import { chapterText, documentText } from "../i18n/chapter";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -18,12 +20,13 @@ import { mapChangeText } from "../i18n/mapChange";
 import { thesisMapText } from "../i18n/thesisMap";
 import { useLook } from "../look";
 import type { DatasetSummary, ReportBlock } from "../types/dataAnalysis";
-import { decide, resolve, type Chapter, type Decision, type Hypothesis, type Linked } from "./chapter";
+import { decide, resolve, type Chapter, type Hypothesis } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
+import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { describingLeft, yoursIn } from "./chapterNeeds";
-import { testName } from "./findings";
+import { unbroken } from "./findings";
 import { useDataToday } from "./filesNow";
-import { numberPlaces, piecesOf, type NumberPlace } from "./numberTrace";
+import { numberPlaces, piecesOf } from "./numberTrace";
 import { sameHypothesis } from "./planText";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import { reportWith, itemsIn } from "./thesisWords";
@@ -34,12 +37,6 @@ import { beforeLast } from "./mapChange";
 import type { ChangeSession } from "./useMapChange";
 
 type Locale = "ar" | "en";
-interface Entry {
-  h: Hypothesis;
-  name: string;
-  linked: Linked[];
-  decision: Decision;
-}
 
 /** The part of the chapter about one hypothesis. Each has one heading of the third level, after the heading of them all and before `end`, the heading of the tables at the end. */
 function blocksOf(all: ReportBlock[], end: string, count: number, at: number): ReportBlock[] {
@@ -54,7 +51,7 @@ function blocksOf(all: ReportBlock[], end: string, count: number, at: number): R
 }
 
 /** What the data say, in two or three words. */
-function verdictOf({ decision, linked }: Entry, feminine: boolean, locale: Locale): { yes: boolean; text: string } {
+function verdictOf({ decision, linked }: ChapterEntry, feminine: boolean, locale: Locale): { yes: boolean; text: string } {
   const t = thesisMapText[locale].results;
   const yes = decision.kind === "supported" || decision.kind === "partly" || decision.kind === "rejected" || decision.kind === "partly_rejected";
   const found = linked.flatMap((l) => (l.item.result.analysis === "correlation" ? l.chosen : []));
@@ -62,80 +59,6 @@ function verdictOf({ decision, linked }: Entry, feminine: boolean, locale: Local
   if (decision.kind === "supported") return { yes, text: t.supported };
   return { yes, text: documentText(locale, feminine).short(decision) };
 }
-
-/** A statistic breaks between its parts, not inside one. */
-const unbroken = (stat: string) => stat.replace(/ ([=<>≤≥]) /g, "\u00a0$1\u00a0").replace(/\((\d+), /g, "($1,\u00a0");
-
-/** A number in a sentence. It is no button element, because the browser would take that out of the direction of its sentence. */
-const PressNumber: React.FC<{ text: string; label: string; pressed: boolean; onPress: () => void }> = ({ text, label, pressed, onPress }) => (
-  <span
-    role="button"
-    tabIndex={0}
-    className="tm-press"
-    aria-pressed={pressed}
-    aria-label={label}
-    onClick={onPress}
-    onKeyDown={(e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      e.preventDefault();
-      onPress();
-    }}
-  >
-    {text}
-  </span>
-);
-
-/** The road of one number: the hypothesis, the data, the analysis and the table. */
-const Trace: React.FC<{ number: string; place: NumberPlace; entry: Entry; item: AnalysisItem; onTable: () => void; onCode: () => void }> = ({ number, place, entry, item, onTable, onCode }) => {
-  const { locale } = useI18n();
-  const t = thesisMapText[locale].results;
-  const { result } = item;
-  const { scores, reversed } = result.preparation;
-  const axes = scores.filter((s) => !s.total);
-  const model = result.model ? [result.model.focal, ...result.model.mediators, result.model.moderator ?? ""] : [];
-  const names = new Set([result.outcome ?? "", result.group ?? "", result.second ?? "", ...model, ...result.tables.filter((x) => ["correlation_pairs", "coefficients"].includes(x.id)).flatMap((x) => x.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names))].filter(Boolean));
-  const drawn = result.notes.find((n) => n.code === "boot_samples")?.detail;
-  const samples = drawn?.names[0] || drawn?.key || "";
-  const steps: { what: React.ReactNode; more: React.ReactNode }[] = [
-    { what: entry.name, more: entry.h.source ? <bdi>{t.fromPlan(entry.h.source.file, entry.h.source.section)}</bdi> : t.typed },
-    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: t.turned(reversed.length) },
-    { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
-    {
-      what: <bdi>{place.table}</bdi>,
-      more: (
-        <>
-          <bdi>{t.place(place.row, place.column)}</bdi>
-          <span className="row-wrap">
-            <button type="button" className="link" onClick={onTable}>
-              {t.openTable}
-            </button>
-            <button type="button" className="link" onClick={onCode}>
-              {t.code}
-            </button>
-          </span>
-        </>
-      ),
-    },
-  ];
-  return (
-    <section className="tm-trace" aria-live="polite" aria-label={t.where(number)}>
-      <h3>{t.where(`\u2066${number}\u2069`)}</h3>
-      <ol>
-        {steps.map(({ what, more }, i) => (
-          <li key={i}>
-            <span className="tm-number" aria-hidden="true">
-              {i + 1}
-            </span>
-            <div>
-              {what}
-              {more && <div className="tm-muted">{more}</div>}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-};
 
 /** The hypotheses with what the data say, beside the chapter that says it in sentences. */
 export const MapResults: React.FC<{
@@ -154,7 +77,11 @@ export const MapResults: React.FC<{
   onChapter: (hypothesis?: string) => void;
   onData: () => void;
   onAgain: () => void;
-}> = ({ chapter, items, data, open, map, change, busy, onShowResult, onCode, onChapter, onData, onAgain }) => {
+  onAsk: (text: string) => void;
+  /** How many questions were answered already. */
+  answers: number;
+  onAnswers: () => void;
+}> = ({ chapter, items, data, open, map, change, busy, onShowResult, onCode, onChapter, onData, onAgain, onAsk, answers, onAnswers }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].results;
   const c = mapChangeText[locale];
@@ -163,16 +90,7 @@ export const MapResults: React.FC<{
   const today = useDataToday();
   const d = documentText(locale, chapter.feminine);
 
-  const entries = useMemo(() => {
-    const count = { hypothesis: 0, question: 0 };
-    return chapter.hypotheses.map((h): Entry => {
-      const kind = h.kind === "question" ? "question" : "hypothesis";
-      const linked = resolve(h.results, items, h.text, locale);
-      return { h, name: d[kind](++count[kind]), linked, decision: decide(h.kind, linked, h.text) };
-    });
-    // The names follow from the language and the word of the chapter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapter, items, locale]);
+  const entries = useMemo(() => entriesOf(chapter, items, locale), [chapter, items, locale]);
   /** What the data said before the last change, where they say something else now. */
   const earlier = useMemo(() => {
     const was = beforeLast(chapter, items);
@@ -352,7 +270,7 @@ export const MapResults: React.FC<{
               })}
               {entry.linked.length === 0 && <p>{whyNot(entry.h)}</p>}
             </div>
-            <div ref={road}>{now?.place && source && <Trace number={now.text} place={now.place} entry={entry} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}</div>
+            <div ref={road}>{now?.place && source && <NumberRoad number={now.text} place={now.place} about={entry} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}</div>
             {pictures > 0 && (
               <Disclosure title={t.tables} hint={String(pictures)}>
                 <LookFrame>
@@ -387,9 +305,14 @@ export const MapResults: React.FC<{
         <button type="button" className="btn" onClick={onAgain}>
           {t.again}
         </button>
+        {answers > 0 && (
+          <button type="button" className="link" onClick={onAnswers}>
+            {assistantText[locale].ask.earlier(answers)}
+          </button>
+        )}
       </div>
       <div className="rq-foot">
-        <RequestBar onAsk={change.begin} />
+        <RequestBar onAsk={onAsk} />
       </div>
     </div>
   );

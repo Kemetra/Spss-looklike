@@ -70,6 +70,52 @@
   display: grid;
   gap: 4px;
 }
+.as-question {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.as-known {
+  display: grid;
+  gap: 10px;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--accent);
+}
+.as-known p {
+  margin: 0;
+}
+.as-more {
+  margin: 0;
+  font-weight: 600;
+}
+.as-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.as-offers .btn {
+  height: auto;
+  min-height: 32px;
+  text-align: start;
+  white-space: normal;
+}
+.as-sentence .tm-trace {
+  margin-block: 8px;
+}
+.as-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+.as-next p {
+  margin: 0;
+  flex: 1 1 20rem;
+}
 .as-quote {
   margin: 0;
   padding-inline-start: 12px;

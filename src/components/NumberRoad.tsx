@@ -1,0 +1,79 @@
+import React from "react";
+import { useI18n } from "../i18n";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { thesisMapText } from "../i18n/thesisMap";
+import type { Hypothesis } from "../views/chapter";
+import { testName } from "../views/findings";
+import type { NumberPlace } from "../views/numberTrace";
+import type { AnalysisItem } from "../views/outputs";
+
+/** A number in a sentence. It is no button element, because the browser would take that out of the direction of its sentence. */
+export const PressNumber: React.FC<{ text: string; label: string; pressed: boolean; onPress: () => void }> = ({ text, label, pressed, onPress }) => (
+  <span
+    role="button"
+    tabIndex={0}
+    className="tm-press"
+    aria-pressed={pressed}
+    aria-label={label}
+    onClick={onPress}
+    onKeyDown={(e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      onPress();
+    }}
+  >
+    {text}
+  </span>
+);
+
+/** The road of one number: the hypothesis that it is about, if any, the data, the analysis and the table. */
+export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: { name: string; h: Hypothesis } | null; item: AnalysisItem; onTable: () => void; onCode: () => void }> = ({ number, place, about, item, onTable, onCode }) => {
+  const { locale } = useI18n();
+  const t = thesisMapText[locale].results;
+  const { result } = item;
+  const { scores, reversed } = result.preparation;
+  const axes = scores.filter((s) => !s.total);
+  const model = result.model ? [result.model.focal, ...result.model.mediators, result.model.moderator ?? ""] : [];
+  const names = new Set([result.outcome ?? "", result.group ?? "", result.second ?? "", ...model, ...result.tables.filter((x) => ["correlation_pairs", "coefficients"].includes(x.id)).flatMap((x) => x.rows.filter((r) => r.label.key !== "constant").flatMap((r) => r.label.names))].filter(Boolean));
+  const drawn = result.notes.find((n) => n.code === "boot_samples")?.detail;
+  const samples = drawn?.names[0] || drawn?.key || "";
+  const steps: { what: React.ReactNode; more: React.ReactNode }[] = [
+    ...(about ? [{ what: about.name, more: about.h.source ? <bdi>{t.fromPlan(about.h.source.file, about.h.source.section)}</bdi> : t.typed }] : []),
+    { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: t.turned(reversed.length) },
+    { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
+    {
+      what: <bdi>{place.table}</bdi>,
+      more: (
+        <>
+          <bdi>{t.place(place.row, place.column)}</bdi>
+          <span className="row-wrap">
+            <button type="button" className="link" onClick={onTable}>
+              {t.openTable}
+            </button>
+            <button type="button" className="link" onClick={onCode}>
+              {t.code}
+            </button>
+          </span>
+        </>
+      ),
+    },
+  ];
+  return (
+    <section className="tm-trace" aria-live="polite" aria-label={t.where(number)}>
+      <h3>{t.where(`\u2066${number}\u2069`)}</h3>
+      <ol>
+        {steps.map(({ what, more }, i) => (
+          <li key={i}>
+            <span className="tm-number" aria-hidden="true">
+              {i + 1}
+            </span>
+            <div>
+              {what}
+              {more && <div className="tm-muted">{more}</div>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+};

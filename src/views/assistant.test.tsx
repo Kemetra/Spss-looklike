@@ -5,7 +5,11 @@ import { api } from "../api/client";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, ThemeSet, WrittenAnswer } from "../types/dataAnalysis";
-import { AskResultsView, NO_TALK, type ResultsTalk } from "./AskResultsView";
+import { AskResultsView } from "./AskResultsView";
+import { NO_TALK, type ResultsTalk } from "./askStudy";
+import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
+import { numberPlaces } from "./numberTrace";
+import sample from "./testData/sampleResults.json";
 import { analysesForAi, columnsForAi, stepChoices } from "./assistantPlan";
 import { answerCall } from "./claudeTools";
 import { ExaminerPanel } from "./ExaminerPanel";
@@ -162,11 +166,11 @@ describe("a plan", () => {
 
 describe("answers from the saved results", () => {
   it("sends only the chosen results, and leads from a sentence to its own result", async () => {
-    ask.mockResolvedValue({ type: "answer", sentences: [{ segments: [{ text: "The mean is ", unverified: false }, { text: "9.99", unverified: true }], results: [1] }, { segments: [{ text: "No source.", unverified: false }], results: [] }] });
+    ask.mockResolvedValue({ type: "answer", sentences: [{ segments: [{ text: "The mean is ", unverified: false }, { text: "9.99", unverified: true }], results: [1] }, { segments: [{ text: "No source.", unverified: false }], results: [] }], suggestion: "" });
     localStorage.setItem("thesis-studio-ai", JSON.stringify({ on: true }));
     const show = vi.fn();
     let talk: ResultsTalk = { ...NO_TALK, question: "what?", left: ["a"] };
-    const view = () => <AskResultsView items={[item("a", "First"), item("b", "Second")]} talk={talk} onTalk={(t) => ((talk = t), page.rerender(view()))} onShowResult={show} onSettings={() => {}} onBack={() => {}} />;
+    const view = () => <AskResultsView items={[item("a", "First"), item("b", "Second")]} chapter={null} data={null} talk={talk} onTalk={(t) => ((talk = t), page.rerender(view()))} onShowResult={show} onCode={() => {}} onChapter={() => {}} onRequest={() => {}} onSettings={() => {}} back="Thesis" onBack={() => {}} />;
     const page = render(view());
     fireEvent.click(screen.getByText("Continue"));
     await send();
@@ -177,6 +181,75 @@ describe("answers from the saved results", () => {
     expect(show).toHaveBeenCalledWith("b");
     expect(screen.getByRole("alert")).toHaveTextContent("9.99");
     expect(screen.getByText(/nothing in it was checked/)).toBeInTheDocument();
+  });
+});
+
+describe("an answer about the study", () => {
+  const results = sample as unknown as Record<string, DataAnalysisResult>;
+  const own = (id: string, over = {}): AnalysisItem => ({ id, kind: "analysis", title: null, result: results[id], made: null, aiDraft: null, addedAt: "2026-01-01T00:00:00Z", ...over });
+  const chapter: Chapter = { ...NEW_CHAPTER, hypotheses: [{ id: "h1", text: "The groups differ", kind: "research", results: [newLink("welch")], comment: "" }] };
+  const does = { request: vi.fn(), result: vi.fn(), code: vi.fn(), chapter: vi.fn() };
+  let talk: ResultsTalk;
+  let items: AnalysisItem[];
+  let open: DatasetSummary | null;
+  const view = () => <AskResultsView items={items} chapter={chapter} data={open} talk={talk} onTalk={(t) => ((talk = t), page.rerender(view()))} onShowResult={does.result} onCode={does.code} onChapter={does.chapter} onRequest={does.request} onSettings={() => {}} back="Thesis map" onBack={() => {}} />;
+  let page: ReturnType<typeof render>;
+  /** A number of the tables, as the app shows it. */
+  const p = [...numberPlaces([own("welch")], "en").keys()].find((k) => k.startsWith("."))!;
+  const start = (question: string, on = true) => {
+    localStorage.setItem("thesis-studio-ai", JSON.stringify({ on }));
+    [talk, items, open] = [{ ...NO_TALK, question, ready: true }, [own("welch")], data];
+    page = render(view());
+  };
+  const answered = async (suggestion = "") => {
+    ask.mockResolvedValue({ type: "answer", sentences: [{ segments: [{ text: `Here p = ${p} and `, unverified: false }, { text: "77.7", unverified: true }], results: [1] }], suggestion });
+    await send();
+    await screen.findByText("77.7");
+  };
+
+  it("is ready to send at once, and shows the road of a number that stands in a table", async () => {
+    start("Why is the first hypothesis like this?");
+    expect(screen.getByText("The groups differ")).toBeInTheDocument();
+    expect(ask).not.toHaveBeenCalled();
+    await answered();
+    expect(sent<"answer">().hypotheses).toMatchObject([{ text: "The groups differ", results: [1] }]);
+    const numbers = screen.getAllByRole("button", { name: /^See where .* came from$/ });
+    expect(numbers.map((n) => n.textContent)).toEqual([p]);
+    fireEvent.click(numbers[0]);
+    expect(screen.getByText("Hypothesis 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open the table" }));
+    expect(does.result).toHaveBeenCalledWith("welch");
+  });
+
+  it("leads to a request for what the results do not have, while the data are open", async () => {
+    start("Do older people differ?");
+    await answered("Compare Score by Age");
+    fireEvent.click(screen.getByRole("button", { name: "Show what will change" }));
+    expect(does.request).toHaveBeenCalledWith("Compare Score by Age");
+    open = null;
+    page.rerender(view());
+    expect(screen.queryByText("Compare Score by Age")).toBeNull();
+  });
+
+  it("says when its numbers are old, gives them no road, and can be asked again", async () => {
+    start("Why?");
+    await answered();
+    items = [own("welch", { earlier: [{ result: results.welch, made: null, aiDraft: null, replacedAt: "2999-01-01T00:00:00Z", names: {} }] })];
+    page.rerender(view());
+    expect(screen.getByText("A result behind this answer has changed since.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^See where .* came from$/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    expect(talk).toMatchObject({ question: "Why?", ready: true });
+  });
+
+  it("is given by the app itself for a hypothesis that is named, without the assistant", () => {
+    start("Why is the first hypothesis like this?", false);
+    expect(screen.getByText("From your results, with nothing sent:")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open it in the results chapter" }));
+    expect(does.chapter).toHaveBeenCalledWith("h1");
+    fireEvent.click(screen.getByRole("button", { name: "This is a request for a change, not a question" }));
+    expect(does.request).toHaveBeenCalledWith("Why is the first hypothesis like this?");
+    expect(ask).not.toHaveBeenCalled();
   });
 });
 
