@@ -436,7 +436,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
             "جرّب كل عدد، وابدأ بالعدد الذي بُني عليه الاستبيان، واحتفظ بالعدد الذي يكون لمحاوره معنى.",
           );
         } else if (parallel === 0) {
-          say("No axis is stronger than what chance alone would give. One axis is shown so that you can look at it, not because the data ask for it.", "لا يوجد محور أقوى مما تعطيه الصدفة وحدها. المعروض محور واحد لتطلع عليه فقط، وليس لأن البيانات تدل عليه.");
+          warn("No axis is stronger than what chance alone would give. One axis is shown so that you can look at it, not because the data ask for it.", "لا يوجد محور أقوى مما تعطيه الصدفة وحدها. المعروض محور واحد لتطلع عليه فقط، وليس لأن البيانات تدل عليه.");
           if (shared !== null) say(`Axes that are related to each other can hide in that count: the same count on what the items share gives ${shared}.`, `لكن المحاور المرتبطة ببعضها قد تختفي في هذا العدّ: نفس العدّ على ما تشترك فيه الفقرات يعطي ${shared}.`);
         } else {
           say(
@@ -566,7 +566,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         `لم تجد الفحوص${made ? " التي أُجريت" : ""} علامة واضحة على أن الانحدار لا يناسب البيانات. وهذا ليس إثباتًا أنه يناسبها.`,
       );
     }
-    if (spread === null) say("Whether the errors are spread evenly could not be checked: the check gave no number for these data.", "تعذر فحص تساوي تشتت الأخطاء: الفحص لم يعطِ رقمًا مع هذه البيانات.");
+    if (spread === null) warn("Whether the errors are spread evenly could not be checked: the check gave no number for these data.", "تعذر فحص تساوي تشتت الأخطاء: الفحص لم يعطِ رقمًا مع هذه البيانات.");
     if (line === null) {
       say(
         "Whether a straight line is enough was not checked: these factors only divide the people into groups, so there is no line that could bend.",

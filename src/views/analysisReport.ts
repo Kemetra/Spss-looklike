@@ -7,7 +7,7 @@ import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semOpening, semTitle } from "./semReport";
+import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
@@ -988,7 +988,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       );
     }
     if (sem) {
-      paragraphs.push(...semAdvice(result, semTools));
+      paragraphs.push(...semAdvice(result, semTools), ...semLimits(result, semTools));
       figures.push(measurementFigure(result, structure, semTools));
     }
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
@@ -1402,7 +1402,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         : `This result alone was calculated without ${leftOut.length} rows of the file, for comparison: ${some}.`,
     );
   }
-  for (const part of [six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
+  cautions.push(...semLimits(result, semTools));
+  for (const part of [fair, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   const size = find("effect_size");
   const etaRow = size?.rows.findIndex((r) => r.label.key === "eta_squared") ?? -1;

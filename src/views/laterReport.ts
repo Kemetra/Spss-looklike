@@ -225,7 +225,7 @@ function aboutFactors({ say }: Parts, shown: number, all: number, together: numb
 const factorCount = (t: ResultTable | undefined) => new Set((t?.rows ?? []).filter((r) => !r.label.key.endsWith("constant")).map((r) => r.label.key.split("|").find((k) => !k.includes("=")))).size;
 
 function describeAnswers(p: Parts) {
-  const { say, foot, quote, list, find, notes, num, pText, share, outcome, ar, report } = p;
+  const { say, warn, foot, quote, list, find, notes, num, pText, share, outcome, ar, report } = p;
   const answers = find("answer_counts")?.rows.map((r) => r.label) ?? [];
   const names = answers.map((l) => quote(l.names[0] ?? l.key));
   const ordered = find("ordered_coefficients");
@@ -266,12 +266,12 @@ function describeAnswers(p: Parts) {
     const sure = at(same, 0, "p");
     if (sure !== null && sure < 0.05) {
       const which = same!.rows.flatMap((r, i) => (i > 0 && (at(same, i, "p") ?? 1) < 0.05 ? [quote(r.label.names.join(" - "))] : []));
-      say(
+      warn(
         `One number for each factor hides something here: the relationship is not the same at every limit between the answers (Brant, ${pText(sure)})${which.length > 0 ? `, most clearly for ${list(which)}` : ""}. The analysis for answers without an order does not need this.`,
         `رقم واحد لكل عامل يخفي شيئًا هنا: العلاقة ليست واحدة عند كل حد بين الإجابات (برانت، ${pText(sure)})${which.length > 0 ? `، والأوضح في ذلك ${list(which)}` : ""}. تحليل الإجابات غير المرتبة لا يحتاج إلى هذا الشرط.`,
       );
     }
-    if (notes("no_brant").length > 0 || (same && sure === null)) say("Whether the relationship is the same at every limit between the answers could not be checked, because too few people are at one of the limits.", "تعذر فحص هل العلاقة واحدة عند كل حد بين الإجابات، لأن عدد الأشخاص عند أحد الحدود قليل جدًا.");
+    if (notes("no_brant").length > 0 || (same && sure === null)) warn("Whether the relationship is the same at every limit between the answers could not be checked, because too few people are at one of the limits.", "تعذر فحص هل العلاقة واحدة عند كل حد بين الإجابات، لأن عدد الأشخاص عند أحد الحدود قليل جدًا.");
   } else {
     const t = find("unordered_coefficients");
     const factors = find("answer_factors");
@@ -303,7 +303,7 @@ function describeAnswers(p: Parts) {
     `يصيب توقعه مع ${share(at(guesses, 0, "right_percent"))} من هؤلاء الأشخاص أنفسهم. وتوقع الإجابة الأكثر شيوعًا للجميع يصيب مع ${share(at(guesses, 0, "common_percent"))}.`,
   );
   const few = notes("few_in_answer").map(quote)[0];
-  if (few) say(`Few people gave the answer ${few} for this many factors, so the numbers may be unstable. Two answers that are close in meaning can be joined.`, `عدد من اختاروا ${few} قليل بالنسبة إلى عدد العوامل، لذلك قد تكون الأرقام غير مستقرة. يمكن دمج إجابتين معناهما قريب.`);
+  if (few) warn(`Few people gave the answer ${few} for this many factors, so the numbers may be unstable. Two answers that are close in meaning can be joined.`, `عدد من اختاروا ${few} قليل بالنسبة إلى عدد العوامل، لذلك قد تكون الأرقام غير مستقرة. يمكن دمج إجابتين معناهما قريب.`);
   if (model !== null && model < 0.05) report.paragraphs.push(ar ? NOT_CAUSE[1] : NOT_CAUSE[0]);
   if (ordered) {
     foot(`Ordinal logistic regression with proportional odds, by maximum likelihood. The answers from the lowest: ${list(names)}. An odds ratio above 1 goes with higher answers.`, `انحدار لوجستي ترتيبي بأرجحيات متناسبة بطريقة الإمكان الأعظم. الإجابات من الأقل: ${list(names)}. نسبة الأرجحية الأكبر من 1 ترتبط بإجابات أعلى.`);
@@ -315,7 +315,7 @@ function describeAnswers(p: Parts) {
 }
 
 function describeCounts(p: Parts, result: DataAnalysisResult) {
-  const { say, foot, quote, find, notes, num, pText, share, outcome, ar, report } = p;
+  const { say, warn, foot, quote, find, notes, num, pText, share, outcome, ar, report } = p;
   const t = find("count_coefficients");
   const model = at(find("count_model"), 0, "p");
   const wide = notes("leads_negative_binomial").length > 0;
@@ -351,13 +351,13 @@ function describeCounts(p: Parts, result: DataAnalysisResult) {
   else if (wide) say("The counts spread more than the Poisson model allows, so the negative binomial model leads here. The Poisson numbers stand below it for comparison; their errors are too small.", "تشتت العدد أكبر مما يسمح به نموذج بواسون، لذلك النتيجة هنا من نموذج ذي الحدين السالب. أرقام بواسون معروضة تحته للمقارنة، وأخطاؤها أصغر من الحقيقة.");
   if (notes("many_zeros").length > 0) {
     const fit = find("count_fit");
-    say(
+    warn(
       `There are more zeros (${share(at(find("count_result"), 0, "zeros_percent"))}) than the model expects (${share(at(fit, 0, "expected_zeros_percent"))}). Some people may have no way to have a count at all, and this model does not tell them apart.`,
       `عدد الأصفار (${share(at(find("count_result"), 0, "zeros_percent"))}) أكبر مما يتوقعه النموذج (${share(at(fit, 0, "expected_zeros_percent"))}). ربما يوجد أشخاص لا يمكن أن يكون لهم عدد أصلًا، وهذا النموذج لا يميزهم.`,
     );
   }
   const [few] = notes("few_people");
-  if (few) say(`The sample is small for this many factors. A common rule of thumb asks for about ${few} people.`, `العينة صغيرة بالنسبة إلى عدد العوامل. القاعدة الشائعة تطلب ${few} شخصًا تقريبًا.`);
+  if (few) warn(`The sample is small for this many factors. A common rule of thumb asks for about ${few} people.`, `العينة صغيرة بالنسبة إلى عدد العوامل. القاعدة الشائعة تطلب ${few} شخصًا تقريبًا.`);
   if (model !== null && model < 0.05) report.paragraphs.push(ar ? NOT_CAUSE[1] : NOT_CAUSE[0]);
   foot(
     wide ? `Negative binomial regression (NB2) with a log link, by maximum likelihood; its spread is estimated from the data.${byNewRules(result) ? " Errors come from the observed information." : ""}` : "Poisson regression with a log link, by maximum likelihood. The counts do not spread more than it allows, so the negative binomial model would be the same.",

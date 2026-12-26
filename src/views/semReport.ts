@@ -179,8 +179,7 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
 }
 
 /** What a person may want to change, with the reason left to them. */
-export function semAdvice(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
-  const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
+export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): string[] {
   const out: string[] = [];
   const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
   if (result.tables.some((t) => t.id.startsWith("sem_add_"))) {
@@ -189,10 +188,21 @@ export function semAdvice(result: DataAnalysisResult, { locale, ltr }: SemTools)
       "الجداول الأخيرة تعرض ما لم يشرحه النموذج. لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
     );
   }
+  return out;
+}
+
+/** What limits the numbers. It stands beside the tables also where the sentences are left out. */
+export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools): string[] {
+  const note = (code: string) => result.notes.find((n) => n.code === code)?.detail;
+  const out: string[] = [];
+  const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
   if (note("not_normal")) {
+    const [lead, leadAr] = note("no_intervals")
+      ? ["There are no intervals from repeated samples to go by instead, so the P column is uncertain.", "ولا توجد فترات ثقة من إعادة المعاينة تحل محله، لذلك فعمود القيمة الاحتمالية غير مؤكد."]
+      : ["The 95% intervals from repeated samples do not suffer from that, so they lead here and not the P column.", "وفترات الثقة 95% من إعادة المعاينة لا تتأثر بذلك، لذلك فهي الأساس هنا وليس عمود القيمة الاحتمالية."];
     say(
-      "The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. What is said here follows the 95% intervals from repeated samples, and not the P column.",
-      "الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. الكلام هنا مبني على فترات الثقة 95% من إعادة المعاينة، وليس على عمود القيمة الاحتمالية.",
+      `The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. ${lead}`,
+      `الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. ${leadAr}`,
     );
   }
   if (note("no_intervals")) {

@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { buildReport } from "./analysisReport";
+import { newChoice, publication } from "./publication";
+import sample from "./testData/sampleResults.json";
+
+const results = sample as unknown as Record<string, DataAnalysisResult>;
+const noted = (name: string, ...codes: string[]): DataAnalysisResult => ({
+  ...results[name],
+  notes: [...results[name].notes.filter((n) => !codes.includes(n.code)), ...codes.map((code) => ({ code, detail: { key: "87", names: ["Trust"] } }))],
+});
+const plain = (texts: string[]) => texts.join("\n").replace(/[\u200e\u200f]/g, "");
+/** What is left of the words when the person hands in the tables alone. */
+const without = (r: DataAnalysisResult, locale: "ar" | "en") => plain(publication(buildReport(r, locale), { ...newChoice("publication"), sentences: false, notes: false }).paragraphs);
+
+/** Notes that limit what a result may be used for, with a few words of what they say. */
+const LIMITS: [name: string, code: string, en: string, ar: string][] = [
+  ["counts_wide", "few_people", "The sample is small for this many factors", "العينة صغيرة بالنسبة إلى عدد العوامل"],
+  ["counts_wide", "many_zeros", "There are more zeros", "عدد الأصفار"],
+  ["ordered", "few_in_answer", "the numbers may be unstable", "قد تكون الأرقام غير مستقرة"],
+  ["ordered", "no_brant", "could not be checked", "تعذر فحص هل العلاقة واحدة"],
+  ["known_mean", "small_known", "Fewer than 30 people answered", "عدد من أجابوا أقل من 30"],
+  ["steady_once", "omega_stuck", "Omega is uncertain here", "معامل أوميغا هنا غير مؤكد"],
+  ["sem", "few_people_for_model", "The sample is small for this model", "العينة صغيرة بالنسبة إلى هذا النموذج"],
+  ["sem", "not_normal", "chi-square may come out too high and the errors too small", "فقد يزيد مربع كاي عن حقيقته"],
+  ["sem", "no_intervals", "This model is not stable on these data", "هذا النموذج غير مستقر"],
+  ["unfair", "small_fair_group", "real differences between them are easily missed", "يسهل ألا تظهر فروق حقيقية"],
+];
+
+describe("a limit of a result", () => {
+  it.each(LIMITS)("%s: %s stays when the sentences are left out", (name, code, en, ar) => {
+    expect(without(noted(name, code), "en")).toContain(en);
+    expect(without(noted(name, code), "ar")).toContain(ar);
+    // It is said once among the sentences as well.
+    expect(plain(buildReport(noted(name, code), "en").paragraphs).split(en)).toHaveLength(2);
+  });
+
+  it("stays where a check spoke against the model", () => {
+    const unequal = structuredClone(results.ordered);
+    const same = unequal.tables.find((t) => t.id === "same_slopes")!;
+    same.rows[0].cells[same.columns.findIndex((c) => c.key === "p")] = 0.004;
+    expect(without(unequal, "en")).toContain("the relationship is not the same at every limit");
+    expect(without(results.unfair, "en")).toContain("Do not draw a conclusion from it");
+  });
+
+  it("stays where a check could not be made", () => {
+    const unknown = structuredClone(results.checkup);
+    const checks = unknown.tables.find((t) => t.id === "assumption_checks")!;
+    checks.rows.find((r) => r.label.key === "even_spread")!.cells[checks.columns.findIndex((c) => c.key === "p")] = null;
+    expect(without(unknown, "en")).toContain("Whether the errors are spread evenly could not be checked");
+    expect(plain(buildReport(unknown, "en").paragraphs)).not.toContain("The checks found no clear sign");
+  });
+
+  it("does not point to intervals that are not there", () => {
+    const text = plain(buildReport(noted("sem", "not_normal", "no_intervals"), "en").paragraphs);
+    expect(text).not.toContain("follows the 95% intervals");
+    expect(text).toContain("The 95% intervals are missing");
+  });
+});
