@@ -33,7 +33,9 @@ describe("a dropped file", () => {
     expect(droppedAs("/a/b.sav")).toBe("data");
     expect(droppedAs("/a/b.tsout")).toBe("thesis");
     expect(droppedAs("/a/b.spv")).toBe("spss");
-    for (const path of ["/a/b.pdf", "/a.csv/b", "noname"]) expect(droppedAs(path), path).toBeNull();
+    // The page of the data says why it cannot use a PDF.
+    for (const path of ["/a/form.zip", "/a/b.pdf", "/a/b.numbers"]) expect(droppedAs(path), path).toBe("data");
+    for (const path of ["/a/b.mp3", "/a.csv/b", "noname"]) expect(droppedAs(path), path).toBeNull();
   });
 });
 

@@ -83,7 +83,6 @@ const en = {
     responses_changed: "One of the two files changed while you were looking. Look at the numbers again, then add.",
     responses_save_failed: "The file could not be saved. If it is open in Excel, close it and try again.",
     responses_no_column: "The column that names each person is not in the file. Choose another one:",
-    zip_without_responses: "There is not exactly one CSV file inside this zip. Open it and add the file of responses itself.",
     file_empty: "There are no responses in this file.",
   } as Record<string, string>,
 };
@@ -170,7 +169,6 @@ const ar: typeof en = {
     responses_changed: "تغيّر أحد الملفين أثناء المراجعة. راجع الأرقام مرة أخرى ثم أضف.",
     responses_save_failed: "تعذر حفظ الملف. إذا كان مفتوحًا في Excel فأغلقه وحاول مرة أخرى.",
     responses_no_column: "العمود الذي يميز كل شخص غير موجود في الملف. اختر عمودًا آخر غير:",
-    zip_without_responses: "يجب أن يكون داخل الملف المضغوط ملف CSV واحد. افتحه وأضف ملف الردود نفسه.",
     file_empty: "لا توجد ردود في هذا الملف.",
   },
 };

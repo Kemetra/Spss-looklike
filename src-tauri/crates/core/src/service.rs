@@ -3,7 +3,9 @@ use crate::archive;
 use crate::comparison::reconcile_artifacts;
 use crate::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
 use crate::data_check::DataCheck;
-use crate::dataset::{extension, load_built_in_csv, load_table_file, Dataset, DatasetSummary};
+use crate::dataset::{
+    extension, load_built_in_csv, load_table_file, look_at_table_file, Dataset, DatasetSummary,
+};
 use crate::db::SqliteStore;
 use crate::error::{CoreError, CoreResult};
 use crate::evidence::{parse_csv_evidence, scan_workspace_artifacts};
@@ -44,6 +46,7 @@ use crate::security::{
     canonicalize_within, sha256_bytes, sha256_file, validate_identifier, validate_worker_count,
     MAX_HASH_BYTES,
 };
+use crate::table_file::{DatasetLook, Noticed, Reading};
 use crate::themes::WrittenAnswers;
 use crate::versions::{FileVersion, VersionChanges};
 use std::collections::BTreeMap;
@@ -91,6 +94,10 @@ struct RealRunContext {
     command_summary: String,
     output_dirs_before: Vec<String>,
     renv_meta: Option<(String, usize)>,
+}
+
+fn is_spss(path: &Path) -> bool {
+    matches!(extension(path).as_str(), "sav" | "zsav")
 }
 
 impl RealRunContext {
@@ -219,12 +226,13 @@ impl AppService {
         path: &str,
         sheet: Option<&str>,
         encoding: Option<&str>,
+        reading: Option<Reading>,
     ) -> CoreResult<Dataset> {
         let path = Path::new(path);
-        if matches!(extension(path).as_str(), "sav" | "zsav") {
+        if is_spss(path) {
             crate::spss_file::open_sav(path)
         } else {
-            load_table_file(path, sheet, encoding)
+            load_table_file(path, sheet, encoding, reading)
         }
     }
 
@@ -240,8 +248,9 @@ impl AppService {
         path: &str,
         sheet: Option<&str>,
         encoding: Option<&str>,
+        reading: Option<Reading>,
     ) -> CoreResult<DatasetSummary> {
-        Ok(self.use_dataset(self.read_dataset(path, sheet, encoding)?))
+        Ok(self.use_dataset(self.read_dataset(path, sheet, encoding, reading)?))
     }
 
     /// Reads a data file to be looked at. `open_previewed_dataset` then opens exactly what was seen.
@@ -250,11 +259,17 @@ impl AppService {
         path: &str,
         sheet: Option<&str>,
         encoding: Option<&str>,
-    ) -> CoreResult<DatasetSummary> {
-        let dataset = self.read_dataset(path, sheet, encoding)?;
+        reading: Option<Reading>,
+    ) -> CoreResult<DatasetLook> {
+        let file = Path::new(path);
+        let (dataset, noticed) = if is_spss(file) {
+            (crate::spss_file::open_sav(file)?, Noticed::default())
+        } else {
+            look_at_table_file(file, sheet, encoding, reading)?
+        };
         let summary = dataset.summary.clone();
         *self.previewed.lock().unwrap_or_else(|e| e.into_inner()) = Some(dataset);
-        Ok(summary)
+        Ok(DatasetLook { summary, noticed })
     }
 
     pub fn open_previewed_dataset(&self, token: &str) -> CoreResult<DatasetSummary> {
@@ -280,10 +295,11 @@ impl AppService {
         path: Option<&str>,
         sheet: Option<&str>,
         encoding: Option<&str>,
+        reading: Option<Reading>,
         locale: &str,
     ) -> CoreResult<Dataset> {
         match path {
-            Some(path) => self.read_dataset(path, sheet, encoding),
+            Some(path) => self.read_dataset(path, sheet, encoding, reading),
             None => {
                 let (name, bytes) = sample_questionnaire(locale);
                 load_built_in_csv(name, bytes)
@@ -297,9 +313,10 @@ impl AppService {
         path: Option<&str>,
         sheet: Option<&str>,
         encoding: Option<&str>,
+        reading: Option<Reading>,
         locale: &str,
     ) -> CoreResult<DatasetSummary> {
-        let dataset = self.read_again(path, sheet, encoding, locale)?;
+        let dataset = self.read_again(path, sheet, encoding, reading, locale)?;
         let summary = dataset.summary.clone();
         *self.repeated.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(dataset));
         Ok(summary)
@@ -523,6 +540,7 @@ impl AppService {
             ask.path.as_deref(),
             ask.sheet.as_deref(),
             ask.encoding.as_deref(),
+            ask.reading,
             &ask.sample_locale,
         )?;
         if data.summary.sha256 != ask.sha256 {
@@ -675,6 +693,7 @@ impl AppService {
                 f.path.as_deref(),
                 f.sheet.as_deref(),
                 f.encoding.as_deref(),
+                f.reading,
                 locale,
             )
         };

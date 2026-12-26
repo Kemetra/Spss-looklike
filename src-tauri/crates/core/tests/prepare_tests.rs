@@ -17,7 +17,7 @@ fn open(text: &str) -> Arc<Dataset> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("data.csv");
     std::fs::write(&path, text).unwrap();
-    Arc::new(load_table_file(&path, None, None).unwrap())
+    Arc::new(load_table_file(&path, None, None, None).unwrap())
 }
 
 fn error<T>(result: CoreResult<T>) -> (String, String) {

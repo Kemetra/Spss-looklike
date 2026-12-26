@@ -6,7 +6,7 @@ import { Disclosure } from "../components/Disclosure";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { repeatText } from "../i18n/repeat";
-import { fileColumnNames } from "./analysisChoices";
+import { fileColumnNames, proposed } from "./analysisChoices";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
@@ -123,9 +123,9 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
     );
   }
 
-  const { source, sheet, encoding } = group[0].made.work;
+  const { source, sheet, encoding, reading } = group[0].made.work;
   const chosen = group.filter((s) => !off.includes(s.id));
-  const openPath = (p: string) => repeat.open({ type: "file", path: p }, sheet, null);
+  const openPath = (p: string) => repeat.open({ type: "file", path: p }, { sheet, reading: proposed(reading) });
   return (
     <section className="sheet stack" aria-label={t.title}>
       {header}
@@ -183,7 +183,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; onClos
             </button>
           </form>
         )}
-        <button type="button" className="btn" disabled={busy} onClick={() => repeat.open(source, sheet, encoding)}>
+        <button type="button" className="btn" disabled={busy} onClick={() => repeat.open(source, { sheet, encoding, reading }, group[0].made.work)}>
           <RotateCcw size={15} aria-hidden="true" />
           {t.sameFile}
         </button>
@@ -222,7 +222,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
         {summary.sheets.length > 1 && (
           <label className="row-wrap sheet-meta">
             {t.sheet}
-            <select className="select" value={summary.sheet ?? ""} onChange={(e) => repeat.open(source, e.target.value, null)}>
+            <select className="select" value={summary.sheet ?? ""} onChange={(e) => repeat.open(source, { sheet: e.target.value, reading: proposed(summary.reading) })}>
               {summary.sheets.map((s) => (
                 <option key={s}>{s}</option>
               ))}
