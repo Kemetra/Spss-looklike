@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { classicText } from "../i18n/classicAnalyses";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Factoring } from "../types/dataAnalysis";
-import { madeFirst, type Choices, type readChoices } from "./analysisChoices";
+import { besideName, madeFirst, type Choices, type readChoices } from "./analysisChoices";
 import { FactorRule } from "./DetailsPicker";
 
 type Part = { form: ReturnType<typeof readChoices>; choices: Choices; change: (patch: Partial<Choices>) => void };
@@ -46,7 +46,7 @@ export const FactorialPicker: React.FC<Part> = ({ form, choices, change }) => {
           {form.seconds.map((c) => (
             <option key={c.key} value={c.key}>
               {c.name}
-              {c.description ? ` - ${c.description}` : ""}
+              {besideName(c) ? ` - ${besideName(c)}` : ""}
             </option>
           ))}
         </select>
@@ -64,7 +64,7 @@ export const FactorialPicker: React.FC<Part> = ({ form, choices, change }) => {
                 <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                 <span>
                   <bdi>{c.name}</bdi>
-                  {c.description && <span className="sheet-meta"> {c.description}</span>}
+                  {besideName(c) && <span className="sheet-meta"> {besideName(c)}</span>}
                 </span>
               </label>
             ))}

@@ -18,7 +18,7 @@ import shell
 from data_analysis import ROOT, wait
 from two_languages import WINDOW
 
-BRIDGE, UI = 14771, 14772
+BRIDGE, UI = 14791, 14792
 DEGREES = ["دبلوم", "بكالوريوس", "ماجستير", "دكتوراه"]
 AGES = ["أقل من 30 سنة", "من 30 إلى أقل من 40 سنة", "40 سنة فأكثر"]
 MARKS = re.compile("[\u200e\u200f]")

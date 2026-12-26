@@ -2,6 +2,7 @@
 //! contents are never written to app storage.
 
 use crate::error::{CoreError, CoreResult};
+use crate::file_scores::Found;
 use calamine::{open_workbook_auto_from_rs, Data, Reader};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,6 +49,9 @@ pub struct ColumnSummary {
     /// The question that several columns of a form stand under, once it is no part of their names.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub question: Option<String>,
+    /// What the SPSS file calls the column, such as `a1`, when its question stands as the name here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     pub kind: ColumnKind,
     pub valid: usize,
     pub missing: usize,
@@ -74,6 +78,27 @@ pub struct ColumnSummary {
     pub answers: Vec<AnswerCount>,
     /// How the app made this column; `None` for the columns of the file.
     pub origin: Option<Origin>,
+}
+
+impl ColumnSummary {
+    /// The name that the column has in the file. Work on a file finds its columns by it.
+    pub fn own_name(&self) -> &str {
+        self.code.as_deref().unwrap_or(&self.name)
+    }
+
+    /// The same column for one of two people, or for the gap between them.
+    pub(crate) fn end_with(&mut self, word: &str) {
+        for name in std::iter::once(&mut self.name).chain(self.code.as_mut()) {
+            *name = format!("{name} ({word})");
+        }
+    }
+
+    /// Goes back to the name of the file, with the question beside it.
+    pub(crate) fn go_by_code(&mut self) {
+        if let Some(code) = self.code.take() {
+            self.description = Some(std::mem::replace(&mut self.name, code));
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -112,6 +137,9 @@ pub struct DatasetSummary {
     pub joined: Option<Joined>,
     /// People whom the person left out of every analysis.
     pub excluded: Option<ExcludedPeople>,
+    /// Scores that somebody calculated before, and items that stand in the file twice.
+    #[serde(skip_serializing_if = "Found::is_empty")]
+    pub found: Found,
     pub preview: Vec<Vec<String>>,
 }
 
@@ -171,7 +199,7 @@ impl Dataset {
             let valid = counts.iter().map(|c| c.1).sum();
             let suspects = match &self.summary.columns[i] {
                 c if c.kind == ColumnKind::Numeric && c.origin.is_none() => {
-                    suspect_codes(&self.columns[i].values)
+                    suspect_codes(&self.columns[i])
                 }
                 _ => vec![],
             };
@@ -210,6 +238,12 @@ impl Dataset {
                     .collect()
             })
             .collect();
+    }
+
+    /// The same table with every column called as the file calls it.
+    pub(crate) fn by_own_names(mut self) -> Self {
+        (self.summary.columns.iter_mut()).for_each(ColumnSummary::go_by_code);
+        self
     }
 
     pub fn index_of(&self, key: &str) -> Option<usize> {
@@ -295,6 +329,17 @@ pub fn look_at_table_file(
     read_table_file(path, sheet, encoding, reading, true)
 }
 
+/// The order that is kept with the work: 0 when no answers in words have one by themselves.
+pub(crate) fn order_kept(data: &Dataset, order: u8) -> u8 {
+    let columns = data.summary.columns.iter().zip(&data.columns);
+    let mut words = columns.filter(|(about, _)| about.kind == ColumnKind::Text);
+    if order > 0 && words.any(|(_, c)| has_order(&c.labels)) {
+        order
+    } else {
+        0
+    }
+}
+
 fn read_table_file(
     path: &Path,
     sheet: Option<&str>,
@@ -305,6 +350,8 @@ fn read_table_file(
     let bytes = read_limited(path)?;
     let mut reading = reading.unwrap_or_default();
     let propose = std::mem::take(&mut reading.propose);
+    // These two say something about SPSS files only.
+    (reading.arabic_letters, reading.label_names) = (false, false);
     let ending = extension(path);
     let cells = read_cells(&ending, &bytes, sheet, encoding, propose, cell_text)?;
     // The person can have said that there are no names.
@@ -338,11 +385,7 @@ fn read_table_file(
         SpssLabels::default(),
         reading.answer_order,
     )?;
-    let ordered = dataset.summary.columns.iter().zip(&dataset.columns);
-    let mut ordered = ordered.filter(|(about, _)| about.kind == ColumnKind::Text);
-    if reading.answer_order > 0 && !ordered.any(|(_, c)| has_order(&c.labels)) {
-        reading.answer_order = 0;
-    }
+    reading.answer_order = order_kept(&dataset, reading.answer_order);
     let short = short_names(dataset.summary.columns.iter().map(|c| c.name.as_str()));
     noticed.under_one_question = short.len();
     reading.short_names &= !short.is_empty();
@@ -658,27 +701,63 @@ fn without_marks(cell: &str) -> String {
 
 /// Common "no answer" codes that lie well outside the range of all other values. They are only
 /// pointed out; the person decides.
-fn suspect_codes(values: &[Option<f64>]) -> Vec<f64> {
+fn suspect_codes(column: &Column) -> Vec<f64> {
     const CODES: [f64; 12] = [
         -1.0, 9.0, 88.0, 98.0, 99.0, 888.0, 998.0, 999.0, 9999.0, -9.0, -99.0, -999.0,
     ];
+    let values = &column.values;
     let present = |code: &f64| values.iter().flatten().any(|v| v == code);
-    let found: Vec<f64> = CODES.into_iter().filter(present).collect();
+    // A file can name such a code without saying that it is no answer.
+    let named: Vec<f64> = (column.labels.iter())
+        .filter(|(_, text)| says_no_answer(text))
+        .map(|(code, _)| *code as f64)
+        .filter(present)
+        .collect();
+    let mut found: Vec<f64> = CODES
+        .into_iter()
+        .filter(|c| present(c) && !named.contains(c))
+        .collect();
     let rest: Vec<f64> = values
         .iter()
         .flatten()
         .copied()
-        .filter(|v| !found.contains(v))
+        .filter(|v| !found.contains(v) && !named.contains(v))
         .collect();
     if rest.is_empty() {
         return vec![];
     }
     let low = rest.iter().copied().fold(f64::INFINITY, f64::min);
     let high = rest.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    found
-        .into_iter()
-        .filter(|c| (*c > 0.0 && high * 1.5 < *c) || (*c < 0.0 && low >= 0.0))
-        .collect()
+    found.retain(|c| (*c > 0.0 && high * 1.5 < *c) || (*c < 0.0 && low >= 0.0));
+    [named, found].concat()
+}
+
+/// The name of a code that stands for an empty answer.
+fn says_no_answer(text: &str) -> bool {
+    const WORDS: [&str; 20] = [
+        "لم يجب",
+        "لم تجب",
+        "لم يجيب",
+        "لم يجب عليه",
+        "لا إجابة",
+        "لا توجد إجابة",
+        "بدون إجابة",
+        "بلا إجابة",
+        "رفض الإجابة",
+        "لا ينطبق",
+        "غير مبين",
+        "مفقود",
+        "قيمة مفقودة",
+        "missing",
+        "no answer",
+        "not answered",
+        "no response",
+        "refused",
+        "not applicable",
+        "not stated",
+    ];
+    let text = crate::data_check::plain(text);
+    WORDS.iter().any(|w| crate::data_check::plain(w) == text)
 }
 
 /// Programs write a file anew each time it is saved, so the file alone does not tell whether an answer changed.
@@ -809,6 +888,7 @@ pub(crate) fn build_dataset(
             name,
             description: spss.descriptions.get(i).cloned().flatten(),
             question: None,
+            code: None,
             kind,
             valid: 0,
             missing: 0,
@@ -844,6 +924,7 @@ pub(crate) fn build_dataset(
             columns: summaries,
             joined: None,
             excluded: None,
+            found: Found::default(),
             preview: vec![],
         },
         columns,
@@ -859,5 +940,6 @@ pub(crate) fn build_dataset(
     };
     dataset.refresh();
     (0..dataset.columns.len()).for_each(|i| dataset.note_strays(i));
+    dataset.summary.found = crate::file_scores::look(&dataset);
     Ok(dataset)
 }

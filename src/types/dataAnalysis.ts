@@ -93,6 +93,8 @@ export interface DataColumn {
   description: string | null;
   /** The question of a form that several columns stand under, once it is no part of their names. */
   question?: string;
+  /** What an SPSS file calls the column, such as `a1`, while its question stands as the name here. */
+  code?: string;
   kind: "numeric" | "text";
   valid: number;
   missing: number;
@@ -261,6 +263,10 @@ export interface Reading {
   shortNames?: boolean;
   /** Answers in words are numbered in the order that they have by themselves, as the app with this number knew it. Without it: by the alphabet. */
   answerOrder?: number;
+  /** An old SPSS file that does not say which letters it uses has Arabic ones. */
+  arabicLetters?: boolean;
+  /** The columns of an SPSS file are called by their questions, and not `a1` or `sex`. */
+  labelNames?: boolean;
   /** The app looks for the first and the last row of the table itself. Never comes back. */
   propose?: boolean;
 }
@@ -288,6 +294,34 @@ export interface Noticed {
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 
+/** A column that is the mean or the sum of others. Mirrors `file_scores.rs`. Columns are named by key. */
+export interface FoundScore {
+  column: string;
+  /** The items, or the scores when `ofScores`. An item with a turned copy stands as people answered it. */
+  items: string[];
+  reversed: string[];
+  ofScores: boolean;
+  sum: boolean;
+  min: number;
+  max: number;
+  minAnswered: number;
+  /** People with empty answers whose sum was made without them. */
+  short: number;
+  /** People in whose score a number such as 99 counts as an answer. */
+  codesCounted: number;
+  /** Items that count as they are, although the file has a turned copy of them. */
+  unturned: string[];
+  /** Rows where the items give another number than the file. */
+  differing: number[];
+  differingTotal: number;
+}
+/** What the file already holds of earlier work. */
+export interface FoundWork {
+  /** Columns with the answers of another one, turned round or as they are. */
+  copies: { column: string; of: string; turned: boolean }[];
+  scores: FoundScore[];
+}
+
 export interface DatasetSummary {
   token: string;
   fileName: string;
@@ -297,6 +331,7 @@ export interface DatasetSummary {
   encoding: string | null;
   /** The column that SPSS counted people by when it saved the file. The app does not apply it. */
   weightedBy?: string;
+  found?: FoundWork;
   /** Set when the ordinary way to read the table did not fit. */
   reading?: Reading | null;
   /** Rows under the table that are not people, and that were left out. */

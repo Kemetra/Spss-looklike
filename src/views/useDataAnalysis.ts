@@ -401,7 +401,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const left = openOf(now);
     const known = before ?? entryFor(now, { source, sheet, encoding, reading });
     if (known) {
-      await resume({ ...known.work, showResult: false }, { into: known });
+      // The page showed what its columns are called, so they are called that now.
+      await resume({ ...known.work, reading: reading ?? undefined, showResult: false }, { into: known });
       if (isPrepared(known.work)) setSwitched({ what: "returned", name: nameOf(known), original: null });
     } else adopt(await api.openPreviewedDataset(seen.token), source);
     if (left && left.id !== known?.id && left.work.source.type === "file" && samePlace(left.work.source.path, path)) sink.current?.onLeft?.(left.id);
@@ -499,7 +500,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
         const work = openOf(shelf())?.work;
         if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []));
       } else {
-        const opened = await api.openDataset(dest, { reading: asNew(null) });
+        // The questions of SPSS files stand in the new one too, each with the name of its measurement.
+        const labelNames = how.times.some((t) => t.reading?.labelNames);
+        const opened = await api.openDataset(dest, { reading: asNew(labelNames ? { header: null, decimalComma: false, labelNames } : null) });
         const works = how.times.map((t) => entryFor(now, { ...t, source: { type: "file", path: t.path } })?.work);
         const at = works.findIndex((w) => w && isPrepared(w));
         const wanted = at < 0 ? NO_PREPARATION : carry(works[at]!, at, combined.columns, how.times.map((t) => t.name), opened);
@@ -638,13 +641,15 @@ export function useDataAnalysis(outputs?: ResultSink) {
   };
 
   /** Reads the open file from the disk once more, after new answers came. What was decided stays. */
-  const refresh = () =>
+  const refresh = (change: Partial<SavedSession> = {}) =>
     opening(async () => {
       const work = snapshot();
       if (!work) return;
       const entry = openOf(park());
-      await resume({ ...work, showResult: false }, { into: entry });
+      await resume({ ...work, ...change, showResult: false }, { into: entry });
     }, true);
+  /** Calls the columns of an SPSS file by their questions, or by their short names. */
+  const nameByQuestions = (labelNames: boolean) => refresh({ reading: { header: null, decimalComma: false, ...data?.reading, labelNames } });
 
   const resume = async (saved: SavedSession, { path, back, into }: { path?: string; back?: HistoryStep; into?: EntryName } = {}) => {
     const from: DataSource = path ? { type: "file", path } : saved.source;
@@ -816,7 +821,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
+    lookAt, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

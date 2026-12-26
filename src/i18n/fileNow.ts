@@ -82,10 +82,10 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
   }
 }
 
-/** Names what was decided in another way since a result. */
-export function sayChanged(changed: Changed[], locale: Locale): string {
+/** Names what was decided in another way since a result. `called`: what the page calls a column that is known by its name in the file. */
+export function sayChanged(changed: Changed[], locale: Locale, called: (name: string) => string = (name) => name): string {
   const isArabic = locale === "ar";
-  const of = (what: Changed["what"]) => changed.filter((c) => c.what === what).map((c) => c.name);
+  const of = (what: Changed["what"]) => changed.filter((c) => c.what === what).map((c) => (c.what.startsWith("axis") ? c.name : called(c.name)));
   const parts: [string[], string, string][] = [
     [[...of("axis"), ...of("axis_gone")], "المحاور", "the axes"],
     [of("words"), "الكلام الذي صحّحته في", "the words you mended in"],

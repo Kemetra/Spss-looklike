@@ -44,8 +44,8 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
   const totals = preparation.axes.filter((a) => !axes.includes(a));
   const placed = new Set<string>();
   /** A short name such as Q7 or AGE says nothing to a reader. */
-  const meaning = (c: DataColumn) => c.description?.trim() || (/\s/.test(c.name.trim()) ? c.name : L("[Meaning]", "[المعنى]"));
-  const shortName = (c: DataColumn) => (/\s/.test(c.name.trim()) && !c.description?.trim() ? "" : c.name);
+  const meaning = (c: DataColumn) => c.description?.trim() || (c.code || /\s/.test(c.name.trim()) ? c.name : L("[Meaning]", "[المعنى]"));
+  const shortName = (c: DataColumn) => c.code ?? (/\s/.test(c.name.trim()) && !c.description?.trim() ? "" : c.name);
 
   /** Gives back the answers when all rows share them, so that they are told once and not in each row. */
   const put = (title: string, rows: DataColumn[], extra?: (c: DataColumn) => string, scale: [number, number] | null = null): string | null => {

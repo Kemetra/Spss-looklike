@@ -1,10 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, Reading } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, proposed, readChoices, sessionOf, type Choices } from "./analysisChoices";
 import { changedTables } from "./compareResults";
-import { columnsOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
+import { columnsOf, placeOf, renamed, reopen, repeatStep, suggestRenames, type Step } from "./repeat";
 import { questionsFor, useRepeat } from "./useRepeat";
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
@@ -315,6 +315,13 @@ it("pairs the cells of two reports by name, also when rows were added or the nam
   ]);
   expect(changedTables(report([["old", "1"]]), report([["new", "2"]]))[0].rows).toEqual([{ label: "new", cells: cell("1", "2") }]);
   expect(renamed({ x: ["age", "age (number)", "ages"] }, { age: "Age" })).toEqual({ x: ["Age", "Age (number)", "ages"] });
+});
+
+it("takes the questions and the short names of one SPSS file for one place", () => {
+  const at = (reading?: Reading) => placeOf({ source, sheet: null, reading });
+  const byQuestion = { header: null, decimalComma: false, labelNames: true };
+  expect(at(byQuestion)).toBe(at());
+  expect(at({ ...byQuestion, arabicLetters: true })).not.toBe(at());
 });
 
 it("reads another table than the one of the results as a new one", async () => {

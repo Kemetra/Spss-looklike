@@ -2,7 +2,7 @@ import React from "react";
 import { useI18n } from "../i18n";
 import { importText } from "../i18n/import";
 import type { DataColumn } from "../types/dataAnalysis";
-import { isMade } from "../views/analysisChoices";
+import { besideName, isMade } from "../views/analysisChoices";
 
 /** The columns to choose from in a list. Axes stand before the columns of the file, under a title of their own, because most questions are about them. */
 export const ColumnOptions: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
@@ -12,7 +12,7 @@ export const ColumnOptions: React.FC<{ columns: DataColumn[] }> = ({ columns }) 
     list.map((c) => (
       <option key={c.key} value={c.key}>
         {c.name}
-        {c.description ? ` - ${c.description}` : ""}
+        {besideName(c) ? ` - ${besideName(c)}` : ""}
       </option>
     ));
   const [made, own] = [columns.filter(isMade), columns.filter((c) => !isMade(c))];

@@ -43,16 +43,19 @@ import { ColumnTray } from "../components/ColumnTray";
 import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
-import { FileNotes, NamesRow, PracticeNotice } from "../components/FileNotes";
+import { FileNotes, NamesNote, NamesRow, PracticeNotice, isSpss } from "../components/FileNotes";
 import { NewerFile } from "../components/NewerFile";
 import { measurementsText } from "../i18n/measurements";
 import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
+import { oldFileText } from "../i18n/oldFile";
 import { isLinked } from "./chapter";
 import type { StepGoal, StepPage } from "./nextSteps";
 import "../styles/ease.css";
 import { FoundAxesPanel } from "./FoundAxesPanel";
+import { FilterNotice } from "./ScoresInFile";
+import { isDoubtful, scoresToTake } from "./foundScores";
 import { MoreAbove, MoreBelow } from "./MorePicker";
 import { moreText } from "../i18n/more";
 import { AcceptedAnswers, RatingTaskChoice } from "./RatersPicker";
@@ -64,7 +67,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, fileColumnNames, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, besideName, fileColumnNames, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import { useDataToday } from "./filesNow";
@@ -104,8 +107,13 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
         <thead>
           <tr>
             {data.columns.map((c) => (
-              <th key={c.key} title={c.description ?? undefined}>
+              <th key={c.key}>
                 <bdi>{c.name}</bdi>
+                {besideName(c) && (
+                  <div className="sheet-meta da-beside">
+                    <bdi>{besideName(c)}</bdi>
+                  </div>
+                )}
                 <div className="sheet-meta">
                   {c.kind === "numeric" ? t.number : t.text}
                   {c.missing > 0 && `${locale === "ar" ? "،" : ","} ${t.missingCount(c.missing)}`}
@@ -204,11 +212,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
-    preparation, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepare, lostSteps, tab, setTab, picking, setPicking,
   } = session;
   const { kind, method, completeRows, robust, paired } = choices;
   const { items, chapter } = outputs;
   const load = importText[locale];
+  const before = oldFileText[locale];
   /** The column whose words the person wants to give a meaning. */
   const [goTo, setGoTo] = useState<{ column: string } | null>(null);
   const acts = useDataActs(session, outputs);
@@ -259,8 +268,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const columns = data?.columns ?? [];
   const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
   const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
+  /** What somebody calculated in the file before it came here. */
+  const waiting = useMemo(() => (data && !data.joined ? scoresToTake(data, preparation) : []), [data, preparation]);
+  const doubtful = waiting.filter((s) => isDoubtful(s.score));
   /** What the questionnaire still needs before its scores can be analysed. */
-  const toPrepare = wordColumns > 0 ? { label: q.goPrepare, why: load.words(wordColumns) } : axesInNames > 0 ? { label: load.goAxes, why: load.axes(axesInNames) } : null;
+  const toPrepare = wordColumns > 0 ? { label: q.goPrepare, why: load.words(wordColumns) } : waiting.length > 0 ? { label: load.goAxes, why: before.goWhy(waiting.length) } : axesInNames > 0 ? { label: load.goAxes, why: load.axes(axesInNames) } : null;
   /** Someone who looks through new answers came for the results from before them. */
   const { old, again: calculate } = useDataToday();
   const again = old.length > 0 ? calculate : null;
@@ -283,7 +295,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     return items.length > 0 && !items[0].startsWith("S") ? [{ key: c.key, name: c.name, items, range }] : [];
   });
   // How far their answers may go is not known from a name, so nothing is said about it.
-  const found = useMemo(() => (data ? suggestAxes(data, preparation).map(({ name, items }) => ({ name, items, range: null })) : []), [data, preparation]);
+  const found = useMemo(() => {
+    // The items of a construct count as they are, so only a score without turned items can lend its own.
+    const held = waiting.filter((s) => !s.score.ofScores && s.axis.reversed.length === 0).map((s) => s.axis);
+    return data ? [...held, ...suggestAxes(data, preparation)].map(({ name, items }) => ({ name, items, range: null })) : [];
+  }, [data, preparation, waiting]);
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
       <FolderOpen size={16} aria-hidden="true" />
@@ -789,6 +805,15 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </div>
       )}
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
+      {data && <FilterNotice data={data} preparation={preparation} busy={busy !== null} onLeaveOut={(excluded) => void prepare({ ...preparation, excluded }).then(setError)} />}
+      {doubtful.length > 0 && (
+        <div className="callout callout-warn row-wrap">
+          <span>{before.doubt(shortList(doubtful.map((s) => quoted(s.column.name, locale)), locale))}</span>
+          <button type="button" className="btn btn-sm" onClick={() => { setTab("prepare"); setPart({ id: "qn-axes" }); }} disabled={busy !== null}>
+            {before.doubtGo}
+          </button>
+        </div>
+      )}
 
       {session.foundBeside && <p className="callout">{load.foundBeside}</p>}
       <StrayText columns={columns} preparation={preparation} onMend={(column) => { setTab("check"); setGoTo({ column }); }} />
@@ -945,7 +970,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             )}
           </div>
-          {!look.older && look.summary.sheets.length > 1 && !/\.z?sav$/i.test(look.summary.fileName) && (
+          {!look.older && look.summary.sheets.length > 1 && !isSpss(look.summary.fileName) && (
             <p className="callout row-wrap">
               <span>{m.sheets}</span>
               <button type="button" className="btn btn-sm" onClick={() => session.measureLooked(m.names)} disabled={busy !== null}>
@@ -999,7 +1024,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             )}
             {/* An SPSS file says itself where its names are. */}
-            {source?.type === "file" && !/\.z?sav$/i.test(data.fileName) && (
+            {source?.type === "file" && !isSpss(data.fileName) && (
               <button type="button" className="btn btn-sm" onClick={() => lookAt(source.path, { sheet: data.sheet, encoding: data.encoding, reading: data.reading ?? null })} disabled={busy !== null}>
                 <Rows3 size={14} aria-hidden="true" />
                 {load.wrongNames}
@@ -1012,6 +1037,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </button>
             )}
           </div>
+          {source?.type === "file" && <NamesNote quiet data={data} busy={busy !== null} onName={session.nameByQuestions} />}
           {source?.type === "file" && data.leftBelow && data.leftBelow.length > 0 && (
             <p className="row-wrap sheet-meta">
               {load.leftBelow(load.names(data.leftBelow.map(String)))}

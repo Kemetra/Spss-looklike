@@ -3,6 +3,7 @@ import { RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
 import type { DatasetSummary } from "../types/dataAnalysis";
+import { calledIn } from "../views/analysisChoices";
 import { changedSince, type Changed } from "../views/decisions";
 import { useDataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
@@ -38,7 +39,7 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
   if (!old && changed.length === 0) return null;
   return (
     <div className="callout callout-warn old-numbers">
-      <p>{old ? t.old : `${t.since(sayChanged(changed, locale))} ${t.sinceHint}`}</p>
+      <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${t.sinceHint}`}</p>
       {isStep(item) && again && (
         <button type="button" className="btn btn-sm" onClick={() => again([item])}>
           <RotateCcw size={15} aria-hidden="true" />

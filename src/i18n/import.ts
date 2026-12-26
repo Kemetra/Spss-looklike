@@ -85,6 +85,8 @@ export const importText = { en, ar };
 export const FILE_ERRORS = {
   en: {
     unsupported_file: "The app does not open this kind of file. Use Excel, CSV or SPSS (.sav).",
+    spss_commands: "This file holds commands for SPSS and no answers. Choose the data file that they were written for. Its name ends with .sav.",
+    spss_portable: "This is an old form of SPSS files (.por). Open it in SPSS, or in PSPP, which is free, save it as .sav, then open that file here.",
     file_unreadable: "The file could not be read. If it is open in another program, close it there and try again.",
     file_empty: "There is no data in this file. It needs a row of column names and at least one row below it.",
     sheet_empty: "There is no data in this sheet. Choose another one.",
@@ -97,6 +99,8 @@ export const FILE_ERRORS = {
   },
   ar: {
     unsupported_file: "البرنامج لا يفتح هذا النوع من الملفات. استخدم Excel أو CSV أو SPSS بامتداد sav.",
+    spss_commands: "في هذا الملف أوامر SPSS وليست فيه إجابات. اختر ملف البيانات الذي كُتبت له، واسمه ينتهي بـ .sav.",
+    spss_portable: "هذه صيغة قديمة من ملفات SPSS (.por). افتح الملف في SPSS أو في برنامج PSPP المجاني، واحفظه بصيغة .sav، ثم افتح الملف الجديد هنا.",
     file_unreadable: "تعذرت قراءة الملف. إذا كان مفتوحًا في برنامج آخر فأغلقه هناك، ثم حاول مرة أخرى.",
     file_empty: "لا توجد بيانات في هذا الملف. يجب أن يحتوي على صف بأسماء الأعمدة وصف واحد تحته على الأقل.",
     sheet_empty: "لا توجد بيانات في هذه الورقة. اختر ورقة أخرى.",

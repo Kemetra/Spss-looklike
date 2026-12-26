@@ -126,6 +126,8 @@ pub struct Differing {
 #[serde(rename_all = "camelCase")]
 pub struct SharedColumn {
     pub name: String,
+    /// The question behind a short name of SPSS.
+    pub asked: Option<String>,
     /// It becomes one column, because it is the same person's fact each time.
     pub once: bool,
     /// People with an answer in more than one measurement, and those of them whose answers differ.
@@ -246,6 +248,9 @@ fn people_of(data: &Dataset, column: usize) -> Vec<String> {
 fn name(data: &Dataset, column: usize) -> &str {
     &data.summary.columns[column].name
 }
+fn asked(data: &Dataset, column: usize) -> Option<&String> {
+    data.summary.columns[column].description.as_ref()
+}
 /// 1, 2, 3 and so on down the rows.
 fn counts_rows(data: &Dataset, column: usize) -> bool {
     let values = &data.columns[column].values;
@@ -306,7 +311,8 @@ fn keys(sides: &[&Dataset]) -> Vec<Vec<usize>> {
         let sure = counting.count() < 2;
         let rank = (
             sure,
-            says_who(name(sides[0], *first)),
+            says_who(name(sides[0], *first))
+                || asked(sides[0], *first).is_some_and(|q| says_who(q)),
             alike,
             everywhere.len(),
         );
@@ -596,7 +602,9 @@ fn compute(how: &Combining, files: &[Dataset]) -> CoreResult<Computed> {
             }
         }
         let name = first_name(group);
-        let fact = is_fact(&name);
+        let mut questions = (group.iter().zip(files)).filter_map(|(c, d)| asked(d, (*c)?));
+        let asked = questions.next().cloned();
+        let fact = is_fact(&name) || asked.as_deref().is_some_and(is_fact);
         let once = (how.once.get(&name).copied()).unwrap_or(differing == 0 && compared >= ENOUGH);
         // Where most answers changed it is a measurement, and its changes are what the study is about.
         if !fact && !once && differing * 5 > compared {
@@ -605,6 +613,7 @@ fn compute(how: &Combining, files: &[Dataset]) -> CoreResult<Computed> {
         kept_once.push(once);
         shared.push(SharedColumn {
             name,
+            asked,
             once,
             compared,
             differing,

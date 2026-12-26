@@ -236,7 +236,7 @@ impl AppService {
     ) -> CoreResult<Dataset> {
         let path = Path::new(path);
         if is_spss(path) {
-            crate::spss_file::open_sav(path)
+            crate::spss_file::open_sav_as(path, reading)
         } else {
             load_table_file(path, sheet, encoding, reading)
         }
@@ -269,7 +269,10 @@ impl AppService {
     ) -> CoreResult<DatasetLook> {
         let file = Path::new(path);
         let (dataset, noticed) = if is_spss(file) {
-            (crate::spss_file::open_sav(file)?, Noticed::default())
+            (
+                crate::spss_file::open_sav_as(file, reading)?,
+                Noticed::default(),
+            )
         } else {
             look_at_table_file(file, sheet, encoding, reading)?
         };
@@ -744,14 +747,16 @@ impl AppService {
         by: Option<&str>,
         locale: &str,
     ) -> CoreResult<VersionChanges> {
+        // Two files are compared by the names in them, whatever the screen calls a column.
         let read = |f: &FileVersion| {
-            self.read_again(
+            let data = self.read_again(
                 f.path.as_deref(),
                 f.sheet.as_deref(),
                 f.encoding.as_deref(),
                 f.reading,
                 locale,
-            )
+            )?;
+            CoreResult::Ok(data.by_own_names())
         };
         crate::versions::compare_versions(&read(old)?, &read(new)?, by)
     }
@@ -767,7 +772,8 @@ impl AppService {
             let path = path
                 .as_deref()
                 .ok_or(CoreError::data("file_not_found", ""))?;
-            self.read_dataset(path, sheet.as_deref(), encoding.as_deref(), *reading)
+            let data = self.read_dataset(path, sheet.as_deref(), encoding.as_deref(), *reading)?;
+            Ok(data.by_own_names())
         };
         how.times.iter().map(read).collect()
     }

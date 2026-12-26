@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
 import type { CombinedFrom } from "../types/measurements";
-import { NO_SHELF, copyName, entryFor, hasNewWork, parked, readShelf, withCombined, withCopy, withOpen, withPlace } from "./dataShelf";
+import { NO_SHELF, copyName, entryFor, hasNewWork, isGlance, parked, readShelf, withCombined, withCopy, withOpen, withPlace } from "./dataShelf";
 
 const session = (path = "C:\\T\\f.csv", patch: Partial<SavedSession> = {}): SavedSession => ({
   v: 1, source: { type: "file", path }, fileName: path.split(/[\\/]/).pop()!, sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"],
@@ -15,6 +15,16 @@ describe("the data files of a thesis", () => {
     expect(parked(one, session("c:/t/F.csv", { preparation: prepared })).all).toHaveLength(1);
     expect(parked(one, session(undefined, { sheet: "Two" })).all).toHaveLength(2);
     expect(parked(one, session("C:\\T\\g.csv")).all).toHaveLength(2);
+  });
+
+  it("are one entry whether an SPSS file shows its questions or its short names", () => {
+    const byQuestion = { header: null, decimalComma: false, labelNames: true };
+    const one = parked(NO_SHELF, session("C:\\T\\f.sav"));
+    const again = parked(one, session("C:\\T\\f.sav", { reading: byQuestion }));
+    expect(again.all).toHaveLength(1);
+    expect(isGlance(again.all[0])).toBe(true);
+    // Other letters make other names and other answers.
+    expect(parked(one, session("C:\\T\\f.sav", { reading: { ...byQuestion, arabicLetters: true } })).all).toHaveLength(2);
   });
 
   it("never hold the fictional sample", () => {

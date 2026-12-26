@@ -48,6 +48,17 @@ describe("a file under another name", () => {
     expect(readingOf(session("/a.csv"), { ...seen(NAMES), reading: ordered })?.answerOrder).toBeUndefined();
     expect(readingOf(session("/a.csv", { reading: ordered }), seen(NAMES))?.answerOrder).toBe(1);
   });
+
+  it("is recognised by the names in an SPSS file, whatever its columns are called on the page", () => {
+    const summary = seen(["How old are you?", "Your gender", "I like my work", "I am paid well", "I am proud"]);
+    summary.columns.forEach((c, i) => (c.code = NAMES[i]));
+    const plain = session("/old.sav");
+    expect(older(shelfOf(plain), "/new.sav", summary)).toBe("/old.sav");
+    // The results that are there have the short names, so the newer file keeps them.
+    const byQuestion = { header: null, decimalComma: false, labelNames: true };
+    expect(readingOf(plain, { ...summary, reading: byQuestion })).toMatchObject({ labelNames: false });
+    expect(readingOf({ reading: byQuestion }, summary)).toMatchObject({ labelNames: true });
+  });
 });
 
 describe("the two files side by side", () => {

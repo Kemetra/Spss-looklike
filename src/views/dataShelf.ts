@@ -32,7 +32,8 @@ export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2
 /** Names the data that a result or a step came from. */
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
-export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "answerOrder"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
+/** Whether both give the same table. What the columns of an SPSS file are called on the page makes no other one. */
+export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "arabicLetters", "answerOrder"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
 type FilePlace = ReadAs & { source: DataSource };
 /** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>
