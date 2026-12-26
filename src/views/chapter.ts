@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { isObject, readPreparation } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
-import { findingsFor, findingsOf, fit, type Finding } from "./findings";
+import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { inSpssOrder } from "./spssOrder";
 import { statesDirection } from "./statedDirection";
@@ -266,13 +266,7 @@ export function decide(kind: HypothesisKind, linked: Linked[], text: string): De
 
 /** Saved results that fit the text and are not linked yet, best first. */
 export function suggest(text: string, linked: LinkedResult[], items: OutputItem[], count = 3): AnalysisItem[] {
-  return items
-    .filter((i): i is AnalysisItem => i.kind === "analysis" && !linked.some((l) => l.itemId === i.id))
-    .map((item) => ({ item, score: fit(item.result, text) }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, count)
-    .map((x) => x.item);
+  return fitting(items.filter((i): i is AnalysisItem => i.kind === "analysis" && !linked.some((l) => l.itemId === i.id)), text, count);
 }
 
 /** Other saved results of the same file that answer a chosen question the other way. */

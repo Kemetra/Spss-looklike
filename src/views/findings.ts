@@ -1,5 +1,5 @@
 import { isMust } from "./strongerReport";
-import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { comparedWith } from "./factorWords";
 import { fairSteps, groupName } from "./fairReport";
 import { formatNumber, formatP } from "./analysisReport";
@@ -848,19 +848,38 @@ function forms(word: string): string[] {
   return all;
 }
 
-/** How much of a name a text mentions, from 0 to 1. */
-export function mentions(text: string, name: string): number {
+const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+/** The words of a name that count, and which of them a text has. */
+function found(text: string, name: string) {
   const said = words(text).flatMap(forms);
   const wanted = words(name).filter((w) => !FILLERS.has(w) && w.length > 1);
-  if (wanted.length === 0) return 0;
-  const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-  return wanted.filter((w) => said.some((s) => same(s, w))).length / wanted.length;
+  return { wanted, had: wanted.filter((w) => said.some((s) => same(s, w))) };
+}
+
+/** How much of a name a text mentions, from 0 to 1. */
+export function mentions(text: string, name: string): number {
+  const { wanted, had } = found(text, name);
+  return wanted.length === 0 ? 0 : had.length / wanted.length;
 }
 const HALF = 0.5;
 
+/**
+ * How much of each name a text mentions, when the names stand beside one another. In "leadership and job performance",
+ * the word "job" belongs to "job performance", which is there as a whole, so it does not speak of "job satisfaction".
+ */
+export function mentioned(text: string, names: string[]): (name: string) => number {
+  const all = new Map([...new Set(names)].map((name) => [name, { ...found(text, name), share: mentions(text, name) }]));
+  const taken = (name: string) => {
+    const { had, share } = all.get(name)!;
+    return share < 1 && had.length > 0 && [...all.values()].some((other) => other.share > share && had.every((w) => other.had.some((o) => same(o, w))));
+  };
+  return (name) => (!all.has(name) ? mentions(text, name) : taken(name) ? 0 : all.get(name)!.share);
+}
+
 /** The findings that a hypothesis is about: those whose names it mentions, otherwise the main ones. */
 export function findingsFor(all: Finding[], text: string): Finding[] {
-  const named = all.length > 1 ? all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => mentions(text, n) >= HALF)) : [];
+  const share = mentioned(text, all.flatMap((f) => f.names));
+  const named = all.length > 1 ? all.filter((f) => f.key !== "model" && f.names.length > 0 && f.names.every((n) => share(n) >= HALF)) : [];
   // The route through a third column says more than the two ends of it.
   const longest = Math.max(0, ...named.map((f) => f.names.length));
   const exact = named.filter((f) => f.names.length === longest);
@@ -869,16 +888,42 @@ export function findingsFor(all: Finding[], text: string): Finding[] {
   return leading.length > 0 ? leading : exact.length > 0 ? exact : all.filter((f) => f.main);
 }
 
+/** What the words of a hypothesis ask for, the most telling words first: "أثر الوسيط" speaks of a mediator before it speaks of an effect. */
+const ASKED: [RegExp, AnalysisKind[]][] = [
+  [/وسيط|وساط|(ي|ت)توسط|غير (ال)?مباشر|\bmediat|\bindirect/i, ["mediation", "pls", "sem"]],
+  [/معدل|(ي|ت)عدل|\bmoderat|\binteract/i, ["moderation", "factorial"]],
+  [/فروق|فرق|(ي|ت)ختلف|اختلاف|\bdiffer/i, ["compare_groups", "factorial", "repeated", "outcomes"]],
+  [/[أا]ثر|ت[أا]ثير|(ي|ت)[ؤو]ثر|تنب[ؤو]|(ي|ت)تنب[أا]|(ي|ت)سهم|(ي|ت)فسر|\beffects?\b|\baffect|\binfluenc|\bimpact|\bpredict/i, ["regression", "blocks", "importance", "logistic", "pls", "sem"]],
+  [/ارتباط|(ي|ت)رتبط|علاقة|\bcorrelat|\brelat|\bassociat/i, ["correlation", "partial", "association"]],
+];
+const VOWELS = /[\u064b-\u0652\u0640]/g;
+/** Whether a result is of the kind that the words of a text ask for. It only decides between results that fit the text equally well. */
+export function suits(result: DataAnalysisResult, text: string): number {
+  const asked = ASKED.filter(([words]) => words.test(text.replace(VOWELS, "")));
+  const at = asked.findIndex(([, kinds]) => kinds.includes(result.analysis));
+  return at < 0 ? 0 : asked.length - at;
+}
+
+/** The results that fit a text, best first. */
+export const fitting = <T extends { result: DataAnalysisResult }>(items: T[], text: string, count: number): T[] =>
+  items
+    .map((item) => ({ item, score: fit(item.result, text), kind: suits(item.result, text) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || b.kind - a.kind)
+    .slice(0, count)
+    .map((x) => x.item);
+
 /** How well a result fits a text: how many of the columns behind it are mentioned. */
-export function fit(result: DataAnalysisResult, text: string): number {
+function fit(result: DataAnalysisResult, text: string): number {
   const columns = findingsOf(result, "en").map((f) => f.names);
   if (columns.length === 0) return 0;
   const groups = result.group ? (find(result, "group_stats") ?? find(result, "group_ranks"))?.rows.flatMap((r) => r.label.names) ?? [] : [];
+  const share = mentioned(text, columns.flat().filter((n) => !groups.includes(n)));
   const score = (names: string[]) => {
     const distinct = [...new Set(names)].filter((n) => !groups.includes(n));
-    const found = distinct.map((n) => (n === result.group ? Math.max(mentions(text, n), ...groups.map((g) => mentions(text, g))) : mentions(text, n)));
+    const parts = distinct.map((n) => (n === result.group ? Math.max(share(n), ...groups.map((g) => mentions(text, g))) : share(n)));
     // Every column must be mentioned, at least in part.
-    return found.length > 0 && found.every((v) => v >= HALF) ? found.reduce((a, b) => a + b, 0) : 0;
+    return parts.length > 0 && parts.every((v) => v >= HALF) ? parts.reduce((a, b) => a + b, 0) : 0;
   };
   return Math.max(...columns.map(score));
 }

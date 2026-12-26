@@ -5,7 +5,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/d
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, decide, disagreements, isLinked, mixesVersions, parseHypotheses, readChapter, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type LinkedResult } from "./chapter";
 import { buildChapter } from "./chapterReport";
-import { findingsFor, findingsOf, mentions, testName } from "./findings";
+import { findingsFor, findingsOf, mentioned, mentions, testName } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON } from "./thesisVoice";
@@ -151,6 +151,17 @@ describe("findings", () => {
     expect(mentions("توجد فروق للخبرة", "الخبرة")).toBe(1);
     expect(mentions("توجد علاقة بين الدافعية والتحصيل", "العمر")).toBe(0);
   });
+
+  it("do not take a word that two names share for both of them", () => {
+    const named = (from: DataAnalysisResult) => JSON.parse(JSON.stringify(from).replaceAll("Mean ease", "القيادة التحويلية").replaceAll("Mean interaction", "الرضا الوظيفي").replaceAll("Mean satisfaction", "الأداء الوظيفي")) as DataAnalysisResult;
+    const keys = (text: string) => findingsFor(findingsOf(named(results.correlations), "ar"), text).map((f) => f.key);
+    expect(keys("توجد علاقة ارتباطية بين القيادة التحويلية والأداء الوظيفي")).toEqual(["V17|V19"]);
+    expect(keys("توجد علاقة بين القيادة والأداء الوظيفي")).toEqual(["V17|V19"]);
+    expect(keys("توجد علاقة بين الرضا والأداء الوظيفي")).toEqual(["V18|V19"]);
+    expect(keys("توجد علاقات بين القيادة التحويلية والرضا الوظيفي والأداء الوظيفي")).toEqual(["V17|V18", "V17|V19", "V18|V19"]);
+    // Of a name that stands alone, one word is still enough.
+    expect(mentioned("توجد علاقة بين القيادة والأداء", ["القيادة التحويلية", "الرضا الوظيفي"])("القيادة التحويلية")).toBe(0.5);
+  });
 });
 
 describe("suggesting results", () => {
@@ -160,6 +171,15 @@ describe("suggesting results", () => {
     expect(ids("Satisfaction differs between study years")).toEqual(expect.arrayContaining(["anova", "kruskal"]));
     expect(ids("Satisfaction differs between study years", [link("anova")])).not.toContain("anova");
     expect(ids("Income is related to sleep")).toEqual([]);
+  });
+
+  it("puts the kind of analysis that the words ask for first", () => {
+    const first = (text: string) => suggest(text, [], ["mediation", "regression", "correlations", "anova"].map((id) => item(id)))[0]?.id;
+    expect(first("Ease is correlated with satisfaction")).toBe("correlations");
+    expect(first("توجد علاقة ارتباطية بين ease و satisfaction")).toBe("correlations");
+    expect(first("يوجد أثر ل ease في satisfaction")).toBe("regression");
+    expect(first("Satisfaction differs between study years")).toBe("anova");
+    expect(first("Interaction mediates the relationship between ease and satisfaction")).toBe("mediation");
   });
 });
 
