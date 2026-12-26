@@ -78,7 +78,10 @@ fn explains_a_number_column_that_has_some_text() {
     let data = open_csv("age\n20\n21\n22\n23\n24\n25\n26\n27\n28\nunknown\n");
     let col = &data.summary.columns[0];
     assert_eq!(col.kind, ColumnKind::Text);
-    assert_eq!(col.stray_text, ["unknown"]);
+    assert_eq!(
+        (col.stray_text[0].text.as_str(), col.stray_cells),
+        ("unknown", 1)
+    );
 
     let data = open_csv("v\ninf\nnan\n3\n");
     assert_eq!(data.summary.columns[0].kind, ColumnKind::Text);

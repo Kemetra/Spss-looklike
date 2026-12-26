@@ -138,12 +138,20 @@ const isJoinedRecord = (x: unknown) =>
   isObject(x) && isText(x.unit) && Array.isArray(x.roles) && x.roles.length === 2 && x.roles.every(isText) && [x.units, x.leftOut, x.otherRows].every(isCount);
 
 /** How the answers were prepared. Results saved before that existed have none. */
+const isMendRecord = (m: unknown) =>
+  isObject(m) &&
+  isText(m.column) &&
+  (m.type === "same"
+    ? isText(m.to) && Array.isArray(m.texts) && m.texts.every(isText)
+    : m.type === "numbers" && Array.isArray(m.given) && m.given.every((a) => isObject(a) && isText(a.text) && isCount(a.value)) && Array.isArray(m.none) && m.none.every(isText) && isCount(m.cells));
+
 function isPreparationRecord(x: unknown): boolean {
   if (!isObject(x) || !Array.isArray(x.codings) || !Array.isArray(x.reversed) || !Array.isArray(x.scores)) return false;
   return (
     x.codings.every((c) => Array.isArray(c) && c.every((a) => isObject(a) && isText(a.text) && (a.value === null || isCount(a.value)))) &&
     x.reversed.every((r) => isObject(r) && isText(r.name) && isCount(r.min) && isCount(r.max)) &&
     x.scores.every((s) => isObject(s) && isText(s.name) && [s.items, s.min, s.max, s.minAnswered, s.partial, s.unscored].every(isCount) && (s.total === undefined || typeof s.total === "boolean")) &&
+    (x.mended === undefined || (Array.isArray(x.mended) && x.mended.every(isMendRecord))) &&
     (x.joined === undefined || x.joined === null || isJoinedRecord(x.joined)) &&
     (x.excluded === undefined || x.excluded === null || isExcluded(x.excluded)) &&
     (x.differences === undefined || (Array.isArray(x.differences) && x.differences.every((d) => isObject(d) && isText(d.name) && typeof d.absolute === "boolean")))

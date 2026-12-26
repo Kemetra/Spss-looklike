@@ -228,7 +228,7 @@ fn missing_codes(data: &Dataset, key: &str) -> Vec<f64> {
 /// The column as the file has it, row by row as in `data`, with the codes for "no answer" still in
 /// it. The mean of two people has no such code.
 fn original(data: &Dataset, key: &str) -> Option<(Vec<f64>, Vec<Option<f64>>)> {
-    let base = data.base.as_ref()?;
+    let base = data.file()?;
     let in_place = || (0..base.summary.rows).map(|r| [r, r]).collect();
     let pairs = data.rows_in_base.clone().unwrap_or_else(in_place);
     if let Some(i) = base.index_of(key) {

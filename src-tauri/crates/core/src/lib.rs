@@ -18,6 +18,7 @@ pub mod gates;
 pub mod join;
 pub mod lineage;
 pub mod look;
+pub mod mend;
 pub mod models;
 pub mod more;
 pub mod number_checks;

@@ -12,8 +12,9 @@ use crate::data_analysis::{
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::mend::Mend;
 use crate::output_file::replace;
-use crate::prepare::{prepare, Exclusion, Origin, Preparation};
+use crate::prepare::{prepare, who_answered, Exclusion, Origin, Preparation};
 use crate::themes::words_of;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -296,6 +297,8 @@ fn is_reference(key: &str) -> bool {
 }
 
 struct Writer<'a> {
+    /// The person's file as it is, and with the answers that the person mended.
+    raw: &'a Dataset,
     base: &'a Dataset,
     data: &'a Dataset,
     /// The prepared people before two of them were joined into one row.
@@ -340,7 +343,8 @@ impl<'a> Writer<'a> {
                 .map(|c| c.name.split_whitespace().collect::<Vec<_>>().join(" ")),
         );
         let mut writer = Self {
-            base,
+            raw: base,
+            base: data.file().unwrap_or(base),
             data,
             people,
             request,
@@ -374,10 +378,19 @@ impl<'a> Writer<'a> {
         out.write_record(columns.iter().map(|&i| &self.names[i]))?;
         for row in 0..self.base.summary.rows {
             out.write_record(columns.iter().map(|&i| {
-                let column = &self.base.columns[i];
+                let column = &self.raw.columns[i];
+                // Beside words, a number is written as the app read it: 1200 for "1,200".
+                if let (ColumnKind::Numeric, Some(mixed)) = (
+                    self.base.summary.columns[i].kind,
+                    self.raw.mixed.get(&self.raw.summary.columns[i].key),
+                ) {
+                    if let Some(v) = mixed.numbers[row] {
+                        return number(v);
+                    }
+                }
                 match column.values[row] {
                     None => String::new(),
-                    Some(v) if self.base.summary.columns[i].kind == ColumnKind::Text => {
+                    Some(v) if self.raw.summary.columns[i].kind == ColumnKind::Text => {
                         column.labels.get(&(v as i64)).cloned().unwrap_or_default()
                     }
                     Some(v) => number(v),
@@ -399,6 +412,14 @@ impl<'a> Writer<'a> {
 
     /// Whether each row of the file has this answer.
     fn has_answer(&self, i: usize, answer: &str, used: &mut BTreeSet<usize>) -> String {
+        if who_answered(self.base, i, answer).is_empty() {
+            // The word was mended before this line, so the people who wrote it go by their rows.
+            let rows = who_answered(self.raw, i, answer).into_iter();
+            return format!(
+                "seq_len(nrow(file)) %in% {}",
+                numbers(rows.map(|row| row as f64 + 1.0))
+            );
+        }
         let cells = self.cells_of(i, used);
         if self.base.summary.columns[i].kind == ColumnKind::Text {
             return format!("{cells} %in% {}", text(answer));
@@ -493,7 +514,49 @@ impl<'a> Writer<'a> {
             let key = &m.column;
             out += &format!("data${key}[data${key} %in% {}] <- NA\n", number(m.value));
         }
-        Ok(out)
+        Ok(self.mended(used) + &out)
+    }
+
+    /// The answers that the person mended, in the columns that the script reads.
+    fn mended(&self, used: &BTreeSet<usize>) -> String {
+        let mut out = String::new();
+        let mut put = |name: &str, texts: Vec<&String>, answer: String| {
+            if texts.is_empty() {
+                return;
+            }
+            if out.is_empty() {
+                let what = self.tr(
+                    "إجابات صحّحتَها في البرنامج، وملفك كما هو",
+                    "Answers you mended in the app; your file stays as it is",
+                );
+                out += &format!("# {what}\n");
+            }
+            let words = vector(texts.into_iter().map(|t| text(t)));
+            let cells = format!("file[[{}]]", text(name));
+            out += &format!("{cells}[{cells} %in% {words}] <- {answer}\n");
+        };
+        for m in &self.ask.preparation.mends {
+            let (Mend::Numbers { column, .. } | Mend::Same { column, .. }) = m;
+            let Some(i) = (self.base.index_of(column)).filter(|i| used.contains(i)) else {
+                continue;
+            };
+            let name = &self.names[i];
+            match m {
+                Mend::Same { texts, to, .. } => {
+                    put(name, texts.iter().filter(|t| *t != to).collect(), text(to));
+                }
+                Mend::Numbers { answers, .. } => {
+                    let none = answers.iter().filter(|a| a.value.is_none());
+                    put(name, none.map(|a| &a.text).collect(), "NA".into());
+                    for a in answers {
+                        if let Some(v) = a.value {
+                            put(name, vec![&a.text], text(&number(v)));
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     fn base_index(&self, key: &str) -> CoreResult<usize> {

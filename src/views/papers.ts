@@ -53,6 +53,27 @@ type Record_ = DataAnalysisResult["preparation"];
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const union = <T,>(a: T[], b: T[]) => [...a, ...b.filter((x) => !a.some((y) => same(x, y)))];
 
+/** The names of columns and answers that a result shows. */
+export const namesOf = (r: DataAnalysisResult): (string | null | undefined)[] => [
+  r.outcome, r.group, r.second, r.model?.focal, r.model?.moderator, ...(r.model?.mediators ?? []),
+  ...(r.structure?.constructs.flatMap((c) => [c.name, ...c.items]) ?? []),
+  ...(r.map?.nodes.map((n) => n.name) ?? []),
+  ...(r.theories?.map((t) => t.name) ?? []),
+  ...(r.factors?.flatMap((f) => [f.name, ...f.groups.map((g) => g.text)]) ?? []),
+  ...r.tables.flatMap((t) => [...(t.subject?.names ?? []), ...t.columns.flatMap((c) => c.names), ...t.rows.flatMap((row) => row.label.names)]),
+  ...r.notes.flatMap((n) => n.detail.names),
+  ...r.preparation.scores.map((s) => s.name),
+  ...r.preparation.reversed.map((s) => s.name),
+];
+
+/** Whether a column that both results use was read in the same way. A result from before an answer was mended has no word about it. */
+function readAlike(a: DataAnalysisResult, b: DataAnalysisResult): boolean {
+  const said = (r: DataAnalysisResult, column: string) => (r.preparation.mended ?? []).filter((m) => m.column === column);
+  const uses = (r: DataAnalysisResult, column: string) => said(r, column).length > 0 || namesOf(r).includes(column);
+  const mended = [a, b].flatMap((r) => (r.preparation.mended ?? []).map((m) => m.column));
+  return mended.every((column) => same(said(a, column), said(b, column)) || !uses(a, column) || !uses(b, column));
+}
+
 /** Whether nothing in the two records speaks against the other. Each result records only what its own columns went through. */
 function agree(a: SameWork, r: DataAnalysisResult): boolean {
   const [x, y] = [a.preparation, r.preparation];
@@ -63,7 +84,7 @@ function agree(a: SameWork, r: DataAnalysisResult): boolean {
   // The items behind the same scores were turned in one and not in the other.
   const turned = (p: Record_, q: Record_) => names(q).length > 0 && covers(names(p), names(q)) && !covers(reversed(p), reversed(q));
   return (
-    a.people === r.rowsTotal && same(x.excluded, y.excluded) && same(x.joined, y.joined) &&
+    a.people === r.rowsTotal && a.items.every((i) => readAlike(i.result, r)) && same(x.excluded, y.excluded) && same(x.joined, y.joined) &&
     !clash(x.scores, y.scores) && !clash(x.reversed, y.reversed) && !turned(x, y) && !(names(x).length > 0 && turned(y, x))
   );
 }
@@ -93,6 +114,7 @@ export function sameWork(items: AnalysisItem[]): SameWork[] {
       reversed: union(x.reversed, y.reversed),
       scores: union(x.scores, y.scores),
       differences: union(x.differences ?? [], y.differences ?? []),
+      mended: union(x.mended ?? [], y.mended ?? []),
     };
   }
   return all;

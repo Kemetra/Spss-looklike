@@ -1,5 +1,7 @@
 import { MAX_MAP_NODES, claimsOf, readMap, rolesOf, type CauseGraph, type MapArrow } from "./causeMap";
 import type { AnalysisKind, AnalysisQuestion, Axis, Construct, CauseMapRecord, CorrelationMethod, DataAnalysisRequest, DataColumn, DatasetSummary, Details, Factoring, FollowUpKind, Preparation, RatingTask, Reading, ShakeRecord, Structure } from "../types/dataAnalysis";
+import { chosenWords, type ChosenWords } from "./followWords";
+import { isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
@@ -610,6 +612,8 @@ export interface SavedSession {
   /** Column names in order, so that choices can follow a column in a file that changed. */
   columns: string[];
   choices: Choices;
+  /** The texts of the chosen answers, so that they are found in a file that changed. Missing in older work. */
+  said?: ChosenWords;
   /** Missing in work saved before questionnaires could be prepared. */
   preparation?: Preparation;
   showResult: boolean;
@@ -653,22 +657,26 @@ export const isMade = ({ origin }: DataColumn) => origin?.type === "score" || or
 export const madeFirst = (columns: DataColumn[]) => [...columns.filter(isMade), ...columns.filter((c) => !isMade(c))];
 
 /** The open file and the choices, without any rows. */
-export const sessionOf = (data: DatasetSummary, source: DataSource, choices: Choices, preparation: Preparation, showResult: boolean, autoUpdate: boolean): SavedSession => ({
-  v: 1,
-  source,
-  fileName: data.fileName,
-  sheet: data.sheet,
-  encoding: data.encoding,
-  ...(data.reading && { reading: data.reading }),
-  sha256: data.sha256,
-  columns: fileColumnNames(data),
-  choices,
-  preparation,
-  showResult,
-  autoUpdate,
-  savedAt: new Date().toISOString(),
-  rows: data.rows,
-});
+export function sessionOf(data: DatasetSummary, source: DataSource, choices: Choices, preparation: Preparation, showResult: boolean, autoUpdate: boolean): SavedSession {
+  const said = chosenWords(choices, data);
+  return {
+    v: 1,
+    source,
+    fileName: data.fileName,
+    sheet: data.sheet,
+    encoding: data.encoding,
+    ...(data.reading && { reading: data.reading }),
+    sha256: data.sha256,
+    columns: fileColumnNames(data),
+    choices,
+    ...(Object.keys(said).length > 0 && { said }),
+    preparation,
+    showResult,
+    autoUpdate,
+    savedAt: new Date().toISOString(),
+    rows: data.rows,
+  };
+}
 
 export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 /** For `JSON.stringify`: the same content gives the same text, also when it comes back from a file with its parts in another order. */
@@ -693,6 +701,7 @@ function readPreparation(raw: unknown): Preparation {
     raw.codings.every((c) => isObject(c) && isStrings(c.columns) && Array.isArray(c.answers)) &&
     raw.axes.every((a) => isObject(a) && typeof a.key === "string" && isStrings(a.items) && isStrings(a.reversed)) &&
     (raw.themes === undefined || (Array.isArray(raw.themes) && raw.themes.every(isThemeSet))) &&
+    (raw.mends === undefined || (Array.isArray(raw.mends) && raw.mends.every(isMend))) &&
     (raw.excluded === undefined || (Array.isArray(raw.excluded) && raw.excluded.every(isExclusion))) &&
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
@@ -736,7 +745,9 @@ export function readSession(raw: unknown): SavedSession | null {
       drawing.nodes.every((n) => isObject(n) && typeof n.id === "string" && typeof n.x === "number" && typeof n.y === "number") &&
       drawing.arrows.every((a) => isObject(a) && typeof a.from === "string" && typeof a.to === "string") &&
       (drawing.hold === null || isStrings(drawing.hold)));
-  if (!known || !usable || !drawn || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
+  const { said } = raw;
+  const worded = said === undefined || (isObject(said) && Object.values(said).every((t) => typeof t === "string"));
+  if (!known || !usable || !drawn || !worded || typeof raw.fileName !== "string" || typeof raw.savedAt !== "string") return null;
   return { ...raw, choices: { ...NO_CHOICES, ...choices, ...readTheories(choices), matters: typeof choices.matters === "string" ? choices.matters : "" }, preparation: readPreparation(raw.preparation) } as unknown as SavedSession;
 }
 
@@ -806,8 +817,11 @@ export function movePreparation(saved: SavedSession, data: DatasetSummary): Prep
   const newKey = keyMover(saved, data);
   const all = (keys: string[]) => keys.map(newKey).filter(Boolean);
   const before = saved.preparation ?? NO_PREPARATION;
+  const kindOf = (key: string) => data.columns.find((c) => c.key === key)?.kind;
   return {
     ...before,
+    // A column that holds only numbers there has no words left to say anything about.
+    ...(before.mends && { mends: before.mends.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column && kindOf(m.column) !== "numeric") }),
     // Row numbers say nothing about another file. Empty rows fail to replay, so the person is told.
     excluded: (before.excluded ?? []).map((e) => (e.type === "rows" ? { ...e, rows: [] } : { ...e, column: newKey(e.column) })),
     missing: before.missing.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column),

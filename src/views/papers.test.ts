@@ -96,6 +96,17 @@ describe("the papers of a thesis", () => {
   });
 });
 
+it("does not say of a result that an answer was mended in it when it was not", () => {
+  const r = results.map(([, x]) => x).find((x) => x.analysis === "compare_groups" && x.group)!;
+  const mended = (one: DataAnalysisResult, to: string): DataAnalysisResult => ({ ...one, preparation: { ...one.preparation, mended: [{ type: "same", column: r.group!, texts: ["x"], to }] } });
+  const groups = (...list: DataAnalysisResult[]) => sameWork(list.map((x, i) => item(x, i + 1))).map((g) => g.items.length);
+  expect(groups(r, mended(r, "X"))).toEqual([1, 1]);
+  expect(groups(mended(r, "X"), mended(r, "X"), mended(r, "x"))).toEqual([2, 1]);
+  // A result about other columns says nothing against it.
+  const other: DataAnalysisResult = { ...r, group: "Something else", tables: [], notes: [], factors: undefined };
+  expect(groups(other, mended(r, "X"))).toEqual([2]);
+});
+
 const column = (key: string, name: string, more: Partial<DataColumn>): DataColumn => ({ key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 5, answers: [], labelled: false, strayText: [], origin: null, ...more }) as DataColumn;
 
 describe("the table of definitions", () => {

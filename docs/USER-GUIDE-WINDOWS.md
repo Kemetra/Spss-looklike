@@ -10,7 +10,7 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 2. لو ظهرت شاشة زرقاء مكتوب فيها **Windows protected your PC**، اضغط **More info** ثم **Run anyway**. تظهر لأن الملف غير موقّع بشهادة مدفوعة. افعل ذلك فقط مع ملف نزّلته من صفحة هذا المشروع.
 3. اختر اللغة، واضغط **التالي** حتى النهاية. لا يحتاج التثبيت إلى الإنترنت، ولا إلى تنزيل WebView2: هو داخل الملف، ولهذا حجمه كبير.
 4. **لو كان R غير موجود** ستجد في أول صفحة أربع خطوات وزر **نزّل R**. ثبّته واضغط Next حتى النهاية، ثم ارجع إلى البرنامج: سيجده وحده.
-5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**. لا يحتاج الملف إلى ترتيب قبلها: العناوين التي فوق الجدول، والملف المضغوط من Google Forms، والأرقام المكتوبة بفاصلة يعرفها البرنامج، ويسألك حين يحتاج إلى قرار.
+5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**. لا يحتاج الملف إلى ترتيب قبلها: العناوين التي فوق الجدول، والملف المضغوط من Google Forms، والأرقام المكتوبة بفاصلة يعرفها البرنامج، ويسألك حين يحتاج إلى قرار. ولو ظهرت الأسماء خطأ بعد الفتح، اضغط **أسماء الأعمدة غير صحيحة؟**. ولو كان في عمود الأرقام كلام مثل «30 سنة»، أو كُتبت إجابة واحدة بأكثر من شكل، فستجد حلها في **راجع البيانات** من دون أن يتغير ملفك.
 6. اختر الأسئلة واضغط **شغّل التحليل**. تظهر النتيجة بجانب الاختيارات.
 7. اضغط **احفظ في Word** واختر مكان الملف.
 8. افتح قائمة **ملف** فوق واضغط **احفظ الرسالة**، واكتب اسمًا لرسالتك. كل رسالة ملف وحدها، والقائمة نفسها تفتح رسالة أخرى أو تبدأ واحدة جديدة.
@@ -26,7 +26,7 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 2. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. It appears because the file is not signed with a paid certificate. Do this only for a file from this project's own page.
 3. Choose the language and press **Next** until the end. Installing needs no internet: WebView2, the part of Windows that shows the window, is inside the file, which is why the file is large.
 4. If R is not on the computer, the first page shows four steps and a **Download R** button. Install it, press Next until the end and come back: the app finds it by itself.
-5. Press **Open a file**, choose your Excel file, use it, and choose the analysis. The file needs no tidying first: titles above the table, the zip that Google Forms gives, and numbers written with a comma are recognised, and the app asks when something is yours to decide.
+5. Press **Open a file**, choose your Excel file, use it, and choose the analysis. The file needs no tidying first: titles above the table, the zip that Google Forms gives, and numbers written with a comma are recognised, and the app asks when something is yours to decide. If the names are wrong after opening, press **Column names wrong?**. Words in a column of numbers, such as "30 years", and one answer written in several ways are mended under **Check the data**, and your file stays as it is.
 6. Choose the questions and run. The result appears beside the choices.
 7. Save the result in Word.
 8. Open the **File** menu at the top, press **Save the thesis** and give your thesis a name. Each thesis is a file of its own, and the same menu opens another one or starts a new one.

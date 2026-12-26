@@ -41,7 +41,7 @@ export class CannotRepeat extends Error {
 }
 
 /** What differs from the first time without changing the question. */
-export type Notice = { code: "rows_kept" | "answer_absent" | "unread_answers" | "new_code"; detail: string };
+export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code"; detail: string };
 
 /** A request with every column key put through `move`. */
 /** A row of a regression can be a group of a column ("V2=1"). */
@@ -198,7 +198,12 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
       const [, code, ...rest] = codeOf(error);
       const text = rest.join("|").trim();
       const others = (preparation.excluded ?? []).filter((e) => e.type !== "answer" || e.text !== text);
-      if (code === "answer_unknown" && others.length < (preparation.excluded ?? []).length) {
+      const nameOf = (key: string) => file.summary.columns.find((c) => c.key === key)?.name;
+      const mends = (preparation.mends ?? []).filter((m) => m.type !== "same" || `${nameOf(m.column)}: ${m.to}` !== text);
+      if (code === "mend_unknown" && mends.length < (preparation.mends ?? []).length) {
+        notices.push({ code: "mend_absent", detail: text });
+        preparation = { ...preparation, mends };
+      } else if (code === "answer_unknown" && others.length < (preparation.excluded ?? []).length) {
         notices.push({ code: "answer_absent", detail: text });
         preparation = { ...preparation, excluded: others };
       } else if (!onlyUsed) {
@@ -207,6 +212,7 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
         const isUsed = (key: string) => numbers.has(numberOf(key));
         preparation = {
           ...preparation,
+          mends: preparation.mends?.filter((m) => isUsed(m.column)),
           missing: preparation.missing.filter((m) => isUsed(m.column)),
           codings: preparation.codings.map((c) => ({ ...c, columns: c.columns.filter(isUsed) })).filter((c) => c.columns.length > 0),
           themes: preparation.themes?.filter((s) => isUsed(s.column)),

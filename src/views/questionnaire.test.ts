@@ -57,7 +57,7 @@ describe("numbers for answers in words", () => {
   });
 
   it("repairs a number column with a stray word, and leaves gender to the person", () => {
-    const data = file(column("V1", "a", { "1": 9, "٢": 8, "3": 7, خطأ: 1 }, { strayText: ["خطأ"] }), column("V2", "النوع", { ذكر: 9, أنثى: 9 }), column("V3", "x", { ذكر: 3 }));
+    const data = file(column("V1", "a", { "1": 9, "٢": 8, "3": 7, خطأ: 1 }, { strayText: [{ text: "خطأ", count: 1 }], strayCells: 1 }), column("V2", "النوع", { ذكر: 9, أنثى: 9 }), column("V3", "x", { ذكر: 3 }));
     const drafts = suggestCodings(data, NO_PREPARATION);
     expect(drafts.map((d) => d.answers.map((a) => a.value))).toEqual([[3, 2, 1, undefined]]);
     expect(otherTextColumns(data, NO_PREPARATION, drafts).map((c) => c.key)).toEqual(["V2"]);

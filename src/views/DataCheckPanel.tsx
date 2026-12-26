@@ -2,9 +2,12 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
+import { mendsText } from "../i18n/mends";
 import { questionnaireText } from "../i18n/questionnaire";
-import type { DataCheck, DatasetSummary, Exclusion } from "../types/dataAnalysis";
+import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
+import type { DataCheck, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
+import { canJoin, strayWords, withMend, withoutMend } from "./mends";
 import { readRows } from "./questionnaire";
 import type { useDataAnalysis } from "./useDataAnalysis";
 
@@ -110,6 +113,16 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     setError(await prepare({ ...preparation, missing, words: questionnaireText[locale].words }));
   };
 
+  const mends = preparation.mends ?? [];
+  const mendAs = async (next: Preparation) => {
+    setError(null);
+    setError(await prepare({ ...next, words: questionnaireText[locale].words }));
+  };
+  const onMend = (m: Mend) => mendAs(withMend(preparation, m));
+  const strays = fileColumns(data)
+    .map((column) => ({ column, words: strayWords(column, preparation) }))
+    .filter((s) => s.words.length > 0);
+
   const x = questionnaireText[locale].exclude;
   const excluded = preparation.excluded ?? [];
   const exclude = async (next: Exclusion[]) => {
@@ -136,7 +149,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     .filter((c) => c.missing > 0)
     .sort((a, b) => b.missing - a.missing);
   const clean =
-    found.odd.length + empty.length + found.incompleteTotal + found.repeatedTotal + found.sameAnswerTotal + found.spellings.length + found.smallGroups.length === 0;
+    strays.length + found.odd.length + empty.length + found.incompleteTotal + found.repeatedTotal + found.sameAnswerTotal + found.spellings.length + found.smallGroups.length === 0;
 
   return (
     <section className="sheet stack qn" aria-label={t.title}>
@@ -146,6 +159,17 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       </div>
       {errorMessage}
       {clean && <p className="callout callout-ok">{t.clean}</p>}
+
+      {strays.length > 0 && (
+        <div className="stack">
+          <h3>{mendsText[locale].strayTitle}</h3>
+          {strays.map(({ column, words }) => (
+            <StrayWords key={column.key} column={column} words={words} busy={busy !== null} onMend={onMend} />
+          ))}
+        </div>
+      )}
+
+      <Mended mends={mends} kept={(m) => !canJoin(m.column, preparation)} nameOf={nameOf} busy={busy !== null} onUndo={(m) => mendAs(withoutMend(preparation, m))} />
 
       {found.odd.length > 0 && (
         <div>
@@ -271,9 +295,13 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       {found.spellings.length > 0 && (
         <div>
           <h3>{t.spellingTitle}</h3>
-          {found.spellings.map((s) => (
-            <p key={s.column + s.texts[0]}>{t.spelling(nameOf(s.column), list(s.texts.map((x) => (locale === "ar" ? `«${x}»` : `“${x}”`))))}</p>
-          ))}
+          {found.spellings.map((s) =>
+            canJoin(s.column, preparation) ? (
+              <SameWords key={s.column + s.texts[0]} name={nameOf(s.column)} found={s} busy={busy !== null} onMend={onMend} />
+            ) : (
+              <p key={s.column + s.texts[0]}>{t.spelling(nameOf(s.column), list(s.texts.map((x) => (locale === "ar" ? `«${x}»` : `“${x}”`))))}</p>
+            ),
+          )}
         </div>
       )}
 

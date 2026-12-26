@@ -97,14 +97,14 @@ def main():
             page.get_by_label("مكان الملف").fill(str(data))
             button("افتح").click()
             look = page.locator("section[aria-label='ألقِ نظرة على الملف أولًا']")
-            look.get_by_text("أنثى").first.wait_for()
+            look.locator("td", has_text="أنثى").first.wait_for()
             letters = look.get_by_label("إذا ظهرت الحروف غير مفهومة")
             assert letters.input_value() == "windows-1256"
             shot("4-look")
             letters.select_option("windows-1252")
             expect(look.get_by_text("أنثى")).to_have_count(0)
             letters.select_option("windows-1256")
-            look.get_by_text("أنثى").first.wait_for()
+            look.locator("td", has_text="أنثى").first.wait_for()
             button("استخدم هذا الملف").click()
 
             # 4. The app is killed after an analysis. The choices and the result come back; no rows were stored.

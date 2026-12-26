@@ -1,3 +1,4 @@
+import { sayMended } from "../i18n/mends";
 import { keepTogether } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
@@ -86,8 +87,9 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   };
 
   const answers = ({ preparation, missingCodes }: SameWork) => {
-    const { codings, themes = [], reversed, scores, differences = [], joined } = preparation;
+    const { codings, themes = [], reversed, scores, differences = [], joined, mended = [] } = preparation;
     const before = blocks.length;
+    for (const m of mended) say(sayMended(m, locale));
     if (missingCodes.length > 0) {
       const codes = missingCodes.map((m) => `${ltr(m.value)} ${L("in", "في")} ${quote(m.column)}`).join(comma);
       say(L(`These values stood for “no answer” and were not used as numbers: ${codes}.`, `القيم التالية تعني «بلا إجابة»، فلم تُستخدم كأرقام: ${codes}.`));

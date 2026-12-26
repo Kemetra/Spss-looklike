@@ -3,7 +3,7 @@ import { isObject } from "./analysisChoices";
 import { needsDirection, resolve, type Chapter } from "./chapter";
 import type { Desk } from "./comments";
 import type { OutputItem } from "./outputs";
-import type { Papers } from "./papers";
+import { namesOf, type Papers } from "./papers";
 import type { PriorBoard } from "./priorStudies";
 import type { Viva } from "./viva";
 
@@ -209,15 +209,7 @@ export function namesIn({ items, chapter, papers, prior, viva, comments, data }:
     add("texts")(item.why);
     add("texts")(item.aiDraft);
     const { result: r } = item;
-    [r.outcome, r.group, r.second, r.model?.focal, r.model?.moderator, ...(r.model?.mediators ?? [])].forEach(add("columns"));
-    r.structure?.constructs.forEach((c) => [c.name, ...c.items].forEach(add("columns")));
-    r.map?.nodes.forEach((n) => add("columns")(n.name));
-    r.theories?.forEach((t) => add("columns")(t.name));
-    r.factors?.forEach((f) => [f.name, ...f.groups.map((g) => g.text)].forEach(add("columns")));
-    for (const t of r.tables) [...(t.subject?.names ?? []), ...t.columns.flatMap((c) => c.names), ...t.rows.flatMap((row) => row.label.names)].forEach(add("columns"));
-    for (const n of r.notes) n.detail.names.forEach(add("columns"));
-    r.preparation.scores.forEach((s) => add("columns")(s.name));
-    r.preparation.reversed.forEach((s) => add("columns")(s.name));
+    namesOf(r).forEach(add("columns"));
   }
   for (const q of prior.questions) q.entries.forEach((e) => add("texts")(e.note));
   prior.studies.forEach((s) => [s.sample, s.tool].forEach(add("texts")));

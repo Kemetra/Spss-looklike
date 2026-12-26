@@ -1,0 +1,127 @@
+import React, { useState } from "react";
+import { useI18n } from "../i18n";
+import { mendsText, quoted } from "../i18n/mends";
+import type { DataCheck, DataColumn, Mend } from "../types/dataAnalysis";
+import { readNumber } from "../views/planning";
+
+/** The words of a column of numbers, with a place for the number that each stands for. */
+export const StrayWords: React.FC<{ column: DataColumn; words: DataColumn["strayText"]; busy: boolean; onMend: (mend: Mend) => void }> = ({ column, words, busy, onMend }) => {
+  const { locale } = useI18n();
+  const t = mendsText[locale];
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const answers = words.map(({ text }) => {
+    const said = typed[text]?.trim() ?? "";
+    return { text, value: said ? readNumber(said) : null, wrong: said !== "" && readNumber(said) === null };
+  });
+  const wrong = answers.some((a) => a.wrong);
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!wrong) onMend({ type: "numbers", column: column.key, answers: answers.map(({ text, value }) => ({ text, value })) });
+      }}
+    >
+      <p>{t.stray(column.name, words.reduce((n, w) => n + w.count, 0))}</p>
+      <p className="sheet-meta">{t.strayHint}</p>
+      <div className="table-scroll qn-empty">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>{t.word}</th>
+              <th>{t.cells}</th>
+              <th>{t.number}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {words.map(({ text, count }, i) => (
+              <tr key={text}>
+                <td>
+                  <bdi>{text}</bdi>
+                </td>
+                <td className="tabular">{count}</td>
+                <td>
+                  <input
+                    className="input mend-number"
+                    dir={typed[text] ? "ltr" : undefined}
+                    inputMode="decimal"
+                    maxLength={20}
+                    placeholder={t.none}
+                    aria-label={t.numberOf(text)}
+                    aria-invalid={answers[i].wrong || undefined}
+                    value={typed[text] ?? ""}
+                    onChange={(e) => setTyped({ ...typed, [text]: e.target.value })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="row-wrap">
+        <button type="submit" className="btn btn-sm" disabled={busy || wrong} aria-label={t.useColumn(column.name)}>
+          {t.use}
+        </button>
+        {wrong && <span role="status">{t.notNumber}</span>}
+      </div>
+    </form>
+  );
+};
+
+/** One answer that was written in several ways: the person chooses the one that stays. */
+export const SameWords: React.FC<{ name: string; found: DataCheck["spellings"][number]; busy: boolean; onMend: (mend: Mend) => void }> = ({ name, found: { column, texts, counts }, busy, onMend }) => {
+  const { locale } = useI18n();
+  const t = mendsText[locale];
+  const [chosen, setChosen] = useState<string | null>(null);
+  const to = chosen ?? texts[counts.indexOf(Math.max(...counts))];
+  return (
+    <fieldset className="mend-ways">
+      <legend>{t.same(name)}</legend>
+      <div className="row-wrap">
+        {texts.map((text, i) => (
+          <label key={text} className="row-wrap">
+            <input type="radio" name={`way-${column}-${texts[0]}`} checked={text === to} onChange={() => setChosen(text)} />
+            <bdi>{t.way(text, counts[i])}</bdi>
+          </label>
+        ))}
+        <button type="button" className="btn btn-sm" disabled={busy} aria-label={t.joinColumn(name, to)} onClick={() => onMend({ type: "same", column, texts, to })}>
+          {t.join}
+        </button>
+      </div>
+    </fieldset>
+  );
+};
+
+/** What the person mended, each with a way back. `kept`: a decision that others rest on. */
+export const Mended: React.FC<{ mends: Mend[]; kept: (mend: Mend) => boolean; nameOf: (key: string) => string; busy: boolean; onUndo: (mend: Mend) => void }> = ({ mends, kept, nameOf, busy, onUndo }) => {
+  const { locale } = useI18n();
+  const t = mendsText[locale];
+  if (mends.length === 0) return null;
+  const list = (texts: string[]) => texts.join(locale === "ar" ? "، " : ", ");
+  const said = (m: Mend) => {
+    if (m.type === "same") return t.became(list(m.texts.filter((x) => x !== m.to).map((x) => quoted(x, locale))), quoted(m.to, locale));
+    const given = m.answers.filter((a) => a.value !== null).map((a) => `${quoted(a.text, locale)} = \u2066${a.value}\u2069`);
+    const none = m.answers.filter((a) => a.value === null).map((a) => quoted(a.text, locale));
+    return [given.length > 0 && t.given(list(given)), none.length > 0 && t.noAnswer(list(none))].filter(Boolean).join(" ");
+  };
+  return (
+    <div>
+      <h3>{t.title}</h3>
+      <p className="sheet-meta">{t.hint}</p>
+      <ul className="qn-list">
+        {mends.map((m) => (
+          <li key={JSON.stringify(m)}>
+            <span>
+              <bdi>{nameOf(m.column)}</bdi>: {said(m)} {kept(m) && <span className="sheet-meta">{t.readAlready}</span>}
+            </span>
+            {!kept(m) && (
+              <button type="button" className="btn btn-sm" disabled={busy} aria-label={`${t.undo}: ${nameOf(m.column)}, ${said(m)}`} onClick={() => onUndo(m)}>
+                {t.undo}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};

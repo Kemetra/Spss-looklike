@@ -14,7 +14,7 @@ import { useThesisMap } from "./useThesisMap";
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
-  key, name, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 30, strayText: ["ROW-MARKER"], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
+  key, name, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 30, strayText: [{ text: "ROW-MARKER", count: 1 }], strayCells: 1, categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
 });
 const data: DatasetSummary = {
   token: "t1", sha256: "one", fileName: "secret-file.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 40, preview: [["ROW-MARKER"]],
