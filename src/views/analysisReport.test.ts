@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { explainError } from "../i18n/dataAnalysis";
+import { DEFAULT_LOOK, changeLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport, formatNumber, formatP } from "./analysisReport";
 
@@ -511,5 +512,67 @@ describe("prediction for new people", () => {
     expect(report.figures).toMatchObject([{ type: "guesses", groups: [{ guess: 2, real: 2.1, low: 1.5 }, { guess: 3, low: null }] }]);
     expect(report.tables[2].rows.map((r) => r[0])).toEqual(["Group 1", "Group 2"]);
     expect(report.footnotes.join(" ")).toMatch(/regression on: Training.*20 random divisions, seed 7/);
+  });
+});
+
+describe("the numbers as a thesis wants them", () => {
+  afterEach(() => changeLook(DEFAULT_LOOK));
+  const table = (p: number, locale: "ar" | "en" = "en") => buildReport(tTest(p, -0.9), locale).tables[1].rows[0].slice(1).map((c) => c.replace(/\u200e/g, ""));
+
+  it("writes two digits, but never hides a value, its bias or its side of the usual guide", () => {
+    changeLook({ digits: 2 });
+    expect(["mean", "t"].map((k) => formatNumber(k, 3.4182))).toEqual(["3.42", "3.42"]);
+    expect([0.0049, -0.0049, 0.0123, -0.0004].map((v) => formatNumber("b", v))).toEqual(["0.005", "-0.005", "0.01", "-0.0004"]);
+    expect(formatNumber("bias", 0.0123)).toBe("0.012");
+    // 0.697 is below the guide of 0.7, and 0.70 would say that it is not.
+    expect([0.697, 0.713].map((v) => formatNumber("loading", v))).toEqual(["0.697", "0.71"]);
+    expect([0.904, 0.894].map((v) => formatNumber("htmt", v))).toEqual(["0.904", "0.89"]);
+    // The strict guide counts too, and a loading under another name is still one.
+    expect([0.947, 0.968].map((v) => formatNumber("cfi", v))).toEqual(["0.947", "0.97"]);
+    expect([formatNumber("rmsea", 0.083), formatNumber("omega", 0.697), formatNumber("d", -0.196)]).toEqual(["0.083", "0.697", "-0.196"]);
+    expect([formatNumber("beta", 0.697), formatNumber("beta", 0.697, "loading")]).toEqual(["0.70", "0.697"]);
+    // Three digits would say the same as two.
+    expect(formatNumber("loading", 0.69996)).toBe("0.70");
+    expect(formatNumber("mean", 3.4182, undefined, 3)).toBe("3.418");
+    expect(formatNumber("p", 0.0321)).toBe(".032");
+    expect(formatNumber("n", 12)).toBe("12");
+  });
+
+  it("writes the zero of a p-value everywhere or nowhere, and never moves one over the level", () => {
+    expect([0.0321, 0.0004, 0.9999, 0.05004].map(formatP)).toEqual([".032", "< .001", "> .999", ".0500"]);
+    changeLook({ zero: true });
+    expect([0.0321, 0.0004, 0.9999, 0.05004].map(formatP)).toEqual(["0.032", "< 0.001", "> 0.999", "0.0500"]);
+    expect(buildReport(tTest(0.0321, -0.9), "en").paragraphs[0]).toContain("p = 0.032");
+  });
+
+  it("puts a star beside the value, says what it means, and gives none to a value above the level", () => {
+    const legend = (p: number) => buildReport(tTest(p, -0.9), "ar").footnotes.some((f) => f.includes("بجانب النجمة"));
+    expect([table(0.0321)[1], legend(0.0321)]).toEqual([".032", false]);
+    changeLook({ stars: true });
+    expect([0.0321, 0.0099, 0.0004, 0.05, 0.2].map((p) => table(p, "ar")[1])).toEqual([".032*", ".0099**", "< .001**", ".050", ".200"]);
+    expect([0.0321, 0.2].map(legend)).toEqual([true, false]);
+    // The line about the file and the programs stays the last one, which every file relies on.
+    expect(buildReport(tTest(0.0321, -0.9), "en").footnotes.at(-1)).toContain("Thesis Studio");
+    // The whole number stands behind the cell, for Excel.
+    expect(buildReport(tTest(0.0321, -0.9), "ar").tables[1].numbers).toEqual([[-2.1, 0.0321, -0.75]]);
+  });
+});
+
+describe("how a result was calculated", () => {
+  const how = (r: DataAnalysisResult, locale: "ar" | "en") => Object.fromEntries((buildReport(r, locale).how ?? []).map(([k, v]) => [k, v.replace(/\u200e/g, "")]));
+
+  it("says the level, the people, the file and the programs in both languages", () => {
+    expect(how(tTest(0.03, -0.9), "en")).toMatchObject({ "Significance level": "0.05, two-sided", "People used": "23 of 30", "Data file": "a.xlsx", Programs: "Thesis Studio 0.1.0, R 4.6.2", "Fingerprint of the file": "0123456789ab" });
+    expect(how(tTest(0.03, -0.9), "ar")).toMatchObject({ "مستوى الدلالة": "0.05 من طرفين", "عدد المستخدم": "23 من 30", "بصمة الملف": "0123456789ab" });
+  });
+
+  it("names the intervals that are in its tables, and no level where nothing is judged", () => {
+    const withCi = tTest(0.03, -0.9);
+    withCi.tables[1].columns.push(word("ci_low"), word("ci_high"));
+    withCi.tables[1].rows[0].cells.push(-1.4, -0.1);
+    expect(how(withCi, "en")["Confidence intervals"]).toBe("95%");
+    expect(how(withCi, "ar")["فترات الثقة"]).toBe("95%");
+    const means = { ...tTest(0.03, -0.9), analysis: "descriptives" as const, tables: [{ id: "descriptives", subject: null, columns: [word("n"), word("mean")], rows: [{ label: { key: "V1", names: ["الدرجة"] }, cells: [12, 3.5] }] }] };
+    expect(Object.keys(how(means, "en"))).not.toContain("Significance level");
   });
 });

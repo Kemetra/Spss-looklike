@@ -142,6 +142,34 @@ describe("the living thesis", () => {
     expect(updated(compared("2.51"), items)[1].slice(4)).toEqual(["3.51", "< 0.001"]);
     expect(updated(compared("2.51"), items)[2][2]).toBe("3.74");
   });
+  it("keeps the stars true to the new probability", () => {
+    const now = (p: string, ps: [number, number]) => {
+      const file = compared("-2.51");
+      file.tables[0].rows[1][5].text = p;
+      const at = (value: number, patch: Partial<DataAnalysisResult> = {}) => {
+        const r = groups(0, [0, 1], patch);
+        r.tables[1].rows[0].cells[2] = value;
+        return r;
+      };
+      return updated(file, [entry("a", [at(ps[0]), at(ps[1], newer)])])[1][5];
+    };
+    expect(now("0.014*", [0.01361, 0.2])).toBe("0.200");
+    expect(now("0.014*", [0.01361, 0.004])).toBe("0.004**");
+    expect(now("0.014*", [0.01361, 0.031])).toBe("0.031*");
+    expect(now("0.0004***", [0.0004, 0.2])).toBe("0.2000");
+    // No star in the table asks for none.
+    expect(now("0.200", [0.2, 0.004])).toBe("0.004");
+    // Raised stars, and stars with a meaning of their own, are for the person.
+    expect(now("0.014^*", [0.01361, 0.2])).toBe("!0.014^*");
+    expect(now("0.014**", [0.01361, 0.2])).toBe("!0.014**");
+  });
+  it("gives a number of a starred column its first star, and reads the probability of a relationship beside it", () => {
+    const related = (cells: [number, number][], patch: Partial<DataAnalysisResult> = {}) =>
+      result({ analysis: "correlation", tables: [table("correlations", ["r", "p"], [["V1|V2", ["الرضا", "السهولة"], cells[0]], ["V1|V3", ["الرضا", "الولاء"], cells[1]]])], ...patch });
+    const matrix = thesis([["المتغيران", "معامل الارتباط"], ["الرضا - السهولة", "0.453**"], ["الرضا - الولاء", "0.121"]]);
+    const items = [entry("a", [related([[0.4531, 0.001], [0.1212, 0.3]]), related([[0.2514, 0.03], [0.3127, 0.004]], newer)])];
+    expect(updated(matrix, items).slice(1).map((r) => r[1])).toEqual(["0.251*", "0.313**"]);
+  });
   it("leaves the sign to the person when the groups changed places or nothing shows their order", () => {
     expect(updated(compared("-2.51"), [entry("a", [groups(0), groups(0.2, [1, 0], newer)])])[1][4]).toBe("!-2.51");
     expect(updated(compared("-9.99"), [entry("a", [groups(0)])])[1][4]).toBe("!-9.99");

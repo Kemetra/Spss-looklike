@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { DEFAULT_SAVED, lookOf } from "../look";
+import { DEFAULT_LOOK } from "../look";
 import { reportsOf, tablesBefore } from "./outputExport";
 import type { OutputItem } from "./outputs";
 
-const DEFAULT_LOOK = lookOf(DEFAULT_SAVED);
 const result: DataAnalysisResult = {
   analysis: "descriptives", method: "pearson", outcome: null, group: null, notes: [], completeRows: false, preparation: { codings: [], reversed: [], scores: [] }, missingCodes: [], rowsUsed: 9, rowsTotal: 9,
   fileName: "f.csv", sheet: null, fileSha256: "one", rVersion: "4.3.3", appVersion: "0.1.0", ranAt: "2026-01-01T00:00:00Z",

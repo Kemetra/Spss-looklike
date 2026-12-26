@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptBlock, ScriptResult } from "../types/scripts";
 import type { SpssOutput } from "../types/spssFiles";
-import type { ThesisLook } from "../look";
+import type { KeptLook } from "../look";
 import { readChapter, type Chapter } from "./chapter";
 import { readViva, type Viva } from "./viva";
 import { readPapers, type Papers } from "./papers";
@@ -60,7 +60,7 @@ export interface OutputFile {
   prior?: PriorBoard;
   /** The language of the files, the names in both languages and the words of the supervisor. */
   words?: ThesisWords;
-  look?: ThesisLook;
+  look?: KeptLook;
 }
 
 /** The list as it is kept on this computer between two starts of the app. */

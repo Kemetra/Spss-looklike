@@ -6,23 +6,30 @@ import { useI18n } from "../i18n";
 import { rSetupText, shortVersion } from "../i18n/rSetup";
 import { Disclosure } from "../components/Disclosure";
 import type { ClaudeLinkSession } from "./useClaudeLink";
+import { settingsText } from "../i18n/settings";
 import { AiSettings } from "../components/AiSettings";
+import { Choice } from "../components/Choice";
 import { ClaudeLink } from "../components/ClaudeLink";
 import { MetricCard } from "../components/MetricCard";
+import { MySettings } from "../components/MySettings";
 import { TEXT_SIZES, saveTextSize, savedTextSize } from "../textSize";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
+import { ThesisSettings } from "../components/ThesisSettings";
 
 export const SettingsView: React.FC<{
   runtime: RuntimeSnapshot | null;
   adapters: AdapterSummary[];
   activeWorkspace: Workspace | null;
+  /** The name of the open thesis; null while it has none. */
+  thesis: string | null;
   /** How to get R, while it is missing. */
   rSetup?: React.ReactNode;
   claude: ClaudeLinkSession;
   onRuntimeChange: (rt: RuntimeSnapshot) => void;
-}> = ({ runtime, adapters, activeWorkspace, rSetup, claude, onRuntimeChange }) => {
+}> = ({ runtime, adapters, activeWorkspace, thesis, rSetup, claude, onRuntimeChange }) => {
   const { locale, setLocale, t, tx, tb } = useI18n();
+  const text = settingsText[locale];
   const [size, setSize] = useState(savedTextSize);
   const [customPath, setCustomPath] = useState("");
   const [audit, setAudit] = useState<EnvironmentAuditReport | null>(null);
@@ -71,93 +78,76 @@ export const SettingsView: React.FC<{
     }
   };
 
+  const rWorks = Boolean(runtime?.rAvailable);
+  const rPlace = (
+    <div>
+      <label htmlFor="rscript-path" className="field-label">
+        {t.settings.rPathLabel}
+      </label>
+      <div className="row-wrap">
+        <input id="rscript-path" className="input mono grow" placeholder="C:\\Program Files\\R\\R-4.6.2" value={customPath} onChange={(e) => setCustomPath(e.target.value)} />
+        <button type="button" className="btn" onClick={handleRescan}>
+          {t.settings.rescan}
+        </button>
+      </div>
+      <p className="sheet-meta" style={{ marginTop: 6 }}>
+        {rWorks && runtime?.rscriptPath && (
+          <>
+            <bdi dir="ltr">{runtime.rscriptPath}</bdi>
+            <br />
+          </>
+        )}
+        {tx("Leave it empty and the app looks for R itself.", "اتركه فارغًا ليبحث البرنامج عن R بنفسه.")}
+      </p>
+    </div>
+  );
+
   return (
     <div className="stack stack-page">
-      <h1 className="page-title">{t.settings.title}</h1>
+      <h1 className="page-title">{text.title}</h1>
 
-      <div className="sheet settings-rows">
-        <section>
-          <h2 className="sheet-title">{t.settings.language}</h2>
-          <div className="tabs" role="group" aria-label={t.settings.language}>
-            <button
-              type="button"
-              className="tab-btn"
-              lang="ar"
-              aria-pressed={locale === "ar"}
-              onClick={() => setLocale("ar")}
-            >
-              العربية
-            </button>
-            <button
-              type="button"
-              className="tab-btn"
-              lang="en"
-              aria-pressed={locale === "en"}
-              onClick={() => setLocale("en")}
-            >
-              English
-            </button>
-          </div>
-        </section>
+      <section className="sheet stack" aria-labelledby="screen-settings">
+        <h2 className="sheet-title" id="screen-settings">
+          {text.screen}
+        </h2>
+        <div className="choices">
+          <Choice label={text.language} value={locale} options={[{ value: "ar", label: "العربية", lang: "ar" }, { value: "en", label: "English", lang: "en" }]} onChange={setLocale} />
+          <Choice
+            label={text.textSize}
+            value={size}
+            options={TEXT_SIZES.map((s) => ({ value: s, label: `${s}%` }))}
+            onChange={(s) => {
+              setSize(s);
+              saveTextSize(s);
+            }}
+          />
+        </div>
+      </section>
 
-        <section>
-          <h2 className="sheet-title">{tx("Text size", "حجم الخط")}</h2>
-          <div className="tabs" role="group" aria-label={tx("Text size", "حجم الخط")}>
-            {TEXT_SIZES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className="tab-btn"
-                aria-pressed={size === s}
-                onClick={() => {
-                  setSize(s);
-                  saveTextSize(s);
-                }}
-              >
-                <bdi>{s}%</bdi>
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
+      <ThesisSettings name={thesis} />
 
       <section className="sheet stack">
-        <h2 className="sheet-title">{t.settings.rRuntime}</h2>
+        <h2 className="sheet-title">{text.calculation}</h2>
+        <p>{text.fixed}</p>
+        <Disclosure title={text.why}>
+          <div className="stack">
+            {text.because.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        </Disclosure>
         <p className="page-state" style={{ marginTop: 0, flexWrap: "nowrap" }}>
           {runtime ? (
             <>
-              <StateIcon state={runtime.rAvailable ? "verified" : "locked"} />
-              <span>
-                {runtime.rAvailable && runtime.rVersion ? `R ${shortVersion(runtime.rVersion)}. ` : ""}
-                {tb(runtime.detectionNote)}
-                {runtime.rAvailable && runtime.rscriptPath && <bdi dir="ltr" className="sheet-meta"> {runtime.rscriptPath}</bdi>}
-              </span>
+              <StateIcon state={rWorks ? "verified" : "locked"} />
+              <span>{rWorks && runtime.rVersion ? text.rWorks(shortVersion(runtime.rVersion)) : tb(runtime.detectionNote)}</span>
             </>
           ) : (
             t.common.loading
           )}
         </p>
         {rSetup}
-        <div>
-          <label htmlFor="rscript-path" className="field-label">
-            {t.settings.rPathLabel}
-          </label>
-          <div className="row-wrap">
-            <input
-              id="rscript-path"
-              className="input mono grow"
-              placeholder="C:\Program Files\R\R-4.6.2"
-              value={customPath}
-              onChange={(e) => setCustomPath(e.target.value)}
-            />
-            <button type="button" className="btn" onClick={handleRescan}>
-              {t.settings.rescan}
-            </button>
-          </div>
-          <p className="sheet-meta" style={{ marginTop: 6 }}>
-            {tx("Leave it empty and the app looks for R itself.", "اتركه فارغًا ليبحث البرنامج عن R بنفسه.")}
-          </p>
-        </div>
+        {rWorks ? <Disclosure title={text.rProblem}>{rPlace}</Disclosure> : rPlace}
         {runtimeError && (
           <div className="callout callout-err" role="alert">
             <bdi dir="auto">{tb(runtimeError)}</bdi>
@@ -173,90 +163,87 @@ export const SettingsView: React.FC<{
         )}
       </section>
 
-      <section className="sheet stack">
-        <div className="sheet-header" style={{ marginBottom: 0 }}>
-          <h2 className="sheet-title">{t.settings.envDoctorTitle}</h2>
-          {activeWorkspace && (
+      {activeWorkspace && (
+        <section className="sheet stack">
+          <div className="sheet-header" style={{ marginBottom: 0 }}>
+            <h2 className="sheet-title">{t.settings.envDoctorTitle}</h2>
             <button type="button" className="btn btn-sm" onClick={() => loadAudit(activeWorkspace.id)}>
               {t.settings.reaudit}
             </button>
-          )}
-        </div>
-        {!activeWorkspace ? (
-          <p className="sheet-meta">
-            {tx("Open a study first to check its packages.", "افتح دراسة أولًا لفحص الحزم التي تحتاجها.")}
-          </p>
-        ) : auditError ? (
-          <div className="callout callout-err" role="alert">
-            <bdi dir="auto">{tb(auditError)}</bdi>
           </div>
-        ) : !audit ? (
-          <p className="sheet-meta">{t.common.loading}</p>
-        ) : (
-          <>
-            <div className="row-wrap" style={{ gap: "8px 48px" }}>
-              <MetricCard label={tx("Ready", "جاهزة")} value={audit.matchedCount} />
-              <MetricCard label={tx("Different version", "بإصدار مختلف")} value={audit.mismatchCount} />
-              <MetricCard label={tx("Missing", "ناقصة")} value={audit.missingCount} />
-              <MetricCard
-                label={tx("R version the study uses", "إصدار R المستخدم في الدراسة")}
-                value={audit.rVersionLocked ?? tx("Not recorded", "غير مسجّل")}
-              />
+          {auditError ? (
+            <div className="callout callout-err" role="alert">
+              <bdi dir="auto">{tb(auditError)}</bdi>
             </div>
-            {audit.suggestedRCommands.length > 0 && (
-              <div className="stack">
-                <div className="row-wrap row-between">
-                  <strong>
-                    {tx("To install what is missing, run this in R:", "لتثبيت الناقص، شغّل هذه الأوامر داخل R:")}
-                  </strong>
-                  <button type="button" className="btn btn-sm" onClick={handleCopyCommands}>
-                    <Copy size={14} aria-hidden="true" />
-                    {t.settings.copyCommands}
-                  </button>
-                </div>
-                <pre className="code-block">{audit.suggestedRCommands.join("\n")}</pre>
-                {copiedMsg && (
-                  <span className="sheet-meta" role="status">
-                    {copiedMsg}
-                  </span>
-                )}
+          ) : !audit ? (
+            <p className="sheet-meta">{t.common.loading}</p>
+          ) : (
+            <>
+              <div className="row-wrap" style={{ gap: "8px 48px" }}>
+                <MetricCard label={tx("Ready", "جاهزة")} value={audit.matchedCount} />
+                <MetricCard label={tx("Different version", "بإصدار مختلف")} value={audit.mismatchCount} />
+                <MetricCard label={tx("Missing", "ناقصة")} value={audit.missingCount} />
+                <MetricCard
+                  label={tx("R version the study uses", "إصدار R المستخدم في الدراسة")}
+                  value={audit.rVersionLocked ?? tx("Not recorded", "غير مسجّل")}
+                />
               </div>
-            )}
-            <p className="sheet-meta">{tb(audit.safetyNotice)}</p>
-            {audit.packages.length > 0 && (
-              <Disclosure title={tx("All packages", "كل الحزم")} hint={String(audit.packages.length)}>
-                <div className="table-scroll">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>{tx("Package", "الحزمة")}</th>
-                        <th>{tx("Needed", "المطلوب")}</th>
-                        <th>{tx("Installed", "الموجود")}</th>
-                        <th>{tx("State", "الحالة")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {audit.packages.map((pkg) => (
-                        <tr key={pkg.name}>
-                          <td className="mono">{pkg.name}</td>
-                          <td className="mono">{pkg.requiredVersion ?? tx("any version", "أي إصدار")}</td>
-                          <td className="mono">{pkg.installedVersion ?? "—"}</td>
-                          <td>
-                            <StatusBadge status={pkg.status} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              {audit.suggestedRCommands.length > 0 && (
+                <div className="stack">
+                  <div className="row-wrap row-between">
+                    <strong>
+                      {tx("To install what is missing, run this in R:", "لتثبيت الناقص، شغّل هذه الأوامر داخل R:")}
+                    </strong>
+                    <button type="button" className="btn btn-sm" onClick={handleCopyCommands}>
+                      <Copy size={14} aria-hidden="true" />
+                      {t.settings.copyCommands}
+                    </button>
+                  </div>
+                  <pre className="code-block">{audit.suggestedRCommands.join("\n")}</pre>
+                  {copiedMsg && (
+                    <span className="sheet-meta" role="status">
+                      {copiedMsg}
+                    </span>
+                  )}
                 </div>
-              </Disclosure>
-            )}
-          </>
-        )}
-      </section>
+              )}
+              <p className="sheet-meta">{tb(audit.safetyNotice)}</p>
+              {audit.packages.length > 0 && (
+                <Disclosure title={tx("All packages", "كل الحزم")} hint={String(audit.packages.length)}>
+                  <div className="table-scroll">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>{tx("Package", "الحزمة")}</th>
+                          <th>{tx("Needed", "المطلوب")}</th>
+                          <th>{tx("Installed", "الموجود")}</th>
+                          <th>{tx("State", "الحالة")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {audit.packages.map((pkg) => (
+                          <tr key={pkg.name}>
+                            <td className="mono">{pkg.name}</td>
+                            <td className="mono">{pkg.requiredVersion ?? tx("any version", "أي إصدار")}</td>
+                            <td className="mono">{pkg.installedVersion ?? "—"}</td>
+                            <td>
+                              <StatusBadge status={pkg.status} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Disclosure>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       <AiSettings />
       <ClaudeLink link={claude} />
+      <MySettings onChanged={() => setSize(savedTextSize())} />
 
       <Disclosure title={tx("About this computer and the app", "عن الجهاز والبرنامج")}>
         <div className="stack" style={{ gap: 20 }}>

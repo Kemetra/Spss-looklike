@@ -86,7 +86,7 @@ def main():
 
             page.locator("[data-language-switch]").click()
             shell.go(page, "settings")
-            page.get_by_text("Found on this computer.").wait_for()
+            page.locator(".main-content").get_by_text("is ready.").wait_for()
         print("PASS", SHOTS)
     finally:
         for s in started:

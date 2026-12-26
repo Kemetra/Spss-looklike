@@ -6,7 +6,7 @@ import { SURVEY_POINTS, SURVEY_TITLES } from "./surveyReport";
 import type { DataAnalysisResult, DatasetSummary, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import { renamed } from "./repeat";
-import { rewrite } from "./thesisUpdate";
+import { P_KEYS, rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
 /**
@@ -73,6 +73,8 @@ interface Slot {
   sure: boolean;
   /** The method that the heading, or else the table, names for the errors. */
   errors: "ordinary" | "robust" | "other";
+  /** The most stars that this table puts after a number under the same heading. */
+  stars: number;
   done: boolean;
 }
 /** Numbers of one thesis row that stand under the same heading, so they come from the same place. */
@@ -367,7 +369,7 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
       // Ordinary and robust errors can stand side by side, and each comes from its own result.
       const errors = titles.some(namesOrdinaryErrors) ? "ordinary" : titles.some(namesOtherErrors) ? methodOf(titles) : methodOfTable;
       if (errors !== methodOfTable) group += `|${errors}`;
-      const slots = numbers.map((number, index) => ({ cell, index, number, keys: keys[index] ?? null, sure: isPlain(ownHeading ?? rowStatistic ?? ""), errors, done: false }));
+      const slots = numbers.map((number, index) => ({ cell, index, number, keys: keys[index] ?? null, sure: isPlain(ownHeading ?? rowStatistic ?? ""), errors, stars: 0, done: false }));
       // A variable against itself.
       const itself = titles.length > 0 && names.some((n) => titles.some((t) => words(t).join(" ") === words(n).join(" ")));
       if (itself && slots.every((s) => Math.abs(s.number.value) === 1)) {
@@ -452,7 +454,27 @@ function change(f: Fit, slot: Slot, from: Line, key: string): CheckedNumber["cha
   if (!number.span || (number.bound && !["p", "p_holm", "p_exact"].includes(key))) return null;
   const [start, end] = number.span;
   const text = rewrite(cell.text.slice(start, end), number.decimals, value, key);
-  return text === null ? null : { start, end, text };
+  if (text === null) return null;
+  const [, between, raised, old] = STARS_AFTER.exec(cell.text.slice(end))!;
+  const stars = newStars(f.line, slot, from, key, value, old.length);
+  if (stars === old.length) return { start, end, text };
+  // Raised stars are apart from their number, and stars that say something else are the person's to change.
+  return stars === null || raised ? null : { start, end: end + between.length + old.length, text: `${text}${between}${"*".repeat(stars)}` };
+}
+
+const STARS_AFTER = /^([\s\u200e\u200f]*?)(\^?)(\**)/;
+/** The usual stars; three of them only where the table has three. */
+const starsOf = (p: number, most: number) => (p < 0.001 && most > 2 ? 3 : p < 0.01 ? 2 : p < 0.05 ? 1 : 0);
+/** How many stars belong after the new number. Null when the old ones do not follow the usual rule. */
+function newStars(line: Line, slot: Slot, from: Line, key: string, value: number, old: number): number | null {
+  if (slot.stars === 0) return 0;
+  const { number } = slot;
+  if (P_KEYS.has(key)) return starsOf(number.bound === "<" ? number.value / 2 : number.value, slot.stars) === old ? starsOf(value, slot.stars) : null;
+  const known = [...P_KEYS].filter((k) => from.cells.has(k));
+  if (known.length === 0) return old;
+  // What an earlier version of the result had shows which probability the stars stand for.
+  const meant = line === from ? known[0] : known.find((k) => line.cells.has(k) && starsOf(line.cells.get(k)!, slot.stars) === old);
+  return meant === undefined ? null : starsOf(from.cells.get(meant)!, slot.stars);
 }
 
 function settle(f: Fit, saved: Saved) {
@@ -486,6 +508,11 @@ function checkUnits(units: Unit[], saved: Saved): boolean {
     const bare = unit.slots.filter((s) => s.keys === null && Math.abs(s.number.value) <= 1 && s.number.decimals > 1);
     if (bare.length > 0 && saved.pairs.some((l) => l.names.every((n) => n.some((w) => holds(unit.own, w))))) for (const slot of bare) [slot.keys, slot.sure] = [["r"], true];
   }
+  const starred = new Map<string, number>();
+  const all = units.flatMap((u) => u.slots);
+  const heading = (s: Slot) => s.keys?.join("|") ?? "";
+  for (const s of all) starred.set(heading(s), Math.max(starred.get(heading(s)) ?? 0, /\*+/.exec(s.cell.text)?.[0].length ?? 0));
+  for (const s of all) s.stars = starred.get(heading(s))!;
 
   const byWord = new Map<string, string[][]>();
   for (const n of saved.names) byWord.set(n[0], [...(byWord.get(n[0]) ?? []), n]);

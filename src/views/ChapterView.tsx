@@ -478,7 +478,8 @@ const ChapterReview: React.FC<{ settings: AiSettingsValue; chapter: Chapter; ite
   const results = useMemo(() => {
     const own = items.filter((i) => isLinked(chapter, i.id));
     return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale).map((r) => r.text);
-  }, [chapter, items, words, locale]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- The numbers in it are written as the look says.
+  }, [chapter, items, words, locale, look]);
   return <ReviewPanel key={locale} settings={settings} report={report} results={results} />;
 };
 

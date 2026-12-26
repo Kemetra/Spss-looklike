@@ -38,6 +38,7 @@ import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { Added, Addition, Progress } from "../types/responses";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
+import type { SettingsFile } from "../settingsFile";
 import type { SavedSession } from "../views/analysisChoices";
 import type { HistoryStep } from "../views/history";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
@@ -189,6 +190,8 @@ export const api = {
   saveAnalysisHistory: (steps: HistoryStep[]) => callBackend<void>("save_analysis_history", { steps }),
   loadAnalysisHistory: () => callBackend<unknown>("load_analysis_history"),
   saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
+  /** The settings have a file of their own kind, written and checked in the same way. */
+  saveSettingsFile: (path: string, doc: SettingsFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   /** A name that no file has yet, for the second copy of a file. */
   freePath: (path: string, ending: string) => callBackend<string>("free_path", { path, ending }),

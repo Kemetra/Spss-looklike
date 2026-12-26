@@ -137,7 +137,7 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     const v = value(k);
     return v !== null && (higherIsBetter(k) ? v >= limits[k] : v <= limits[k]);
   };
-  const list = (keys: Guide[]) => keys.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format("cfi", value(k))}`)).join(locale === "ar" ? "، " : ", ");
+  const list = (keys: Guide[]) => keys.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format(k, value(k))}`)).join(locale === "ar" ? "، " : ", ");
   const outside = GUIDES.filter((k) => !passes(FAIR, k));
   if (GUIDES.every((k) => passes(GOOD, k))) {
     say(`The model fits the data well by the usual guides: ${list(GUIDES)}.`, `النموذج يطابق البيانات جيدًا حسب الحدود الإرشادية المعتادة: ${list(GUIDES)}.`);
@@ -259,7 +259,7 @@ export function measurementFigure(result: DataAnalysisResult, structure: Structu
         name: c.name,
         items: c.items.map((name) => {
           const i = t?.rows.findIndex((r) => same(r.label, [name])) ?? -1;
-          return { name, text: i < 0 ? "" : format("beta", at(t, i, "beta")) };
+          return { name, text: i < 0 ? "" : format("loading", at(t, i, "beta")) };
         }),
       };
     }),

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { namePlaces } from "../components/namePlaces";
 import { sharedHeadings } from "../components/ReportBody";
 import type { DataAnalysisResult, ReportFigure, ResultTable } from "../types/dataAnalysis";
-import { DEFAULT_SAVED, lookOf } from "../look";
+import { DEFAULT_LOOK } from "../look";
 import { buildReport } from "./analysisReport";
 import { figureWords } from "./figureWords";
 import { hasPeople, reportsOf } from "./outputExport";
@@ -131,7 +131,7 @@ describe("places and marks", () => {
     expect(title).toBe(`${heading!.name}: ${heading!.about}`);
     // A result that the person named says under its name what it is.
     const item: OutputItem = { id: "1", kind: "analysis", title: "My second question", addedAt: "x", aiDraft: null, made: null, result: model };
-    expect(reportsOf([item], "en", lookOf(DEFAULT_SAVED))[0].heading).toEqual({ name: "My second question", about: title });
+    expect(reportsOf([item], "en", DEFAULT_LOOK)[0].heading).toEqual({ name: "My second question", about: title });
   });
 });
 
@@ -187,12 +187,12 @@ describe("everything behind a model, for the page in a browser", () => {
 
   it("leaves the people out when asked", () => {
     const item = { kind: "analysis", id: "1", title: "", result: full, aiDraft: null, made: null } as OutputItem;
-    const titles = (people: boolean) => reportsOf([item], "en", lookOf(DEFAULT_SAVED), 0, true, people)[0].printout!.tables.map((t) => t.title);
+    const titles = (people: boolean) => reportsOf([item], "en", DEFAULT_LOOK, 0, true, people)[0].printout!.tables.map((t) => t.title);
     expect(hasPeople([item])).toBe(true);
     expect(titles(true)).toContain("Answers of each person");
     expect(titles(false)).not.toContain("Answers of each person");
     expect(titles(false)).toContain("Path coefficients");
-    expect(reportsOf([item], "en", lookOf(DEFAULT_SAVED), 0, true)[0].sources!.length).toBeGreaterThan(1);
+    expect(reportsOf([item], "en", DEFAULT_LOOK, 0, true)[0].sources!.length).toBeGreaterThan(1);
   });
 });
 

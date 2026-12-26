@@ -565,6 +565,10 @@ export interface AnalysisReport {
   heading?: { name: string; about: string };
   /** What the file is and who is in it, for the top of a report. */
   facts?: [name: string, value: string][];
+  /** What the numbers rest on, for the person who has to say it: the level, the intervals, the file and the programs. On the screen it takes the place of the last footnote. */
+  how?: [name: string, value: string][];
+  /** The copy of the data that the result rests on, for a reader who does not open `how`. */
+  from?: string;
   /** Tables and drawings for the reader who asks for more. They have no numbers of their own, and stay out of Word, PDF and the chapter. */
   more?: { tables: AnalysisReport["tables"]; figures: ReportFigure[]; notes: string[] };
   /** Everything else that a printed report of a model has. Only the page for a browser has room for it. */

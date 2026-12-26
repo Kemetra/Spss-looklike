@@ -78,5 +78,5 @@
 .recent .btn { background: none; box-shadow: none; }
 
 /* It stays in sight while the page is scrolled, because a file can be saved from far down. */
-.thesis-notice { position: sticky; z-index: 30; top: calc(10px - var(--page-top)); margin-bottom: var(--sp-4); box-shadow: var(--shadow-card); }
+.thesis-notice { align-items: center; position: sticky; z-index: 30; top: calc(10px - var(--page-top)); margin-bottom: var(--sp-4); box-shadow: var(--shadow-card); }
 .thesis-notice > div { flex: 1; }

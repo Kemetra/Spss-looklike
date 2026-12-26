@@ -37,7 +37,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  min-width: 6.5rem;
   min-height: 38px;
   padding: 0 12px;
   border: 1px solid var(--shell-line);
@@ -640,16 +640,15 @@
   width: calc(348px * var(--text-scale, 1));
 }
 
+/* Its parts stand in the bar themselves: the name gives way, and the state and the button never do. */
 .top-thesis {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+  display: contents;
   font-size: var(--text-sm);
   white-space: nowrap;
 }
 
 .top-thesis bdi {
+  min-width: 5rem;
   max-width: 17rem;
   overflow: hidden;
   color: var(--text-primary);
@@ -832,22 +831,61 @@
   color: var(--text-muted);
 }
 
-/* A setting: its name at one side, its choices at the other. */
-.settings-rows {
-  padding-block: 8px;
-}
-
-.settings-rows > section {
-  display: flex;
-  flex-wrap: wrap;
+/* A setting: its name at one side, its choices at the other, and what it means below its name. */
+.choices > .choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
+  gap: 2px 16px;
   padding-block: 12px;
 }
 
-.settings-rows > section + section {
+.choices > .choice + .choice {
   border-top: 1px solid var(--border-subtle);
+}
+
+.choice-label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.choice .tabs {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.choice-hint {
+  grid-column: 1;
+}
+
+/* Nothing below the name: it stands in the middle. */
+.choice-label:nth-last-child(2) {
+  grid-row: 1 / span 2;
+}
+
+@media (max-width: 720px) {
+  .choices > .choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choice .tabs {
+    grid-row: auto;
+    grid-column: 1;
+    justify-self: start;
+  }
+}
+
+#thesis-settings {
+  scroll-margin-top: 28px;
+}
+
+.settings-new {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-found {
+  flex-direction: column;
 }
 
 /* ---------- Layout helpers ---------- */
@@ -2270,6 +2308,30 @@ ul.prose {
   .top-line {
     display: none;
   }
+
+  .topbar {
+    column-gap: 10px;
+  }
+
+  /* The search field takes the room that is left, and its words need it more than its key does. */
+  .topbar-end {
+    flex: 1 0 auto;
+    justify-content: flex-end;
+  }
+
+  .find {
+    flex: 1 1 auto;
+    width: 8.5rem;
+    max-width: 17rem;
+  }
+
+  .find > kbd {
+    display: none;
+  }
+
+  .find > input {
+    padding-inline-end: 12px;
+  }
 }
 
 /* A very narrow window: the menu becomes one line that slides sideways. */
@@ -2292,6 +2354,7 @@ ul.prose {
 
   .find {
     flex: 1;
+    max-width: none;
   }
 
   .find-list {

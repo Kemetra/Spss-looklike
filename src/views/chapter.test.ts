@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resultForAi } from "../ai";
-import { DEFAULT_SAVED, lookOf } from "../look";
+import { DEFAULT_LOOK } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, decide, disagreements, isLinked, mixesVersions, parseHypotheses, readChapter, resolve, suggest, tableKeys, type Chapter, type Hypothesis, type LinkedResult } from "./chapter";
@@ -17,7 +17,7 @@ const items: OutputItem[] = Object.keys(results).map((id) => item(id));
 const link = (itemId: string, patch: Partial<LinkedResult> = {}): LinkedResult => ({ itemId, findings: null, expected: null, skip: [], ...patch });
 const hypothesis = (text: string, linked: LinkedResult[], patch: Partial<Hypothesis> = {}): Hypothesis => ({ id: text, text, kind: "research", results: linked, comment: "", ...patch });
 const chapterOf = (hypotheses: Hypothesis[], patch: Partial<Chapter> = {}): Chapter => ({ ...NEW_CHAPTER, hypotheses, ...patch });
-const look = lookOf(DEFAULT_SAVED);
+const look = DEFAULT_LOOK;
 const textOf = (r: AnalysisReport) => r.blocks!.flatMap((b) => ("text" in b ? [b.text] : []));
 const tablesOf = (r: AnalysisReport) => r.blocks!.filter((b): b is Extract<ReportBlock, { type: "table" }> => b.type === "table");
 const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en"), h.text);

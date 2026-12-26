@@ -104,10 +104,10 @@ def main():
             compare()
             shell.go(page, "outputs")
             expect(entries).to_have_count(2)
-            expect(page.locator(".main-content")).to_contain_text("باسم «رضا الموظفين - نسخة»")
+            expect(page.locator(".main-content")).to_contain_text("البيانات: «رضا الموظفين - نسخة»")
             shot("4-result")
             entries.first.click()
-            expect(page.locator(".main-content")).not_to_contain_text("باسم «")
+            expect(page.locator(".main-content")).not_to_contain_text("البيانات: «")
 
             # 5. Another file, and back: nothing that was done is lost.
             open_file(second)

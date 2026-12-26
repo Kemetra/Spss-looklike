@@ -128,3 +128,30 @@ describe("a covariance model with an arrow left out", () => {
     expect(all(results.sem)).not.toContain("These come from the measurement model");
   });
 });
+
+describe("a result that was saved by an earlier version", () => {
+  /** The same result as the earlier version saved it: without the number of the rules. */
+  const earlier = (r: DataAnalysisResult) => {
+    const old = structuredClone(r);
+    delete old.engine;
+    return old;
+  };
+  it("is not described by rules that came after it", () => {
+    const rules: [string, string][] = [
+      ["growth_later", "The start is the first measurement."],
+      ["few_choices", "N - 1"],
+      ["counts_wide", "observed information"],
+      ["find_factors", "again with what each item shares"],
+    ];
+    for (const [name, words] of rules) {
+      expect(all({ ...results[name], engine: 2 }), name).toContain(words);
+      expect(all(earlier(results[name])), name).not.toContain(words);
+    }
+    expect(all(earlier(results.growth_later))).toContain("The start is time 0.");
+    const whole = (r: DataAnalysisResult) => JSON.stringify(buildReport(r, "en"));
+    const power = structuredClone(results.pls);
+    power.tables.push({ id: "pls_power", subject: null, columns: [], rows: [] } as unknown as ResultTable);
+    expect(whole({ ...power, engine: 2 })).toContain("for tests to both sides like all the tests here");
+    expect(whole(earlier(power))).toContain("for a test to one side");
+  });
+});
