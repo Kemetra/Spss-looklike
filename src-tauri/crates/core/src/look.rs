@@ -2,7 +2,7 @@
 //! never touches a number.
 
 use crate::export_docs::{w_line, xml_escape, SimpleTable};
-use crate::table_shape::{has_two_rows, plain, shape, term_of, PAGE, SIDE};
+use crate::table_shape::{has_two_rows, one_letter, plain, shape, term_of, PAGE, SIDE};
 use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder};
 use std::fmt::Write as _;
 
@@ -357,7 +357,14 @@ impl Look {
         }
         let heading = |text: &str| w_line(text, "Head", rtl, "", &letters);
         for (over, cells) in head_rows(table) {
-            let _ = write!(xml, "{START}<w:tblHeader/></w:trPr>");
+            let height = match has_two_rows(table) && !over {
+                true => format!(
+                    r#"<w:trHeight w:val="{:.0}" w:hRule="atLeast"/>"#,
+                    shape.lower_heads(table)
+                ),
+                false => String::new(),
+            };
+            let _ = write!(xml, "{START}{height}<w:tblHeader/></w:trPr>");
             for head in cells {
                 let at = Place {
                     column: head.column,
@@ -409,7 +416,7 @@ impl Look {
                         ),
                         &own,
                     ),
-                    None if column == 0 => w_line(text, "CellName", rtl, "", &own),
+                    None if column == 0 => w_line(&one_letter(text), "CellName", rtl, "", &own),
                     None => w_line(text, "Cell", rtl, "", &own),
                 };
                 cell(&mut xml, at, 1, "", &inside);

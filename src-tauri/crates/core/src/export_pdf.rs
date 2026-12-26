@@ -4,7 +4,7 @@
 
 use crate::export_docs::{Bars, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Tone};
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
-use crate::table_shape::{has_two_rows, plain, shape, term_of, with_marks, SIDE};
+use crate::table_shape::{has_two_rows, one_letter, plain, shape, term_of, with_marks, SIDE};
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 use typst::diag::{FileError, FileResult};
@@ -263,16 +263,19 @@ impl Writer<'_> {
                             quoted(&plain(text))
                         ),
                     ),
-                    None => (
-                        if column == 0 { "start" } else { "center" },
-                        format!("text({})", words(text, rtl)),
-                    ),
+                    None if column == 0 => {
+                        ("start", format!("text({})", words(&one_letter(text), rtl)))
+                    }
+                    None => ("center", format!("text({})", words(text, rtl))),
                 };
                 code.push_str(&cell(at, 1, 1, align, &inside));
             }
         }
         code.push_str(")\n");
         self.block(&code, whole);
+        if !table.note.is_empty() {
+            self.note(&table.note, rtl);
+        }
     }
 
     /// `drawn`: the picture as an SVG with its words, which stay words in the file.

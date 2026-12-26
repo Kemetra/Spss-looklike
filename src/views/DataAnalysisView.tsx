@@ -17,7 +17,7 @@ import { CataloguePanel, GuideFacts } from "./CataloguePanel";
 import { rememberKind, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
 import { titleOf } from "./outputExport";
-import { withoutPeople } from "./publication";
+import { asHandedIn, withoutPeople } from "./publication";
 import { openEntry } from "./dataShelf";
 import type { useOutputs } from "./useOutputs";
 import { AskPanel } from "./AskPanel";
@@ -272,6 +272,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     const range: [number, number] | null = o?.type === "score" ? [o.min, o.max] : null;
     return items.length > 0 && !items[0].startsWith("S") ? [{ key: c.key, name: c.name, items, range }] : [];
   });
+  // How far their answers may go is not known from a name, so nothing is said about it.
+  const found = useMemo(() => (data ? suggestAxes(data, preparation).map(({ name, items }) => ({ name, items, range: null })) : []), [data, preparation]);
   const openControl = api.isTauri() ? (
     <button type="button" className="btn btn-primary" onClick={chooseFile} disabled={busy !== null}>
       <FolderOpen size={16} aria-hidden="true" />
@@ -328,7 +330,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         name: (l) => inLanguage(l).title,
         ext: "docx",
         write: (dest, l, say) => {
-          const shown = numberTables(withoutPeople(inLanguage(l)), tableLook);
+          const shown = numberTables(asHandedIn(withoutPeople(inLanguage(l))), tableLook);
           return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
         },
       });
@@ -545,7 +547,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
             )}
 
             {form.model && <ModelPicker model={form.model} choices={choices} change={change} />}
-            {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} />}
+            {form.structure && <StructurePicker form={form.structure} choices={choices} change={change} axes={axes} found={found} />}
             {form.cause && <CauseMapPicker cause={form.cause} columns={columns} change={change} />}
 
             {form.many && !(kind === "item_table" && axes.length === 0) && (

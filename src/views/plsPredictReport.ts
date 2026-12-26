@@ -115,7 +115,22 @@ export function describePredict(result: DataAnalysisResult, { locale, label, num
   const [items, average, lines] = [find("pls_predict"), find("pls_cvpat_average"), find("pls_cvpat_lines")];
   if (!items || !average) return { paragraphs, notes, figures };
   const quote = (n: string) => L([`“${n}”`, `«${n}»`]);
-  for (const { label: axis } of average.rows.filter((r) => r.label.key !== "overall").slice(0, MOST_TOLD)) {
+  const axes = average.rows.filter((r) => r.label.key !== "overall");
+  if (axes.length > MOST_TOLD) {
+    // A large model says the same in fewer sentences, and leaves no axis out.
+    const names = (which: (key: string) => boolean) => axes.filter((r) => which(r.label.key)).map((r) => quote(label(r.label))).join(L([", ", "، "]));
+    const sure = (t: ResultTable | undefined, key: string) => ((p) => p !== null && p < 0.05)(at(t, key, "p"));
+    const better = (t: ResultTable | undefined, key: string) => sure(t, key) && (at(t, key, "gap") ?? 0) < 0;
+    const worse = (t: ResultTable | undefined, key: string) => sure(t, key) && (at(t, key, "gap") ?? 0) > 0;
+    const told: [string, Pair][] = [
+      [names((k) => better(average, k)), ["For people it has not seen, the model predicts these better than their average does", "مع أشخاص لم يرهم النموذج، توقعه أفضل من المتوسط لهذه المحاور"]],
+      [names((k) => at(average, k, "p") !== null && !sure(average, k)), ["There is no sufficient evidence that it predicts these better than simply giving everyone the average", "لا توجد أدلة كافية على أن توقعه أفضل من إعطاء الجميع المتوسط لهذه المحاور"]],
+      [names((k) => worse(average, k)), ["It predicts these less well than simply giving everyone the average", "توقعه أضعف من إعطاء الجميع المتوسط لهذه المحاور"]],
+      [names((k) => worse(lines, k)), ["A linear regression on all the items predicts these better, so the items may hold more than the model uses", "الانحدار الخطي على كل الفقرات يتوقع هذه المحاور أفضل منه، فقد تكون في الفقرات معلومات لا يستخدمها النموذج"]],
+    ];
+    for (const [which, words] of told) if (which) paragraphs.push(`${L(words)}: ${which}.`);
+  }
+  for (const { label: axis } of axes.length > MOST_TOLD ? [] : axes) {
     const name = quote(label(axis));
     const [gap, p] = [at(average, axis.key, "gap"), at(average, axis.key, "p")];
     if (gap === null || p === null) continue;

@@ -2,6 +2,7 @@ import React from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { Chart } from "./Chart";
+import { useWidth } from "./drawingRoom";
 import { ticks } from "./ticks";
 import { Words, widthOf } from "./Words";
 import "../styles/detail-figures.css";
@@ -23,7 +24,7 @@ export const LevelsFigure: React.FC<{ figure: Levels }> = ({ figure: { caption, 
   // One guide is named over the drawing, so that the columns have all of its width. Several stand beside their lines.
   const beside = guides.length > 1;
   // A page shows two of them side by side, so a drawing of few columns is narrow and its letters stay large.
-  const w = rows.length > 6 ? 720 : beside ? 560 : 460;
+  const w = useWidth((beside ? 162 : 58) + 48 * rows.length, rows.length > 6 ? 720 : beside ? 560 : 460);
   const h = 330;
   const area = { left: 46, right: w - (beside ? 116 : 12), top: 20, bottom: h - 58 };
   const values = rows.map((r) => r.value);
@@ -88,9 +89,9 @@ export const LevelsFigure: React.FC<{ figure: Levels }> = ({ figure: { caption, 
 export const SpreadFigure: React.FC<{ figure: Spread }> = ({ figure: { caption, of } }) => {
   const { locale } = useI18n();
   const ar = locale === "ar";
-  const across = of.length === 1 ? 1 : 2;
-  const [w, gap, tall, foot] = [720, 32, 96, 26];
-  const each = across === 1 ? 460 : (w - gap) / 2;
+  const [w, gap, tall, foot] = [useWidth(340), 32, 96, 26];
+  const across = of.length === 1 || w < 600 ? 1 : 2;
+  const each = across === 1 ? Math.min(w, 460) : (w - gap) / 2;
   const row = tall + foot + 44;
   const [low, high] = [Math.min(0, ...of.map((s) => s.start)), Math.max(0, ...of.map((s) => s.start + s.step * s.bars.length))];
   const x = (v: number) => 14 + ((v - low) / (high - low)) * (each - 28);

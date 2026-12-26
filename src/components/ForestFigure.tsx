@@ -1,6 +1,7 @@
 import React from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
+import { FULL, useWidth } from "./drawingRoom";
 import { ticks } from "./ticks";
 import { Words, inLines, widthOf } from "./Words";
 
@@ -20,8 +21,12 @@ function ratioTicks(low: number, high: number): number[] {
 const MARKS = /[\u200e\u200f\u2066-\u2069]/g;
 const NAME = 13;
 const HEAD = 12.5;
+const LINES = 3;
 const GAP = 16;
-const WIDTH = 720;
+/** The least that a scale needs to be read. */
+const SCALE = 180;
+/** The least that a long name needs, in two lines. In a narrow place it has a little less. */
+const [ROOMY, TIGHT] = [150, 116];
 
 /** One row for each estimate: its name, its place with the 95% interval around it, and its numbers in columns, as journals print it. */
 export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: about, title, none, ratio, heads = [], rows } }) => {
@@ -33,33 +38,41 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
   const numbers = columns.reduce((a, b) => a + b + GAP, 0);
   const weightOf = (r: Forest["rows"][number]) => (r.total ? 600 : 400);
   const longest = Math.max(...rows.map((r) => widthOf(r.name, NAME, weightOf(r)))) * 1.06 + 4;
-  const names = Math.min(longest, Math.max(150, Math.min(250, WIDTH - numbers - 260)));
-  const plot = { from: names + GAP, to: WIDTH - numbers - GAP / 2 };
-  const tall = rows.some((r) => inLines(r.name, names, 2, NAME, weightOf(r)).length > 1) ? 46 : 34;
+  const wide = useWidth(Math.min(longest, TIGHT) + numbers + GAP * 1.5 + SCALE);
+  const names = Math.min(longest, Math.max(wide < FULL ? TIGHT : ROOMY, Math.min(250, wide - numbers - 260)));
+  const plot = { from: names + GAP, to: wide - numbers - GAP / 2 };
+  const lines = Math.max(...rows.map((r) => inLines(r.name, names, LINES, NAME, weightOf(r)).length));
+  const tall = 34 + 13 * (lines - 1);
   const head = heads.length > 0 ? 28 : 4;
   const bottom = head + rows.length * tall + 4;
   // In Arabic the names stand on the right. The scale of numbers runs from left to right in both languages.
-  const side = (v: number) => (ar ? WIDTH - v : v);
+  const side = (v: number) => (ar ? wide - v : v);
   const [left, right] = [Math.min(side(plot.from), side(plot.to)) + 10, Math.max(side(plot.from), side(plot.to)) - 10];
   const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value, r.total?.low ?? r.value, r.total?.high ?? r.value]);
   const xs = (ratio ? ratioTicks : ticks)(Math.min(none ?? Infinity, ...ends), Math.max(none ?? -Infinity, ...ends));
   const place = (v: number) => (ratio ? Math.log(v) : v);
   const x = (v: number) => left + ((place(v) - place(xs[0])) / (place(xs[xs.length - 1]) - place(xs[0]))) * (right - left);
+  // Where the numbers of the scale would touch, every other one is written, and the one of no difference stays.
+  const gaps = xs.slice(1).map((v, i) => x(v) - x(xs[i]));
+  const every = Math.min(...gaps) < Math.max(...xs.map((v) => widthOf(String(v), NAME))) + 8 ? 2 : 1;
+  const first = Math.max(0, xs.indexOf(none ?? NaN)) % every;
   const heaviest = Math.max(...rows.map((r) => r.weight ?? 0));
   const centre = columns.map((w, c) => side(plot.to + GAP / 2 + columns.slice(0, c).reduce((a, b) => a + b + GAP, 0) + (w + GAP) / 2));
   const words = { direction: ar ? ("rtl" as const) : ("ltr" as const) };
   return (
-    <svg className="line-figure forest-figure" viewBox={`0 0 ${WIDTH} ${bottom + (about === title ? 26 : 48)}`} style={{ maxWidth: `${WIDTH / 16}rem` }} role="img" aria-label={caption}>
+    <svg className="line-figure forest-figure" viewBox={`0 0 ${wide} ${bottom + (about === title ? 26 : 48)}`} style={{ maxWidth: `${wide / 16}rem` }} role="img" aria-label={caption}>
       {heads.map((h, c) => (
         <Words key={h} className="forest-head" text={h} x={centre[c]} y={12} room={columns[c] + GAP} most={1} size={HEAD} weight={600} />
       ))}
-      {heads.length > 0 && <line x1={0} x2={WIDTH} y1={head - 3} y2={head - 3} stroke="var(--border-strong)" />}
-      {xs.map((v) => (
+      {heads.length > 0 && <line x1={0} x2={wide} y1={head - 3} y2={head - 3} stroke="var(--border-strong)" />}
+      {xs.map((v, i) => (
         <g key={v}>
           <line x1={x(v)} x2={x(v)} y1={head} y2={bottom} stroke="var(--border-subtle)" />
-          <text x={x(v)} y={bottom + 18} textAnchor="middle" direction="ltr">
-            {v}
-          </text>
+          {i % every === first && (
+            <text x={x(v)} y={bottom + 18} textAnchor="middle" direction="ltr">
+              {v}
+            </text>
+          )}
         </g>
       ))}
       <line x1={left} x2={right} y1={bottom} y2={bottom} stroke="var(--border-strong)" />
@@ -71,11 +84,11 @@ export const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, 
         const fill = r.clear || none === null ? "var(--accent)" : "var(--surface-paper)";
         return (
           <g key={i} className="forest-row">
-            <rect x={0} y={y - tall / 2} width={WIDTH} height={tall} fill="transparent">
+            <rect x={0} y={y - tall / 2} width={wide} height={tall} fill="transparent">
               <title>{r.text}</title>
             </rect>
-            {i > 0 && <line x1={0} x2={WIDTH} y1={y - tall / 2} y2={y - tall / 2} stroke="var(--border-subtle)" />}
-            <Words className="forest-name" text={r.name} x={side(0)} y={y} room={names} size={NAME} weight={weightOf(r)} side={ar ? "right" : "left"} />
+            {i > 0 && <line x1={0} x2={wide} y1={y - tall / 2} y2={y - tall / 2} stroke="var(--border-subtle)" />}
+            <Words className="forest-name" text={r.name} x={side(0)} y={y} room={names} most={LINES} size={NAME} weight={weightOf(r)} side={ar ? "right" : "left"} />
             {cells[i].map((text, c) => (
               <text key={c} className="forest-cell" x={centre[c]} y={y + 4.5} textAnchor="middle" direction="ltr" style={{ fontSize: NAME, fontWeight: weightOf(r) }}>
                 {text}

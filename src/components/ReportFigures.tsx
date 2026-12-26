@@ -1,6 +1,7 @@
 import { listInOrder } from "../look";
 import { shade, shadeInk } from "../shades";
-import React, { useId, useRef } from "react";
+import React, { useCallback, useContext, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useI18n } from "../i18n";
 import { Chart, type ChartKey } from "./Chart";
 import { DiagramCanvas } from "./DiagramCanvas";
@@ -14,13 +15,15 @@ import { StructureDiagram } from "./StructureDiagram";
 import { ForestFigure } from "./ForestFigure";
 import { LargeDrawing } from "./LargeDrawing";
 import { SaveDrawing } from "./SaveDrawing";
-import { svgFile } from "./pictureFile";
+import { DrawingRoom, FULL, unitsIn, useWidth } from "./drawingRoom";
+import { smallestLetters, svgFile } from "./pictureFile";
 import { LevelsFigure, SpreadFigure } from "./DetailFigures";
 import { WholeModelDiagram } from "./WholeModelDiagram";
 import { BoxesFigure, DotsFigure, MatrixFigure, StackedFigure } from "./TableFigures";
 import { Words, widthOf } from "./Words";
 import { namePlaces } from "./namePlaces";
 import { ticks } from "./ticks";
+import { useRoom } from "./useRoom";
 
 type Paths = Extract<ReportFigure, { type: "paths" }>;
 type Lines = Extract<ReportFigure, { type: "lines" }>;
@@ -30,22 +33,21 @@ type Profiles = Extract<ReportFigure, { type: "profiles" }>;
 type Priorities = Extract<ReportFigure, { type: "priorities" }>;
 type Point = readonly [x: number, y: number];
 
-const WIDTH = 720;
 const BOX = { w: 164, h: 58 };
 
 /** Centres of the boxes: the factor, the mediators in their order, the result. Read from the left. */
-function placeBoxes({ mediators, serial }: PathModel): { at: Point[]; height: number } {
+function placeBoxes({ mediators, serial }: PathModel, wide: number): { at: Point[]; height: number } {
   const k = mediators.length;
-  const [left, right] = [BOX.w / 2 + 2, WIDTH - BOX.w / 2 - 2];
+  const [left, right] = [BOX.w / 2 + 2, wide - BOX.w / 2 - 2];
   if (!serial) {
     // One above another, over the direct arrow.
-    const at = mediators.map((_, i): Point => [WIDTH / 2, BOX.h / 2 + 2 + i * (BOX.h + 26)]);
+    const at = mediators.map((_, i): Point => [wide / 2, BOX.h / 2 + 2 + i * (BOX.h + 26)]);
     const base = k * (BOX.h + 26) + BOX.h;
     return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
   }
   // On an arc: a straight line between two of its points never runs through a third one.
   const top = BOX.h / 2 + 2;
-  const middle: Point[] = k === 3 ? [[WIDTH / 2, top]] : [[WIDTH / 2 - 108, top], [WIDTH / 2 + 108, top]];
+  const middle: Point[] = k === 3 ? [[wide / 2, top]] : [[wide / 2 - 108, top], [wide / 2 + 108, top]];
   const at: Point[] = k === 2 ? middle : [[left + 16, top + 110], ...middle, [right - 16, top + 110]];
   const base = top + (k === 2 ? 150 : 310);
   return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
@@ -75,9 +77,11 @@ function placeNumbers(boxes: Point[], arrows: { from: number; to: number }[]): P
 export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; label: string }> = ({ model, paths, label }) => {
   const { locale } = useI18n();
   const id = useId();
-  const { at, height } = placeBoxes(model);
+  // Between two boxes stays room for an arrow and its number.
+  const wide = useWidth(model.serial && model.mediators.length > 1 ? FULL : 3 * BOX.w + 100);
+  const { at, height } = placeBoxes(model, wide);
   // Arabic reads the model from the right.
-  const boxes = at.map(([x, y]): Point => [locale === "ar" ? WIDTH - x : x, y]);
+  const boxes = at.map(([x, y]): Point => [locale === "ar" ? wide - x : x, y]);
   const last = boxes.length - 1;
   const names = [model.focal, ...model.mediators, model.outcome];
   const all =
@@ -87,7 +91,7 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
     );
   const numbers = placeNumbers(boxes, all);
   return (
-    <svg className="path-diagram" viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label={label}>
+    <svg className="path-diagram" viewBox={`0 0 ${wide} ${height}`} role="img" aria-label={label}>
       <defs>
         <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
@@ -167,7 +171,7 @@ const PlacesFigure: React.FC<{ figure: Places }> = ({ figure: { caption, x: acro
 type Trend = Extract<ReportFigure, { type: "trend" }>;
 /** Real values over time, the trend on each side of a change, and where the old trend would have led. */
 const TrendFigure: React.FC<{ figure: Trend }> = ({ figure: { caption, x: time, y: outcome, keys, change, points } }) => {
-  const [w, h] = [560, 300];
+  const [w, h] = [useWidth(400, 560), 300];
   const area = { left: 64, right: w - 28, top: 12, bottom: h - 34 };
   const values = points.flatMap((p) => [p.value, p.fitted, ...(p.expected === null ? [] : [p.expected])]);
   const ys = ticks(Math.min(...values), Math.max(...values));
@@ -175,7 +179,7 @@ const TrendFigure: React.FC<{ figure: Trend }> = ({ figure: { caption, x: time, 
   const y = (v: number) => area.bottom - ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.bottom - area.top);
   const path = (list: { i: number; v: number | null }[]) => list.flatMap(({ i, v }) => (v === null ? [] : [`${x(i)} ${y(v)}`])).join("L");
   const all = points.map((p, i) => ({ ...p, i }));
-  const every = Math.ceil(points.length / 8);
+  const every = Math.ceil(points.length / (w < 500 ? 5 : 8));
   const [real, line, old] = keys;
   return (
     <Chart w={w} h={h} label={caption} x={time} y={outcome} keys={[{ name: real, colour: "var(--text-secondary)", mark: "dot" }, { name: line, colour: SEPARATE[0] }, { name: old, colour: SEPARATE[1], dash: DASHES[1] }]}>
@@ -210,7 +214,7 @@ const TrendFigure: React.FC<{ figure: Trend }> = ({ figure: { caption, x: time, 
 type Corner = Extract<ReportFigure, { type: "corner" }>;
 /** People as circles, with the border of the corner where nobody stands. */
 const CornerFigure: React.FC<{ figure: Corner }> = ({ figure: { caption, x: factor, y: outcome, keys, xRange, yRange, turned, cells, steps, line } }) => {
-  const [w, h] = [560, 360];
+  const [w, h] = [useWidth(400, 560), 360];
   const area = { left: 64, right: w - 28, top: 16, bottom: h - 34 };
   const [xs, ys] = [ticks(...xRange), ticks(...yRange)];
   const across = (v: number) => area.left + ((v - xs[0]) / (xs[xs.length - 1] - xs[0])) * (area.right - area.left);
@@ -266,7 +270,7 @@ const DASHES = [undefined, "9 5", "2 5", "12 4 2 4"];
 const namedLines = (lines: { name: string }[]): ChartKey[] => lines.map((l, i) => ({ name: l.name, colour: SEPARATE[i], dash: DASHES[i] }));
 
 const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
-  const [w, h] = [560, 300];
+  const [w, h] = [useWidth(380, 560), 300];
   const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
   const points = figure.lines.flatMap((l) => [l.from, l.to]);
   const [xs, ys] = [0, 1].map((i) => ticks(Math.min(...points.map((p) => p[i])), Math.max(...points.map((p) => p[i]))));
@@ -308,7 +312,7 @@ const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
 /** The average of each group in every column, as lines around everyone's average. */
 const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, columns, caption, y: scale } }) => {
   const { locale } = useI18n();
-  const [w, h] = [720, 320];
+  const [w, h] = [useWidth(56 + 84 * columns.length), 320];
   const area = { left: 46, right: w - 10, top: 12, bottom: h - 58 };
   const values = [0, ...lines.flatMap((l) => l.values)];
   const ys = ticks(Math.min(...values), Math.max(...values));
@@ -347,7 +351,7 @@ const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, column
 const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }> = ({ figure: { caption, bars } }) => {
   const { locale } = useI18n();
   const ar = locale === "ar";
-  const [w, row, values] = [560, 34, 64];
+  const [w, row, values] = [useWidth(400, 560), 34, 64];
   const names = Math.min(204, Math.max(...bars.map((b) => widthOf(b.name, 14, 500))) * 1.06 + 16);
   const long = w - names - values - 20;
   // Arabic reads the bars from the right.
@@ -375,7 +379,7 @@ const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }>
 
 /** Two expected averages with their intervals. The first value is on the left in both languages. */
 const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption, x: factor, y: outcome } }) => {
-  const [w, h] = [560, 260];
+  const [w, h] = [useWidth(360, 560), 260];
   const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
   const ys = ticks(Math.min(...points.map((p) => p.low)), Math.max(...points.map((p) => p.high)));
   const y = (v: number) => area.bottom + ((v - ys[0]) / (ys[ys.length - 1] - ys[0])) * (area.top - area.bottom);
@@ -411,7 +415,7 @@ const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption,
 /** Guess against real value for groups of people, with the line where the two are equal. */
 const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption, x: guessLabel, y: realLabel, perfect } }) => {
   const id = useId();
-  const [w, h] = [560, 340];
+  const [w, h] = [useWidth(380, 560), 340];
   const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
   const guesses = groups.map((g) => g.guess);
   const reals = groups.flatMap((g) => [g.real, g.low ?? g.real, g.high ?? g.real]);
@@ -546,7 +550,7 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
 type Means = Extract<ReportFigure, { type: "means" }>;
 /** Averages of groups with their intervals. Lines that are not parallel show an interaction. */
 const MeansFigure: React.FC<{ figure: Means }> = ({ figure: { caption, x: about, y: outcome, groups, lines } }) => {
-  const [w, h] = [560, 300];
+  const [w, h] = [useWidth(Math.max(360, 72 + 64 * groups.length), 560), 300];
   const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
   const all = lines.flatMap((l) => l.points);
   const ys = ticks(Math.min(...all.map((p) => p.low)), Math.max(...all.map((p) => p.high)));
@@ -554,7 +558,6 @@ const MeansFigure: React.FC<{ figure: Means }> = ({ figure: { caption, x: about,
   const step = (area.right - area.left) / groups.length;
   // Lines stand a little apart, so that their intervals do not hide one another.
   const x = (group: number, line: number) => area.left + step * (group + 0.5) + (line - (lines.length - 1) / 2) * Math.min(14, step / 6);
-  const room = Math.max(5, Math.floor(step / 7.5));
   return (
     <Chart w={w} h={h} label={caption} x={about} y={outcome} keys={lines.length > 1 ? namedLines(lines) : []}>
       {ys.map((v) => (
@@ -566,10 +569,7 @@ const MeansFigure: React.FC<{ figure: Means }> = ({ figure: { caption, x: about,
         </g>
       ))}
       {groups.map((name, g) => (
-        <text key={g} x={area.left + step * (g + 0.5)} y={area.bottom + 22} textAnchor="middle">
-          {name.length > room ? `${name.slice(0, room - 1)}…` : name}
-          <title>{name}</title>
-        </text>
+        <Words key={g} text={name} x={area.left + step * (g + 0.5)} y={area.bottom + 18} room={step - 6} most={1} size={13} />
       ))}
       <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
       {lines.map((l, i) => (
@@ -598,7 +598,7 @@ const MeansFigure: React.FC<{ figure: Means }> = ({ figure: { caption, x: about,
 type Scree = Extract<ReportFigure, { type: "scree" }>;
 /** The strength of each possible axis beside the strength that chance gives. */
 const ScreeFigure: React.FC<{ figure: Scree }> = ({ figure: { caption, x: about, y: strength, keys, points } }) => {
-  const [w, h] = [560, 300];
+  const [w, h] = [useWidth(400, 560), 300];
   const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
   const ys = ticks(0, Math.max(...points.flatMap((p) => [p.found, p.random])));
   const y = (v: number) => area.bottom + (v / ys[ys.length - 1]) * (area.top - area.bottom);
@@ -637,7 +637,7 @@ const ScreeFigure: React.FC<{ figure: Scree }> = ({ figure: { caption, x: about,
 
 /** Steps down from 100%: the percentage stays until the next time that it happens to someone. */
 const WaitingFigure: React.FC<{ figure: Extract<ReportFigure, { type: "waiting" }> }> = ({ figure: { caption, x: time, y: share, lines } }) => {
-  const [w, h] = [640, 320];
+  const [w, h] = [useWidth(400, 640), 320];
   const area = { left: 56, right: w - 16, top: 12, bottom: h - 34 };
   const xs = ticks(0, Math.max(...lines.flatMap((l) => l.points.map(([t]) => t))));
   const x = (v: number) => area.left + (v / xs[xs.length - 1]) * (area.right - area.left);
@@ -786,31 +786,53 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
   }
 };
 
-/** The title of a drawing, and on the screen what can be done with it. */
-const Titled: React.FC<{ title: string; tools: boolean; figure: ReportFigure }> = ({ title, tools, figure }) => {
-  const top = useRef<HTMLDivElement | null>(null);
-  // The drawing stands right after its title.
-  const drawing = () => top.current?.nextElementSibling?.closest("svg") ?? top.current?.nextElementSibling?.querySelector("svg") ?? null;
-  const heading = <h3 className="da-figure-title">{title}</h3>;
-  if (!tools) return heading;
+/** The title of a drawing, and what can be done with it. `atFull` reads the drawing as it is on paper. */
+const Titled: React.FC<{ title: string; figure: ReportFigure; atFull: <T>(read: (svg: SVGSVGElement) => T) => T }> = ({ title, figure, atFull }) => {
   const plain = title.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
   return (
-    <div className="da-figure-top" ref={top}>
-      {heading}
+    <div className="da-figure-top">
+      <h3 className="da-figure-title">{title}</h3>
       <div className="fig-tools">
         <LargeDrawing name={title}>{() => <Drawing figure={figure} />}</LargeDrawing>
-        <SaveDrawing
-          brief
-          name={plain}
-          drawing={drawing}
-          take={async () => {
-            const svg = drawing();
-            if (!svg) throw new Error("nothing to save");
-            return svgFile(svg, plain);
-          }}
-        />
+        <SaveDrawing brief name={plain} letters={() => atFull((svg) => smallestLetters(svg))} take={() => atFull((svg) => svgFile(svg, plain))} />
       </div>
     </div>
+  );
+};
+
+/** One drawing on the screen. It is laid out for the place that it has, and saved as it is on paper. */
+const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, figure }) => {
+  const place = useRef<HTMLDivElement | null>(null);
+  const [measure, room] = useRoom<HTMLDivElement>();
+  const hold = useCallback(
+    (el: HTMLDivElement | null) => {
+      place.current = el;
+      measure(el);
+    },
+    [measure],
+  );
+  const [full, setFull] = useState(false);
+  const atFull = <T,>(read: (svg: SVGSVGElement) => T): T => {
+    // Both changes come before the window is painted again, and the drawing is copied between them.
+    flushSync(() => setFull(true));
+    try {
+      const svg = place.current?.querySelector("svg");
+      if (!svg) throw new Error("nothing to save");
+      return read(svg);
+    } finally {
+      flushSync(() => setFull(false));
+    }
+  };
+  const scale = Number(document.documentElement.style.getPropertyValue("--text-scale")) || 1;
+  return (
+    <>
+      <Titled title={title} figure={figure} atFull={atFull} />
+      <div ref={hold}>
+        <DrawingRoom.Provider value={full || !room?.w ? null : unitsIn(room.w, scale)}>
+          <Drawing figure={figure} />
+        </DrawingRoom.Provider>
+      </div>
+    </>
   );
 };
 
@@ -818,15 +840,24 @@ const Titled: React.FC<{ title: string; tools: boolean; figure: ReportFigure }> 
 export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string; tools?: boolean }> = ({ figures = [], name, tools = true }) => {
   const { locale } = useI18n();
   const terms = useTerms(locale);
+  // A page that is shown as it will be saved has no buttons either.
+  const onScreen = useContext(DrawingRoom) !== "paper" && tools;
   return (
     <>
       {figures.map((f, i) => {
         const { title, reading } = withTerms(figureWords(f, locale), terms);
         const figure = withTerms(f, terms);
+        const heading = listInOrder(name ? `${name}: ${title}` : title, locale);
         return (
           <figure key={i} className="da-figure">
-            <Titled title={listInOrder(name ? `${name}: ${title}` : title, locale)} tools={tools} figure={figure} />
-            <Drawing figure={figure} />
+            {onScreen ? (
+              <OnScreen title={heading} figure={figure} />
+            ) : (
+              <>
+                <h3 className="da-figure-title">{heading}</h3>
+                <Drawing figure={figure} />
+              </>
+            )}
             {reading.length > 0 && (
               <figcaption>
                 {!name && <strong>{howToRead(locale)} </strong>}

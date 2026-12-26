@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { OTHERS } from "./factorWords";
 
 /** Words and sentences for two questions about a PLS-SEM model: what matters most, and whether two groups share it. */
 type Pair = readonly [en: string, ar: string];
@@ -47,6 +48,8 @@ interface Tools {
 }
 
 const cell = (t: ResultTable | undefined, row: number, col: string): number | null => t?.rows[row]?.cells[t.columns.findIndex((c) => c.key === col)] ?? null;
+/** More sentences than this about single relationships would bury the others. */
+const MOST = 8;
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 
 export function describePlsMore(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools) {
@@ -91,8 +94,8 @@ export function describePlsMore(result: DataAnalysisResult, { locale, label, num
     const room = strong.filter((p) => p.importance > middle.importance && p.performance < middle.performance);
     if (room.length > 0) {
       say(
-        `Most room for improvement in ${quote(target)}: ${list(room.map((p) => p.name))}. Importance is above the average of the axes and the level is below it.`,
-        `أكبر فرصة لتحسين ${quote(target)}: ${list(room.map((p) => p.name))}. الأهمية أعلى من متوسط المحاور، والمستوى أقل من متوسطها.`,
+        `If a higher ${quote(target)} is wanted, there is most room in: ${list(room.map((p) => p.name))}. Importance is above the average of the axes and the level is below it.`,
+        `إذا كان المطلوب زيادة ${quote(target)}، فأكبر مجال لذلك في: ${list(room.map((p) => p.name))}. الأهمية أعلى من متوسط المحاور، والمستوى أقل من متوسطها.`,
       );
     } else if (strong.length > 0) {
       say(
@@ -103,8 +106,8 @@ export function describePlsMore(result: DataAnalysisResult, { locale, label, num
     figures.push({
       type: "priorities",
       caption: L([
-        `What matters most for ${quote(target)}. The dashed lines are the averages of the axes, and the shaded corner is where improvement matters most. A hollow point: not enough evidence of a relationship.`,
-        `ما الأهم بالنسبة إلى ${quote(target)}. الخطوط المتقطعة هي متوسطات المحاور، والركن المظلل هو مكان أكبر فرصة للتحسين. النقطة المفرغة: لا توجد أدلة كافية على العلاقة.`,
+        `What matters most for ${quote(target)}. The dashed lines are the averages of the axes, and the shaded corner is where there is most room to raise it: important, and still low. A hollow point: not enough evidence of a relationship.`,
+        `ما الأهم بالنسبة إلى ${quote(target)}. الخطوط المتقطعة هي متوسطات المحاور، والركن المظلل فيه أكبر مجال لزيادته: أهمية عالية ومستوى ما زال منخفضًا. النقطة المفرغة: لا توجد أدلة كافية على العلاقة.`,
       ]),
       x: L(["Importance (total effect)", "الأهمية (الأثر الكلي)"]),
       y: L(["Level out of 100", "المستوى من 100"]),
@@ -142,12 +145,13 @@ export function describePlsMore(result: DataAnalysisResult, { locale, label, num
       const p = cell(paths, i, "p_holm");
       return p !== null && p < 0.05 ? [{ route: L(["\u200e", "\u200f"]) + r.label.names.join(arrow), one: paths.rows[i].cells[0], two: paths.rows[i].cells[1], p }] : [];
     });
-    found.slice(0, 8).forEach((f) =>
+    found.slice(0, MOST).forEach((f) =>
       say(
         `This relationship differs between the groups: ${f.route}. It is ${num("b", f.one)} in ${quote(a)} and ${num("b", f.two)} in ${quote(b)} (${pText(f.p)}).`,
         `علاقة تختلف بين المجموعتين: ${f.route}. قيمتها ${num("b", f.one)} في ${quote(a)} و${num("b", f.two)} في ${quote(b)} (${pText(f.p)}).`,
       ),
     );
+    if (found.length > MOST) say(...OTHERS);
     if (found.length === 0) {
       say(
         "There is no sufficient evidence that any relationship differs between the two groups. This does not prove that they are the same.",

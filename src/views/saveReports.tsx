@@ -7,6 +7,8 @@ import { isNumbered, listInOrder, type Look, type LookStyle } from "../look";
 import type { AnalysisReport, Place, ReportBlock, ReportFigure } from "../types/dataAnalysis";
 import type { Deck } from "./slides";
 import { figureWords, howToRead } from "./figureWords";
+import { onPaper } from "./paper";
+import { inThesisVoice } from "./thesisVoice";
 import { WithTerms } from "./thesisFiles";
 import { AS_IS, reportWith, withTerms, type Say } from "./thesisWords";
 
@@ -68,11 +70,14 @@ const drawFigure = (figure: ReportFigure, locale: "ar" | "en", style: LookStyle,
 export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0, terms: Say = AS_IS): Promise<void> {
   let n = before;
   const page = /\.html$/i.test(dest);
+  const paper = !hasRoom(dest);
   // In a chapter, a drawing has a name of its own, and the words under it do not speak to the reader.
   const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
     // A page for a browser may have dozens of drawings, and is sent by mail.
     const drawn = await drawFigure(figure, locale, look.style, terms, page ? 2 : undefined);
-    const { title, reading } = withTerms(figureWords(figure, locale), terms);
+    const words = figureWords(figure, locale);
+    // Under a drawing, "column" is a bar. Its title alone takes the words of a thesis.
+    const { title, reading } = withTerms({ ...words, title: inThesisVoice(words.title, locale) }, terms);
     return {
       ...drawn,
       title: name ? `${name}${look.style === "apa" ? "\n" : ": "}${title}` : figureTitle(title, ++n, look, locale),
@@ -88,14 +93,14 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     for (const block of blocks) {
       if (block.type === "figure") drawn.push({ type: "picture", ...(await picture(block.figure, report.locale, block.name)) });
       // R's own tables, and those of an SPSS file, keep the headings they came with.
-      else drawn.push(block.type === "table" && block.own ? withHeads(block) : block);
+      else drawn.push(block.type === "table" && block.own ? withHeads(paper ? onPaper(block, report.locale) : block) : block);
     }
     // What a person or a script wrote has no tables of its own, and no answer that the app found.
     const answer = tables.length > 0 && isAnswer(report.paragraphs);
     const inOrder = (lines: string[]) => lines.map((l) => listInOrder(l, report.locale));
     // A browser shows the numbers as they are written, and reads no others.
     const written = tables.map(({ of: _, numbers, ...t }) => (page ? t : { ...t, numbers }));
-    files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: written.map(withHeads), blocks: drawn, pictures });
+    files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: written.map((t) => withHeads(paper ? onPaper(t, report.locale) : t)), blocks: drawn, pictures });
   }
   await api.exportReports(dest, files, look);
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { bend, on, placeConstructs, placeNumbers } from "./StructureDiagram";
+import { bend, drawStructure, on, placeConstructs, placeNumbers } from "./StructureDiagram";
 
 const arrows = (...pairs: [number, number][]) => pairs.map(([from, to]) => ({ from, to }));
 
@@ -24,4 +24,37 @@ it("keeps the numbers of two crossing arrows off the place where they cross", ()
   const numbers = placeNumbers(lines, at);
   const crossing = on(lines[1].a, lines[1].m, lines[1].b, 0.5);
   for (const i of [1, 2]) expect(Math.hypot(numbers[i][0] - crossing[0], numbers[i][1] - crossing[1])).toBeGreaterThan(20);
+});
+
+// Twelve axes in six steps, as in a large thesis model.
+const large = [
+  [0, 3], [0, 5], [1, 3], [1, 4], [1, 7], [2, 4], [2, 5], [3, 6], [4, 6], [5, 6], [6, 7], [6, 8], [7, 8], [3, 9], [7, 9], [8, 9], [7, 10], [4, 11], [5, 11], [11, 10],
+].map(([from, to]) => ({ from, to }));
+
+it("draws a model of many steps from top to bottom, narrow enough for a page, with no arrow through a box", () => {
+  for (const fromRight of [false, true]) {
+    const { boxes, arrows, numbers, width, height } = drawStructure(12, large, fromRight);
+    expect(width).toBeLessThan(760);
+    expect(width).toBeLessThan(height);
+    for (const { from, to } of large) expect(boxes[to][1]).toBeGreaterThan(boxes[from][1]);
+    for (const { from, to, a, m, b } of arrows) {
+      for (let s = 0; s <= 1; s += 0.02) {
+        const [x, y] = on(a, m, b, s);
+        boxes.forEach(([bx, by], i) => {
+          if (i !== from && i !== to) expect(Math.abs(x - bx) < 75 && Math.abs(y - by) < 29, `${from} to ${to} through ${i}`).toBe(false);
+        });
+      }
+    }
+    // Every number can be read: none stands on another or on a box.
+    numbers.forEach(([x, y], i) => {
+      numbers.slice(i + 1).forEach(([u, v]) => expect(Math.abs(x - u) >= 40 || Math.abs(y - v) >= 14).toBe(true));
+      boxes.forEach(([bx, by]) => expect(Math.abs(x - bx) < 80 && Math.abs(y - by) < 33).toBe(false));
+    });
+  }
+});
+
+it("keeps a model of a few steps from side to side", () => {
+  const { boxes } = drawStructure(3, [{ from: 0, to: 1 }, { from: 1, to: 2 }], false);
+  expect(boxes[0][0]).toBeLessThan(boxes[1][0]);
+  expect(boxes[0][1]).toBe(boxes[2][1]);
 });

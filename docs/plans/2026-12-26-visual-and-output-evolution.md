@@ -44,6 +44,21 @@ Three working screens were built first, with made-up data, and compared with the
 - "Result only" hides the menu and the choices. Esc brings them back.
 - One list for columns, which can also be dragged to the outcome.
 - Numbers stand in one width, from left to right, in both languages.
+- A result never gets wider than its pane. What changes with the width of a page (`@container`) is measured in `rem`, so that large letters ask for the layout of a smaller window.
+
+## Rules for large models
+
+Tried with 12 axes, 48 items and 17 relationships.
+
+- Every relationship is in the words or in a table that the words name. A list of names in a sentence is never cut without saying so (`OTHERS`).
+- A page of paper is not a screen: a table of eight or more long headings gets numbers as headings and says under it which column each one is (`onPaper`). Excel, the page for a browser and the screen keep the names. A number is never broken over two lines.
+- A model of more than four steps is drawn from top to bottom, and an arrow goes round an axis that is not its own.
+- The axes of a questionnaire can be made from the names of the columns in one press. What leads to each axis is one line that opens.
+
+## Rules for what is handed in
+
+- A saved result talks about the study and not to the person who uses the app (`asHandedIn`). Advice such as "check your file" stays on the screen, and what to do next is a next step, not a sentence of the result.
+- The title of a result names its columns: the first ones, and how many more.
 
 ## Rules for drawings
 
@@ -56,6 +71,7 @@ Three working screens were built first, with made-up data, and compared with the
 - What is saved is what is seen, without what was chosen or faded: SVG with its letters inside, PDF, or PNG at 300 or 600 DPI, for a width in centimetres.
 - In a file, a drawing is lines with the shapes of its letters, and the dots stay beside them for older programs. In a PDF its words stay words.
 - A slide shows the drawing of a result with the sentence that says how to read it. Where the result has several tests, their table has the next slide. Averages and shares stay bars that can be changed in PowerPoint.
+- On the screen a drawing is laid out for the place that it has (`drawingRoom.ts`): in a narrow one it is drawn narrower and its letters stay as large as the words around it. On paper, in every file and when it is saved it has its full width.
 - An arrow in a model is the assumption of the researcher, and the drawing says so in words nearby.
 
 ## Order of the work
@@ -64,3 +80,7 @@ Three working screens were built first, with made-up data, and compared with the
 2. Drawings of the other analyses, each saved as SVG and PNG with a size on paper.
 3. Word, PDF, Excel, slides and the page for a browser with the same presets and drawings.
 4. The other pages, the installed app on Windows, and a last look at every gate: numbers before and after, both languages, keyboard, sizes and old files.
+
+## Numbers before and after
+
+On 2026-12-26 a store with the 28 ready examples, written by the version before this work, was opened with the new one. All 28 results opened. In the Excel files of both versions 2,724 of 2,726 number cells are the same. The other two belong to a table about one person, which a file now leaves out unless the person asks for it, and says so.
