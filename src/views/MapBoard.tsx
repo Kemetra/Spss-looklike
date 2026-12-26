@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, LoaderCircle, Minus, Play, Undo2 } from "lucide-react";
 import { describingLines } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
@@ -7,9 +7,11 @@ import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { quoted, shortList } from "../i18n/mends";
 import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { DatasetSummary } from "../types/dataAnalysis";
+import { isScale, type Unfit } from "./axesInText";
 import { namesAsked } from "./mapNames";
 import { Answer, StepEditor } from "./MapParts";
 import { recordOf } from "./PlanPanel";
@@ -49,7 +51,8 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
   const [low, high] = guessRange(all.filter((c) => axis.items.includes(c.key)));
   // An item that was unticked stays on the list, so that it can come back.
   const [seen, setSeen] = useState(axis.items);
-  const free = all.filter((c) => !seen.includes(c.key));
+  // An item with 99 among its answers would give the axis a range that no scale has.
+  const free = all.filter((c) => !seen.includes(c.key) && isScale([...all.filter((o) => axis.items.includes(o.key)), c]));
   return (
     <fieldset className="tm-axis-card">
       <legend>
@@ -170,7 +173,15 @@ const BeforeLane: React.FC<{ session: MapSession; map: ThesisMap }> = ({ session
 };
 
 /** The map itself: every hypothesis with its columns, its analysis and, after the approval, its result. */
-export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: OutputItem[]; busy: boolean }> = ({ session, map, items, busy }) => {
+export const MapBoard: React.FC<{
+  session: MapSession;
+  map: ThesisMap;
+  items: OutputItem[];
+  busy: boolean;
+  onCheck: () => void;
+  /** Prepares the data without these answers, and gives back what went wrong. */
+  onNoAnswer: (answers: Unfit) => Promise<unknown>;
+}> = ({ session, map, items, busy, onCheck, onNoAnswer }) => {
   const { locale } = useI18n();
   const { map: t, results } = thesisMapText[locale];
   const { kinds } = dataAnalysisText[locale];
@@ -184,6 +195,23 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
   const whole = rows.filter((r) => r.steps.length > 0 && r.steps.every((s) => isReady(data, s, { ...answers, once: answers.once ?? true })));
   const missing = open ? leftOut(map.sections, [...rows.map((r) => r.text), ...map.removed.map((r) => r.row.text)]) : [];
   const waiting = (questions?.open ?? 0) > 0;
+  const unfit = map.unfit ?? [];
+  const [settling, setSettling] = useState(false);
+  const [notSettled, setNotSettled] = useState<unknown>(null);
+  const settle = async () => {
+    setSettling(true);
+    setNotSettled(null);
+    const error = await onNoAnswer(unfit);
+    setNotSettled(error);
+    if (error !== null) setSettling(false);
+  };
+  const free = !busy && session.busy === null;
+  useEffect(() => {
+    if (!settling || !stale || !free) return;
+    setSettling(false);
+    void session.redraw(words);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Drawn once, when the decision is in the data.
+  }, [settling, stale, free]);
   const coded = data.columns.flatMap((c) => (c.origin?.type === "coded" && map.codings.some((x) => x.columns.includes(c.origin?.type === "coded" ? c.origin.from : "")) ? [c.origin] : []));
   const scales = [...new Map(coded.map((o) => [JSON.stringify(o.answers), o.answers])).values()];
 
@@ -339,9 +367,9 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
         )}
       </div>
 
-      {session.error !== null && (
+      {(session.error ?? notSettled) !== null && (
         <p className="callout callout-err" role="alert">
-          {explainError(session.error, locale)}
+          {explainError(session.error ?? notSettled, locale)}
         </p>
       )}
       {stale && (
@@ -349,6 +377,20 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
           <span>{t.stale}</span>
           <button type="button" className="btn btn-sm" disabled={busy || session.busy !== null} onClick={() => session.redraw(words)}>
             {t.redraw}
+          </button>
+        </div>
+      )}
+      {open && !stale && unfit.length > 0 && (
+        <div className="callout callout-warn row-wrap" role="status">
+          <span>{t.unfit(shortList(data.columns.flatMap((c) => {
+            const values = unfit.filter((u) => u.column === c.key).map((u) => `\u2066${u.value}\u2069`);
+            return values.length > 0 ? [t.unfitOne(quoted(questionName(data, c), locale), shortList(values, locale))] : [];
+          }), locale))}</span>
+          <button type="button" className="btn btn-sm" disabled={!free || settling} onClick={() => void settle()}>
+            {t.unfitNone}
+          </button>
+          <button type="button" className="link" onClick={onCheck}>
+            {t.unfitLook}
           </button>
         </div>
       )}

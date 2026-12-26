@@ -1,6 +1,6 @@
 import type { DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { besideName } from "./analysisChoices";
-import { freeName, isCode, isScale } from "./axesInText";
+import { allOf, fitted, freeName, isCode, isScale } from "./axesInText";
 import { spareColumns } from "./foundScores";
 import { candidatesOf, isSameName, telling, wordsIn } from "./namesInText";
 import { itemColumns, nextAxisKey, suggestCodings } from "./questionnaire";
@@ -55,9 +55,13 @@ const writtenScales = (file: DatasetSummary, base: Preparation) => suggestCoding
 /** Whether these questions have answers of one kind, so that a mean of them says something. */
 export function makeOneAxis(file: DatasetSummary, base: Preparation, items: string[]): boolean {
   if (items.length < 2) return false;
-  const columns = file.columns.filter((c) => items.includes(c.key));
-  return columns.every((c) => c.kind === "numeric") ? isScale(columns) : writtenScales(file, base).some((scale) => items.every((k) => scale.includes(k)));
+  const { items: ready } = fitted({ name: "", items }, file);
+  const columns = file.columns.filter((c) => ready.includes(c.key));
+  return ready.length > 1 && columns.every((c) => c.kind === "numeric") ? isScale(columns) : writtenScales(file, base).some((scale) => items.every((k) => scale.includes(k)));
 }
+
+/** The items of an axis with those that wait. */
+const itemsOf = ({ items, unfit = [] }: MapAxis) => [...new Set([...items, ...unfit.map((u) => u.column)])];
 
 /** What the person said about the names of an earlier drawing, for the same names in this one. An answer goes when its columns did. */
 export function saidBefore(before: Drawing, now: Drawing): [string, Meaning][] {
@@ -69,9 +73,10 @@ export function saidBefore(before: Drawing, now: Drawing): [string, Meaning][] {
     if (key === null) return [[name, "none"]];
     const axis = before.axes.find((a) => a.key === key);
     if (!axis || axis.own) return here(key) ? [[name, { key }]] : [];
-    const items = raw(before, axis.items);
+    const place = (k: string) => before.data.columns.findIndex((c) => c.key === k);
+    const items = raw(before, itemsOf(axis)).sort((a, b) => place(a) - place(b));
     if (axis.named?.before === null && isSameName(axis.named.by, name)) return items.every((k) => now.data.columns.some((c) => c.key === k)) ? [[name, { items }]] : [];
-    const same = now.axes.find((a) => sameKeys(raw(now, a.items), items));
+    const same = now.axes.find((a) => sameKeys(raw(now, itemsOf(a)), items));
     return same ? [[name, { key: same.key }]] : [];
   });
 }
@@ -107,7 +112,7 @@ export async function withName(
   words: Preparation["words"],
   look: (preparation: Preparation) => Promise<DatasetSummary>,
   against: (preparation: Preparation) => Promise<Record<string, string[]>> = async () => ({}),
-): Promise<Pick<Drawing, "data" | "codings" | "axes" | "rows" | "names">> {
+): Promise<Pick<Drawing, "data" | "codings" | "axes" | "rows" | "names" | "unfit">> {
   const { at, show, code } = drafting(file, base, words, look, map);
   const title = titled(name);
   const names = map.names.filter((n) => !isSameName(n.name, name));
@@ -131,7 +136,8 @@ export async function withName(
     await code(means.items, axes);
     // The key of an axis that went is not used again.
     const key = nextAxisKey([...base.axes, ...map.axes.map((a) => toAxis(at.data, a))]);
-    axes.push({ key, name: freeName(title, file, [...base.axes, ...axes]), items: means.items.map((k) => codedOf(at.data, k) ?? k), turn: turnedInFile(file, means.items), own: false, named: { by: name, before: null } });
+    const { items, unfit } = fitted({ name, items: means.items.map((k) => codedOf(at.data, k) ?? k) }, at.data);
+    axes.push({ key, name: freeName(title, file, [...base.axes, ...axes]), items, turn: turnedInFile(file, items), own: false, named: { by: name, before: null }, ...(unfit && { unfit }) });
     names.push({ name, key });
   }
   const drawn = await show(axes);
@@ -146,5 +152,8 @@ export async function withName(
     const next = rowRead(at.data, { text: r.text, kind: r.kind, section: r.section, lacks: "" }, names, reading);
     return { ...next, id: r.id, asked: [...(r.asked ?? []), ...reading.missing.filter((m) => !r.asked?.some((a) => isSameName(a, m)))] };
   });
-  return { ...at, axes, rows, names };
+  // What kept items out of an axis that went is no matter any more.
+  const went = map.axes.filter((a) => !axes.some((o) => o.key === a.key)).flatMap((a) => a.unfit ?? []);
+  const unfit = allOf([(map.unfit ?? []).filter((u) => !went.some((w) => w.column === u.column)), ...axes.map((a) => a.unfit ?? [])]);
+  return { ...at, axes, rows, names, unfit };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
-import { closestTo, columnsToName, itemsToChoose, namesAsked, withName, type Meaning } from "./mapNames";
+import { closestTo, columnsToName, itemsToChoose, makeOneAxis, namesAsked, saidBefore, withName, type Meaning } from "./mapNames";
 import { drawMap, sourceOfPlan, type Drawing } from "./thesisMap";
 
 const AGREE = ["لا أوافق بشدة", "لا أوافق", "محايد", "أوافق", "أوافق بشدة"];
@@ -83,6 +83,25 @@ describe("the names that the file does not have", () => {
     expect(map.rows.map((r) => r.lacks)).toEqual(["جودة النوم", "جودة النوم", "", ""]);
     expect(map.rows[0].missing).toEqual(["ضغط العمل"]);
     expect(namesAsked(map)[1].key).toBeNull();
+  });
+
+  it("make an axis without the item that has 99, and with it once 99 is no answer", async () => {
+    const bad = { ...data, columns: data.columns.map((c) => (c.key === "V3" ? { ...c, suspectCodes: [99], answers: [...c.answers, { value: 99, text: "99", count: 4 }] } : c)) };
+    const said: Meaning = { items: ["V2", "V3", "V4"] };
+    const seen = async (p: Preparation) => ({ ...bad, columns: [...bad.columns, ...(await look(p)).columns.slice(data.columns.length)] });
+    const source = sourceOfPlan([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines: PLAN.slice(0, 1) }], "خطة.docx");
+    const start = await drawMap(bad, NO_PREPARATION, source, words, seen);
+    expect(makeOneAxis(bad, NO_PREPARATION, ["V2", "V3", "V4"])).toBe(true);
+    expect(makeOneAxis(bad, NO_PREPARATION, ["V2", "V3"])).toBe(false);
+    const map = { ...start, ...(await withName(bad, NO_PREPARATION, start, "ضغط العمل", said, words, seen)) };
+    const pressure = map.axes.find((a) => a.name === "ضغط العمل")!;
+    expect([pressure.items, pressure.unfit, map.unfit]).toEqual([["V2", "V4"], [{ column: "V3", value: 99 }], [{ column: "V3", value: 99 }]]);
+    // The person chose three items, so an axis drawn again has all three.
+    expect(saidBefore(map, await draw())).toEqual([["ضغط العمل", said]]);
+    // The axis of the column names has the same item, so the note about it stays until no axis does.
+    const none = async (from: Drawing) => (await withName(bad, NO_PREPARATION, from, "ضغط العمل", "none", words, seen)).unfit;
+    expect(await none(map)).toEqual(pressure.unfit);
+    expect(await none({ ...map, axes: [pressure] })).toEqual([]);
   });
 
   it("can be answered again: the earlier axis goes", async () => {

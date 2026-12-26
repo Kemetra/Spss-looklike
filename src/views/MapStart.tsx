@@ -18,6 +18,7 @@ import { scoresToTake } from "./foundScores";
 import { hypothesesIn, type PlanSection } from "./planText";
 import { FilterNotice } from "./ScoresInFile";
 import { sectionsForAi } from "./thesisMap";
+import { FileFindings } from "./FileFindings";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { MapSession } from "./useThesisMap";
 
@@ -55,7 +56,9 @@ export const MapStart: React.FC<{
   onBack: (() => void) | null;
   onSettings: () => void;
   onData: () => void;
-}> = ({ map, session, chapter, onBack, onSettings, onData }) => {
+  /** The page with everything that was found in the answers. */
+  onCheck: () => void;
+}> = ({ map, session, chapter, onBack, onSettings, onData, onCheck }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].start;
   const { words } = questionnaireText[locale];
@@ -126,6 +129,7 @@ export const MapStart: React.FC<{
       {data?.weightedBy && <p className="callout callout-warn">{dataAnalysisText[locale].work.weighted(data.weightedBy)}</p>}
       {data && <FilterNotice data={data} preparation={session.preparation} busy={busy} onLeaveOut={(excluded) => void session.prepare({ ...session.preparation, excluded }).then(setNotPrepared)} />}
 
+      <FileFindings session={session} busy={busy} onCheck={onCheck} />
       {waiting.length > 0 && (
         <p className="callout callout-warn row-wrap">
           <span>{oldFileText[locale].doubt(shortList(waiting.map((s) => quoted(s.column.name, locale)), locale))}</span>

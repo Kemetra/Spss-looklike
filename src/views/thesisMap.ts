@@ -2,7 +2,7 @@ import type { AiAxis, AiPlanSection, AiReply, AiStep } from "../types/ai";
 import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { readChoices, type Choices } from "./analysisChoices";
 import { needsOf, partsOf, stepChoices } from "./assistantPlan";
-import { axesInText, freeName, isScale, meaningOf, withoutPart, type FoundAxis } from "./axesInText";
+import { allOf, axesInText, fitted, freeName, isScale, meaningOf, withoutPart, type FoundAxis, type Unfit } from "./axesInText";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
 import { headingOf, hypothesesIn, type PlanSection } from "./planText";
 import { scoresToTake } from "./foundScores";
@@ -38,6 +38,8 @@ export interface MapAxis {
   turn: Record<string, boolean | null>;
   /** The person had made it already, so the map uses it as it is. */
   own: boolean;
+  /** Answers that are none, and keep their items out. */
+  unfit?: Unfit;
   /** The name of the plan that the person gave it, and the one it had before; null when it was made for that name. */
   named?: { by: string; before: string | null };
 }
@@ -90,6 +92,8 @@ export interface Drawing {
   rows: MapRow[];
   /** What the person said about the names that the app did not find. */
   names: Named[];
+  /** Answers such as 99 that keep their questions out of the axes, also of those that could not be made. */
+  unfit?: Unfit;
   /** Steps that did not fit the file. */
   dropped: number;
 }
@@ -186,11 +190,14 @@ function axesOfApp(data: DatasetSummary, base: Preparation, lines: string[]): (F
   });
   const more = read.filter((r) => known.every((k) => k.same !== r && (within(k.items, r.items) || within(r.items, k.items) || !k.items.some((i) => r.items.includes(i)))));
   const placed = new Set([...known, ...more].flatMap((a) => a.items));
-  const named = suggestAxes(data, base).filter((a) => !a.items.some((k) => placed.has(k)) && isScale(data.columns.filter((c) => a.items.includes(c.key))));
+  const named = suggestAxes(data, base)
+    .filter((a) => !a.items.some((k) => placed.has(k)))
+    .map(({ name, items }) => fitted({ name, items }, data))
+    .filter((a) => (a.items.length < 2 ? a.unfit : isScale(data.columns.filter((c) => a.items.includes(c.key)))));
   return [
     ...known.map(({ name, items, turn }) => ({ name, items, turn })),
     ...more.map((a) => ({ ...a, turn: turnedInFile(data, a.items) })),
-    ...named.map(({ name, items }) => ({ name: meaningOf(name, lines) ?? withoutPart(name), items, turn: turnedInFile(data, items) })),
+    ...named.map((a) => ({ ...a, name: meaningOf(a.name, lines) ?? withoutPart(a.name), turn: turnedInFile(data, a.items) })),
   ];
 }
 
@@ -248,32 +255,37 @@ export async function drawMap(
   const axes: MapAxis[] = [];
   const keys = new Map<string, string>();
   const gone = new Map<string, string>();
+  const unfit: Unfit[] = [];
   if (source.from === "ai") {
     await code(source.axes.flatMap((a) => a.items).filter(isText), []);
     const usable = new Set(itemColumns(at.data).map((c) => c.key));
     for (const axis of source.axes) {
       const numbered = (list: string[]) => [...new Set(list.map((k) => codedOf(at.data, k) ?? k))].filter((k) => usable.has(k));
-      const items = numbered(axis.items);
-      const known = base.axes.find((a) => sameKeys(a.items, items));
+      const all = numbered(axis.items);
+      const known = base.axes.find((a) => sameKeys(a.items, all));
+      const { items, unfit: waits = [] } = fitted({ name: axis.name, items: all }, at.data);
+      if (!known) unfit.push(waits);
       if (known) {
         keys.set(axis.key, known.key);
         if (!axes.some((a) => a.key === known.key)) axes.push({ key: known.key, name: known.name, items: known.items, turn: Object.fromEntries(known.reversed.map((k) => [k, true])), own: true });
-      } else if (items.length < 2) gone.set(axis.key, axis.name);
+      } else if (items.length < 2 || !isScale(at.data.columns.filter((c) => items.includes(c.key)))) gone.set(axis.key, axis.name);
       else {
         const key = nextAxisKey([...base.axes, ...axes.filter((a) => !a.own).map((a) => toAxis(at.data, a))]);
         keys.set(axis.key, key);
-        axes.push({ key, name: freeName(axis.name, data, [...base.axes, ...axes]), items, turn: { ...Object.fromEntries(numbered(axis.reversed).filter((k) => items.includes(k)).map((k) => [k, null])), ...turnedInFile(at.data, items) }, own: false });
+        axes.push({ key, name: freeName(axis.name, data, [...base.axes, ...axes]), items, turn: { ...Object.fromEntries(numbered(axis.reversed).filter((k) => items.includes(k)).map((k) => [k, null])), ...turnedInFile(at.data, items) }, own: false, ...(waits.length > 0 && { unfit: waits }) });
       }
     }
   } else {
     // The names of the columns are read again once their answers are numbers.
     await code(written, []);
-    const found = axesOfApp(at.data, base, source.lines ?? []);
+    const seen = axesOfApp(at.data, base, source.lines ?? []);
+    unfit.push(...seen.map((a) => a.unfit ?? []));
+    const found = seen.filter((a) => a.items.length > 1);
     const items = new Set(found.flatMap((a) => a.items));
     at.codings = at.codings.map((c) => ({ ...c, columns: c.columns.filter((k) => items.has(codedOf(at.data, k) ?? "")) })).filter((c) => c.columns.length > 0);
     // An axis can have the name of its score in an SPSS file, whose column goes back to its short name then (`make_room` in prepare.rs).
     const others = { ...data, columns: data.columns.filter((c) => !(c.code && data.found?.scores.some((s) => s.column === c.key))) };
-    found.forEach((a) => axes.push({ key: nextAxisKey([...base.axes, ...axes.map((x) => toAxis(at.data, x))]), name: freeName(a.name, others, [...base.axes, ...axes]), items: a.items, turn: a.turn, own: false }));
+    found.forEach((a) => axes.push({ key: nextAxisKey([...base.axes, ...axes.map((x) => toAxis(at.data, x))]), name: freeName(a.name, others, [...base.axes, ...axes]), items: a.items, turn: a.turn, own: false, ...(a.unfit && { unfit: a.unfit }) }));
   }
   const drawn = await show(axes);
   if (axes.some((a) => !a.own)) askTurns(axes, await against(drawn));
@@ -294,7 +306,7 @@ export async function drawMap(
     if (row && !choices && !row.lacks) row.lacks = [step.outcome, step.group, ...step.variables].flatMap((k) => gone.get(k ?? "") ?? [])[0] ?? "";
   }
   // A step and a missing column do not go together: the step would test something else.
-  return { ...at, axes, rows: rows.map((r) => (r.steps.length > 0 ? { ...r, lacks: "" } : r)), names: [], dropped };
+  return { ...at, axes, rows: rows.map((r) => (r.steps.length > 0 ? { ...r, lacks: "" } : r)), names: [], dropped, unfit: allOf(unfit) };
 }
 
 /** Whether two steps are one analysis of the same columns. */

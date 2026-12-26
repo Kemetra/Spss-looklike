@@ -1,11 +1,14 @@
-import type { Axis, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import type { Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { stemsOf } from "./namesInText";
 import { guessRange, isUsualAnswer, itemColumns, plainText, questionName } from "./questionnaire";
 
+export type Unfit = Preparation["missing"];
 /** The axes of a questionnaire as its own text shows them: a heading, and the statements under it that are columns of the file. */
 export interface FoundAxis {
   name: string;
   items: string[];
+  /** Answers that are none, such as 99. Their items wait until the person says what they mean. */
+  unfit?: Unfit;
 }
 
 /** An axis has more options than this nowhere, and `prepare.rs` refuses it. */
@@ -14,6 +17,44 @@ export const isScale = (columns: DataColumn[]) => {
   const [low, high] = guessRange(columns);
   return low < high && high - low < MOST_OPTIONS;
 };
+
+/** A mistake in typing is as rare as this. The same limit is in `data_check.rs`. */
+const RARE_SHARE = 0.005;
+type Answers = DataColumn["answers"];
+const isRare = (some: Answers, all: Answers) => {
+  const cells = (list: Answers) => list.reduce((n, a) => n + a.count, 0);
+  return cells(some) === 1 || cells(some) < RARE_SHARE * cells(all);
+};
+/** The answers that no scale has: a code for "no answer", or 44 in the place of 4. */
+const strange = (c: DataColumn) => c.answers.filter((a) => c.suspectCodes.includes(a.value) || Math.abs(a.value) >= MOST_OPTIONS);
+/** Whether the column would be an item without a few answers that are none. */
+const isAlmostScale = (c: DataColumn) => {
+  const out = strange(c);
+  const mistyped = out.filter((a) => !c.suspectCodes.includes(a.value));
+  return out.length > 0 && c.answers.length - out.length > 1 && (mistyped.length === 0 || isRare(mistyped, c.answers));
+};
+/**
+ * The answers to the items of an axis that are none: 99, or one 6 where all others end at 5. With such an answer the axis would have a
+ * wrong range, and its items would be turned round wrongly.
+ */
+export function misfitsOf(columns: DataColumn[]): Unfit {
+  const plain = columns.filter((c) => !isAlmostScale(c));
+  const beyond = (c: DataColumn): Answers => {
+    const others = plain.filter((o) => o !== c);
+    if (others.length < 2 || c.origin) return [];
+    const [, high] = guessRange(others);
+    const out = c.answers.filter((a) => a.value > high || a.value < 0);
+    return isRare(out, c.answers) ? out : [];
+  };
+  return columns.flatMap((c) => (plain.includes(c) ? beyond(c) : strange(c)).map(({ value }) => ({ column: c.key, value })));
+}
+/** Each of these answers once. */
+export const allOf = (lists: Unfit[]): Unfit => lists.flat().filter((u, i, all) => all.findIndex((o) => o.column === u.column && o.value === u.value) === i);
+/** The axis without the items that do not fit yet. An item that does not fit in one axis fits in no other. */
+export function fitted<T extends FoundAxis>(axis: T, data: DatasetSummary, axes: FoundAxis[] = [axis]): T & FoundAxis {
+  const unfit = allOf(axes.map((a) => misfitsOf(data.columns.filter((c) => a.items.includes(c.key))))).filter((u) => axis.items.includes(u.column));
+  return unfit.length > 0 ? { ...axis, items: axis.items.filter((k) => !unfit.some((u) => u.column === k)), unfit } : axis;
+}
 
 const PLACE = "(?:ال)?(?:اول|أول|ثان|ثال|راب|خام|ساد|ساب|ثام|تاس|عاش|حادي)[\\p{L}\\u064b-\\u0652]*(?:\\s+عشر)?|[\\d٠-٩]+|[ivxIVX]+|[A-Hأ-ي](?![\\p{L}])|one|two|three|four|five|six|seven|eight|first|second|third|fourth|fifth|sixth";
 /** "The independent variable", and in Arabic after the word. */
@@ -193,7 +234,7 @@ function codedIn(lines: string[], data: DatasetSummary, columns: DataColumn[]): 
 
 /** The axes of these lines, for the items that no axis has yet. A dimension is an axis, and so is the whole that it is a part of. */
 export function axesInText(lines: string[], data: DatasetSummary, taken: Set<string>): FoundAxis[] {
-  const columns = itemColumns(data).filter((c) => !taken.has(c.key) && isScale([c]));
+  const columns = itemColumns(data).filter((c) => !taken.has(c.key) && (isScale([c]) || isAlmostScale(c)));
   if (columns.length < 2) return [];
   let blocks = blocksOf(lines, matcher(data, columns));
   const order = blocks.every((b) => b.items.length < 2) ? numbered(data, columns) : null;
@@ -216,7 +257,8 @@ export function axesInText(lines: string[], data: DatasetSummary, taken: Set<str
   const best = new Map<string, FoundAxis>();
   for (const axis of found) if (axis.items.length >= 2 && !PERSONAL.test(axis.name) && (best.get(plainText(axis.name))?.items.length ?? 0) < axis.items.length) best.set(plainText(axis.name), axis);
   const columnsOf = (a: FoundAxis) => data.columns.filter((c) => a.items.includes(c.key));
-  const scales = [...best.values()].filter((a) => isScale(columnsOf(a)));
+  // An axis whose items all wait is no axis yet, but the person hears of them.
+  const scales = [...best.values()].map((a, _, all) => fitted(a, data, all)).filter((a) => (a.items.length < 2 ? a.unfit : isScale(columnsOf(a))));
   // An item has one range in every axis that it is in, or it could not be turned round in both.
   return scales.filter((a) => scales.every((part) => part === a || !inside(part, a) || guessRange(columnsOf(part)).join() === guessRange(columnsOf(a)).join()));
 }
