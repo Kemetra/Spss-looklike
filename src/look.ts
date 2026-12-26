@@ -205,7 +205,7 @@ export function numberTables(report: AnalysisReport, look: Look, before = 0): An
 
 /** Keeps "p < .001" and "t(111.71) = -0.213" on one line: cut in two in Arabic text, they read as if the sign were turned round. */
 export const keepTogether = (text: string) =>
-  text.replace(/(\S) ([<>=]) (?=[\u200e\u200f]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/(\(\d[\d.]*), (?=\d[\d.]*\))/g, "$1,\u00a0").replace(/95% CI /g, "95%\u00a0CI\u00a0");
+  text.replace(/(\S) ([<>=]) (?=[\u200e\u200f]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/([([]-?[\d.]+), (?=-?[\d.]+[)\]])/g, "$1,\u00a0").replace(/95% CI /g, "95%\u00a0CI\u00a0");
 
 /** For text on a page: a bracket of numbers is one piece from left to right, and "from" and "to" stay with their numbers. */
 export const setText = (text: string) =>
