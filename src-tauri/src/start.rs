@@ -17,15 +17,16 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
+/// Hands an address or a file to the program of the person. The answer of Windows when it did not work.
 #[cfg(windows)]
-fn browse(address: &str) -> Result<(), String> {
+pub fn execute(what: &str) -> Result<(), usize> {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     // SAFETY: the texts live until the call returns, and the other pointers may be null.
     let answer = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
             wide("open").as_ptr(),
-            wide(address).as_ptr(),
+            wide(what).as_ptr(),
             std::ptr::null(),
             std::ptr::null(),
             SW_SHOWNORMAL,
@@ -35,17 +36,21 @@ fn browse(address: &str) -> Result<(), String> {
     if answer as usize > 32 {
         Ok(())
     } else {
-        Err(format!("The browser did not open ({})", answer as usize))
+        Err(answer as usize)
     }
 }
 
 #[cfg(not(windows))]
-fn browse(address: &str) -> Result<(), String> {
+pub fn execute(what: &str) -> Result<(), String> {
     std::process::Command::new("xdg-open")
-        .arg(address)
+        .arg(what)
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+fn browse(address: &str) -> Result<(), String> {
+    execute(address).map_err(|e| format!("The browser did not open ({e})"))
 }
 
 /// A message box of Windows reads every line from the left and breaks long lines itself, which puts

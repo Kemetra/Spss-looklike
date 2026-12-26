@@ -36,7 +36,6 @@ const en = {
   only: "Question only",
   save: "Save in Word",
   saving: "Saving...",
-  saved: (file: string) => `Saved: ${file}`,
   sheet: "Preparation for the viva",
   toWrite: "[Your answer goes here]",
 };
@@ -76,7 +75,6 @@ const ar: typeof en = {
   only: "السؤال فقط",
   save: "احفظها في Word",
   saving: "جارٍ الحفظ...",
-  saved: (file) => `تم الحفظ: ${file}`,
   sheet: "الاستعداد للمناقشة",
   toWrite: "[اكتب إجابتك هنا]",
 };

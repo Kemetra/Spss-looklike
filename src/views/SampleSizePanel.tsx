@@ -10,13 +10,14 @@ import { numberTables, useLook } from "../look";
 import type { Planning } from "./usePlanning";
 import { saveReports } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
+import { SavedFiles } from "../components/SavedFiles";
 
 export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) => {
   const { locale } = useI18n();
   const t = planningText[locale].sample;
   const { sample, setSample, sampled, calculate, busy, failed } = planning;
   const look = useLook();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<string[] | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   const { plan, problem } = readSample(sample);
   const files = useThesisFiles();
@@ -32,7 +33,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
   const error = saveError ?? (failed?.on === "sample" ? failed.error : null);
 
   const write = (patch: Partial<SampleForm>) => {
-    setSaved(false);
+    setSaved(null);
     setSaveError(null);
     setSample(patch);
   };
@@ -44,8 +45,8 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
     const reportIn = (l: "ar" | "en") => sampleReport(sampled.plan, sampled.result, l);
     try {
       setSaveError(null);
-      const file = await files.save({ title: t.save, name: (l) => reportIn(l).title, ext: "docx", write: (dest, l, terms) => saveReports(dest, [numberTables(reportIn(l), look)], look, 0, terms) });
-      if (file) setSaved(true);
+      const written = await files.save({ title: t.save, name: (l) => reportIn(l).title, ext: "docx", write: (dest, l, terms) => saveReports(dest, [numberTables(reportIn(l), look)], look, 0, terms) });
+      if (written) setSaved(written);
     } catch (e) {
       setSaveError(e);
     }
@@ -156,7 +157,6 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
           <div className="sheet-header da-result-header">
             <h2 className="sheet-title">{report.title}</h2>
             <div className="row-wrap">
-              <span role="status">{saved ? t.saved : ""}</span>
               {!describe && main !== null && main >= 10 && main <= MAX_REHEARSED && (
                 <button
                   type="button"
@@ -177,6 +177,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
               )}
             </div>
           </div>
+          {saved && <SavedFiles files={saved} />}
           <ReportBody report={numberTables(report, look)} />
         </section>
       )}

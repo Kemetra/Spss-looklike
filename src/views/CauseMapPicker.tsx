@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { DiagramCanvas, freePlace } from "../components/DiagramCanvas";
 import { ColumnOptions } from "../components/ColumnOptions";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { causeMapText } from "../i18n/causeMap";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -88,9 +88,7 @@ export const CauseMapPicker: React.FC<{ cause: Cause; columns: DataColumn[]; cha
       <select className="select" value={ends[id]} onChange={(e) => setEnds({ ...ends, [id]: e.target.value })}>
         <option value="">{t.choose}</option>
         {map.nodes.map((n) => (
-          <option key={n.id} value={n.id}>
-            {nameOf(n.id)}
-          </option>
+          <NameOption key={n.id} value={n.id}>{nameOf(n.id)}</NameOption>
         ))}
       </select>
     </label>

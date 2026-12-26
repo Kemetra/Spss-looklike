@@ -7,6 +7,7 @@ import { planningText } from "../i18n/planning";
 import { NO_STUDY, TRUTHS, axesOfScale, exampleStudy, followsFrom, newAxis, readRehearsal, rehearsalReport, without, type Hypothesis, type Study, type StudyAxis, type StudyGroup, type Truth } from "./planning";
 import { newId } from "./scales";
 import type { Planning } from "./usePlanning";
+import { NameOption } from "../components/Mixed";
 
 const replace = <T extends { id: string }>(list: T[], id: string, patch: Partial<T>): T[] => list.map((x) => (x.id === id ? { ...x, ...patch } : x));
 
@@ -205,9 +206,7 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
               >
                 <option value="">{t.axes.choose}</option>
                 {library.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
+                  <NameOption key={s.id} value={s.id}>{s.name}</NameOption>
                 ))}
               </select>
             </label>

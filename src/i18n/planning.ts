@@ -118,7 +118,6 @@ const en = {
     copied: "Copied",
     copyFailed: "Could not copy. Select the text and copy it yourself.",
     save: "Save as Word",
-    saved: "Saved",
     question: (n: number) => `Question ${n}`,
     answers: (letters: string) => `Answers: ${letters}`,
     noneShort: "None of these",
@@ -172,7 +171,6 @@ const en = {
     running: "Calculating...",
     problem: (field: string) => `Check this number: ${field}`,
     save: "Save as Word",
-    saved: "Saved",
     rehearse: "Rehearse the study with this number",
     unit: (plan: SamplePlan) =>
       ({ describe: "margin", two_groups: "Cohen's d", paired: "Cohen's d", many_groups: "eta squared", relationship: "r", regression: plan.single ? "partial R²" : "R²", categories: "Cramér's V" })[plan.question],
@@ -450,7 +448,6 @@ const ar: typeof en = {
     copied: "تم النسخ",
     copyFailed: "لم يتم النسخ. حدد النص وانسخه بنفسك.",
     save: "احفظ ملف Word",
-    saved: "تم الحفظ",
     question: (n) => `السؤال ${n}`,
     answers: (letters) => `الإجابات: ${letters}`,
     noneShort: "لا شيء منها",
@@ -504,7 +501,6 @@ const ar: typeof en = {
     running: "جارٍ الحساب...",
     problem: (field) => `راجع هذا الرقم: ${field}`,
     save: "احفظ في Word",
-    saved: "تم الحفظ",
     rehearse: "جرّب الدراسة بهذا العدد",
     unit: (plan) =>
       ({ describe: "الهامش", two_groups: "كوهين d", paired: "كوهين d", many_groups: "مربع إيتا", relationship: "معامل الارتباط r", regression: plan.single ? "معامل التحديد الجزئي R²" : "معامل التحديد R²", categories: "معامل كرامر V" })[plan.question],

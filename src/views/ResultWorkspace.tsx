@@ -67,7 +67,9 @@ const KeyStrip: React.FC<{ keys: KeyNumber[] }> = ({ keys }) => {
     <dl className="keys" aria-label={tx("The main numbers", "أهم الأرقام")}>
       {keys.map((k) => (
         <div key={`${k.name}${k.term ?? ""}`}>
-          <dt>{k.name}</dt>
+          <dt>
+            <Mixed>{k.name}</Mixed>
+          </dt>
           <dd>
             <Mixed className="key-term">{k.term}</Mixed>
             <span className="key-value">
@@ -369,6 +371,7 @@ export function ResultWorkspace<T extends string>({
   current,
   onSelect,
   status,
+  news,
   actions,
   next,
   under,
@@ -382,6 +385,8 @@ export function ResultWorkspace<T extends string>({
   current: ResultView | T;
   onSelect: (id: ResultView | T) => void;
   status: string;
+  /** What came of the last thing that the person did here. */
+  news?: React.ReactNode;
   actions: React.ReactNode;
   next: React.ReactNode;
   under?: React.ReactNode;
@@ -438,6 +443,7 @@ export function ResultWorkspace<T extends string>({
           </button>
         </div>
       </header>
+      {news}
       <PageTabs<string>
         label={tx("Views of the result, and what to ask about it", "طرق عرض النتيجة وما يمكن أن تسأله عنها")}
         tabs={[...views, ...others.map(({ id, label }) => ({ id: id as string, label }))]}

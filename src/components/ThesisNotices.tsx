@@ -6,10 +6,14 @@ import { useNotKept } from "../keep";
 import type { useTheses } from "../views/useTheses";
 import "../styles/ease.css";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { usePassing } from "./usePassing";
+import { SavedFiles } from "./SavedFiles";
 
 type Theses = ReturnType<typeof useTheses>;
 
 const PASSES = 12000;
+/** With something to press, there is time to reach it. */
+const PASSES_WITH_FILES = 30000;
 
 /** What came of the last move between theses, and the question before one. They stand on every page, because a file can be dropped on any. */
 export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindData: () => void }> = ({ theses, error, onFindData }) => {
@@ -26,11 +30,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
   }, [notice]);
   // Good news needs no answer, and would stand over the page. Everything else waits for the person.
   const passing = notice !== null && !wrong && !notice.warn && !notice.dataMissing;
-  useEffect(() => {
-    if (!passing) return;
-    const timer = window.setTimeout(() => setNotice(null), PASSES);
-    return () => clearTimeout(timer);
-  }, [passing, notice, setNotice]);
+  usePassing(box, passing && notice, notice?.files ? PASSES_WITH_FILES : PASSES, () => setNotice(null));
   return (
     <>
       {notKept && theses.can && (
@@ -44,7 +44,7 @@ export const ThesisNotices: React.FC<{ theses: Theses; error: unknown; onFindDat
       {notice && !(notice.failed && error === null) && (
         <div ref={box} className={`callout ${wrong ? "callout-err" : notice.dataMissing || notice.warn ? "callout-warn" : "callout-ok"} thesis-notice`} role={wrong ? "alert" : "status"}>
           <div>
-            {notice.lines.map((line, i) => <p key={i}>{line(t)}</p>)}
+            {notice.files ? <SavedFiles files={notice.files} announced>{notice.lines.length > 0 ? notice.lines.map((line) => line(t)).join(" ") : undefined}</SavedFiles> : notice.lines.map((line, i) => <p key={i}>{line(t)}</p>)}
             {notice.failed && <p>{explainOutputError(error, locale)}</p>}
             {notice.dataMissing && <p>{t.dataMissing}</p>}
           </div>

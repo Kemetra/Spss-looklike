@@ -477,7 +477,6 @@ export const PriorStudiesView: React.FC<{
               files={hasSheet ? [{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }] : []}
               saving={saving && t.saving}
               saved={saved}
-              savedText={t.saved}
             />
             {news}
             {shown ? (

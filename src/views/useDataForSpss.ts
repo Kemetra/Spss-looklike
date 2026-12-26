@@ -1,4 +1,5 @@
 import { api, pickSaveFileDialog } from "../api/client";
+import { fileNameOf } from "../components/SavedFiles";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -17,7 +18,7 @@ export function useDataForSpss({ data, setBusy }: ReturnType<typeof useDataAnaly
     setNotice(null);
     try {
       await api.saveDataset(data.token, dest);
-      setNotice({ lines: [() => t.savedSpss(isolated(dest.split(/[\\/]/).pop() ?? dest, locale))] });
+      setNotice({ lines: [() => t.savedSpss(isolated(fileNameOf(dest), locale))], files: [dest] });
     } catch (e) {
       setNotice({ lines: [() => explainError(e, locale)], wrong: true });
     } finally {

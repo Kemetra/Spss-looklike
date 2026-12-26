@@ -22,7 +22,7 @@ from data_analysis import DESKTOP, ROOT, SHOTS, wait
 
 BRIDGE, UI = 14741, 14742
 WORDS = {
-    "ar": {"try": "جرّب استبيانًا جاهزًا", "ask": "هل يختلف الرضا بين السنوات الدراسية؟", "larger": "اعرضه أكبر", "save": "احفظ الرسم", "saved": "حُفظ:", "model": "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟", "papers": "أوراق الرسالة", "slides": "عرض المناقشة"},
+    "ar": {"try": "جرّب استبيانًا جاهزًا", "ask": "هل يختلف الرضا بين السنوات الدراسية؟", "larger": "اعرضه أكبر", "save": "احفظ الرسم", "saved": "تم الحفظ:", "model": "كيف ترتبط المحاور الثلاثة وفقراتها في نموذج واحد؟", "papers": "أوراق الرسالة", "slides": "عرض المناقشة"},
     "en": {"try": "Try a sample questionnaire", "ask": "Does satisfaction differ between study years?", "larger": "See it larger", "save": "Save the drawing", "saved": "Saved:", "model": "How do the three axes and their items fit in one model?", "papers": "Papers of the thesis", "slides": "Defence slides"},
 }
 NUMBER = re.compile(r"-?\d*\.\d+")
@@ -97,7 +97,9 @@ def main():
                         assert struct.unpack(">I", head[16:20])[0] == round(16 / 2.54 * 300)
                         at = head.index(b"pHYs") + 4
                         assert abs(struct.unpack(">I", head[at:at + 4])[0] * 0.0254 - 300) < 0.1
-                    expect(news).to_be_empty(timeout=10000)
+                    # The news stays while the pointer is on it, because it holds two buttons.
+                    page.mouse.move(5, 5)
+                    expect(news).to_be_empty(timeout=25000)
                 assert struct.unpack(">I", png.read_bytes()[16:20])[0] == round(16 / 2.54 * 600)
                 [svg] = folder.glob("*.svg")
                 text = svg.read_text(encoding="utf-8")

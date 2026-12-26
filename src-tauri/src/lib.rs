@@ -1,5 +1,6 @@
 mod closing;
 mod demo;
+mod saved;
 mod start;
 
 use std::sync::Arc;
@@ -973,8 +974,10 @@ fn link_answer(link: State<'_, Link>, id: u64, answer: Answer) {
 
 #[tauri::command(async)]
 fn link_extension(link: State<'_, Link>, dest: String) -> Result<(), String> {
-    link.save_extension(std::path::Path::new(&dest))
-        .map_err(Into::into)
+    let dest = std::path::Path::new(&dest);
+    link.save_extension(dest).map_err(String::from)?;
+    thesis_studio_core::output_file::remember(dest);
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1073,6 +1076,8 @@ pub fn run() {
             save_output_file,
             open_output_file,
             free_path,
+            saved::open_saved,
+            saved::show_saved,
             read_thesis,
             read_plan,
             read_comments,

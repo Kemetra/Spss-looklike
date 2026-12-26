@@ -18,6 +18,7 @@ const NEW: Option<Reading> = Some(Reading {
     label_names: true,
     answer_order: thesis_studio_core::order::LATEST,
     turned: false,
+    two_rows: false,
     propose: true,
 });
 

@@ -3,6 +3,8 @@
 
 use crate::error::{CoreError, CoreResult};
 use crate::file_scores::Found;
+use crate::reply;
+use crate::table_heads::in_two_rows;
 use crate::table_side;
 use calamine::{open_workbook_auto_from_rs, Data, Range, Reader};
 use serde::Serialize;
@@ -79,6 +81,9 @@ pub struct ColumnSummary {
     pub answers: Vec<AnswerCount>,
     /// How the app made this column; `None` for the columns of the file.
     pub origin: Option<Origin>,
+    /// A survey program wrote it about the reply itself, such as its number or its time.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub about_reply: bool,
 }
 
 impl ColumnSummary {
@@ -366,19 +371,23 @@ fn read_table_file(
     }
     // The person can have said that there are no names.
     if propose && reading.header != Some(0) {
-        reading.header = names_below(&cells.grid);
+        let found = in_two_rows(&cells.grid);
+        reading.two_rows = found.is_some_and(|(_, both)| both);
+        let row = found.map(|(row, _)| row);
+        reading.header = row.or_else(|| names_below(&cells.grid));
     }
     let commas = Commas {
         semicolons: cells.semicolons,
         agreed: reading.decimal_comma,
     };
     let (mut table, mut noticed) = if looking {
-        let table = split(cells.grid.clone(), reading.header)?;
+        let table = split(cells.grid.clone(), reading.header, reading.two_rows)?;
         let asks = commas == Commas::default();
-        let noticed = notice(&cells.grid, &table, asks);
+        let noticed = notice(&cells.grid, &table, asks, reading.two_rows);
         (table, noticed)
     } else {
-        (split(cells.grid, reading.header)?, Noticed::default())
+        let table = split(cells.grid, reading.header, reading.two_rows)?;
+        (table, Noticed::default())
     };
     noticed.on_its_side = on_its_side;
     if reading.turned {
@@ -403,7 +412,8 @@ fn read_table_file(
         reading.answer_order,
     )?;
     reading.answer_order = order_kept(&dataset, reading.answer_order);
-    let short = short_names(dataset.summary.columns.iter().map(|c| c.name.as_str()));
+    let whole = dataset.summary.columns.iter().map(|c| c.name.as_str());
+    let short = short_names(whole, reading.two_rows);
     noticed.under_one_question = short.len();
     reading.short_names &= !short.is_empty();
     for (i, question, name) in short.into_iter().filter(|_| reading.short_names) {
@@ -429,7 +439,7 @@ fn read_table_file(
 pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
     let (grid, semicolons, _) = read_delimited(bytes, None)?;
     build_dataset(
-        split(grid, None)?,
+        split(grid, None, false)?,
         name.to_string(),
         crate::security::sha256_bytes(bytes),
         Commas {
@@ -978,6 +988,9 @@ pub(crate) fn build_dataset(
         } else {
             ColumnKind::Text
         };
+        let filled = cells.iter().filter(|c| !is_missing(c));
+        let about_reply =
+            reply::is_about(&base, kind, &filled.map(|c| c.trim()).collect::<Vec<_>>());
         let key = format!("V{}", summaries.len() + 1);
         let (values, labels) = if kind == ColumnKind::Numeric {
             (numbers, spss.values.get(i).cloned().unwrap_or_default())
@@ -1018,6 +1031,7 @@ pub(crate) fn build_dataset(
             usual: None,
             answers: vec![],
             origin: None,
+            about_reply,
         });
         columns.push(Column { values, labels });
     }

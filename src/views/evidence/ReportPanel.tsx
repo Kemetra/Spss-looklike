@@ -6,6 +6,7 @@ import { api, pickDirectoryDialog } from "../../api/client";
 import { useI18n, type Locale } from "../../i18n";
 import { hasPendingReview } from "../../study/outline";
 import { Disclosure } from "../../components/Disclosure";
+import { SavedFiles } from "../../components/SavedFiles";
 
 /** The app prints the page itself, so the document's own print button is dropped from the preview. */
 const withoutPrintButton = (html: string) =>
@@ -160,15 +161,8 @@ export const ReportPanel: React.FC<{ overview: WorkspaceOverview; onRefresh: () 
             {tx("Print or save as PDF", "اطبع أو احفظ PDF")}
           </button>
           {saved && (
-            <div className="callout callout-info" role="status">
-              <div className="stack" style={{ gap: 6, minWidth: 0 }}>
-                <strong>{tx("Saved:", "تم الحفظ:")}</strong>
-                {saved.map((path) => (
-                  <span key={path} className="mono" style={{ overflowWrap: "anywhere" }}>
-                    {path}
-                  </span>
-                ))}
-              </div>
+            <div className="callout callout-info">
+              <SavedFiles files={saved} />
             </div>
           )}
           <p className="sheet-meta">

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
@@ -226,9 +226,7 @@ const ReadAnswers: React.FC<{ session: Session; start: ThemeSet; reader: Reader;
                 <option value="all">{t.all}</option>
                 <option value="none">{t.none}</option>
                 {set.codes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
+                  <NameOption key={c.id} value={c.id}>{c.name}</NameOption>
                 ))}
               </select>
             </label>

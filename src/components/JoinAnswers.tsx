@@ -1,5 +1,5 @@
 import React from "react";
-import { Mixed } from "./Mixed";
+import { Mixed, NameOption } from "./Mixed";
 import { useI18n } from "../i18n";
 import { mendsText } from "../i18n/mends";
 import type { DataColumn } from "../types/dataAnalysis";
@@ -24,9 +24,7 @@ export const JoinAnswers: React.FC<{ columns: DataColumn[]; value: Join; used?: 
           <select className="select" value={value.column} onChange={(e) => onChange({ column: e.target.value, texts: [], to: "" })}>
             <option value="">{t.pick}</option>
             {columns.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
+              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
             ))}
           </select>
         </label>

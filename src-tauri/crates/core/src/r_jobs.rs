@@ -381,7 +381,7 @@ impl RJobs {
         };
         let source = job.work.0.join(known.ok_or_else(gone)?).join(name);
         fs::copy(source, dest)
-            .map(|_| ())
+            .map(|_| crate::output_file::remember(dest))
             .map_err(|e| CoreError::data("copy_failed", e.to_string()))
     }
 }

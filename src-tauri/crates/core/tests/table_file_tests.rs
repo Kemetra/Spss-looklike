@@ -41,6 +41,7 @@ const NEW: Option<Reading> = Some(Reading {
     arabic_letters: false,
     label_names: true,
     turned: false,
+    two_rows: false,
     propose: true,
 });
 
@@ -786,4 +787,131 @@ fn errors_go_with_their_column_when_the_table_is_turned() {
         without_result(&noticed),
         [("Score", "#DIV/0!", 1, &[5][..])]
     );
+}
+
+fn about(data: &Dataset) -> Vec<(&str, Option<&str>)> {
+    let columns = data.summary.columns.iter();
+    columns
+        .map(|c| (c.name.as_str(), c.question.as_deref()))
+        .collect()
+}
+
+const TWO_ROWS: &str = "Respondent ID,Start Date,What is your gender?,How old are you?,How far do you agree?,,Which do you use?,,,Any comments?\n\
+,,Response,Open-Ended Response,The library is quiet,The staff are helpful,Facebook,TikTok,Other (please specify),Open-Ended Response\n\
+118001,03/01/2026 09:00:00 AM,Male,25,Agree,Neutral,Facebook,TikTok,,\n\
+118002,03/01/2026 09:20:00 AM,Female,31,Agree,Agree,,TikTok,Snapchat,Good\n\
+118003,03/01/2026 09:40:00 AM,Male,28,Neutral,Agree,Facebook,,,\n\
+118004,03/01/2026 09:50:00 AM,Female,40,Agree,Neutral,Facebook,TikTok,,\n";
+
+#[test]
+fn a_question_and_what_its_columns_ask_can_stand_in_two_rows() {
+    let form = file("a.csv", TWO_ROWS);
+    let (data, noticed) = look(&form);
+    let agree = Some("How far do you agree?");
+    let expected = [
+        ("Respondent ID", None),
+        ("Start Date", None),
+        ("What is your gender?", None),
+        ("How old are you?", None),
+        ("The library is quiet", agree),
+        ("The staff are helpful", agree),
+        ("Which do you use? [Facebook]", None),
+        ("Which do you use? [TikTok]", None),
+        ("Which do you use? [Other (please specify)]", None),
+        ("Any comments?", None),
+    ];
+    assert_eq!(about(&data), expected);
+    assert_eq!((data.summary.rows, data.row_numbers[0]), (4, 3));
+    assert_eq!(data.summary.columns[3].kind, ColumnKind::Numeric);
+    assert_eq!(noticed.names_row, Some(1));
+    assert!(!noticed.starts_with_person);
+    let reading = data.summary.reading.unwrap();
+    assert!(reading.two_rows && reading.short_names);
+    assert_eq!(reading.header, None);
+
+    // It is kept with the work, and the person can say that the second row is somebody after all.
+    let again = open(&form, data.summary.reading);
+    assert_eq!(about(&again), expected);
+    assert_eq!(again.summary.preview, data.summary.preview);
+    let one = Some(Reading {
+        two_rows: false,
+        ..reading
+    });
+    assert_eq!(open(&form, one).summary.rows, 5);
+    assert_eq!(open(&form, None).summary.rows, 5);
+}
+
+#[test]
+fn a_heading_over_the_items_of_a_part_goes_with_their_names() {
+    // The cells over the items of each part are merged, and those of the first columns downwards.
+    let rows: &[&[&str]] = &[
+        &["استبيان الرضا"],
+        &[
+            "م",
+            "النوع",
+            "العمر",
+            "المحور الأول: الرضا",
+            "",
+            "",
+            "المحور الثاني: الولاء",
+            "",
+        ],
+        &["", "", "", "س1", "س2", "س3", "س4", "س5"],
+        &["1", "ذكر", "25", "3", "4", "5", "2", "1"],
+        &["2", "أنثى", "31", "4", "4", "3", "2", "5"],
+        &["3", "ذكر", "28", "2", "3", "5", "1", "4"],
+        &["4", "أنثى", "44", "2", "1", "5", "3", "4"],
+    ];
+    let (data, noticed) = look(&file("a.xlsx", sheet(rows)));
+    let (first, second) = (Some("المحور الأول: الرضا"), Some("المحور الثاني: الولاء"));
+    let expected = [
+        ("م", None),
+        ("النوع", None),
+        ("العمر", None),
+        ("س1", first),
+        ("س2", first),
+        ("س3", first),
+        ("س4", second),
+        ("س5", second),
+    ];
+    assert_eq!(about(&data), expected);
+    assert_eq!((data.summary.rows, noticed.names_row), (4, Some(2)));
+
+    // Each part counts its items from 1, so the heading has to stay in the name.
+    let mut counted = rows.to_vec();
+    counted[2] = &["", "", "", "1", "2", "3", "1", "2"];
+    let (data, _) = look(&file("a.xlsx", sheet(&counted)));
+    let last = [
+        "المحور الأول: الرضا [3]",
+        "المحور الثاني: الولاء [1]",
+        "المحور الثاني: الولاء [2]",
+    ];
+    assert_eq!(names(&data)[5..], last);
+    assert_eq!(data.summary.rows, 4);
+}
+
+#[test]
+fn a_second_row_that_names_every_column_is_enough() {
+    let text = "البيانات,,الرضا,,الولاء,\nالعمر,النوع,س1,س2,س3,س4\n25,ذكر,1,2,3,4\n31,أنثى,4,5,4,2\n40,ذكر,3,3,1,2\n";
+    let (data, noticed) = look(&file("a.csv", text));
+    assert_eq!(names(&data), ["العمر", "النوع", "س1", "س2", "س3", "س4"]);
+    assert_eq!((data.summary.rows, noticed.names_row), (3, Some(2)));
+}
+
+#[test]
+fn the_first_person_is_no_second_row_of_names() {
+    let same = [
+        // A column without a name.
+        "الاسم,القسم,,الرأي\nمنى علي,مالي,نعم,المكان جيد\nعلي سعيد,فني,لا,لا شيء\nهدى سمير,مالي,نعم,شكرًا\nسعيد نور,فني,نعم,ممتاز\n",
+        // Somebody who left the first questions empty, and wrote what nobody else wrote.
+        "النوع,القسم,,الرأي\n,,أحيانًا,المكان جيد\nذكر,فني,لا,لا شيء\nأنثى,مالي,نعم,شكرًا\nذكر,فني,نعم,ممتاز\nذكر,فني,نعم,ممتاز\n",
+        "الرقم,النوع,,الدرجة\n1,ذكر,أ,5\n2,أنثى,ب,4\n3,ذكر,أ,3\n4,ذكر,ب,3\n",
+    ];
+    for (i, text) in same.iter().enumerate() {
+        let people = file("a.csv", text);
+        let (data, noticed) = look(&people);
+        assert_eq!(data.summary.rows, open(&people, None).summary.rows, "{i}");
+        assert_eq!(noticed.names_row, Some(1));
+        assert!(!data.summary.reading.unwrap_or_default().two_rows, "{i}");
+    }
 }

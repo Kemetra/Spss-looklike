@@ -1,5 +1,5 @@
 import React, { useId, useState } from "react";
-import { Mixed } from "./Mixed";
+import { Mixed, NameOption } from "./Mixed";
 import { useI18n } from "../i18n";
 import { choiceNames, commandText, optionNames } from "../i18n/commands";
 import type { CommandOption } from "../types/commands";
@@ -39,9 +39,7 @@ export const CommandField: React.FC<{
       <option value="">{empty}</option>
       {selected && !find(selected) && <option value={selected}>{selected}</option>}
       {columns.map((c) => (
-        <option key={c.key} value={c.name}>
-          {c.name}
-        </option>
+        <NameOption key={c.key} value={c.name}>{c.name}</NameOption>
       ))}
     </select>
   );

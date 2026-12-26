@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainOutputError } from "../i18n/outputs";
 import { FileLanguagePicker, type Saved } from "../views/thesisFiles";
+import { SavedFiles } from "./SavedFiles";
 import { useFocus } from "./WorkPanes";
 import "../styles/chapter.css";
 
@@ -17,12 +18,11 @@ export const PaperHead: React.FC<{
   /** "Saving...", while a file is being written. */
   saving: string | false;
   saved: Saved;
-  savedText: (file: string) => string;
   /** What to do with the file. */
   hint?: string;
   /** Another step comes before saving, so its button is not the filled one. */
   later?: boolean;
-}> = ({ says, only, files, saving, saved, savedText, hint, later }) => {
+}> = ({ says, only, files, saving, saved, hint, later }) => {
   const { locale, tx } = useI18n();
   const { focused, setFocused } = useFocus();
   const name = focused ? tx("Show everything", "أظهر كل شيء") : only;
@@ -49,10 +49,11 @@ export const PaperHead: React.FC<{
         </div>
       </div>
       {saved &&
-        ("file" in saved ? (
-          <p role="status">
-            {savedText(saved.file)} {hint && <span className="sheet-meta">{hint}</span>}
-          </p>
+        ("files" in saved ? (
+          <>
+            <SavedFiles files={saved.files} />
+            {hint && <p className="sheet-meta">{hint}</p>}
+          </>
         ) : (
           <p className="callout callout-err" role="alert">
             {explainOutputError(saved.error, locale)}

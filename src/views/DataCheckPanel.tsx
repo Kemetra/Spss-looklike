@@ -6,12 +6,13 @@ import { mendsText, quoted } from "../i18n/mends";
 import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import type { DataCheck, DataColumn, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
 import { canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
 import { readNumber } from "./planning";
 import { readRows } from "./questionnaire";
+import { emptyMeansNo } from "./tickQuestions";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { isolated } from "../i18n/direction";
 
@@ -50,9 +51,7 @@ const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: 
           >
             <option value="">{t.choose}</option>
             {columns.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
+              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
             ))}
           </select>
         </label>
@@ -213,8 +212,9 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
   );
   if (!found) return errorMessage || <p role="status">{t.loading}</p>;
 
+  const notChosen = emptyMeansNo(data.columns);
   const empty = fileColumns(data)
-    .filter((c) => c.missing > 0)
+    .filter((c) => c.missing > 0 && !c.aboutReply && !notChosen.has(c.key))
     .sort((a, b) => b.missing - a.missing);
   const clean =
     strays.length + found.odd.length + empty.length + found.incompleteTotal + found.repeatedTotal + found.twice.length + found.below.length + found.hidden.length + found.several.length + found.sameAnswerTotal + found.spellings.length + found.smallGroups.length === 0;

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Choices, readChoices } from "./analysisChoices";
@@ -38,9 +38,7 @@ export const ItemPairs: React.FC<{ form: Form; change: (errors: Choices["errors"
           <select key={i} className="input" aria-label={s.pairItem(i + 1)} value={value} onChange={(e) => setPicked(i === 0 ? [e.target.value, b] : [a, e.target.value])}>
             <option value="">{choose}</option>
             {items.map((o) => (
-              <option key={o.key} value={o.key} disabled={o.key === (i === 0 ? b : a)}>
-                {o.name}
-              </option>
+              <NameOption key={o.key} value={o.key} disabled={o.key === (i === 0 ? b : a)}>{o.name}</NameOption>
             ))}
           </select>
         ))}

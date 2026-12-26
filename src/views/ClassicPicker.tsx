@@ -1,5 +1,5 @@
 import React from "react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { classicText } from "../i18n/classicAnalyses";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -45,10 +45,7 @@ export const FactorialPicker: React.FC<Part> = ({ form, choices, change }) => {
         <select id="da-second" className="select" value={form.second} onChange={(e) => change({ second: e.target.value })}>
           <option value="">{t.noSecond}</option>
           {form.seconds.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.name}
-              {besideName(c) ? ` - ${besideName(c)}` : ""}
-            </option>
+            <NameOption key={c.key} value={c.key}>{besideName(c) ? `${c.name} - ${besideName(c)}` : c.name}</NameOption>
           ))}
         </select>
       </div>

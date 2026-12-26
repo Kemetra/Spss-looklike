@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
@@ -50,9 +50,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
         >
           <option value="">{t.none}</option>
           {columns.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.name}
-            </option>
+            <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
           ))}
         </select>
       </label>
@@ -78,10 +76,7 @@ const UseForm: React.FC<{ data: DatasetSummary; preparation: Preparation; scale:
                   <select className="select" aria-label={`${t.column}: ${item.text}`} value={found[a][i].column} onChange={(e) => choose(a, i, e.target.value)}>
                     <option value="">{t.missing}</option>
                     {columns.map((c) => (
-                      <option key={c.key} value={c.key}>
-                        {c.name}
-                        {besideName(c) ? ` - ${besideName(c)}` : ""}
-                      </option>
+                      <NameOption key={c.key} value={c.key}>{besideName(c) ? `${c.name} - ${besideName(c)}` : c.name}</NameOption>
                     ))}
                   </select>
                   {found[a][i].unsure && <div className="sheet-meta pl-unsure">{t.unsure}</div>}
@@ -186,9 +181,7 @@ export const UseScale: React.FC<{ data: DatasetSummary; preparation: Preparation
             <select className="select" value="" disabled={busy} onChange={(e) => setUsing(library.find((s) => s.id === e.target.value) ?? null)}>
               <option value="">{t.none}</option>
               {library.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
+                <NameOption key={s.id} value={s.id}>{s.name}</NameOption>
               ))}
             </select>
           </label>

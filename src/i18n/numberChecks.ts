@@ -9,7 +9,6 @@ const en = {
   someDiffer: (bad: number, n: number) =>
     `${bad} of ${n} numbers do not agree on this computer. Do not rely on the matching analyses until this is solved. The table shows which ones.`,
   save: "Save to Word",
-  saved: "Saved.",
   headers: { what: "Number", expected: "Known answer", got: "This computer", verdict: "Result" },
   agrees: "Agrees",
   differs: "Differs",
@@ -52,7 +51,6 @@ const ar: typeof en = {
   someDiffer: (bad, n) =>
     `عدد الأرقام غير المتطابقة على هذا الجهاز: ${bad} من ${n}. لا تعتمد على هذه التحليلات حتى تُحل المشكلة. الجدول يوضح أيها.`,
   save: "احفظ في Word",
-  saved: "تم الحفظ.",
   headers: { what: "الرقم", expected: "الإجابة المعروفة", got: "على هذا الجهاز", verdict: "النتيجة" },
   agrees: "متطابق",
   differs: "مختلف",

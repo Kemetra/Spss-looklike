@@ -457,10 +457,29 @@ impl AppService {
     }
 
     pub fn load_outputs_draft(&self) -> CoreResult<Option<serde_json::Value>> {
-        self.db
+        let draft = self
+            .db
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .load_state(OUTPUTS_DRAFT)
+            .load_state(OUTPUTS_DRAFT)?;
+        // The person saved or opened this file the last time, and goes on with it now.
+        let path = draft.as_ref().and_then(|d| d["path"].as_str());
+        if let Some(path) = path.map(Path::new) {
+            if extension(path) == crate::output_file::EXTENSION {
+                crate::output_file::remember(path);
+            }
+        }
+        Ok(draft)
+    }
+
+    /// Whether a page may open this file in the program of its kind.
+    pub fn may_open_saved(&self, path: &str) -> CoreResult<()> {
+        crate::output_file::to_open(Path::new(path))
+    }
+
+    /// Whether a page may show this file in its folder.
+    pub fn may_show_saved(&self, path: &str) -> CoreResult<()> {
+        crate::output_file::to_show(Path::new(path))
     }
 
     /// Every step of the work on data files, so that the person can return to an earlier one.
@@ -2349,6 +2368,8 @@ impl AppService {
         ));
         fs::write(&md_path, &report.markdown)?;
         fs::write(&csv_path, &report.csv_summary)?;
+        crate::output_file::remember(&md_path);
+        crate::output_file::remember(&csv_path);
         Ok(serde_json::json!({
             "report": report,
             "markdownPath": md_path.display().to_string(),
@@ -2485,6 +2506,8 @@ impl AppService {
         fs::write(&csv_path, &report.csv_summary)?;
         fs::write(&docx_path, &docx_bytes)?;
         fs::write(&html_path, html_str.as_bytes())?;
+        crate::output_file::remember(&docx_path);
+        crate::output_file::remember(&html_path);
 
         Ok(AcademicExportResult {
             report,

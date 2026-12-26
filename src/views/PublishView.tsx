@@ -3,7 +3,6 @@ import { ChevronDown, FileDown, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { Choice } from "../components/Choice";
 import { Disclosure } from "../components/Disclosure";
-import { Mixed } from "../components/Mixed";
 import { PaperPage } from "../components/PaperPage";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
@@ -19,6 +18,7 @@ import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, type Prese
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
+import { SavedFiles } from "../components/SavedFiles";
 
 type Pair = readonly [en: string, ar: string];
 const PRESET_WORDS: Record<Preset, [name: Pair, about: Pair]> = {
@@ -42,7 +42,7 @@ export const PublishView: React.FC<{
   const look = useLook();
   const files = useThesisFiles();
   const [open, setOpen] = useState<string | null>(null);
-  const [state, setState] = useState<{ saving?: FileKind; saved?: string; error?: unknown }>({});
+  const [state, setState] = useState<{ saving?: FileKind; saved?: string[]; error?: unknown }>({});
   const set = (part: Partial<PublishChoice>) => {
     onChoice({ ...choice, ...part });
     setState({});
@@ -65,7 +65,7 @@ export const PublishView: React.FC<{
   const save = async (ext: FileKind) => {
     setState({ saving: ext });
     try {
-      const file = await files.save({
+      const written = await files.save({
         title: tx("Save the result", "احفظ النتيجة"),
         name: (l) => inLanguage(l).title,
         ext,
@@ -76,8 +76,8 @@ export const PublishView: React.FC<{
           return saveReports(dest, [numberTables(publication(inLanguage(l, more && hasRoom(dest)), own), at)], at, 0, say);
         },
       });
-      setState(file ? { saved: file } : {});
-      if (file) onSaved?.();
+      setState(written ? { saved: written } : {});
+      if (written) onSaved?.();
     } catch (error) {
       setState({ error });
     }
@@ -184,9 +184,9 @@ export const PublishView: React.FC<{
           </div>
         </div>
         {state.saved && (
-          <p className="callout" role="status">
-            {tx("Saved:", "تم الحفظ:")} <Mixed>{state.saved}</Mixed>
-          </p>
+          <div className="callout">
+            <SavedFiles files={state.saved} />
+          </div>
         )}
         {state.error !== undefined && (
           <p className="callout callout-err" role="alert">

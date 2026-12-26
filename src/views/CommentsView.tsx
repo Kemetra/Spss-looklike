@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, FolderOpen, Link2, Plus, Trash2 } from "lucide-r
 import { api, pickOpenFileDialog } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { PickList } from "../components/PickList";
@@ -162,9 +162,7 @@ const CardBody: React.FC<{
           <select className="select" value="" onChange={(e) => link(e.target.value)}>
             <option value="">{t.chooseResult}</option>
             {free.map((i) => (
-              <option key={i.id} value={i.id}>
-                {titleOf(i, locale)}
-              </option>
+              <NameOption key={i.id} value={i.id}>{titleOf(i, locale)}</NameOption>
             ))}
           </select>
         </label>
@@ -417,7 +415,6 @@ export const CommentsView: React.FC<{
               files={sending ? [] : [{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }]}
               saving={saving && t.saving}
               saved={saved}
-              savedText={t.saved}
               later={asked.asking.length > 0 || asked.canRead}
             />
             {news}

@@ -87,10 +87,12 @@ import "../styles/data-analysis.css";
 import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
+import { tickQuestions } from "./tickQuestions";
 import { useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { stillToDo } from "./stillToDo";
 import { isolated } from "../i18n/direction";
+import { SavedFiles } from "../components/SavedFiles";
 
 const LOOK_ROWS = 8;
 type ToolTab = "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -273,6 +275,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   };
 
   const columns = data?.columns ?? [];
+  const ticks = useMemo(() => tickQuestions(data?.columns ?? []), [data]);
   const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
   const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
   /** What somebody calculated in the file before it came here. */
@@ -360,7 +363,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     setBusy("save");
     setError(null);
     try {
-      const file = await files.save({
+      const written = await files.save({
         title: t.saveWord,
         name: (l) => inLanguage(l).title,
         ext: "docx",
@@ -369,7 +372,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
         },
       });
-      if (file) setSaved(true);
+      if (written) setSaved(written);
     } catch (e) {
       setError(e);
     } finally {
@@ -604,6 +607,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     ))}
                   </div>
                 )}
+                {form.more?.task === "ticks" && ticks.length > 0 && (
+                  <div className="row-wrap sheet-meta">
+                    <span>{moreText[locale].pickQuestion}</span>
+                    {ticks.map(({ question, keys, accepted }) => (
+                      <button key={question} type="button" className="btn btn-sm" onClick={() => change({ chosen: keys, accepted })}>
+                        <Mixed>{question}</Mixed> ({keys.length})
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <ColumnList
                   key={kind}
                   columns={madeFirst(form.options)}
@@ -742,6 +755,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 tools={tools}
                 current={resultTab}
                 onSelect={showView}
+                news={Array.isArray(saved) && <SavedFiles files={saved} />}
                 status={updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}
                 actions={
                   <>

@@ -669,9 +669,12 @@ export function namedLike(work: SavedSession, now: SavedSession | null): SavedSe
   return !now || labelNames === (work.reading?.labelNames ?? false) ? work : { ...work, reading: { header: null, decimalComma: false, ...work.reading, labelNames } };
 }
 
-/** What the person made of the columns comes first in a list: it is what most questions are about, and it is added at the end of the file. */
+/** What the person made of the columns comes first in a list: it is what most questions are about, and it is added at the end of the file. What a survey program wrote about the reply comes last. */
 export const isMade = ({ origin }: DataColumn) => origin?.type === "score" || origin?.type === "pair" || origin?.type === "difference";
-export const madeFirst = (columns: DataColumn[]) => [...columns.filter(isMade), ...columns.filter((c) => !isMade(c))];
+export const madeFirst = (columns: DataColumn[]) => {
+  const own = columns.filter((c) => !isMade(c));
+  return [...columns.filter(isMade), ...own.filter((c) => !c.aboutReply), ...own.filter((c) => c.aboutReply)];
+};
 
 /** The open file and the choices, without any rows. */
 export function sessionOf(data: DatasetSummary, source: DataSource, choices: Choices, preparation: Preparation, showResult: boolean, autoUpdate: boolean): SavedSession {

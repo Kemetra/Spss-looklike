@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { ItemPairs } from "./ItemPairs";
 import { StructureDiagram } from "../components/StructureDiagram";
 import { useI18n } from "../i18n";
@@ -236,9 +236,7 @@ export const StructurePicker: React.FC<{
           <select id="da-fair-group" className="select" value={form.group} onChange={(e) => change({ modelGroup: e.target.value })}>
             <option value="">{t.choose}</option>
             {form.groups.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
+              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
             ))}
           </select>
           <p className="sheet-meta">{form.groups.length > 0 ? s.fairGroupHint : s.fairNoGroups}</p>
@@ -272,9 +270,7 @@ export const StructurePicker: React.FC<{
           <select id="da-model-group" className="select" value={form.group} onChange={(e) => change({ modelGroup: e.target.value })}>
             <option value="">{s.compareNone}</option>
             {form.groups.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
+              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
             ))}
           </select>
           <p className="sheet-meta">{s.compareHint}</p>

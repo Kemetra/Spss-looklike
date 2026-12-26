@@ -12,6 +12,7 @@ import type { NumberCheckResult } from "../types/dataAnalysis";
 import { CHECKS, SOURCES, checksReport, showLike } from "./numberChecks";
 import "../styles/data-analysis.css";
 import { saveReports } from "./saveReports";
+import { SavedFiles } from "../components/SavedFiles";
 
 const TOTAL = CHECKS.reduce((n, c) => n + c.values.length, 0);
 
@@ -24,7 +25,7 @@ export const NumberChecksView: React.FC = () => {
   const [running, setRunning] = useState<number | null>(null);
   const [finishedAt, setFinishedAt] = useState<Date | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
   const left = useRef(false);
 
   useEffect(() => {
@@ -38,7 +39,7 @@ export const NumberChecksView: React.FC = () => {
     setResults({});
     setFinishedAt(null);
     setError(null);
-    setSaved(false);
+    setSaved(null);
     try {
       for (const [i, check] of CHECKS.entries()) {
         if (left.current) return;
@@ -65,7 +66,7 @@ export const NumberChecksView: React.FC = () => {
     setError(null);
     try {
       await saveReports(dest, [checksReport(results, summary, locale)], look);
-      setSaved(true);
+      setSaved(dest);
     } catch (e) {
       setError(e);
     }
@@ -92,8 +93,9 @@ export const NumberChecksView: React.FC = () => {
               {t.save}
             </button>
           )}
-          <span role="status">{running !== null ? t.progress(running, CHECKS.length) : saved ? t.saved : ""}</span>
+          <span role="status">{running !== null ? t.progress(running, CHECKS.length) : ""}</span>
         </div>
+        {saved && <SavedFiles files={[saved]} />}
         {summary && (
           <p className={bad > 0 ? "callout callout-err" : "checks-summary"} role={bad > 0 ? "alert" : "status"}>
             {summary}

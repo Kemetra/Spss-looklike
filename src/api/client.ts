@@ -201,6 +201,10 @@ export const api = {
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),
   /** A name that no file has yet, for the second copy of a file. */
   freePath: (path: string, ending: string) => callBackend<string>("free_path", { path, ending }),
+  /** Opens a file that the app saved, in the program of its kind. The app refuses any other path. */
+  openSaved: (path: string) => callBackend<void>("open_saved", { path }),
+  /** Shows a saved file in its folder. */
+  showSaved: (path: string) => callBackend<void>("show_saved", { path }),
   /** The lines of a research plan or a questionnaire. */
   readPlan: (path: string) => callBackend<PlanFile>("read_plan", { path }),
   readThesis: (path: string) => callBackend<ThesisFile>("read_thesis", { path }),

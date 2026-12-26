@@ -1,7 +1,7 @@
 import React from "react";
 import { ArrowDown, ArrowUp, CircleHelp, Link2, Trash2 } from "lucide-react";
 import { LinkEditor } from "../components/LinkEditor";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
@@ -99,9 +99,7 @@ export const HypothesisEditor: React.FC<{
           <select className="select" value="" onChange={(e) => link(e.target.value)}>
             <option value="">{t.choose}</option>
             {free.map((i) => (
-              <option key={i.id} value={i.id}>
-                {titleShown(i)}
-              </option>
+              <NameOption key={i.id} value={i.id}>{titleShown(i)}</NameOption>
             ))}
           </select>
         </label>

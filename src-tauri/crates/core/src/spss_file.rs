@@ -117,7 +117,7 @@ pub fn open_sav_as(path: &Path, reading: Option<Reading>) -> CoreResult<Dataset>
     // SPSS numbers its rows from 1, without a row for the names.
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
-    let table = crate::table_file::split(grid, None)?;
+    let table = crate::table_file::split(grid, None, false)?;
     let mut data = build_dataset(
         table,
         file_name(path),

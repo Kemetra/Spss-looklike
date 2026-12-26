@@ -12,6 +12,7 @@ import { cleanFileName } from "./outputExport";
 import type { AnalysisItem } from "./outputs";
 import { sameNumbers } from "./repeat";
 import { isolated } from "../i18n/direction";
+import { SavedFiles, fileNameOf } from "../components/SavedFiles";
 
 const askFor = ({ work, request }: Made, locale: "ar" | "en"): RCodeRequest => ({
   path: work.source.type === "file" ? work.source.path : null,
@@ -51,7 +52,7 @@ export const RCodePanel: React.FC<{ item: AnalysisItem; title: string; onClose: 
   const t = rCodeText[locale];
   const ask = useMemo(() => item.made && askFor(item.made, locale), [item.made, locale]);
   const [answer, setAnswer] = useState<{ code: RCode } | { error: unknown } | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<string | { code: string; data: string } | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
 
@@ -85,7 +86,7 @@ export const RCodePanel: React.FC<{ item: AnalysisItem; title: string; onClose: 
     setFailed(null);
     try {
       const data = await api.saveRCode(ask, dest);
-      setDone(t.saved(dest.split(/[\\/]/).pop() ?? dest, data));
+      setDone({ code: dest, data });
     } catch (e) {
       setFailed(e);
     } finally {
@@ -144,7 +145,7 @@ export const RCodePanel: React.FC<{ item: AnalysisItem; title: string; onClose: 
             </button>
           </div>
           {saving && <p role="status">{t.running}</p>}
-          {done && <p role="status">{done}</p>}
+          {typeof done === "string" ? <p role="status">{done}</p> : done && <SavedFiles files={[done.code]}>{t.saved(fileNameOf(done.code), done.data)}</SavedFiles>}
           {failed !== null && (
             <p className="callout callout-err" role="alert">
               {explain(failed)}

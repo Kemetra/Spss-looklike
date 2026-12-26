@@ -243,7 +243,6 @@ export const PapersView: React.FC<{
             files={deck ? [{ name: t.savePowerPoint, save: () => void save("docx") }] : report ? [{ name: "PDF", save: () => void save("pdf") }, { name: t.save, save: () => void save("docx") }] : []}
             saving={saving && t.saving}
             saved={saved}
-            savedText={t.saved}
           />
           {missing && <div className="cw-note">{missing}</div>}
           {page && (

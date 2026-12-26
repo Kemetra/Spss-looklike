@@ -36,6 +36,7 @@ import type { ThesisMap } from "./useThesisMap";
 import { recordOfReturn } from "./ChangeView";
 import { beforeLast } from "./mapChange";
 import type { ChangeSession } from "./useMapChange";
+import { SavedFiles } from "../components/SavedFiles";
 
 /** The hypotheses with what the data say, beside the chapter that says it in sentences. */
 export const MapResults: React.FC<{
@@ -154,8 +155,8 @@ export const MapResults: React.FC<{
         )}
       </div>
       {saved &&
-        ("file" in saved ? (
-          <p role="status">{chapterText[locale].saved(saved.file)}</p>
+        ("files" in saved ? (
+          <SavedFiles files={saved.files} />
         ) : (
           <p className="callout callout-err" role="alert">
             {explainOutputError(saved.error, locale)}

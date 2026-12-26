@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Check, FilePlus2, FileSpreadsheet, FolderOpen, NotebookText, Save, SaveAll, SlidersHorizontal } from "lucide-react";
+import { Check, FilePlus2, FileSpreadsheet, FolderOpen, FolderSearch, NotebookText, Save, SaveAll, SlidersHorizontal } from "lucide-react";
 import { useI18n } from "../i18n";
 import { thesesText } from "../i18n/theses";
 import { samePlace, thesisName, useRecentTheses } from "../recentTheses";
@@ -67,6 +67,7 @@ export const FileMenu: React.FC<{
     "line",
     save,
     saveAs,
+    ...(path ? [{ id: "show", label: t.showFile, icon: FolderSearch, run: theses.showFile } as Act] : []),
     "line",
     { head: t.exportAll, acts: shortKinds(exports.all()) },
     { id: "spss", label: t.dataForSpss, icon: FileSpreadsheet, off: onSaveData ? wait : t.noData, run: () => onSaveData?.() },

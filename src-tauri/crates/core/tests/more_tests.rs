@@ -276,6 +276,49 @@ fn choices_are_counted_the_same_in_columns_and_in_one_cell() {
 }
 
 #[test]
+fn a_column_for_each_choice_is_named_by_its_choice() {
+    let Some(r) = rscript() else { return };
+    let names = |x: &DataAnalysisResult, id: &str| {
+        let rows = table(x, id).rows.iter();
+        let mut all: Vec<String> = rows.flat_map(|r| r.label.names.clone()).collect();
+        all.sort();
+        all
+    };
+    let asked = |heads: &str| {
+        let data = open(&format!(
+            "sex,{heads}\nm,1,0,0\nm,1,1,0\nm,0,0,1\nf,1,1,1\nf,0,1,0\nf,0,1,1\n"
+        ));
+        let parts = json!({"analysis": "many_choices", "group": "V1", "variables": ["V2", "V3", "V4"], "more": {"task": "ticks", "accepted": ["1"]}});
+        run_analysis(&data, &request(&data, parts), &r).unwrap()
+    };
+    for heads in [
+        "Which do you use? [Phone],Which do you use? [Laptop],Which do you use? [Tablet]",
+        "Which do you use?/Phone,Which do you use?/Laptop,Which do you use?/Tablet",
+    ] {
+        let x = asked(heads);
+        assert_eq!(names(&x, "choice_counts"), ["Laptop", "Phone", "Tablet"]);
+        assert_eq!(names(&x, "choice_tests"), ["Laptop", "Phone", "Tablet"]);
+        assert_eq!(x.outcome.as_deref(), Some("Which do you use?"));
+        // The whole names of the columns stay with the result.
+        let of = x.notes.iter().find(|n| n.code == "choices_of").unwrap();
+        assert_eq!(of.detail.names.join(","), heads);
+        assert_eq!(cell(&x, "choice_counts", "V3", "n"), 4.0);
+    }
+    // Two questions, and names with no question, stay as they are.
+    for heads in [
+        "Before [Phone],After [Phone],After [Laptop]",
+        "Phone,Laptop,Tablet",
+    ] {
+        let x = asked(heads);
+        let mut whole: Vec<&str> = heads.split(',').map(str::trim).collect();
+        whole.sort_unstable();
+        assert_eq!(names(&x, "choice_counts"), whole);
+        assert_eq!(x.outcome, None);
+        assert!(x.notes.iter().all(|n| n.code != "choices_of"));
+    }
+}
+
+#[test]
 fn reliability_once_and_twice() {
     let Some(r) = rscript() else { return };
     let mut noise = Noise(9);

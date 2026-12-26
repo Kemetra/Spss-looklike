@@ -16,6 +16,7 @@ import type { ScriptSession } from "./useScripts";
 import "../styles/data-analysis.css";
 import "../styles/scripts.css";
 import { isolated } from "../i18n/direction";
+import { SavedFiles } from "../components/SavedFiles";
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
@@ -42,14 +43,14 @@ export const ScriptsView: React.FC<{
   const editor = useRef<RCodeEditorHandle | null>(null);
   const output = useRef<HTMLDivElement | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
+  const [justSaved, setJustSaved] = useState<string | null>(null);
   const data = useMemo(() => opened && dataInR(opened), [opened]);
 
   const unsaved = code.trim() !== "" && code !== savedCode && !STARTERS.includes(code);
 
   const edit = (next: string) => {
     setCode(next);
-    setJustSaved(false);
+    setJustSaved(null);
   };
 
   // The output is below the editor, so bring it into view when a run starts and when it ends.
@@ -86,7 +87,7 @@ export const ScriptsView: React.FC<{
       await api.writeScriptFile(path, code);
       setSavedCode(code);
       setFileName(baseName(path));
-      setJustSaved(true);
+      setJustSaved(path);
     } catch (e) {
       setError(e);
     }
@@ -145,7 +146,6 @@ export const ScriptsView: React.FC<{
                   </span>
                   {api.isTauri() && (
                     <div className="row-wrap">
-                      {justSaved && fileName && <span role="status">{t.savedAs(isolated(fileName, locale))}</span>}
                       <button type="button" className="btn btn-sm" onClick={() => (unsaved ? setConfirmOpen(true) : openScript())}>
                         <FolderOpen size={14} aria-hidden="true" />
                         {t.open}
@@ -157,6 +157,7 @@ export const ScriptsView: React.FC<{
                     </div>
                   )}
                 </div>
+                {justSaved && <SavedFiles files={[justSaved]} />}
                 <RCodeEditor ref={editor} value={code} labelledBy="rs-code-label" onChange={edit} onRun={run} onSave={api.isTauri() ? saveScript : undefined} />
                 {data && (
                   <details className="da-preview">

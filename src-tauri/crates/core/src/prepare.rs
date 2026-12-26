@@ -433,6 +433,7 @@ pub(crate) fn add_column(
         usual: None,
         answers: vec![],
         origin: Some(origin),
+        about_reply: false,
     });
     data.columns.push(column);
 }

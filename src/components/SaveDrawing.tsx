@@ -1,10 +1,11 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import { Download } from "lucide-react";
-import { Mixed } from "./Mixed";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { forDocument, keepPicture, pngFile, sizedSvg } from "./pictureFile";
 import "../styles/figure-tools.css";
+import { usePassing } from "./usePassing";
+import { SavedFiles } from "./SavedFiles";
 
 /** Widths that journals and theses ask for, in centimetres. */
 const WIDTHS = [8.5, 16, 24] as const;
@@ -25,11 +26,8 @@ export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; 
   const [letters, setLetters] = useState<number | null>(null);
   const [state, setState] = useState<"busy" | "failed" | { saved: string } | null>(null);
   // The news of a saved file goes away by itself: it stands over the drawing.
-  useEffect(() => {
-    if (state === null || typeof state === "string") return;
-    const timer = window.setTimeout(() => setState(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [state]);
+  const news = useRef<HTMLSpanElement | null>(null);
+  usePassing(news, state !== null && typeof state !== "string" && state, 10000, () => setState(null));
   const about: Record<(typeof WIDTHS)[number], string> = {
     8.5: tx("one column of a journal", "عمود واحد في مجلة"),
     16: tx("the width of a page", "عرض الصفحة"),
@@ -113,14 +111,10 @@ export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; 
           )}
         </div>
       </details>
-      <span className="save-drawing-state" role="status">
+      <span ref={news} className="save-drawing-state" role="status">
         {state === "busy" && brief && tx("Saving…", "جارٍ الحفظ…")}
         {state === "failed" && tx("The drawing was not saved. If a file with this name is open in another program, close it and try again.", "لم يُحفظ الرسم. إذا كان هناك ملف بالاسم نفسه مفتوح في برنامج آخر، فأغلقه وحاول مرة أخرى.")}
-        {state !== null && typeof state === "object" && (
-          <>
-            {tx("Saved:", "حُفظ:")} <Mixed>{state.saved}</Mixed>
-          </>
-        )}
+        {state !== null && typeof state === "object" && <SavedFiles files={[state.saved]} announced />}
       </span>
     </>
   );

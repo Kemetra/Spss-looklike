@@ -142,7 +142,7 @@ def main():
             shot = lambda name: page.screenshot(path=SHOTS / f"{name}.png", full_page=True)
             result = page.locator("section[aria-label='النتيجة']")
             clean = lambda s: re.sub(r"[\u200e\u200f\u2066-\u2069]", "", s)
-            table = lambda title: [[clean(c) for c in r.locator("td").all_inner_texts()] for r in result.locator("div", has=page.get_by_role("heading", name=title, exact=True)).last.locator("tbody tr").all()]
+            table = lambda title: [[clean(c) for c in r.locator("th, td").all_inner_texts()] for r in result.locator("div", has=page.get_by_role("heading", name=title, exact=True)).last.locator("tbody tr").all()]
             overflow = lambda: page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
             done = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
 

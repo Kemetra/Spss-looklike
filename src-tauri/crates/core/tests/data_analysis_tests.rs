@@ -1118,6 +1118,43 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     assert_eq!(svc.load_analysis_session().unwrap(), None);
 }
 
+/// A page may only open what the app wrote, or what the person opened in it, and never a file that runs.
+#[test]
+fn only_files_of_this_app_can_be_opened_from_a_page() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let code = |r: Result<(), CoreError>| match r {
+        Err(CoreError::Data { code, .. }) => code,
+        other => panic!("{other:?}"),
+    };
+    let picture = at("رسم.svg");
+    std::fs::write(&picture, "<svg/>").unwrap();
+    assert_eq!(code(svc.may_open_saved(&picture)), "saved_unknown");
+    assert_eq!(code(svc.may_show_saved(&picture)), "saved_unknown");
+    svc.save_picture(&picture, "<svg width=\"1\"/>").unwrap();
+    svc.may_open_saved(&picture).unwrap();
+    svc.may_show_saved(&picture).unwrap();
+    std::fs::remove_file(&picture).unwrap();
+    assert_eq!(code(svc.may_open_saved(&picture)), "saved_gone");
+    assert_eq!(code(svc.may_show_saved(&picture)), "saved_gone");
+
+    // A script is saved as text, and opening one could run it.
+    let script = at("script.R");
+    svc.write_script_file(&script, "1 + 1").unwrap();
+    assert_eq!(code(svc.may_open_saved(&script)), "saved_kind");
+    svc.may_show_saved(&script).unwrap();
+
+    // The thesis that was open the last time can be shown before it is saved again.
+    let thesis = at("رسالتي.tsout");
+    std::fs::write(&thesis, "{}").unwrap();
+    assert_eq!(code(svc.may_show_saved(&thesis)), "saved_unknown");
+    svc.save_outputs_draft(&json!({ "path": thesis })).unwrap();
+    svc.load_outputs_draft().unwrap();
+    svc.may_show_saved(&thesis).unwrap();
+}
+
 #[test]
 fn the_second_copy_of_a_file_takes_a_free_name() {
     let dir = tempfile::tempdir().unwrap();

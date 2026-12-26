@@ -10,8 +10,8 @@ import { TRIAL, TRIAL_NUMBERS, count, sideBySide, trialReport, trialSummary } fr
 import { Disclosure } from "./Disclosure";
 import { Mixed } from "./Mixed";
 import { saveReports } from "../views/saveReports";
+import { SavedFiles } from "./SavedFiles";
 
-const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The same invented people in the app and in the person's own SPSS, number beside number. */
 export const SpssTrial: React.FC = () => {
@@ -39,7 +39,7 @@ export const SpssTrial: React.FC = () => {
     setError(null);
     try {
       await api.saveTrialCommands(dest);
-      setCommands(fileOf(dest));
+      setCommands(dest);
     } catch (e) {
       setError(e);
     }
@@ -79,7 +79,7 @@ export const SpssTrial: React.FC = () => {
     const when = finishedAt.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
     try {
       await saveReports(dest, [trialReport(file, results, when, locale)], look);
-      setSaved(fileOf(dest));
+      setSaved(dest);
     } catch (e) {
       setError(e);
     }
@@ -113,8 +113,9 @@ export const SpssTrial: React.FC = () => {
           <FolderOpen size={15} aria-hidden="true" />
           {t.open}
         </button>
-        <span role="status">{running !== null ? running > 0 && file ? t.progress(running, file.answered.length) : "" : commands && !file ? t.commandsSaved(commands) : ""}</span>
+        <span role="status">{running !== null ? running > 0 && file ? t.progress(running, file.answered.length) : "" : ""}</span>
       </div>
+      {commands && !file && <SavedFiles files={[commands]} />}
       {error !== null && (
         <p className="callout callout-err" role="alert">
           {explainError(error, locale)}
@@ -132,8 +133,8 @@ export const SpssTrial: React.FC = () => {
               <FileDown size={15} aria-hidden="true" />
               {t.save}
             </button>
-            {saved && <span role="status">{t.commandsSaved(saved)}</span>}
           </div>
+          {saved && <SavedFiles files={[saved]} />}
         </>
       )}
       {file && finishedAt && missing.length > 0 && (

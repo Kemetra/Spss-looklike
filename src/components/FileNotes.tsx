@@ -14,11 +14,23 @@ const PLAIN: Reading = { header: null, decimalComma: false };
 type Look = NonNullable<Session["look"]>;
 /** So many columns with formulas and no result are named. */
 const NAMED = 3;
+/** Other names can be long again, so they are made short where that says enough. */
+const OTHER_NAMES = { shortNames: true };
+/** The choice of two rows for the names, among the numbers of the rows. */
+const TWO = "two";
 const readAgain = ({ path, summary: { sheet, encoding, reading } }: Look, lookAt: Session["lookAt"]) => (change: Partial<Reading>) =>
   lookAt(path, { sheet, encoding, reading: { ...PLAIN, ...reading, ...change } } satisfies ReadAs);
 
 /** How a spreadsheet calls a column: 1 is A, 27 is AA. */
 export const columnLetters = (n: number): string => (n > 26 ? columnLetters(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(65 + ((n - 1) % 26));
+
+/** The two rows that can hold the names together, as the file counts them. */
+const pairOf = ({ noticed: { top, namesRow }, reading }: Look["summary"]) => {
+  const at = top.findIndex((r) => r.number === namesRow);
+  const second = top[at + 1];
+  const said = (n: number) => (reading?.turned ? columnLetters(n) : String(n));
+  return at < 0 || !second ? null : ([said(top[at].number), said(second.number)] as const);
+};
 
 /** Reads the table on its other side. */
 export const TurnRound: React.FC<{ summary: Pick<DatasetSummary, "sheet" | "encoding" | "reading">; path: string; busy: boolean; turnRound: Session["turnRound"]; quiet?: boolean }> = ({ summary, path, busy, turnRound, quiet }) => {
@@ -65,6 +77,7 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
     const words = isolated(cells.slice(0, 3).join(comma), locale);
     return turned ? t.belowColumn(columnLetters(number), words) : t.belowRow(number, words);
   };
+  const pair = reading?.twoRows ? pairOf(look.summary) : null;
   const errors = withoutResult.filter((w) => w.error);
   const notCalculated = withoutResult.filter((w) => !w.error);
   const cellsOf = (columns: WithoutResult[]) => {
@@ -96,6 +109,12 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
       )}
       {namesRow === 0 && top.length > 0 && <p className="callout">{t.noNames}</p>}
       {namesRow !== null && namesRow > (top[0]?.number ?? namesRow) && !turned && <p className="callout">{t.startedAt(namesRow)}</p>}
+      {pair && (
+        <div className="callout row-wrap">
+          <span>{t.inTwoRows(...pair, turned)}</span>
+          {button(t.secondIsPerson(pair[1], turned), { twoRows: false })}
+        </div>
+      )}
       {/* Until the names are right, the question would call a column after somebody's answer. */}
       {withComma && !startsWithPerson && !onItsSide && (
         <div className="callout callout-warn row-wrap">
@@ -143,19 +162,21 @@ export const NamesRow: React.FC<{ session: Session }> = ({ session: { look, busy
   const t = importText[locale];
   if (!look || look.summary.noticed.top.length === 0) return null;
   const { top, namesRow, onItsSide } = look.summary.noticed;
-  const turned = look.summary.reading?.turned ?? false;
+  const { turned = false, twoRows = false } = look.summary.reading ?? {};
+  const pair = pairOf(look.summary);
   const called = (number: number, words: string) => (turned ? t.column(columnLetters(number), words) : t.row(number, words));
   return (
     <div className="row-wrap">
       <label className="row-wrap sheet-meta">
         {t.namesIn}
-        <select className="select da-names" value={namesRow ?? ""} disabled={busy !== null} onChange={(e) => readAgain(look, lookAt)({ header: Number(e.target.value) })}>
+        <select className="select da-names" value={twoRows && pair ? TWO : (namesRow ?? "")} disabled={busy !== null} onChange={(e) => readAgain(look, lookAt)({ ...(e.target.value === TWO ? { header: namesRow, twoRows: true } : { header: Number(e.target.value), twoRows: false }), ...OTHER_NAMES })}>
           {top.map(({ number, cells }) => (
             <option key={number} value={number}>
               {called(number, cells.join(locale === "ar" ? "، " : ", "))}
             </option>
           ))}
           {namesRow !== null && namesRow > 0 && !top.some((r) => r.number === namesRow) && <option value={namesRow}>{called(namesRow, "")}</option>}
+          {pair && <option value={TWO}>{t.twoRows(...pair, turned)}</option>}
           <option value={0}>{t.hasNoNames}</option>
         </select>
       </label>

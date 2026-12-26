@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Scale } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -72,9 +72,7 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
               <span>{t.relationship}</span>
               <select className="select" value={focal.key} onChange={(e) => setChosen(e.target.value)}>
                 {relationships.map((r) => (
-                  <option key={r.key} value={r.key}>
-                    {r.name}
-                  </option>
+                  <NameOption key={r.key} value={r.key}>{r.name}</NameOption>
                 ))}
               </select>
             </label>

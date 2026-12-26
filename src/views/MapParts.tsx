@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Check } from "lucide-react";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -47,9 +47,7 @@ export const StepEditor: React.FC<{ data: DatasetSummary; text: string; from: St
       <select className="select" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })}>
         <option value="">{t.pick}</option>
         {options.map((c) => (
-          <option key={c.key} value={c.key}>
-            {c.name}
-          </option>
+          <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
         ))}
       </select>
     </label>

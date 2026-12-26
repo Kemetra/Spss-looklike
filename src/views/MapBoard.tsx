@@ -4,7 +4,7 @@ import { describingLines } from "../components/ChapterNeeds";
 import { PlanSays, PlannedMethods } from "../components/PlannedMethods";
 import { Disclosure } from "../components/Disclosure";
 import { MiniResult } from "../components/MiniResult";
-import { Mixed } from "../components/Mixed";
+import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
@@ -88,9 +88,7 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
         >
           <option value="">{t.addItem}</option>
           {free.map((c) => (
-            <option key={c.key} value={c.key}>
-              {questionName(data, c)}
-            </option>
+            <NameOption key={c.key} value={c.key}>{questionName(data, c)}</NameOption>
           ))}
         </select>
       )}

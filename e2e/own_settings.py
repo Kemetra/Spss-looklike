@@ -145,7 +145,7 @@ def main():
             press("حجم الخط", "115%")
             page.evaluate("(p) => { window.pick.save = p; window.pick.open = p; }", str(mine))
             button("احفظ إعداداتي في ملف").click()
-            expect(page.get_by_role("status").filter(has_text="حُفظت في")).to_be_visible()
+            expect(page.get_by_role("status").filter(has_text="تم الحفظ: ")).to_be_visible()
             kept = json.loads(mine.read_text(encoding="utf-8"))
             assert set(kept) == {"format", "v", "language", "textSize", "theme", "look"} and kept["textSize"] == 115, kept
             assert str(work) not in mine.read_text(encoding="utf-8")

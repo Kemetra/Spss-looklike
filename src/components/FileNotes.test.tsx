@@ -30,7 +30,24 @@ it("says where the names were found, and takes another row for them", () => {
   expect(document.body.textContent).toMatch(/3/);
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "0" } });
   // The other choices about the file stay.
-  expect(asked()).toEqual(["/f.xlsx", { sheet: "S", encoding: null, reading: { header: 0, decimalComma: true } }]);
+  expect(asked()).toEqual(["/f.xlsx", { sheet: "S", encoding: null, reading: { header: 0, decimalComma: true, twoRows: false, shortNames: true } }]);
+});
+
+it("says that the names stand in two rows, and lets the person have it otherwise", () => {
+  show({ namesRow: 3 }, { header: 3, decimalComma: false, twoRows: true });
+  expect(document.body.textContent).toMatch(/3.*4/);
+  expect((screen.getByRole("combobox") as HTMLSelectElement).value).toBe("two");
+  fireEvent.click(answer());
+  expect(asked()?.[1].reading).toEqual({ header: 3, decimalComma: false, twoRows: false });
+  cleanup();
+  // The app did not see it, and the person does.
+  show({ namesRow: 3 }, { header: 3, decimalComma: false });
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "two" } });
+  expect(asked()?.[1].reading).toEqual({ header: 3, decimalComma: false, twoRows: true, shortNames: true });
+  cleanup();
+  // Nothing stands under the last row that is shown.
+  show({ namesRow: 4 }, { header: 4, decimalComma: false });
+  expect([...document.querySelectorAll("option")].map((o) => o.value)).not.toContain("two");
 });
 
 it("asks about a file without names, and only then about its numbers with a comma", () => {
