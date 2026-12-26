@@ -46,6 +46,19 @@ describe("reading hypotheses", () => {
   });
 });
 
+describe("the number of a hypothesis", () => {
+  it("may come without a colon, and a name in the text is no number", () => {
+    const list = parseHypotheses("H1a. Pay affects satisfaction\nH2 There is no difference between schools\nH1 يؤثر الأجر في الرضا\nH2 blockers reduce acid\nH01: The groups are equal");
+    expect(list).toEqual([
+      { text: "Pay affects satisfaction", kind: "research" },
+      { text: "There is no difference between schools", kind: "null" },
+      { text: "يؤثر الأجر في الرضا", kind: "research" },
+      { text: "H2 blockers reduce acid", kind: "research" },
+      { text: "The groups are equal", kind: "null" },
+    ]);
+  });
+});
+
 describe("findings", () => {
   it("use the p-value that the result page uses, for every analysis that has a test", () => {
     const without = Object.entries(results).filter(([, r]) => findingsOf(r, "en").length === 0).map(([k]) => k);
@@ -284,6 +297,9 @@ describe("a saved chapter", () => {
     const chapter = chapterOf([hypothesis("a", [link("x", { findings: ["groups"], expected: -1, skip: ["t"] })], { comment: "c" })], { title: "T", feminine: true, before: [link("y")] });
     expect(readChapter(JSON.parse(JSON.stringify(chapter)))).toEqual(chapter);
     expect(readChapter(undefined)).toBeNull();
+    const found = { ...hypothesis("b", []), source: { file: "plan.docx", section: "Hypotheses" }, lacks: "income" };
+    expect(readChapter(JSON.parse(JSON.stringify(chapterOf([found]))))?.hypotheses).toEqual([found]);
+    expect(readChapter({ hypotheses: [{ ...hypothesis("b", []), source: { file: 3 }, lacks: 4 }] })?.hypotheses).toEqual([hypothesis("b", [])]);
     expect(readChapter({ hypotheses: [{ id: "1", text: "ok", kind: "other", results: [{ itemId: 3 }, { itemId: "a", expected: 7 }] }, { text: 5 }] })).toEqual(
       chapterOf([{ id: "1", text: "ok", kind: "research", comment: "", results: [link("a")] }]),
     );

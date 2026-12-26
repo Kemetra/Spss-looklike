@@ -108,6 +108,7 @@ async function describeCommand(page) {
   // What each page exists to show. A page that opens without it is a failure, not a slow success.
   const content = {
     home: ".home-file .btn-primary",
+    map: ".tm-files .tm-file-icon",
     plan: ".qn .btn-primary",
     data: ".da-open .btn-primary",
     analyse: ".da-open .btn-primary",

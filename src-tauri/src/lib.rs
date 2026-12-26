@@ -488,6 +488,18 @@ fn prepare_dataset(
 }
 
 #[tauri::command(async)]
+fn try_preparation(
+    state: State<'_, AppState>,
+    token: String,
+    preparation: Preparation,
+) -> Result<DatasetSummary, String> {
+    state
+        .service
+        .try_preparation(&token, &preparation)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn written_answers(
     state: State<'_, AppState>,
     token: String,
@@ -574,6 +586,14 @@ fn read_thesis(
     path: String,
 ) -> Result<thesis_studio_core::thesis_file::ThesisFile, String> {
     state.service.read_thesis(&path).map_err(Into::into)
+}
+
+#[tauri::command(async)]
+fn read_plan(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<thesis_studio_core::plan_file::PlanFile, String> {
+    state.service.read_plan(&path).map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -994,6 +1014,7 @@ pub fn run() {
             open_repeat_dataset,
             open_sample_dataset,
             prepare_dataset,
+            try_preparation,
             written_answers,
             check_dataset,
             save_analysis_session,
@@ -1006,6 +1027,7 @@ pub fn run() {
             open_output_file,
             free_path,
             read_thesis,
+            read_plan,
             read_comments,
             write_thesis_copy,
             run_number_check,

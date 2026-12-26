@@ -34,11 +34,18 @@ export interface AiResultText {
 type Language = "ar" | "en";
 export type AiTask =
   | { task: "plan"; language: Language; request: string; hypotheses: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
+  | { task: "map"; language: Language; sections: AiPlanSection[]; questionnaire: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "explain" | "draft"; language: Language; result: AiResultText }
   | { task: "answer"; language: Language; question: string; results: AiResultText[] }
   | { task: "review"; language: Language; paragraphs: string[]; results: AiResultText[] }
   | { task: "examine"; language: Language; question: string; cover: string[]; evidence: string[]; turns: AiTurn[] }
   | { task: "themes"; language: Language; question: string; topics: string[]; answers: string[] };
+
+/** A part of the research plan that the person ticked. */
+export interface AiPlanSection {
+  title: string;
+  paragraphs: string[];
+}
 
 /** What the examiner asked and what the person answered. */
 export interface AiTurn {
@@ -65,6 +72,22 @@ export interface AiStep {
   group: string | null;
   variables: string[];
   reason: string;
+}
+
+/** A hypothesis in the words of the plan. `paragraph` counts all paragraphs that were sent, from 1. */
+export interface AiHypothesis {
+  paragraph: number;
+  quote: string;
+  /** What it speaks of and no column holds; empty when nothing is missing. */
+  lacks: string;
+}
+
+/** A scale that several columns measure. The steps name it by its key, such as "A1". */
+export interface AiAxis {
+  key: string;
+  name: string;
+  items: string[];
+  reversed: string[];
 }
 
 /** `results` are places in the list that was sent, from 1. */
@@ -101,6 +124,7 @@ export interface ClaudeAnswer {
 
 export type AiReply =
   | { type: "plan"; steps: AiStep[]; dropped: number; note: string }
+  | { type: "map"; hypotheses: AiHypothesis[]; axes: AiAxis[]; steps: AiStep[]; dropped: number; lost: number; note: string }
   | { type: "text"; segments: AiSegment[] }
   | { type: "answer"; sentences: AiSentence[] }
   | { type: "review"; findings: AiFinding[]; dropped: number }

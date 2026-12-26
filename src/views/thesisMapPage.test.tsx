@@ -1,0 +1,237 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadAiSettings } from "../ai";
+import { api } from "../api/client";
+import type { AiReply, AiStep, AiTask } from "../types/ai";
+import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
+import sample from "./testData/sampleResults.json";
+import { ThesisMapView } from "./ThesisMapView";
+import { useDataAnalysis } from "./useDataAnalysis";
+import { useOutputs } from "./useOutputs";
+import { useThesisMap } from "./useThesisMap";
+
+/** Real results of the app's own sample questionnaire, which holds invented answers. */
+const results = sample as unknown as Record<string, DataAnalysisResult>;
+
+const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
+  key, name, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 30, strayText: ["ROW-MARKER"], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
+});
+const data: DatasetSummary = {
+  token: "t1", sha256: "one", fileName: "secret-file.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 40, preview: [["ROW-MARKER"]],
+  columns: [
+    column("V1", "Gender", { kind: "text", distinct: 2, categorical: true, answers: [{ value: 1, text: "ROW-MARKER", count: 20 }, { value: 2, text: "f", count: 20 }] }),
+    column("V2", "Satisfaction"), column("V3", "Ease"), column("V4", "Support"),
+  ],
+};
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
+const line = (text: string, level: number | null = null): PlanLine => ({ text, level, bold: false, table: false });
+const TEXTS = ["There is a positive relationship between ease and satisfaction", "Satisfaction differs between women and men", "Satisfaction depends on income"];
+const plan: PlanFile = {
+  fileName: "plan.docx", words: 40,
+  lines: [line("Budget", 1), line("PRIVATE-BUDGET is ten thousand"), line("Research hypotheses", 1), ...TEXTS.map((t) => line(`${t}.`))],
+};
+const step = (hypothesis: number, analysis: AiStep["analysis"], patch: Partial<AiStep>): AiStep => ({ hypothesis, analysis, outcome: null, group: null, variables: [], reason: "because", ...patch });
+const correlation = step(1, "correlation", { variables: ["V2", "V3"] });
+const groups = step(2, "compare_groups", { outcome: "V2", group: "V1" });
+const reply = (steps: AiStep[]): AiReply => ({
+  type: "map", axes: [], steps, dropped: 0, lost: 1, note: "",
+  hypotheses: TEXTS.map((quote, i) => ({ paragraph: i + 1, quote, lacks: i === 2 ? "income" : "" })),
+});
+
+const ask = vi.spyOn(api, "aiAsk");
+const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
+let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap> };
+const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), settings: vi.fn() };
+
+const Page = () => {
+  const outputs = useOutputs();
+  const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
+  const map = useThesisMap(session, outputs);
+  now = { session, outputs, map };
+  return <ThesisMapView map={map} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onSettings={on.settings} />;
+};
+const press = async (name: string | RegExp) => {
+  const button = await screen.findByRole("button", { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  await act(async () => void fireEvent.click(button));
+};
+/** The page with both files, and a pretend assistant when it is on. */
+async function begin(steps: AiStep[] | null) {
+  localStorage.setItem("thesis-studio-ai", JSON.stringify({ ...loadAiSettings(), on: steps !== null }));
+  if (steps) ask.mockResolvedValue(reply(steps));
+  render(<Page />);
+  await act(async () => {});
+  await act(() => now.map.readPlan("/plan.docx"));
+  await act(async () => void (await now.session.openAt("/f.csv")));
+}
+async function drawn(steps: AiStep[]) {
+  await begin(steps);
+  await press("Send and draw the map");
+  await screen.findByRole("table", { name: "Thesis map" });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  ask.mockReset();
+  Object.values(on).forEach((f) => f.mockReset());
+  vi.spyOn(api, "aiPreview").mockResolvedValue({ instructions: "rules", content: "data" });
+  vi.spyOn(api, "readPlan").mockResolvedValue(plan);
+  vi.spyOn(api, "tryPreparation").mockReset().mockResolvedValue(data);
+  vi.spyOn(api, "prepareDataset").mockReset().mockResolvedValue(data);
+  vi.spyOn(api, "runDataAnalysis").mockReset().mockImplementation(async (r: DataAnalysisRequest) => results[r.analysis === "correlation" ? "correlation" : "welch"]);
+  vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
+  vi.spyOn(api, "saveAnalysisSession").mockResolvedValue(undefined);
+  vi.spyOn(api, "loadOutputsDraft").mockResolvedValue(null);
+  vi.spyOn(api, "saveOutputsDraft").mockResolvedValue(undefined);
+  vi.spyOn(api, "previewDataset").mockResolvedValue({ ...data, noticed: PLAIN });
+  vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(data);
+  vi.spyOn(api, "openDataset").mockResolvedValue(data);
+});
+
+describe("the start of a map", () => {
+  it("sends nothing before Send, and then only the sections that are ticked", async () => {
+    await begin([correlation]);
+    expect(screen.getByText(/From the plan: “Research hypotheses”/)).toBeInTheDocument();
+    expect(screen.getByText("The other sections of the plan")).toBeInTheDocument();
+    expect(ask).not.toHaveBeenCalled();
+    await press("Send and draw the map");
+    const task = ask.mock.calls[0][1] as Extract<AiTask, { task: "map" }>;
+    expect(task.sections.map((s) => s.title)).toEqual(["Research hypotheses"]);
+    expect(JSON.stringify(task)).not.toMatch(/PRIVATE-BUDGET|ROW-MARKER|secret-file/);
+  });
+
+  it("works without the assistant: the hypotheses come from the plan, and the person chooses", async () => {
+    await begin(null);
+    await press("Draw the map");
+    expect(screen.getAllByRole("button", { name: "Choose" })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Approve, and run the analyses" })).toBeDisabled();
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    const editor = screen.getByRole("group", { name: /The analysis of/ });
+    expect(within(editor).getByRole("button", { name: "Use it" })).toBeDisabled();
+    fireEvent.change(within(editor).getByLabelText(/^Analysis/), { target: { value: "compare_groups" } });
+    fireEvent.change(within(editor).getByLabelText("Result"), { target: { value: "V2" } });
+    fireEvent.change(within(editor).getByLabelText("Groups"), { target: { value: "V1" } });
+    fireEvent.click(within(editor).getByRole("button", { name: "Use it" }));
+    fireEvent.click(screen.getByLabelText("Yes"));
+    await press("Approve, and run the analysis");
+    expect(ran()).toEqual(["compare_groups"]);
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe("a map", () => {
+  it("waits for the answer that only the person has, and runs nothing before the approval", async () => {
+    await drawn([correlation, groups]);
+    const approve = screen.getByRole("button", { name: "Approve, and run 2 analyses" });
+    expect(approve).toBeDisabled();
+    expect(screen.getByText(/Your file has nothing for this: income/)).toBeInTheDocument();
+    expect(screen.getByText(/one hypothesis that is not in your plan/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Yes"));
+    expect(approve).toBeEnabled();
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    expect(now.outputs.items).toEqual([]);
+  });
+
+  it("does not compare groups when some people answered more than once", async () => {
+    await drawn([correlation, groups]);
+    fireEvent.click(screen.getByLabelText("No, some answered more than once"));
+    await press("Approve, and run the analysis");
+    expect(ran()).toEqual(["correlation"]);
+  });
+
+  it("keeps the plan before the first result, and gives each hypothesis its own result and source", async () => {
+    await drawn([correlation, groups]);
+    fireEvent.click(screen.getByLabelText("Yes"));
+    await press("Approve, and run 2 analyses");
+    const [record, first, second] = now.outputs.items;
+    expect(record).toMatchObject({ kind: "text", text: expect.stringContaining(TEXTS[2]) });
+    const { hypotheses } = now.outputs.chapter!;
+    expect(hypotheses.map((h) => [h.text, h.results.map((r) => [r.itemId, r.expected])])).toEqual([
+      [TEXTS[0], [[first.id, 1]]],
+      [TEXTS[1], [[second.id, null]]],
+      [TEXTS[2], []],
+    ]);
+    expect(hypotheses[0].source).toEqual({ file: "plan.docx", section: "Research hypotheses" });
+    expect(hypotheses[2].lacks).toBe("income");
+  });
+
+  it("goes on after an analysis that fails, and says why beside its hypothesis", async () => {
+    vi.mocked(api.runDataAnalysis).mockRejectedValueOnce("Validation|r_missing");
+    await drawn([correlation, groups]);
+    fireEvent.click(screen.getByLabelText("Yes"));
+    await press("Approve, and run 2 analyses");
+    expect(await screen.findByText(/One analysis is complete/)).toBeInTheDocument();
+    expect(screen.getByText(/Not tested, because the analysis did not run/)).toBeInTheDocument();
+  });
+
+  it("stays when nothing ran, because it says why", async () => {
+    vi.mocked(api.runDataAnalysis).mockRejectedValue("Validation|r_missing");
+    await drawn([correlation]);
+    await press("Approve, and run the analysis");
+    expect(screen.getByText(/It did not run/)).toBeInTheDocument();
+    await press("Start again");
+    expect(screen.getByRole("button", { name: "Send and draw the map" })).toBeInTheDocument();
+  });
+
+  it("waits when the data were prepared in another way, and goes when another file is opened", async () => {
+    await drawn([correlation]);
+    await act(async () => void (await now.session.prepare({ ...now.session.preparation, axes: [{ key: "S1", name: "x", items: ["V2", "V3"], reversed: [], min: 1, max: 5, minAnswered: 0.8 }] })));
+    expect(screen.getByRole("button", { name: "Approve, and run the analysis" })).toBeDisabled();
+    await press("Draw it again");
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Approve, and run the analysis" })).toBeEnabled();
+    vi.mocked(api.previewDataset).mockResolvedValue({ ...data, sha256: "two", noticed: PLAIN });
+    vi.mocked(api.openPreviewedDataset).mockResolvedValue({ ...data, sha256: "two" });
+    await act(async () => void (await now.session.openAt("/g.csv")));
+    expect(now.map.map).toBeNull();
+  });
+
+  it("can take a hypothesis off and bring it back in its place", async () => {
+    await drawn([correlation, groups]);
+    fireEvent.click(screen.getByRole("button", { name: "Take off the map" }));
+    expect(now.map.map?.rows.map((r) => r.text)).toEqual(TEXTS.slice(0, 2));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(now.map.map?.rows.map((r) => r.text)).toEqual(TEXTS);
+  });
+});
+
+describe("the results of a map", () => {
+  const finished = async () => {
+    await drawn([correlation, groups]);
+    fireEvent.click(screen.getByLabelText("Yes"));
+    await press("Approve, and run 2 analyses");
+    await screen.findByText(/2 analyses are complete/);
+  };
+
+  it("show the road of the number that is pressed, with its table and its code", async () => {
+    await finished();
+    await press(new RegExp(`^${TEXTS[1]}`));
+    const chapter = screen.getByRole("region", { name: "Results chapter, Hypothesis 2" });
+    const numbers = within(chapter).getAllByRole("button", { name: /^See where/ });
+    fireEvent.keyDown(numbers[0], { key: "Enter" });
+    expect(numbers[0]).toHaveAttribute("aria-pressed", "true");
+    const road = within(chapter).getByRole("region", { name: `Where does the number ${numbers[0].textContent} come from?` });
+    expect(within(road).getAllByRole("listitem")).toHaveLength(4);
+    expect(road).toHaveTextContent("plan.docx, “Research hypotheses”");
+    expect(road).toHaveTextContent(/in R/);
+    fireEvent.click(within(road).getByRole("button", { name: "Open the table" }));
+    fireEvent.click(within(road).getByRole("button", { name: "R code" }));
+    expect(on.table).toHaveBeenCalledWith(now.outputs.items[2].id);
+    expect(on.code).toHaveBeenCalledWith(now.outputs.items[2].id);
+  });
+
+  it("take a second map without doubling a hypothesis or an answer to the same question", async () => {
+    await finished();
+    await press("Draw a new map");
+    await press("Back to the results");
+    await press("Draw a new map");
+    // The assistant quotes the full stop this time.
+    ask.mockResolvedValue({ ...(reply([correlation]) as Extract<AiReply, { type: "map" }>), hypotheses: [{ paragraph: 1, quote: `${TEXTS[0]}.`, lacks: "" }] });
+    await press("Send and draw the map");
+    await press("Approve, and run the analysis");
+    await screen.findByText(/2 analyses are complete/);
+    const { hypotheses } = now.outputs.chapter!;
+    expect(hypotheses.map((h) => [h.text, h.results.length])).toEqual([[TEXTS[0], 1], [TEXTS[1], 1], [TEXTS[2], 0]]);
+    expect(hypotheses[0].results[0].itemId).toBe(now.outputs.items.at(-1)!.id);
+  });
+});

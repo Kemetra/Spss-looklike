@@ -1,0 +1,183 @@
+import type { PlanLine } from "../types/dataAnalysis";
+import { parseHypotheses, type HypothesisKind } from "./chapter";
+import { plainText } from "./questionnaire";
+
+/** The parts of a research plan, found by their headings. */
+export type SectionKind = "goals" | "questions" | "hypotheses" | "variables" | "tools" | "other";
+export interface PlanSection {
+  id: number;
+  title: string;
+  kind: SectionKind;
+  lines: string[];
+  /** For lines that were gathered from several places: the heading above each. */
+  from?: string[];
+}
+/** The heading above a line, as it reads in the file. */
+export const headingOf = (section: PlanSection, line: number): string => section.from?.[line] ?? section.title;
+
+/** What says which columns a hypothesis is about. */
+const SENT_FIRST: readonly SectionKind[] = ["goals", "questions", "hypotheses", "variables"];
+
+/** The word that names a section, as it reads after `plainText`. */
+const NAMES: [SectionKind, RegExp][] = [
+  ["hypotheses", /^((ال)?فرضيات|(ال)?فروض|(ال)?فرضيه|(ال)?فرض|hypothes[ei]s)$/],
+  ["questions", /^(و?(ال)?اسئله|و?اسئلتها|(ال)?تساولات|(ال)?تساؤلات|questions?)$/],
+  ["goals", /^((ال)?اهداف|(ال)?هدف|objectives?|aims?|goals?|purpose)$/],
+  ["variables", /^((ال)?متغيرات|variables?)$/],
+  ["tools", /^((ال)?اداه|(ال)?ادوات|(ال)?استبيان|(ال)?استبانه|(ال)?مقياس|(ال)?مقاييس|instruments?|measures?|questionnaire|scales?)$/],
+];
+/** "1-2", "أولًا:", "ثالثًا -" and "(ج)" before the name of a section. */
+const NUMBER = /^\s*(?:[\d٠-٩]+(?:\s*[-./]\s*[\d٠-٩]+)*\s*[-–—.):/]*|\(?[\p{L}]\)|(?:أولا|ثانيا|ثالثا|رابعا|خامسا|سادسا|سابعا|ثامنا|تاسعا|عاشرا)ً?\s*[-–—:.،]?)\s*/u;
+const TITLE_WORDS = 7;
+
+const wordsOf = (text: string) => plainText(text).split(" ").filter(Boolean);
+
+function kindOfTitle(title: string): SectionKind {
+  const said = wordsOf(title.normalize("NFKC").replace(NUMBER, ""));
+  // "Objectives of the study" and "Research hypotheses" name it early; a later word is only about it.
+  for (const word of said.slice(0, 3)) {
+    const found = NAMES.find(([, name]) => name.test(word));
+    if (found) return found[0];
+  }
+  return "other";
+}
+
+/** Whether a line that is no heading in Word reads like one. */
+function readsLikeTitle(line: PlanLine): boolean {
+  const text = line.text.trim();
+  const count = wordsOf(text).length;
+  if (line.table || count === 0 || count > TITLE_WORDS || /[.؟?،,؛;]$/.test(text)) return false;
+  return line.bold || (kindOfTitle(text) !== "other" && (/[:：]$/.test(text) || count <= 4));
+}
+
+/** The text by its headings. What stands before the first one is a section without a name. */
+export function sectionsByHeading(lines: PlanLine[]): PlanSection[] {
+  const sections: (PlanSection & { level: number | null })[] = [];
+  const open = (title: string, kind: SectionKind, level: number | null) => sections.push({ id: sections.length + 1, title, kind, level, lines: [] });
+  for (const line of lines) {
+    const text = line.text.trim();
+    if (!text) continue;
+    const now = sections.at(-1);
+    const heading = !line.table && line.level !== null;
+    if (heading || readsLikeTitle(line)) {
+      const kind = kindOfTitle(text);
+      // "The first main hypothesis" under "Hypotheses" is a part of it, and so is every smaller heading.
+      const inside =
+        now !== undefined &&
+        now.kind !== "other" &&
+        (kind === now.kind ? now.level !== null && (line.level ?? 99) > now.level || now.level === null : kind === "other" && now.level !== null && (line.level ?? 99) > now.level);
+      if (!inside) {
+        open(text.replace(/\s*[:：]\s*$/, ""), kind, line.level);
+        continue;
+      }
+    }
+    if (sections.length === 0) open("", "other", null);
+    sections.at(-1)!.lines.push(text);
+  }
+  return sections.filter((s) => s.lines.length > 0).map(({ level: _, ...s }) => s);
+}
+/** A whole file by sections: those of its headings, and the hypotheses that stand between them. */
+export const sectionsOf = (lines: PlanLine[]): PlanSection[] => withScattered(sectionsByHeading(lines));
+
+const count = (text: string, what: RegExp) => text.match(what)?.length ?? 0;
+const isArabic = (lines: string[]) => {
+  const text = lines.join(" ");
+  return count(text, /[\u0621-\u064a]/g) > count(text, /[a-z]/gi);
+};
+const isRow = (line: string) => line.includes(" | ");
+/** Numbers such as .413 and 5.27. The usual levels, .05 and .01, are part of many hypotheses. */
+const numbersIn = (line: string) => (line.match(/(?<![\d.٫])\d*[.٫]\d{2,}(?![\d.٫])/g) ?? []).filter((n) => !/^0?[.٫](05|01|001)$/.test(n)).length;
+/** A finished thesis speaks of its hypotheses again where it tells the results. */
+const tellsResults = (s: PlanSection) => s.lines.reduce((n, line) => n + numbersIn(line), 0) >= 3;
+
+/** "H1a." or "الفرضية الفرعية الأولى:" before a hypothesis, as one form of it. */
+const LABEL = /^\s*\(?((?:H|ف)\s*[\d٠-٩]+(?:[.-][\d٠-٩]+)?[a-z]?|(?:ال)?(?:فرض|فرضي[ةه])\s[^:：؟?]{0,40}|(?:null |research |main |alternative )?hypothesis\s[^:?]{0,20})\)?\s*(?:[:：]|[.)–-](?=\s))/i;
+function labelOf(line: string): string | null {
+  const label = isRow(line) || numbersIn(line) > 0 ? undefined : LABEL.exec(line)?.[1];
+  return label && saysSomething(line.replace(LABEL, "")) ? plainText(label).replace(/\s/g, "") : null;
+}
+
+/** The sections that are about the study itself, and not its results or its summary in the other language. */
+function ownSections(sections: PlanSection[]): PlanSection[] {
+  const arabic = isArabic(sections.flatMap((s) => s.lines));
+  const inOwn = (s: PlanSection) => isArabic(s.lines) === arabic;
+  return sections.filter((s) => {
+    if ((s.kind === "hypotheses" || s.kind === "questions") && tellsResults(s)) return false;
+    return inOwn(s) || !sections.some((o) => o.kind === s.kind && inOwn(o));
+  });
+}
+
+/** With one more section when the hypotheses stand one by one between the paragraphs, as in the chapters of many theses. */
+function withScattered(sections: PlanSection[]): PlanSection[] {
+  const arabic = isArabic(sections.flatMap((s) => s.lines));
+  const own = sections.filter((s) => isArabic(s.lines) === arabic && !tellsResults(s));
+  const stated = own.filter((s) => s.kind === "hypotheses").flatMap((s) => s.lines);
+  const known = new Set(stated.flatMap((line) => labelOf(line) ?? []));
+  // Where the hypotheses have no numbers, "H1:" elsewhere may be about the test that they need.
+  if (stated.some(saysSomething) && known.size === 0) return sections;
+  const found = new Map<string, { line: string; section: PlanSection }>();
+  for (const s of own) {
+    if (s.kind === "hypotheses") continue;
+    for (const line of s.lines) {
+      const label = labelOf(line);
+      if (label === null || known.has(label) || found.has(label)) continue;
+      found.set(label, { line, section: s });
+    }
+  }
+  const all = [...found.values()];
+  if (all.length === 0 || all.length + known.size < 2) return sections;
+  const names = all.map(({ line }) => LABEL.exec(line)![1]!.trim());
+  const word = !arabic ? "Hypotheses" : names.some((n) => /^(ال)?فرض\s/.test(n)) ? "الفروض" : "الفرضيات";
+  const gathered: PlanSection = { id: 0, title: `${word} (${[...new Set([names[0], names.at(-1)])].join(" – ")})`, kind: "hypotheses", lines: all.map((x) => x.line), from: all.map((x) => x.section.title) };
+  const at = sections.indexOf(all[0]!.section);
+  return [...sections.slice(0, at), gathered, ...sections.slice(at)].map((s, i) => ({ ...s, id: i + 1 }));
+}
+
+/** The sections to send or to read first. The person can tick others too. */
+export const tickedFirst = (sections: PlanSection[]): number[] => ownSections(sections).filter((s) => SENT_FIRST.includes(s.kind)).map((s) => s.id);
+
+/** Text that was pasted instead of a file. One line without a heading is still worth reading. */
+export const linesOfText = (text: string): PlanLine[] => text.split(/\r?\n/).flatMap((line) => (line.trim() ? [{ text: line.trim(), level: null, bold: false, table: false }] : []));
+
+/** Whether two texts are one hypothesis: a full stop or a vowel sign makes no other one. */
+export const sameHypothesis = (a: string, b: string) => plainText(a) === plainText(b);
+
+export interface FoundHypothesis {
+  text: string;
+  kind: HypothesisKind;
+  section: string;
+}
+
+/** A sentence that says something, and not "the study tests the following hypotheses:". */
+const saysSomething = (text: string) => wordsOf(text).length >= 4 && !/[:：]$/.test(text.trim());
+/** The title of a table or a figure and the note under it. */
+const CAPTION = /^\s*(table|figure|note|source|(ال)?جدول|(ال)?شكل|ملاحظ[ةه]|ملحوظ[ةه]|المصدر)(\s*[(\d٠-٩][^:：]*)?\s*[:：.]/i;
+
+/** The lines of a section that may be hypotheses. Rows of a table count where there is nothing else, with their longest cell. */
+function claimsOf(section: PlanSection): { line: string; section: string }[] {
+  const said = section.lines.flatMap((line, i) => (CAPTION.test(line) ? [] : [{ line, section: headingOf(section, i) }]));
+  const plain = said.filter(({ line }) => !isRow(line));
+  if (plain.some(({ line }) => saysSomething(line))) return plain;
+  return said.map((x) => ({ ...x, line: x.line.split(" | ").reduce((a, b) => (b.length > a.length ? b : a)) }));
+}
+
+/** Every line that reads like a hypothesis; the questions of the study when the plan has no hypotheses. */
+export function hypothesesIn(sections: PlanSection[]): FoundHypothesis[] {
+  for (const kind of ["hypotheses", "questions"] as const) {
+    const found = sections
+      .filter((s) => s.kind === kind)
+      .flatMap(claimsOf)
+      .flatMap(({ line, section }) => parseHypotheses(line).filter((h) => saysSomething(h.text)).map((h) => ({ ...h, kind: kind === "questions" ? ("question" as const) : h.kind, section })));
+    if (found.length > 0) return found.filter((h, i) => found.findIndex((o) => sameHypothesis(o.text, h.text)) === i);
+  }
+  return [];
+}
+
+/** Hypotheses of the plan that no row of the map speaks of. */
+export function leftOut(sections: PlanSection[], taken: string[]): FoundHypothesis[] {
+  const known = taken.map(plainText);
+  return hypothesesIn(sections).filter((h) => {
+    const text = plainText(h.text);
+    return !known.some((k) => k.length > 0 && (text.includes(k) || k.includes(text)));
+  });
+}
