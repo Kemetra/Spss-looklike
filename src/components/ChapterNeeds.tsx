@@ -72,6 +72,8 @@ export const ChapterNeeds: React.FC<{
   id?: string;
   /** null: the data of these results are not open, so the descriptions are not known. */
   found: Describing[] | null;
+  /** The answers changed after these results, and the page says so already. */
+  old: boolean;
   yours: Yours;
   /** "Hypothesis 2". */
   nameOf: (hypothesis: Hypothesis) => string;
@@ -83,13 +85,15 @@ export const ChapterNeeds: React.FC<{
   onReason: (change: string, why: string) => void;
   onWrite: (hypothesis: Hypothesis) => void;
   onData: () => void;
-}> = ({ id, found, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onData }) => {
+}> = ({ id, found, old, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onData }) => {
   const { locale } = useI18n();
   const t = chapterNeedsText[locale];
   const title = useId();
   const lines = describingLines(found ?? [], locale);
   const { untested, direction, reasons, words } = yours;
   const mine = untested.length + direction.length + reasons.length + words.length > 0;
+  const unknown = found === null && !old;
+  if (found === null && !unknown && !mine) return null;
   const names = (list: Hypothesis[]) => listed(list.map(nameOf), locale);
   return (
     <section id={id} className="sheet stack cn" aria-labelledby={title} tabIndex={-1}>
@@ -106,7 +110,7 @@ export const ChapterNeeds: React.FC<{
         </p>
       )}
       <div className="cn-two">
-        {(found === null || lines.length > 0) && (
+        {(unknown || lines.length > 0) && (
           <div>
             <h3>{t.byApp}</h3>
             {found === null ? (

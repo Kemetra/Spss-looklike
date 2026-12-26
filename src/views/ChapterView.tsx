@@ -14,6 +14,7 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { DESCRIBING, NEW_CHAPTER, decide, disagreements, isLinked, isPrivate, kindOf, mixesVersions, needsDirection, newLink, orderIn, parseHypotheses, resolve, suggest, tableKeys, withHypotheses, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
 import { describingLeft, yoursIn } from "./chapterNeeds";
+import { useDataToday } from "./filesNow";
 import { findingsOf, testName } from "./findings";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
@@ -21,7 +22,7 @@ import { statesDirection } from "./statedDirection";
 import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisNames } from "./thesisFiles";
 import { itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
 import { titleOf } from "./outputExport";
-import type { AnalysisItem, OutputItem } from "./outputs";
+import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import type { ChangeSession } from "./useMapChange";
 import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
@@ -229,9 +230,11 @@ export const ChapterView: React.FC<{
   });
   const open = cards.filter((c) => c.linked.length === 0).length;
   const { open: entry } = outputs.shelf;
+  const today = useDataToday();
   const tested = open < cards.length;
   const found = useMemo(() => (data && tested ? describingLeft(chapter, items, data, entry) : null), [chapter, items, data, entry, tested]);
   const yours = useMemo(() => yoursIn(chapter, items, locale), [chapter, items, locale]);
+  const old = cards.some((c) => c.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
   useEffect(() => {
     if (at === null) return;
     goTo(at);
@@ -412,6 +415,7 @@ export const ChapterView: React.FC<{
       {tested && (
         <ChapterNeeds
           found={found}
+          old={old}
           yours={yours}
           nameOf={(h) => cards.find((c) => c.h.id === h.id)?.name ?? ""}
           busy={busy}

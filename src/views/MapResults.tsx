@@ -367,6 +367,7 @@ export const MapResults: React.FC<{
       <ChapterNeeds
         id="chapter-needs"
         found={found}
+        old={stale}
         yours={yours}
         nameOf={(h) => entries.find((e) => e.h.id === h.id)?.name ?? ""}
         busy={busy || change.going}
