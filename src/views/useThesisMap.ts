@@ -5,7 +5,7 @@ import type { PlanFile, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { newLink, withHypotheses, type Hypothesis } from "./chapter";
 import type { OutputItem } from "./outputs";
-import { tickedFirst, linesOfText, sameHypothesis, sectionsOf, type FoundHypothesis, type PlanSection } from "./planText";
+import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
 import { NO_ANSWERS, answered, directionOf, drawMap, isReady, newRow, newStep, preparationOf, questionsOf, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -38,7 +38,7 @@ export interface ThesisMap extends Drawing {
 }
 
 const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length;
-const planOf = (file: Pick<PlanFile, "fileName" | "words" | "lines">): PlanText => {
+const planOf = (file: PlanFile): PlanText => {
   const sections = sectionsOf(file.lines);
   return { fileName: file.fileName, words: file.words, sections, ticked: tickedFirst(sections) };
 };
@@ -91,9 +91,9 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   const readPlan = (path: string) => reading(async () => setPlan(planOf(await api.readPlan(path))));
   const pastePlan = (text: string) => {
     setError(null);
-    const pasted = planOf({ fileName: "", words: countWords(text), lines: linesOfText(text) });
     // What was pasted alone is what the person wants to be read.
-    setPlan(pasted.sections.length > 0 ? { ...pasted, sections: pasted.sections.map((s) => (s.title || s.kind !== "other" ? s : { ...s, kind: "hypotheses" })), ticked: pasted.sections.map((s) => s.id) } : null);
+    const sections = sectionsByHeading(linesOfText(text)).map((s) => (s.title || s.kind !== "other" ? s : { ...s, kind: "hypotheses" as const }));
+    setPlan(sections.length > 0 ? { fileName: "", words: countWords(text), sections, ticked: sections.map((s) => s.id) } : null);
   };
   const readQuestionnaire = (path: string) =>
     reading(async () => {
@@ -149,7 +149,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     const places = map.rows.flatMap((row) => row.steps.filter((s) => ready.includes(s)).map((step) => ({ row, step })));
     outputs.changeChapter((chapter, items) => {
       const missing = map.rows
-        .filter((r) => !chapter.hypotheses.some((h) => sameHypothesis(h.text, r.text)))
+        .filter((r, i) => !chapter.hypotheses.some((h) => sameHypothesis(h.text, r.text)) && map.rows.findIndex((o) => sameHypothesis(o.text, r.text)) === i)
         .map((r): Pick<Hypothesis, "text" | "kind" | "source" | "lacks"> => ({ text: r.text, kind: r.kind, ...(r.section && { source: { file: source.file, section: r.section } }), ...(r.lacks && { lacks: r.lacks }) }));
       // A new chapter says الفرضية or الفرض as the plan does.
       const own = chapter.hypotheses.length === 0 ? { ...chapter, feminine: map.sections.some((s) => /فرضي/.test(s.title)) || (chapter.feminine && !map.sections.some((s) => /فروض|فرض/.test(s.title))) } : chapter;

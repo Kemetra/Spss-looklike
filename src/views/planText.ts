@@ -9,7 +9,11 @@ export interface PlanSection {
   title: string;
   kind: SectionKind;
   lines: string[];
+  /** For lines that were gathered from several places: the heading above each. */
+  from?: string[];
 }
+/** The heading above a line, as it reads in the file. */
+export const headingOf = (section: PlanSection, line: number): string => section.from?.[line] ?? section.title;
 
 /** What says which columns a hypothesis is about. */
 const SENT_FIRST: readonly SectionKind[] = ["goals", "questions", "hypotheses", "variables"];
@@ -46,8 +50,8 @@ function readsLikeTitle(line: PlanLine): boolean {
   return line.bold || (kindOfTitle(text) !== "other" && (/[:：]$/.test(text) || count <= 4));
 }
 
-/** The plan by sections. What stands before the first heading is a section without a name. */
-export function sectionsOf(lines: PlanLine[]): PlanSection[] {
+/** The text by its headings. What stands before the first one is a section without a name. */
+export function sectionsByHeading(lines: PlanLine[]): PlanSection[] {
   const sections: (PlanSection & { level: number | null })[] = [];
   const open = (title: string, kind: SectionKind, level: number | null) => sections.push({ id: sections.length + 1, title, kind, level, lines: [] });
   for (const line of lines) {
@@ -70,8 +74,10 @@ export function sectionsOf(lines: PlanLine[]): PlanSection[] {
     if (sections.length === 0) open("", "other", null);
     sections.at(-1)!.lines.push(text);
   }
-  return withScattered(sections.filter((s) => s.lines.length > 0).map(({ level: _, ...s }) => s));
+  return sections.filter((s) => s.lines.length > 0).map(({ level: _, ...s }) => s);
 }
+/** A whole file by sections: those of its headings, and the hypotheses that stand between them. */
+export const sectionsOf = (lines: PlanLine[]): PlanSection[] => withScattered(sectionsByHeading(lines));
 
 const count = (text: string, what: RegExp) => text.match(what)?.length ?? 0;
 const isArabic = (lines: string[]) => {
@@ -109,22 +115,22 @@ function withScattered(sections: PlanSection[]): PlanSection[] {
   const known = new Set(stated.flatMap((line) => labelOf(line) ?? []));
   // Where the hypotheses have no numbers, "H1:" elsewhere may be about the test that they need.
   if (stated.some(saysSomething) && known.size === 0) return sections;
-  const found = new Map<string, string>();
-  let first: PlanSection | null = null;
+  const found = new Map<string, { line: string; section: PlanSection }>();
   for (const s of own) {
     if (s.kind === "hypotheses") continue;
     for (const line of s.lines) {
       const label = labelOf(line);
       if (label === null || known.has(label) || found.has(label)) continue;
-      found.set(label, line);
-      first ??= s;
+      found.set(label, { line, section: s });
     }
   }
-  if (first === null || found.size + known.size < 2) return sections;
-  const names = [...found.values()].map((line) => LABEL.exec(line)![1]!.trim());
-  const title = `${arabic ? "الفرضيات" : "Hypotheses"} (${names.length > 1 ? `${names[0]} – ${names.at(-1)}` : names[0]})`;
-  const at = sections.indexOf(first);
-  return [...sections.slice(0, at), { id: 0, title, kind: "hypotheses" as const, lines: [...found.values()] }, ...sections.slice(at)].map((s, i) => ({ ...s, id: i + 1 }));
+  const all = [...found.values()];
+  if (all.length === 0 || all.length + known.size < 2) return sections;
+  const names = all.map(({ line }) => LABEL.exec(line)![1]!.trim());
+  const word = !arabic ? "Hypotheses" : names.some((n) => /^(ال)?فرض\s/.test(n)) ? "الفروض" : "الفرضيات";
+  const gathered: PlanSection = { id: 0, title: `${word} (${[...new Set([names[0], names.at(-1)])].join(" – ")})`, kind: "hypotheses", lines: all.map((x) => x.line), from: all.map((x) => x.section.title) };
+  const at = sections.indexOf(all[0]!.section);
+  return [...sections.slice(0, at), gathered, ...sections.slice(at)].map((s, i) => ({ ...s, id: i + 1 }));
 }
 
 /** The sections to send or to read first. The person can tick others too. */
@@ -148,11 +154,11 @@ const saysSomething = (text: string) => wordsOf(text).length >= 4 && !/[:：]$/.
 const CAPTION = /^\s*(table|figure|note|source|(ال)?جدول|(ال)?شكل|ملاحظ[ةه]|ملحوظ[ةه]|المصدر)(\s*[(\d٠-٩][^:：]*)?\s*[:：.]/i;
 
 /** The lines of a section that may be hypotheses. Rows of a table count where there is nothing else, with their longest cell. */
-function claimsOf(section: PlanSection): string[] {
-  const said = section.lines.filter((line) => !CAPTION.test(line));
-  const plain = said.filter((line) => !isRow(line));
-  if (plain.some(saysSomething)) return plain;
-  return said.map((line) => line.split(" | ").reduce((a, b) => (b.length > a.length ? b : a)));
+function claimsOf(section: PlanSection): { line: string; section: string }[] {
+  const said = section.lines.flatMap((line, i) => (CAPTION.test(line) ? [] : [{ line, section: headingOf(section, i) }]));
+  const plain = said.filter(({ line }) => !isRow(line));
+  if (plain.some(({ line }) => saysSomething(line))) return plain;
+  return said.map((x) => ({ ...x, line: x.line.split(" | ").reduce((a, b) => (b.length > a.length ? b : a)) }));
 }
 
 /** Every line that reads like a hypothesis; the questions of the study when the plan has no hypotheses. */
@@ -160,8 +166,9 @@ export function hypothesesIn(sections: PlanSection[]): FoundHypothesis[] {
   for (const kind of ["hypotheses", "questions"] as const) {
     const found = sections
       .filter((s) => s.kind === kind)
-      .flatMap((s) => claimsOf(s).flatMap((line) => parseHypotheses(line).filter((h) => saysSomething(h.text)).map((h) => ({ ...h, kind: kind === "questions" ? ("question" as const) : h.kind, section: s.title }))));
-    if (found.length > 0) return found;
+      .flatMap(claimsOf)
+      .flatMap(({ line, section }) => parseHypotheses(line).filter((h) => saysSomething(h.text)).map((h) => ({ ...h, kind: kind === "questions" ? ("question" as const) : h.kind, section })));
+    if (found.length > 0) return found.filter((h, i) => found.findIndex((o) => sameHypothesis(o.text, h.text)) === i);
   }
   return [];
 }

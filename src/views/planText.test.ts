@@ -118,6 +118,15 @@ describe("a whole thesis instead of a plan", () => {
     });
   });
 
+  it("says under which heading each of them stands, and names one hypothesis once", () => {
+    const sections = sectionsOf([...scattered, line("Research hypotheses", 2), line("H1a: Pay is positively related to job satisfaction")]);
+    const found = hypothesesIn(sections);
+    expect(found.map((h) => [h.text.slice(0, 6), h.section])).toEqual([
+      ["School", "2.3 Conceptual framework"],
+      ["Pay is", "Research hypotheses"],
+    ]);
+  });
+
   it("leaves the summary in the other language alone", () => {
     const summary = [line("فرضيات البحث", 2), line("H1 يرتبط مناخ المدرسة إيجابًا بالرضا الوظيفي."), line("أسئلة البحث", 2), line("ما علاقة مناخ المدرسة بالرضا الوظيفي؟")];
     expect(read([...scattered, ...summary]).ticked).toEqual(["1.6 Research questions", "Hypotheses (H1 – H1a)"]);

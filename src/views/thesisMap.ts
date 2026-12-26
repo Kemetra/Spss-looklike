@@ -3,7 +3,7 @@ import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from
 import { readChoices, type Choices } from "./analysisChoices";
 import { needsOf, partsOf, stepChoices } from "./assistantPlan";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
-import { hypothesesIn, type PlanSection } from "./planText";
+import { headingOf, hypothesesIn, type PlanSection } from "./planText";
 import { guessRange, itemColumns, limitCoding, nextAxisKey, suggestAxes, suggestCodings } from "./questionnaire";
 
 /** From a plan to a drawing: each hypothesis with its columns and its analysis. Nothing here changes the open data. */
@@ -78,7 +78,7 @@ export const sectionsForAi = (sections: PlanSection[]): AiPlanSection[] => secti
 
 /** The reply about these sections. A hypothesis is always the plan's own words. */
 export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections: PlanSection[], file: string): MapSource {
-  const titles = sections.flatMap((s) => s.lines.map(() => s.title));
+  const titles = sections.flatMap((s) => s.lines.map((_, i) => headingOf(s, i)));
   return {
     from: "ai",
     file,
