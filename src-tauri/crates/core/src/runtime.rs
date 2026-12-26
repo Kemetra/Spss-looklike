@@ -1,6 +1,10 @@
 use crate::models::{HostTelemetry, RPackageInfo, RProblem, RuntimeSnapshot};
+use crate::runner::{spawn_contained, terminate_verified_process_group};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, Instant};
 use sysinfo::System;
 
 pub fn measure_host_telemetry() -> HostTelemetry {
@@ -259,25 +263,60 @@ pub struct RProbe {
     pub packages: Vec<RPackageInfo>,
 }
 
-/// Rscript without the console window Windows would otherwise flash over the app.
-fn quiet_command(program: &Path) -> Command {
-    #[cfg_attr(not(windows), allow(unused_mut))]
-    let mut cmd = Command::new(program);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+/// Long enough for the first start of R on a slow computer, with an antivirus program reading along.
+const LONGEST_ANSWER: Duration = Duration::from_secs(90);
+
+/// What R writes when it is started with these arguments, and whether it ended well. `None` when it does
+/// not start, or has not answered in time: then it is stopped, with every process it started.
+fn ask(rscript: &Path, args: &[&str], limit: Duration) -> Option<(bool, Vec<u8>, Vec<u8>)> {
+    let mut cmd = Command::new(rscript);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let (mut child, start) = spawn_contained(cmd).ok()?;
+    // Read while it runs: a program waits when nobody takes what it writes.
+    fn read(from: Option<impl Read + Send + 'static>) -> Option<Receiver<Vec<u8>>> {
+        let (send, receive) = channel();
+        let mut from = from?;
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = from.read_to_end(&mut bytes);
+            let _ = send.send(bytes);
+        });
+        Some(receive)
     }
-    cmd
+    let (out, err) = (read(child.stdout.take())?, read(child.stderr.take())?);
+    let deadline = Instant::now() + limit;
+    let rest = || deadline.saturating_duration_since(Instant::now());
+    let answer = (out.recv_timeout(rest()).ok()).zip(err.recv_timeout(rest()).ok());
+    while answer.is_some() && !rest().is_zero() {
+        match child.try_wait() {
+            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+            Ok(Some(status)) => {
+                let (out, err) = answer?;
+                return Some((status.success(), out, err));
+            }
+            Err(_) => break,
+        }
+    }
+    let stopped =
+        start.is_some_and(|s| terminate_verified_process_group(child.id(), s, None).is_ok());
+    if !stopped {
+        let _ = child.kill();
+    }
+    // It may take a moment to go, and nobody has to wait for that.
+    std::thread::spawn(move || child.wait());
+    None
 }
 
-fn ask_version(rscript: &Path) -> Option<String> {
-    let out = quiet_command(rscript).arg("--version").output().ok()?;
+fn ask_version(rscript: &Path, limit: Duration) -> Option<String> {
+    let (_, out, err) = ask(rscript, &["--version"], limit)?;
     // Rscript --version writes to stderr on older R and stdout on newer R.
     version_line(&format!(
         "{}\n{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        String::from_utf8_lossy(&out),
+        String::from_utf8_lossy(&err)
     ))
 }
 
@@ -291,23 +330,27 @@ fn version_line(text: &str) -> Option<String> {
 
 /// Read-only: asks Rscript for its version and installed packages. Never installs or modifies R.
 pub fn probe_r(rscript: &Path) -> RProbe {
+    probe_r_within(rscript, LONGEST_ANSWER)
+}
+
+/// As `probe_r`, with another limit for each answer.
+pub fn probe_r_within(rscript: &Path, limit: Duration) -> RProbe {
+    let asked = Instant::now();
+    // One failed start on a busy computer must not read as "R is missing", so ask twice.
+    let version = ask_version(rscript, limit);
+    if version.is_none() && asked.elapsed() >= limit {
+        return RProbe::default();
+    }
     let mut probe = RProbe {
-        // One failed start on a busy computer must not read as "R is missing", so ask twice.
-        version: ask_version(rscript).or_else(|| ask_version(rscript)),
+        version: version.or_else(|| ask_version(rscript, limit)),
         ..RProbe::default()
     };
 
     let pkg_expr = "ip <- installed.packages()[,c('Package','Version'),drop=FALSE]; cat(paste0(ip[,1],'=',ip[,2]), sep='\\n'); cat('__BLAS__=', extSoftVersion()[['BLAS']], '\\n', sep=''); cat('__LAPACK__=', La_library(), '\\n', sep='')";
-    let Ok(out) = quiet_command(rscript)
-        .args(["--vanilla", "-e", pkg_expr])
-        .output()
-    else {
+    let Some((true, out, _)) = ask(rscript, &["--vanilla", "-e", pkg_expr], limit) else {
         return probe;
     };
-    if !out.status.success() {
-        return probe;
-    }
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
+    for line in String::from_utf8_lossy(&out).lines() {
         if let Some(v) = line.strip_prefix("__BLAS__=") {
             if !v.trim().is_empty() {
                 probe.blas_info = Some(v.trim().to_string());

@@ -4,8 +4,10 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use tempfile::tempdir;
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
+use thesis_studio_core::runtime::probe_r_within;
 use thesis_studio_core::AppService;
 
 /// A program that takes the place of R and does what `body` says.
@@ -63,4 +65,25 @@ fn a_result_that_was_cut_short_is_never_shown() {
 fn a_result_that_is_not_text_is_refused_in_words() {
     let said = analysed_by(r"printf 'table,row,col,value\n\377\376,\001,,\n' > result.csv");
     assert_eq!(said.unwrap_err(), "data_error|r_incomplete|");
+}
+
+/// Everything the app shows about R waits for this answer.
+#[test]
+fn an_r_that_never_answers_is_given_up_with_all_it_started() {
+    let dir = tempdir().unwrap();
+    let mark = dir.path().join("still here");
+    let rscript = acting_r(
+        dir.path(),
+        &format!("(sleep 3; touch '{}') &\nsleep 60", mark.display()),
+    );
+    let asked = Instant::now();
+    let probe = probe_r_within(&rscript, Duration::from_millis(400));
+    assert!(probe.version.is_none() && probe.packages.is_empty());
+    assert!(
+        asked.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        asked.elapsed()
+    );
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(!mark.exists(), "a process of that R was left running");
 }
