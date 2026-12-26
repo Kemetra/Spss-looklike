@@ -400,7 +400,7 @@ export function useOutputs() {
             liveId: early.liveId ?? (typeof raw.liveId === "string" ? raw.liveId : null),
             path: typeof raw.path === "string" ? raw.path : null,
             // A file that was opened while the saved list was still being read joins it.
-            shelf: early.shelf === NO_SHELF ? kept.shelf : { open: early.shelf.open, all: [...kept.shelf.all, ...early.shelf.all] },
+            shelf: early.shelf === NO_SHELF ? kept.shelf : { open: early.shelf.open, all: [...kept.shelf.all.filter((k) => !early.shelf.all.some((e) => e.id === k.id)), ...early.shelf.all] },
             unsaved: raw.unsaved === true || early.items.length > 0,
           });
           setSelectedId((id) => id ?? kept.items.at(-1)?.id ?? null);
