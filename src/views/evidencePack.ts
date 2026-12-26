@@ -112,10 +112,15 @@ function answersIn(result: DataAnalysisResult): Map<string, Set<string>> {
 export const ROW_TABLES = [...PERSON_TABLES, "must_steps", "must_cells", "waiting_curve"];
 const tellsOne = (t: ReportTable) => t.people || t.onePerRow || ROW_TABLES.includes(t.of?.id ?? "");
 
+/** The results behind an entry: those of a table that is put together, and otherwise its own. */
+const behind = (item: AnalysisItem, all: AnalysisItem[]): AnalysisItem[] =>
+  item.result.joined?.sources.map((s) => ({ ...item, id: s.id, result: s.result, made: all.find((i) => i.id === s.id)?.made ?? null })) ?? [item];
+
 /** A value far from all the others is the answer of one person. The caution stays, without the value. */
-const withoutFarValue = (item: AnalysisItem, hidden: string): AnalysisItem => ({
-  ...item,
-  result: { ...item.result, notes: item.result.notes.map((n) => (n.code === "far_value" ? { ...n, detail: { ...n.detail, names: [n.detail.names[0], hidden] } } : n)) },
+const withoutFarValue = (result: DataAnalysisResult, hidden: string): DataAnalysisResult => ({
+  ...result,
+  notes: result.notes.map((n) => (n.code === "far_value" ? { ...n, detail: { ...n.detail, names: [n.detail.names[0], hidden] } } : n)),
+  ...(result.joined ? { joined: { ...result.joined, sources: result.joined.sources.map((s) => ({ ...s, result: withoutFarValue(s.result, hidden) })) } } : {}),
 });
 
 /** More different answers than a person would choose from. */
@@ -198,7 +203,7 @@ function preparationFor(all: Preparation, keys: Set<string>, show: (key: string)
   };
 }
 
-function settingsFile({ item, code, seeds }: PackedResult, { answers, locale }: PackAsk, { clear }: Known): string {
+function settingsFile({ item, code, seeds }: PackedResult, results: PackedResult[], { answers, locale }: PackAsk, { clear }: Known): string {
   const { result, made } = item;
   const t = evidencePackText[locale];
   const keys = made && keysOf(made.request, made.work.preparation ?? NO_PREPARATION);
@@ -213,8 +218,12 @@ function settingsFile({ item, code, seeds }: PackedResult, { answers, locale }: 
           preparation: preparationFor(made.work.preparation ?? NO_PREPARATION, keys, (key) => answers || clear.has(nameOf(key)), t.page.hidden),
         }
       : {}),
-    people: { used: result.rowsUsed, in_file: result.rowsTotal },
-    data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
+    ...(result.joined
+      ? { made_of_results: result.joined.sources.map((s) => results.find((r) => r.item.id === s.id)?.n ?? null) }
+      : {
+          people: { used: result.rowsUsed, in_file: result.rowsTotal },
+          data_file: { sha256: result.fileSha256, reading: made?.work.reading ?? null, letters: made?.work.encoding ?? null },
+        }),
     calculated: { at: result.ranAt, thesis_studio: result.appVersion, r: result.rVersion, rules: result.engine ?? null },
     code: ran ? { file: "code.R", numbers: ran.numbers, same: ran.same, checked_with_r: ran.result.rVersion, only_r: ran.readable, seeds, data_sha256: ran.pack?.dataSha256 ?? null } : { file: null, why: "why" in code ? t.why[code.why] : null },
   });
@@ -290,9 +299,12 @@ export function packFiles(ask: PackAsk): PackFile[] {
   const { answers, locale, codes } = ask;
   const analyses = analysesIn(ask.items);
   const known = knownColumns(analyses, codes);
-  const own = analyses.map((item) => (answers ? { columns: [], words: [] } : wordsOf(item, known)));
+  const own = analyses.map((item) => {
+    const found = answers ? [] : behind(item, analyses).map((i) => wordsOf(i, known));
+    return { columns: found.flatMap((f) => f.columns), words: found.flatMap((f) => f.words) };
+  });
   // The looks that number their tables or round more are for the thesis; here every number is told as the app shows it.
-  const reports = reportsOf(answers ? analyses : analyses.map((i) => withoutFarValue(i, evidencePackText[locale].page.hidden)), locale, DEFAULT_LOOK, 0, true, true);
+  const reports = reportsOf(answers ? analyses : analyses.map((i) => ({ ...i, result: withoutFarValue(i.result, evidencePackText[locale].page.hidden) })), locale, DEFAULT_LOOK, 0, true, true);
   const single = answers ? [] : reports.flatMap((r) => tablesOf(r).filter(tellsOne).map((t) => t.title));
 
   const results = analyses.map((item, i): PackedResult => {
@@ -314,13 +326,13 @@ export function packFiles(ask: PackAsk): PackFile[] {
       name: "results.csv",
       text: csv([
         ["result", "numbers", "sha256", "analysis", "title", "people"],
-        ...results.map(({ n, code, item, title }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.rowsUsed]),
+        ...results.map(({ n, code, item, title }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed]),
       ]),
     },
     ...results.flatMap((r) => {
       const files: PackFile[] = [
         { name: "tables.csv", text: tablesFile(r.report) },
-        { name: "settings.json", text: settingsFile(r, ask, known) },
+        { name: "settings.json", text: settingsFile(r, results, ask, known) },
       ];
       if ("code" in r.code) {
         files.push({ name: "code.R", text: r.code.code.code });

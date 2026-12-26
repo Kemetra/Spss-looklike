@@ -75,6 +75,7 @@ python3 e2e/ai_abilities.py   # needs R and Node; the other abilities, and the e
 python3 e2e/column_look.py  # one look at a column, or at two, before an analysis, on a small and a large file
 python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks
 python3 e2e/models.py  # needs R; mediation, moderation, PLS-SEM and CB-SEM, their drawings, saved choices
+python3 e2e/model_drawing.py  # needs R; a model that is changed on its drawing, and two versions of it side by side
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
 python3 e2e/six_questions.py  # needs R; two people, limits, careless answers, shares, turning points, published studies
 python3 e2e/classic_analyses.py  # needs R; two answers, two groupings, axes behind items, check-up of a regression

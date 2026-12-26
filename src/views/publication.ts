@@ -58,6 +58,7 @@ function shaped(t: ReportTable, title: string | undefined, hidden: number[] = []
     ...(t.numbers ? { numbers: t.numbers.map((r) => keep(r)) } : {}),
     ...(t.marks ? { marks: t.marks.map((r) => keep(r)) } : {}),
     ...(t.of ? { of: { ...t.of, columns: keep(t.of.columns) } } : {}),
+    ...(t.from ? { from: t.from.map((r) => keep(r)) } : {}),
   };
 }
 

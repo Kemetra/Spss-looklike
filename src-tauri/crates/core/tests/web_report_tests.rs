@@ -145,6 +145,31 @@ fn marks_never_speak_by_colour_alone() {
 }
 
 #[test]
+fn the_note_of_a_table_stands_right_under_it() {
+    let table = |title: &str, note: &str| serde_json::json!({"title": title, "headers": ["", "B"], "rows": [["Trust", "0.41"]], "note": note});
+    let html = page(
+        &[doc(
+            serde_json::json!({"tables": [table("One", "Other people & another file."), table("Two", "")]}),
+        )],
+        "",
+    );
+    let body = body(&html);
+    assert_eq!(
+        body.matches(
+            "</table></div><p class=\"legend\">Other people &amp; another file.</p></figure>"
+        )
+        .count()
+            + body
+                .matches(
+                    "</table><p class=\"legend\">Other people &amp; another file.</p></figure>"
+                )
+                .count(),
+        1
+    );
+    assert_eq!(body.matches("class=\"legend\"").count(), 1);
+}
+
+#[test]
 fn drawings_side_by_side_say_the_same_thing_once() {
     let of = |title: &str, reading: &str, tab: &str| serde_json::json!({"data": DOT, "width": 60, "height": 20, "title": title, "reading": [reading], "place": place("Card", tab, 1)});
     let html = page(

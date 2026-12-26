@@ -138,6 +138,26 @@ fn the_dot_is_a_picture() {
     assert!(engine.decode(DOT).unwrap().starts_with(b"\x89PNG"));
 }
 
+/// What has to be known about a table goes with it, and not only in Word.
+#[test]
+fn the_note_of_a_table_stands_right_under_it_in_excel() {
+    let mut doc = report("en");
+    doc.tables[0].note = "The results do not rest on the same people.".into();
+    let rows = doc.tables[0].rows.len() as u32;
+    let bytes = workbook(&[doc], &Look::default()).unwrap();
+    let mut book: calamine::Xlsx<_> = calamine::Reader::new(Cursor::new(bytes)).unwrap();
+    let sheet = calamine::Reader::worksheet_range_at(&mut book, 0)
+        .unwrap()
+        .unwrap();
+    let row = |text: &str| {
+        let mut cells = sheet.used_cells();
+        let cell = cells.find(|c| c.2.to_string().starts_with(text));
+        cell.map(|c| c.0 as u32).unwrap_or_else(|| panic!("{text}"))
+    };
+    let first = report("en").tables[0].rows[0][0].clone();
+    assert_eq!(row("The results do not rest"), row(&first) + rows);
+}
+
 /// Excel allows 409 points for a row, and refuses to open a file with more.
 #[test]
 fn a_very_long_text_does_not_make_a_row_that_excel_refuses() {

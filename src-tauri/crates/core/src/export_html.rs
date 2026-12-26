@@ -574,6 +574,13 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
     if let Some(longest) = said.iter().max_by_key(|l| l.chars().count()) {
         let _ = write!(out, "<p class=\"legend\">{}</p>", text(longest));
     }
+    let mut noted: Vec<&str> = Vec::new();
+    for table in tables {
+        if !table.note.is_empty() && !noted.contains(&table.note.as_str()) {
+            noted.push(&table.note);
+            let _ = write!(out, "<p class=\"legend\">{}</p>", text(&table.note));
+        }
+    }
     out + "</figure>"
 }
 

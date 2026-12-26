@@ -125,7 +125,7 @@ function isTable(x: unknown): boolean {
 }
 
 /** Every kind of result that this version can show. */
-const KNOWN: string[] = [...KINDS, "published", "ask", "prediction", "checkup", "shake"];
+const KNOWN: string[] = [...KINDS, "published", "ask", "prediction", "checkup", "shake", "joined"];
 
 const isCount = (x: unknown) => typeof x === "number";
 
@@ -196,6 +196,17 @@ function isMapRecord(x: unknown): boolean {
 const isQuestionRecord = (x: unknown) =>
   isObject(x) && [x.factor, x.from, x.to].every(isText) && (x.matters === null || isCount(x.matters)) && typeof x.groups === "boolean" && Array.isArray(x.others) && x.others.every(isText);
 
+const isAxisMade = (x: unknown) => isObject(x) && isText(x.name) && [x.items, x.reversed].every((l) => Array.isArray(l) && l.every(isText));
+
+/** A table that is put together, with the results that it was made of. */
+const isJoinedTable = (x: unknown): boolean =>
+  isObject(x) &&
+  Array.isArray(x.sources) && x.sources.length > 1 &&
+  x.sources.every((s) => isObject(s) && isText(s.id) && isTextOrNull(s.name) && isObject(s.result) && s.result.analysis !== "joined" && isResult(s.result) && (s.axes === undefined || (Array.isArray(s.axes) && s.axes.every(isAxisMade)))) &&
+  isObject(x.picked) && ["lines", "under", "beside"].includes(x.picked.layout as string) && isText(x.picked.table) && [x.picked.columns, x.picked.rows].every((l) => Array.isArray(l) && l.every(isText)) &&
+  [null, 2, 3].includes(x.digits as number | null) && [x.title, x.note].every(isText) &&
+  (x.changed === undefined || (Array.isArray(x.changed) && x.changed.every(isText)));
+
 function isResult(x: unknown): boolean {
   return (
     isObject(x) &&
@@ -222,6 +233,7 @@ function isResult(x: unknown): boolean {
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&
     (x.analysis === "ask" ? isQuestionRecord(x.question) : true) &&
     (x.analysis === "shake" ? isShakeRecord(x.shake) : true) &&
+    (x.analysis === "joined" ? isJoinedTable(x.joined) : true) &&
     (x.robust === undefined || typeof x.robust === "boolean")
   );
 }

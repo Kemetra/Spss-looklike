@@ -233,7 +233,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
   };
   const joined = (...parts: string[]) => parts.filter(Boolean).join(" ");
 
-  const tests = [...new Set(results.map((r) => testName(r, locale) ?? reportOf(r).title))];
+  const tests = [...new Set(results.map((r) => testName(r, locale) ?? reportOf(r.joined?.sources[0].result ?? r).title))];
   if (tests.length > 0) {
     heading(2, d.methods);
     say(d.methodsIntro);

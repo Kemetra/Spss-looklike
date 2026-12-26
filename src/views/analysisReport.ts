@@ -5,6 +5,7 @@ import { OTHERS, columnOf, describeFactors } from "./factorWords";
 import { describePairs, pairsOf } from "./pairs";
 import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
@@ -444,7 +445,8 @@ export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Loca
   moreRow(table, l, locale) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
 
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
-export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
+export function buildReport(given: DataAnalysisResult, locale: Locale, all = false, digits: 2 | 3 | null = null): AnalysisReport {
+  if (given.joined) return joinedReport(given.joined, locale, buildReport);
   /** Numbers typed from a published study, not calculated from a file. */
   const typed = given.analysis === "published";
   // Groups of a published study read like groups of a file.
@@ -1002,10 +1004,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
       ]),
-      constructs: structure.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"))}` : "" })),
+      constructs: structure.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"), undefined, digits ?? undefined)}` : "" })),
       paths: structure.paths.map(([from, to]) => {
         const a = arrows.find((x) => x.names[0] === structure.constructs[from].name && x.names[1] === structure.constructs[to].name);
-        return { from, to, text: a ? formatNumber("b", a.b) : "", clear: a !== undefined && clear.includes(a) };
+        return { from, to, text: a ? formatNumber("b", a.b, undefined, digits ?? undefined) : "", clear: a !== undefined && clear.includes(a) };
       }),
     });
   }
@@ -1332,7 +1334,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           if (whole[i] && v !== null) return String(v);
           if (isLevel(i)) return levelText(label(t.subject ?? row.label), v);
           const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
-          return `${formatNumber(key, v, guideKey(t.id, keys[r][i]))}${starsOf(key, v)}`;
+          return `${formatNumber(key, v, guideKey(t.id, keys[r][i]), digits ?? undefined)}${starsOf(key, v)}`;
         }),
       ]),
       ...(PERSON_TABLES.includes(t.id) ? { onePerRow: true } : {}),
