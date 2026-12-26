@@ -18,7 +18,7 @@ import shell
 from data_analysis import ROOT, wait
 from two_languages import WINDOW
 
-BRIDGE, UI = 14741, 14742
+BRIDGE, UI = 14795, 14796
 SEX = ["ذكر", "أنثى", "انثى", "أنثى ", "أنثي"]
 DEGREES = ["دكتوراه", "ماجستير", "ماجستير", "بكالوريوس"]
 AGES = {3: "30 سنة", 8: "٢٥ عامًا", 11: "لا أذكر", 19: "لا أذكر"}
