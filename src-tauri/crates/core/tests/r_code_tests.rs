@@ -417,7 +417,7 @@ fn a_prepared_questionnaire() {
     let answers = json!([{"text": "غير موافق", "value": 1}, {"text": "محايد", "value": 2}, {"text": "موافق", "value": 3}]);
     let axis = |key: &str, items: Value, reversed: Value| json!({"key": key, "name": format!("محور {key}"), "items": items, "reversed": reversed, "min": 1, "max": 3, "minAnswered": 0.5});
     let preparation = json!({
-        "excluded": [{"type": "rows", "rows": [3, 9]}, {"type": "answer", "column": "V7", "text": "قال \"نعم\", 3"}, {"type": "answer", "column": "V6", "text": "25"}],
+        "excluded": [{"type": "rows", "rows": [3, 9]}, {"type": "answer", "column": "V7", "text": "قال \"نعم\", 3"}, {"type": "answer", "column": "V6", "text": "25"}, {"type": "range", "column": "V6", "below": 21, "above": 200.5}],
         "missing": [{"column": "V6", "value": 99}],
         "codings": [{"columns": ["V2", "V3"], "answers": answers}],
         "axes": [axis("S1", json!(["C2", "C3"]), json!(["C3"])), axis("S2", json!(["V4", "V5"]), json!(["V4"])), axis("S3", json!(["S1", "S2"]), json!([]))],

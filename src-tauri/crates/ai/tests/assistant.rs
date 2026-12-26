@@ -356,6 +356,113 @@ fn a_map_sends_the_ticked_sections_in_one_count_and_no_answers() {
     assert_eq!(empty.preview(), Err(AiError::NothingToSend));
 }
 
+fn change() -> Task {
+    task(json!({
+        "task": "change",
+        "language": "ar",
+        "request": "استبعد من خبرتهم أقل من سنة، وأضف الفروق حسب المؤهل، واحذف العبارة الثانية، ثم أعد كتابة المناقشة.",
+        "hypotheses": [{"text": "توجد علاقة بين المناخ والرضا", "analyses": ["correlation: المناخ، الرضا"]}],
+        "scales": [{"key": "S1", "name": "الرضا", "items": ["V3", "V4"]}],
+        "left_out": ["V1"],
+        "columns": [
+            {"key": "V1", "name": "المؤهل", "kind": "text", "distinct": 3, "values": ["ROW-MARKER"]},
+            {"key": "V2", "name": "الخبرة", "kind": "numeric", "distinct": 20},
+            {"key": "V3", "name": "أحب عملي", "kind": "numeric", "distinct": 5},
+            {"key": "V4", "name": "أفكر في ترك عملي", "kind": "numeric", "distinct": 5},
+            {"key": "V5", "name": "عملي ممتع", "kind": "numeric", "distinct": 5},
+            {"key": "S1", "name": "الرضا", "kind": "numeric", "distinct": 9},
+        ],
+        "analyses": [
+            {"id": "correlation", "purpose": "x", "needsOutcome": false, "needsGroup": false, "minVariables": 2},
+            {"id": "compare_groups", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 0},
+        ],
+    }))
+}
+
+#[test]
+fn a_change_names_only_what_the_study_has() {
+    let of = |hypothesis: usize, analysis: &str, outcome: &str, group: &str, variables: &[&str]| json!({"aim": "سبب", "hypothesis": hypothesis, "analysis": analysis, "outcome": outcome, "group": group, "variables": variables});
+    let who = |column: &str, below: Value, above: &str, answers: &[&str], exact: &str| json!({"column": column, "below": below, "above": above, "answers": answers, "exact": exact});
+    let reply = json!({
+        "bring_back": ["V1", "V2"],
+        // The second one leaves out the "and" that the request has in the word.
+        "cannot": ["أعد كتابة المناقشة", "احذف العبارة الثانية", "اختر اختبارًا آخر"],
+        "leave_out": [
+            who("الخبرة", json!(1), "", &[], "من خبرتهم أقل من سنة"),
+            // A second rule for the same column, and a column that the file does not have.
+            who("V2", json!("3"), "", &[], ""),
+            who("V9", json!(""), "", &["ذكر"], ""),
+            // A limit says nothing about answers in words.
+            who("V1", json!(""), "4", &["دبلوم ", "دبلوم", ""], "words of nobody"),
+        ],
+        "note": "",
+        "scales": [
+            {"scale": "الرضا", "add": ["V5", "V3"], "remove": ["V4", "V5"]},
+            {"scale": "S1", "add": [], "remove": ["V3"]},
+            {"scale": "S7", "add": ["V2"], "remove": []},
+        ],
+        "steps": [
+            of(0, "compare_groups", "S1", "V1", &[]),
+            of(1, "correlation", "", "", &["S1", "V2"]),
+            of(0, "anova", "S1", "V1", &[]),
+        ],
+    });
+    let Reply::Change {
+        leave_out,
+        bring_back,
+        scales,
+        steps,
+        cannot,
+        dropped,
+        ..
+    } = told(&change(), reply)
+    else {
+        panic!("not a change")
+    };
+    assert_eq!(leave_out.len(), 2);
+    let years = &leave_out[0];
+    assert_eq!(
+        (years.column.as_str(), years.below, years.above),
+        ("V2", Some(1.0), None)
+    );
+    assert_eq!(years.quote, "من خبرتهم أقل من سنة");
+    let degree = &leave_out[1];
+    assert_eq!((degree.above, degree.quote.as_str()), (None, ""));
+    assert_eq!(degree.answers, ["دبلوم"]);
+    // Nobody was left out by the other column.
+    assert_eq!(bring_back, ["V1"]);
+    assert_eq!(scales.len(), 1);
+    assert_eq!(
+        (&scales[0].add[..], &scales[0].remove[..]),
+        (&["V5".to_string()][..], &["V4".to_string()][..])
+    );
+    let planned: Vec<(usize, &str)> = steps
+        .iter()
+        .map(|s| (s.hypothesis, s.analysis.as_str()))
+        .collect();
+    assert_eq!(planned, [(0, "compare_groups"), (1, "correlation")]);
+    assert_eq!(cannot, ["أعد كتابة المناقشة", "واحذف العبارة الثانية"]);
+    assert_eq!(dropped, 7);
+}
+
+#[test]
+fn a_change_sends_the_request_and_no_answers() {
+    let sent = change().preview().unwrap();
+    assert!(!sent.content.contains("ROW-MARKER"));
+    let content: Value = serde_json::from_str(&sent.content).unwrap();
+    assert_eq!(content["hypotheses"][0]["number"], 1);
+    assert_eq!(content["left_out"], json!(["V1"]));
+    // The person's own words are the first thing in the preview.
+    assert!(sent
+        .content
+        .trim_start_matches(['{', '\n', ' '])
+        .starts_with("\"request\""));
+    let empty = task(
+        json!({"task": "change", "language": "ar", "request": " ", "columns": [], "analyses": []}),
+    );
+    assert_eq!(empty.preview(), Err(AiError::NothingToSend));
+}
+
 #[test]
 fn numbers_of_an_answer_are_looked_up_in_the_results_it_names() {
     let asked = task(json!({
