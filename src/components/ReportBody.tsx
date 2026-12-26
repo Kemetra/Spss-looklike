@@ -95,7 +95,7 @@ const Headings: React.FC<{ headers: string[] }> = ({ headers }) => {
 };
 
 /** Sentences, such as the items of a questionnaire, are read from the side where the row starts. The saved files do the same. */
-const isTold = (rows: string[][], column: number) => rows.some((r) => /\p{L}/u.test(r[column] ?? "") && r[column].split("\n").some((line) => line.length > 40));
+const isTold = (rows: string[][], column: number) => column > 0 && rows.some((r) => (r[column] ?? "").split("\n").some((line) => line.split(/\s+/).filter((word) => /\p{L}/u.test(word)).length >= 5));
 
 export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id?: string }> = ({ table, id }) => {
   const told = table.headers.map((_, column) => isTold(table.rows, column));

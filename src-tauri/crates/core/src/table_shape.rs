@@ -71,6 +71,14 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         while let Some((start, end)) = bracket(&all, done, from, to) {
             (from, to) = (start, end);
         }
+        // In "عددها 5 (n = 220)" the number belongs to the Arabic words before it: in one part
+        // with the bracket it would stand after it.
+        if let Some(end) = all[from..to].iter().position(|&c| c == ' ') {
+            let own = |c: &char| c.is_ascii_digit() || "-−+.,%".contains(*c);
+            if all[from..from + end].iter().all(own) && all[from + end + 1] == '(' {
+                to = from + end;
+            }
+        }
         if from > done {
             found.push((all[done..from].iter().collect(), false));
         }
@@ -83,6 +91,9 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
     for (part, left) in &mut found {
         if !*left {
             *part = part.replace(ARROW, "\u{200f}←\u{200f}");
+            if part == " " {
+                *part = "\u{200f} ".into();
+            }
             // Between two parts that are read from the left, a comma alone would join them into one.
             if part.contains('،') && !part.chars().any(char::is_alphanumeric) {
                 *part = part.replace('،', "\u{200f}،\u{200f}");
@@ -373,12 +384,12 @@ pub(crate) fn unbroken(text: &str) -> String {
 }
 
 /// Whether each column holds sentences, such as the items of a questionnaire. They are read from the
-/// side where the row starts; short answers and names stand in the middle.
+/// side where the row starts; short answers and names stand in the middle. As `isTold` on the screen.
 pub(crate) fn sentences(table: &SimpleTable) -> Vec<bool> {
-    const LONG: usize = 40;
-    let long = |cell: &String| {
-        cell.lines().any(|l| l.chars().count() > LONG) && cell.contains(char::is_alphabetic)
-    };
+    const WORDS: usize = 5;
+    let word = |w: &&str| w.contains(char::is_alphabetic);
+    let long =
+        |cell: &String| (cell.lines()).any(|l| l.split_whitespace().filter(word).count() >= WORDS);
     (0..table.headers.len())
         .map(|c| {
             c > 0
@@ -707,6 +718,20 @@ mod tests {
         assert_eq!(with_marks(&format!("\u{200f}{route}")), route);
         assert_eq!(left("المسار: EASE ← الرضا ← STAY."), ["EASE", "STAY"]);
         assert_eq!(pieces("فرق (p = .643).")[1].0, "(p\u{a0}=\u{a0}.643)");
+        // A number and the bracket after it follow one another from the right.
+        assert_eq!(left("عددها 5 (n = 220)؛"), ["5", "(n = 220)"]);
+        assert_eq!(
+            left("إصدار 4.3.3 (R Core Team, 2024)."),
+            ["4.3.3", "(R Core Team, 2024)"]
+        );
+        assert_eq!(
+            left("القيمة F = 5.4 (p = .005)."),
+            ["F = 5.4 (p = .005)"]
+        );
+        assert_eq!(
+            with_marks("عددها 5 (n)"),
+            "عددها 5\u{200f} \u{200e}(n)\u{200e}"
+        );
         // A long row of numbers goes on after a comma, never inside a number or a bracket.
         let parts =
             pieces("الفرق: F(2, 76.772) = 6.960, p = .002، حجمه 95% [0.066, 0.934]، p = .020");

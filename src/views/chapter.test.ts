@@ -191,6 +191,13 @@ describe("suggesting results", () => {
     expect(first("Interaction mediates the relationship between ease and satisfaction")).toBe("mediation");
   });
 
+  it("puts a result about these columns before one about many others too", () => {
+    const wide = item("wide", { result: results.correlations });
+    const narrow = item("narrow", { result: { ...results.correlations, tables: results.correlations.tables.map((t) => (t.id === "correlation_pairs" ? { ...t, rows: t.rows.filter((r) => /ease/i.test(r.label.names.join()) && /satisfaction/i.test(r.label.names.join())) } : t)) } });
+    expect(new Set(findingsOf(narrow.result, "en").flatMap((f) => f.names)).size).toBe(2);
+    expect(suggest("Ease is correlated with satisfaction", [], [wide, narrow]).map((i) => i.id)).toEqual(["narrow", "wide"]);
+  });
+
   it("finds a column called only the score, after those with a name of their own", () => {
     const called = (id: string, name: string) => item(id, { result: JSON.parse(JSON.stringify(results.welch).replaceAll(results.welch.outcome!, name)) });
     const all = [called("score", "Total score"), called("trust", "Trust")];

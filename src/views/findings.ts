@@ -929,9 +929,10 @@ export function suits(result: DataAnalysisResult, text: string): number {
 /** The results that fit a text, best first. */
 export const fitting = <T extends { result: DataAnalysisResult }>(items: T[], text: string, count: number): T[] =>
   items
-    .map((item) => ({ item, score: fit(item.result, text), kind: suits(item.result, text) }))
+    .map((item) => ({ item, score: fit(item.result, text), kind: suits(item.result, text), columns: new Set(findingsOf(item.result, "en").flatMap((f) => f.names)).size }))
     .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score || b.kind - a.kind)
+    // Of two that fit alike, the one about fewer other columns is closer to the question.
+    .sort((a, b) => b.score - a.score || b.kind - a.kind || a.columns - b.columns)
     .slice(0, count)
     .map((x) => x.item);
 
