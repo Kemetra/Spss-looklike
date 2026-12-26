@@ -25,6 +25,7 @@ import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAI
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
+import { UNSURE, aboutLostSamples, isUnsure, leftOutSamples } from "./lostSamples";
 import { sayMended } from "../i18n/mends";
 import { getLook } from "../look";
 import { tableFigures } from "./tableFigures";
@@ -1234,6 +1235,11 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     ];
     NOTES.many_routes = (x) => [`This model has more than ${x} indirect routes, so only their totals are shown.`, `في النموذج أكثر من ${x} مسارًا غير مباشر، لذلك يظهر مجموعها فقط.`];
   }
+  const lostText = aboutLostSamples(result, (s) => ltr(s, locale));
+  if (lostText && result.tables.some((t) => t.columns.some((c) => isUnsure(result, c.key)))) {
+    paragraphs.push(L(lostText));
+    cautions.push(L(lostText));
+  }
   // Who the groups are compared with is no warning.
   const NO_WARNING = ["reference_group"];
   const noteTexts = (codes: string[]) =>
@@ -1276,7 +1282,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     return {
       title: `${tableName(t.id)}${subject}`,
       ...(term(t.id) ? { term: term(t.id) } : {}),
-      headers: ["", ...t.columns.map((c) => heading(t, c.label))],
+      headers: ["", ...t.columns.map((c) => (isUnsure(result, c.label.key) ? L(UNSURE) : "") + heading(t, c.label))],
       rows: t.rows.map((row, r) => [
         t.id === "expected" && question
           ? `${question.factor}: ${ends[row.label.key === "from" ? 0 : 1]}`
@@ -1457,7 +1463,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   }
   if (structure && result.analysis === "sem") footnotes.push(...semFootnotes(result, semTools));
   if (structure && result.analysis === "pls") {
-    const [[samples], [seed], [dropped]] = ["boot_samples", "boot_seed", "boot_dropped"].map(noteNames);
+    const [[samples], [seed]] = ["boot_samples", "boot_seed"].map(noteNames);
     footnotes.push(
       L([
         "Method: PLS-SEM with path weighting, on standardised items.",
@@ -1468,9 +1474,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `الخطأ المعياري وفترات الثقة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}. قيمة ت هي القيمة مقسومة على خطئها المعياري، والقيمة الاحتمالية من التوزيع الطبيعي.`,
       ]),
     );
-    if (dropped) {
-      footnotes.push(L([`${dropped} of these samples could not be calculated and were left out.`, `تعذر حساب ${ltr(dropped, locale)} من هذه العينات فتم استبعادها.`]));
-    }
+    const lost = leftOutSamples(result, (s) => ltr(s, locale));
+    if (lost) footnotes.push(L(lost));
     if (find("pls_quality")) {
       footnotes.push(
         L([
@@ -1504,15 +1509,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           `الخطأ المعياري وفترات الثقة للعلاقات غير المباشرة بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples, locale)} عينة وبداية ثابتة ${ltr(seed, locale)}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
         ]),
       );
-      const [dropped] = noteNames("boot_dropped");
-      if (dropped) {
-        footnotes.push(
-          L([
-            `${dropped} of these samples could not be calculated and were left out, usually because a group is very small.`,
-            `تعذر حساب ${ltr(dropped, locale)} من هذه العينات فتم استبعادها، والسبب في العادة أن إحدى المجموعات صغيرة جدًا.`,
-          ]),
-        );
-      }
+      const lost = leftOutSamples(result, (s) => ltr(s, locale), [", usually because a group is very small", "، والسبب في العادة أن إحدى المجموعات صغيرة جدًا"]);
+      if (lost) footnotes.push(L(lost));
       footnotes.push(
         noteNames("partly_standardised").length > 0
           ? L(["Standardised values: in standard deviations of the result, because the factor has only two values.", "القيم المعيارية بوحدة الانحراف المعياري للنتيجة، لأن العامل له قيمتان فقط."])

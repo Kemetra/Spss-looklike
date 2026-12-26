@@ -448,10 +448,14 @@ sem <- function(data) {
   inverse <- sem_inverse(info)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
+  tried <- samples
   tries <- Inf
   for (i in seq_len(samples)) {
     # Most of the first 200 had no solution: the rest would take minutes and say the same.
-    if (i == 201L && sum(lengths(found) > 0L) < 100L) break
+    if (i == 201L && sum(lengths(found) > 0L) < 100L) {
+      tried <- 200L
+      break
+    }
     # When more than one in twenty has none, searching each to the end would pass the limit of the app.
     if (i == 51L && sum(lengths(found) > 0L) < 48L) tries <- SAMPLE_TRIES
     D <- X[sample.int(n, n, replace = TRUE), , drop = FALSE]
@@ -572,6 +576,8 @@ sem <- function(data) {
     if (NROW(boot) < samples) note("boot_dropped", samples - NROW(boot))
   } else {
     note("no_intervals")
+    note("samples_tried", tried)
+    note("samples_solved", NROW(boot))
   }
   # Bentler & Chou (1987): at least five people for each unknown.
   if (n < max(100, 5 * free)) note("few_people_for_model", max(100, 5 * free))

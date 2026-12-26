@@ -109,8 +109,8 @@ export function mapParagraphs(result: DataAnalysisResult, map: CauseMapRecord, l
   const [untested] = result.notes.filter((n) => n.code === "checks_left_out").map((n) => n.detail.key);
   if (untested) {
     say(
-      `Pairs that your map calls unrelated but that could not be checked: ${untested}. Too few people have all the answers that this needs, or one column says the same as the others.`,
-      `أزواج تقول خريطتك إنه لا علاقة بينها وتعذر فحصها، وعددها ${untested}: إما أن من أجابوا عن كل ما يحتاجه الفحص قليلون جدًا، أو أن عمودًا يكرر ما تقوله الأعمدة الأخرى.`,
+      `Pairs that are unrelated on the map but could not be checked: ${untested}. Too few people have all the answers that this needs, or one column says the same as the others.`,
+      `أزواج لا علاقة بينها في الخريطة وتعذر فحصها، وعددها ${untested}: إما أن من أجابوا عن كل ما يحتاجه الفحص قليلون جدًا، أو أن عمودًا يكرر ما تقوله الأعمدة الأخرى.`,
     );
   } else if (tested === 0) say("The data cannot test this map, because it leaves no pair of columns that could be checked.", "لا تستطيع البيانات اختبار هذه الخريطة، لأنه لا يوجد فيها زوج أعمدة يمكن فحصه.");
   out.push(causeMapText[locale].assumption);
