@@ -286,7 +286,7 @@ export const OutputsView: React.FC<{
 
       {packing && items.length > 0 && <EvidencePackPanel items={items} chapter={outputs.chapter} onClose={() => setPacking(false)} />}
       {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
-      {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} calledNow={analysis.calledNow} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
+      {repeat.shown && (items.length > 0 || repeat.job !== null) && <RepeatPanel items={items} repeat={repeat} calledNow={analysis.calledNow} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
 
       {selected && (
         <section className="sheet stack" aria-label={shownTitle} key={selected.id} ref={section}>

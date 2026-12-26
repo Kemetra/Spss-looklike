@@ -4,6 +4,8 @@ const en = {
   title: "Repeat these analyses",
   /** Said to someone who came from a result that is old. */
   againTitle: "Calculate the old results again",
+  /** The analyses of a template, on data that they never saw. */
+  firstTitle: "The analyses of the template",
   intro: "The app remembers the choices behind every result. Choose a data file with the same questions, and it runs all of them again. Your saved output file holds the same steps, so you can open it and repeat them at any time.",
   close: "Close",
   from: "Results that came from",
@@ -50,6 +52,8 @@ const en = {
   toChapter: "To the results chapter",
   finishedAgain: (n: number) => (n === 1 ? "Finished. 1 result was calculated again." : `Finished. ${n} results were calculated again.`),
   finished: (n: number) => (n === 1 ? "Finished. 1 result was repeated." : `Finished. ${n} results were repeated.`),
+  finishedFirst: (n: number) => (n === 1 ? "Finished. 1 result is in the list." : `Finished. ${n} results are in the list.`),
+  keptFirst: (n: number) => (n === 0 ? "There is no result in the list yet." : `The ${n} before it are finished and in the list.`),
   inChapter: {
     changed: (hypothesis: string) => `The decision changed: ${hypothesis}.`,
     now: (decision: string) => `It is now: ${decision}`,
@@ -89,6 +93,7 @@ const ar: typeof en = {
   open: "كرّرها على ملف آخر",
   title: "كرّر هذه التحليلات",
   againTitle: "أعد حساب النتائج القديمة",
+  firstTitle: "تحليلات القالب",
   intro: "البرنامج يتذكر الاختيارات وراء كل نتيجة. اختر ملف بيانات فيه نفس الأسئلة، وسيشغّلها كلها مرة أخرى. ملف المخرجات الذي تحفظه يحمل نفس الخطوات، فيمكنك فتحه وتكرارها في أي وقت.",
   close: "إغلاق",
   from: "النتائج التي جاءت من",
@@ -135,6 +140,8 @@ const ar: typeof en = {
   toChapter: "إلى فصل النتائج",
   finishedAgain: (n) => `انتهى حساب ${n === 1 ? "النتيجة" : n === 2 ? "النتيجتين" : `النتائج (${n})`} من جديد.`,
   finished: (n) => `انتهى التكرار: ${ar.entries(n)}.`,
+  finishedFirst: (n) => `انتهى الحساب، وفي القائمة: ${ar.entries(n)}.`,
+  keptFirst: (n) => (n === 0 ? "لا توجد نتيجة في القائمة بعد." : `ما قبلها انتهى وهو في القائمة: ${ar.entries(n)}.`),
   inChapter: {
     changed: (hypothesis) => `تغيّر القرار: ${hypothesis}.`,
     now: (decision) => `أصبح: ${decision}`,

@@ -116,7 +116,7 @@ export function useOutputs() {
     [edit, put],
   );
 
-  /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. */
+  /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. A step of a template has no entry yet, and the chapter knows it by its id. */
   const addRepeated = useCallback(
     (id: string, given: DataAnalysisResult, repeated: Made, names: Renames, title: string | null) => {
       const old = now.current.items.find((i) => i.id === id);
@@ -133,7 +133,7 @@ export function useOutputs() {
         edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, result, made, ...kept } : i)), now.current.liveId === id ? null : now.current.liveId);
         return;
       }
-      edit((all) => [...all, { ...stamp(), title, kind: "analysis", result, made, aiDraft: null }]);
+      edit((all) => [...all, { ...stamp(), ...(title === null && !old && { id }), title, kind: "analysis", result, made, aiDraft: null }]);
     },
     [edit],
   );

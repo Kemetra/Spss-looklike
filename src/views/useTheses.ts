@@ -7,6 +7,7 @@ import { thesesText, type ThesesText } from "../i18n/theses";
 import { rememberThesis, samePlace, thesisName } from "../recentTheses";
 import { hasNewWork, openEntry, parked } from "./dataShelf";
 import { sameState } from "./history";
+import type { SavedSession } from "./analysisChoices";
 import type { OutputFile } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
@@ -145,6 +146,16 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     }
   };
   const start = () => leave(empty);
+  /** A new thesis with data that are chosen and prepared already. `then` runs once they are open, and never when the person stays. */
+  const begin = (work: SavedSession, from: string, then: () => void) =>
+    leave((before) => async () => {
+      outputs.startEmpty();
+      analysis.close();
+      onSwitched();
+      const found = await analysis.continueWith(work);
+      setNotice({ lines: [...before, (t) => t.fromTemplate(from)], dataMissing: !found });
+      then();
+    });
   /** Where the file of the open thesis is, for copying it to a memory stick or sending it. */
   const showFile = async () => {
     if (!path) return;
@@ -161,5 +172,5 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     await now.next();
   };
 
-  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, start, showFile, duplicate, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
+  return { name: path ? thesisName(path) : null, path, hasWork, busy, unsaved, saving: outputs.busy, can: api.isTauri(), exporting, setExporting, save, saveAs, saveElsewhere, open, start, begin, showFile, duplicate, asking: asked !== null, elsewhere: asked?.elsewhere === true, answer, notice, setNotice };
 }

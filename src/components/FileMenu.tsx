@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
-import { Check, FilePlus2, FileSpreadsheet, FolderOpen, FolderSearch, NotebookText, Save, SaveAll, SlidersHorizontal } from "lucide-react";
+import { Check, FilePlus2, FileSpreadsheet, FolderOpen, FolderSearch, LayoutTemplate, NotebookText, Save, SaveAll, SlidersHorizontal } from "lucide-react";
 import { useI18n } from "../i18n";
+import { templateText } from "../i18n/template";
 import { thesesText } from "../i18n/theses";
 import { samePlace, thesisName, useRecentTheses } from "../recentTheses";
 import type { OutputItem } from "../views/outputs";
@@ -45,9 +46,13 @@ export const FileMenu: React.FC<{
   /** null while no data is open. */
   onSaveData: (() => void) | null;
   onSettings: () => void;
-}> = ({ theses, items, onOpen, onSaveData, onSettings }) => {
+  /** Shows what a template of the open thesis holds, before it is saved. */
+  onSaveTemplate: () => void;
+  onStartTemplate: () => void;
+}> = ({ theses, items, onOpen, onSaveData, onSettings, onSaveTemplate, onStartTemplate }) => {
   const { locale } = useI18n();
   const t = thesesText[locale];
+  const template = templateText[locale];
   const recent = useRecentTheses();
   const { name, path, hasWork, unsaved, saving, busy } = theses;
   const exports = useExport(items, theses);
@@ -63,6 +68,7 @@ export const FileMenu: React.FC<{
   const entries: Entry[] = [
     start,
     open,
+    { id: "from-template", label: template.startAct, hint: template.startHint, icon: LayoutTemplate, off: wait, run: onStartTemplate },
     ...(others.length > 0 ? [{ head: t.recent }, ...others.map((r): Act => ({ id: `recent-${r.path}`, label: thesisName(r.path), own: true, icon: NotebookText, off: wait, run: () => theses.open(r.path) }))] : []),
     "line",
     save,
@@ -70,6 +76,7 @@ export const FileMenu: React.FC<{
     ...(path ? [{ id: "show", label: t.showFile, icon: FolderSearch, run: theses.showFile } as Act] : []),
     "line",
     { head: t.exportAll, acts: shortKinds(exports.all()) },
+    { id: "template", label: template.saveAct, hint: template.saveHint, icon: LayoutTemplate, off: onSaveData ? wait : t.noData, run: onSaveTemplate },
     { id: "spss", label: t.dataForSpss, icon: FileSpreadsheet, off: onSaveData ? wait : t.noData, run: () => onSaveData?.() },
     "line",
     { id: "settings", label: t.settings, hint: t.settingsHint, icon: SlidersHorizontal, run: onSettings },

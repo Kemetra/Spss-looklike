@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react";
 import { I18nProvider, savedLocale, useI18n } from "./i18n";
 import { loadAiSettings } from "./ai";
-import { api, pickAnyFileDialog } from "./api/client";
+import { api, pickAnyFileDialog, pickOpenFileDialog } from "./api/client";
 import type {
   AdapterSummary,
   DemoFixture,
@@ -57,6 +57,12 @@ import { ThesisNamesProvider } from "./views/thesisFiles";
 import { itemsIn } from "./views/thesisWords";
 import { DataNotice } from "./components/DataNotice";
 import { ThesisNotices } from "./components/ThesisNotices";
+import { fileNameOf } from "./components/SavedFiles";
+import { TemplateSave } from "./components/TemplateSave";
+import { TemplateStart, type Beginning } from "./components/TemplateStart";
+import { templateText } from "./i18n/template";
+import { takeLook } from "./look";
+import { TEMPLATE_EXTENSION, readTemplate, type Template } from "./views/template";
 import { useClosing } from "./views/useClosing";
 import { droppedAs, firstToOpen, useFileDrop } from "./views/useFileDrop";
 import { useTheses } from "./views/useTheses";
@@ -64,7 +70,7 @@ import { thesesText } from "./i18n/theses";
 import { useDataForSpss } from "./views/useDataForSpss";
 import { useThesis } from "./views/useThesis";
 import { useScripts } from "./views/useScripts";
-import { outputsText } from "./i18n/outputs";
+import { explainOutputError, outputsText } from "./i18n/outputs";
 import { ResearchView } from "./views/ResearchView";
 import { AnalysisMonitorView } from "./views/AnalysisMonitorView";
 import { ResultsCompareView } from "./views/ResultsCompareView";
@@ -390,6 +396,8 @@ const WorkspaceApp: React.FC = () => {
   const aboutData = DATA_SECTIONS.includes(activeSection) && !dataAnalysis.look && !dataAnalysis.measuring && !(activeSection === "outputs" && repeat.shown);
 
   const openPage = (section: "chapter" | "prior" | "papers") => (section === "papers" ? openPapers("method") : handleNavigate({ section }));
+  /** What stands on the start page about a template: what the open thesis would give, or one that was opened. */
+  const [template, setTemplate] = useState<{ open: Template; name: string } | "save" | null>(null);
   const theses = useTheses({
     outputs,
     analysis: dataAnalysis,
@@ -400,6 +408,7 @@ const WorkspaceApp: React.FC = () => {
       repeat.close();
       setQuestion(null);
       setTalk(NO_TALK);
+      setTemplate(null);
       plan.clear();
       map.clear();
       change.clear();
@@ -431,10 +440,33 @@ const WorkspaceApp: React.FC = () => {
     handleNavigate({ section: "ask" });
   };
   const ask = (text: string) => (isQuestion(text) ? askResults(text) : request(text));
+  const openTemplate = async (path: string) => {
+    theses.setNotice(null);
+    try {
+      const open = readTemplate(await api.openOutputFile(path));
+      if (!open) throw "data_error|output_unreadable|";
+      setTemplate({ open, name: fileNameOf(path).replace(/\.[^.]+$/, "") });
+      openMenu("home");
+    } catch (e) {
+      theses.setNotice({ lines: [() => (String(e).includes("output_unreadable") ? templateText[locale].start.notTemplate : explainOutputError(e, locale))], wrong: true });
+    }
+  };
+  const chooseTemplate = async () => {
+    const path = await pickOpenFileDialog(templateText[locale].open, TEMPLATE_EXTENSION, templateText[locale].fileKind);
+    if (path) await openTemplate(path);
+  };
+  const beginFrom = (name: string, { work, file, job, chapter, look }: Beginning) =>
+    theses.begin(work, name, () => {
+      takeLook(look);
+      if (chapter) outputs.setChapter(chapter);
+      showOutputs();
+      void repeat.begin(file, job);
+    });
   /** What a file is, is known by its name, so there is one way in for all of them. */
   const openFile = (path: string) => {
     const kind = droppedAs(path);
     if (kind === "thesis") theses.open(path);
+    else if (kind === "template") void openTemplate(path);
     else if (kind === "spss") {
       showOutputs();
       outputs.addSpss(path);
@@ -508,6 +540,11 @@ const WorkspaceApp: React.FC = () => {
     menuPlace("checks", dataAnalysisText[locale].checksLink),
     menuPlace("settings", t.nav.settings),
   ];
+  const session = template === "save" ? snapshot() : null;
+  const templatePanel =
+    template === "save"
+      ? data && session && <TemplateSave outputs={outputs} work={session} data={data} now={openNow} name={theses.name ?? thesesText[locale].defaultName} onClose={() => setTemplate(null)} />
+      : template && <TemplateStart key={template.name} template={template.open} name={template.name} onBegin={(b) => beginFrom(template.name, b)} onClose={() => setTemplate(null)} />;
   const openAnalysis = (kind: Parameters<typeof rememberKind>[0]) => {
     setTab("analyse");
     if (data) {
@@ -522,7 +559,7 @@ const WorkspaceApp: React.FC = () => {
     <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
       <AppShell
         activeSection={activeSection}
-        fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} onSettings={showThesisSettings} />}
+        fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} onSettings={showThesisSettings} onSaveTemplate={() => (setTemplate("save"), openMenu("home"))} onStartTemplate={chooseTemplate} />}
         analysing={analysing}
         onOpenMenu={openMenu}
         file={data && { name: opened?.name ?? data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
@@ -570,7 +607,7 @@ const WorkspaceApp: React.FC = () => {
             <span>{thesesText[locale].dropHint}</span>
           </div>
         )}
-        {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} />}
+        {activeSection === "home" && <HomeView analysis={dataAnalysis} outputs={outputs} planning={planning} onOpen={openMenu} onChooser={openChooser} onOpenFile={chooseFile} theses={theses} rSetup={rSetup ?? rReady} onTemplate={chooseTemplate} template={templatePanel} />}
         {activeSection === "writing" && (
           <WritingView outputs={outputs} onOpen={(section) => (section === "papers" ? openPapers("method") : handleNavigate({ section }))} onSlides={() => openPapers("slides")} onAnalyse={() => openMenu("analyse")} />
         )}

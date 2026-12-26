@@ -134,6 +134,14 @@ describe("repeating one result", () => {
     expect(run.mock.lastCall![0].variables).toEqual(["V1", "V2"]);
   });
 
+  it("looks for careless answers in the order in which the new file has the questions", async () => {
+    const names = Array.from({ length: 12 }, (_, i) => `q${i + 1}`);
+    const asked = file(names, "old");
+    now = file([...names].reverse(), "new");
+    await again(step({ kind: "answer_signs", chosen: asked.columns.slice(0, 10).map((c) => c.key) }, NO_PREPARATION, asked));
+    expect(run.mock.lastCall![0].variables).toEqual(["V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12"]);
+  });
+
   it("moves the items and the pairs of a covariance model with their columns", async () => {
     now = file(["unused", "extra", "score", "age"], "new");
     await again(step({ kind: "sem", constructs: [{ name: "X", items: ["V1", "V2", "V3"], formative: false }], errors: [["V1", "V3"]] }));

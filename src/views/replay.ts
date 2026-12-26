@@ -11,6 +11,8 @@ export interface Decided {
   detail?: string;
   mend?: Mend;
   put: (p: Preparation) => Preparation;
+  /** Why it could not be applied. */
+  why?: unknown;
   /** The person has decided about the same thing since. */
   isSettled: (p: Preparation) => boolean;
 }
@@ -83,8 +85,8 @@ export async function applyEach(opened: DatasetSummary, start: Preparation, step
     try {
       data = await api.prepareDataset(data.token, step.put(preparation));
       preparation = step.put(preparation);
-    } catch {
-      lost.push(step);
+    } catch (why) {
+      lost.push({ ...step, why });
     }
   }
   return { data, preparation, lost };
