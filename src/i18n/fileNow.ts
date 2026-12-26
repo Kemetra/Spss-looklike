@@ -19,6 +19,17 @@ const en = {
   since: (what: string) => `Since this result you decided in another way about: ${what}.`,
   sinceHint: "Its numbers are from before that.",
   mark: "Its numbers are old. Calculate it again.",
+  touched: {
+    what: (what: string) => `You decided in another way about: ${what}.`,
+    count: (n: number, all: number) => (n === all ? (all === 1 ? "Your saved result is from before that." : `All your saved results are from before that: ${all}.`) : `Saved results from before that: ${n} of ${all}. The others stay as they are.`),
+    hypotheses: (n: string) => `Hypotheses that rest on them: ${n}.`,
+    again: (n: number) => (n === 1 ? "Calculate only this one again" : `Calculate only these ${n} again`),
+    /** Before a change is saved. */
+    would: (n: number, all: number) => `Saved results that this reaches: ${n} of ${all}. Their numbers stay until you calculate them again.`,
+    none: "This reaches none of your saved results.",
+    /** `n`: how many of several; null for a result by itself. */
+    own: (n: number | null) => `${n === null ? "It asks" : n === 1 ? "1 of them asks" : `${n} of them ask`} for something that is no longer in your data, so calculating again would give the same numbers. Bring it back, or run the analysis anew with what you have now.`,
+  },
   keptNumbers: (words: string) => `The numbers that you gave before are in their places. New: ${words}.`,
   isNewer: (file: string) => `Is this a newer version of “${file}”?`,
   sameColumns: "It has the same columns.",
@@ -57,6 +68,15 @@ const ar: Texts = {
   since: (what) => `بعد هذه النتيجة غيّرت قرارك في: ${what}.`,
   sinceHint: "أرقامها من قبل هذا التغيير.",
   mark: "أرقامها قديمة. أعد حسابها.",
+  touched: {
+    what: (what) => `غيّرت قرارك في: ${what}.`,
+    count: (n, all) => (n === all ? (all === 1 ? "نتيجتك المحفوظة من قبل هذا التغيير." : `كل نتائجك المحفوظة من قبل هذا التغيير، وعددها ${all}.`) : `نتائج محفوظة من قبل هذا التغيير: ${n} من ${all}. والباقي كما هو.`),
+    hypotheses: (n) => `الفرضيات التي تعتمد عليها: ${n}.`,
+    again: (n) => (n === 1 ? "أعد حساب هذه وحدها" : `أعد حساب هذه وحدها (${n})`),
+    would: (n, all) => `نتائج محفوظة يصل إليها هذا التغيير: ${n} من ${all}. تبقى أرقامها حتى تعيد حسابها.`,
+    none: "لا يصل هذا التغيير إلى أي نتيجة محفوظة.",
+    own: (n) => `${n === null ? "هي تسأل" : n === 1 ? "واحدة منها تسأل" : n === 2 ? "اثنتان منها تسألان" : `${n} منها تسأل`} عن شيء لم يعد في بياناتك، فإعادة الحساب تعطي الأرقام نفسها. أرجعه كما كان، أو شغّل التحليل من جديد بما لديك الآن.`,
+  },
   keptNumbers: (words) => `الأرقام التي كتبتها من قبل في مكانها. الجديد: ${words}.`,
   isNewer: (file) => `هل هذا نسخة أحدث من «${file}»؟`,
   sameColumns: "أعمدة الملفين واحدة.",

@@ -223,7 +223,7 @@ def main():
             out.locator("input").last.fill("2, 3")
             out.get_by_role("button", name="اتركهم خارج التحليل").last.click()
             expect(out).to_contain_text("خارج التحليل: 2، وداخله: 58")
-            expect(notice).to_have_count(0)
+            expect(notice).to_contain_text("غيّرت قرارك في: من استبعدتهم. كل نتائجك المحفوظة من قبل هذا التغيير، وعددها 2.")
             chapter()
             expect(old).to_contain_text("غيّرت قرارك في: من استبعدتهم")
             old.get_by_role("button", name="أعد الحساب").click()

@@ -7,6 +7,7 @@ import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { Mended, SameWords, StrayWords } from "../components/MendAnswers";
 import { Mixed, NameOption } from "../components/Mixed";
+import { Reaches } from "../components/Reaches";
 import type { DataCheck, DataColumn, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
 import { canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
@@ -19,7 +20,7 @@ import { isolated } from "../i18n/direction";
 const LISTED = 12;
 
 /** Everyone with one answer, or rows by number. */
-const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: (e: Exclusion) => void }> = ({ data, busy, onLeaveOut }) => {
+const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; without: (e: Exclusion) => Preparation; onLeaveOut: (e: Exclusion) => void }> = ({ data, busy, without, onLeaveOut }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].exclude;
   const [column, setColumn] = useState("");
@@ -97,12 +98,13 @@ const LeaveOutForm: React.FC<{ data: DatasetSummary; busy: boolean; onLeaveOut: 
         </button>
         {rows.trim() !== "" && !numbers && <span role="status">{t.unreadable}</span>}
       </form>
+      {(wanted || numbers) && <Reaches next={without(wanted ?? { type: "rows", rows: numbers! })} />}
     </div>
   );
 };
 
 /** Puts small groups of a column in one with a name. */
-const GroupForm: React.FC<{ column: DataColumn; small: string[]; busy: boolean; onMend: (mend: Mend) => void }> = ({ column, small, busy, onMend }) => {
+const GroupForm: React.FC<{ column: DataColumn; small: string[]; busy: boolean; preparation: Preparation; onMend: (mend: Mend) => void }> = ({ column, small, busy, preparation, onMend }) => {
   const { locale } = useI18n();
   const t = mendsText[locale];
   const [join, setJoin] = useState<Join | null>(null);
@@ -122,6 +124,7 @@ const GroupForm: React.FC<{ column: DataColumn; small: string[]; busy: boolean; 
       }}
     >
       <JoinAnswers columns={[column]} value={join} onChange={setJoin} />
+      {isJoin(column, join) && <Reaches next={withMend(preparation, joinOf(column, join.texts, join.to.trim()))} />}
       <div className="row-wrap">
         <button type="submit" className="btn btn-sm" disabled={busy || !isJoin(column, join)}>
           {t.groupDone}
@@ -199,12 +202,16 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
     setError(await prepare({ ...preparation, excluded: next, words: questionnaireText[locale].words }));
   };
   const leaveOut = (e: Exclusion) => exclude([...excluded, e]);
+  const without = (e: Exclusion): Preparation => ({ ...preparation, excluded: [...excluded, e] });
   /** Offered only when the list holds everyone. */
-  const leaveOutButton = (label: string, rows: number[], listed: number, total: number) =>
+  const leaveOutButton = (label: string, rows: number[], listed: number, total: number, isSaid = false) =>
     listed === total && (
-      <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => leaveOut({ type: "rows", rows })}>
-        {label}
-      </button>
+      <>
+        <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => leaveOut({ type: "rows", rows })}>
+          {label}
+        </button>{" "}
+        {!isSaid && <Reaches next={without({ type: "rows", rows })} />}
+      </>
     );
 
   /** The rows of the people who stand twice, without the one that stays. */
@@ -258,7 +265,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           {found.twice.length > LISTED && <p>{t.more(found.twice.length - LISTED)}</p>}
           <p className="row-wrap">
             {leaveOutButton(x.copies, twiceBut((rows) => rows.slice(1)), 1, 1)}
-            {found.twice.some((s) => s.mail !== null) && leaveOutButton(x.earlier, twiceBut((rows) => rows.slice(0, -1)), 1, 1)}
+            {found.twice.some((s) => s.mail !== null) && leaveOutButton(x.earlier, twiceBut((rows) => rows.slice(0, -1)), 1, 1, true)}
           </p>
         </div>
       )}
@@ -299,6 +306,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                   <p className="sheet-meta">
                     {t.oddReason[o.reason]} {t.row(some(o.rows.map(String), o.count))}
                   </p>
+                  <Reaches next={{ ...preparation, missing: [...preparation.missing, { column: o.column, value: o.value }] }} />
                 </div>
                 <button
                   type="button"
@@ -437,7 +445,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                       <p key={g.text}>{t.group(nameOf(key), quoted(g.text, locale), g.count)}</p>
                     ))}
                   </div>
-                  {column && <GroupForm column={column} small={small.map((g) => g.text)} busy={busy !== null} onMend={onMend} />}
+                  {column && <GroupForm column={column} small={small.map((g) => g.text)} busy={busy !== null} preparation={preparation} onMend={onMend} />}
                 </li>
               );
             })}
@@ -473,7 +481,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
             </ul>
           </div>
         )}
-        <LeaveOutForm key={excluded.length} data={data} busy={busy !== null} onLeaveOut={leaveOut} />
+        <LeaveOutForm key={excluded.length} data={data} busy={busy !== null} without={without} onLeaveOut={leaveOut} />
       </div>
 
       {found.items === 0 && <p className="sheet-meta">{t.notChecked}</p>}

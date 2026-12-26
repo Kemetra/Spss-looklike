@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
-import { changedSince, type Changed } from "../views/decisions";
+import { changedSince, isOwnOnly, type Changed } from "../views/decisions";
 import { useDataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
 import { isStep } from "../views/repeat";
@@ -51,10 +51,11 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
   const old = isItemOutOfDate(item, data, files);
   const changed = useChanged(item);
   if (!old && changed.length === 0) return null;
+  const isOwn = !old && isOwnOnly(changed);
   return (
     <div className="callout callout-warn old-numbers">
-      <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${t.sinceHint}`}</p>
-      {isStep(item) && again && (
+      <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${isOwn ? t.touched.own(null) : t.sinceHint}`}</p>
+      {isStep(item) && again && !isOwn && (
         <button type="button" className="btn btn-sm" onClick={() => again([item])}>
           <RotateCcw size={15} aria-hidden="true" />
           {t.again}

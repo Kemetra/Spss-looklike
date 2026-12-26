@@ -18,7 +18,7 @@ import {
   type SavedSession,
 } from "./analysisChoices";
 import { sameReading } from "./dataShelf";
-import { changedSince, isOwnOnly, withMendsOf } from "./decisions";
+import { changedSince, checkNow, isOwnOnly, withMendsOf } from "./decisions";
 import { followWords, moveWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { words } from "./thesisNumbers";
@@ -276,7 +276,9 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   const move = same ? (key: string) => key : keyMover(work, summary);
   // Row numbers say nothing about another file.
   const leaveOut = same ? made.leaveOut : undefined;
-  const asked = withKeys({ ...made.request, leaveOut }, move);
+  let asked = withKeys({ ...made.request, leaveOut }, move);
+  /** The items of its axis today, for a check of an axis that was put together in another way. */
+  let items: string[] | null = null;
   const mine = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
   let wanted = same && next ? next : mine;
   if (!same && (made.leaveOut || wanted.excluded?.some((e) => e.type === "rows"))) {
@@ -292,6 +294,8 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
     if (today.whole && !gone) {
       wanted = { ...theirs, excluded: theirs.excluded?.filter((e) => e.type !== "rows" || e.rows.length > 0) };
       codes = (known ? today.work.choices : moveChoices(today.work, summary)).noAnswer;
+      items = checkNow({ ...made, work }, today.work)?.items.map(known ? (key) => key : keyMover(today.work, summary)) ?? null;
+      if (items) asked = { ...asked, variables: items };
     } else wanted = withMendsOf(wanted, theirs);
     if (today.whole && gone) notices.push({ code: "own_decisions", detail: gone.name });
   }
@@ -313,7 +317,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
     return followed;
   };
   const own = same ? work.choices : moveChoices(work, summary);
-  const told = { ...own, noAnswer: { ...own.noAnswer, ...codes } };
+  const told = { ...own, ...(items && { chosen: items }), noAnswer: { ...own.noAnswer, ...codes } };
   let choices: Choices = keepKnown(same && !renumbered ? told : follow(told), data);
   const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
   // Not asked the first time, so it was an amount then.
