@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { Reading } from "../types/dataAnalysis";
+import type { Preparation, Reading } from "../types/dataAnalysis";
 import type { Contents, Made, SavedSession } from "./analysisChoices";
 import type { Step } from "./repeat";
+import type { Touched } from "./touched";
 
 /** A data file as it stands on the disk now. `rows` is known once the app has read these contents. */
 export interface FileNow extends Contents {
@@ -21,7 +22,15 @@ export interface DataToday {
   /** The data of a result as they are prepared today; null when they are not in the thesis any more. */
   preparedNow: (made: Made) => SavedSession | null;
   /** Shows how these results are calculated again; null while that is not possible. */
-  again: ((steps: Step[]) => void) | null;
+  again: ((steps: Step[], /** Calculates them too, when nothing is left to ask. */ atOnce?: boolean) => void) | null;
+  /** Results of the same file that rest on something that was decided in another way since. */
+  touched?: Touched[];
+  /** The hypotheses, counted from 1, that rest on these results. */
+  hypothesesOf?: (touched: Touched[]) => number[];
+  /** The results that a preparation of the open data would reach as well. */
+  wouldTouch?: (next: Preparation) => Touched[];
+  /** How many results could be calculated again. */
+  results?: number;
 }
 export const DataTodayContext = createContext<DataToday>({ files: NO_FILES, old: [], preparedNow: () => null, again: null });
 export const useDataToday = () => useContext(DataTodayContext);

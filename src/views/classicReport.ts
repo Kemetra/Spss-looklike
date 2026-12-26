@@ -115,6 +115,8 @@ export const CLASSIC_WORDS: Record<string, Pair> = {
 export const CLASSIC_COUNTS = ["guess_no", "guess_yes", "observed", "turning_people"];
 export const CLASSIC_PROBABILITIES = ["p_bonferroni", "p_lowest", "p_highest"];
 
+/** As in checkup.R: the test is defined up to this many people. */
+const MOST_FOR_SHAPIRO = 5000;
 const KMO = { no: 0.5, good: 0.6 };
 const SAME_AXIS = 0.85;
 const SMALL_ETA = 0.01;
@@ -434,7 +436,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
             "جرّب كل عدد، وابدأ بالعدد الذي بُني عليه الاستبيان، واحتفظ بالعدد الذي يكون لمحاوره معنى.",
           );
         } else if (parallel === 0) {
-          say("No axis is stronger than what chance alone would give. One axis is shown so that you can look at it, not because the data ask for it.", "لا يوجد محور أقوى مما تعطيه الصدفة وحدها. المعروض محور واحد لتطلع عليه فقط، وليس لأن البيانات تدل عليه.");
+          warn("No axis is stronger than what chance alone would give. One axis is shown so that you can look at it, not because the data ask for it.", "لا يوجد محور أقوى مما تعطيه الصدفة وحدها. المعروض محور واحد لتطلع عليه فقط، وليس لأن البيانات تدل عليه.");
           if (shared !== null) say(`Axes that are related to each other can hide in that count: the same count on what the items share gives ${shared}.`, `لكن المحاور المرتبطة ببعضها قد تختفي في هذا العدّ: نفس العدّ على ما تشترك فيه الفقرات يعطي ${shared}.`);
         } else {
           say(
@@ -555,8 +557,28 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         `الأخطاء لا تتبع التوزيع الطبيعي (${pText(bell)}). وهذا قليل الأهمية مع عدد كبير من الأشخاص، وأهم مع العدد القليل.`,
       );
     }
-    if ([spread, line, bell].every((v) => v === null || v >= 0.05)) {
-      say("The checks found no clear sign that the regression does not suit the data. This is not a proof that it does.", "لم تجد الفحوص علامة واضحة على أن الانحدار لا يناسب البيانات. وهذا ليس إثباتًا أنه يناسبها.");
+    // A check that was not made is not a check that found nothing.
+    const missing = [spread, line, bell].filter((v) => v === null).length;
+    if (missing < 3 && [spread, line, bell].every((v) => v === null || v >= 0.05)) {
+      const made = missing > 0;
+      say(
+        `The checks ${made ? "that were made " : ""}found no clear sign that the regression does not suit the data. This is not a proof that it does.`,
+        `لم تجد الفحوص${made ? " التي أُجريت" : ""} علامة واضحة على أن الانحدار لا يناسب البيانات. وهذا ليس إثباتًا أنه يناسبها.`,
+      );
+    }
+    if (spread === null) warn("Whether the errors are spread evenly could not be checked: the check gave no number for these data.", "تعذر فحص تساوي تشتت الأخطاء: الفحص لم يعطِ رقمًا مع هذه البيانات.");
+    if (line === null) {
+      say(
+        "Whether a straight line is enough was not checked: these factors only divide the people into groups, so there is no line that could bend.",
+        "لم يُفحص هل يكفي الخط المستقيم: هذه العوامل تقسم الأشخاص إلى مجموعات فقط، فلا يوجد خط يمكن أن ينحني.",
+      );
+    }
+    if (bell === null) {
+      const many = result.rowsUsed > MOST_FOR_SHAPIRO;
+      say(
+        `Whether the errors follow a bell shape was not checked${many ? `: the Shapiro-Wilk test is made for up to ${num("n", MOST_FOR_SHAPIRO)} people, and here there are ${num("n", result.rowsUsed)}. With this many people the shape matters little. The skewness and kurtosis of the errors are in the table` : ""}.`,
+        `لم يُفحص هل تتبع الأخطاء التوزيع الطبيعي${many ? `: اختبار شابيرو-ويلك مصمم لعدد لا يتجاوز ${ltr(num("n", MOST_FOR_SHAPIRO))} شخص، وهنا ${ltr(num("n", result.rowsUsed))}. ومع هذا العدد الكبير يكون شكل التوزيع قليل الأهمية. والتواء الأخطاء وتفرطحها في الجدول` : ""}.`,
+      );
     }
     const listed = find("pulling_people");
     if (listed) {

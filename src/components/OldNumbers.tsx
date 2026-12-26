@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
-import { changedSince, type Changed } from "../views/decisions";
+import { changedSince, isOwnOnly, type Changed } from "../views/decisions";
 import { useDataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
 import { isStep } from "../views/repeat";
@@ -14,6 +14,20 @@ function useChanged(item: OutputItem): Changed[] {
   const { preparedNow } = useDataToday();
   const now = isStep(item) ? preparedNow(item.made) : null;
   return useMemo(() => (now && isStep(item) ? changedSince(item.made, now) : []), [now, item]);
+}
+
+/** The entries whose numbers are from before their file, or what was decided about it, changed. */
+export function useOldOnes(items: OutputItem[]): OutputItem[] {
+  const { old, preparedNow } = useDataToday();
+  return useMemo(
+    () =>
+      items.filter((i) => {
+        if (old.some((o) => o.id === i.id)) return true;
+        const now = isStep(i) ? preparedNow(i.made) : null;
+        return now !== null && isStep(i) && changedSince(i.made, now).length > 0;
+      }),
+    [items, old, preparedNow],
+  );
 }
 
 /** Marks a result with old numbers in the list, so that nobody has to open them all to find it. */
@@ -37,10 +51,11 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
   const old = isItemOutOfDate(item, data, files);
   const changed = useChanged(item);
   if (!old && changed.length === 0) return null;
+  const isOwn = !old && isOwnOnly(changed);
   return (
     <div className="callout callout-warn old-numbers">
-      <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${t.sinceHint}`}</p>
-      {isStep(item) && again && (
+      <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${isOwn ? t.touched.own(null) : t.sinceHint}`}</p>
+      {isStep(item) && again && !isOwn && (
         <button type="button" className="btn btn-sm" onClick={() => again([item])}>
           <RotateCcw size={15} aria-hidden="true" />
           {t.again}

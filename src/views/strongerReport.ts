@@ -371,6 +371,12 @@ function describeJoint({ report, say, warn, foot, find, notes, num, plain, pText
   if (not.length > 0) say(`There is no sufficient evidence for: ${not.join(comma)}.`, `لا توجد أدلة كافية على السهم: ${not.join(comma)}.`);
   const hangs = arrows.filter((a) => a.clear && a.low !== null && a.high !== null && a.low < 0 !== a.high < 0).map((a) => pair(a.r.label));
   if (hangs.length > 0) say(`The direction of these depends on a single study: ${hangs.join(comma)}.`, `اتجاه هذه الأسهم يعتمد على دراسة واحدة: ${hangs.join(comma)}.`);
+  const tried = notes("studies_left_out")[0];
+  // Without some studies the model cannot be calculated, so nobody knows whether an arrow depends on them.
+  if (tried && Number(tried) < studies) say(
+    `Leaving out one study at a time worked for ${tried} of the ${studies} studies. Without one of the others, a pair of measures has no correlation left or the model has no solution, so whether an arrow depends on these studies is not known.`,
+    `جُرّب حذف كل دراسة وحدها، ونجح ذلك مع ${ltr(tried)} من ${ltr(String(studies))}. وبدون واحدة من الباقي لا يبقى ارتباط لأحد الأزواج أو لا يوجد حل للنموذج، فلا نعرف هل يعتمد أحد الأسهم على هذه الدراسات.`,
+  );
   through?.rows.forEach((r, i) => {
     if ((at(through, i, "p") ?? 1) < 0.05) say(
       `${quote(r.label.names[0])} also goes with ${quote(r.label.names[1])} through other measures (${num("indirect", at(through, i, "indirect"))}, ${pText(at(through, i, "p") ?? 1)}).`,

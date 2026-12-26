@@ -9,6 +9,7 @@ import "../styles/detail-figures.css";
 
 type Levels = Extract<ReportFigure, { type: "levels" }>;
 type Spread = Extract<ReportFigure, { type: "spread" }>;
+type Histogram = Extract<ReportFigure, { type: "histogram" }>;
 
 /** A column that stands on the line of zero, with its far end rounded. */
 function column(x: number, w: number, from: number, to: number): string {
@@ -182,5 +183,52 @@ export const SpreadFigure: React.FC<{ figure: Spread }> = ({ figure: { caption, 
         );
       })}
     </svg>
+  );
+};
+
+/** Bars that touch, because the numbers go on from one to the next, and a box for the middle half of the people under them. */
+export const HistogramFigure: React.FC<{ figure: Histogram }> = ({ figure: { caption, x: about, y: count, start, step, bars, box } }) => {
+  const [w, h] = [useWidth(400, 560), 330];
+  const area = { left: 46, right: w - 12, top: 12, bottom: h - 74 };
+  const end = start + step * bars.length;
+  const x = (v: number) => area.left + ((v - start) / (end - start)) * (area.right - area.left);
+  const xs = ticks(start, end).filter((v) => v >= start && v <= end);
+  // People are counted whole.
+  const ys = ticks(0, Math.max(...bars)).filter(Number.isInteger);
+  const y = (v: number) => area.bottom - (v / Math.max(...ys, ...bars)) * (area.bottom - area.top);
+  const middle = area.bottom + 22;
+  return (
+    <Chart w={w} h={h} label={caption} x={about} y={count}>
+      {ys.map((v) => (
+        <g key={v}>
+          <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "var(--border-strong)" : "var(--border-subtle)"} />
+          <text x={area.left - 8} y={y(v) + 4} textAnchor="end" direction="ltr">
+            {v}
+          </text>
+        </g>
+      ))}
+      {bars.map((n, i) => {
+        const [from, to] = [x(start + i * step), x(start + (i + 1) * step)];
+        return (
+          n > 0 && (
+            <rect key={i} x={from + 0.5} y={y(n)} width={Math.max(0.5, to - from - 1)} height={area.bottom - y(n)} fill="var(--accent)">
+              <title>{n}</title>
+            </rect>
+          )
+        );
+      })}
+      <path d={`M${x(box.low)} ${middle - 6}v12M${x(box.low)} ${middle}H${x(box.q1)}M${x(box.q3)} ${middle}H${x(box.high)}M${x(box.high)} ${middle - 6}v12`} stroke="var(--accent)" strokeWidth={1.5} fill="none" />
+      <rect x={x(box.q1)} y={middle - 9} width={Math.max(1, x(box.q3) - x(box.q1))} height={18} rx={2} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.5} />
+      <line x1={x(box.median)} x2={x(box.median)} y1={middle - 9} y2={middle + 9} stroke="var(--accent)" strokeWidth={3} />
+      <line x1={area.left} x2={area.right} y1={area.bottom + 42} y2={area.bottom + 42} stroke="var(--border-strong)" />
+      {xs.map((v) => (
+        <g key={v}>
+          <line x1={x(v)} x2={x(v)} y1={area.bottom + 42} y2={area.bottom + 47} stroke="var(--border-strong)" />
+          <text x={x(v)} y={area.bottom + 62} textAnchor="middle" direction="ltr">
+            {v}
+          </text>
+        </g>
+      ))}
+    </Chart>
   );
 };

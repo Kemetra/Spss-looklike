@@ -196,7 +196,7 @@ export function keyNumbers(result: DataAnalysisResult, report: AnalysisReport): 
     const findings = findingsOf(result, report.locale).filter((f) => f.main && f.stat);
     if (findings.length <= 3) for (const f of findings) keys.push({ name: f.label, ...statParts(f.stat) });
   }
-  const beside = pairCounts(result) ? L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) : L([`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]);
+  const beside = pairCounts(result) ? L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) : L(result.only ? [`of ${result.rowsTotal} in this group`, `من ${result.rowsTotal} في هذه المجموعة`] : [`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]);
   const people: KeyNumber[] = result.rowsTotal > 0 ? [{ name: L(pairCounts(result) ? ["People in each pair", "عدد المشاركين في كل ارتباط"] : ["People in it", "عدد المشاركين"]), term: "N", value: peopleOf(result, report.locale), beside }] : [];
   return [...keys.slice(0, MOST_KEYS), ...people];
 }

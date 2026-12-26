@@ -6,6 +6,7 @@ import { explainError } from "../i18n/dataAnalysis";
 import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
 import { OrderAnswers } from "../components/OrderAnswers";
+import { Reaches } from "../components/Reaches";
 import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { besideName, fileColumns, isTotal } from "./analysisChoices";
 import { askDirections, directionsOf } from "./axisDirections";
@@ -129,8 +130,8 @@ const CodingForm: React.FC<{ data: DatasetSummary; draft: CodingDraft; busy: boo
   );
 };
 
-const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; busy: boolean; onSave: (axis: Axis) => Promise<unknown>; onCancel: () => void }> = ({
-  data, start, total, busy, onSave, onCancel,
+const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; busy: boolean; /** The preparation with a saved axis changed; null for a new one, on which nothing rests. */ changed: ((axis: Axis) => Preparation) | null; onSave: (axis: Axis) => Promise<unknown>; onCancel: () => void }> = ({
+  data, start, total, busy, changed, onSave, onCancel,
 }) => {
   const { locale } = useI18n();
   const t = { ...questionnaireText[locale].axis, ...(total ? questionnaireText[locale].total : {}) };
@@ -275,6 +276,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
           ))}
         </select>
       </label>
+      {changed && ready && <Reaches next={changed({ ...axis, name: axis.name.trim(), min, max })} />}
       <ErrorText error={error} />
       {asking && found && isWrong(found) ? (
         <div className="callout callout-warn stack" role="alert">
@@ -426,9 +428,10 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
     change({ kind, chosen });
     setTab("analyse");
   };
+  const isSaved = (axis: Axis) => preparation.axes.some((a) => a.key === axis.key);
+  const withAxis = (axis: Axis): Preparation => ({ ...preparation, axes: preparation.axes.map((a) => (a.key === axis.key ? axis : a)) });
   const saveAxis = async (axis: Axis) => {
-    const known = preparation.axes.some((a) => a.key === axis.key);
-    const problem = await apply({ axes: known ? preparation.axes.map((a) => (a.key === axis.key ? axis : a)) : [...preparation.axes, axis] });
+    const problem = await apply({ axes: isSaved(axis) ? withAxis(axis).axes : [...preparation.axes, axis] });
     if (problem === null) setEditing(null);
     return problem;
   };
@@ -560,7 +563,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
         {preparation.axes.length > 0 && !editing && <p className="sheet-meta">{q.axis.used}</p>}
         {!editing && <KeepAsScale data={data} preparation={preparation} planning={planning} />}
         {editing ? (
-          <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} onSave={saveAxis} onCancel={() => setEditing(null)} />
+          <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} changed={isSaved(editing) ? withAxis : null} onSave={saveAxis} onCancel={() => setEditing(null)} />
         ) : itemColumns(data).length < 2 ? (
           <p className="sheet-meta">{q.axis.needNumbers}</p>
         ) : (

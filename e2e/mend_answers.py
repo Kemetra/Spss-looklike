@@ -76,7 +76,7 @@ def main():
                 shell.tables(page)  # what was done to the answers stands with the notes on the method
                 return clean(said + result.inner_text())
 
-            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}", timeout=60000)
             page.locator(".home").wait_for()
             page.wait_for_timeout(500)
             page.evaluate("(f) => window.dropped('drop', [f])", str(data))

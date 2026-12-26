@@ -3,6 +3,7 @@ import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
+import { apartName } from "./apartReport";
 import { find, pairCounts, peopleOf, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
@@ -150,7 +151,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
       // A row of these is a published study, and k is the usual letter for their number.
       const letter = result.tables.some((t) => t.id === "meta_model") ? "k" : "n";
       const n = result.rowsUsed <= 0 ? "" : pairCounts(result) ? `${letter} = ${peopleOf(result, locale)}` : ltr(`${letter} = ${result.rowsUsed}`);
-      const what = about(result, locale);
+      const what = `${about(result, locale)}${apartName(result)}`.trim();
       const part = [what, n && (what ? `(${n})` : n)].filter(Boolean).join(" ");
       if (part && !one.parts.includes(part)) one.parts.push(part);
       if (why?.trim() && !one.why.includes(why.trim())) one.why.push(why.trim());

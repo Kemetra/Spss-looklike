@@ -69,6 +69,11 @@ describe("the page of the results chapter", () => {
     expect(head("Hypothesis 1")).toHaveAttribute("aria-expanded", "false");
     await press(within(page).getByRole("button", { name: "Edit: Hypothesis 2" }));
     expect(head("Hypothesis 2")).toHaveAttribute("aria-expanded", "true");
+    // The keyboard goes to the part, also when it stands open already.
+    expect(head("Hypothesis 2")).toHaveFocus();
+    act(() => head("Hypothesis 1").focus());
+    await press(within(page).getByRole("button", { name: "Edit: Hypothesis 2" }));
+    expect(head("Hypothesis 2")).toHaveFocus();
     const said = within(part("Hypothesis 2")).getByRole("status").textContent!;
     expect(page.querySelector("[data-current]")).toHaveTextContent(said);
     fireEvent.change(within(part("Hypothesis 2")).getByLabelText("Your interpretation"), { target: { value: "Older students know the site." } });

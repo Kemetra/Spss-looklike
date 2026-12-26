@@ -62,11 +62,13 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
         opened = await reopen(source, { ...as, sheet: null, reading: proposed(as.reading) });
       }
       setFile(opened);
+      setState("idle");
+      return opened;
     } catch (e) {
       setFile(null);
       setError(e);
-    } finally {
       setState("idle");
+      return null;
     }
   };
 
@@ -104,14 +106,19 @@ export function useRepeat(onRepeated: (id: string, result: DataAnalysisResult, m
   /** Goes on after a stop: again with the same step, or with the one after it. */
   const goOn = (skip: boolean) => file && job && work(file, job, at + (skip ? 1 : 0));
 
-  /** Opens the panel, for these results if some are named. Their own file is read at once, because that is what they wait for. */
-  const show = (steps?: Step[]) => {
+  /**
+   * Opens the panel, for these results if some are named. Their own file is read at once, because that is what they wait for.
+   * With `titleOf` they are calculated as well, as everything is decided today, unless there is something left to ask.
+   */
+  const show = async (steps?: Step[], titleOf?: (step: Step) => string) => {
     setShown(true);
     const first = steps && byFile(steps)[0];
     setAsked(first?.map((s) => s.id) ?? null);
     if (!first) return;
-    const work = namedLike(first[0].made.work, today.current(first[0].made));
-    return open(work.source, { sheet: work.sheet, encoding: work.encoding, reading: work.reading }, work);
+    const session = namedLike(first[0].made.work, today.current(first[0].made));
+    const opened = await open(session.source, { sheet: session.sheet, encoding: session.encoding, reading: session.reading }, session);
+    if (!titleOf || !opened || questionsFor(first, opened).gone.length > 0 || !first.every((s) => isOwnFile(s, opened))) return;
+    return work(opened, { steps: first.map((step) => ({ step, title: titleOf(step) })), renames: {}, inPlace: true, asNow: true }, 0);
   };
 
   const close = () => {

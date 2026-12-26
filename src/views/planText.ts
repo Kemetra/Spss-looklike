@@ -167,8 +167,13 @@ export interface FoundHypothesis {
   section: string;
 }
 
+/** The verb of a claim. "Stress predicts burnout" is a whole hypothesis, and "Group differences test" is a heading. */
+const CLAIMS = /(?:^| )(?:[يت](?:ؤثر|وثر|رتبط|ختلف|توسط|عدل|سهم|ساهم|فسر|تنبا|نبئ|ؤدي|ودي|عزز|حسن|زيد|قلل|خفض|رفع|ضعف|وجد)|affects?|predicts?|influences?|relates?|differs?|mediates?|moderates?|explains?|determines?|increases?|reduces?|decreases?|improves?|lowers?|raises?)(?= |$)/;
 /** A sentence that says something, and not "the study tests the following hypotheses:". */
-const saysSomething = (text: string) => wordsOf(text).length >= 4 && !/[:：]$/.test(text.trim());
+function saysSomething(text: string): boolean {
+  const count = wordsOf(text).length;
+  return (count >= 4 || (count === 3 && CLAIMS.test(plainText(text)))) && !/[:：]$/.test(text.trim());
+}
 /** The title of a table or a figure and the note under it. */
 const CAPTION = /^\s*(table|figure|note|source|(ال)?جدول|(ال)?شكل|ملاحظ[ةه]|ملحوظ[ةه]|المصدر)(\s*[(\d٠-٩][^:：]*)?\s*[:：.]/i;
 

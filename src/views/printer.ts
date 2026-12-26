@@ -111,7 +111,7 @@ export function printer(result: DataAnalysisResult, { locale, label, format }: T
   const dataSettings = () =>
     settings("data_settings", ["Settings of the data", "إعدادات البيانات"], [
       [["Data file", "ملف البيانات"], result.fileName],
-      [["Rows in the file", "عدد الصفوف في الملف"], String(result.rowsTotal)],
+      [result.only ? ["People in this group", "عدد الأشخاص في هذه المجموعة"] : ["Rows in the file", "عدد الصفوف في الملف"], String(result.rowsTotal)],
       [["People used", "عدد الأشخاص المستخدم"], String(result.rowsUsed)],
       [["Missing answers", "الإجابات الناقصة"], L(["People without a missing answer (casewise deletion)", "من أجاب عن كل الفقرات فقط (Casewise deletion)"])],
     ]);

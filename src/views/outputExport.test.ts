@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { DEFAULT_LOOK } from "../look";
-import { reportsOf, tablesBefore } from "./outputExport";
+import { cleanFileName, reportsOf, tablesBefore } from "./outputExport";
 import type { OutputItem } from "./outputs";
 
 const result: DataAnalysisResult = {
@@ -10,6 +10,21 @@ const result: DataAnalysisResult = {
   tables: [{ id: "descriptives", subject: null, columns: [{ key: "n", names: [] }, { key: "mean", names: [] }], rows: [{ label: { key: "V1", names: ["a"] }, cells: [9, 1.123456789] }] }],
 };
 const analysis = (patch: object = {}): OutputItem => ({ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result, ...patch });
+
+describe("a title as the name of a file", () => {
+  it("is never a name that Windows keeps for a device, with an ending or without", () => {
+    const devices = ["CON", "prn", "Aux", "NUL", "COM1", "com9", "LPT1", "lpt9", "COM¹", "CONIN$"];
+    for (const name of devices) expect(cleanFileName(name), name).toBe(`${name}_`);
+    expect(["CON.docx", "nul.2026", "CON.", " aux ", "con :", "LPT1 .x", "CON - 2"].map(cleanFileName)).toEqual(["CON_.docx", "nul_.2026", "CON_", "aux_", "con_", "LPT1_ .x", "CON - 2"]);
+    expect(["Contrasts", "COM10", "Auxiliary", "LPT", "النتائج CON", "Con results"].map(cleanFileName)).toEqual(["Contrasts", "COM10", "Auxiliary", "LPT", "النتائج CON", "Con results"]);
+  });
+  it("ends without a point or a space, which Windows takes away, also where it was cut", () => {
+    expect(["Results. ", "Results...", "What: a/b?", "...", "a\u0007b\tc"].map(cleanFileName)).toEqual(["Results", "Results", "What a b", "", "a b c"]);
+    expect(cleanFileName(`${"a".repeat(79)}. and more`)).toBe("a".repeat(79));
+    // A sign of two halves is kept whole or left out.
+    expect(cleanFileName(`${"a".repeat(79)}😀😀`)).toBe(`${"a".repeat(79)}😀`);
+  });
+});
 
 describe("the list as a document", () => {
   it("keeps the order, the person's titles and the notes", () => {

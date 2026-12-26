@@ -106,7 +106,7 @@ Rules for **How this was calculated**: the fold under every result of the app na
 
 Rules for **two languages**: the language of the files is a choice apart from the screen. `thesisWords.ts` replaces whole names before a report is built and the supervisor's words after it, so numbers and decisions are the same in both. A new page shows a result with `useReport` and saves with `useThesisSave` (or `useThesisFiles` where it has its own way to save). On the page of the names each cell is the field itself, Enter goes to the next row, and a column copied from a sheet fills the cells under one another and can be taken back. The app translates nothing by itself and counts what has no translation yet.
 
-Rules for **Check the numbers in my thesis**: the Word file is only read, and nothing from it is kept. A number is called different only when its row and heading are recognised; everything else is "no source found", which the page never calls wrong. Only tables are read, and the page says so.
+Rules for **Check the numbers in my thesis**: the Word file is only read, and nothing from it is kept. A number is called different only when its row and heading are recognised; everything else is "no source found", which the page never calls wrong. The text is compared only where a rule can decide: decisions on hypotheses, the size of the sample, the names of tests, words of cause beside a correlation, and statistics in a sentence. What can be read in two ways is listed as not checked, and the page never says that a thesis is right.
 
 Rules for **The supervisor's comments**: the Word file is only read. A newer file adds comments and never changes a reply or a state. The app links a comment to a result by itself only when the numbers of the table come from it, and says so; words only lead to a suggestion. A comment without a reply is shown as such in the table. The comments are a list beside the open one, and the table as Word will receive it is the first entry of the list. The page opens on the first comment that still needs work, and a deleted one can be brought back. The assistant can read all open comments in one go: what is sent is shown first, without the names of the people and without the replies, and what it found stays with each comment. Each comment has its own approval. After it, the app writes in the reply only what was changed and what R calculated, under the person's own words, and marks the comment as done only when nothing that it asks for is left. Going back to before the change takes these sentences and links away again. Saving the table is the filled button only when no comment asks for something any more.
 
@@ -202,6 +202,8 @@ The foot of the menu always says that files stay local and whether R was found. 
 
 `e2e/new_answers.py` changes a data file after the chapter is written, with a new word and another spelling in it, and compares the numbers of the chapter with its own calculation. Then it opens a download under another name and a second measurement with the same columns.
 
+“Look at a column” stands above the check of the data. It shows how the answers of one column are spread, or two columns side by side, as the data are prepared today, with a few numbers and the picture as a table. It is a look and no result: nothing of it enters the list of results, the chapter or a pack. Groups of fewer than 5 people are counted and not drawn, words that one person wrote are never shown, and a picture in which single people can be seen has no button to save it. The core counts; the averages and quartiles are those of R's descriptives, which `column_look_tests.rs` compares. `e2e/column_look.py` goes through it with the keyboard, in both languages, and with 33,000 rows.
+
 `e2e/answer_order.py` opens a new file with degrees and ages, puts the degrees in another order with the keyboard, finds the older results by their mark, calculates one again, and reads the list of results at the start of the saved Word and Excel files.
 
 `e2e/old_spss.py` opens an invented SPSS file with old Arabic letters, a right score, a wrong one and a choice of people, makes axes of its scores and compares a t-test, a reliability and a correlation with its own calculation, in both languages.
@@ -209,5 +211,9 @@ The foot of the menu always says that files stay local and whether R was found. 
 `e2e/drawings.py` enlarges a drawing with the keyboard, saves it in every kind of file in both languages, compares its numbers with the tables, and checks that both themes save the same picture.
 
 `e2e/same_everywhere.py` runs every ready example, writes the results as Word, Excel, PDF, HTML and slides in both languages and for each purpose of a file, and compares each row, caution and note of the files with the report on the page.
+
+`e2e/thesis_whole.py` writes a made-up thesis that agrees with its results, which gets no remark, and the same one with planted faults, which are all found at their places.
+
+`e2e/pack_rehearsal.py` saves the pack of evidence of a made-up study, deletes the study, unpacks the ZIP in an empty folder, checks its sums and runs every script with a plain R. After a supervisor's comment changes who is in the study, it saves a second pack and shows what changed under each hypothesis.
 
 `e2e/installed_app_smoke.cjs` opens the installed Windows app in CI and visits every section in both languages.

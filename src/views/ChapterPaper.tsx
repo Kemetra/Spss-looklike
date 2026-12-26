@@ -1,16 +1,20 @@
 import React, { useDeferredValue, useMemo } from "react";
 import { ChapterBody } from "../components/ChapterBody";
+import { useOldOnes } from "../components/OldNumbers";
 import { PaperHead } from "../components/PaperHead";
 import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import { useLook } from "../look";
-import type { Chapter } from "./chapter";
+import { fileNowText } from "../i18n/fileNow";
+import { isLinked, type Chapter } from "./chapter";
 import { BEFORE, placesOf } from "./chapterEntries";
 import { chapterReport, type useChapterFile } from "./chapterFile";
+import { useDataToday } from "./filesNow";
 import type { OutputItem } from "./outputs";
 import { blocksOnPaper } from "./paper";
+import { isStep } from "./repeat";
 import { itemsIn } from "./thesisWords";
 
 /** The chapter as it will be saved, with a button at each part that opens it beside the page. */
@@ -45,6 +49,9 @@ export const ChapterPaper: React.FC<{
     onPart(id);
   };
   const untested = chapter.hypotheses.filter((h) => !h.results.some((l) => items.some((i) => i.id === l.itemId))).length;
+  const { again } = useDataToday();
+  const old = useOldOnes(items).filter((i) => isLinked(chapter, i.id));
+  const steps = old.filter(isStep);
   return (
     <section className="cw-paper" aria-label={t.asSaved}>
       <PaperHead
@@ -56,6 +63,16 @@ export const ChapterPaper: React.FC<{
         hint={t.inWord}
       />
       {untested > 0 && <p className="sheet-meta cw-note">{t.untested(untested)}</p>}
+      {old.length > 0 && (
+        <div className="callout callout-warn row-wrap cw-note">
+          <span>{t.oldOnes(old.length)}</span>
+          {steps.length > 0 && again && (
+            <button type="button" className="btn btn-sm" onClick={() => again(steps)}>
+              {fileNowText[locale].again}
+            </button>
+          )}
+        </div>
+      )}
       <PaperPage locale={shown} least={LEAST_PAGE}>
         <ChapterBody
           report={report}

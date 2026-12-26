@@ -1,19 +1,37 @@
 """Compares the app with established R packages on made-up files that differ in size, gaps, groups and rounding.
 
-Needs a built bridge (`cargo build -p preview_bridge`), R with car, MASS, sandwich, survival, psych, lavaan, lme4,
-lmerTest, emmeans, ordinal, nnet, survey and metafor, and numpy. None of these packages is used by the app.
+Needs a built bridge (`cargo build -p preview_bridge`), numpy and R with packages that the app itself never uses.
+From the system (apt, r-cran-...): car, MASS, sandwich, survival, psych, lavaan, semTools, lme4, lmerTest, emmeans,
+ordinal, nnet, survey, metafor, mclust, cluster, coin, lmtest, nlme, numDeriv, effectsize, performance, pROC, vcd,
+mvtnorm. From conda-forge (r-...): plspm, poLCA, bain; put their folder into R_LIBS.
 
-  python scripts/compare_with_r/compare.py run WORK [FIRST LAST]   makes the files, runs the app and the packages
-  python scripts/compare_with_r/compare.py report WORK [TOLERANCE] what agrees and what does not
+  python scripts/compare_with_r/compare.py quick WORK   one file of each shape, one to two minutes; use it after any change to the numbers
+  python scripts/compare_with_r/compare.py all WORK     every file, more than an hour with two jobs
+  python scripts/compare_with_r/compare.py run WORK [FILE ...]     only makes the files and runs both sides
+  python scripts/compare_with_r/compare.py check WORK [quick]      only compares what is there
+  python scripts/compare_with_r/compare.py expect WORK             writes expected.json again, after a change on purpose
+
+`check` ends with an error unless every number that `expected.json` asks for is there and agrees, and writes
+WORK/summary.json for other programs. The rules of the comparison are in gate.py, its tests in test_gate.py
+(`python -m unittest scripts/compare_with_r/test_gate.py`). COMPARE_JOBS is how many programs run at once (2).
 
 See docs/VERIFICATION-MATRIX.md for the result and for where the app differs on purpose.
 """
-import collections, csv, json, os, re, subprocess, sys, time, urllib.request
+import csv, json, os, platform, re, subprocess, sys, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import gate, more_files
+
+JOBS = int(os.environ.get("COMPARE_JOBS", "2"))
+# Questionnaires by their seed, files of other shapes by their name, and published studies.
+FILES = [str(s) for s in range(40)] + more_files.FILES + ["published"]
+# One questionnaire without what takes longest, and one file of every other shape.
+QUICK = {"files": ["12", "test1", "scale1", "rank1", "pair1", "offer1", "period1", "couple1", "published"], "slow": ["cfa", "fair", "miss"]}
 BRIDGE = HERE.parents[1] / "src-tauri/target/debug/preview_bridge"
 PORT = int(os.environ.get("COMPARE_PORT", "14900"))
 
@@ -45,7 +63,7 @@ class Data:
         d = call("open_dataset", path=str(path))
         self.raw = d
         s = d.get("summary", d)
-        self.token = s["token"]
+        self.token, self.sha256, self.people = s["token"], s["sha256"], s["rows"]
         self.cols = s["columns"]
         self.key = {c["name"]: c["key"] for c in self.cols}
 
@@ -68,8 +86,15 @@ class Data:
         return call("run_data_analysis", request=self.request(analysis, **kw))
 
 
+ID = re.compile(r"[A-Z][0-9]+[a-z]?(=.*)?$")
+
+
 def label(l):
-    return "|".join(l["names"]) if l["names"] else l["key"]
+    """The person's own names in place of the short ids: `usual|all|without|V5` becomes `usual|all|without|x2`."""
+    names, parts = list(l["names"]), l["key"].split("|")
+    ids = [bool(ID.match(p.lstrip("~"))) for p in parts]
+    if sum(ids) != len(names): return "|".join(names) or l["key"]
+    return "|".join("~" * p.startswith("~") + names.pop(0) if own else p for p, own in zip(parts, ids))
 
 
 def flat(result):
@@ -78,7 +103,7 @@ def flat(result):
     for t in result["tables"] + result.get("printout", []):
         for i, r in enumerate(t["rows"]):
             for c, v in zip(t["columns"], r["cells"]):
-                out.append((t["id"] + ("@" + label(t["subject"]) if t["subject"] else ""), i, label(r["label"]), label(c) if c["names"] else c["key"], v))
+                out.append((t["id"] + ("@" + label(t["subject"]) if t["subject"] else ""), i, label(r["label"]), label(c), v))
     for n in result["notes"]:
         out.append(("_note", 0, n["code"], "value", n["detail"]["key"] if n.get("detail") else ""))
     out.append(("_n", 0, "rows_used", "value", result["rowsUsed"]))
@@ -114,7 +139,7 @@ def make(seed, path):
 
 
 def V(*a): return ["@" + x for x in a]
-def cases(s):
+def cases(s, d):
     I = V("i1","i2","i3","i4","i5","i6")
     c = dict(
       t=("compare_groups", dict(outcome="@y", group="@g2")),
@@ -164,40 +189,113 @@ def cases(s):
       miss=("missing_answers", dict(outcome="@y", variables=V("x1","x2"), further=dict(others=V("x3")))),
       fair=("fairness", dict(group="@g2", structure=dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:])], paths=[]))),
     )
+    return c | later_cases(s, d)
+
+
+def later_cases(s, d):
+    """The analyses that were compared later, mostly by their own table, row and column (see `place`)."""
+    I = V("i1","i2","i3","i4","i5","i6")
+    ka, kb, kc = ("@g3=%g" % code(d, "g3", x) for x in ("ka", "kb", "kc"))
+    S = dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:]), dict(name="C", items=V("x1","x2"), formative=True), dict(name="Y", items=V("y"))], paths=[[0,1],[0,3],[1,3],[2,3]])
+    high = lambda c, *marks: dict(column=c, marks=list(marks))
+    claim = lambda t, place=None, sign=None: dict(target=t, **({"place": place} if place else {}), **({} if sign is None else {"sign": sign}))
+    c = dict(
+      pls=("pls", dict(variables=[], structure=S)),
+      predict=("prediction", dict(outcome="@y", variables=V("x1","x2","g3"))),
+      shk=("shake", dict(outcome="@y", variables=V("x1","x2","g3"), shake=dict(base="regression", focal=V("x1"), debated=V("x2"), reason="r"))),
+      shg=("shake", dict(outcome="@y", group="@g2", shake=dict(base="compare_groups", reason="r"))),
+      shc=("shake", dict(variables=V("y","x1"), method="kendall", shake=dict(base="correlation", focal=V("y","x1"), reason="r"))),
+      turn=("turning", dict(outcome="@y", variables=V("x2"), model=dict(focal="@x1"))),
+      ask=("ask", dict(outcome="@y", variables=V("x1","x2","g3"), question=dict(factor="@x1", **{"from": 0, "to": 1}))),
+      read=("readers", dict(variables=V("i1"), further=dict(others=V("i2")))),
+      ticks=("many_choices", dict(group="@g3", variables=V("i1","i2","i3"), more=dict(task="ticks", accepted=["4","5"]))),
+      must=("must_have", dict(outcome="@y", variables=V("x1","i1"))),
+      clu=("clusters", dict(variables=V("x1","x2","y"))),
+      prof=("profiles", dict(variables=V("x1","x2","x3"), further=dict(count=2, others=V("g2","y")))),
+      lca=("profiles", dict(variables=I, further=dict(count=2))),
+      rec=("recipes", dict(outcome="@y", variables=V("x1","x2","g2"), more=dict(task="high", expected=V("x1","x2"), cut=0.7, least=1,
+        sets=[high("@y", 8, 10.5, 13), high("@x1", -1, .03, 1), high("@x2", -1, .03, 1), dict(column="@g2", member=code(d, "g2", "bb"))]))),
+      theo=("theories", dict(outcome="@y", variables=V("x1","x2","x3"), theories=[
+        dict(name="a", tiedEqual=True, claims=[claim("@x1", 1, 1), claim("@x2", 2, 1)]), dict(name="b", tiedEqual=True, claims=[claim("@x1", sign=0), claim("@x2", sign=1)])])),
+      thea=("theories", dict(outcome="@y", variables=V("x1","x2","x3"), theories=[
+        dict(name="a", tiedEqual=True, claims=[claim("@x1", sign=1), claim("@x2", sign=1)]), dict(name="b", tiedEqual=True, claims=[claim("@x2", sign=1), claim("@x3", sign=1)])])),
+      theg=("theories", dict(outcome="@y", group="@g3", theories=[
+        dict(name="a", tiedEqual=True, claims=[claim(ka, 2), claim(kb, 1)]), dict(name="b", tiedEqual=True, claims=[claim(ka, 1), claim(kb, 1), claim(kc, 2)])])),
+    )
+    # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
+    if s % 8 == 1: c |= dict(plsb=c["pls"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
+
+
 def code(d, name, text):
     col = next(c for c in d.cols if c["name"] == name)
     return next(l["value"] for l in col["answers"] if l["text"] == text)
 
 
-def run(work, first, last):
+def about(file, sha256, people, result):
+    """What made the numbers of a file, for the summary."""
+    return dict(file=file, sha256=sha256, people=people, app=result.get("appVersion"), rules=result.get("engine"), r=result.get("rVersion"), python=platform.python_version(), numpy=np.__version__)
+
+
+def ask(d, name, analysis, kw):
+    """The rows of one analysis, or its reason for refusing."""
+    if isinstance(kw.get("event"), str): kw["event"] = code(d, "b" if analysis == "logistic" else "ev", kw["event"])
+    if kw.get("more", {}).get("order"): kw["more"]["order"] = [code(d, "o", x) for x in ("o1", "o2", "o3")]
+    try:
+        result = d.run(analysis, **kw)
+    except RuntimeError as e:
+        return [("_error", 0, str(e)[:300], "value", None)], {}
+    return flat(result), result
+
+
+def prepare(work, file):
+    """Makes one file, and gives back its data, its requests and the script of the packages."""
+    path = work / f"d{file}.csv"
+    if file not in more_files.FILES:
+        make(int(file), path)
+        d = Data(path)
+        return d, cases(int(file), d), "reference.R"
+    more_files.make(file, path)
+    d = Data(path)
+    how = more_files.preparation(file)
+    if how: d.token = call("prepare_dataset", token=d.token, preparation=how)["token"]
+    return d, more_files.cases(file, lambda column, text: code(d, column, text), list(d.key)), "reference_files.R"
+
+
+def run(work, files, slow=()):
     work.mkdir(parents=True, exist_ok=True)
+    unknown = set(files) - set(FILES)
+    if unknown: sys.exit(f"No such file: {', '.join(sorted(unknown))}")
     bridge = start(work)
     try:
-        for s in range(first, last):
-            file = work / f"d{s}.csv"
-            make(s, file)
-            subprocess.run(["Rscript", HERE / "reference.R", str(s), work], check=True)
-            d = Data(file)
-            with open(work / f"app_{s}.csv", "w", newline="") as h:
-                for name, (analysis, kw) in cases(s).items():
-                    try:
-                        if isinstance(kw.get("event"), str): kw["event"] = code(d, "b" if analysis == "logistic" else "ev", kw["event"])
-                        if kw.get("more", {}).get("order"): kw["more"]["order"] = [code(d, "o", x) for x in ("o1", "o2", "o3")]
-                        rows = flat(d.run(analysis, **kw))
-                    except (RuntimeError, StopIteration) as e:
-                        rows = [("_error", 0, str(e)[:300], "value", None)]
-                    csv.writer(h).writerows([s, name, *r[:4], "" if r[4] is None else r[4]] for r in rows)
-            print("file", s, "done", flush=True)
-        if first == 0: published(work)
+        for file in files:
+            if file == "published":
+                published(work)
+                continue
+            d, asked, script = prepare(work, file)
+            with ThreadPoolExecutor(JOBS) as jobs:
+                reference = jobs.submit(subprocess.run, ["Rscript", HERE / script, file, work, *slow], check=True)
+                answers = {n: jobs.submit(ask, d, n, *c) for n, c in asked.items() if n not in slow}
+                got = {n: f.result() for n, f in answers.items()}
+                reference.result()
+            with open(work / f"app_{file}.csv", "w", newline="", encoding="utf-8") as h:
+                for name, (rows, _) in got.items():
+                    csv.writer(h).writerows([file, name, *r[:4], "" if r[4] is None else r[4]] for r in rows)
+            # A file whose only analysis refuses names no version.
+            write_json(work / f"app_{file}.json", about(file, d.sha256, d.people, next((r for _, r in got.values() if r), {})))
+            print("file", file, "done", flush=True)
     finally:
         bridge.terminate()
 
 
+def write_json(path, what):
+    path.write_text(json.dumps(what, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
 def published(work):
     """Four kinds of made-up published studies, compared with metafor."""
-    g=np.random.default_rng(5); out=[]; inp=[]
-    def one(numbers): return flat(call("analyse_published", request=dict(source="x", numbers=numbers)))
+    g=np.random.default_rng(5); out=[]; inp=[]; last={}
+    def one(numbers): return call("analyse_published", request=dict(source="x", numbers=numbers))
     j=0
     for kind in ["means","correlations","events","ratios"]:
         for rep in range(7):
@@ -213,13 +311,14 @@ def published(work):
                     if st[-1][0]==st[-1][2]==0: st[-1][0]=1
                 else:
                     se=g.uniform(.08,.5); m=th+g.normal()*se; st.append([round(float(np.exp(m)),3),round(float(np.exp(m-1.96*se)),3),round(float(np.exp(m+1.96*se)),3)])
-            try: rows=one(dict(type="studies",measure="M",kind=kind,studies=[dict(name=f"S{i}",numbers=[float(z) for z in s]) for i,s in enumerate(st)]))
-            except RuntimeError as e: print(j,kind,e); rows=[]
-            for t,i,l,c,v in rows: out.append([j,t,i,c,v])
+            last=one(dict(type="studies",measure="M",kind=kind,studies=[dict(name=f"S{i}",numbers=[float(z) for z in s]) for i,s in enumerate(st)]))
+            for t,i,l,c,v in flat(last): out.append(["published",f"p{j}",t,i,l,c,"" if v is None else v])
             for s in st: inp.append([j,kind]+s+[""]*(6-len(s)))
             j+=1
-    csv.writer(open(work / "published_in.csv","w")).writerows([["j","kind","a","b","c","d","e","f"]]+inp)
-    csv.writer(open(work / "published_app.csv","w")).writerows([["j","table","i","col","v"]]+out)
+    file = work / "dpublished.csv"
+    with open(file, "w", newline="") as h: csv.writer(h).writerows([["j","kind","a","b","c","d","e","f"]]+inp)
+    with open(work / "app_published.csv", "w", newline="", encoding="utf-8") as h: csv.writer(h).writerows(out)
+    write_json(work / "app_published.json", about("published", gate.digest(file), len(inp), last))
     subprocess.run(["Rscript", HERE / "published.R", work], check=True)
 
 
@@ -227,33 +326,13 @@ def published(work):
 M = {}
 def m(case, **kw):
     for k, v in kw.items(): M[case, k] = v
-T = "t_test"
-m("t", w_t=(T,"welch","t"), w_df=(T,"welch","df"), w_p=(T,"welch","p"), w_lo=(T,"welch","ci_low"), w_hi=(T,"welch","ci_high"), e_t=(T,"equal","t"), e_p=(T,"equal","p"), d=("effect_size",0,"value"))
-m("aov", wf=("welch_anova",0,"f"), wdf2=("welch_anova",0,"df2"), wp=("welch_anova",0,"p"), lf=("levene",0,"f"), lp=("levene",0,"p"), f=("anova",0,"f"))
-for i in range(10): M["aov", f"tk{i+1}"] = ("tukey", i, "p")
-m("mw", p=("mann_whitney",0,"p")); m("kw", h=("kruskal",0,"h"), p=("kruskal",0,"p"))
-m("paired", t=("paired_test",0,"t"), p=("paired_test",0,"p"), lo=("paired_test",0,"ci_low"), hi=("paired_test",0,"ci_high"))
-m("wil", p=("wilcoxon",0,"p"))
+m("aov", wf=("welch_anova",0,"f"), wdf2=("welch_anova",0,"df2"), wp=("welch_anova",0,"p"))
 R="repeated_anova"; m("rep", f=(R,0,"f"), gg=(R,"greenhouse_geisser","epsilon"), p_gg=(R,"greenhouse_geisser","p"), hf=(R,"huynh_feldt","epsilon"), mw=("repeated_mauchly",0,"mauchly_w"), mp=("repeated_mauchly",0,"p"))
-m("fried", chi=("friedman",0,"chi2"), p=("friedman",0,"p"))
-m("chi", chi=("chi_square","pearson_chi2","chi2"), p=("chi_square","pearson_chi2","p"), v=("effect_size",0,"value"))
-m("chi2", chi=("chi_square","pearson_chi2","chi2"), p=("chi_square","pearson_chi2","p"), fisher=("chi_square","fisher","p"))
-C="correlation_pairs"; m("pear", r=(C,0,"r"), p=(C,0,"p"), lo=(C,0,"ci_low"), hi=(C,0,"ci_high")); m("spear", r=(C,1,"r"), p=(C,1,"p")); m("kend", r=(C,0,"r"), p=(C,0,"p"))
-K="coefficients"
-for i in range(9):
-    for k,c in dict(b="b",se="se",t="t",p="p",lo="ci_low").items(): M["reg",f"{k}{i+1}"]=(K,i,c)
-    M["hc3",f"se{i+1}"]=(K,i,"se")
-m("reg", r2=("model",0,"r2"), g3f=("factor_shares","g3","f")); m("hc3", f=("robust_test",0,"f"))
 m("alpha", a=("reliability",0,"alpha"), std=("reliability",0,"alpha_std"))
 for i in range(6): M["alpha",f"del{i+1}"]=("items",i,"alpha_if_deleted"); M["alpha",f"r{i+1}"]=("items",i,"item_total_r")
-m("mod", b=("coefficients@y","x1|x2","b"), se=("coefficients@y","x1|x2","se"), p=("coefficients@y","x1|x2","p"))
 for i in range(3): M["mod",f"cb{i+1}"]=("conditional",i,"b"); M["mod",f"cse{i+1}"]=("conditional",i,"se")
 m("med", ab1=("indirect",0,"b"), ab2=("indirect",1,"b"), direct=("effects","direct_effect","b"), dse=("effects","direct_effect","se"), total=("effects","total_effect","b"), tse=("effects","total_effect","se"))
-L="logit_coefficients"; ORD=["constant","x1","x2"]
-m("logit", m2ll=("logit_summary",0,"minus2ll"), nk=("logit_summary",0,"nagelkerke"))
-for i,n in enumerate(ORD+[f"g3|k{x}" for x in "bcde"]):
-    for k,c in dict(b="b",se="se",p="p").items(): M["logit",f"{k}{i+1}"]=(L,n,c)
-B="between_effects"; m("two", fa=(B,"g3","f"), fb=(B,"g2","f"), fab=(B,"g3|g2","f"), pab=(B,"g3|g2","p")); m("anc", fg=(B,"g3","f"), fx1=(B,"x1","f"), fx2=(B,"x2","f"))
+m("logit", m2ll=("logit_summary",0,"minus2ll"))
 for i in range(5):
     for c in ("two","anc"): M[c,f"em{i+1}"]=("adjusted_means",i,"mean"); M[c,f"ese{i+1}"]=("adjusted_means",i,"se")
 m("efa", kmo=("kmo",0,"kmo"), bart=("kmo",0,"chi2"))
@@ -263,18 +342,13 @@ for i in range(3):
 m("nested", icc=("place_share",0,"icc"))
 X="mixed_tests"; m("mixd", fg=(X,"groups","f"), ft=(X,"times_sphericity","f"), fgt=(X,"times_groups_sphericity","f"))
 m("blocks", f=("block_steps",1,"f_change"), p=("block_steps",1,"p_change"), dr2=("block_steps",1,"r2_added")); m("part", r=("partial_pairs",0,"r_partial"), p=("partial_pairs",0,"p"))
-O="ordered_coefficients"; m("ordr", bx=(O,0,"b"), sx=(O,0,"se"), bg=(O,1,"b"), sg=(O,1,"se"), ll=("answer_fit",0,"minus2ll"))
-U="unordered_coefficients"; m("nom", b12=(U,"o2|x1","b"), b22=(U,"o3|x1","b"), s12=(U,"o2|x1","se"), s22=(U,"o3|x1","se"))
-m("cnt", pb=("poisson_coefficients","x1","b"), nb=("count_coefficients","x1","b"), na=("count_fit","negative_binomial","alpha"))
-W="cox_coefficients"; m("wait", bg=(W,0,"b"), sg=(W,0,"se"), bx=(W,1,"b"), sx=(W,1,"se"), hbx=(W,1,"hazard_breslow"), lr=("logrank",0,"chi2"), m1=("waiting_people",0,"median"), m2=("waiting_people",1,"median"))
+O="ordered_coefficients"; m("ordr", bx=(O,0,"b"), sx=(O,0,"se"), bg=(O,1,"b"), sg=(O,1,"se"))
+m("cnt", nb=("count_coefficients","x1","b"), na=("count_fit","negative_binomial","alpha"))
+W="cox_coefficients"; m("wait", hbx=(W,1,"hazard_breslow"), lr=("logrank",0,"chi2"), m1=("waiting_people",0,"median"), m2=("waiting_people",1,"median"))
 m("wgt", all=("weighted_means",0,"weighted_mean"), se=("weighted_means",0,"se"))
 for i in range(5): M["wgt",f"m{i+1}"]=("weighted_groups",i,"weighted_mean"); M["wgt",f"s{i+1}"]=("weighted_groups",i,"se")
 m("cfa", chi=("sem_test",0,"chi2"), p=("sem_test",0,"p"), cfi=("sem_fit","cfi","value"), tli=("sem_fit","tli","value"), rmsea=("sem_fit","rmsea","value"), srmr=("sem_fit","srmr","value"), beta=("sem_paths",0,"beta"))
 for i in range(6): M["cfa",f"ld{i+1}"]=("sem_loadings",f"i{i+1}","beta")
-for i,n in enumerate([None,"exact_single","alike_single",None,"exact_average","alike_average"]):
-    if n:
-        for k,c in dict(icc="icc",lo="ci_low",hi="ci_high").items(): M["icc",f"{k}{i+1}"]=("icc",n,c)
-m("kap", k=("kappa","plain","kappa"), kw=("kappa",2,"kappa"))
 for i,v in enumerate(("y","x1","x2")): M["outc",f"t_{v}"]=("outcome_tests",i,"t"); M["outc",f"holm{i+1}"]=("outcome_tests",i,"p_holm")
 for v in ("x1","x2","x3"): M["imp",v]=("importance",v,"share_percent")
 for i,v in enumerate(("y","x1")): M["known",f"t_{v}"]=("known_tests",i,"t"); M["known",f"lo_{v}"]=("known_tests",i,"ci_low")
@@ -291,32 +365,64 @@ for i in range(4):
     for k in ("b","se"): M["grow",f"{k}{i+1}"]=("growth_coefficients",i,k)
 
 
-def report(work, tol):
-    A = {}
-    for f in work.glob("app_*.csv"):
-        for s, c, t, p, r, k, v in csv.reader(open(f)):
-            v = float(v) if re.fullmatch(r"-?[0-9.]+(e[-+]?[0-9]+)?", v) else float("nan")
-            t = t.split("@")[0] if c in ("fair", "cfa") else t
-            A[s, c, t, r, k] = A[s, c, t, int(p), k] = v
-            if t == "_error": A[s, c, "ERR"] = r
-    asked = {k[:2] for k in A}
-    same, refused, bad = collections.Counter(), collections.Counter(), collections.defaultdict(list)
-    for f in work.glob("ref_*.csv"):
-        for r in csv.DictReader(open(f)):
-            s, c, k = r["seed"], r["case"], r["key"]
-            if (c, k) not in M or (s, c) not in asked: continue
-            if (s, c, "ERR") in A: refused[c, A[s, c, "ERR"]] += 1; continue
-            v, ref = A.get((s, c, *M[c, k]), float("nan")), float("nan") if r["value"] in ("NA", "NaN") else float(r["value"])
-            # The sign of a mean difference and of an axis is free.
-            near = min(abs(v - ref), abs(abs(v) - abs(ref)) if c in ("t", "efa") else float("inf")) <= tol * max(1, abs(ref))
-            if near or (v != v and ref != ref): same[c] += 1
-            else: bad[c, k].append((int(s), v, ref))
-    print("The same:", sum(same.values()), dict(same))
-    print("The app gave no result:", dict(refused))
-    for k, v in sorted(bad.items()): print("DIFFERENT", *k, "(file, app, package):", v[:5], "of", len(v))
+PUBLISHED = {k: ("meta_model", 0, c) for k, c in dict(b="effect", lo="ci_low", p="p", new="new_low").items()}
+PUBLISHED |= {k: ("meta_spread", 0, c) for k, c in dict(tau="tau", q="q", qp="p", i2="i2").items()}
+PUBLISHED |= {k: ("meta_common", 0, c) for k, c in dict(fe="effect", fehi="ci_high").items()}
+
+
+def place(case, key):
+    """Where a reference value stands in the result of the app, or None when nobody said so.
+
+    A key such as `shake/usual|all/p` says it itself: table, row and column. `#2` is the third row of the table.
+    """
+    if key.count("/") == 2:
+        table, row, column = key.split("/")
+        return table, int(row[1:]) if row.startswith("#") else row, column
+    if not re.fullmatch(r"p[0-9]+", case): return M.get((case, key))
+    of = re.fullmatch(r"(study|wo|wop)([0-9]+)", key)
+    if not of: return PUBLISHED.get(key)
+    return dict(study=("meta_studies", "effect"), wo=("meta_without", "effect"), wop=("meta_without", "p"))[of[1]][0], int(of[2]) - 1, "p" if of[1] == "wop" else "effect"
+
+
+def check(work, quick=False):
+    expected = json.loads(gate.EXPECTED.read_text(encoding="utf-8"))
+    names = None
+    if quick: names = {c for c in expected["cases"] if c not in QUICK["slow"]}
+    found = gate.check(work, place, expected, QUICK["files"] if quick else None, names)
+    if not quick:
+        # A place that no package ever filled says nothing about the app.
+        used = {(c, k) for f in expected["files"] for c, keys in gate.read_reference(work / f"ref_{f}.csv")[0].items() for k in keys} if found["packages"] else set()
+        found["problems"] += [{"why": "no package gives this number", "file": "", "case": c, "key": k} for c, k in sorted(set(M) - used)]
+        found["passed"] = not found["problems"]
+    write_json(work / "summary.json", {"asked": "quick" if quick else "all", **found})
+    gate.tell(found)
+    return found["passed"]
+
+
+def expect(work):
+    seeds = {**{f: int(f) for f in FILES if f.isdigit()}, **{f: more_files.seed_of(f) for f in more_files.FILES}, "published": 5}
+    expected, problems = gate.expect(work, place, FILES, seeds)
+    for p in problems: print("PROBLEM", p)
+    if problems: return False
+    gate.write_expected(expected)
+    print("Written. Read the change with git diff before it is kept.")
+    return True
 
 
 if __name__ == "__main__":
     task, work, *rest = sys.argv[1:]
-    if task == "run": run(Path(work).resolve(), *(int(x) for x in rest or (0, 40)))
-    else: report(Path(work), float(rest[0]) if rest else 1e-4)
+    work = Path(work).resolve()
+    if task == "run":
+        run(work, rest or FILES)
+    elif task == "quick":
+        run(work, QUICK["files"], QUICK["slow"])
+        sys.exit(not check(work, True))
+    elif task == "all":
+        run(work, FILES)
+        sys.exit(not check(work))
+    elif task == "check":
+        sys.exit(not check(work, rest == ["quick"]))
+    elif task == "expect":
+        sys.exit(not expect(work))
+    else:
+        sys.exit(__doc__)

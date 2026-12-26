@@ -2,6 +2,7 @@ import "../styles/words.css";
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { Languages } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
+import { keepPlace } from "../keepPlace";
 import { InLanguage, useI18n } from "../i18n";
 import { useLook } from "../look";
 import { wordsText } from "../i18n/words";
@@ -81,7 +82,7 @@ export function useThesisFiles() {
   /** Asks for one place and gives the names of the files that were written; null when the person changed their mind. */
   const save = async (file: ThesisFile): Promise<string[] | null> => {
     const [first, second] = locales;
-    const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first))}.${file.ext}`, file.ext, file.kind);
+    const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first)) || "thesis"}.${file.ext}`, file.ext, file.kind);
     if (!dest) return null;
     await file.write(dest, first, terms[first]);
     if (!second) return [dest];
@@ -99,6 +100,7 @@ export function useThesisSave() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Saved>(null);
   const save = async (file: ThesisFile) => {
+    const back = keepPlace();
     setSaving(true);
     try {
       const written = await files.save(file);
@@ -107,6 +109,7 @@ export function useThesisSave() {
       setSaved({ error });
     } finally {
       setSaving(false);
+      back();
     }
   };
   /** The page changed, so the file is no longer what the page says. */

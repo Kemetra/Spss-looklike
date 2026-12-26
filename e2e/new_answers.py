@@ -154,6 +154,7 @@ def main():
             expect(notice).to_contain_text("كان عدد صفوفه 40، وأصبح 60")
             expect(notice).to_contain_text("نتيجتان محفوظتان من النسخة القديمة")
             expect(old).to_have_count(1)
+            expect(page.locator(".cw-paper .cw-note")).to_contain_text("من قبل أن تتغير البيانات")
             assert not wide()
             assert page.evaluate("document.scrollingElement.scrollHeight <= innerHeight"), "the window itself scrolls"
             shot("1-notice")
@@ -196,6 +197,19 @@ def main():
             assert t in said and df in said and "تدعم النتائج الفرض" in said, (t, df, said)
             expect(notice).to_have_count(0)
             expect(old).to_have_count(0)
+            expect(page.locator(".cw-paper .cw-note")).to_have_count(0)
+
+            # The words were written about the older numbers. The app says so until the person has looked.
+            reread, line = page.locator(".callout", has_text="والقرار الآن ليس القرار الذي رأيته"), "كُتب التفسير التالي قبل أن تتغير الأرقام"
+            expect(reread).to_contain_text("بعد أن كتبت تفسيرك")
+            expect(page.locator(".cw-paper")).to_contain_text(line)
+            shot("4b-read-again")
+            page.locator(".cw-parts button", has_text="ما ينقص فصل النتائج").click()
+            expect(page.locator(".cn")).to_contain_text("راجع من جديد: الفرض الأول")
+            page.locator(".cn").get_by_role("button", name="افتحه في الفصل").click()
+            reread.get_by_role("button", name="راجعته").click()
+            expect(reread).to_have_count(0)
+            expect(page.locator(".cw-paper")).not_to_contain_text(line)
             shell.go(page, "outputs")
             page.locator(".sidepanel .outline-item:not(.out-table)").last.click()
             said = clean(page.locator(".main-content").inner_text())
@@ -209,7 +223,7 @@ def main():
             out.locator("input").last.fill("2, 3")
             out.get_by_role("button", name="اتركهم خارج التحليل").last.click()
             expect(out).to_contain_text("خارج التحليل: 2، وداخله: 58")
-            expect(notice).to_have_count(0)
+            expect(notice).to_contain_text("غيّرت قرارك في: من استبعدتهم. كل نتائجك المحفوظة من قبل هذا التغيير، وعددها 2.")
             chapter()
             expect(old).to_contain_text("غيّرت قرارك في: من استبعدتهم")
             old.get_by_role("button", name="أعد الحساب").click()

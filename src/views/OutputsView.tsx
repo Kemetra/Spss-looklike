@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
 import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
 import { api } from "../api/client";
@@ -13,6 +13,7 @@ import { SpssOutputBody } from "../components/SpssOutputBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
+import { evidencePackText } from "../i18n/evidencePack";
 import { explainOutputError, outputsText } from "../i18n/outputs";
 import { repeatText } from "../i18n/repeat";
 import { scriptText } from "../i18n/scripts";
@@ -27,6 +28,7 @@ import { isOutOfDate, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { shortKinds, useExport } from "./useExport";
 import type { useOutputs } from "./useOutputs";
+import { EvidencePackPanel } from "./EvidencePackPanel";
 import { RCodePanel } from "./RCodePanel";
 import { WholeResult } from "./ResultWorkspace";
 import { NextSteps } from "../components/NextSteps";
@@ -161,6 +163,7 @@ export const OutputsView: React.FC<{
   const t = outputsText[locale];
   const { items, selected, removed, error, work, unread } = outputs;
   const [effects, setEffects] = useState(false);
+  const [packing, setPacking] = useState(false);
   /** The work whose data file was not found. Another thesis has work of its own. */
   const [missing, setMissing] = useState<typeof work>(null);
   const look = useLook();
@@ -215,6 +218,8 @@ export const OutputsView: React.FC<{
     { id: "repeat", label: repeatText[locale].open, icon: Repeat, run: () => void repeat.show() },
     { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
   ];
+  const pack = evidencePackText[locale];
+  const saveAll: Entry[] = [...exports.all(), ...(items.some((i) => i.kind === "analysis") ? (["line", { id: "evidence", label: pack.open, hint: pack.openHint, icon: FolderArchive, run: () => setPacking(true) }] satisfies Entry[]) : [])];
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
@@ -264,7 +269,7 @@ export const OutputsView: React.FC<{
       ) : (
         <section className="stack out-tools">
           <div className="row-wrap">
-            {theses.can && <ActionMenu label={t.exportAll} icon={FileDown} entries={exports.all()} className="btn btn-primary" />}
+            {theses.can && <ActionMenu label={t.exportAll} icon={FileDown} entries={saveAll} className="btn btn-primary" />}
             {items.some((i) => i.kind === "analysis") && <ActionMenu label={tx("More", "المزيد")} entries={more} />}
             <LookPicker>{api.isTauri() && <FileLanguagePicker />}</LookPicker>
           </div>
@@ -279,8 +284,9 @@ export const OutputsView: React.FC<{
         </section>
       )}
 
+      {packing && items.length > 0 && <EvidencePackPanel items={items} chapter={outputs.chapter} onClose={() => setPacking(false)} />}
       {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
-      {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
+      {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} calledNow={analysis.calledNow} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
 
       {selected && (
         <section className="sheet stack" aria-label={shownTitle} key={selected.id} ref={section}>

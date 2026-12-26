@@ -323,6 +323,20 @@ describe("models fitted to covariances", () => {
     expect(report.startsWith("Do not rely on this solution yet: the variance of “X1”")).toBe(true);
     expect(report).toContain("only where your theory");
   });
+
+  it("does not print a number of people that nobody can find", () => {
+    expect(formatNumber("need_05_80", 1267736345298)).toBe("> 1,000,000");
+    expect(formatNumber("need_05_80", 619)).toBe("619");
+    expect(formatNumber("n", 1267736345298)).toBe("1267736345298");
+  });
+
+  it("does not tell a share above 100% as a finding", () => {
+    const model = sem([0.97, 0.96, 0.04, 0.03], [[0, 1]], [{ code: "negative_variance", detail: named("Y") }]);
+    model.tables.find((t) => t.id === "sem_r2")!.rows[0].cells = [2.221];
+    expect(text(model)).not.toContain("accounts for 222.1% of the differences");
+    expect(text(model)).toMatch(/came out at 222\.1%\. More than all of it cannot be/);
+    expect(buildReport(model, "ar").paragraphs.join("\n")).toContain("فهذا الرقم بلا معنى");
+  });
 });
 
 it("shows an English name beside the Arabic one only where SPSS has that table", () => {
@@ -406,6 +420,16 @@ describe("rank tests, repeated measures and categories", () => {
       expect(asHandedIn(report).paragraphs[0]).toMatch(locale === "en" ? /does not allow for that\.$/ : /لا يراعي ذلك\.$/);
     }
   });
+
+  it("sends the manager and the employees of one branch to the analysis of places, not of pairs", () => {
+    const result = { ...tTest(0.001, -0.9), notes: [{ code: "one_and_many", detail: { key: "V1", names: ["Branch"] } }] };
+    for (const locale of ["en", "ar"] as const) {
+      const report = buildReport(result, locale);
+      expect(report.cautions).toContain(report.paragraphs[0]);
+      expect(report.paragraphs[0]).toMatch(locale === "en" ? /“Branch” are alike.*“People inside places \(multilevel\)” instead/ : /«Branch» الواحد متشابهون.*«أشخاص داخل أماكن/);
+      expect(asHandedIn(report).paragraphs[0]).toMatch(locale === "en" ? /does not allow for that\.$/ : /لا يراعي ذلك\.$/);
+    }
+  });
 });
 
 describe("cause map report", () => {
@@ -434,6 +458,9 @@ describe("cause map report", () => {
     expect(text).toContain("explains 23.1% of what is left");
     expect(text).toContain("must be 1.5 times as strong to make the result unclear, and 3.4 times to remove it");
     expect(text).toContain("do not contradict the map");
+    expect(text).not.toContain("could not be checked");
+    const partly = { ...causeMap(0.2, [], 0.5), notes: [{ code: "checks_left_out", detail: { key: "2", names: [] } }] };
+    expect(buildReport(partly, "en").paragraphs.join("\n")).toContain("could not be checked: 2.");
     expect(report.tables.at(-1)!.rows[0][0]).toBe("X - W (holding Z)");
     const figure = report.figures![0];
     expect(figure.type === "map" && [figure.arrows[0].text, figure.nodes[2].tone, figure.nodes[4].dashed]).toEqual(["0.500", "accent", true]);

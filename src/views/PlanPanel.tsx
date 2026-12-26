@@ -13,6 +13,7 @@ import { readChoices, type Choices } from "./analysisChoices";
 import { analysesForAi, columnsForAi, namesOf } from "./assistantPlan";
 import { parseHypotheses, type Chapter } from "./chapter";
 import type { OutputItem } from "./outputs";
+import { groundOf } from "./planGround";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
 import type { PlanSession, PlanStep, Proposal } from "./usePlan";
 import "../styles/assistant.css";
@@ -116,7 +117,8 @@ export function recordOf(planned: { text: string; lacks?: string; steps: Pick<Pl
     const lines = h.steps.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
     return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}${h.lacks ? ` ${t.lacks(h.lacks)}` : ""}`])].join("\n");
   });
-  return [t.recordTime(when), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps].join("\n");
+  const ground = groundOf(data, planned.length, new Set(planned.flatMap((h) => h.steps.map((s) => s.choices.kind))), locale);
+  return [t.recordTime(when), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps, "", ...ground].join("\n");
 }
 
 export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "choices">, locale: "ar" | "en"): [string, string][] => {

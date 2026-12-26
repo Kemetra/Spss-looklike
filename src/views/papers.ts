@@ -1,5 +1,6 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
+import { peopleOfStudy } from "./apartReport";
 import { findingsOf } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 
@@ -87,7 +88,7 @@ function agree(a: SameWork, r: DataAnalysisResult): boolean {
   // The items behind the same scores were turned in one and not in the other.
   const turned = (p: Record_, q: Record_) => names(q).length > 0 && covers(names(p), names(q)) && !covers(reversed(p), reversed(q));
   return (
-    a.people === r.rowsTotal && a.items.every((i) => readAlike(i.result, r)) && same(x.excluded, y.excluded) && same(x.joined, y.joined) &&
+    a.people === peopleOfStudy(r) && a.items.every((i) => readAlike(i.result, r)) && same(x.excluded, y.excluded) && same(x.joined, y.joined) &&
     !clash(x.scores, y.scores) && !clash(x.reversed, y.reversed) && !turned(x, y) && !(names(x).length > 0 && turned(y, x))
   );
 }
@@ -104,7 +105,7 @@ export function sameWork(items: AnalysisItem[]): SameWork[] {
     const file = `${r.fileSha256}|${r.sheet ?? ""}`;
     const found = all.find((g) => g.file === file && agree(g, r));
     if (!found) {
-      all.push({ file, items: [item], people: r.rowsTotal, missingCodes: r.missingCodes, preparation: r.preparation });
+      all.push({ file, items: [item], people: peopleOfStudy(r), missingCodes: r.missingCodes, preparation: r.preparation });
       continue;
     }
     const [x, y] = [found.preparation, r.preparation];

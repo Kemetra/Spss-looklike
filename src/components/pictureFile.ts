@@ -265,7 +265,7 @@ export function smallestLetters(drawing: SVGSVGElement, units = roomy(drawing).w
 
 /** Writes a picture where the person says, and gives the place of the file, or its name in a browser. Null when they changed their mind. The program itself makes a PDF from an SVG. */
 export async function keepPicture(ask: string, name: string, kind: "svg" | "png" | "pdf", picture: string | Uint8Array): Promise<string | null> {
-  const first = `${cleanFileName(name.replace(/:\s/g, " - "))}.${kind}`;
+  const first = `${cleanFileName(name.replace(/:\s/g, " - ")) || "drawing"}.${kind}`;
   const file = new Blob([picture as BlobPart], { type: kind === "svg" ? "image/svg+xml" : "image/png" });
   if (api.isTauri()) {
     const dest = await pickSaveFileDialog(ask, first, kind);

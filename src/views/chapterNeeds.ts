@@ -2,6 +2,7 @@ import { analysisStart } from "../look";
 import type { DataAnalysisRequest, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, questionOf, type Choices } from "./analysisChoices";
 import { DESCRIBING, decide, isLinked, isTold, newLink, resolve, type Chapter, type ChapterChange, type Hypothesis } from "./chapter";
+import { rereadOf } from "./chapterCautions";
 import { fileColumnOf, isAgreement, linkedSteps } from "./mapChange";
 import type { OutputItem } from "./outputs";
 import { compareMethods, extrasOf, isUsual, keysOfResult, type Compared, type Extra, type Named } from "./plannedMethods";
@@ -194,6 +195,8 @@ export interface Yours {
   untested: Hypothesis[];
   /** Their words name a direction that nobody has pointed out beside the result, so there is no decision. */
   direction: Hypothesis[];
+  /** Their numbers were calculated again, and the words or the decision rest on the older ones. */
+  reread: Hypothesis[];
   /** Changes after the first results that the chapter tells without a reason. */
   reasons: ChapterChange[];
   /** Results without the person's own words after them. */
@@ -207,6 +210,7 @@ export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "e
   return {
     untested: all.filter((x) => x.linked.length === 0).map((x) => x.h),
     direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
+    reread: tested.filter(({ h }) => rereadOf(h, chapter, items, locale) !== null).map((x) => x.h),
     reasons: (chapter.changes ?? []).filter((c) => isTold(c) && !c.why.trim()),
     words: tested.filter(({ h }) => !h.comment.trim()).map((x) => x.h),
     methods: compareMethods(chapter.named ?? [], new Set(keysOfChapter(chapter, items))).filter((m) => m.state === "missing" && !m.extra && !m.off && !isUsual(m.id)),

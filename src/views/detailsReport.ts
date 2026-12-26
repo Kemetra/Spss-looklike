@@ -70,11 +70,16 @@ export function describeDetails(result: DataAnalysisResult, { locale, label, num
   const noted = (code: string) => result.notes.some((n) => n.code === code);
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
 
-  const shape = find("shape");
+  const [shape, tests] = [find("shape"), find("normality")];
+  const shapeless = result.notes.flatMap((n) => (n.code === "no_shape" ? [quote(label(n.detail))] : [])).join(ar ? "، " : ", ");
+  if (!shape && shapeless) say(`The shape was not calculated for ${shapeless}: fewer than 4 answers, or the same answer from everybody.`, `لم يُحسب شكل التوزيع في ${shapeless}: الإجابات أقل من 4، أو كل الإجابات متساوية.`);
   if (shape) {
     const far = shape.rows.flatMap((r, i) => (Math.abs(at(shape, i, "skewness") ?? 0) > FAR_SKEW || Math.abs(at(shape, i, "kurtosis") ?? 0) > FAR_KURTOSIS ? [quote(label(r.label))] : []));
     if (far.length > 0) say(`The answers are far from the shape of a normal curve in: ${far.join(", ")}.`, `شكل توزيع الإجابات بعيد عن المنحنى الطبيعي في: ${far.join("، ")}.`);
     else say("By skewness and kurtosis, no column is far from the shape of a normal curve.", "حسب الالتواء والتفرطح، لا يوجد عمود بعيد عن شكل المنحنى الطبيعي.");
+    if (shapeless.length > 0) say(`The shape was not calculated for ${shapeless}: fewer than 4 answers, or the same answer from everybody.`, `لم يُحسب شكل التوزيع في ${shapeless}: الإجابات أقل من 4، أو كل الإجابات متساوية.`);
+    const large = tests?.rows.flatMap((r, i) => (at(tests, i, "shapiro") === null ? [quote(label(r.label))] : [])) ?? [];
+    if (large.length > 0) foot(`Shapiro-Wilk is made for up to 5000 answers, so it is missing for: ${large.join(", ")}.`, `اختبار شابيرو-ويلك مصمم لعدد لا يتجاوز ${ltr("5000")} إجابة، لذلك لم يُحسب في: ${large.join("، ")}.`);
     foot(
       `“Far” here means a skewness beyond ${FAR_SKEW} or a kurtosis beyond ${FAR_KURTOSIS}, a common guide. Kurtosis is zero for a normal curve, as in SPSS.`,
       `المقصود بكلمة «بعيد» هنا: التواء يتجاوز ${ltr(String(FAR_SKEW))} أو تفرطح يتجاوز ${ltr(String(FAR_KURTOSIS))}، وهو دليل شائع. والتفرطح يساوي صفرًا في المنحنى الطبيعي، كما في SPSS.`,

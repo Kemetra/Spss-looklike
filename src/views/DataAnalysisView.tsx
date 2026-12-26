@@ -24,6 +24,7 @@ import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
 import { CheckupPanel } from "./CheckupPanel";
 import { EventChoice, FactorialPicker, FactoringPicker } from "./ClassicPicker";
+import { ApartPicker } from "./ApartPicker";
 import { DetailsPicker } from "./DetailsPicker";
 import { ShakePanel, canShake } from "./ShakePanel";
 import { PublishedPanel } from "./PublishedPanel";
@@ -46,6 +47,7 @@ import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
 import { FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
 import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
+import { OtherNamesPanel } from "../components/OtherNamesPanel";
 import { measurementsText } from "../i18n/measurements";
 import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
@@ -75,6 +77,7 @@ import { useDataToday } from "./filesNow";
 import type { useHistory } from "./useHistory";
 import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
+import { ColumnLookPanel } from "./ColumnLookPanel";
 import { PreparePanel } from "./PreparePanel";
 import { suggestAxes, suggestCodings } from "./questionnaire";
 import { fileNowText, sayDecided } from "../i18n/fileNow";
@@ -739,6 +742,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </label>
               )}
             </div>
+
+            {kind !== "answer_signs" && <ApartPicker key={`${kind}${data?.token}`} session={session} onShowOutputs={onShowOutputs} />}
           </section>
       }
     >
@@ -827,6 +832,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           </div>
         </div>
       )}
+      {session.otherNamed && <OtherNamesPanel key={session.otherNamed.gone.join("|")} names={session.otherNamed} busy={busy !== null} onNames={(names) => void session.nameColumns(names)} onNone={() => void session.nameColumns(null)} />}
       {data?.weightedBy && <p className="callout callout-warn">{t.work.weighted(data.weightedBy)}</p>}
       {data && <FilterNotice data={data} preparation={preparation} busy={busy !== null} onLeaveOut={(excluded) => void prepare({ ...preparation, excluded }).then(setError)} />}
       {doubtful.length > 0 && (
@@ -1106,6 +1112,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           current={tab}
           onSelect={setTab}
         >
+          {tab === "check" && <ColumnLookPanel key={`look ${data.fileName}`} data={data} />}
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (

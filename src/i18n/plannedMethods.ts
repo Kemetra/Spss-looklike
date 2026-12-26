@@ -38,6 +38,7 @@ const NAMES: Record<MethodId, Pair> = {
   moderation: ["Moderation analysis", "تحليل المتغير المعدِّل"],
   pls: ["Structural equations by PLS", "المعادلات البنائية بطريقة PLS"],
   sem: ["Structural equations", "المعادلات البنائية"],
+  correction: ["A correction for several tests, such as Bonferroni", "تصحيح الاختبارات المتعددة، مثل بونفيروني"],
 };
 export const methodName = (id: MethodId, locale: "ar" | "en") => NAMES[id][locale === "ar" ? 1 : 0];
 
@@ -54,6 +55,7 @@ const en = {
   missing: "No hypothesis on the map is tested with it. If your plan has a hypothesis that needs it, add that hypothesis or change its analysis.",
   noColumns: "The map has nothing that it can be calculated from, such as an axis with its items.",
   notDone: "The app has no such analysis, because it picks the factors by the results themselves. Ask your supervisor whether a multiple or a hierarchical regression will do.",
+  correction: "The app corrects p-values inside one analysis, such as several correlations or several pairs of groups, and the result says so. It does not correct for the number of hypotheses, and the chapter says that too. Ask your supervisor which of the two your plan means.",
   /** In the results chapter. */
   left: (name: string) => `Your plan names this, and no result of the chapter is one: ${name}`,
   leftMore: "Your examiners may ask about it.",
@@ -73,6 +75,7 @@ const ar: typeof en = {
   missing: "لا تُختبر به أي فرضية في الخريطة. إن كانت في خطتك فرضية تحتاجه، فأضفها أو غيّر تحليلها.",
   noColumns: "ليس في الخريطة ما يُحسب منه، مثل محور له فقرات.",
   notDone: "ليس في البرنامج هذا التحليل، لأنه يختار العوامل بناءً على النتائج نفسها. اسأل مشرفك هل يكفي الانحدار المتعدد أو الهرمي.",
+  correction: "يصحح البرنامج القيم الاحتمالية داخل التحليل الواحد، مثل عدة ارتباطات أو عدة أزواج من المجموعات، وتذكر النتيجة ذلك. ولا يصحح حسب عدد الفرضيات، ويذكر الفصل ذلك أيضًا. اسأل مشرفك أيهما تقصد خطتك.",
   left: (name) => `ذكرته خطتك وليس بين نتائج الفصل: ${name}`,
   leftMore: "قد يسألك عنه المناقشون.",
   notNeeded: "لا أحتاجه",
