@@ -80,7 +80,7 @@ def main():
             button = lambda name: page.get_by_role("button", name=name, exact=True)
             shot = lambda name: page.screenshot(path=shots / f"{name}.png")
             main_part = page.locator(".main-content")
-            looked = page.locator(".sheet").filter(has=button("استخدم هذا الملف"))
+            looked = page.locator("section[aria-label='ألقِ نظرة على الملف أولًا']")
             opened = page.locator(".sheet").filter(has=button("اعمل نسخة"))
             names = page.locator(".da-names")
 
@@ -160,6 +160,8 @@ def main():
             drop(form)
             expect(looked).to_contain_text("الصفوف: 30")
             expect(names).to_have_value("1")
+            # The same table is in the thesis already, so the app asks what this file is.
+            expect(looked.locator(".newer-file")).to_contain_text("والإجابات هي نفسها تمامًا")
             button("إلغاء").click()
             drop(renamed)
             expect(looked).to_contain_text("أسماء الأعمدة في الصف 4")

@@ -695,6 +695,8 @@
 
 /* Work surface */
 .work-area {
+  /* Holds what is there only for a screen reader, which would make the window itself scroll into emptiness. */
+  position: relative;
   grid-area: main;
   display: flex;
   flex-direction: column;

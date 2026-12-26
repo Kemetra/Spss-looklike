@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { Added, Addition, Progress } from "../types/responses";
@@ -175,6 +175,8 @@ export const api = {
   openPreviewedDataset: (token: string) => callBackend<DatasetSummary>("open_previewed_dataset", { token }),
   /** Reads a file to repeat earlier analyses on; the open file stays open. */
   openRepeatDataset: (path: string | null, as: ReadAs, locale: "ar" | "en") => callBackend<DatasetSummary>("open_repeat_dataset", { path, ...readAs(as), locale }),
+  /** How files stand on the disk now; null for one that cannot be read. `known`: contents that need no reading. */
+  filesNow: (files: (ReadAs & { path: string; known: string[] })[]) => callBackend<(FileOnDisk | null)[]>("files_now", { files: files.map(({ path, known, ...as }) => ({ path, known, ...readAs(as) })) }),
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
   /** What the data would look like. The open data stay as they are. */
   tryPreparation: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("try_preparation", { token, preparation }),

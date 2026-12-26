@@ -6,6 +6,7 @@ import { useI18n } from "../i18n";
 import { explainThesisError, thesisText } from "../i18n/thesis";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
+import { useDataToday } from "./filesNow";
 import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
 import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
@@ -71,7 +72,8 @@ export const ThesisView: React.FC<{
   const { locale, dir } = useI18n();
   const t = thesisText[locale];
   const { thesis, path, busy, error, read, picked, pick, copy, writeCopy } = session;
-  const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data) : []), [thesis, items, data]);
+  const { files } = useDataToday();
+  const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data, files) : []), [thesis, items, data, files]);
   const changes = useMemo(() => (thesis ? changesOf(thesis, tables) : new Map<string, never>()), [thesis, tables]);
   // A tick belongs to one new number. When the result changes again, the number is no longer ticked.
   const chosen = useMemo(() => [...changes.values()].filter((c) => picked.has(c.id)), [changes, picked]);

@@ -644,3 +644,13 @@ it("moves the results along when their data were found in another place", async 
   act(() => o.current.moveData(from, "/new/f.csv", work.sha256));
   expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/new/f.csv" }, work.source]);
 });
+
+it("gives results the place of a newer file, with the numbers and contents that they had", async () => {
+  const o = await started();
+  act(() => void o.current.add(answer("A"), "beside", made));
+  act(() => void o.current.add(answer("B"), "beside", { ...made, work: { ...work, source: { type: "file", path: "/other.csv" } } }));
+  const before = o.current.items;
+  act(() => o.current.moveWork((w) => (w.source.type === "file" && w.source.path === "/f.csv" ? { ...w, source: { type: "file", path: "/f (1).csv" } } : w)));
+  expect(o.current.items.map((i) => i.kind === "analysis" && i.made?.work.source)).toEqual([{ type: "file", path: "/f (1).csv" }, { type: "file", path: "/other.csv" }]);
+  expect(o.current.items.map((i) => i.kind === "analysis" && [i.result, i.made?.work.sha256])).toEqual(before.map((i) => i.kind === "analysis" && [i.result, "one"]));
+});

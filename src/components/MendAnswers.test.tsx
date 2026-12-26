@@ -8,10 +8,10 @@ import { StrayWords } from "./MendAnswers";
 afterEach(cleanup);
 
 const onMend = vi.fn();
-const show = (words: DataColumn["strayText"]) =>
+const show = (words: DataColumn["strayText"], before?: { text: string; value: number | null }[]) =>
   render(
     <I18nProvider>
-      <StrayWords column={{ key: "V1", name: "age" } as DataColumn} words={words} busy={false} onMend={onMend} />
+      <StrayWords column={{ key: "V1", name: "age" } as DataColumn} words={words} before={before} busy={false} onMend={onMend} />
     </I18nProvider>,
   );
 
@@ -32,4 +32,13 @@ it("folds a long list in which every number was read, so that one press is enoug
   fireEvent.click(screen.getByRole("button"));
   const { answers } = onMend.mock.lastCall![0];
   expect([answers.length, answers[0]]).toEqual([30, { text: "20 years", value: 20 }]);
+});
+
+it("asks first about the words that came with new answers, and keeps the numbers from before", () => {
+  show([{ text: "thirty", count: 3 }, { text: "none", count: 1 }, { text: "fifty", count: 1 }], [{ text: "thirty", value: 30 }, { text: "none", value: null }]);
+  expect((screen.getAllByRole("textbox") as HTMLInputElement[]).map((b) => b.value)).toEqual(["", "30", ""]);
+  expect(screen.getByText(/The numbers that you gave before are in their places\. New:/).textContent).toContain("fifty");
+  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "50" } });
+  fireEvent.click(screen.getByRole("button"));
+  expect(onMend).toHaveBeenLastCalledWith({ type: "numbers", column: "V1", answers: [{ text: "fifty", value: 50 }, { text: "thirty", value: 30 }, { text: "none", value: null }] });
 });

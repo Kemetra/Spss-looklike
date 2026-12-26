@@ -1,5 +1,5 @@
 import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
-import { isObject, readPreparation } from "./analysisChoices";
+import { contentsOf, isObject, readPreparation, sameContents, type Contents } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
 import { findingsFor, findingsOf, fit, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -286,6 +286,26 @@ export function decide(kind: HypothesisKind, linked: Linked[], text: string): De
   return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total };
 }
 
+/** A hypothesis whose results were calculated again: its number among its kind, and the decision before and now. */
+export interface Reconsidered {
+  hypothesis: Hypothesis;
+  n: number;
+  before: Decision;
+  now: Decision;
+}
+
+/** The hypotheses that rest on results that were calculated again in their place. `before`: the numbers that these had, by id. */
+export function reconsidered(chapter: Chapter, items: OutputItem[], before: Map<string, DataAnalysisResult>, locale: "ar" | "en"): Reconsidered[] {
+  const old = items.map((i) => (i.kind === "analysis" && before.has(i.id) ? { ...i, result: before.get(i.id)! } : i));
+  const count = { hypothesis: 0, question: 0 };
+  return chapter.hypotheses.flatMap((h) => {
+    const n = ++count[h.kind === "question" ? "question" : "hypothesis"];
+    if (!h.results.some((l) => before.has(l.itemId))) return [];
+    const decisionOn = (all: OutputItem[]) => decide(h.kind, resolve(h.results, all, h.text, locale), h.text);
+    return [{ hypothesis: h, n, before: decisionOn(old), now: decisionOn(items) }];
+  });
+}
+
 /** Saved results that fit the text and are not linked yet, best first. */
 export function suggest(text: string, linked: LinkedResult[], items: OutputItem[], count = 3): AnalysisItem[] {
   return items
@@ -312,13 +332,13 @@ export const tableKeys = (result: DataAnalysisResult) => inSpssOrder(result).map
 
 /** Whether results from different versions of one data file stand in the chapter. */
 export function mixesVersions(chapter: Chapter, items: OutputItem[]): boolean {
-  const versions = new Map<string, string>();
+  const versions = new Map<string, Contents>();
   return linksOf(chapter).some(({ itemId }) => {
     const item = items.find((i) => i.id === itemId);
     if (item?.kind !== "analysis") return false;
     const file = `${item.result.fileName}|${item.result.sheet ?? ""}`;
     const known = versions.get(file);
-    versions.set(file, item.result.fileSha256);
-    return known !== undefined && known !== item.result.fileSha256;
+    versions.set(file, contentsOf(item));
+    return known !== undefined && !sameContents(known, contentsOf(item));
   });
 }

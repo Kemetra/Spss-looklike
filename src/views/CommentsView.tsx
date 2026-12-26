@@ -15,6 +15,7 @@ import { FileLanguagePicker, FilePreview, useThesisFiles } from "./thesisFiles";
 import { AS_IS, deskIn } from "./thesisWords";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { useDataToday } from "./filesNow";
 import { checkThesis } from "./thesisCheck";
 import type { useOutputs } from "./useOutputs";
 import "../styles/desk.css";
@@ -212,6 +213,7 @@ export const CommentsView: React.FC<{
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ file: string } | { error: unknown } | null>(null);
   const files = useThesisFiles();
+  const today = useDataToday();
   const { words } = files;
   const reportIn = useCallback((l: "ar" | "en") => buildReplies(deskIn(desk, words, l), l), [desk, words]);
   const report = useMemo(() => reportIn(files.shown), [reportIn, files.shown]);
@@ -233,7 +235,7 @@ export const CommentsView: React.FC<{
     try {
       // Without the tables, a comment only misses its link to a result.
       const [file, thesis] = await Promise.all([api.readComments(path), api.readThesis(path).catch(() => null)]);
-      const tables = thesis ? checkThesis(thesis, items, data) : [];
+      const tables = thesis ? checkThesis(thesis, items, data, today.files) : [];
       const source = (c: WordComment) => {
         const table = thesis ? tables[tableOf(c, thesis)] : undefined;
         return table ? sourceOf(table) : null;

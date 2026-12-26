@@ -16,7 +16,8 @@ import {
   type Made,
   type SavedSession,
 } from "./analysisChoices";
-import { followWords, type ChosenWords } from "./followWords";
+import { changedSince, isOwnOnly, withMendsOf } from "./decisions";
+import { followWords, moveWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { words } from "./thesisNumbers";
 
@@ -42,7 +43,7 @@ export class CannotRepeat extends Error {
 }
 
 /** What differs from the first time without changing the question. */
-export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code"; detail: string };
+export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions"; detail: string };
 
 /** A request with every column key put through `move`. */
 /** A row of a regression can be a group of a column ("V2=1"). */
@@ -87,7 +88,7 @@ export function withKeys(request: DataAnalysisRequest, move: (key: string) => st
 }
 
 /** The keys that a result depends on: in its request, in the scores it uses, and in what decides who takes part. */
-function keysOf(request: DataAnalysisRequest, preparation: Preparation): Set<string> {
+export function keysOf(request: DataAnalysisRequest, preparation: Preparation): Set<string> {
   const keys = new Set<string>();
   const add = (key: string) => {
     if (keys.has(key)) return key;
@@ -189,13 +190,16 @@ function saySame(a: DataAnalysisResult, b: DataAnalysisResult, mends: Mend[]): b
 const wordsIn = ({ notes }: DataAnalysisResult, codes: string[]) =>
   notes.filter((n) => codes.includes(n.code) && n.detail.key.includes("=")).map((n): [string, string] => [n.detail.key, n.detail.names[0] ?? ""]);
 
-/** A request without the numbers of answers, which change when words become one answer. `saySame` compares their words. */
-const withoutCodes = (request: DataAnalysisRequest): DataAnalysisRequest => ({
+/**
+ * A request without the numbers of answers, which change when a column gets another word or some words become one answer.
+ * `saySame` compares their words.
+ */
+const withoutCodes = (request: DataAnalysisRequest, isMended: boolean): DataAnalysisRequest => ({
   ...request,
   event: null,
   theories: [],
-  rating: null,
-  more: request.more && { ...request.more, accepted: [], order: undefined, right: undefined, sets: undefined },
+  ...(isMended && { rating: null }),
+  more: request.more && { ...request.more, ...(isMended && { accepted: [], order: undefined }), right: undefined, sets: undefined },
 });
 
 const codeOf = (error: unknown) => String(error instanceof Error ? error.message : error).split("|");
@@ -250,12 +254,14 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
   }
 }
 
-/** `next`: how the same file is to be prepared from now on. */
 export interface RepeatOptions {
+  /** How the same file is to be prepared from now on. */
   next?: Preparation;
+  /** The same data with the decisions of today. `whole`: all of them take the place of those behind the result, and not only the mended answers. */
+  today?: { work: SavedSession; whole: boolean } | null;
 }
 /** Makes one result again on `file`, or throws the reason why the same question cannot be asked there. */
-export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames, { next }: RepeatOptions = {}) {
+export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames, { next, today }: RepeatOptions = {}) {
   const { summary } = file;
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
@@ -268,33 +274,50 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   // Row numbers say nothing about another file.
   const leaveOut = same ? made.leaveOut : undefined;
   const asked = withKeys({ ...made.request, leaveOut }, move);
-  let wanted = same ? (next ?? work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
+  const mine = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
+  let wanted = same && next ? next : mine;
   if (!same && (made.leaveOut || wanted.excluded?.some((e) => e.type === "rows"))) {
     notices.push({ code: "rows_kept", detail: "" });
     wanted = { ...wanted, excluded: wanted.excluded?.filter((e) => e.type !== "rows") };
   }
+  /** What numbers such as 99 mean, where the decisions of today count. */
+  let codes: Choices["noAnswer"] = {};
+  if (today) {
+    const known = isSameData(today.work, summary);
+    const theirs = known ? (today.work.preparation ?? NO_PREPARATION) : movePreparation(today.work, summary);
+    const gone = changedSince(made, today.work).find((c) => isOwnOnly([c]));
+    if (today.whole && !gone) {
+      wanted = { ...theirs, excluded: theirs.excluded?.filter((e) => e.type !== "rows" || e.rows.length > 0) };
+      codes = (known ? today.work.choices : moveChoices(today.work, summary)).noAnswer;
+    } else wanted = withMendsOf(wanted, theirs);
+    if (today.whole && gone) notices.push({ code: "own_decisions", detail: gone.name });
+  }
   const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
 
-  const [was, is] = [work.preparation?.mends ?? [], preparation.mends ?? []];
+  const mendsOf = (p: Preparation) => p.mends ?? [];
+  const [was, is] = [mendsOf(mine), mendsOf(wanted)];
   const known = (list: Mend[], m: Mend) => list.some((x) => JSON.stringify(x) === JSON.stringify(m));
   /** Decisions about answers that came or went since. */
-  const mends = same ? [...is.filter((m) => !known(was, m)), ...was.filter((m) => !known(is, m))] : [];
+  const mends = [...is.filter((m) => !known(was, m)), ...was.filter((m) => !known(is, m))];
+  /** A word more in a column gives its other words new numbers, so chosen answers are followed by their words. */
   const follow = (now: Choices): Choices => {
-    const said: ChosenWords = { ...Object.fromEntries(wordsIn(before, ["event", "right_answer", "set_member"])), ...work.said };
+    const said: ChosenWords = moveWords({ ...Object.fromEntries(wordsIn(before, ["event", "right_answer", "set_member"])), ...work.said }, move);
     // An answer that the app chose by itself has to stay the same one too.
     const chosen = { ...now, event: now.event || String(made.request.event ?? ""), against: now.against || (wordsIn(before, ["compared_with"])[0]?.[1] ?? "") };
     const followed = followWords(chosen, said, data, was, is);
     if (chosen.event && !followed.event) throw new CannotRepeat("answers_gone");
     return followed;
   };
-  let choices: Choices = keepKnown(same ? (mends.length > 0 ? follow(work.choices) : work.choices) : moveChoices(work, summary), data);
+  const own = same ? work.choices : moveChoices(work, summary);
+  const told = { ...own, noAnswer: { ...own.noAnswer, ...codes } };
+  let choices: Choices = keepKnown(same && mends.length === 0 ? told : follow(told), data);
   const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
   // Not asked the first time, so it was an amount then.
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
   const { followUp } = made;
   const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) }, ...(followUp.shake && { shake: moveShake(followUp.shake, move) }) };
   const request = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
-  const question = (r: DataAnalysisRequest | null) => questionOf(r && mends.length > 0 ? withoutCodes(r) : r);
+  const question = (r: DataAnalysisRequest | null) => questionOf(r && (!same || mends.length > 0) ? withoutCodes(r, mends.length > 0) : r);
   if (!request || question(request) !== question(asked)) throw new CannotRepeat("other_question");
   if (!same) {
     for (const s of readChoices(data, choices).suspects) if (!choices.noAnswer[s.id]) notices.push({ code: "new_code", detail: `${s.column.name}: ${s.value}` });

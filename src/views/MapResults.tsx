@@ -22,6 +22,7 @@ import { decide, resolve, type Chapter, type Decision, type Hypothesis, type Lin
 import { chapterReport, useChapterFile } from "./chapterFile";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { testName } from "./findings";
+import { useDataToday } from "./filesNow";
 import { numberPlaces, piecesOf, type NumberPlace } from "./numberTrace";
 import { sameHypothesis } from "./planText";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
@@ -157,6 +158,7 @@ export const MapResults: React.FC<{
   const c = mapChangeText[locale];
   const look = useLook();
   const { files, save, saving, saved } = useChapterFile(chapter, items);
+  const today = useDataToday();
   const d = documentText(locale, chapter.feminine);
 
   const entries = useMemo(() => {
@@ -221,7 +223,7 @@ export const MapResults: React.FC<{
   const yours = useMemo(() => yoursIn(chapter, items, locale), [chapter, items, locale]);
   const needs = countNeeds(found ?? [], yours);
   const [asks] = useState(() => loadAiSettings().on);
-  const stale = tested.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data)));
+  const stale = tested.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
 
   const whyNot = (h: Hypothesis): React.ReactNode => {
     const row = map?.rows.find((r) => sameHypothesis(r.text, h.text));
