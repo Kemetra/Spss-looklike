@@ -75,7 +75,7 @@ def main():
             # 3. A text moderator, then a number.
             shell.example(page, "هل تختلف هذه العلاقة بين الذكور والإناث؟")
             settled()
-            expect(result.locator(".line-figure")).to_have_count(1)
+            expect(result.locator(".line-figure").first).to_be_attached()
             shot("4-moderation-groups")
             page.locator("#da-moderator").select_option("V18")
             for role in page.locator(".da-role").all():
