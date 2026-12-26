@@ -357,6 +357,19 @@ pub fn spawn_rscript_with(
     spawn_contained(cmd)
 }
 
+/// When R lacks one of its files, Windows opens a window about it and R waits until somebody closes it.
+/// After this call the programs that the app starts end at once instead, and the app says what is wrong.
+pub fn no_system_messages() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Diagnostics::Debug::{
+            SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX,
+        };
+        // SAFETY: the call only changes a setting of this program, which those that it starts take over.
+        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX) };
+    }
+}
+
 /// Starts a program so that it can be stopped with every process it starts. Also gives its start time.
 pub(crate) fn spawn_contained(mut cmd: Command) -> CoreResult<(std::process::Child, Option<u64>)> {
     #[cfg(unix)]

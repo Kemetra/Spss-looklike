@@ -996,6 +996,7 @@ pub fn run() {
     if !start::window_can_open() {
         return;
     }
+    thesis_studio_core::runner::no_system_messages();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -1020,6 +1021,10 @@ pub fn run() {
             // Libraries are large, so they stay out of the folder that Windows may copy between computers.
             if let Ok(local) = app.path().app_local_data_dir() {
                 service.set_library_root(local.join("r-library"));
+            }
+            // The Windows installer brings R and the most used libraries (scripts/r_runtime.py).
+            if let Ok(resources) = app.path().resource_dir() {
+                service.set_own_r(resources.join("r-runtime"));
             }
             let service = Arc::new(service);
             // Ask R early, so the first study opens without waiting for it.
