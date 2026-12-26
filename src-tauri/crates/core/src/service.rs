@@ -18,6 +18,7 @@ use crate::file_now::{FileNow, KnownFile, Seen};
 use crate::gates::evaluate_analysis_gates;
 use crate::lineage::{build_lineage_graph, trace_lineage};
 use crate::look::Look;
+use crate::measurements::{Combined, Combining, Measurement, Written as CombinedFile};
 use crate::models::*;
 use crate::number_checks::{sample_questionnaire, NumberCheckResult};
 use crate::onboarding::{generate_study_manifest, scan_directory_for_onboarding};
@@ -753,6 +754,37 @@ impl AppService {
             )
         };
         crate::versions::compare_versions(&read(old)?, &read(new)?, by)
+    }
+
+    fn read_times(&self, how: &Combining) -> CoreResult<Vec<Dataset>> {
+        let read = |time: &Measurement| {
+            let FileVersion {
+                path,
+                sheet,
+                encoding,
+                reading,
+            } = &time.file;
+            let path = path
+                .as_deref()
+                .ok_or(CoreError::data("file_not_found", ""))?;
+            self.read_dataset(path, sheet.as_deref(), encoding.as_deref(), *reading)
+        };
+        how.times.iter().map(read).collect()
+    }
+
+    /// What one file of several measurements would hold. Writes nothing.
+    pub fn preview_measurements(&self, how: &Combining) -> CoreResult<Combined> {
+        crate::measurements::preview(how, &self.read_times(how)?)
+    }
+
+    /// Writes several measurements of the same people into one new file.
+    pub fn combine_measurements(
+        &self,
+        how: &Combining,
+        dest: &str,
+        seen: &[String],
+    ) -> CoreResult<CombinedFile> {
+        crate::measurements::combine(how, &self.read_times(how)?, Path::new(dest), seen)
     }
 
     /// How far the collecting of responses has come.

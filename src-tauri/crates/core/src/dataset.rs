@@ -234,7 +234,9 @@ impl Dataset {
             .flatten();
         match label {
             Some(text) => text.clone(),
-            // 3.3333333333333335 is noise to a reader; whole numbers and typed decimals stay as they are.
+            // The way there and back would change a digit of a long number, such as that of an identity card.
+            None if value.fract() == 0.0 => format!("{value}"),
+            // 3.3333333333333335 is noise to a reader; typed decimals stay as they are.
             None => format!("{}", (value * 1e10).round() / 1e10),
         }
     }

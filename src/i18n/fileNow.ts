@@ -25,7 +25,8 @@ const en = {
   sameAnswers: "It has the same columns and exactly the same answers.",
   found: (had: number, here: number, added: number, changed: number) => `Rows in the older file: ${had}. Of these here: ${here}${changed > 0 ? `, with ${changed} answers changed` : ""}. New: ${added}.`,
   likely: (isNewer: boolean): string => (isNewer ? "So it is most likely a newer version." : "So it is most likely another file."),
-  whatNewer: "A newer version takes the place of the older file with all your decisions, and one button then calculates the saved results again. Another file, such as a second measurement or another group, stands beside it on its own.",
+  sameAgain: (n: number, by: string) => `By “${by}”, ${n} people are in both files, with other answers. So these are most likely the same people, measured again.`,
+  whatNewer: "A newer version takes the place of the older file with all your decisions, and one button then calculates the saved results again. The same people, measured again, go into one new file with a row for each person, so that before and after can be compared. Another file, such as another group, stands beside it on its own.",
   yesNewer: "Yes, a newer version",
   noOther: "No, another file",
 };
@@ -52,7 +53,8 @@ const ar: Texts = {
   sameAnswers: "أعمدة الملفين واحدة، والإجابات هي نفسها تمامًا.",
   found: (had, here, added, changed) => `صفوف الملف القديم: ${had}. الموجود منها هنا: ${here}${changed > 0 ? `، وعدد ما تغيّر من إجاباتها: ${changed}` : ""}. الجديد: ${added}.`,
   likely: (isNewer) => (isNewer ? "فالأغلب أنه نسخة أحدث." : "فالأغلب أنه ملف آخر."),
-  whatNewer: "النسخة الأحدث تأخذ مكان الملف القديم ومعها كل قراراتك، ثم تعيد حساب النتائج المحفوظة بزر واحد. أما الملف الآخر، مثل قياس بعدي أو مجموعة أخرى، فيبقى وحده بجانب القديم.",
+  sameAgain: (n, by) => `حسب «${by}» يوجد في الملفين ${n === 2 ? "شخصان" : n <= 10 ? `${n} أشخاص` : `${n} شخصًا`} بإجابات مختلفة، فالأغلب أنهم نفس الأشخاص في قياس آخر.`,
+  whatNewer: "النسخة الأحدث تأخذ مكان الملف القديم ومعها كل قراراتك، ثم تعيد حساب النتائج المحفوظة بزر واحد. ونفس الأشخاص في قياس آخر يجتمعون في ملف جديد فيه صف لكل شخص، لتقارن قبل وبعد. أما الملف الآخر، مثل مجموعة أخرى، فيبقى وحده بجانب القديم.",
   yesNewer: "نعم، نسخة أحدث",
   noOther: "لا، ملف آخر",
 };

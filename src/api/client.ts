@@ -35,6 +35,7 @@ import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer
 import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
+import type { Combined, Combining } from "../types/measurements";
 import type { Added, Addition, Progress } from "../types/responses";
 import type { CommandForm, RCommand } from "../types/commands";
 import type { LibraryAction, RJob, RLibrary } from "../types/scripts";
@@ -224,10 +225,13 @@ export const api = {
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
   /** Called through saveDeck, which adds the drawings. */
   exportSlides: (destPath: string, deck: { locale: string; slides: unknown[] }) => callBackend<void>("export_slides", { destPath, deck }),
-  /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
   responsesProgress: (path: string, group: string | null) => callBackend<Progress>("responses_progress", { path, group }),
   previewResponses: (addition: Addition) => callBackend<Added>("preview_responses", { addition }),
   addResponses: (addition: Addition, seen: Added["look"]) => callBackend<{ sha256: string; added: Added }>("add_responses", { addition, seen }),
+  /** What one file of several measurements would hold. Writes nothing. */
+  previewMeasurements: (how: Combining) => callBackend<Combined>("preview_measurements", { how }),
+  combineMeasurements: (how: Combining, dest: string, seen: string[]) => callBackend<{ sha256: string; combined: Combined }>("combine_measurements", { how, dest, seen }),
+  /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
   compareVersions: (old: FileVersion, newer: FileVersion, by: string | null, locale: "ar" | "en") =>
     callBackend<VersionChanges>("compare_versions", { old, new: newer, by, locale }),
   listWorkspaces: () => callBackend<Workspace[]>("list_workspaces"),

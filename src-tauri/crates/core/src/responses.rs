@@ -257,7 +257,7 @@ fn read_base(path: &Path) -> CoreResult<Table> {
 
 // Times
 
-fn latin_digits(text: &str) -> String {
+pub(crate) fn latin_digits(text: &str) -> String {
     text.chars()
         .filter(|c| {
             !matches!(c, '\u{200e}' | '\u{200f}' | '\u{061c}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')

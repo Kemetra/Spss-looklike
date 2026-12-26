@@ -4,6 +4,7 @@ import { useKeeper } from "../keep";
 import { analysisStart } from "../look";
 import { samePlace } from "../recentTheses";
 import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetLook, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ReadAs, Reading, ShakeRecord, ThemeSet } from "../types/dataAnalysis";
+import type { Combined, Combining, Time } from "../types/measurements";
 import {
   NEW_FILE,
   asNew,
@@ -29,8 +30,9 @@ import {
 } from "./analysisChoices";
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
+import { carry, keptOf, measuringOf, timeOf, type Measuring } from "./measurements";
 import { lookForOlder, movedTo, readingOf, type Older } from "./newer";
-import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
+import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCombined, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
 import { chosenWords, followWords, moveWords } from "./followWords";
 import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
@@ -85,8 +87,10 @@ export interface ResultSink {
 
 /** What the page says after another entry of the list was opened. */
 export interface Switched {
-  what: "copied" | "returned";
+  what: "copied" | "returned" | "combined";
   name: string;
+  /** What a comparison of the measurements begins with. */
+  pair?: string[];
   /** The entry that a copy was made of. */
   original: string | null;
 }
@@ -97,6 +101,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [source, setSource] = useState<DataSource | null>(null);
   /** A file being looked at before it is opened. */
   const [look, setLook] = useState<{ path: string; summary: DatasetLook; older: Older | null } | null>(null);
+  /** Several measurements that are being put together, on a page of their own. */
+  const [measuring, setMeasuring] = useState<Measuring | null>(null);
   const [choices, setChoices] = useState<Choices>(NO_CHOICES);
   const [preparation, setPreparation] = useState<Preparation>(NO_PREPARATION);
   /** Saved decisions that do not fit the file. They come back by themselves once what kept them away is settled. */
@@ -347,6 +353,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     // Work that never came to an analysis begins with the list again.
     setPicking(isBlank(next));
     setLook(null);
+    setMeasuring(null);
     setOffer(null);
     setFileChanged(false);
     setFailed(null);
@@ -436,8 +443,75 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const cancelLook = () => {
     setLook(null);
+    setMeasuring(null);
     setError(null);
   };
+
+  /** A table for one more measurement, read as the first one was, so that the same questions have the same names. */
+  const timeFrom = async (path: string, sheet: string | null, name: string, first: Reading | null): Promise<Time> => {
+    const before = readBefore(shelf(), path, sheet);
+    if (before) return { ...timeOf(before.work, name)! };
+    const seen = await api.previewDataset(path, { sheet, reading: NEW_FILE });
+    return { path, sheet: seen.sheet, encoding: seen.encoding, reading: readingOf({ reading: first }, seen) ?? null, name, by: null };
+  };
+  /** Opens the page where measurements are put together: with the open data, or with an entry that was made there before. */
+  const measure = (names: string[], entry?: DataEntry) => {
+    const work = snapshot() ?? offer ?? null;
+    // What was decided about the first measurement goes on for all of them, so it has to be in the list.
+    park();
+    const first = work && timeOf(work, names[0]);
+    if (entry?.combined && entry.work.source.type === "file") {
+      const { times, keepApart, repeated, once, sha256 } = entry.combined;
+      setMeasuring({ how: { times, keepApart, repeated, once, same: [] }, into: { id: entry.id, path: entry.work.source.path, sha256 } });
+    } else if (first) setMeasuring({ how: measuringOf([first]), into: null });
+    setLook(null);
+    setError(null);
+  };
+  /** The file that is looked at is another measurement of the people in the older one, or has one in each of its sheets. */
+  const measureLooked = (names: string[]) =>
+    opening(async () => {
+      if (!look) return;
+      const { path, summary, older } = look;
+      const { sheet, encoding, sheets } = summary;
+      park();
+      const old = older && timeOf(older.entry.work, names[0]);
+      const reading = summary.reading ?? null;
+      const times = old
+        ? [old, { path, sheet, encoding, reading: readingOf(older.entry.work, summary) ?? null, name: names[1], by: null }]
+        : [{ path, sheet: sheets[0], encoding, reading: sheet === sheets[0] ? reading : null, name: names[0], by: null }];
+      if (!old && sheet !== sheets[0]) times[0] = await timeFrom(path, sheets[0], names[0], reading);
+      if (!old) times.push(await timeFrom(path, sheets[1], names[1], times[0].reading));
+      setMeasuring({ how: measuringOf(times), into: null });
+      setLook(null);
+    }, true);
+
+  /** Writes the new file and opens it. What was decided about the answers of one measurement goes on for all of them. */
+  const combine = (how: Combining, dest: string, seen: string[], pairOf: (data: DatasetSummary, combined: Combined) => string[]) =>
+    opening(async () => {
+      const into = measuring?.into ?? null;
+      const { sha256, combined } = await api.combineMeasurements(how, dest, seen);
+      const now = park();
+      const source: DataSource = { type: "file", path: dest };
+      // A file that the thesis has already keeps what was done in it.
+      const known = now.all.find((e) => e.id === into?.id) ?? now.all.find((e) => e.from === null && e.work.source.type === "file" && samePlace(e.work.source.path, dest));
+      if (known) {
+        await resume({ ...known.work, source, showResult: false }, { path: dest, into: known });
+        const work = openOf(shelf())?.work;
+        if (work && into && !samePlace(into.path, dest)) sink.current?.onNewer?.(movedTo(known.work, work, []));
+      } else {
+        const opened = await api.openDataset(dest, { reading: asNew(null) });
+        const works = how.times.map((t) => entryFor(now, { ...t, source: { type: "file", path: t.path } })?.work);
+        const at = works.findIndex((w) => w && isPrepared(w));
+        const wanted = at < 0 ? NO_PREPARATION : carry(works[at]!, at, combined.columns, how.times.map((t) => t.name), opened);
+        const { data: prepared, preparation: kept, lost } = await replay(opened, wanted);
+        adopt(prepared, source, NO_CHOICES, kept);
+        setLostSteps(lost);
+      }
+      const entry = openOf(shelf());
+      if (!entry) return;
+      shelf((s) => withCombined(s, entry.id, keptOf(how, combined, sha256)));
+      setSwitched({ what: "combined", name: nameOf(entry), original: null, pair: open.current.data ? pairOf(open.current.data, combined) : [] });
+    }, true);
 
   const openSheet = (sheet: string) =>
     opening(async () => {
@@ -680,6 +754,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setData(null);
     setSource(null);
     setLook(null);
+    setMeasuring(null);
     setChoices(NO_CHOICES);
     begun.current = { levels: NO_CHOICES.levels, manySamples: NO_CHOICES.manySamples };
     setPreparation(NO_PREPARATION);
@@ -741,7 +816,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, openAt, openLooked, openAsNewer, cancelLook, openSheet, openSample, offer: offer ?? null, restore, refresh, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
+    lookAt, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

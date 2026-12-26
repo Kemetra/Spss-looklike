@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
 import type { DatasetSummary, VersionChanges } from "../types/dataAnalysis";
+import type { Combined } from "../types/measurements";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
 import { NO_SHELF, parked, withCopy, type DataEntry, type DataShelf } from "./dataShelf";
-import { movedTo, olderOf, readingOf, seemsNewer } from "./newer";
+import { lookForOlder, movedTo, olderOf, readingOf, seemsNewer } from "./newer";
 
 const NAMES = ["Age", "Gender", "q1", "q2", "q3"];
 const session = (path: string, patch: Partial<SavedSession> = {}): SavedSession => ({
@@ -62,6 +64,27 @@ describe("the two files side by side", () => {
     expect(seemsNewer({ entry, changes: changes(40, 40, 70) })).toBe(false);
     expect(seemsNewer({ entry, changes: changes(0, 0, 0) })).toBe(false);
     expect(seemsNewer({ entry, changes: null })).toBe(false);
+  });
+
+  it("say that the same people were measured again, by a column that names them", async () => {
+    const shelf = shelfOf(session("/before.csv"));
+    vi.spyOn(api, "compareVersions").mockResolvedValue(changes(40, 40, 70));
+    const people = (matched: number, by: string | null) => ({ matched, times: [{ rows: 40, by }, { rows: 44, by }] }) as unknown as Combined;
+    const look = vi.spyOn(api, "previewMeasurements").mockResolvedValue(people(36, "Code"));
+    const again = async (mayRead = true) => (await lookForOlder(shelf, "/after.csv", seen(NAMES), () => mayRead))?.again;
+    expect(await again()).toEqual({ people: 36, by: "Code" });
+    look.mockResolvedValue(people(12, "Code"));
+    expect(await again()).toBeNull();
+    // The engine proposes no column when there is only one that counts the rows.
+    look.mockResolvedValue(people(0, null));
+    expect(await again()).toBeNull();
+    look.mockRejectedValue("measure_nobody");
+    expect(await again()).toBeNull();
+    look.mockClear();
+    expect(await again(false)).toBeNull();
+    vi.mocked(api.compareVersions).mockResolvedValue(changes(40, 40, 0));
+    expect(await again()).toBeNull();
+    expect(look).not.toHaveBeenCalled();
   });
 });
 

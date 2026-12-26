@@ -1,7 +1,9 @@
 import { DATA_EXTENSIONS } from "../api/client";
 import { samePlace } from "../recentTheses";
 import type { ReadAs, Reading } from "../types/dataAnalysis";
+import type { CombinedFrom } from "../types/measurements";
 import { NO_PREPARATION, inOrder, isBlank, isObject, readSession, type DataSource, type SavedSession } from "./analysisChoices";
+import { readCombinedFrom } from "./measurements";
 
 /** One data file of the thesis, or a copy of one, with a preparation and choices of its own. It holds no rows. */
 export interface DataEntry {
@@ -13,6 +15,8 @@ export interface DataEntry {
   madeAt: string;
   /** As it was when the person left it. What is changed in the open one waits in the automatic saving until then. */
   work: SavedSession;
+  /** Set for a file that the app made from several measurements of the same people. */
+  combined?: CombinedFrom;
 }
 
 /** The data files of one thesis. The fictional sample is for practice and never stands here. */
@@ -70,8 +74,14 @@ export function withCopy(shelf: DataShelf, of: string, name: string, work: Saved
 /** The file was found at another place, so everything that was read from the old one is there too. */
 export const withPlace = (shelf: DataShelf, from: string, to: string): DataShelf => ({
   ...shelf,
-  all: shelf.all.map((e) => (e.work.source.type === "file" && samePlace(e.work.source.path, from) ? { ...e, work: { ...e.work, source: { type: "file", path: to } } } : e)),
+  all: shelf.all.map((e) => {
+    const work: SavedSession = e.work.source.type === "file" && samePlace(e.work.source.path, from) ? { ...e.work, source: { type: "file", path: to } } : e.work;
+    const isSource = e.combined?.times.some((t) => samePlace(t.path, from));
+    return work === e.work && !isSource ? e : { ...e, work, ...(e.combined && { combined: { ...e.combined, times: e.combined.times.map((t) => (samePlace(t.path, from) ? { ...t, path: to } : t)) } }) };
+  }),
 });
+
+export const withCombined = (shelf: DataShelf, id: string, combined: CombinedFrom): DataShelf => ({ ...shelf, all: shelf.all.map((e) => (e.id === id ? { ...e, combined } : e)) });
 
 const plainName = (name: string) => name.normalize("NFC").trim().toLowerCase();
 /** "X - copy", then "X - copy (2)". A copy of a copy is called after the first one. */
@@ -89,7 +99,7 @@ export function copyName(shelf: DataShelf, entry: DataEntry, ending: string): st
 export const isPrepared = ({ preparation: p }: SavedSession) => p !== undefined && ([p.mends, p.orders, p.excluded, p.missing, p.codings, p.themes, p.axes].some((part) => (part?.length ?? 0) > 0) || Boolean(p.joined));
 const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.preparation ?? NO_PREPARATION, inOrder) === JSON.stringify(b.preparation ?? NO_PREPARATION, inOrder);
 /** Whether the person did more with it than look. */
-const isWorkedOn = ({ name, from, work }: DataEntry) => name !== null || from !== null || isPrepared(work);
+const isWorkedOn = ({ name, from, work, combined }: DataEntry) => name !== null || from !== null || combined !== undefined || isPrepared(work);
 /** The order of the answers is no decision of the person. */
 const isOrdinary = ({ answerOrder: _, ...reading }: Reading) => sameReading(reading, null);
 /** Only opened, with nothing done in it and nothing decided about how it is read. */
@@ -106,7 +116,8 @@ export function readShelf(raw: unknown, work: SavedSession | null): DataShelf {
   const all = (isObject(raw) && Array.isArray(raw.all) ? raw.all : []).flatMap((e): DataEntry[] => {
     const kept = isObject(e) && readSession(e.work);
     if (!kept || typeof e.id !== "string" || typeof e.madeAt !== "string") return [];
-    return [{ id: e.id, name: typeof e.name === "string" ? e.name : null, from: typeof e.from === "string" ? e.from : null, madeAt: e.madeAt, work: kept }];
+    const combined = readCombinedFrom(e.combined);
+    return [{ id: e.id, name: typeof e.name === "string" ? e.name : null, from: typeof e.from === "string" ? e.from : null, madeAt: e.madeAt, work: kept, ...(combined && { combined }) }];
   });
   if (all.length === 0) return work ? withOpen(NO_SHELF, work) : NO_SHELF;
   const open = isObject(raw) && all.some((e) => e.id === raw.open) ? (raw.open as string) : null;

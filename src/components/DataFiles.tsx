@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Copy, FileSpreadsheet, FolderOpen, PencilLine, X } from "lucide-react";
+import { Copy, FileSpreadsheet, FolderOpen, Layers, PencilLine, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { dataFilesText } from "../i18n/dataFiles";
+import { measurementsText } from "../i18n/measurements";
 import { thesesText } from "../i18n/theses";
 import { copyName, nameOf, openEntry, type DataEntry } from "../views/dataShelf";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
@@ -87,9 +88,10 @@ export function takeOut(session: Session, outputs: Outputs, id?: string) {
 }
 
 /** The data files of the thesis and their copies, each with its own preparation, and the way from one to another. */
-export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: ReturnType<typeof useDataActs>["ask"] }> = ({ session, outputs, onAsk }) => {
+export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: ReturnType<typeof useDataActs>["ask"]; onCompare: (columns: string[]) => void }> = ({ session, outputs, onAsk, onCompare }) => {
   const { locale } = useI18n();
   const t = dataFilesText[locale];
+  const m = measurementsText[locale];
   const { shelf, removedData } = outputs;
   const { data, source, offer, busy, switched } = session;
   const isOpen = (e: DataEntry) => e.id === shelf.open && data !== null && source?.type === "file";
@@ -98,6 +100,7 @@ export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: Re
   const entries = (e: DataEntry): Entry[] => [
     { id: "open", label: t.open, icon: FolderOpen, off: isOpen(e) ? t.openNow : wait, run: () => session.openEntry(e.id) },
     { id: "copy", label: t.duplicateAct, icon: Copy, off: wait, run: () => onAsk("copy", e) },
+    ...(e.combined ? [{ id: "combine", label: m.again, icon: Layers, off: wait, run: () => session.measure(m.names, e) }] : []),
     { id: "rename", label: t.rename, icon: PencilLine, run: () => onAsk("name", e) },
     "line",
     { id: "remove", label: t.remove, hint: t.removeHint, icon: X, off: isOpen(e) ? t.openNow : wait, run: () => takeOut(session, outputs, e.id) },
@@ -108,7 +111,12 @@ export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: Re
     <>
       {switched && openEntry(shelf) && (
         <div className="callout callout-ok thesis-notice" role="status">
-          <p>{switched.what === "copied" ? t.nowIn(switched.name) : t.returned(switched.name)}</p>
+          <p>{switched.what === "copied" ? t.nowIn(switched.name) : switched.what === "combined" ? m.done(switched.name) : t.returned(switched.name)}</p>
+          {switched.pair && switched.pair.length > 1 && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => onCompare(switched.pair!)} disabled={busy !== null}>
+              {m.compare}
+            </button>
+          )}
           {original && (
             <button type="button" className="btn btn-sm" onClick={() => session.openEntry(original.id)} disabled={busy !== null}>
               {t.original}

@@ -100,7 +100,7 @@ pub struct SmallGroup {
 
 /// A text without the differences that a typist does not notice. Signs that make another answer of it
 /// stay: A+ is not A, and "< 5" is not 5.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let text: String = (text.trim().chars())
         .filter(|c| !matches!(c, '\u{64b}'..='\u{652}' | 'ـ' | '\u{200c}'..='\u{200f}'))
         .map(|c| match c {

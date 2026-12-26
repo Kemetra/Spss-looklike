@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Play, Rows3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3 } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -45,6 +45,8 @@ import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
 import { FileNotes, NamesRow, PracticeNotice } from "../components/FileNotes";
 import { NewerFile } from "../components/NewerFile";
+import { measurementsText } from "../i18n/measurements";
+import { MeasurementsPanel } from "./MeasurementsPanel";
 import { dataFilesText } from "../i18n/dataFiles";
 import { importText } from "../i18n/import";
 import { isLinked } from "./chapter";
@@ -760,7 +762,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   );
 
   /** While a file is looked at, the page is about the file. */
-  const analysing = tab === "analyse" && !look;
+  const { measuring } = session;
+  const analysing = tab === "analyse" && !look && !measuring;
+  const m = measurementsText[locale];
+  /** The first score of each measurement, side by side in the comparison of the same people. */
+  const compareTimes = (columns: string[]) => {
+    change({ kind: "repeated", chosen: columns });
+    setTab("analyse");
+  };
   const notices = (
     <>
       {(fileChanged || lostSteps.length > 0) && (
@@ -793,7 +802,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         <h1 className="page-title">{analysing ? t.analyseTitle : t.title}</h1>
         <p className="page-subtitle">{analysing ? t.subtitle : tx("Open your file, check it and prepare it. The file itself is never changed and never leaves this computer.", "افتح ملفك وراجعه وجهّزه. الملف نفسه لا يتغير ولا يخرج من جهازك.")}</p>
       </div>
-      {!look && (
+      {!look && !measuring && (
         <div className="page-actions">
           {analysing && (
             <button type="button" className="btn" onClick={() => setShowPublished(!showPublished)}>
@@ -827,6 +836,15 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         {notices}
         {picking && sampleNotice}
         {picking ? pickingPanel : workPanel}
+      </div>
+    );
+  }
+
+  if (measuring) {
+    return (
+      <div className="stack stack-page" ref={page}>
+        {header}
+        <MeasurementsPanel session={session} outputs={outputs} />
       </div>
     );
   }
@@ -927,6 +945,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             )}
           </div>
+          {!look.older && look.summary.sheets.length > 1 && !/\.z?sav$/i.test(look.summary.fileName) && (
+            <p className="callout row-wrap">
+              <span>{m.sheets}</span>
+              <button type="button" className="btn btn-sm" onClick={() => session.measureLooked(m.names)} disabled={busy !== null}>
+                {m.sheetsGo}
+              </button>
+            </p>
+          )}
           {!look.older && (
             <div className="row-wrap">
               <strong>{look.summary.encoding ? t.look.question : t.look.questionPlain}</strong>
@@ -964,6 +990,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               <button type="button" className="btn btn-sm" onClick={() => acts.ask("copy", entry)} disabled={busy !== null}>
                 <Copy size={14} aria-hidden="true" />
                 {dataFilesText[locale].duplicate}
+              </button>
+            )}
+            {source?.type === "file" && !data.joined && (
+              <button type="button" className="btn btn-sm" onClick={() => session.measure(m.names, entry?.combined && entry)} disabled={busy !== null}>
+                <Layers size={14} aria-hidden="true" />
+                {entry?.combined ? m.again : m.open}
               </button>
             )}
             {/* An SPSS file says itself where its names are. */}
@@ -1014,7 +1046,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         </section>
       )}
 
-      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} />}
+      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} onCompare={compareTimes} />}
       {acts.dialog}
 
       {data && !look && (
