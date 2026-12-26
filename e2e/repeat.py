@@ -28,14 +28,13 @@ def table(seed, header, order, extra=""):
     return "\n".join(lines) + "\n" + extra
 
 
-def every_kind(page, button, nav, shot):
-    """Every ready example on the sample questionnaire, and what can be asked about a regression, gives the same numbers again."""
-    result = page.locator("section[aria-label='النتيجة']")
-    settled = lambda: expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
-    nav("التحليل")
+def ask_everything(page, button):
+    """Every ready example on the made-up questionnaire, and three questions about a regression. Returns how many results there are."""
+    settled = lambda: expect(page.locator("section[aria-label='النتيجة']")).to_have_attribute("aria-busy", "false", timeout=60000)
+    shell.go(page, "analyse")
     button("جرّب استبيانًا جاهزًا").click()
-    expect(page.locator(".btn-sm").nth(10)).to_be_visible()
-    names = [n for n in page.locator(".btn-sm").all_inner_texts() if len(n) > 12]
+    page.locator(".da-examples button").first.wait_for(state="attached")
+    names = page.locator(".da-examples button").all_text_contents()
     assert len(names) > 10, names
     for name in names:
         shell.example(page, name)
@@ -57,9 +56,16 @@ def every_kind(page, button, nav, shot):
     ask.get_by_label("إلى", exact=True).fill("4")
     button("اسأل").click()
     page.get_by_role("region", name="الإجابة", exact=True).wait_for()
+    shell.about(page, "أشخاص جدد")
     button("اختبره").click()
+    page.get_by_role("region", name="هل يتوقع نتائج أشخاص جدد؟", exact=True).locator(".line-figure circle").first.wait_for()
+    return len(names) + 3
+
+
+def every_kind(page, button, nav, shot):
+    """Every ready example on the sample questionnaire, and what can be asked about a regression, gives the same numbers again."""
+    total = ask_everything(page, button)
     nav("المخرجات")
-    total = len(names) + 3
     expect(page.locator(".sidepanel .outline-item:not(.out-table)")).to_have_count(total, timeout=60000)
     shell.more(page, "كرّرها على ملف آخر")
     button("اقرأ نفس الملف من جديد").click()

@@ -889,9 +889,9 @@ function moveMap(map: MapChoice, newKey: (old: string) => string): MapChoice {
 const movePairs = (pairs: Choices["errors"], rename: (k: string) => string) =>
   pairs.map(([a, b]): [string, string] => [rename(a), rename(b)]).filter((p) => p.every(Boolean));
 
-export function moveChoices(saved: SavedSession, data: DatasetSummary): Choices {
-  const newKey = keyMover(saved, data);
-  const { choices } = saved;
+export const moveChoices = (saved: SavedSession, data: DatasetSummary): Choices => choicesBy(saved.choices, keyMover(saved, data));
+
+export function choicesBy(choices: Choices, newKey: (old: string) => string): Choices {
   const moved = <T,>(entries: Record<string, T>, rename: (k: string) => string) =>
     Object.fromEntries(Object.entries(entries).map(([k, v]) => [rename(k), v]).filter(([k]) => k !== "")) as Record<string, T>;
   return {

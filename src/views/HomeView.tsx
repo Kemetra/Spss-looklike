@@ -31,7 +31,10 @@ export const HomeView: React.FC<{
   /** How to get R, while it is missing. */
   rSetup?: React.ReactNode;
   theses: ReturnType<typeof useTheses>;
-}> = ({ analysis, outputs, planning, onOpen, onChooser, onOpenFile, rSetup, theses }) => {
+  onTemplate: () => void;
+  /** A template that is being saved or started from. */
+  template?: React.ReactNode;
+}> = ({ analysis, outputs, planning, onOpen, onChooser, onOpenFile, rSetup, theses, onTemplate, template }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const { data, offer, busy } = analysis;
@@ -106,6 +109,7 @@ export const HomeView: React.FC<{
       </section>
 
       {rSetup}
+      {template}
 
       <div className="home-parts">
         <section>
@@ -121,7 +125,7 @@ export const HomeView: React.FC<{
             </p>
           )}
         </section>
-        <ThesisList theses={theses} />
+        <ThesisList theses={theses} onTemplate={onTemplate} />
       </div>
     </div>
   );

@@ -124,3 +124,20 @@ it("copies a thesis that is not open, and never over the open one", async () => 
   await act(() => t.current.duplicate("/gone.tsout"));
   expect(t.current.notice?.wrong).toBe(true);
 });
+
+it("begins a thesis from a template only after the open one is settled, and leaves it alone when the person stays", async () => {
+  const startEmpty = vi.fn();
+  const then = vi.fn();
+  continueWith.mockClear();
+  const t = theses({ items: [{ id: "r" }] as unknown as Outputs["items"], startEmpty }, { snapshot: session() });
+  const work = session({ source: { type: "file", path: "/new.csv" } });
+  await act(() => t.current.begin(work, "study", then));
+  expect([t.current.asking, startEmpty.mock.calls.length, then.mock.calls.length]).toEqual([true, 0, 0]);
+  await act(() => t.current.answer("stay"));
+  expect([startEmpty.mock.calls.length, continueWith.mock.calls.length, then.mock.calls.length]).toEqual([0, 0, 0]);
+  await act(() => t.current.begin(work, "study", then));
+  await act(() => t.current.answer("leave"));
+  expect(startEmpty.mock.invocationCallOrder[0]).toBeLessThan(continueWith.mock.invocationCallOrder[0]);
+  expect(continueWith).toHaveBeenCalledWith(work);
+  expect(then).toHaveBeenCalledTimes(1);
+});

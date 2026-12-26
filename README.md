@@ -105,6 +105,7 @@ python3 e2e/comments_studies.py  # needs R and python-docx 1.2; a Word file with
 python3 e2e/comments_to_replies.py  # needs R and python-docx 1.2; uses a pretend model; from the comments of a Word file to the changes, the replies and the way back
 python3 e2e/repeat.py files  # needs R; the output list on another data file
 python3 e2e/repeat.py every_kind  # needs R; every ready example again, with the same numbers
+python3 e2e/template.py  # needs R; a template of a thesis: nothing private in the file, and the same numbers in other data. Add every_kind for every ready example
 python3 e2e/prepare_questionnaire.py  # needs R; data check, words to numbers, reversed items, axis scores, totals, two people in one row and their difference, people left out
 python3 scripts/reference_values.py  # needs numpy and scipy; recalculates the Python values of checks.json
 ```
