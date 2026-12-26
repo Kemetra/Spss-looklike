@@ -88,7 +88,7 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 
 ## 5. Checked on Windows, and `NOT RUN`
 
-"Checked" means that it runs by itself, on every change to the installer, on a GitHub Windows Server machine from which R and WebView2 were first removed, with the download addresses of WebView2 blocked (`first-journey` in [windows-installer.yml](../.github/workflows/windows-installer.yml), script `e2e/windows/first_journey.cjs`). Pictures of each step are kept with each run.
+"Checked" means that it runs by itself, on every change to the installer, on a GitHub Windows Server machine from which R and WebView2 were first removed, with the download addresses of WebView2 blocked (`first-journey` in [windows-installer.yml](../.github/workflows/windows-installer.yml), script `e2e/windows/first_journey.cjs`). Pictures of each step are kept with each run. For what no machine can check, such as the real Word, there is a list of 20 minutes for a person: [Try it yourself](TRY-IT-YOURSELF.md).
 
 | Step | Status |
 |---|---|
