@@ -57,7 +57,11 @@ describe("findings", () => {
       if (!p || r.analysis === "pls" || r.analysis === "ask" || name === "cfa") continue;
       // The arrows of this model are judged by their intervals, so the page gives those and leaves P to the table.
       if (r.analysis === "sem") {
-        expect(buildReport(r, "en").paragraphs.join(" ")).toContain("0.326, 95% interval 0.084 to 0.558");
+        const paths = r.tables.find((t) => t.id === "sem_paths")!;
+        const [b, low, high] = ["beta", "boot_low", "boot_high"].map((k) => paths.columns.findIndex((c) => c.key === k));
+        const clear = paths.rows.filter(({ cells }) => cells[low]! * cells[high]! > 0);
+        const lines = clear.map(({ cells }) => [b, low, high].map((i) => cells[i]!.toFixed(3)));
+        for (const [size, from, to] of lines) expect(buildReport(r, "en").paragraphs.join(" "), name).toContain(`${size}, 95% interval ${from} to ${to}`);
         continue;
       }
       // Without a clear sign that agreement matters, its sentence says so in words.

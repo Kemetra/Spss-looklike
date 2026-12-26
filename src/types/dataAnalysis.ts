@@ -531,6 +531,8 @@ export interface DataAnalysisResult {
   fileSha256: string;
   rVersion: string;
   appVersion: string;
+  /** The rules by which the numbers were calculated. Missing in results from before there was a second set of rules. */
+  engine?: number;
   ranAt: string;
 }
 

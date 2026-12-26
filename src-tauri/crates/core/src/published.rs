@@ -590,6 +590,7 @@ pub fn analyse_published(req: &PublishedRequest, rscript: &Path) -> CoreResult<D
         file_sha256: String::new(),
         r_version: String::new(),
         app_version: env!("CARGO_PKG_VERSION").into(),
+        engine: crate::data_analysis::ENGINE,
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
     let label = |reference: &str| resolve(&req.numbers, &names, reference);

@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { byNewRules } from "./engineRules";
 
 /** Words and sentences for people inside places, change over time, missing answers and hidden groups. */
 type Pair = readonly [en: string, ar: string];
@@ -68,7 +69,7 @@ export const FURTHER_WORDS: Record<string, Pair> = {
   before: ["Without the factors", "دون العوامل"],
   after: ["With the factors", "مع العوامل"],
   time: ["Time", "الوقت"],
-  start: ["At the first measurement", "عند القياس الأول"],
+  start: ["At the start", "عند البداية"],
   step: ["Change for each unit of time", "التغير لكل وحدة زمن"],
   leftover: ["Around each person's own line", "حول خط كل شخص"],
   start_step: ["Start and change", "البداية مع التغير"],
@@ -124,7 +125,7 @@ const HEADINGS: Record<string, Pair> = {
 };
 const ROWS: Record<string, Pair> = {
   "places|people": ["All", "الكل"],
-  "growth_coefficients|": ["at the first measurement", "عند القياس الأول"],
+  "growth_coefficients|": ["at the start", "عند البداية"],
   time: ["change for each unit of time", "التغير لكل وحدة زمن"],
   within: ["inside the place", "داخل المكان"],
   between: ["between places", "بين الأماكن"],
@@ -403,6 +404,8 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       "A person clearly went up or down when the 95% interval of their own change does not include zero. That change leans towards the average of similar people, and about one person in twenty may be placed wrongly by chance.",
       "يُعد الشخص مرتفعًا أو منخفضًا بوضوح إذا كانت فترة الثقة 95% لتغيره لا تشمل الصفر. وتغير كل شخص مقدَّر بالاستعانة بمتوسط من يشبهونه، وقد يُصنَّف نحو شخص من كل عشرين خطأً بالصدفة.",
     );
+    if (byNewRules(result)) foot("The start is the first measurement.", "البداية هي القياس الأول.");
+    else foot("The start is time 0.", "البداية هي الوقت 0.");
     const middle = result.notes.filter((x) => x.code === "centred").map((x) => x.detail.names[0]);
     if (middle.length > 0) foot(`The start and the change are for people at the average of: ${list(middle)}.`, `البداية والتغير محسوبان لمن هم عند متوسط: ${list(middle)}.`);
   }
@@ -461,12 +464,13 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
         "مجموعة واحدة هي أفضل وصف لهذه الإجابات (أقل BIC)، فلا توجد أدلة كافية على وجود أنواع. الفروق بين الأشخاص هنا تبدو متدرجة.",
       );
     } else {
-      if (result.further?.count == null) say(`${k} groups fit these answers best (lowest BIC).`, `العدد الأنسب لهذه الإجابات هو ${k} أنواع (أقل BIC).`);
-      else if (lowest !== k) say(`You chose ${k} groups. The best fit has ${lowest} (lowest BIC), so explain your choice.`, `اخترت ${k} أنواع. العدد الأنسب للبيانات هو ${lowest} (أقل BIC)، فوضّح سبب اختيارك.`);
-      else say(`You chose ${k} groups, which is also the best fit (lowest BIC).`, `اخترت ${k} أنواع، وهو أيضًا العدد الأنسب للبيانات (أقل BIC).`);
+      const [kinds, chosen] = k === 2 ? ["نوعان", "نوعين"] : [`${k} أنواع`, `${k} أنواع`];
+      if (result.further?.count == null) say(`${k} groups fit these answers best (lowest BIC).`, `العدد الأنسب لهذه الإجابات هو ${kinds} (أقل BIC).`);
+      else if (lowest !== k) say(`You chose ${k} groups. The best fit has ${lowest} (lowest BIC), so explain your choice.`, `اخترت ${chosen}. العدد الأنسب للبيانات هو ${lowest} (أقل BIC)، فوضّح سبب اختيارك.`);
+      else say(`You chose ${k} groups, which is also the best fit (lowest BIC).`, `اخترت ${chosen}، وهو أيضًا العدد الأنسب للبيانات (أقل BIC).`);
       const test = cell(find("profile_test"), 0, "p");
       if (test !== null && test >= 0.05) say(`There is no sufficient evidence that ${k} groups are better than ${k - 1} (${pText(test)}).`, `لا توجد أدلة كافية على أن ${k} أفضل من ${k - 1} (${pText(test)}).`);
-      if (test !== null && test < 0.05) say(`${k} groups describe the answers better than ${k - 1} (${pText(test)}).`, `${k} أنواع تصف الإجابات أفضل من ${k - 1} (${pText(test)}).`);
+      if (test !== null && test < 0.05) say(`${k} groups describe the answers better than ${k - 1} (${pText(test)}).`, `التقسيم إلى ${chosen} يصف الإجابات أفضل من ${k === 2 ? "مجموعة واحدة" : `التقسيم إلى ${k - 1}`} (${pText(test)}).`);
       const z = find("profile_z");
       sizes.rows.forEach((r, i) => {
         const far = z?.rows.map((x, j) => ({ name: x.label.names[0], z: cell(z, j, r.label.key) ?? 0 })) ?? [];

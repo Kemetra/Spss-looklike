@@ -1,4 +1,5 @@
 import { comparedWith, readableStep, stepText } from "./factorWords";
+import { byNewRules } from "./engineRules";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** Words and sentences for a result with many answers, a count, a waiting time, and a weighted sample. */
@@ -310,7 +311,7 @@ function describeAnswers(p: Parts) {
   foot("Odds are a chance divided by the chance of the rest, so an odds ratio is not a ratio of chances. Expected chance: the average over these people if all of them had this value and kept their other answers. Low and high are the 16th and 84th percentiles.", "الأرجحية هي الاحتمال مقسومًا على احتمال الباقي، لذلك فنسبة الأرجحية ليست نسبة بين احتمالين. الاحتمال المتوقع: المتوسط عند هؤلاء الأشخاص لو كانت لهم جميعًا هذه القيمة مع بقاء باقي إجاباتهم. منخفض ومرتفع هما المئينان 16 و84.");
 }
 
-function describeCounts(p: Parts) {
+function describeCounts(p: Parts, result: DataAnalysisResult) {
   const { say, foot, quote, find, notes, num, pText, share, outcome, ar, report } = p;
   const t = find("count_coefficients");
   const model = at(find("count_model"), 0, "p");
@@ -356,8 +357,8 @@ function describeCounts(p: Parts) {
   if (few) say(`The sample is small for this many factors. A common rule of thumb asks for about ${few} people.`, `العينة صغيرة بالنسبة إلى عدد العوامل. القاعدة الشائعة تطلب ${few} شخصًا تقريبًا.`);
   if (model !== null && model < 0.05) report.paragraphs.push(ar ? NOT_CAUSE[1] : NOT_CAUSE[0]);
   foot(
-    wide ? "Negative binomial regression (NB2) with a log link, by maximum likelihood; its spread is estimated from the data. Errors come from the observed information." : "Poisson regression with a log link, by maximum likelihood. The counts do not spread more than it allows, so the negative binomial model would be the same.",
-    wide ? "انحدار ذي الحدين السالب (NB2) برابط لوغاريتمي بطريقة الإمكان الأعظم، والتشتت مقدّر من البيانات. الأخطاء المعيارية من المعلومات المشاهدة (observed information)." : "انحدار بواسون برابط لوغاريتمي بطريقة الإمكان الأعظم. تشتت العدد ليس أكبر مما يسمح به، لذلك يعطي نموذج ذي الحدين السالب نفس النتيجة.",
+    wide ? `Negative binomial regression (NB2) with a log link, by maximum likelihood; its spread is estimated from the data.${byNewRules(result) ? " Errors come from the observed information." : ""}` : "Poisson regression with a log link, by maximum likelihood. The counts do not spread more than it allows, so the negative binomial model would be the same.",
+    wide ? `انحدار ذي الحدين السالب (NB2) برابط لوغاريتمي بطريقة الإمكان الأعظم، والتشتت مقدّر من البيانات.${byNewRules(result) ? " الأخطاء المعيارية من المعلومات المشاهدة (observed information)." : ""}` : "انحدار بواسون برابط لوغاريتمي بطريقة الإمكان الأعظم. تشتت العدد ليس أكبر مما يسمح به، لذلك يعطي نموذج ذي الحدين السالب نفس النتيجة.",
   );
   foot("A rate ratio of 1.20 means a count 20% larger. Expected count: the average over these people if all of them had this value and kept their other answers. Low and high are the 16th and 84th percentiles.", "نسبة المعدلين 1.20 تعني عددًا أكبر بنسبة 20%. العدد المتوقع: المتوسط عند هؤلاء الأشخاص لو كانت لهم جميعًا هذه القيمة مع بقاء باقي إجاباتهم. منخفض ومرتفع هما المئينان 16 و84.");
 }
@@ -498,7 +499,7 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
 export function describeLater(result: DataAnalysisResult, given: Tools): Report {
   const parts = tools(result, given);
   if (result.analysis === "many_answers") describeAnswers(parts);
-  else if (result.analysis === "counts") describeCounts(parts);
+  else if (result.analysis === "counts") describeCounts(parts, result);
   else if (result.analysis === "waiting") describeWaiting(parts, result);
   else if (result.analysis === "weighted") describeWeighted(parts, result);
   return parts.report;

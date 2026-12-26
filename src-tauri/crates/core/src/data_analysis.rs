@@ -817,6 +817,11 @@ pub struct ResultNote {
     pub detail: ResultLabel,
 }
 
+/// The rules by which the numbers are calculated. It goes up when the same request can give another number
+/// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
+/// rules. Results from before this field count as 1.
+pub const ENGINE: u32 = 2;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DataAnalysisResult {
@@ -861,6 +866,8 @@ pub struct DataAnalysisResult {
     pub file_sha256: String,
     pub r_version: String,
     pub app_version: String,
+    /// See [`ENGINE`].
+    pub engine: u32,
     pub ran_at: String,
 }
 
@@ -2451,6 +2458,7 @@ pub fn run_analysis(
         file_sha256: data.sha256.clone(),
         r_version: String::new(),
         app_version: env!("CARGO_PKG_VERSION").into(),
+        engine: ENGINE,
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
     result.notes = overlapping_columns(data, req);

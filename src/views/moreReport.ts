@@ -1,4 +1,5 @@
 import { describeFactors } from "./factorWords";
+import { byNewRules } from "./engineRules";
 import { forScale, scaleOf } from "./scaleName";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
@@ -546,7 +547,7 @@ function describeChoices({ result, say, foot, quote, list, find, notes, num, sha
     if (rest.length > 0) say(`There is no sufficient evidence of a difference between the groups in: ${list(rest)}.`, `لا توجد أدلة كافية على فرق بين المجموعات في: ${list(rest)}.`);
     const small = notes("small_choice");
     if (small.length > 0) foot(`Fisher's exact test is used where few people are expected in a cell: ${list(small.map(quote))}.`, `استُخدم اختبار فيشر الدقيق حيث العدد المتوقع في إحدى الخلايا قليل: ${list(small.map(quote))}.`);
-    const two = names.length === 2;
+    const two = names.length === 2 && byNewRules(result);
     foot(
       `Each choice is tested on its own (chi-square${two ? " with N - 1" : ""}), with the Holm correction for the number of choices.`,
       `كل اختيار له اختبار خاص به (مربع كاي${two ? ` بصيغة ${ltr("N - 1")}` : ""})، مع تصحيح هولم لعدد الاختيارات.`,

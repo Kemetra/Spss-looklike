@@ -1398,7 +1398,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   if (structure) {
     if (find("fornell_larcker")) {
       footnotes.push(L(["Fornell-Larcker: the diagonal is the square root of AVE, and the rest are correlations between the axes.", "فورنل-لاركر: القطر هو الجذر التربيعي لقيمة AVE، والباقي ارتباطات المحاور ببعضها."]));
-      if (result.analysis === "sem" && structure.paths.length > 0) {
+      if (find("sem_measurement") && structure.paths.length > 0) {
         footnotes.push(L(["These come from the measurement model, the same axes and items without the arrows, because the arrows would only show the correlations that they allow.", "وهي من نموذج القياس، أي نفس المحاور والفقرات بدون الأسهم، لأن الأسهم لا تُظهر إلا الارتباطات التي تسمح بها."]));
       }
     }

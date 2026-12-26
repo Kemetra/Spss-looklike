@@ -1,4 +1,5 @@
 import { comparedWith, readableStep, stepText } from "./factorWords";
+import { byNewRules } from "./engineRules";
 import { BELONGS } from "./foundAxes";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
@@ -490,9 +491,10 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         `Method: ${how?.extraction === "components" ? "principal components" : "principal axis factoring"} on the correlations${several ? `, with ${rotation} rotation and Kaiser normalisation` : ", without rotation"}. An item is counted in an axis from a loading of 0.40.`,
         `الطريقة: ${how?.extraction === "components" ? "المكونات الأساسية" : "المحاور الأساسية (Principal axis factoring)"} على مصفوفة الارتباط${several ? `، مع تدوير ${ltr(rotation)} وتسوية Kaiser` : "، بدون تدوير"}. تُحسب الفقرة ضمن المحور من تشبع ${ltr("0.40")}.`,
       );
+      const twice = byNewRules(result);
       foot(
-        "Parallel analysis: 500 random sets of the same size, 95th percentile, with a fixed start, so the same file gives the same numbers. It is done on the correlations, and again with what each item shares with the others in the diagonal.",
-        "التحليل الموازي: 500 مجموعة عشوائية بنفس الحجم، المئين 95، وبداية ثابتة، فنفس الملف يعطي نفس الأرقام. وهو يتم على مصفوفة الارتباط، ثم مرة أخرى مع وضع ما تشترك فيه كل فقرة مع الباقي في القطر.",
+        `Parallel analysis: 500 random sets of the same size, 95th percentile, with a fixed start, so the same file gives the same numbers.${twice ? " It is done on the correlations, and again with what each item shares with the others in the diagonal." : ""}`,
+        `التحليل الموازي: 500 مجموعة عشوائية بنفس الحجم، المئين 95، وبداية ثابتة، فنفس الملف يعطي نفس الأرقام.${twice ? " وهو يتم على مصفوفة الارتباط، ثم مرة أخرى مع وضع ما تشترك فيه كل فقرة مع الباقي في القطر." : ""}`,
       );
       const [left] = notes("large_residuals");
       if (left) foot(`Correlations between items that these axes miss by more than 0.05: ${left}%.`, `ارتباطات بين الفقرات تخطئها هذه المحاور بأكثر من ${ltr("0.05")}: ${ltr(`${left}%`)}.`);

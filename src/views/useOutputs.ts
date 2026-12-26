@@ -20,7 +20,7 @@ const EMPTY: OutputsDraft = { items: [], liveId: null, path: null, unsaved: fals
 
 /** Two runs of the same thing on the same answers, whenever they ran. */
 const sameRun = (a: { result: DataAnalysisResult; made: Made | null }, b: typeof a) => {
-  const said = ({ result, made }: typeof a) => JSON.stringify([{ ...result, ranAt: "", appVersion: "" }, made?.request ?? null], inOrder);
+  const said = ({ result, made }: typeof a) => JSON.stringify([{ ...result, ranAt: "", appVersion: "", engine: 0 }, made?.request ?? null], inOrder);
   return said(a) === said(b);
 };
 
