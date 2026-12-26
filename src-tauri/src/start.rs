@@ -137,6 +137,29 @@ pub fn could_not_start(problem: &str) {
     );
 }
 
+pub fn already_open() {
+    say(
+        "البرنامج مفتوح بالفعل في نافذة أخرى. أكمل شغلك فيها.\n\
+         نافذتان معًا تمسح إحداهما شغل الأخرى. إن كنت أغلقته الآن، فانتظر لحظة ثم افتحه مرة أخرى.\n\n\
+         The app is already open in another window. Go on with your work there.\n\
+         Two windows would wipe out each other's work. If you closed it just now, wait a moment and open it again.",
+        false,
+    );
+}
+
+pub fn started_without(damaged: &std::path::Path) {
+    say(
+        &format!(
+            "الشغل الذي يحتفظ به البرنامج على هذا الجهاز تلف ولم نتمكن من قراءته، غالبًا بسبب انقطاع الكهرباء، فبدأ البرنامج من غيره.\n\
+             ملفات رسائلك المحفوظة (tsout) وملفات بياناتك في مكانها ولم يتغير فيها شيء. افتح آخر ملف حفظته.\n\n\
+             The work that the app keeps on this computer was damaged and could not be read, most likely by a power cut, so the app started without it.\n\
+             Your saved theses (.tsout) and your data files are where you left them. Open the last one that you saved.\n\n{}",
+            damaged.display()
+        ),
+        false,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::arabic_in_order;

@@ -181,6 +181,12 @@ impl AppService {
         Ok(svc)
     }
 
+    /// Where the store of the app was put when it was damaged beyond opening. The app started without it.
+    pub fn damaged_store(&self) -> Option<PathBuf> {
+        let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        db.damaged.clone()
+    }
+
     pub fn open_in_memory(bridge_script_path: Option<PathBuf>) -> CoreResult<Self> {
         let store = SqliteStore::open_in_memory()?;
         Ok(Self {

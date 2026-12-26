@@ -87,3 +87,38 @@ fn an_r_that_never_answers_is_given_up_with_all_it_started() {
     std::thread::sleep(Duration::from_secs(4));
     assert!(!mark.exists(), "a process of that R was left running");
 }
+
+/// A power cut can leave the store of the app as zeros or as half a file, and the app must still open.
+#[test]
+fn a_damaged_store_is_set_aside_and_the_app_opens() {
+    type Damage = fn(Vec<u8>) -> Vec<u8>;
+    let damages: [(&str, Damage); 3] = [
+        ("zeros", |b| vec![0; b.len()]),
+        ("half", |b| b[..b.len() / 2].to_vec()),
+        ("another file", |_| b"not a store".repeat(500)),
+    ];
+    for (name, damage) in damages {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("بيانات البرنامج.sqlite");
+        let open = || AppService::open(&path, None).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let app = open();
+        app.save_outputs_draft(&serde_json::json!({"items": ["x"]}))
+            .unwrap();
+        assert_eq!(app.damaged_store(), None);
+        drop(app);
+        let bytes = damage(fs::read(&path).unwrap());
+        fs::write(&path, &bytes).unwrap();
+
+        let app = open();
+        assert_eq!(app.load_outputs_draft().unwrap(), None);
+        // Nothing is deleted: somebody may still get the work out of it.
+        let aside = app.damaged_store().expect(name);
+        assert_eq!(fs::read(aside).unwrap(), bytes);
+        app.save_outputs_draft(&serde_json::json!({"items": ["y"]}))
+            .unwrap();
+        drop(app);
+        let app = open();
+        assert_eq!(app.damaged_store(), None);
+        assert_eq!(app.load_outputs_draft().unwrap().unwrap()["items"][0], "y");
+    }
+}

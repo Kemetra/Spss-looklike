@@ -16,6 +16,7 @@ use thesis_studio_core::look::Look;
 use thesis_studio_core::measurements::{Combined, Combining, Written as CombinedFile};
 use thesis_studio_core::models::*;
 use thesis_studio_core::number_checks::NumberCheckResult;
+use thesis_studio_core::one_window;
 use thesis_studio_core::planning::{PlanResult, RehearsalPlan, SamplePlan, Saved};
 use thesis_studio_core::prepare::Preparation;
 use thesis_studio_core::r_code::{RCode, RCodeRequest};
@@ -33,6 +34,9 @@ use thesis_studio_link::{Answer, Call, Link};
 pub struct AppState {
     pub service: Arc<AppService>,
 }
+
+/// The window that was just closed may still be writing.
+const TIME_TO_CLOSE: std::time::Duration = std::time::Duration::from_secs(4);
 
 // `async` runs a command off the window's own thread. Without it, one slow command freezes the whole app.
 
@@ -980,18 +984,21 @@ fn link_extension(link: State<'_, Link>, dest: String) -> Result<(), String> {
     Ok(())
 }
 
+fn app_data(app: &tauri::App) -> std::path::PathBuf {
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("thesis-studio"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if !start::window_can_open() {
         return;
     }
-    let started = tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let app_data = app
-                .path()
-                .app_data_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("thesis-studio"));
+            let app_data = app_data(app);
             let db_path = app_data.join("thesis_studio_metadata.sqlite");
             let bridge = app.path().resource_dir().ok().map(|d| {
                 d.join("resources")
@@ -1006,6 +1013,9 @@ pub fn run() {
                     std::process::exit(1);
                 }
             };
+            if let Some(damaged) = service.damaged_store() {
+                start::started_without(&damaged);
+            }
             // Libraries are large, so they stay out of the folder that Windows may copy between computers.
             if let Ok(local) = app.path().app_local_data_dir() {
                 service.set_library_root(local.join("r-library"));
@@ -1127,8 +1137,15 @@ pub fn run() {
             link_answer,
             link_extension,
         ])
-        .run(tauri::generate_context!());
-    if let Err(e) = started {
-        start::could_not_start(&e.to_string());
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => return start::could_not_start(&e.to_string()),
+    };
+    // Held until the app ends. Where the disk cannot tell whether another window is open, the app opens as before.
+    let held = one_window::hold(&app_data(&app), TIME_TO_CLOSE);
+    if let Ok(None) = held {
+        return start::already_open();
     }
+    app.run(|_, _| {});
 }
