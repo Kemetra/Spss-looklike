@@ -55,6 +55,7 @@
 .key-term { color: var(--text-secondary); font-family: var(--font-read); font-size: 0.9375rem; font-style: italic; }
 .key-value { color: var(--text-primary); font-family: var(--font-read); font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.5; }
 .key-beside { flex-basis: 100%; color: var(--text-secondary); font-family: var(--font-read); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.key-beside bdi { white-space: nowrap; }
 .summary-body { display: grid; gap: 20px 32px; align-items: start; }
 .summary-body .da-figure { max-width: none; }
 .summary-body .da-figure figcaption { max-width: none; }
@@ -132,7 +133,9 @@
 .publish-number { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--text-sm); }
 .publish-number .input { width: 5rem; min-height: 34px; }
 /* The room is for the page: the choices stand over it in a few lines where it has no side to stand at. */
-@container result (min-width: 460px) and (max-width: 699px) {
+@container result (min-width: 460px) and (max-width: 879px) {
+  .publish-options { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 12px 24px; }
+  .publish-options > :is(fieldset:first-child, .publish-people) { grid-column: 1 / -1; }
   .publish-options > fieldset:first-child { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 6px; }
   .publish-options > fieldset:first-child legend { grid-column: 1 / -1; }
 }
@@ -161,6 +164,6 @@
 .publish-desk { padding: clamp(8px, 2.5%, 20px); background: var(--surface-canvas); border: 1px solid var(--border-subtle); overflow-x: auto; }
 .publish-page { min-height: 60vh; margin-inline: auto; padding: 64px; background: #fff; box-shadow: var(--shadow-lift); }
 .publish-page > h2 { margin-bottom: 14px; font-size: 1.125rem; line-height: 1.6; }
-@container result (min-width: 700px) {
+@container result (min-width: 880px) {
   .publish { grid-template-columns: 15.5rem minmax(0, 1fr); }
 }

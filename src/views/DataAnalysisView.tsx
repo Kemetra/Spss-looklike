@@ -425,6 +425,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     <WorkPanes
       wide={wide}
       alone={wide && !report && error === null}
+      done={report !== null}
       setupLabel={t.step2}
       strip={t.kinds[kind][0]}
       setup={

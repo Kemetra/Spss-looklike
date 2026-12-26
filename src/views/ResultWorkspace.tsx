@@ -70,7 +70,12 @@ const KeyStrip: React.FC<{ keys: KeyNumber[] }> = ({ keys }) => {
             </span>
             {k.beside && (
               <span className="key-beside">
-                <bdi dir={/\p{Script=Arabic}/u.test(k.beside) ? "auto" : "ltr"}>{k.beside}</bdi>
+                {k.beside.split(" · ").map((part, i) => (
+                  <React.Fragment key={part}>
+                    {i > 0 && " · "}
+                    <bdi dir={/\p{Script=Arabic}/u.test(part) ? "auto" : "ltr"}>{part}</bdi>
+                  </React.Fragment>
+                ))}
               </span>
             )}
           </dd>
@@ -113,8 +118,8 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
     <LookFrame>
       <div className="summary">
         {lead && <div className="summary-lead">{say(said[0])}</div>}
-        <KeyStrip keys={keys} />
         {model}
+        <KeyStrip keys={keys} />
         <div className={drawn && !model ? "summary-body has-figure" : "summary-body"}>
           {drawn && !model && (
             <div className="summary-figures">
@@ -339,7 +344,8 @@ export function ResultWorkspace<T extends string>({
     { id: "publish", label: tx("Publication", "معاينة النشر") },
   ];
   const shown = views.some((v) => v.id === view) || others.some((o) => o.id === view) ? view : "result";
-  const about = lines.length > 0 ? <ModelEquation lines={lines} /> : report.heading?.about ? <p className="rw-about">{listInOrder(terms(report.heading.about), locale)}</p> : null;
+  // The drawing says it better, and a large model would take many lines.
+  const about = lines.length > 0 && !explored ? <ModelEquation lines={lines} /> : report.heading?.about ? <p className="rw-about">{listInOrder(terms(report.heading.about), locale)}</p> : null;
   return (
     <div className={`rw${fresh ? "" : " da-stale"}`}>
       <header className="rw-head">

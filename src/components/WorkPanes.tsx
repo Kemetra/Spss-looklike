@@ -21,6 +21,8 @@ const keep = (key: string, value: string) => {
     // Private storage unavailable: the choice lasts for this session only.
   }
 };
+/** Less than this is no room for a result with a drawing and tables. */
+const RESULT_LEAST = 480;
 const within = (v: number) => Math.round(Math.min(SETUP.most, Math.max(SETUP.least, v)));
 
 interface Focus {
@@ -41,8 +43,10 @@ export const WorkPanes: React.FC<{
   wide?: boolean;
   /** There is no result yet, and the choices take the whole page. */
   alone?: boolean;
+  /** There is a result to read. */
+  done?: boolean;
   children: React.ReactNode;
-}> = ({ setupLabel, setup, strip, wide = false, alone = false, children }) => {
+}> = ({ setupLabel, setup, strip, wide = false, alone = false, done = false, children }) => {
   const { dir, tx } = useI18n();
   const key = wide ? `${WIDTH_KEY}-wide` : WIDTH_KEY;
   const usual = wide ? SETUP.wide : SETUP.usual;
@@ -63,6 +67,16 @@ export const WorkPanes: React.FC<{
     setWidth(next);
     keep(key, String(next));
   };
+
+  // In a small window the choices make room when the first result comes. That is not the person's choice, so it is not kept for the next time.
+  const taken = useRef(width);
+  useEffect(() => {
+    taken.current = width;
+  });
+  useEffect(() => {
+    const all = panes.current?.clientWidth ?? 0;
+    setFolded(read(FOLD_KEY) === "yes" || (done && all > 0 && all - taken.current < RESULT_LEAST));
+  }, [done]);
 
   // The menu and the bar above belong to the shell, which only needs to know that they are not wanted now.
   useEffect(() => {

@@ -7,7 +7,7 @@
 .xp-switch span { display: block; padding: 4px 13px; border-radius: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
 .xp-switch :checked + span { background: var(--surface-paper); color: var(--frame); font-weight: 600; box-shadow: var(--shadow-control); }
 .xp-switch :focus-visible + span { outline: 2px solid var(--border-focus); }
-.xp-written { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
+.xp-written { position: relative; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
 .xp-written .select { min-height: 34px; padding-block: 3px; font-size: var(--text-sm); }
 .xp-save { position: relative; margin-inline-start: auto; }
 .xp-save summary { list-style: none; }
@@ -102,8 +102,8 @@
 .xp-legend svg { flex: none; width: 30px; margin-top: 5px; }
 
 /* No room for words on the buttons, or for numbers beside the drawing */
-@container explorer (max-width: 700px) {
-  .xp-bar-top .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@container explorer (max-width: 760px) {
+  .xp-bar-top .btn span, .xp-written > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @container explorer (min-width: 520px) and (max-width: 819px) {
   .xp-facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
