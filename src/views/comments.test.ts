@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commentsText } from "../i18n/comments";
 import type { DataAnalysisResult, ThesisFile, WordComment } from "../types/dataAnalysis";
 import { HINTS, hintsFor, merge, numbersFor, readDesk, sourceOf, suggestedFor, tableOf, typedCards, type CommentCard } from "./comments";
-import { buildReplies } from "./commentsReport";
+import { buildReplies, stateIn } from "./commentsReport";
 import type { AnalysisItem } from "./outputs";
 import sample from "./testData/sampleResults.json";
 import type { CheckedNumber, CheckedTable } from "./thesisCheck";
@@ -114,5 +114,7 @@ it("writes a table for each person, and says what has no reply", () => {
     expect(tables[0].rows[0][1]).toContain(t.pageIn("12"));
     expect(tables[0].rows[0].slice(2)).toEqual(["Added to the table", t.states.done]);
     expect(tables[0].rows[1]).toEqual([`2. ${t.noText}`, "", t.noReply, t.states.todo]);
+    // A reply without a state was begun, and is not finished.
+    expect(stateIn({ ...desk[1], state: "todo", reply: "Half of it" }, locale)).toBe(t.begun);
   }
 });

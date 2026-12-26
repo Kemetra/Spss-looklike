@@ -2,6 +2,7 @@ import type { CommentsFile, ThesisFile, WordComment } from "../types/dataAnalysi
 import { isObject } from "./analysisChoices";
 import { findingsFor, findingsOf, fitting } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { readReading, type Reading } from "./commentReading";
 import type { CheckedTable } from "./thesisCheck";
 
 /** "kept": left as it is, for the reason in the reply. "ask": the person has to ask the supervisor first. */
@@ -31,11 +32,23 @@ export interface CommentCard {
   links: string[];
   /** The one that the app linked by the numbers of the table. */
   byNumbers: string | null;
+  /** What the assistant found in it. */
+  read?: Reading;
+  /** The changes of the study that answered it, and what each brought to the card. */
+  answers?: Answer[];
+}
+/** What the app added to a card after a change of the study, to take it away again on the way back. */
+export interface Answer {
+  /** The change, as the chapter has it. */
+  id: string;
+  text: string;
+  links: string[];
 }
 export type Desk = CommentCard[];
 
 const text = (x: unknown) => (typeof x === "string" ? x : "");
 const textOrNull = (x: unknown) => (typeof x === "string" ? x : null);
+const texts = (x: unknown) => (Array.isArray(x) ? x : []).filter((l): l is string => typeof l === "string");
 
 /** Saved cards. What cannot be read is left out: it must never keep the results of the list from opening. */
 export function readDesk(raw: unknown): Desk {
@@ -44,10 +57,12 @@ export function readDesk(raw: unknown): Desk {
     if (!isObject(c) || typeof c.id !== "string" || typeof c.text !== "string" || ids.has(c.id)) return [];
     ids.add(c.id);
     const replies = (Array.isArray(c.replies) ? c.replies : []).filter(isObject).map((r) => ({ author: text(r.author), date: textOrNull(r.date), text: text(r.text) }));
-    const links = (Array.isArray(c.links) ? c.links : []).filter((l): l is string => typeof l === "string");
+    const links = texts(c.links);
+    const read = readReading(c.read);
+    const answers = (Array.isArray(c.answers) ? c.answers : []).flatMap((a): Answer[] => (isObject(a) && typeof a.id === "string" ? [{ id: a.id, text: text(a.text), links: texts(a.links) }] : []));
     return [{
       id: c.id, file: textOrNull(c.file), author: text(c.author), date: textOrNull(c.date), text: c.text, quote: text(c.quote), passage: text(c.passage), heading: text(c.heading),
-      replies, answered: c.answered === true, state: CARD_STATES.find((s) => s === c.state) ?? "todo", reply: text(c.reply), page: text(c.page), links: [...new Set(links)], byNumbers: textOrNull(c.byNumbers),
+      replies, answered: c.answered === true, state: CARD_STATES.find((s) => s === c.state) ?? "todo", reply: text(c.reply), page: text(c.page), links: [...new Set(links)], byNumbers: textOrNull(c.byNumbers), ...(read && { read }), ...(answers.length > 0 && { answers }),
     }];
   });
 }

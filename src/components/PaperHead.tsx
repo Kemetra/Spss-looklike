@@ -20,7 +20,9 @@ export const PaperHead: React.FC<{
   savedText: (file: string) => string;
   /** What to do with the file. */
   hint?: string;
-}> = ({ says, only, files, saving, saved, savedText, hint }) => {
+  /** Another step comes before saving, so its button is not the filled one. */
+  later?: boolean;
+}> = ({ says, only, files, saving, saved, savedText, hint, later }) => {
   const { locale, tx } = useI18n();
   const { focused, setFocused } = useFocus();
   const name = focused ? tx("Show everything", "أظهر كل شيء") : only;
@@ -38,7 +40,7 @@ export const PaperHead: React.FC<{
             files.map((f, i) => {
               const usual = i === files.length - 1;
               return (
-                <button key={f.name} type="button" className={usual ? "btn btn-sm btn-primary" : "btn btn-sm"} onClick={f.save} disabled={saving !== false}>
+                <button key={f.name} type="button" className={usual && !later ? "btn btn-sm btn-primary" : "btn btn-sm"} onClick={f.save} disabled={saving !== false}>
                   <FileDown size={15} aria-hidden="true" />
                   {(usual && saving) || f.name}
                 </button>

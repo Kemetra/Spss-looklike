@@ -201,7 +201,7 @@ export function useOutputs() {
   const setPapers = useCallback((papers: Papers) => put({ ...now.current, papers, unsaved: true }), [put]);
 
   // A Word file that was being read, or a comparison of two sizes, can come back after other changes: each starts from the newest.
-  const setComments = useCallback((change: (desk: Desk) => Desk) => put({ ...now.current, comments: change(now.current.comments), unsaved: true }), [put]);
+  const setComments = useCallback((change: (desk: Desk, list: Pick<OutputsDraft, "chapter" | "items">) => Desk) => put({ ...now.current, comments: change(now.current.comments, now.current), unsaved: true }), [put]);
 
   const setPrior = useCallback((change: (prior: PriorBoard) => PriorBoard) => put({ ...now.current, prior: change(now.current.prior), unsaved: true }), [put]);
 

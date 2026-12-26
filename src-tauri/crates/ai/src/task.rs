@@ -102,6 +102,19 @@ pub enum Task {
         columns: Vec<ColumnInfo>,
         analyses: Vec<AnalysisInfo>,
     },
+    /// The comments of a supervisor in one request. Each becomes changes of its own.
+    Comments {
+        language: Language,
+        comments: Vec<Comment>,
+        #[serde(default)]
+        hypotheses: Vec<TestedHypothesis>,
+        #[serde(default)]
+        scales: Vec<Scale>,
+        #[serde(default)]
+        left_out: Vec<String>,
+        columns: Vec<ColumnInfo>,
+        analyses: Vec<AnalysisInfo>,
+    },
     Explain {
         language: Language,
         result: ResultText,
@@ -167,6 +180,15 @@ pub struct TestedHypothesis {
     pub analyses: Vec<String>,
 }
 
+/// A comment of a supervisor, without the name of who wrote it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Comment {
+    pub text: String,
+    /// The words of the thesis that it stands on.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub marked: String,
+}
+
 /// A hypothesis with what the app decided from its results.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DecidedHypothesis {
@@ -224,20 +246,9 @@ pub enum Reply {
         lost: usize,
         note: String,
     },
-    #[serde(rename_all = "camelCase")]
-    Change {
-        leave_out: Vec<LeaveOut>,
-        /// Columns whose people come back.
-        bring_back: Vec<String>,
-        join: Vec<Join>,
-        scales: Vec<ScaleChange>,
-        /// With 0 for a new hypothesis, or the place of the hypothesis that gets another analysis.
-        steps: Vec<Step>,
-        /// Words of the request that the app has no change for.
-        cannot: Vec<String>,
-        /// Changes that named something the app does not have.
-        dropped: usize,
-        note: String,
+    Change(Changes),
+    Comments {
+        comments: Vec<ReadComment>,
     },
     Text {
         segments: Vec<Segment>,
@@ -261,6 +272,32 @@ pub enum Reply {
     Themes {
         topics: Vec<Topic>,
     },
+}
+
+/// What one request asks to change.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Changes {
+    pub leave_out: Vec<LeaveOut>,
+    /// Columns whose people come back.
+    pub bring_back: Vec<String>,
+    pub join: Vec<Join>,
+    pub scales: Vec<ScaleChange>,
+    /// With 0 for a new hypothesis, or the place of the hypothesis that gets another analysis.
+    pub steps: Vec<Step>,
+    /// Words of the request that the app has no change for.
+    pub cannot: Vec<String>,
+    /// Changes that named something the app does not have.
+    pub dropped: usize,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ReadComment {
+    /// The place of the comment in the list that was sent, from 1.
+    pub number: usize,
+    #[serde(flatten)]
+    pub changes: Changes,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -356,6 +393,7 @@ const MAX_VARIABLES: usize = 30;
 const MAX_HYPOTHESES: usize = 24;
 const MAX_AXES: usize = 20;
 const MAX_CHANGES: usize = 12;
+const MAX_COMMENTS: usize = 40;
 const MAX_ITEMS: usize = 60;
 /// A shorter quote says nothing about where it stands.
 const MIN_QUOTE_LETTERS: usize = 8;
@@ -407,11 +445,22 @@ lacks something gets no step.";
 const HYPOTHESIS_RULES: &str = "The request is the numbered list of hypotheses. Propose one \
 analysis for each hypothesis, in their order, and put its number in hypothesis.";
 
-const CHANGE_RULES: &str = "The JSON holds a request of a student, or the comment of a \
+const REQUEST_RULES: &str = "The JSON holds a request of a student, or the comment of a \
 supervisor, about a study that was analysed already. It also holds the hypotheses with their \
 analyses, the scales, the columns of the data file, and the analyses of the program. Turn the \
-request into changes, and into no change that it does not ask for. \
-In leave_out, list who is to be left out, one column each. Copy the words of the request that say \
+request into changes, and into no change that it does not ask for.";
+
+const COMMENT_RULES: &str =
+    "The JSON holds the numbered comments of a supervisor on the thesis of \
+a student, about a study that was analysed already. In marked stand the words of the thesis that a \
+comment is about. It also holds the hypotheses with their analyses, the scales, the columns of the \
+data file, and the analyses of the program. In comments, give every comment one entry, in their \
+order, with its number in at. Read each comment as a request of its own: turn it into changes, and \
+into no change that it does not ask for. Many comments ask for no other analysis, such as those \
+about wording, references or layout. Leave all the lists of such a comment empty, also cannot, and \
+say in its note in at most ten words what it asks for.";
+
+const CHANGE_RULES: &str = "In leave_out, list who is to be left out, one column each. Copy the words of the request that say \
 who into exact. For a numeric column put a limit in below to leave out everyone under it, or in \
 above to leave out everyone over it. For other columns list in answers what those people answered, \
 as the request says it. Use an empty string for a limit and an empty list for answers that are not \
@@ -514,24 +563,44 @@ impl Task {
                 if request.is_empty() || columns.is_empty() || analyses.is_empty() {
                     return Err(AiError::NothingToSend);
                 }
-                let hypotheses = hypotheses
-                    .iter()
-                    .enumerate()
-                    .map(|(i, hypothesis)| NumberedHypothesis {
-                        number: i + 1,
-                        hypothesis,
-                    })
-                    .collect();
                 let content = pretty(&ChangeContent {
                     request,
-                    hypotheses,
-                    scales,
-                    left_out,
-                    columns,
-                    analyses,
+                    study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
                 })?;
                 (
-                    format!("{CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    format!("{REQUEST_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    *language,
+                    content,
+                )
+            }
+            Self::Comments {
+                language,
+                comments,
+                hypotheses,
+                scales,
+                left_out,
+                columns,
+                analyses,
+            } => {
+                if comments.iter().all(|c| c.text.trim().is_empty())
+                    || columns.is_empty()
+                    || analyses.is_empty()
+                {
+                    return Err(AiError::NothingToSend);
+                }
+                let content = pretty(&CommentsContent {
+                    comments: comments
+                        .iter()
+                        .enumerate()
+                        .map(|(i, comment)| NumberedComment {
+                            number: i + 1,
+                            comment,
+                        })
+                        .collect(),
+                    study: StudyContent::of(hypotheses, scales, left_out, columns, analyses),
+                })?;
+                (
+                    format!("{COMMENT_RULES} {CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
                     *language,
                     content,
                 )
@@ -703,36 +772,8 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                 ("variables", between(0, MAX_VARIABLES, text())),
             ])
         };
-        Some(match self {
-            Self::Explain { .. } | Self::Draft { .. } => return None,
-            Self::Plan { .. } => {
-                object(&[("steps", between(0, MAX_STEPS, step())), ("note", text())])
-            }
-            Self::Map { .. } => object(&[
-                (
-                    "asked",
-                    between(
-                        0,
-                        MAX_HYPOTHESES,
-                        object(&[("at", number()), ("exact", text()), ("lacks", text())]),
-                    ),
-                ),
-                (
-                    "axes",
-                    between(
-                        0,
-                        MAX_AXES,
-                        object(&[
-                            ("items", between(0, MAX_ITEMS, text())),
-                            ("name", text()),
-                            ("reversed", between(0, MAX_ITEMS, text())),
-                        ]),
-                    ),
-                ),
-                ("note", text()),
-                ("steps", between(0, MAX_HYPOTHESES, step())),
-            ]),
-            Self::Change { .. } => object(&[
+        let change = || {
+            vec![
                 ("bring_back", between(0, MAX_CHANGES, text())),
                 ("cannot", between(0, MAX_CHANGES, text())),
                 (
@@ -775,7 +816,45 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                     ),
                 ),
                 ("steps", between(0, MAX_STEPS, step())),
+            ]
+        };
+        Some(match self {
+            Self::Explain { .. } | Self::Draft { .. } => return None,
+            Self::Plan { .. } => {
+                object(&[("steps", between(0, MAX_STEPS, step())), ("note", text())])
+            }
+            Self::Map { .. } => object(&[
+                (
+                    "asked",
+                    between(
+                        0,
+                        MAX_HYPOTHESES,
+                        object(&[("at", number()), ("exact", text()), ("lacks", text())]),
+                    ),
+                ),
+                (
+                    "axes",
+                    between(
+                        0,
+                        MAX_AXES,
+                        object(&[
+                            ("items", between(0, MAX_ITEMS, text())),
+                            ("name", text()),
+                            ("reversed", between(0, MAX_ITEMS, text())),
+                        ]),
+                    ),
+                ),
+                ("note", text()),
+                ("steps", between(0, MAX_HYPOTHESES, step())),
             ]),
+            Self::Change { .. } => object(&change()),
+            Self::Comments { comments, .. } => object(&[(
+                "comments",
+                between(1, comments.len().clamp(1, MAX_COMMENTS), {
+                    // The number of the comment comes first, also in the order of the alphabet.
+                    object(&[vec![("at", number())], change()].concat())
+                }),
+            )]),
             Self::Answer { .. } => object(&[
                 (
                     "sentences",
@@ -848,7 +927,26 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                     columns,
                     analyses,
                 };
-                Ok(read_change(raw, request, &known))
+                Ok(Reply::Change(read_change(raw, request, &known)))
+            }
+            Self::Comments {
+                comments,
+                hypotheses,
+                scales,
+                left_out,
+                columns,
+                analyses,
+                ..
+            } => {
+                let raw: RawComments = read_json(text)?;
+                let known = Known {
+                    hypotheses: hypotheses.len(),
+                    scales,
+                    left_out,
+                    columns,
+                    analyses,
+                };
+                Ok(read_comments(raw, comments, &known))
             }
             Self::Explain { .. } | Self::Draft { .. } => {
                 let text = text.trim();
@@ -1016,9 +1114,9 @@ struct NumberedHypothesis<'a> {
     hypothesis: &'a TestedHypothesis,
 }
 
+/// The study that a change is about: its names, and no result.
 #[derive(Serialize)]
-struct ChangeContent<'a> {
-    request: &'a str,
+struct StudyContent<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hypotheses: Vec<NumberedHypothesis<'a>>,
     #[serde(skip_serializing_if = "<[Scale]>::is_empty")]
@@ -1027,6 +1125,51 @@ struct ChangeContent<'a> {
     left_out: &'a [String],
     columns: &'a [ColumnInfo],
     analyses: &'a [AnalysisInfo],
+}
+
+impl<'a> StudyContent<'a> {
+    fn of(
+        hypotheses: &'a [TestedHypothesis],
+        scales: &'a [Scale],
+        left_out: &'a [String],
+        columns: &'a [ColumnInfo],
+        analyses: &'a [AnalysisInfo],
+    ) -> Self {
+        let hypotheses = (hypotheses.iter().enumerate())
+            .map(|(i, hypothesis)| NumberedHypothesis {
+                number: i + 1,
+                hypothesis,
+            })
+            .collect();
+        Self {
+            hypotheses,
+            scales,
+            left_out,
+            columns,
+            analyses,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ChangeContent<'a> {
+    request: &'a str,
+    #[serde(flatten)]
+    study: StudyContent<'a>,
+}
+
+#[derive(Serialize)]
+struct NumberedComment<'a> {
+    number: usize,
+    #[serde(flatten)]
+    comment: &'a Comment,
+}
+
+#[derive(Serialize)]
+struct CommentsContent<'a> {
+    comments: Vec<NumberedComment<'a>>,
+    #[serde(flatten)]
+    study: StudyContent<'a>,
 }
 
 #[derive(Serialize)]
@@ -1342,6 +1485,18 @@ struct RawChange {
 }
 
 #[derive(Deserialize)]
+struct RawComments {
+    comments: Vec<RawComment>,
+}
+
+#[derive(Deserialize)]
+struct RawComment {
+    at: usize,
+    #[serde(flatten)]
+    changes: RawChange,
+}
+
+#[derive(Deserialize)]
 struct RawJoin {
     #[serde(default)]
     answers: Vec<String>,
@@ -1402,7 +1557,25 @@ struct Known<'a> {
     analyses: &'a [AnalysisInfo],
 }
 
-fn read_change(raw: RawChange, request: &str, known: &Known) -> Reply {
+/// The changes of each comment, once each. One that the reply passes over is not there.
+fn read_comments(raw: RawComments, comments: &[Comment], known: &Known) -> Reply {
+    let mut read: Vec<ReadComment> = Vec::new();
+    for RawComment { at, changes } in raw.comments {
+        let Some(comment) = at.checked_sub(1).and_then(|i| comments.get(i)) else {
+            continue;
+        };
+        if !read.iter().any(|r| r.number == at) {
+            read.push(ReadComment {
+                number: at,
+                changes: read_change(changes, &comment.text, known),
+            });
+        }
+    }
+    read.sort_unstable_by_key(|r| r.number);
+    Reply::Comments { comments: read }
+}
+
+fn read_change(raw: RawChange, request: &str, known: &Known) -> Changes {
     let asked = raw.bring_back.len()
         + raw.cannot.len()
         + raw.join.len()
@@ -1509,7 +1682,7 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Reply {
         .collect();
     let kept =
         bring_back.len() + cannot.len() + join.len() + leave_out.len() + scales.len() + steps.len();
-    Reply::Change {
+    Changes {
         dropped: asked - kept,
         leave_out,
         bring_back,
