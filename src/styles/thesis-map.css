@@ -47,6 +47,9 @@
   cursor: pointer;
 }
 .tm-file-remove:hover { background: var(--surface-subtle); color: var(--text-primary); }
+.tm-offer { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.tm-offer .sheet-meta { max-width: 40rem; text-wrap: balance; }
+.tm-example { margin-block-end: var(--sp-4); }
 .tm-paste { justify-items: center; }
 .tm-paste > .row-wrap { justify-content: center; gap: 4px 28px; }
 .tm-paste > form { width: 100%; }

@@ -63,6 +63,8 @@ const ROLE_AR = "(?:\\s+(?:ال)?(?:مستقل|تابع|وسيط|معدّ?ل|ر�
 /** "المحور الأول:", "Section 2 -", "مقياس": a part of the questionnaire, and in the second group a part of a part. */
 const PART = new RegExp(`^\\s*(?:[\\d٠-٩]+(?:\\.[\\d٠-٩]+)+\\.?\\s+)?(?:(?:[\\d٠-٩]+|[\\p{L}])\\s*[-–—.)]\\s*)?(?:(${PLACE})\\s*[:：.)–-]\\s*)?(?:((?:ال)?(?:محور|مقياس|استبيان|استبان[ةه]|جزء|قسم|متغير${ROLE_AR}?)|axis|section|part|scale|questionnaire|(?:(?:the\\s+)?(?:${ROLE})\\s+)?variable)|((?:ال)?(?:بعد|بُعد|مجال)|dimension|domain|sub-?scale|factor))(?:\\s+(?:${PLACE})(?![\\p{L}\\d]))?\\s*[:：.–—-]*\\s*`, "iu");
 const NUMBERED = /^\s*\(?(?:[\d٠-٩]+|[\p{L}])\s*[-–—.):]\s*/u;
+/** What many files put before the statement: "Ease 3: ", "Q3. ", "SAT_3 - ". */
+const ITEM_CODE = /^\s*\p{L}[\p{L}\s_]{0,24}?[\s_.-]*[\d٠-٩]+\s*[-–—.):：]\s*/u;
 /** The heads of a table of statements. */
 const HEADS = /^(?:م|رقم|الرقم|ت|#|no|n|number|(?:ال)?(?:عباره|عبارات|فقره|فقرات|بند|بنود|مفرده|مفردات|سؤال|اسئله|محور|بعد|درجه الموافقه|الاستجابه|ملاحظات)|items?|statements?|questions?|codes?|dimension|axis|response|notes?)$/;
 /** Whether a name is only a code, such as "x1", "SAT" or "Item". */
@@ -106,14 +108,17 @@ function matcher(data: DatasetSummary, columns: DataColumn[]): (line: string) =>
   const exact = new Map<string, string | null>();
   const labels: { key: string; plain: string; stems: Set<string>[] }[] = [];
   const own = (text: string) => plainText(text.replace(NUMBERED, "")).replace(/^\p{N}+ /u, "");
-  for (const c of columns)
-    for (const text of [questionName(data, c), c.description ?? "", /\[(.+)\]\s*$/s.exec(questionName(data, c))?.[1] ?? ""]) {
+  for (const c of columns) {
+    const name = questionName(data, c);
+    const texts = [name, c.description ?? "", /\[(.+)\]\s*$/s.exec(name)?.[1] ?? ""];
+    for (const text of new Set([...texts, ...texts.map((t) => t.replace(ITEM_CODE, ""))])) {
       const plain = own(text);
       if (plain.split(" ").length < 2) continue;
       // Two columns with one text are neither.
       exact.set(plain, exact.has(plain) && exact.get(plain) !== c.key ? null : c.key);
       labels.push({ key: c.key, plain, stems: plain.split(" ").map(stemsOf) });
     }
+  }
   const near = (plain: string): string | null => {
     const words = plain.split(" ").map(stemsOf);
     if (words.length < 4) return null;

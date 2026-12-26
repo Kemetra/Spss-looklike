@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { Check, FileSpreadsheet, FileText, ListTodo, Lock, Plus, Send, Waypoints, X, type LucideIcon } from "lucide-react";
+import { Check, FileSpreadsheet, FileText, FlaskConical, ListTodo, Lock, Plus, Send, Waypoints, X, type LucideIcon } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { pickDataFileDialog, pickOpenFileDialog } from "../api/client";
 import { AiSend, receiverOf } from "../components/AiSend";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainThesisError } from "../i18n/thesis";
+import { mapExample } from "../i18n/mapExample";
 import { quoted, shortList } from "../i18n/mends";
 import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
@@ -54,11 +55,13 @@ export const MapStart: React.FC<{
   chapter: Chapter | null;
   /** The results that are there already. */
   onBack: (() => void) | null;
+  /** Opens an invented study. null: the person has begun already. */
+  onExample: (() => void) | null;
   onSettings: () => void;
   onData: () => void;
   /** The page with everything that was found in the answers. */
   onCheck: () => void;
-}> = ({ map, session, chapter, onBack, onSettings, onData, onCheck }) => {
+}> = ({ map, session, chapter, onBack, onExample, onSettings, onData, onCheck }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].start;
   const { words } = questionnaireText[locale];
@@ -125,6 +128,16 @@ export const MapStart: React.FC<{
         <FileCard icon={FileSpreadsheet} name={data?.fileName ?? null} label={t.data} hint={t.dataHint} facts={data ? t.dataFacts(data.rows, fileColumnNames(data).length) : ""} ready={t.dataReady} disabled={busy} onPick={pickData} />
         <FileCard icon={ListTodo} name={questionnaire?.fileName ?? null} label={t.questionnaire} hint={t.questionnaireHint} facts={questionnaire ? t.words(questionnaire.words) : ""} ready={t.dataReady} disabled={busy} onPick={pickQuestionnaire} onRemove={map.dropQuestionnaire} removeLabel={t.remove(t.questionnaire)} />
       </div>
+
+      {onExample && (
+        <div className="tm-offer">
+          <button type="button" className="btn" onClick={onExample} disabled={busy}>
+            <FlaskConical size={16} aria-hidden="true" />
+            {mapExample[locale].open}
+          </button>
+          <span className="sheet-meta">{mapExample[locale].hint}</span>
+        </div>
+      )}
 
       {data?.weightedBy && <p className="callout callout-warn">{dataAnalysisText[locale].work.weighted(data.weightedBy)}</p>}
       {data && <FilterNotice data={data} preparation={session.preparation} busy={busy} onLeaveOut={(excluded) => void session.prepare({ ...session.preparation, excluded }).then(setNotPrepared)} />}

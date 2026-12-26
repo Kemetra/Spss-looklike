@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { mapExample } from "../i18n/mapExample";
 import type { AiReply } from "../types/ai";
 import type { DatasetSummary, PlanFile, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
@@ -60,6 +61,7 @@ const planOf = (file: PlanFile): PlanText => {
   const sections = sectionsOf(file.lines);
   return { fileName: file.fileName, words: file.words, sections, ticked: tickedFirst(sections) };
 };
+const questionnaireOf = ({ fileName, words, lines }: PlanFile): QuestionnaireText => ({ fileName, words, lines: lines.map((l) => l.text) });
 /** Whether a new result answers the very question that an earlier one did. */
 const isSameQuestion = (a: OutputItem | undefined, b: OutputItem | undefined) =>
   a?.kind === "analysis" && b?.kind === "analysis" && a.made !== null && b.made !== null && JSON.stringify(a.made?.request) === JSON.stringify(b.made?.request);
@@ -120,10 +122,15 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     setPlan(sections.length > 0 ? { fileName: "", words: countWords(text), sections, ticked: sections.map((s) => s.id) } : null);
   };
   const readQuestionnaire = (path: string) =>
-    reading(async () => {
-      const read = await api.readPlan(path);
-      setQuestionnaire({ fileName: read.fileName, words: read.words, lines: read.lines.map((l) => l.text) });
-    });
+    reading(async () => setQuestionnaire(questionnaireOf(await api.readPlan(path))));
+  /** An invented study, whose texts take the same way as those of a file. */
+  const takeExample = async (locale: "ar" | "en") => {
+    const { plan: texts, questionnaire: asked } = mapExample[locale];
+    setError(null);
+    setPlan(planOf(texts));
+    setQuestionnaire(questionnaireOf(asked));
+    await session.openSample(locale);
+  };
   const tick = (id: number, on: boolean) => plan && setPlan({ ...plan, ticked: on ? [...plan.ticked, id] : plan.ticked.filter((x) => x !== id) });
   const chosen = plan?.sections.filter((s) => plan.ticked.includes(s.id)) ?? [];
 
@@ -201,8 +208,9 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     // A description that only the plan asks for has a line of its own, where it can be taken off.
     const usual = of.describe ? possible.filter((d) => !isExtra(d.kind)).map((d) => d.step) : [];
     const keys = new Set([...keysOfSteps([...wantedOf(of, of.data), ...usual], of, of.data), ...(outputs.chapter ? keysOfChapter(outputs.chapter, outputs.items) : [])]);
+    const open = sharedOutcomes(of).some((s) => !(s.outcome in of.together));
     return compareMethods(of.named, keys)
-      .map((m) => ({ ...m, offered: possible.some((d) => d.kind === m.extra) }))
+      .map((m) => ({ ...m, offered: possible.some((d) => d.kind === m.extra), asked: open && m.id === "multiple" && m.state !== "there" }))
       .filter((m) => of.describe || m.state === "there" || !(m.extra || isUsual(m.id)));
   };
   const methods = map?.state === "open" && map.named.length > 0 ? methodsOf(map) : [];
@@ -286,7 +294,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     /** The open file as it is, without what the map would add to it. */
     file: data,
     plan, questionnaire, map, busy, error, again, chosen, questions, ready, stale, offered, before, methods,
-    readPlan, pastePlan, readQuestionnaire, tick, receive, drawAlone, redraw, sayName, approve,
+    readPlan, pastePlan, readQuestionnaire, takeExample, tick, receive, drawAlone, redraw, sayName, approve,
     dropPlan: () => setPlan(null),
     dropQuestionnaire: () => setQuestionnaire(null),
     answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change } })),

@@ -43,7 +43,7 @@ const reply = (steps: AiStep[]): AiReply => ({
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
 let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange> };
-const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn() };
+const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn(), own: vi.fn() };
 
 const Page = () => {
   const outputs = useOutputs();
@@ -51,7 +51,7 @@ const Page = () => {
   const map = useThesisMap(session, outputs);
   const change = useMapChange(session, outputs);
   now = { session, outputs, map, change };
-  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} answers={0} onAnswers={on.answers} />;
+  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} answers={0} onAnswers={on.answers} empty={outputs.items.length === 0} onOwn={on.own} />;
 };
 const press = async (name: string | RegExp) => {
   const button = await screen.findByRole("button", { name });
@@ -191,7 +191,10 @@ describe("hypotheses with one outcome", () => {
     expect(within(question).getByText(methods)).toBeInTheDocument();
     expect(within(question).getByText("Your plan says, in “Statistical analysis”:")).toBeInTheDocument();
     alone();
+    // The plan's own method hangs on the answer, so the list does not call it missing before.
+    expect(screen.getByText(/^Your answer to the question about the hypotheses/)).toBeInTheDocument();
     fireEvent.click(within(question).getByLabelText("Each one alone"));
+    expect(screen.queryByText(/^Your answer to the question about the hypotheses/)).toBeNull();
     expect(within(question).queryByText(/what each factor adds/)).not.toBeInTheDocument();
     await press("Approve, and run 2 analyses");
     expect(chosen()).toEqual([["V3"], ["V4"]]);
@@ -692,5 +695,30 @@ describe("the methods that the plan names", () => {
     await begin(null);
     await press("Draw the map");
     expect(screen.queryByRole("region", { name: "What your plan says it will use" })).toBeNull();
+  });
+});
+
+describe("the ready example", () => {
+  const offer = "See it with a ready example";
+  it("fills the three cards at one press, and says that it is one until the person begins the own thesis", async () => {
+    localStorage.setItem("thesis-studio-ai", JSON.stringify({ ...loadAiSettings(), on: false }));
+    const sampled = vi.spyOn(api, "openSampleDataset").mockResolvedValue(data);
+    render(<Page />);
+    await press(offer);
+    expect(sampled).toHaveBeenCalledWith("en");
+    expect(screen.getByRole("button", { name: "Research plan: Example plan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Questionnaire: Example questionnaire" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: offer })).toBeNull();
+    await press("Draw the map");
+    expect(now.map.map!.rows).toHaveLength(5);
+    expect(screen.getByText(/This is an example with made-up answers/)).toBeInTheDocument();
+    await press("Start with my own thesis");
+    expect(on.own).toHaveBeenCalledOnce();
+  });
+
+  it("is not offered beside work of the person", async () => {
+    await begin(null);
+    expect(screen.queryByRole("button", { name: offer })).toBeNull();
+    expect(screen.queryByText(/This is an example/)).toBeNull();
   });
 });
