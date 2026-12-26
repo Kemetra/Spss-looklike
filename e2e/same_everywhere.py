@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""One result in every kind of file: each row, sentence, caution and note of the ready examples, as the report has them, in Word, Excel, PDF
+and the page for a browser, for each purpose of a file and in both languages. Then the slides, whose numbers must be numbers of the results.
+
+The report on the page is the measure. Nothing here calculates.
+Needs R, Playwright for Python, python-docx, openpyxl, python-pptx, lxml, pdftotext, and a debug build of preview_bridge. KEEP=folder keeps the files.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import openpyxl
+from docx import Document
+from lxml import html
+from playwright.sync_api import expect, sync_playwright
+from pptx import Presentation
+
+import shell
+from data_analysis import DESKTOP, ROOT, wait
+
+BRIDGE, UI = 14811, 14812
+PRESETS = ("publication", "review", "evidence")
+KINDS = ("docx", "xlsx", "pdf", "html")
+MARKS = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069]")
+NUMBER = re.compile(r"(?<![\w.])[-−]?\d*\.?\d+(?:e[-+]?\d+)?", re.I)
+
+# The app's own functions write the files, as its buttons do. Each is also returned as the report that went in, and as the one it was made from.
+SAVE = """async ([items, dests, locale, preset]) => {
+  const [{ buildReport }, { publication, newChoice, asHandedIn }, { saveReports, lookFor }, { getLook, numberTables }] = await Promise.all(
+    ['views/analysisReport.ts', 'views/publication.ts', 'views/saveReports.tsx', 'look.ts'].map((m) => import('/src/' + m)));
+  const reports = (all) => items.map((i) => asHandedIn(buildReport(i.result, locale, all)));
+  const told = {};
+  for (const [kind, dest] of Object.entries(dests)) {
+    const look = lookFor(kind, getLook());
+    const room = (kind === 'html' || kind === 'xlsx') && preset === 'evidence';
+    const made = reports(room).map((r) => numberTables(publication(r, newChoice(preset)), look));
+    await saveReports(dest, made, look);
+    told[kind] = made;
+  }
+  return { told, whole: reports(true) };
+}"""
+SLIDES = """async ([items, dest, locale]) => {
+  const [{ buildDeck }, { NO_PAPERS, readPapers }, { saveDeck }] = await Promise.all(['views/slides.ts', 'views/papers.ts', 'views/saveReports.tsx'].map((m) => import('/src/' + m)));
+  const deck = buildDeck(items, NO_PAPERS ?? readPapers(null), locale);
+  await saveDeck(dest, deck);
+  return deck;
+}"""
+
+
+def plain(text):
+    """Words and numbers without the signs that nobody sees, on one line."""
+    return re.sub(r"\s+", " ", MARKS.sub("", str(text)).replace("\u00a0", " ").replace("\u202f", " ")).strip()
+
+
+tight = lambda text: re.sub(r"\s+", "", plain(text)).replace("،", ",")
+
+
+def shown(cell):
+    """A cell of Excel as a person reads it."""
+    value, form = cell.value, cell.number_format
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return plain(value)
+    form = re.sub(r"_.", "", form)
+    # The second part of a format is for values below zero, and writes no sign by itself.
+    if ";" in form and value < 0:
+        value, form = -value, form.split(";")[1]
+    if form.startswith('"'):
+        return plain(form.strip('"'))
+    if "E" in form:
+        return f"{value:.1E}"
+    digits, *after = form.split('"')
+    whole, _, decimals = digits.partition(".")
+    # Excel keeps fifteen digits and rounds halves away from zero.
+    exact = Decimal(f"{value:.15g}").quantize(Decimal(1).scaleb(-len(decimals)), ROUND_HALF_UP)
+    text = f"{exact:f}"
+    if not whole:
+        text = text.replace("0.", ".", 1)
+    return plain(text + (after[0] if after else ""))
+
+
+def rows_of(table):
+    return [[plain(c) for c in row] for row in table["rows"]]
+
+
+def word_rows(path):
+    doc = Document(path)
+    rows = [[plain(c.text) for c in row.cells] for t in doc.tables for row in t.rows]
+    return rows, [plain(p.text) for p in doc.paragraphs]
+
+
+def excel_rows(path):
+    rows, lines = [], []
+    for sheet in openpyxl.load_workbook(path):
+        for row in sheet.iter_rows():
+            cells = [shown(c) for c in row]
+            while cells and not cells[-1]:
+                cells.pop()
+            rows.append(cells)
+            lines.append(cells[0] if cells else "")
+    return rows, lines
+
+
+def page_rows(path):
+    root = html.fromstring(path.read_bytes())
+    # The mark beside a value under its usual guide belongs to the page, not to the value.
+    said = lambda e: re.sub("[▾▴] ?", "", plain(" ".join(e.itertext())))
+    return [[said(c) for c in row.xpath("./th|./td")] for row in root.iter("tr")], [said(e) for e in root.iter("p", "li", "h2", "h3", "h4", "button", "figcaption", "caption", "dd")]
+
+
+def is_in(row, rows):
+    """A row stands in the file with all its cells. Empty ones at its end may be missing."""
+    want = [tight(c) for c in row]
+    while want and not want[-1]:
+        want.pop()
+    return any(r[: len(want)] == want for r in rows)
+
+
+def digits(text):
+    """The numbers of a line of a PDF. Its reader puts the full stop of an Arabic sentence before the number, so the sign and a point in front do not count."""
+    return re.findall(r"\d+(?:\.\d+)?", plain(text))
+
+
+def compare(name, reports, whole, path):
+    """What the report has and the file has not."""
+    wrong = []
+    kind = path.suffix[1:]
+    tables = [t for r in reports for t in [*r["tables"], *((r.get("printout") or {}).get("tables", []) if kind in ("html", "xlsx") else [])]]
+    texts = [(what, x) for r in reports for what in ("paragraphs", "footnotes") for x in r[what]]
+    texts += [("title", r["title"]) for r in reports] + [("table", t["title"]) for t in tables if kind != "html"] + [("note", t["note"]) for t in tables if t.get("note")]
+    # The page for a browser puts its tables on cards, under the names of the cards.
+    # What the reader has to know is in every file, whatever was chosen.
+    texts += [("caution", c) for r in whole for c in r.get("cautions") or []]
+    people = [t for r in whole for t in [*r["tables"], *(r.get("more") or {"tables": []})["tables"], *(r.get("printout") or {"tables": []})["tables"]] if t.get("people")] if whole else []
+    if kind == "pdf":
+        read = lambda *more: subprocess.run(["pdftotext", *more, path, "-"], capture_output=True, check=True, text=True).stdout
+        there = Counter(digits(read("-layout")))
+        wanted = Counter(n for t in tables for row in rows_of(t) for c in row[1:] for n in digits(c)) + Counter(n for what, x in texts if what != "caution" for n in digits(x))
+        wrong += [("number", n, times) for n, times in (wanted - there).items()]
+        # Its Arabic comes out in the order of the drawing, so only English is compared word by word.
+        all_text = tight(read())
+        if not re.search("[\u0621-\u064a]", " ".join(x for _, x in texts)):
+            wrong += [(what, x) for what, x in texts if tight(x) not in all_text]
+        return wrong
+    rows, lines = {"docx": word_rows, "xlsx": excel_rows, "html": page_rows}[kind](path)
+    rows = [[tight(c) for c in r] for r in rows]
+    known = {tuple(r) for r in rows}
+    for t in tables:
+        for row in rows_of(t):
+            if tuple(tight(c) for c in row) not in known and not is_in(row, rows):
+                near = [r for r in rows if r and tight(row[0]) in r[:2]][:2]
+                wrong.append(("row", t["title"], row, near))
+    all_text = "\n".join(tight(l) for l in lines) + "\n".join(tight(" ".join(r)) for r in rows)
+    # A title may stand on two lines: its English name in brackets, or its columns, go under it.
+    parts = lambda what, x: re.split(r": | \(", plain(x)) if what in ("title", "table") else [x]
+    wrong += [(what, x) for what, x in texts if not all(tight(part).rstrip(")") in all_text for part in parts(what, x))]
+    for t in people:
+        if any(is_in(row, rows) for row in rows_of(t) if len([c for c in row[1:] if c]) > 2):
+            wrong.append(("people", t["title"]))
+    return wrong
+
+
+def main():
+    work = Path(os.environ.get("KEEP") or tempfile.mkdtemp())
+    env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(Path(tempfile.mkdtemp()) / "db.sqlite")}
+    started = [
+        subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
+        subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
+    ]
+    try:
+        wait(f"http://127.0.0.1:{BRIDGE}/health")
+        wait(f"http://127.0.0.1:{UI}/")
+        with sync_playwright() as p:
+            page = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_page(viewport={"width": 1280, "height": 860})
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", ""])
+            shell.go(page, "data")
+            page.get_by_role("button", name="جرّب استبيانًا جاهزًا", exact=True).click()
+            page.get_by_text("هذه إجابات خيالية").wait_for()
+            shell.analyses(page)
+            questions = page.locator(".da-examples button").all_text_contents()
+            for question in questions:
+                shell.example(page, question)
+                page.wait_for_timeout(200)
+                expect(page.locator("section[aria-label='النتيجة']")).to_have_attribute("aria-busy", "false", timeout=90000)
+            page.wait_for_timeout(1200)
+            items = [i for i in page.evaluate("async () => (await window.__TAURI_INTERNALS__.invoke('load_outputs_draft', {})).items") if i["kind"] == "analysis"]
+            assert len(items) == len(questions), (len(items), len(questions))
+            wrong, cells = {}, 0
+            for lang in ("ar", "en"):
+                for preset in PRESETS:
+                    dests = {k: str(work / f"{lang}-{preset}.{k}") for k in KINDS}
+                    made = page.evaluate(SAVE, [items, dests, lang, preset])
+                    for kind, dest in dests.items():
+                        name = f"{lang}-{preset}.{kind}"
+                        cells += sum(len(r) for x in made["told"][kind] for t in x["tables"] for r in t["rows"])
+                        if found := compare(name, made["told"][kind], made["whole"], Path(dest)):
+                            wrong[name] = found
+                deck = page.evaluate(SLIDES, [items, str(work / f"{lang}.pptx"), lang])
+                known = {n for r in made["whole"] for t in [*r["tables"], *(r.get("more") or {"tables": []})["tables"]] for row in rows_of(t) for c in row for n in NUMBER.findall(c)}
+                # A slide in plain words writes two digits.
+                known |= {f"{Decimal(str(n)).quantize(Decimal('0.01'), ROUND_HALF_UP)}" for r in made["whole"] for t in r["tables"] for row in t.get("numbers") or [] for n in row if n is not None}
+                known |= {n for r in made["whole"] for x in [*r["paragraphs"], *r["footnotes"], r["title"]] for n in NUMBER.findall(plain(x))}
+                for n, slide in enumerate(Presentation(work / f"{lang}.pptx").slides, 1):
+                    said = [s.text_frame.text for s in slide.shapes if s.has_text_frame] + [c.text for s in slide.shapes if s.has_table for r in s.table.rows for c in r.cells]
+                    for x in said:
+                        if lost := {m for m in NUMBER.findall(plain(x)) if m not in known}:
+                            wrong.setdefault(f"{lang}.pptx", []).append((n, sorted(lost), plain(x)[:200]))
+            for name, found in wrong.items():
+                print(name, len(found), *found[: int(os.environ.get("MOST", 12))], sep="\n   ")
+            assert not wrong, {k: len(v) for k, v in wrong.items()}
+        print(f"The same in every file: {cells} cells in {len(PRESETS) * len(KINDS) * 2} files.", work)
+    finally:
+        for s in started:
+            s.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
