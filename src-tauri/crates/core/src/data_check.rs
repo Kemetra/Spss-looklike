@@ -177,8 +177,13 @@ fn item_runs(data: &Dataset, columns: usize) -> Vec<Vec<usize>> {
 fn beyond_scale(data: &Dataset, run: &[usize]) -> Vec<(usize, f64)> {
     let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
     let numeric = |i: &&usize| data.summary.columns[**i].kind == ColumnKind::Numeric;
+    // A code such as 99 is said for itself. It is often common, and is never the end of a scale.
+    let answers = |i: usize| {
+        let col = &data.summary.columns[i];
+        (col.answers.iter()).filter(move |a| !col.suspect_codes.contains(&a.value))
+    };
     for i in run.iter().filter(numeric) {
-        for a in &data.summary.columns[*i].answers {
+        for a in answers(*i) {
             *counts.entry(a.value as i64).or_default() += a.count;
         }
     }
@@ -193,7 +198,7 @@ fn beyond_scale(data: &Dataset, run: &[usize]) -> Vec<(usize, f64)> {
     }
     let mut found = vec![];
     for i in run.iter().filter(numeric) {
-        for a in &data.summary.columns[*i].answers {
+        for a in answers(*i) {
             if a.value > *top as f64 || a.value < 0.0 {
                 found.push((*i, a.value));
             }

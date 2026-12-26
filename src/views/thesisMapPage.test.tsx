@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
@@ -43,7 +43,7 @@ const reply = (steps: AiStep[]): AiReply => ({
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
 let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange> };
-const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn() };
+const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn() };
 
 const Page = () => {
   const outputs = useOutputs();
@@ -51,7 +51,7 @@ const Page = () => {
   const map = useThesisMap(session, outputs);
   const change = useMapChange(session, outputs);
   now = { session, outputs, map, change };
-  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} answers={0} onAnswers={on.answers} />;
+  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} answers={0} onAnswers={on.answers} />;
 };
 const press = async (name: string | RegExp) => {
   const button = await screen.findByRole("button", { name });
@@ -122,6 +122,37 @@ describe("the start of a map", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("asks once what a name of the plan is in the file, and completes its hypothesis", async () => {
+    await begin(null);
+    await press("Draw the map");
+    const names = screen.getByRole("region", { name: "Names in your plan that your file does not have" });
+    const choice = within(names).getByRole("combobox", { name: "What measures “Income” in your file?" });
+    await act(async () => void fireEvent.change(choice, { target: { value: "-" } }));
+    expect(screen.getByText(/Your file has nothing for this: income/)).toBeInTheDocument();
+    await act(async () => void fireEvent.change(choice, { target: { value: "V4" } }));
+    expect(screen.getByText("The hypothesis is about an effect on the result.")).toBeInTheDocument();
+    expect(screen.queryByText(/No clear column was found/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
+    await press("Approve, and run 3 analyses");
+    expect(ran()).toEqual(["correlation", "compare_groups", "regression"]);
+    // The record says what the person said, before the first result.
+    expect(JSON.stringify(now.outputs.items[0])).toContain("“Income”: Support.");
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was said about a name when the map is drawn again", async () => {
+    await begin(null);
+    await press("Draw the map");
+    const choice = () => screen.getByRole("combobox", { name: "What measures “Income” in your file?" });
+    await act(async () => void fireEvent.change(choice(), { target: { value: "V4" } }));
+    await act(async () => void (await now.session.prepare({ ...now.session.preparation, axes: [{ key: "S1", name: "Other", items: ["V2", "V3"], reversed: [], min: 1, max: 5, minAnswered: 0.8 }] })));
+    expect(choice()).toBeDisabled();
+    await press("Draw it again");
+    expect(choice()).toBeEnabled();
+    expect(choice()).toHaveValue("V4");
+  });
+
   it("opens the form of the person with what the app understood", async () => {
     await begin(null);
     await press("Draw the map");
@@ -133,6 +164,42 @@ describe("the start of a map", () => {
     fireEvent.click(within(editor).getByLabelText("Support"));
     fireEvent.click(within(editor).getByRole("button", { name: "Use it" }));
     expect(screen.queryByText(/No clear column was found in your file/)).not.toBeInTheDocument();
+  });
+});
+
+describe("what stands out in the file", () => {
+  const clean = { token: data.token, incomplete: [], incompleteTotal: 0, countedColumns: 0, repeated: [], repeatedTotal: 0, comparedColumns: 0, twice: [], several: [], below: [], hidden: [], sameAnswer: [], sameAnswerTotal: 0, items: 0, odd: [], spellings: [], smallGroups: [] };
+  beforeEach(() => {
+    const file = { ...data, columns: data.columns.map((c) => ({ ...c, strayText: [], strayCells: 0 })) };
+    for (const read of ["openPreviewedDataset", "openDataset", "prepareDataset"] as const) vi.spyOn(api, read).mockResolvedValue(file);
+  });
+
+  it("is settled with one press, and nothing is decided before", async () => {
+    vi.spyOn(api, "checkDataset").mockResolvedValue({ ...clean, hidden: [4, 5], odd: [{ column: "V2", value: 99, reason: "code", rows: [2], count: 1 }], several: [{ column: "V1", example: "a, b" }] });
+    await begin(null);
+    const list = await screen.findByRole("region", { name: "Something in your file can change the results" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(api.prepareDataset).not.toHaveBeenCalled();
+    await press("Count it as no answer");
+    const first = vi.mocked(api.prepareDataset).mock.lastCall![1];
+    expect([first.missing, first.excluded ?? []]).toEqual([[{ column: "V2", value: 99 }], []]);
+    await press("Leave them out");
+    expect(vi.mocked(api.prepareDataset).mock.lastCall![1]).toMatchObject({ missing: [{ column: "V2", value: 99 }], excluded: [{ type: "rows", rows: [4, 5] }] });
+    await press("Look at it");
+    expect(on.check).toHaveBeenCalledOnce();
+    expect(api.prepareDataset).toHaveBeenCalledTimes(2);
+  });
+
+  it("is not there for a clean file, and says when the look at it failed", async () => {
+    vi.spyOn(api, "checkDataset").mockResolvedValue(clean);
+    await begin(null);
+    expect(screen.queryByRole("region", { name: /can change the results/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    cleanup();
+    vi.spyOn(api, "checkDataset").mockRejectedValue("E|x");
+    await begin(null);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Draw the map" })).toBeEnabled();
   });
 });
 

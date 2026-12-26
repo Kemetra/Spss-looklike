@@ -162,6 +162,27 @@ describe("drawing the map", () => {
     expect((await drawMap(data, NO_PREPARATION, whole, words, look)).axes.map((a) => a.turn)).toEqual([{ C3: null }, { C3: null }]);
   });
 
+  it("leaves an item with 99 out of its axis whoever drew it, and says so", async () => {
+    const answers = [...[1, 2, 3, 4, 5].map((value) => ({ value, text: String(value), count: 20 })), { value: 99, text: "99", count: 3 }];
+    const bad = (key: string, name: string) => column(key, name, { answers, high: 99, suspectCodes: [99] });
+    const file = { ...data, columns: [...data.columns.slice(0, 1), bad("V2", "مناخ 1"), column("V3", "مناخ 2"), column("V4", "مناخ 3"), bad("V5", "رضا 1"), column("V6", "رضا 2")] };
+    const seen = async (from: MapSource) => {
+      const map = await drawMap(file, NO_PREPARATION, from, words, async (p) => ({ ...file, columns: [...file.columns, ...p.axes.map((a) => amount(a.key, a.name, { type: "score", items: a.items, min: a.min, max: a.max, minAnswered: 0.8, total: false, partial: 0, unscored: 0 }))] }));
+      const names = (unfit: typeof map.unfit) => unfit?.map((u) => `${u.column}=${u.value}`);
+      return [map.axes.map((a) => [a.name, a.items, names(a.unfit)]), names(map.unfit), map.rows.map((r) => r.lacks), preparationOf(NO_PREPARATION, map, words).axes.map((a) => [a.min, a.max])];
+    };
+    const plan = [{ id: 1, title: "الفرضيات", kind: "hypotheses" as const, lines: ["توجد فروق في المناخ تبعًا للنوع"] }];
+    // By the names of the columns, by the questionnaire, and by the assistant.
+    expect(await seen(sourceOfPlan(plan, "خطة.docx"))).toEqual([[["مناخ", ["V3", "V4"], ["V2=99"]]], ["V2=99"], [""], [[1, 5]]]);
+    expect(await seen(sourceOfPlan(plan, "خطة.docx", ["المحور الأول: المناخ", "مناخ 1", "مناخ 2", "مناخ 3", "المحور الثاني: الرضا", "رضا 1", "رضا 2"]))).toEqual([[["المناخ", ["V3", "V4"], ["V2=99"]]], ["V2=99", "V5=99"], [""], [[1, 5]]]);
+    const ai: MapSource = {
+      ...source, hypotheses: [hypothesis("توجد فروق في المناخ تبعًا للنوع"), hypothesis("توجد فروق في الرضا تبعًا للنوع")],
+      axes: [{ key: "A1", name: "المناخ", items: ["V2", "V3", "V4"], reversed: [] }, { key: "A2", name: "الرضا", items: ["V5", "V6"], reversed: [] }],
+      steps: [step(1, "compare_groups", { outcome: "A1", group: "V1" }), step(2, "compare_groups", { outcome: "A2", group: "V1" })],
+    };
+    expect(await seen(ai)).toEqual([[["المناخ", ["V3", "V4"], ["V2=99"]]], ["V2=99", "V5=99"], ["", "الرضا"], [[1, 5]]]);
+  });
+
   it("asks once about an item of an axis and of its part, and turns it round in both", async () => {
     const parts = ["المحور الأول: المناخ العام", "البعد الأول: الرضا", "أحب عملي", "أفكر في ترك عملي", "البعد الثاني: البيئة", "مناخ 1", "مناخ 2", "مناخ 3"];
     const map = await drawnAlone(["توجد فروق في المناخ العام تبعًا للنوع", "توجد علاقة بين الرضا والبيئة"], parts, { S1: ["C3"], S3: ["C5"] });

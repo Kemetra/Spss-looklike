@@ -1,5 +1,5 @@
 import type { Axis, DataColumn, DatasetSummary, FoundScore, Preparation } from "../types/dataAnalysis";
-import { isTotal } from "./analysisChoices";
+import { isTotal, ownName } from "./analysisChoices";
 import { nextAxisKey } from "./questionnaire";
 
 /** A score that the file holds already, and the axis that the person can make of it. */
@@ -70,6 +70,10 @@ export function olderScores(data: DatasetSummary): Map<string, DataColumn> {
   }
   return older;
 }
+
+/** Columns that nobody means by a name: turned copies of items, scores whose axis is there, and the choice of cases. */
+export const spareColumns = (data: DatasetSummary) =>
+  new Set([...(data.found?.copies ?? []).map((c) => c.column), ...[...olderScores(data).values()].map((c) => c.key), ...data.columns.filter((c) => ownName(c) === FILTER).map((c) => c.key)]);
 
 /** Axes for all scores that need no look, and then for the totals of these. */
 export function takeAll(data: DatasetSummary, preparation: Preparation): Axis[] {
