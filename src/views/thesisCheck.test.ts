@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { sharedHeadings } from "../components/ReportBody";
 import type { DataAnalysisResult, ResultTable, ThesisFile, ThesisTable } from "../types/dataAnalysis";
+import { buildReport } from "./analysisReport";
 import type { AnalysisItem } from "./outputs";
+import sample from "./testData/sampleResults.json";
 import { checkThesis } from "./thesisCheck";
 import { agrees, readNumbers, statistics, usesDecimalComma } from "./thesisNumbers";
 
@@ -208,6 +211,40 @@ it("reads frequencies with several questions in one table", () => {
   });
   const t = check(word([["المتغير", "الفئة", "العدد", "النسبة %"], ["النوع", "ذكور", "48", "40.0%"], ["النوع", "إناث", "72", "60.0%"], ["العمر", "18-25", "81", "67.5%"], ["العمر", "26-35", "39", "23.5%"]]), [f]);
   expect(picture(t).slice(1)).toEqual([". . = =", ". . = =", ". . = =", ". . = x"]);
+});
+
+describe("the tables that the app itself writes", () => {
+  const groups = compare("الرضا", { tables: [table("group_stats", ["n", "mean", "sd", "ci_low", "ci_high"], [["V2=1", ["ذكر"], [48, 3.2145, 0.7011, 3.0109, 3.4181]], ["V2=2", ["أنثى"], [72, 3.5443, 0.7102, 3.3774, 3.7112]]])] });
+  it.each([
+    ["ar", ["", "العدد\nN", "المتوسط الحسابي", "الانحراف المعياري", "فترة الثقة 95%", "فترة الثقة 95%"], ["من", "إلى"]],
+    ["en", ["", "N", "Mean", "Std. Deviation", "95% CI", "95% CI"], ["Lower", "Upper"]],
+  ])("have the size of a group and both ends of its interval compared, in %s", (_, head, ends) => {
+    const t = check(word([head, ["", "", "", "", ...ends], ["ذكر", "48", "3.215", "0.701", "3.011", "3.418"], ["أنثى", "70", "3.544", "0.710", "3.377", "3.811"]], "جدول (4-9): وصف المجموعات: الرضا حسب النوع"), [groups]);
+    expect(picture(t).slice(2)).toEqual([". = = = = =", ". x = = = x"]);
+  });
+  it("have the answers over their numbers and shares read as headings", () => {
+    const counts = saved({ analysis: "item_table", tables: [{ ...table("item_counts", ["count|V3=1", "percent|V3=1", "count|V3=2", "percent|V3=2"], [["V3", ["أثق في زملائي"], [18, 15, 102, 85]], ["V4", ["أصدّق ما يقال"], [33, 27.5, 87, 72.5]]]), columns: ["1", "1", "2", "2"].map((name, i) => ({ key: `${i % 2 ? "percent" : "count"}|V3=${name}`, names: [name] })) }] });
+    const t = check(word([["", "1", "1", "2", "2"], ["", "العدد", "%", "العدد", "%"], ["أثق في زملائي", "18", "15.0", "102", "85.0"], ["أصدّق ما يقال", "33", "27.5", "87", "71.5"]]), [counts]);
+    expect(picture(t)).toEqual([". . . . .", ". . . . .", ". = = = =", ". = = = x"]);
+  });
+  it.each(["ar", "en"] as const)("are never called different from their own results, in %s", (locale) => {
+    const results = sample as unknown as Record<string, DataAnalysisResult>;
+    const items = ["descriptives", "shape", "three_levels", "correlation", "regression", "welch", "reliability"].map((name) => ({ ...saved({}), id: name, result: results[name] }));
+    const tables = items.flatMap((i) => buildReport(i.result, locale).tables).map((t, index): ThesisTable => {
+      const heads = sharedHeadings(t.headers);
+      let column = 0;
+      const top = heads.map(({ text, parts }) => ({ text, column: (column += Math.max(1, parts.length)) - Math.max(1, parts.length), span: Math.max(1, parts.length), merged: false }));
+      const under = heads.flatMap(({ text, parts }) => (parts.length > 0 ? parts.map((p) => ({ text: p, merged: false })) : [{ text, merged: true }])).map((c, column) => ({ ...c, column, span: 1 }));
+      return { index, before: [`${locale === "ar" ? "جدول" : "Table"} (${index + 1}): ${t.title}`], after: null, rows: [top, under, ...t.rows.map((r) => r.map((text, column) => ({ text: text ?? "", column, span: 1, merged: false })))] };
+    });
+    const checked = checkThesis({ fileName: "a.docx", sha256: "s", tables, paragraphs: [] }, items, null);
+    const count = (state: "match" | "differs" | "unknown") => checked.reduce((n, t) => n + t.counts[state], 0);
+    expect(checked.filter((t) => t.counts.differs > 0).map((t) => t.title)).toEqual([]);
+    expect(count("match")).toBeGreaterThan(3 * count("unknown"));
+  });
+  it("have a name of their own for what is left without an item", () => {
+    for (const [heading, key] of [["متوسط المجموع عند حذف الفقرة", "scale_mean"], ["Scale Variance if Item Deleted", "scale_var"], ["ألفا عند حذف الفقرة", "alpha_if_deleted"], ["النسبة التراكمية %", "cum_percent"], ["درجات الحرية 1\ndf1", "df1"], ["إحصائي ليفين", "f"]]) expect(statistics(heading)?.[0], heading).toBe(key);
+  });
 });
 
 it("stays quick with a long thesis and many results", () => {
