@@ -1,15 +1,17 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Check, FileDown, Minus } from "lucide-react";
+import { Check, FileDown, History, Minus, Undo2 } from "lucide-react";
 import { api } from "../api/client";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
+import { RequestBar } from "../components/RequestBar";
 import { ReportTable } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainOutputError } from "../i18n/outputs";
+import { mapChangeText } from "../i18n/mapChange";
 import { thesisMapText } from "../i18n/thesisMap";
 import { useLook } from "../look";
 import type { DatasetSummary, ReportBlock } from "../types/dataAnalysis";
@@ -22,6 +24,9 @@ import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import { reportWith, itemsIn } from "./thesisWords";
 import { useTerms } from "./thesisFiles";
 import type { ThesisMap } from "./useThesisMap";
+import { recordOfReturn } from "./ChangeView";
+import { beforeLast } from "./mapChange";
+import type { ChangeSession } from "./useMapChange";
 
 type Locale = "ar" | "en";
 interface Entry {
@@ -132,13 +137,16 @@ export const MapResults: React.FC<{
   data: DatasetSummary | null;
   /** The map that ran last, for what did not work in it. */
   map: ThesisMap | null;
+  change: ChangeSession;
+  busy: boolean;
   onShowResult: (id: string) => void;
   onCode: (id: string) => void;
   onChapter: () => void;
   onAgain: () => void;
-}> = ({ chapter, items, data, map, onShowResult, onCode, onChapter, onAgain }) => {
+}> = ({ chapter, items, data, map, change, busy, onShowResult, onCode, onChapter, onAgain }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].results;
+  const c = mapChangeText[locale];
   const look = useLook();
   const { files, save, saving, saved } = useChapterFile(chapter, items);
   const d = documentText(locale, chapter.feminine);
@@ -153,6 +161,22 @@ export const MapResults: React.FC<{
     // The names follow from the language and the word of the chapter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter, items, locale]);
+  /** What the data said before the last change, where they say something else now. */
+  const earlier = useMemo(() => {
+    const was = beforeLast(chapter, items);
+    const answers = new Map<string, string>();
+    for (const h of was?.chapter.hypotheses ?? []) {
+      const now = entries.find((e) => e.h.id === h.id);
+      const linked = resolve(h.results, was!.items, h.text, locale);
+      if (!now || now.linked.length === 0 || linked.length === 0) continue;
+      const before = verdictOf({ ...now, linked, decision: decide(h.kind, linked) }, chapter.feminine, locale).text;
+      if (before && before !== verdictOf(now, chapter.feminine, locale).text) answers.set(h.id, before);
+    }
+    return answers;
+  }, [chapter, items, entries, locale]);
+  const later = new Set((chapter.changes ?? []).filter((c) => c.seen).flatMap((c) => c.added));
+  const { latest } = change;
+  const compared = latest ? entries.filter((e) => e.linked.length > 0 && !latest.added.includes(e.h.id)).length : 0;
   const tested = entries.filter((e) => e.linked.length > 0);
   const [chosen, setChosen] = useState<string | null>(null);
   const at = Math.max(0, entries.findIndex((e) => e.h.id === (chosen ?? tested[0]?.h.id)));
@@ -218,6 +242,30 @@ export const MapResults: React.FC<{
           </p>
         ))}
       {stale && <p className="callout callout-warn">{t.stale}</p>}
+      {change.error !== null && (
+        <p className="callout callout-err" role="alert">
+          {explainError(change.error, locale)}
+        </p>
+      )}
+      {latest && (
+        <section className="sheet ch-last" aria-label={c.last.title}>
+          <History size={20} aria-hidden="true" />
+          <div>
+            <p className="tm-muted">{c.last.title}</p>
+            {latest.request && <p dir="auto">{latest.request}</p>}
+            <p className="tm-muted">
+              {latest.people.before !== latest.people.after && c.last.people(latest.people.before, latest.people.after)} {compared > 0 && c.last.changed(earlier.size, compared)}
+            </p>
+            {!change.canGoBack && !change.going && data && <p className="tm-muted">{c.last.locked}</p>}
+          </div>
+          {(change.canGoBack || change.going) && (
+            <button type="button" className="btn" disabled={change.going || busy} onClick={() => void change.goBack(recordOfReturn(latest.request, locale))}>
+              <Undo2 size={15} aria-hidden="true" />
+              {change.going ? c.last.going : c.last.back}
+            </button>
+          )}
+        </section>
+      )}
 
       <div className="tm-split">
         <ul className="sheet tm-results" aria-label={t.list}>
@@ -230,6 +278,7 @@ export const MapResults: React.FC<{
                 <button type="button" aria-pressed={i === at} onClick={() => setChosen(e.h.id)}>
                   <span className="tm-hypothesis">
                     <bdi>{e.h.text}</bdi>
+                    {later.has(e.h.id) && <small>{c.last.later}</small>}
                     {first && <small>{dataAnalysisText[locale].kinds[first.item.result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0]}</small>}
                   </span>
                   {verdict ? (
@@ -241,6 +290,7 @@ export const MapResults: React.FC<{
                             {verdict.yes ? <Check size={15} aria-hidden="true" /> : <Minus size={15} aria-hidden="true" />} {verdict.text}
                           </strong>
                         )}
+                        {earlier.has(e.h.id) && <small className="ch-was">{c.last.was(earlier.get(e.h.id)!)}</small>}
                         {stat && <small dir="ltr">{unbroken(stat)}</small>}
                       </span>
                     </>
@@ -258,13 +308,15 @@ export const MapResults: React.FC<{
             <p className="tm-muted">{t.chapter(entry.name)}</p>
             <div className="tm-text">
               {texts.map((block, b) => {
+                // The sentence is ours: it goes the way of the page, also where it begins with a name that does not.
                 const content = (
-                  <bdi>
+                  <bdi dir={locale === "ar" ? "rtl" : "ltr"}>
                     {block.pieces.map((piece, p) =>
                       piece.place ? (
                         <PressNumber key={p} text={piece.text} label={t.source(piece.text)} pressed={piece === now} onPress={() => press(b, p)} />
                       ) : (
-                        <React.Fragment key={p}>{piece.text}</React.Fragment>
+                        // A statistic does not break before its number.
+                        <React.Fragment key={p}>{piece.text.replace(/ ([=<>≤≥]) $/, "\u00a0$1\u00a0")}</React.Fragment>
                       ),
                     )}
                   </bdi>
@@ -298,6 +350,9 @@ export const MapResults: React.FC<{
         <button type="button" className="btn" onClick={onAgain}>
           {t.again}
         </button>
+      </div>
+      <div className="rq-foot">
+        <RequestBar onAsk={change.begin} />
       </div>
     </div>
   );

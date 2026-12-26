@@ -1,4 +1,5 @@
 import { documentText } from "../i18n/chapter";
+import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
@@ -108,6 +109,22 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
     }
   }
 
+  const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`)).join(comma);
+  // A change that touched only one hypothesis is told there.
+  const after = (chapter.changes ?? []).filter((c) => c.seen);
+  const changed = after.filter((c) => c.out.length + c.back.length + c.scales.length > 0);
+  if (changed.length > 0) {
+    heading(2, d.changes);
+    for (const { people, out, back, scales, why } of changed) {
+      if (out.length > 0) say(d.changedPeople(people.before, people.after, out.map((o) => `${whoIsOut(quoted([o.column]), o, locale)} (${o.count})`).join(comma)));
+      if (back.length > 0) say(d.changedBack(people.before, people.after, quoted(back)));
+      for (const s of scales) say(d.changedScale(s.name, quoted(s.removed), quoted(s.added)));
+      say(d.changedWhy(why.trim()));
+    }
+  }
+  const later = new Set(after.flatMap((c) => c.added));
+  const other = new Set(after.flatMap((c) => c.replaced.map((r) => r.hypothesis)));
+
   const summary: string[][] = [];
   const said = new Set<string>(before.map((l) => l.item.id));
   const count = { hypothesis: 0, question: 0 };
@@ -120,6 +137,8 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
     const name = d[kind](++count[kind]);
     heading(3, name);
     say(d.says(kind, h.text.trim()));
+    if (later.has(h.id)) say(d.addedLater(kind));
+    else if (other.has(h.id)) say(d.otherAnalysis);
     if (linked.length === 0) say(d.toTest);
 
     for (const one of linked) {

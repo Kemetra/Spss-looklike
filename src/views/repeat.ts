@@ -97,7 +97,7 @@ function keysOf(request: DataAnalysisRequest, preparation: Preparation): Set<str
     return key;
   };
   withKeys(request, add);
-  for (const e of preparation.excluded ?? []) if (e.type === "answer") add(e.column);
+  for (const e of preparation.excluded ?? []) if (e.type !== "rows") add(e.column);
   if (preparation.joined) [preparation.joined.unit, preparation.joined.role].forEach(add);
   return keys;
 }

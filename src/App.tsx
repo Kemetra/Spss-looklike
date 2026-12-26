@@ -17,6 +17,7 @@ import { AppShell, STUDY_SECTIONS, type MenuId } from "./components/AppShell";
 import { RSetup } from "./components/RSetup";
 import { FileMenu } from "./components/FileMenu";
 import { FindBox, type Place } from "./components/FindBox";
+import { RequestButton } from "./components/RequestButton";
 import { DataAnalysisView } from "./views/DataAnalysisView";
 import { NumberChecksView } from "./views/NumberChecksView";
 import { OutputsList, OutputsView } from "./views/OutputsView";
@@ -40,6 +41,7 @@ import { WordsView } from "./views/WordsView";
 import { AskResultsView, NO_TALK, type ResultsTalk } from "./views/AskResultsView";
 import { ThesisMapView } from "./views/ThesisMapView";
 import { usePlan } from "./views/usePlan";
+import { useMapChange } from "./views/useMapChange";
 import { useThesisMap } from "./views/useThesisMap";
 import { answerCall } from "./views/claudeTools";
 import { useClaudeLink } from "./views/useClaudeLink";
@@ -99,6 +101,7 @@ const WorkspaceApp: React.FC = () => {
   });
   const plan = usePlan(dataAnalysis, outputs);
   const map = useThesisMap(dataAnalysis, outputs);
+  const change = useMapChange(dataAnalysis, outputs);
   const repeat = useRepeat(outputs.addRepeated);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
@@ -321,11 +324,17 @@ const WorkspaceApp: React.FC = () => {
       setTalk(NO_TALK);
       plan.clear();
       map.clear();
+      change.clear();
       // Every other page may be about something that only the last thesis had.
       if (activeSection !== "outputs") handleNavigate({ section: "home" });
     },
   });
   useClosing(() => theses.setNotice({ lines: [(w) => w.running], warn: true }));
+  /** A request from any page goes to the map, which shows what it would change. */
+  const ask = (text: string, from?: "supervisor") => {
+    change.begin(text, from);
+    openMenu("map");
+  };
   /** What a file is, is known by its name, so there is one way in for all of them. */
   const openFile = (path: string) => {
     const kind = droppedAs(path);
@@ -413,6 +422,7 @@ const WorkspaceApp: React.FC = () => {
         onOpenMenu={openMenu}
         file={data && { name: opened?.name ?? data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
         results={outputs.items.length}
+        request={<RequestButton onAsk={ask} />}
         find={<FindBox pages={places} results={shownItems.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
         onSelectSection={(section) => handleNavigate({ section })}
         onNavigate={handleNavigate}
@@ -461,6 +471,7 @@ const WorkspaceApp: React.FC = () => {
         {activeSection === "map" && (
           <ThesisMapView
             map={map}
+            change={change}
             session={dataAnalysis}
             outputs={outputs}
             rSetup={rSetup}
@@ -495,7 +506,7 @@ const WorkspaceApp: React.FC = () => {
         {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
-        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onAsk={(text) => ask(text, "supervisor")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "ask" && <AskResultsView items={outputs.items} talk={talk} onTalk={setTalk} onShowResult={showResult} onSettings={() => openMenu("settings")} onBack={showWriting} />}
         {activeSection === "words" && <WordsView items={outputs.items} onBack={showWriting} />}

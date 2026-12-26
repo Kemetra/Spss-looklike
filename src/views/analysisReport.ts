@@ -1,3 +1,4 @@
+import { whoIsOut } from "../i18n/questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
@@ -1363,7 +1364,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const comma = locale === "ar" ? "، " : ", ";
   const { codings, themes = [], reversed, scores, joined, excluded: peopleOut, differences = [] } = result.preparation;
   if (peopleOut) {
-    const parts = peopleOut.answers.map((a) => `${a.column} = ${a.text} (${a.count})`);
+    const parts = peopleOut.answers.map((a) => `${whoIsOut(a.column, a, locale)} (${a.count})`);
     if (peopleOut.rows.length > 0) {
       const some = peopleOut.rows.slice(0, 20).join(comma) + (peopleOut.rows.length > 20 ? "..." : "");
       parts.push(locale === "ar" ? `صفوف من الملف عددها ${peopleOut.rows.length} (${some})` : `${peopleOut.rows.length} rows of the file (${some})`);

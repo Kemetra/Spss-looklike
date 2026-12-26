@@ -35,7 +35,7 @@ export function touchedBy(items: OutputItem[], changes: VersionChanges): { touch
     const columns = columnsOf(item.made).filter((c) => moved.has(c.trim()));
     const { work, request, leaveOut } = item.made;
     // Rows left out by number, in the preparation or for this one result, and rows that are themselves the periods.
-    const byPlace = (work.preparation?.excluded?.some((e) => e.type !== "answer") ?? false) || (leaveOut?.length ?? 0) > 0 || (request.analysis === "trend_change" && !request.group);
+    const byPlace = (work.preparation?.excluded?.some((e) => e.type === "rows") ?? false) || (leaveOut?.length ?? 0) > 0 || (request.analysis === "trend_change" && !request.group);
     const reasons: Reason[] = [
       ...(changes.rowsAddedTotal + changes.rowsRemovedTotal > 0 ? ["people" as const] : []),
       ...(changes.reordered && byPlace ? ["order" as const] : []),

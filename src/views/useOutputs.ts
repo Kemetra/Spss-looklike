@@ -138,6 +138,24 @@ export function useOutputs() {
     [edit],
   );
 
+  /** Puts back the numbers that entries had at a moment. The newer ones stay among the earlier. Returns the entries that have nothing from then. */
+  const bringBack = (ids: string[], at: string): string[] => {
+    const left: string[] = [];
+    const next = now.current.items.map((i) => {
+      if (i.kind !== "analysis" || !ids.includes(i.id)) return i;
+      const place = i.earlier?.findIndex((e) => e.replacedAt >= at) ?? -1;
+      if (place < 0) {
+        left.push(i.id);
+        return i;
+      }
+      const { result, made, aiDraft } = i.earlier![place];
+      const newer = { result: i.result, made: i.made, aiDraft: i.aiDraft, replacedAt: new Date().toISOString(), names: {} };
+      return { ...i, result, made, aiDraft, earlier: [...i.earlier!.filter((_, n) => n !== place), newer] };
+    });
+    edit(() => next);
+    return left;
+  };
+
   /** Every run has its own entry, as in SPSS. Automatic updates still belong to the last analysis. */
   const addScript = useCallback(
     (code: string | null, result: ScriptResult) => {
@@ -396,6 +414,6 @@ export function useOutputs() {
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
+    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
   };
 }

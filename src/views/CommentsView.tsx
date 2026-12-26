@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronDown, FileDown, FolderOpen, Link2, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, FileDown, FolderOpen, Link2, Plus, Trash2, Waypoints } from "lucide-react";
 import { api, pickOpenFileDialog } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { Disclosure } from "../components/Disclosure";
@@ -25,9 +25,10 @@ const CardBody: React.FC<{
   card: CommentCard;
   items: OutputItem[];
   onChange: (patch: Partial<CommentCard>) => void;
+  onAsk: (request: string) => void;
   onGoTo: (place: HintPlace) => void;
   onShowResult: (itemId: string) => void;
-}> = ({ card, items, onChange, onGoTo, onShowResult }) => {
+}> = ({ card, items, onChange, onAsk, onGoTo, onShowResult }) => {
   const { locale } = useI18n();
   const t = commentsText[locale];
   const date = (at: string | null) => (at && !Number.isNaN(Date.parse(at)) ? new Date(at).toLocaleDateString(locale === "ar" ? "ar-EG" : "en-GB") : "");
@@ -73,6 +74,15 @@ const CardBody: React.FC<{
               {t.seen}
             </button>
           )}
+        </div>
+      )}
+      {!CLOSED.includes(card.state) && card.text.trim() && (
+        <div className="row-wrap">
+          <button type="button" className="btn btn-sm" onClick={() => onAsk(card.text.trim())}>
+            <Waypoints size={15} aria-hidden="true" />
+            {t.ask}
+          </button>
+          <span className="sheet-meta">{t.askHint}</span>
         </div>
       )}
       {hints.length > 0 && (
@@ -181,10 +191,12 @@ const CardBody: React.FC<{
 export const CommentsView: React.FC<{
   outputs: ReturnType<typeof useOutputs>;
   data: DatasetSummary | null;
+  /** Takes the comment to the page that shows what it would change. */
+  onAsk: (request: string) => void;
   onGoTo: (place: HintPlace) => void;
   onShowResult: (itemId: string) => void;
   onBack: () => void;
-}> = ({ outputs, data, onGoTo, onShowResult, onBack }) => {
+}> = ({ outputs, data, onAsk, onGoTo, onShowResult, onBack }) => {
   const { locale, dir } = useI18n();
   const t = commentsText[locale];
   const look = useLook();
@@ -384,7 +396,7 @@ export const CommentsView: React.FC<{
                 </button>
               )}
             </div>
-            {isOpen && <CardBody card={card} items={items} onChange={(patch) => change((all) => all.map((c) => (c.id === card.id ? { ...c, ...patch } : c)))} onGoTo={onGoTo} onShowResult={onShowResult} />}
+            {isOpen && <CardBody card={card} items={items} onAsk={onAsk} onChange={(patch) => change((all) => all.map((c) => (c.id === card.id ? { ...c, ...patch } : c)))} onGoTo={onGoTo} onShowResult={onShowResult} />}
           </article>
         );
       })}

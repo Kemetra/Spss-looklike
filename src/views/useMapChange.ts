@@ -1,0 +1,270 @@
+import { useEffect, useRef, useState } from "react";
+import type { AiChangeReply } from "../types/ai";
+import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { isStep, reopen, repeatStep } from "./repeat";
+import { NEW_CHAPTER, kindOf, newLink, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
+import { changesOfReply, choicesOf, describes, effectOf, hasSeen, isChange, isWhole, knownAnswers, linkedSteps, questionsAbout, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import { sameHypothesis } from "./planText";
+import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
+import type { useDataAnalysis } from "./useDataAnalysis";
+import type { useOutputs } from "./useOutputs";
+
+/** Where one part of the work stands. */
+export type Progress = Pick<MapStep, "state" | "error">;
+
+/** A request from its words to the new numbers. */
+export interface Draft {
+  id: string;
+  request: string;
+  /** A request of the person, or a comment from the page of comments. */
+  from: "person" | "supervisor";
+  /** "words": still to be read. "open": a list of changes to approve. */
+  state: "words" | "open" | "running" | "finished";
+  changes: MapChange[];
+  answers: MapAnswers;
+  /** Goes into the chapter. */
+  why: string;
+  /** Words of the request without a change, and what the assistant says about them. */
+  cannot: string[];
+  note: string;
+  dropped: number;
+  /** By the id of a result or of a change. */
+  progress: Record<string, Progress>;
+}
+
+const names = (data: DatasetSummary, keys: string[]) => keys.map((k) => data.columns.find((c) => c.key === k)?.name ?? k);
+
+/** Changes to a study that has results already. Lives in the app, so that a request can come from any page. */
+export function useMapChange(session: ReturnType<typeof useDataAnalysis>, outputs: ReturnType<typeof useOutputs>) {
+  const { data, preparation } = session;
+  const { chapter, items } = outputs;
+  const { open: entry } = outputs.shelf;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [effect, setEffect] = useState<Effect | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  /** Work on the way back to the numbers before a change. */
+  const [going, setGoing] = useState(false);
+  /** The effect is worked out for the list as it is now. */
+  const [looking, setLooking] = useState(false);
+  const running = draft?.state === "running";
+
+  /** Goes up when the study is left, so that work for it stops there. */
+  const turn = useRef(0);
+  const leave = () => {
+    turn.current += 1;
+    setDraft(null);
+    setError(null);
+  };
+
+  // The list belongs to one working copy of a file. Another one has other columns.
+  const file = data ? `${data.sha256}|${data.sheet}|${entry}` : null;
+  const last = useRef(file);
+  useEffect(() => {
+    if (last.current !== file) leave();
+    last.current = file;
+  }, [file]);
+
+  const open = draft?.state === "open";
+  // Words touch nothing, so typing them does not ask again.
+  const parts = open ? JSON.stringify(draft.changes.map((c) => (c.type === "test" ? { ...c, text: "", reason: "" } : c))) : null;
+  const id = draft?.id;
+  useEffect(() => setEffect(null), [id]);
+  useEffect(() => {
+    if (parts === null || !data) return;
+    let current = true;
+    setLooking(true);
+    setError(null);
+    effectOf(chapter ?? NEW_CHAPTER, items, data, preparation, JSON.parse(parts) as MapChange[], entry)
+      .then(
+        (e) => current && setEffect(e),
+        (e) => {
+          if (!current) return;
+          setEffect(null);
+          setError(e);
+        },
+      )
+      .finally(() => current && setLooking(false));
+    return () => {
+      current = false;
+    };
+  }, [parts, data, preparation, chapter, items, entry]);
+
+  const steps = data && chapter ? linkedSteps(chapter, items, data, entry) : [];
+  const questions = draft && data ? questionsAbout(effect?.data ?? data, draft.changes, draft.answers) : null;
+  const whole = draft && data ? draft.changes.every((c) => isWhole(c, effect?.data ?? data, draft.answers)) : false;
+  const ready = open && !looking && effect !== null && whole && draft.changes.length > 0 && (questions?.open ?? 0) === 0;
+
+  const edit = (change: (draft: Draft) => Partial<Draft>) => setDraft((d) => (d && d.state !== "running" ? { ...d, ...change(d) } : d));
+  const set = (id: string, progress: Progress) => setDraft((d) => d && { ...d, progress: { ...d.progress, [id]: progress } });
+
+  const begin = (request: string, from: Draft["from"] = "person") => {
+    // A change that is being made is finished first.
+    if (running) return;
+    setError(null);
+    setDraft({ id: crypto.randomUUID(), request, from, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, progress: {} });
+  };
+  const receive = (reply: AiChangeReply, sentence: (choices: ChangeOf<"test">["choices"]) => string) => {
+    if (!data) return;
+    const read = changesOfReply(reply, data, preparation, chapter?.hypotheses ?? [], sentence);
+    edit(() => ({ state: "open", changes: read.changes, dropped: read.dropped, cannot: reply.cannot, note: reply.note }));
+  };
+
+  /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
+  const makeAgain = async (ids: string[], next: Preparation, left: () => boolean, onEach: (id: string, progress: Progress) => void) => {
+    const { source } = session;
+    if (!data || !source || ids.length === 0) return;
+    const opened = await reopen(source, { sheet: data.sheet, encoding: data.encoding, reading: data.reading });
+    for (const id of ids) {
+      if (left()) return;
+      const item = items.find((i) => i.id === id);
+      if (!item || !isStep(item)) continue;
+      onEach(id, { state: "running", error: null });
+      try {
+        const { result, made } = await repeatStep({ ...item, made: { ...item.made, work: { ...item.made.work, preparation: next } } }, opened, {});
+        if (left()) return;
+        outputs.addRepeated(id, result, made, {}, null);
+        onEach(id, { state: "done", error: null });
+      } catch (e) {
+        onEach(id, { state: "failed", error: e });
+      }
+    }
+  };
+
+  /** `record` goes to Output before anything runs. */
+  const approve = async ({ record, title }: { record: string; title: string }) => {
+    if (!data || !draft || !effect || !ready) return;
+    const { again, preparation: next, people } = effect;
+    // Words that the chapter has already are no new hypothesis.
+    const tests = draft.changes.filter(isChange("test")).map((c) => ({ ...c, hypothesis: c.hypothesis ?? chapter?.hypotheses.find((h) => sameHypothesis(h.text, c.text))?.id ?? null }));
+    const made = new Map<string, LinkedResult[]>();
+    const mine = (turn.current += 1);
+    const left = () => turn.current !== mine;
+    const at = new Date().toISOString();
+    setError(null);
+    setDraft({ ...draft, state: "running", progress: Object.fromEntries([...again.map((s) => s.id), ...tests.map((c) => c.id)].map((id) => [id, { state: "waiting", error: null }])) });
+    if (next !== preparation) {
+      const problem = await session.prepare(next);
+      if (problem !== null) {
+        setError(problem);
+        return setDraft((d) => d && { ...d, state: "open", progress: {} });
+      }
+      if (left()) return;
+    }
+    outputs.addText(record, title);
+
+    // The chapter says what changed before the first new number is there.
+    const fresh = tests.filter((c) => c.hypothesis === null && !describes(c.choices));
+    const own = new Map(fresh.map((c) => [c.id, crypto.randomUUID()]));
+    const change: ChapterChange = {
+      id: draft.id,
+      at,
+      data: entry,
+      request: draft.request.trim(),
+      why: draft.why.trim(),
+      seen: hasSeen(chapter ?? NEW_CHAPTER, items, data),
+      people,
+      out: (effect.data.excluded?.answers ?? []).filter((a) => draft.changes.some((c) => c.type === "leave_out" && names(data, [c.column])[0] === a.column && (a.side ? String(c[a.side]) === a.text : c.answers.includes(a.text)))),
+      back: names(data, draft.changes.filter(isChange("bring_back")).map((c) => c.column)),
+      scales: draft.changes.filter(isChange("scale")).map((c) => ({ name: preparation.axes.find((a) => a.key === c.key)?.name ?? "", added: names(data, Object.keys(c.turn)), removed: names(data, c.remove) })),
+      added: [...own.values()],
+      replaced: tests.flatMap((c) => (c.hypothesis ? [{ hypothesis: c.hypothesis, results: chapter?.hypotheses.find((h) => h.id === c.hypothesis)?.results ?? [] }] : [])),
+      described: [],
+      again: again.map((s) => s.id),
+      before: preparation,
+      after: next,
+    };
+    const patchChange = (patch: (c: ChapterChange) => Partial<ChapterChange>) => outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes?.map((c) => (c.id === change.id ? { ...c, ...patch(c) } : c)) }));
+    outputs.changeChapter((ch) => ({
+      ...ch,
+      hypotheses: [...ch.hypotheses, ...fresh.map((c): Hypothesis => ({ id: own.get(c.id)!, text: c.text.trim().replace(/[\s.،,؛;]+$/, ""), kind: kindOf(c.text), results: [], comment: "" }))],
+      changes: [...(ch.changes ?? []), change],
+    }));
+
+    try {
+      await makeAgain(change.again, next, left, set);
+    } catch (e) {
+      setError(e);
+    }
+    if (left()) return;
+    await session.runSteps(
+      tests.map((c) => choicesOf(c, draft.answers)),
+      {
+        stopped: left,
+        start: (n) => set(tests[n].id, { state: "running", error: null }),
+        end: (n, outcome) => {
+          const test = tests[n];
+          if ("error" in outcome) return set(test.id, { state: "failed", error: outcome.error });
+          set(test.id, { state: "done", error: null });
+          const { itemId } = outcome;
+          if (!itemId || left()) return;
+          const target = test.hypothesis ?? own.get(test.id);
+          if (!target) {
+            outputs.changeChapter((ch) => (ch.before.some((l) => l.itemId === itemId) ? ch : { ...ch, before: [...ch.before, newLink(itemId)] }));
+            return patchChange((c) => ({ described: [...c.described, itemId] }));
+          }
+          const link = { ...newLink(itemId), expected: directionOf(test.text, test.choices.kind) };
+          const links = [...(made.get(target) ?? []), link];
+          made.set(target, links);
+          outputs.changeChapter((ch) => ({ ...ch, hypotheses: ch.hypotheses.map((h) => (h.id === target ? { ...h, results: links } : h)) }));
+        },
+      },
+    );
+    setDraft((d) => (d?.id === change.id ? { ...d, state: "finished" } : d));
+  };
+
+  const latest = chapter?.changes?.at(-1) ?? null;
+  /** The way back is open while the data are prepared as that change left them. */
+  const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && JSON.stringify(latest.after) === JSON.stringify(preparation);
+  /** Everything as it was before the last change. The numbers that go stay with each result, among the earlier ones. */
+  const goBack = async ({ record, title }: { record: string; title: string }) => {
+    if (!canGoBack || !latest) return;
+    setGoing(true);
+    setError(null);
+    const mine = (turn.current += 1);
+    const gone = () => turn.current !== mine;
+    try {
+      const problem = latest.before === latest.after || JSON.stringify(latest.before) === JSON.stringify(latest.after) ? null : await session.prepare(latest.before);
+      if (problem !== null) return setError(problem);
+      if (gone()) return;
+      outputs.addText(record, title);
+      const left = outputs.bringBack(latest.again, latest.at);
+      const failed: unknown[] = [];
+      await makeAgain(left, latest.before, gone, (_, p) => p.state === "failed" && failed.push(p.error));
+      if (gone()) return;
+      if (failed.length > 0) setError(failed[0]);
+      outputs.changeChapter((ch) => ({
+        ...ch,
+        before: ch.before.filter((l) => !latest.described.includes(l.itemId)),
+        hypotheses: ch.hypotheses.filter((h) => !latest.added.includes(h.id)).map((h) => ({ ...h, results: latest.replaced.find((r) => r.hypothesis === h.id)?.results ?? h.results })),
+        changes: ch.changes?.filter((c) => c.id !== latest.id),
+      }));
+      setDraft(null);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setGoing(false);
+    }
+  };
+
+  return {
+    draft, effect, looking, error, questions, ready, whole, steps, latest, canGoBack, going,
+    begin, receive, approve, goBack,
+    /** The list without the assistant, to be filled by hand. */
+    byHand: () => edit(() => ({ state: "open" })),
+    /** Back to the words of the request. */
+    rewrite: () => edit(() => ({ state: "words", changes: [], cannot: [], note: "", dropped: 0 })),
+    say: (request: string) => edit(() => ({ request })),
+    setWhy: (why: string) => edit(() => ({ why })),
+    answer: (change: Partial<MapAnswers>) => edit((d) => ({ answers: { ...d.answers, ...change } })),
+    add: (change: MapChange) => edit((d) => ({ changes: [...d.changes, change] })),
+    patch: <T extends MapChange["type"]>(change: ChangeOf<T>, next: Partial<ChangeOf<T>>) => edit((d) => ({ changes: d.changes.map((c) => (c.id === change.id ? ({ ...c, ...next } as MapChange) : c)) })),
+    drop: (id: string) => edit((d) => ({ changes: d.changes.filter((c) => c.id !== id) })),
+    close: () => {
+      if (!running) setDraft(null);
+      setError(null);
+    },
+    /** Another thesis was opened. */
+    clear: leave,
+  };
+}
+export type ChangeSession = ReturnType<typeof useMapChange>;
