@@ -3,6 +3,7 @@ import { joinedText } from "../i18n/joined";
 import type { DataAnalysisResult, JoinedPick, JoinedRecord, ResultTable } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { isRobust, testKey, testName } from "./findings";
+import { areVersions } from "./joinedModels";
 import { isJoined, sourcesOfTable, twoGroups } from "./joinedReport";
 import { carried, offered, tablesShared, type Choice, type Source } from "./joinedTable";
 import { questionOf, type AnalysisItem, type OutputItem } from "./outputs";
@@ -41,6 +42,12 @@ export function whyNot(first: DataAnalysisResult, other: DataAnalysisResult, loc
   const [inFirst, inOther] = [new Set(namesOf(first)), new Set(namesOf(other))];
   const turned = [...mine].find((n) => !theirs.has(n) && inOther.has(n)) ?? [...theirs].find((n) => !mine.has(n) && inFirst.has(n));
   return turned ? t.turned(turned) : null;
+}
+
+/** A model of the list with its newest other version, in the order of the list; null when there is none. */
+export function versionsOf(item: AnalysisItem, items: OutputItem[]): string[] | null {
+  const other = items.filter((i): i is AnalysisItem => i.kind === "analysis" && i.id !== item.id && areVersions(item.result, i.result) && !whyNot(item.result, i.result, "en")).at(-1);
+  return other ? items.filter((i) => i === other || i.id === item.id).map((i) => i.id) : null;
 }
 
 /** An analysis or a page that gives such a table by itself. */

@@ -3,11 +3,12 @@ import { PencilLine, RotateCcw } from "lucide-react";
 import { Mixed } from "../components/Mixed";
 import { NumberRoad } from "../components/NumberRoad";
 import { NumberAt, ReportBody } from "../components/ReportBody";
+import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
 import { joinedText } from "../i18n/joined";
 import { thesisMapText } from "../i18n/thesisMap";
 import { setText } from "../look";
-import type { AnalysisReport, CellSource, JoinedRecord } from "../types/dataAnalysis";
+import type { AnalysisReport, CellSource, JoinedRecord, ReportFigure } from "../types/dataAnalysis";
 import { useDataToday } from "./filesNow";
 import { isTable, movedIn, type Moved } from "./joinedFit";
 import { titleOf } from "./outputExport";
@@ -18,6 +19,30 @@ interface Shown {
   number: string;
   at: CellSource;
 }
+
+/** More axes than this have names that cannot be read at half the width. */
+const MANY = 6;
+
+/** What such a table says before its rows: how it was made, and for two versions of a model what is different in them, with both drawings side by side. */
+export const JoinedTop: React.FC<{ lead: string[]; figures?: ReportFigure[]; tools?: boolean }> = ({ lead, figures, tools }) => {
+  const { locale } = useI18n();
+  const beside = figures?.map((f) => (f.type === "structure" ? { ...f, narrow: true } : f));
+  return (
+    <>
+      {lead.map((p) => (
+        <p key={p}>{setText(p)}</p>
+      ))}
+      {beside && (
+        <>
+          <div className={`join-models${beside.some((f) => f.type === "structure" && f.constructs.length > MANY) ? " is-large" : ""}`}>
+            <ReportFigures figures={beside} tools={tools} />
+          </div>
+          <p className="sheet-meta">{joinedText[locale].models.decide}</p>
+        </>
+      )}
+    </>
+  );
+};
 
 /** A table that was put together, on its page in the output: the way from each number to its result, and what became of these results since. */
 export const JoinedEntry: React.FC<{
@@ -49,7 +74,7 @@ export const JoinedEntry: React.FC<{
   const said = (what: Moved | "old") => listed(record.sources.filter((s) => (what === "old" ? old.some((o) => o.id === s.id) : moved.get(s.id) === what)));
   const source = shown && record.sources.find((s) => s.id === shown.at.item);
   const live = source && named.find((i): i is AnalysisItem => i.id === source.id && i.kind === "analysis");
-  const lead = report.paragraphs[0];
+  const lead = report.paragraphs.filter((p) => !report.cautions?.includes(p));
   // Newer numbers have words of their own above the table, so the note under it does not say them again here.
   const newer = `${t.changed(listed(record.sources.filter((s) => record.changed?.includes(s.id))))} `;
   const tables = report.tables.map((x) => ({ ...x, note: x.note?.replace(newer, "") }));
@@ -76,7 +101,7 @@ export const JoinedEntry: React.FC<{
         </button>
       </div>
       <NumberAt.Provider value={{ at: shown?.at ?? null, show: (number, at) => setShown(JSON.stringify(at) === JSON.stringify(shown?.at) ? null : { number, at }) }}>
-        <ReportBody report={{ ...report, tables, footnotes: notes }} tableId={tableId} top={<p>{setText(lead)}</p>} />
+        <ReportBody report={{ ...report, tables, footnotes: notes }} tableId={tableId} top={<JoinedTop lead={lead} figures={report.figures} />} />
       </NumberAt.Provider>
       <div ref={road}>
         {shown && source && live && (

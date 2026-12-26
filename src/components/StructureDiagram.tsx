@@ -137,10 +137,10 @@ export const Named: React.FC<{ name: string; note: string; x: number; y: number;
 const DOTTED = { strokeDasharray: "1 5", strokeLinecap: "round" } as const;
 
 /** Constructs, the arrows between them and their numbers. The items are in the tables. */
-export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "wide" | "places"> & { label: string }> = ({ constructs, paths, wide, places, label }) => {
+export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "wide" | "narrow" | "places"> & { label: string }> = ({ constructs, paths, wide, narrow, places, label }) => {
   const { locale } = useI18n();
   const id = useId();
-  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide ? "wide" : "page", places);
+  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide ? "wide" : narrow ? "narrow" : "page", places);
   const lineOf = ({ clear, only }: Structure["paths"][number]) => {
     if (only === "there") return { stroke: "var(--text-muted)", strokeWidth: 1.5, ...DOTTED, markerEnd: `url(#${id}-there)` };
     return { stroke: "var(--accent)", strokeWidth: only ? 4 : 2, strokeDasharray: clear ? undefined : only ? "9 6" : "6 5", markerEnd: `url(#${id}${only ? "-here" : ""})` };

@@ -805,6 +805,8 @@ type Drawing =
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
       /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */
       wide?: boolean;
+      /** Drawn the way that needs less width: two of them stand side by side on the screen. */
+      narrow?: boolean;
     }
   | {
       type: "measurement";

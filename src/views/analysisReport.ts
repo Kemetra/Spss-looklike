@@ -990,10 +990,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
       ]),
-      constructs: structure.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"))}` : "" })),
+      constructs: structure.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"), undefined, digits ?? undefined)}` : "" })),
       paths: structure.paths.map(([from, to]) => {
         const a = arrows.find((x) => x.names[0] === structure.constructs[from].name && x.names[1] === structure.constructs[to].name);
-        return { from, to, text: a ? formatNumber("b", a.b) : "", clear: a !== undefined && clear.includes(a) };
+        return { from, to, text: a ? formatNumber("b", a.b, undefined, digits ?? undefined) : "", clear: a !== undefined && clear.includes(a) };
       }),
     });
   }

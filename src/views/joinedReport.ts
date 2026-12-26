@@ -1,6 +1,7 @@
 import { joinedText } from "../i18n/joined";
 import type { AnalysisReport, DataAnalysisResult, JoinedRecord } from "../types/dataAnalysis";
 import { peopleOf } from "./findings";
+import { twoModels, type TwoModels } from "./joinedModels";
 import { arrange, type Arranged, type Build, type Source } from "./joinedTable";
 
 type Locale = "ar" | "en";
@@ -21,8 +22,9 @@ function namesFor(sources: JoinedRecord["sources"], reports: AnalysisReport[], l
     (outcome && group && results.every((r) => r.group === group) && only((r) => r.outcome)) ||
     (outcome && group && results.every((r) => r.outcome === outcome) && only((r) => r.group)) ||
     reports.map((r) => r.heading?.about ?? r.title);
-  // Several models of one outcome all have its name.
-  const own = same(about) ? about.map((_, i) => (reports[0].heading && outcome ? t.model(i + 1) : t.result(i + 1))) : about;
+  // Several models of one outcome all have its name, and a model of many axes has a long list of them.
+  const models = results.every((r) => r.structure?.paths.length) || (same(about) && reports[0].heading && outcome);
+  const own = models ? about.map((_, i) => t.model(i + 1)) : same(about) ? about.map((_, i) => t.result(i + 1)) : about;
   const names = sources.map((s, i) => s.name?.trim() || own[i]);
   return names.map((name, i) => (names.indexOf(name) === i ? name : `${name} (${names.slice(0, i + 1).filter((n) => n === name).length})`));
 }
@@ -105,7 +107,23 @@ function notesTogether(sources: Source[], notes: (r: AnalysisReport) => string[]
   return [...said.filter((n) => !n.includes("Thesis Studio")), ...said.filter((n) => n.includes("Thesis Studio"))];
 }
 
-/** One table out of several results, as an entry of the list like any other. */
+/** The two axes of each row, where the rows of a table are the arrows of models. */
+const arrowsIn = (sources: Source[], { cells }: Arranged) =>
+  cells.map((line) => {
+    const c = line.find((x) => x !== null);
+    const id = c && sources[c.source].report.tables[c.table].of!.id;
+    return id === "pls_paths" || id === "sem_paths" ? sources[c!.source].result.tables.find((t) => t.id === id)!.rows[c!.row].label.names : null;
+  });
+
+/** The table of the arrows of two versions, with a mark at each row whose two numbers are not about the same thing. */
+function withModels(sources: Source[], arranged: Arranged, locale: Locale): { rows: string[][]; models: TwoModels | null } {
+  const { rows } = arranged.table;
+  const arrows = arrowsIn(sources, arranged);
+  const models = arrows.some(Boolean) ? twoModels(sources, locale) : null;
+  return { models, rows: models ? rows.map((r, i) => (arrows[i] ? [models.marked(r[0], arrows[i]), ...r.slice(1)] : r)) : rows };
+}
+
+/** One table out of several results, as an entry of the list like any other. Two versions of one model come with their drawings. */
 export function joinedReport(record: JoinedRecord, locale: Locale, build: Build): AnalysisReport {
   const t = joinedText[locale];
   const sources = sourcesOfTable(record, locale, build);
@@ -117,14 +135,16 @@ export function joinedReport(record: JoinedRecord, locale: Locale, build: Build)
   const written = record.note.trim().replace(/\s*\n\s*/g, " ");
   const own = written ? [t.own(/[.!?؟:]$/.test(written) ? written : `${written}.`)] : [];
   const cautions = [...old, ...notesTogether(sources, (r) => r.cautions ?? [], locale)];
-  const table = { ...arranged.table, note: [...own, ...old, ...notesOn(sources, arranged, locale)].join(" ") };
+  const { rows, models } = withModels(sources, arranged, locale);
+  const table = { ...arranged.table, rows, note: [...own, ...old, ...(models?.apart ? [models.apart] : []), ...notesOn(sources, arranged, locale)].join(" ") };
   const how = sources.map((s): [string, string] => [s.name, [s.report.title, `n = ${peopleOf(s.result, locale)}`, ...(s.report.facts ?? []).slice(-2).map(([, value]) => value)].join(COMMA[locale])]);
   return {
     locale,
     title: record.title.trim() || t.many(title, sources.length),
-    paragraphs: [t.lead(sources.length), ...cautions],
+    paragraphs: [t.lead(sources.length), ...(models?.differences ?? []), ...cautions],
     ...(cautions.length > 0 ? { cautions } : {}),
     tables: [table],
+    ...(models ? { figures: models.figures } : {}),
     footnotes: notesTogether(sources, (r) => r.footnotes, locale),
     facts: how,
     how,

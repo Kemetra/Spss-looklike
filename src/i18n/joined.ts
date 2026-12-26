@@ -71,6 +71,28 @@ const en = {
   held: "Each model holds its own other factors constant, so one factor can have another coefficient in each.",
   units: "The results are about different outcomes. Numbers in the units of an outcome, such as a mean, B or a difference, can be compared only where the outcomes have the same scale.",
   empty: "An empty cell: that result has no such number.",
+  /** Two versions of one model beside each other. */
+  models: {
+    open: "Compare it with another version of this model",
+    arrow: (from: string, to: string) => `${from} → ${to}`,
+    title: (name: string) => `The model and the strength of each arrow: ${name}`,
+    notHere: "not in this version",
+    numbers: "Numbers on the arrows are path coefficients, and R² is the share explained. An axis has the same place in both drawings.",
+    dashed: "A dashed arrow: not enough evidence of a relationship.",
+    thick: "A thick arrow: only in this version.",
+    dotted: "Thin and dotted: only in the other version.",
+    dagger: (mark: string) => `${mark}: the number is not about the same thing in the other version.`,
+    axes: (name: string, list: string) => `Axes only in ${name}: ${list}.`,
+    arrows: (name: string, list: string) => `Arrows only in ${name}: ${list}.`,
+    errors: (name: string, list: string) => `Pairs of items whose errors are correlated, only in ${name}: ${list}.`,
+    turned: (one: string, there: string, two: string, back: string) => `The arrow points the other way: ${there} in ${one}, and ${back} in ${two}.`,
+    items: (axis: string, own: string) => `The items of ${axis} differ. ${own}.`,
+    itemsIn: (name: string, list: string) => `Only in ${name}: ${list}`,
+    way: (axis: string) => `${axis} is made up by its items in one version, and measured by them in the other.`,
+    same: "Both versions have the same axes, items and arrows.",
+    apart: (mark: string, axes: string) => `${mark}: the two numbers in this row cannot be compared, because each version measures ${axes} in its own way.`,
+    decide: "Which version is right is for your theory to say, and not for these numbers. If you made one of them after you had seen the numbers of the other, say so in the thesis.",
+  },
 };
 export type JoinedWords = typeof en;
 
@@ -142,6 +164,27 @@ const ar: JoinedWords = {
   held: "كل نموذج يثبّت عوامله الأخرى، ولذلك قد يختلف معامل العامل نفسه من نموذج إلى آخر.",
   units: "النتائج عن متغيرات تابعة مختلفة. الأرقام المحسوبة بوحدة المتغير التابع، مثل المتوسط أو معامل الانحدار (B) أو الفرق، لا تصح مقارنتها إلا إذا كان للمتغيرات نفس المقياس.",
   empty: "الخلية الفارغة: لا يوجد هذا الرقم في تلك النتيجة.",
+  models: {
+    open: "قارنه بنسخة أخرى من هذا النموذج",
+    arrow: (from, to) => `${from} \u200f←\u200f ${to}`,
+    title: (name) => `النموذج وقوة كل سهم: ${name}`,
+    notHere: "ليس في هذه النسخة",
+    numbers: "الأرقام على الأسهم هي معاملات المسار، و\u200eR²\u200e هو معامل التحديد. مكان كل محور واحد في الرسمين.",
+    dashed: "السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
+    thick: "السهم السميك: في هذه النسخة فقط.",
+    dotted: "المنقّط الرفيع: في النسخة الأخرى فقط.",
+    dagger: (mark) => `العلامة ${mark}: الرقم في النسخة الأخرى ليس عن الشيء نفسه.`,
+    axes: (name, list) => `محاور في ${name} فقط: ${list}.`,
+    arrows: (name, list) => `أسهم في ${name} فقط: ${list}.`,
+    errors: (name, list) => `أزواج فقرات بين أخطائها ارتباط في ${name} فقط: ${list}.`,
+    turned: (one, there, two, back) => `سهم معكوس الاتجاه: ${there} في ${one}، و${back} في ${two}.`,
+    items: (axis, own) => `فقرات ${axis} مختلفة. ${own}.`,
+    itemsIn: (name, list) => `في ${name} فقط: ${list}`,
+    way: (axis) => `${axis} تكوّنه فقراته في نسخة، وتقيسه في الأخرى.`,
+    same: "في النسختين نفس المحاور والفقرات والأسهم.",
+    apart: (mark, axes) => `العلامة ${mark}: لا تصح مقارنة الرقمين في هذا الصف، لأن كل نسخة تقيس ${axes} بطريقتها.`,
+    decide: "أي النسختين هي الصحيحة؟ هذا تقوله نظريتك، وليس هذه الأرقام. وإذا عملت إحداهما بعد أن رأيت أرقام الأخرى، فاذكر ذلك في الرسالة.",
+  },
 };
 
 export const joinedText = { ar, en };

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Table2, Trash2 } from "lucide-react";
 import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
@@ -32,7 +32,7 @@ import type { useOutputs } from "./useOutputs";
 import { EvidencePackPanel } from "./EvidencePackPanel";
 import { JoinPanel } from "./JoinPanel";
 import { JoinedEntry } from "./JoinedEntry";
-import { isTable } from "./joinedFit";
+import { isTable, versionsOf } from "./joinedFit";
 import { RCodePanel } from "./RCodePanel";
 import { WholeResult } from "./ResultWorkspace";
 import { NextSteps } from "../components/NextSteps";
@@ -168,8 +168,8 @@ export const OutputsView: React.FC<{
   const { items, selected, removed, error, work, unread } = outputs;
   const [effects, setEffects] = useState(false);
   const [packing, setPacking] = useState(false);
-  /** The table of several results that is made or changed: its entry, or null for a new one. */
-  const [joining, setJoining] = useState<{ of: string | null } | null>(null);
+  /** The table of several results that is made or changed: its entry, or null for a new one, with the results that it begins with. */
+  const [joining, setJoining] = useState<{ of: string | null; start?: string[] } | null>(null);
   /** The work whose data file was not found. Another thesis has work of its own. */
   const [missing, setMissing] = useState<typeof work>(null);
   const look = useLook();
@@ -184,6 +184,7 @@ export const OutputsView: React.FC<{
   const shown = shownItems.find((i) => i.id === selected?.id) ?? null;
   const shownTitle = shown ? titleOf(shown, locale) : "";
   const report = useReport(selected?.kind === "analysis" ? selected.result : null);
+  const versions = useMemo(() => (selected?.kind === "analysis" ? versionsOf(selected, items) : null), [selected, items]);
   /** A title that has a translation keeps the one of the other language. */
   const rename = (item: OutputItem, title: string) => {
     const pair = files.words.names.find((n) => n.name === item.title);
@@ -303,8 +304,9 @@ export const OutputsView: React.FC<{
       {packing && items.length > 0 && <EvidencePackPanel items={items} chapter={outputs.chapter} onClose={() => setPacking(false)} />}
       {joining && items.length > 0 && (
         <JoinPanel
-          key={joining.of}
+          key={joining.of ?? joining.start?.join()}
           items={items}
+          start={joining.start}
           of={items.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === joining.of) ?? null}
           onSave={(record) => {
             outputs.putTable(record, joining.of);
@@ -387,6 +389,14 @@ export const OutputsView: React.FC<{
                 />
               )}
               {report && !isTable(selected) && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} />}
+              {versions && (
+                <div>
+                  <button type="button" className="btn btn-sm" onClick={() => setJoining({ of: null, start: versions })}>
+                    <GitCompare size={15} aria-hidden="true" />
+                    {joinedText[locale].models.open}
+                  </button>
+                </div>
+              )}
               {!isTable(selected) && <NextSteps result={selected.result} around={{ inChapter: isLinked(outputs.chapter, selected.id), done: new Set(), tabs: null }} onGo={(goal) => "page" in goal && onPage(goal.page)} />}
               {/* This one has its reason already, written before its numbers. */}
               {selected.result.analysis !== "shake" && !isTable(selected) && <label className="da-field">

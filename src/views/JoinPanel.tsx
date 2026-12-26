@@ -11,6 +11,7 @@ import { buildReport } from "./analysisReport";
 import { firstPick, isTable, keptPick, readyWay, resultOf, sourceOf, whyNot } from "./joinedFit";
 import { sourcesOfTable, usualTitle } from "./joinedReport";
 import { offered, type Choice } from "./joinedTable";
+import { JoinedTop } from "./JoinedEntry";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { useItemsShown, useReport, useThesisNames } from "./thesisFiles";
@@ -93,12 +94,18 @@ const Picked: React.FC<{ what: "columns" | "rows"; all: Choice[]; keys: string[]
   );
 };
 
-/** Puts numbers of several results into one table of the thesis, or changes such a table. `of`: the table to change. */
-export const JoinPanel: React.FC<{ items: OutputItem[]; of: AnalysisItem | null; onSave: (record: JoinedRecord) => void; onClose: () => void }> = ({ items, of, onSave, onClose }) => {
+/** Puts numbers of several results into one table of the thesis, or changes such a table. `of`: the table to change. `start`: the results that a new one begins with. */
+export const JoinPanel: React.FC<{ items: OutputItem[]; of: AnalysisItem | null; start?: string[]; onSave: (record: JoinedRecord) => void; onClose: () => void }> = ({ items, of, start = [], onSave, onClose }) => {
   const { locale } = useI18n();
   const t = joinedText[locale];
   const look = useLook();
-  const [record, setRecord] = useState<JoinedRecord>(() => of?.result.joined ?? { ...EMPTY, sources: [] });
+  const { words } = useThesisNames();
+  const read = (list: JoinedRecord["sources"]) => sourcesOfTable({ sources: translated(list, sayIn(words, locale)), digits: null }, locale, buildReport);
+  const [record, setRecord] = useState<JoinedRecord>(() => {
+    if (of?.result.joined) return of.result.joined;
+    const first = items.filter((i): i is AnalysisItem => i.kind === "analysis" && start.includes(i.id)).map(sourceOf);
+    return { ...EMPTY, sources: first, ...(first.length > 1 ? { picked: firstPick(read(first)) } : {}) };
+  });
   const { sources, picked, digits, title, note } = record;
   const shown = useItemsShown(items);
   const results = shown.filter((i): i is AnalysisItem => i.kind === "analysis" && !isTable(i));
@@ -107,8 +114,6 @@ export const JoinPanel: React.FC<{ items: OutputItem[]; of: AnalysisItem | null;
     return item ? titleOf(item, locale) : (sources.find((s) => s.id === id)?.name ?? id);
   };
 
-  const { words } = useThesisNames();
-  const read = (list: JoinedRecord["sources"]) => sourcesOfTable({ sources: translated(list, sayIn(words, locale)), digits: null }, locale, buildReport);
   const put = (next: JoinedRecord["sources"]) => {
     const enough = [sources, next].every((l) => l.length > 1);
     setRecord((r) => ({ ...r, sources: next, picked: enough ? keptPick(read(sources), read(next), r.picked) : next.length > 1 ? firstPick(read(next)) : r.picked }));
@@ -254,6 +259,7 @@ export const JoinPanel: React.FC<{ items: OutputItem[]; of: AnalysisItem | null;
               {table.headers.length - 1 > MOST_COLUMNS && <p className="callout callout-warn">{t.wide(table.headers.length - 1)}</p>}
               <section className="stack" aria-label={t.preview}>
                 <LookFrame>
+                  {report?.figures && <JoinedTop lead={report.paragraphs.filter((p) => !report.cautions?.includes(p)).slice(1)} figures={report.figures} tools={false} />}
                   <ReportTable table={table} />
                 </LookFrame>
               </section>
