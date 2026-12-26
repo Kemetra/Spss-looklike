@@ -78,6 +78,9 @@ const LEVELS = FAMILIES.map((family) => new Map(family.flatMap((texts, i) => tex
 
 const withoutDegree = (text: string) => plainText(wordsOf(text)).replace(/^(بدرجه|الي درجه|درجه) /, "");
 
+/** Whether a text is one of the answers that questionnaires offer, such as "أوافق". */
+export const isUsualAnswer = (text: string) => isNoAnswer(text) || LEVELS.some((level) => level.has(withoutDegree(text)));
+
 /** Position 1 to 5 of an answer in a family, "none" for "I don't know", or undefined. */
 function place(family: number, text: string): number | "none" | undefined {
   if (isNoAnswer(text)) return "none";

@@ -417,7 +417,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
-        "prepare_dataset" | "try_preparation" => {
+        "prepare_dataset" | "try_preparation" | "item_directions" => {
             let preparation: Preparation = serde_json::from_value(
                 args.get("preparation")
                     .cloned()
@@ -425,6 +425,11 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             )
             .map_err(|e| e.to_string())?;
             let token = req_s("token")?;
+            if cmd == "item_directions" {
+                let found = svc.item_directions(&token, &preparation);
+                return serde_json::to_value(found.map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string());
+            }
             let summary = if cmd == "try_preparation" {
                 svc.try_preparation(&token, &preparation)
             } else {

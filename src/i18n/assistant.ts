@@ -46,6 +46,7 @@ const en = {
     recordTime: (when: string) => `Approved ${when}, before any of its analyses ran.`,
     recordEarlier: (n: number) => (n === 0 ? "No earlier result from this data file was saved then." : `Earlier results from this data file that were saved then: ${n}.`),
     recordAi: "The assistant proposed the analyses from the hypotheses and the names of the columns. A person approved them.",
+    recordApp: "The app proposed the analyses from the words of the hypotheses and the names of the columns. A person approved them.",
   },
   ask: {
     open: "Ask my results",
@@ -204,6 +205,7 @@ const ar: typeof en = {
     recordTime: (when) => `تمت الموافقة عليها ${when}، قبل تشغيل أي تحليل فيها.`,
     recordEarlier: (n) => (n === 0 ? "لم تكن هناك نتيجة سابقة محفوظة من ملف البيانات هذا وقتها." : `النتائج السابقة المحفوظة من ملف البيانات هذا وقتها: ${n}.`),
     recordAi: "اقترح المساعد التحليلات من الفرضيات وأسماء الأعمدة، ووافق عليها الباحث.",
+    recordApp: "اقترح البرنامج التحليلات من كلمات الفرضيات وأسماء الأعمدة، ووافق عليها الباحث.",
   },
   ask: {
     open: "اسأل نتائجي",

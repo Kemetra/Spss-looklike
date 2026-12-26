@@ -35,6 +35,7 @@ HYPOTHESES = [
 ]
 # The size of the text, as Settings sets it.
 SIZE = "z => { const root = document.documentElement; root.style.setProperty('--text-scale', String(z / 100)); root.toggleAttribute('data-large-text', z >= 130); }"
+TAUGHT = [("المحور الأول: المناخ المدرسي", CLIMATE), ("المحور الثاني: الالتزام التنظيمي", COMMITMENT), ("المحور الثالث: الرضا الوظيفي", SATISFACTION)]
 PRIVATE = "تكلفة البحث وأسماء المشاركين"
 seen = []
 
@@ -51,6 +52,23 @@ def write_plan(path):
     doc.add_paragraph("استبيان من ثلاثة محاور: المناخ المدرسي، والالتزام التنظيمي، والرضا الوظيفي.")
     doc.add_heading("ميزانية البحث", 1)
     doc.add_paragraph(PRIVATE + ".")
+    doc.save(path)
+
+
+def write_questionnaire(path):
+    """As a supervisor would get it: a table for each axis, with a place to tick beside each statement."""
+    doc = Document()
+    doc.add_heading("استبيان", 0)
+    doc.add_paragraph("البيانات الأولية")
+    doc.add_paragraph("النوع: ذكر / أنثى")
+    for title, statements in TAUGHT:
+        doc.add_heading(title, 1)
+        table = doc.add_table(rows=1, cols=2 + len(AGREE))
+        for cell, text in zip(table.rows[0].cells, ["م", "العبارة", *AGREE]):
+            cell.text = text
+        for n, statement in enumerate(statements, 1):
+            cells = table.add_row().cells
+            cells[0].text, cells[1].text = str(n), statement
     doc.save(path)
 
 
@@ -120,8 +138,9 @@ def main():
     model = HTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=model.serve_forever, daemon=True).start()
     work = Path(tempfile.mkdtemp())
-    plan, answers, word = work / "خطة البحث.docx", work / "إجابات المعلمين.csv", work / "الفصل.docx"
+    plan, answers, word, questionnaire = work / "خطة البحث.docx", work / "إجابات المعلمين.csv", work / "الفصل.docx", work / "الاستبيان.docx"
     write_plan(plan)
+    write_questionnaire(questionnaire)
     write_answers(answers)
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
     started = [
@@ -231,28 +250,35 @@ def main():
             order = page.locator(".sidepanel .outline-item:not(.out-table)").all_inner_texts()
             assert "خطة" in order[0] and len(order) == 10, order
 
-            # 5. The same without the assistant: the hypotheses come from the plan, and the person chooses the rest.
+            # 5. The same without the assistant: the app reads the plan and the questionnaire by itself.
             page.evaluate("localStorage.removeItem('thesis-studio-ai')")
             shell.go(page, "map")
             button("ارسم خريطة جديدة").click()
+            expect(page.get_by_role("heading", name="يقرأ البرنامج خطتك بنفسه")).to_be_visible()
+            fits("7-alone-start")
+            give(questionnaire)
+            button("الاستبيان").click()
+            page.get_by_role("button", name="الاستبيان: الاستبيان.docx").wait_for()
             button("ارسم الخريطة").click()
             page.get_by_text("5 فرضيات في خطتك").wait_for()
             assert len(seen) == 1, "the assistant is off"
-            button("اختر").nth(2).click()
-            editor = page.locator(".tm-editor")
-            editor.locator("select").nth(0).select_option("compare_groups")
-            editor.locator("select").nth(1).select_option(label="الرضا الوظيفي")
-            editor.locator("select").nth(2).select_option(label="المؤهل العلمي")
-            fits("7-alone")
-            button("استخدمه", editor).click()
-            page.locator(".tm-question label").first.click()
+            # The axes of the first map are in the data already, so it asks nothing about them again.
+            expect(page.get_by_text("تتكلم الفرضية عن أثر يمر بمتغير وسيط.")).to_be_visible()
+            expect(page.get_by_text("تقارن الفرضية بين مجموعات.")).to_have_count(2)
+            expect(page.get_by_text("لم نجد في ملفك عمودًا واضحًا لهذا: «مستوى الدخل»")).to_be_visible()
             # The chapter has its descriptions, so the map offers none again.
             expect(page.locator(".tm-before")).to_have_count(0)
+            # What was understood of the last one waits in its form.
+            button("اختر").click()
+            editor = page.locator(".tm-editor")
+            expect(editor.locator("select").nth(0)).to_have_value("regression")
+            fits("8-alone")
+            button("إلغاء", editor).click()
+            page.locator(".tm-question label").first.click()
             approve.click()
             page.locator(".tm-results").wait_for(timeout=60000)
-            # The hypotheses are there already, and one of them has one more answer.
             expect(rows).to_have_count(5)
-            rows.nth(2).click()
+            rows.nth(3).click()
             expect(chapter).to_contain_text("F(2,")
 
             assert not errors, errors

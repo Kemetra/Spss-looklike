@@ -185,12 +185,17 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
   const coded = data.columns.flatMap((c) => (c.origin?.type === "coded" && map.codings.some((x) => x.columns.includes(c.origin?.type === "coded" ? c.origin.from : "")) ? [c.origin] : []));
   const scales = [...new Map(coded.map((o) => [JSON.stringify(o.answers), o.answers])).values()];
 
+  const proposedBy = map.source.from === "ai" ? "ai" : steps.some((s) => s.why) ? "app" : null;
+  const reasonOf = (step: MapStep) => (step.why ? t.why[step.why] : step.reason);
+  /** What stands in the place of an analysis that is not chosen yet. */
+  const gapOf = (row: MapRow) => (row.lacks ? t.lacks(row.lacks) : row.missing ? t.notFound(row.missing) : row.guess ? t.partRead : t.noStep);
+
   /** The analyses of the hypotheses that run, or that will once the questions are answered. */
   const count = waiting ? whole.reduce((n, r) => n + r.steps.length, 0) : ready.length;
   const approve = () =>
     session.approve({
       record: [
-        recordOf(rows, data, items, locale, map.source.from === "ai"),
+        recordOf(rows.map((r) => ({ ...r, steps: r.steps.map((s) => ({ ...s, reason: reasonOf(s) })) })), data, items, locale, proposedBy),
         ...(session.before.length > 0 ? ["", `${chapterNeedsText[locale].before}:`, ...describingLines(session.before, locale).map(({ title, more }) => `   ${title}. ${more.join(" ")}`)] : []),
       ].join("\n"),
       title: assistantText[locale].plan.recordTitle,
@@ -229,8 +234,8 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
           <div role="row" className="tm-lane tm-gap">
             {Text}
             <div role="cell" className="tm-wide">
-              <div className={`callout ${row.lacks ? "callout-warn" : "callout-info"} tm-missing`}>
-                <span>{open ? (row.lacks ? t.lacks(row.lacks) : t.noStep) : row.lacks ? results.notTestedLacks(row.lacks) : t.left}</span>
+              <div className={`callout ${row.lacks || (open && row.missing) ? "callout-warn" : "callout-info"} tm-missing`}>
+                <span>{open ? gapOf(row) : row.lacks ? results.notTestedLacks(row.lacks) : t.left}</span>
                 {open && !editor && (
                   <span className="row-wrap">
                     <button type="button" className="btn btn-sm" onClick={() => setEditing({ row: row.id, at: null })}>
@@ -261,9 +266,10 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
                       </button>
                     )}
                   </span>
-                  {step.reason && <small dir="auto">{step.reason}</small>}
+                  {reasonOf(step) && <small dir="auto">{reasonOf(step)}</small>}
                 </div>
               ))}
+              {open && row.missing && <small className="tm-muted">{t.alsoNotFound(row.missing)}</small>}
             </div>
             <div role="cell" className="tm-states" aria-live={open ? undefined : "polite"}>
               {row.steps.map((step, at) => (
@@ -279,7 +285,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
                 key={`${row.id}${editor.at}`}
                 data={data}
                 text={row.text}
-                from={from ? formOf(from.choices) : null}
+                from={from ? formOf(from.choices) : row.steps.length === 0 ? (row.guess ?? null) : null}
                 onKeep={(choices) => {
                   session.setStep(row.id, editor.at, choices);
                   setEditing(null);
@@ -347,7 +353,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
       {open && questions && (questions.turn.length > 0 || questions.once || questions.twice.length > 0) && (
         <div className="tm-questions">
           {questions.turn.map(({ axis, item, answer }) => (
-            <Answer key={`${axis.key}${item.key}`} name={`tm-turn-${axis.key}-${item.key}`} question={t.turn(questionName(data, item), axis.name)} value={answer} yes={t.turnYes} no={t.turnNo} onChange={(v) => session.turn(axis.key, item.key, v)} />
+            <Answer key={`${axis.key}${item.key}`} name={`tm-turn-${axis.key}-${item.key}`} question={(data.found?.scores.some((s) => s.unturned.includes(item.key)) ? t.turnInFile : t.turn)(questionName(data, item), axis.name)} value={answer} yes={t.turnYes} no={t.turnNo} onChange={(v) => session.turn(item.key, v)} />
           ))}
           {questions.once && (
             <Answer name="tm-once" question={t.once} value={answers.once} yes={t.onceYes} no={t.onceNo} onChange={(once) => session.answer({ once })}>
@@ -431,7 +437,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
       )}
       {open && (
         <div className="tm-foot">
-          {map.source.from === "ai" && <p>{t.byAi}</p>}
+          {proposedBy && <p>{proposedBy === "ai" ? t.byAi : t.byApp}</p>}
           <p>{t.recorded}</p>
           {map.dropped > 0 && <p>{t.dropped(map.dropped)}</p>}
           {map.source.lost > 0 && <p>{t.lost(map.source.lost)}</p>}

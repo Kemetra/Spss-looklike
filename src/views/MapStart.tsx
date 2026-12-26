@@ -6,13 +6,17 @@ import { AiSend, receiverOf } from "../components/AiSend";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainThesisError } from "../i18n/thesis";
+import { quoted, shortList } from "../i18n/mends";
+import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { AiTask } from "../types/ai";
 import { fileColumnNames } from "./analysisChoices";
 import { analysesForAi, columnsForAi } from "./assistantPlan";
 import type { Chapter } from "./chapter";
+import { scoresToTake } from "./foundScores";
 import { hypothesesIn, type PlanSection } from "./planText";
+import { FilterNotice } from "./ScoresInFile";
 import { sectionsForAi } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { MapSession } from "./useThesisMap";
@@ -59,10 +63,14 @@ export const MapStart: React.FC<{
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [choosing, setChoosing] = useState(false);
+  const [notPrepared, setNotPrepared] = useState<unknown>(null);
   const { data, look } = session;
   const { plan, questionnaire, chosen } = map;
-  const problem = map.error ?? session.error;
+  const problem = map.error ?? session.error ?? notPrepared;
   const busy = map.busy !== null || session.busy !== null;
+
+  // A score that counts 99 as an answer would be wrong here too, and no axis takes its place before the person says what 99 means.
+  const waiting = data ? scoresToTake(data, session.preparation).filter((s) => s.outside.length > 0) : [];
 
   const pickPlan = async () => {
     const path = await pickOpenFileDialog(t.plan, "docx", t.planKind);
@@ -114,6 +122,18 @@ export const MapStart: React.FC<{
         <FileCard icon={FileSpreadsheet} name={data?.fileName ?? null} label={t.data} hint={t.dataHint} facts={data ? t.dataFacts(data.rows, fileColumnNames(data).length) : ""} ready={t.dataReady} disabled={busy} onPick={pickData} />
         <FileCard icon={ListTodo} name={questionnaire?.fileName ?? null} label={t.questionnaire} hint={t.questionnaireHint} facts={questionnaire ? t.words(questionnaire.words) : ""} ready={t.dataReady} disabled={busy} onPick={pickQuestionnaire} onRemove={map.dropQuestionnaire} removeLabel={t.remove(t.questionnaire)} />
       </div>
+
+      {data?.weightedBy && <p className="callout callout-warn">{dataAnalysisText[locale].work.weighted(data.weightedBy)}</p>}
+      {data && <FilterNotice data={data} preparation={session.preparation} busy={busy} onLeaveOut={(excluded) => void session.prepare({ ...session.preparation, excluded }).then(setNotPrepared)} />}
+
+      {waiting.length > 0 && (
+        <p className="callout callout-warn row-wrap">
+          <span>{oldFileText[locale].doubt(shortList(waiting.map((s) => quoted(s.column.name, locale)), locale))}</span>
+          <button type="button" className="btn btn-sm" onClick={onData} disabled={busy}>
+            {oldFileText[locale].doubtGo}
+          </button>
+        </p>
+      )}
 
       {map.busy === "reading" && <p role="status">{t.reading}</p>}
       {problem !== null && (
