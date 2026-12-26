@@ -99,10 +99,10 @@ export const WorkPanes: React.FC<{
   });
   useEffect(() => {
     const all = panes.current?.clientWidth ?? 0;
-    setFolded(read(FOLD_KEY) === "yes" || (done && all > 0 && all - taken.current < RESULT_LEAST));
+    setFolded(read(FOLD_KEY) === "yes" || (done && all > 0 && (narrow || all - taken.current < RESULT_LEAST)));
     // There is nothing to look at alone any more, and the choices are needed.
     if (!done) setFocused(false);
-  }, [done]);
+  }, [done, narrow]);
 
   // The menu and the bar above belong to the shell, which only needs to know that they are not wanted now.
   useEffect(() => {
