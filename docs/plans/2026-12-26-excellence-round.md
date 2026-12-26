@@ -18,6 +18,7 @@ No new analysis in this round. Every analysis that exists was compared with anot
 | Lost work | An R that never answers held the search for R for ever | 90 seconds, then a message | `an_r_that_never_answers_is_given_up_with_all_it_started` |
 | Written thesis | "Check the numbers of my thesis" called about 60 right numbers different, and never compared Arabic interval ends, group sizes and df | No false difference on any sample result in both languages | `thesisCheck.test.ts` |
 | Files | Names on the importance map and in the model drawing overlapped or were cut; an Arabic bracket of numbers broke over two lines; Excel showed "-0.000" | Repaired | `webReport.test.ts`, `drawingRoom.test.tsx`, `chapterPage.test.tsx`, `a_number_looks_in_excel_as_it_does_on_the_screen` |
+| Screen | On a window of 1024 pixels an interval ran into the number beside it, seen on the pictures of the Windows journey | The interval goes under its name | `data_analysis.py` |
 | Files | The slides left out a hypothesis that has no result yet | "Not tested yet", as in the chapter | `papers.test.ts` |
 
 ## Numbers

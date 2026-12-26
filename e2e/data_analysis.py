@@ -179,6 +179,15 @@ def main():
             page.set_viewport_size({"width": 1024, "height": 680})
             assert not overflow()
             shot("11-english-small")
+            # Beside the list of results there is little room: every main number stays in its own box.
+            shell.go(page, "outputs")
+            page.locator(".sidepanel .outline-item:not(.out-table)").nth(1).click()
+            for lang in ("en", "ar"):
+                expect(page.locator(".keys").first.locator("> div")).to_have_count(4)
+                leaves = page.evaluate("[...document.querySelectorAll('.keys > div')].flatMap((box) => { const b = box.getBoundingClientRect(); return [...box.querySelectorAll('bdi')].filter((n) => { const r = n.getBoundingClientRect(); return r.left < b.left - 1 || r.right > b.right + 1; }).map((n) => n.textContent); })")
+                assert not leaves and not overflow(), f"{lang}: {leaves}"
+                shot(f"12-main-numbers-{lang}")
+                page.locator("[data-language-switch]").click()
             assert not errors, errors
         print("Data analysis: all checks passed. Screenshots:", SHOTS)
     finally:

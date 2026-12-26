@@ -60,6 +60,9 @@ export const ModelEquation: React.FC<{ lines: ModelLine[] }> = ({ lines }) => {
   );
 };
 
+/** A narrow box may put the interval under its name, and never breaks a number or the interval itself. */
+const unbroken = (words: string) => words.replace(/ (?!\[)/g, "\u00a0");
+
 const KeyStrip: React.FC<{ keys: KeyNumber[] }> = ({ keys }) => {
   const { tx } = useI18n();
   if (keys.length === 0) return null;
@@ -80,7 +83,7 @@ const KeyStrip: React.FC<{ keys: KeyNumber[] }> = ({ keys }) => {
                 {k.beside.split(" · ").map((part, i) => (
                   <React.Fragment key={part}>
                     {i > 0 && " · "}
-                    <Mixed>{part}</Mixed>
+                    <Mixed>{unbroken(part)}</Mixed>
                   </React.Fragment>
                 ))}
               </span>
