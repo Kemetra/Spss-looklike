@@ -508,9 +508,9 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
   const x = (v: number) => area.left + ((v - xs[0]) / (xs[xs.length - 1] - xs[0])) * (area.right - area.left);
   const y = (v: number) => area.bottom - (v / 100) * (area.bottom - area.top);
   const [mx, my] = [x(middle.importance), y(middle.performance)];
-  const named = points.map((p) => ({ ...p, cut: short(p.name, 26) }));
+  const named = points.map((p) => ({ ...p, cut: short(p.name, 36) }));
   const places = namePlaces(
-    named.map((p) => ({ x: x(p.importance), y: y(p.performance), wide: 8.5 * p.cut.length })),
+    named.map((p) => ({ x: x(p.importance), y: y(p.performance), wide: widthOf(p.cut, 13) * 1.04 + 6 })),
     area,
     { x: mx, y: my },
   );

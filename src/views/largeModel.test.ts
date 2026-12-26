@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { keyNumbers } from "./presentation";
 import sample from "./testData/sampleResults.json";
 
 /** The sample model grown to twelve axes and seventeen arrows, three of them negative and one not clear. */
@@ -46,6 +47,12 @@ describe("a large model in words", () => {
     it(`says how much of every outcome is explained, in ${locale}`, () => {
       const shares = words.filter((p) => p.includes("%")).join("\n");
       for (const n of NAMES.slice(1)) expect(shares).toContain(n);
+    });
+
+    it(`has what the model leads to among its first numbers, in ${locale}`, () => {
+      const [first] = keyNumbers(large(), report).filter((k) => k.term === "R²");
+      expect(first.name).toContain("Axis L");
+      expect(first.value).toBe("0.300");
     });
 
     it(`has a title of one or two lines, in ${locale}`, () => {

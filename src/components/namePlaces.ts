@@ -20,24 +20,34 @@ export function namePlaces(
     [area.left, area.right, guides.y - 1, guides.y + 1],
   ];
   const taken: Box[] = [];
+  // The line from a name to its dot also needs a free way.
+  const ways: Box[] = [];
   return dots.map(({ x, y, wide }) => {
     const box = (p: NamePlace): Box => {
       const from = p.anchor === "start" ? p.x : p.anchor === "end" ? p.x - wide : p.x - wide / 2;
       return [from, from + wide, p.y - 11, p.y + 5];
     };
+    const way = (p: NamePlace): Box => (p.y > y ? [x - 1, x + 1, y + 8, p.y - 12] : [x - 1, x + 1, p.y + 6, y - 8]);
     const right: NamePlace = { x: x + 12, y: y + 4, anchor: "start", line: false };
     const left: NamePlace = { x: x - 12, y: y + 4, anchor: "end", line: false };
-    const places = [...(x > (area.left + area.right) / 2 ? [left, right] : [right, left])];
-    for (let step = 0; step < 6; step++) {
-      places.push({ x, y: y - 13 - 17 * step, anchor: "middle", line: step > 0 }, { x, y: y + 22 + 17 * step, anchor: "middle", line: step > 0 });
+    const sides = x > (area.left + area.right) / 2 ? [left, right] : [right, left];
+    const places = [...sides];
+    const levels = Math.ceil((area.bottom - area.top) / 17);
+    // Many dots close together need more levels, and near a side of the drawing a name can only begin or end at its dot.
+    for (const anchors of [["middle"], sides.map((s) => s.anchor)] as const) {
+      for (let step = 0; step < levels; step++) {
+        for (const anchor of anchors) places.push({ x, y: y - 13 - 17 * step, anchor, line: step > 0 }, { x, y: y + 22 + 17 * step, anchor, line: step > 0 });
+      }
     }
     const inside = places.filter((p) => {
       const b = box(p);
       return b[0] >= area.left && b[1] <= area.right + 12 && b[2] >= area.top - 4 && b[3] <= area.bottom;
     });
     const free = inside.filter((p) => ![...marks, ...taken].some((b) => meet(b, box(p))));
-    const place = free.find((p) => !lines.some((b) => meet(b, box(p)))) ?? free[0] ?? inside[0] ?? places[0];
+    const clear = free.filter((p) => !ways.some((b) => meet(b, box(p))) && !(p.line && taken.some((b) => meet(b, way(p)))));
+    const place = clear.find((p) => !lines.some((b) => meet(b, box(p)))) ?? clear[0] ?? free[0] ?? inside[0] ?? places[0];
     taken.push(box(place));
+    if (place.line) ways.push(way(place));
     return place;
   });
 }

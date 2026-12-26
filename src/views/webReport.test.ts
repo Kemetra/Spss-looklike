@@ -270,12 +270,17 @@ describe("headings and names", () => {
     ]);
   });
 
-  it("keeps the names of near dots apart from each other and from every dot", () => {
+  it.each([
+    ["short names", [[100, 150, 30], [120, 152, 30], [128, 150, 30], [400, 151, 30], [425, 149, 30]]],
+    // The map of a model with twelve axes: most dots stand together near the left side.
+    ["long names", [[145, 157, 153], [178, 158, 221], [155, 157, 187], [80, 164, 187], [76, 160, 170], [371, 157, 153], [106, 162, 170], [73, 162, 221], [77, 161, 170], [175, 164, 187], [411, 157, 136]]],
+  ])("keeps the %s of near dots apart from each other and from every dot", (_, given) => {
     const area = { left: 50, right: 540, top: 10, bottom: 300 };
-    const dots = [[100, 150], [120, 152], [128, 150], [400, 151], [425, 149]].map(([x, y]) => ({ x, y, wide: 30 }));
-    const boxes = namePlaces(dots, area, { x: 270, y: 150 }).map((p) => {
-      const from = p.anchor === "start" ? p.x : p.anchor === "end" ? p.x - 30 : p.x - 15;
-      return { from, to: from + 30, top: p.y - 11, bottom: p.y + 5 };
+    const dots = given.map(([x, y, wide]) => ({ x, y, wide }));
+    const boxes = namePlaces(dots, area, { x: 270, y: 150 }).map((p, i) => {
+      const { wide } = dots[i];
+      const from = p.anchor === "start" ? p.x : p.anchor === "end" ? p.x - wide : p.x - wide / 2;
+      return { from, to: from + wide, top: p.y - 11, bottom: p.y + 5 };
     });
     const apart = (a: (typeof boxes)[0], b: (typeof boxes)[0]) => a.to <= b.from || b.to <= a.from || a.bottom <= b.top || b.bottom <= a.top;
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
