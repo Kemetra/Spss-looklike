@@ -1,6 +1,7 @@
 // The first day of a person who is not a programmer, on a computer without R and without WebView2:
-// the installer page by page, an Excel file, steps to get R, an analysis, a Word table, a second analysis,
-// the thesis in a file, a second install over the first, the saved thesis again, and removing the app. Runs only on a throw-away GitHub Windows machine.
+// the installer page by page, an Excel file, an analysis with the R that came with the app, a Word table, a second
+// analysis, the libraries, the thesis in a file, a second install over the first, the saved thesis again, a damaged R,
+// and removing the app. Runs only on a throw-away GitHub Windows machine.
 //
 // node first_journey.cjs SETUP.exe SHOTS
 const { chromium } = require("playwright-core");
@@ -55,6 +56,10 @@ async function windowOfApp() {
 
 /** Installs the newest R from the address that the app gives, for this user only, while the app is open. */
 async function installR() {
+  // bare_computer.ps1 closed the way to the site of R.
+  const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
+  fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
+  spawnSync("ipconfig", ["/flushdns"]);
   const address = "https://cran.r-project.org/bin/windows/base/release.html";
   const next = /url=([^"'\s>]+\.exe)/i.exec(await (await fetch(address)).text());
   need(next, "The address of R no longer leads to its installer");
@@ -82,7 +87,7 @@ async function installR() {
   say(`the last page of the installer opened the app: ${byInstaller}`);
   if (!byInstaller) spawn(app, { detached: true, stdio: "ignore" }).unref();
 
-  // 2. The first page says what is missing and how to get it.
+  // 2. The app is ready: R came with it, and nobody hears about it.
   let { browser, page } = await windowOfApp();
   const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`) });
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -101,10 +106,15 @@ async function installR() {
   const results = () => page.locator(".sidepanel .outline-item:not(.out-table)");
   /** What the open result says, with every table. */
   const read = () => page.locator(".main-content").innerText();
-  await page.locator(".r-setup").waitFor();
-  await shot("2-start-without-R");
+  const snapshot = () => page.evaluate(() => window.__TAURI_INTERNALS__.invoke("get_runtime_snapshot", {}));
+  const r = await snapshot();
+  need(r.rAvailable, `R does not work: ${r.rProblem} ${r.detectionNote}`);
+  need(r.rscriptPath.startsWith(path.join(installed, "r-runtime")), `The app uses another R: ${r.rscriptPath}`);
+  say(`${r.rVersion} came with the app, with ${r.packages.length} libraries`);
+  need((await page.locator(".r-setup").count()) === 0, "The app asks for R");
+  await shot("2-start");
 
-  // 3. An Excel file through the real file window, although R is missing.
+  // 3. An Excel file through the real file window.
   await page.locator(".home-file .btn-primary").click();
   hands("-Do", "file", "-Path", excel, "-Name", "3-open-file");
   await button("استخدم هذا الملف").waitFor();
@@ -116,18 +126,9 @@ async function installR() {
   await pick("#da-outcome", "الرضا");
   await pick("#da-group", "النوع");
   await page.locator("input[name=da-paired]").first().check();
-  await button("شغّل التحليل").click();
-  await page.locator(".an-answer .r-setup").waitFor();
-  await page.waitForTimeout(1500);
-  await shot("4-analysis-without-R");
+  await shot("4-analysis");
 
-  // 4. R arrives while the app is open. Nobody presses anything.
-  await installR();
-  await page.getByText(/برنامج R [\d.]+ جاهز، ويمكنك/).waitFor({ timeout: 90000 });
-  say("the app found R by itself");
-  await shot("5-R-found");
-
-  // 5. The result, and its table in Word.
+  // 4. The result, and its table in Word.
   await button("شغّل التحليل").click();
   await openTables();
   await shot("6-result");
@@ -142,7 +143,7 @@ async function installR() {
   console.log(table);
   for (const mean of means) need(table.includes(mean), `The average ${mean} is not in the Word file`);
 
-  // 6. A second analysis, and both of them in a file of the thesis.
+  // 5. A second analysis, and both of them in a file of the thesis.
   // Pressed again, it leaves the analysis that is open.
   await go("analyse");
   await page.locator('.cat-entry[data-kind="correlation"]').click();
@@ -158,6 +159,28 @@ async function installR() {
   need(saved.join() === "compare_groups,correlation", `The thesis file holds: ${saved.join(", ")}`);
   need(!fs.readdirSync(work).some((f) => f.endsWith(".tmp")), "A draft was left beside the thesis");
 
+  // 6. The libraries that came with the app, for a person who writes scripts. There is still no way to the site of R.
+  await go("scripts");
+  await page.getByRole("tab", { name: "مكتبات R", exact: true }).click();
+  await page.getByText("جاءت مع البرنامج", { exact: true }).first().waitFor({ timeout: 60000 });
+  const names = await page.locator(".rs-libraries tbody tr td:first-child").allInnerTexts();
+  const brought = await page.getByText("جاءت مع البرنامج", { exact: true }).count();
+  need(names.length >= 17 && brought === names.length, `${brought} of ${names.length} libraries came with the app`);
+  await shot("7-libraries");
+  // By the command behind the button, because a script that is run on the page joins the results of the thesis.
+  const opened = await page.evaluate(async (code) => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    await invoke("start_script", { code, token: null });
+    for (;;) {
+      const { outcome } = await invoke("r_job");
+      if (outcome) return JSON.stringify(outcome);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }, `for (p in c(${names.map((n) => JSON.stringify(n.trim())).join(", ")})) library(p, character.only = TRUE)\ncat("opened:", ${names.length})\n`);
+  need(opened.includes(`opened: ${names.length}`), `A script cannot use the libraries: ${opened}`);
+  say(`a script opened all ${names.length} libraries without the internet`);
+  await go("outputs");
+
   // 7. The next day: the work is still there.
   await browser.close();
   await closeApp();
@@ -169,6 +192,7 @@ async function installR() {
   await openTables();
   need((await page.locator(".r-setup").count()) === 0, "The app asks for R again");
   await shot("9-continued");
+  need((await snapshot()).rscriptPath === r.rscriptPath, "Another R is used after installing again");
   say("the work continued after installing over the first install");
 
   // 8. A second start beside the open window is turned away, so that two windows never write over each other.
@@ -194,16 +218,33 @@ async function installR() {
   await browser.close();
   await closeApp();
 
-  // 10. If WebView2 disappears later, the app says so.
+  // 10. An antivirus program takes a part of R away. The app says how to get R, and finds the new one by itself.
+  fs.rmSync(path.join(installed, "r-runtime", "bin", "x64", "R.dll"));
+  spawn(app, { detached: true, stdio: "ignore" }).unref();
+  ({ browser, page } = await windowOfApp());
+  await page.locator(".r-setup").first().waitFor({ timeout: 120000 });
+  await shot("12-R-damaged");
+  await installR();
+  await page.getByText(/برنامج R [\d.]+ جاهز، ويمكنك/).waitFor({ timeout: 120000 });
+  const other = await snapshot();
+  need(other.rAvailable && !other.rscriptPath.startsWith(installed), `The app did not find the new R: ${other.rscriptPath}`);
+  say("the app found the R of the person by itself");
+  await shot("12-R-found");
+  await browser.close();
+  await closeApp();
+
+  // 11. If WebView2 disappears later, the app says so.
   console.log(execFileSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "remove_webview2.ps1")], { encoding: "utf8" }));
   spawn(app, { detached: true, stdio: "ignore" }).unref();
-  need(hands("-Do", "message", "-Name", "12-without-webview2").includes("WebView2"), "The message does not name WebView2");
+  need(hands("-Do", "message", "-Name", "13-without-webview2").includes("WebView2"), "The message does not name WebView2");
   for (let i = 0; i < 20 && running(); i++) await sleep(250);
 
-  // 11. Removing the app leaves the person's files alone.
+  // 12. Removing the app leaves the person's files alone, and takes its R along.
   spawnSync(path.join(installed, "uninstall.exe"), ["/S"]);
   for (let i = 0; i < 60 && fs.existsSync(app); i++) await sleep(500);
   need(!fs.existsSync(app), "The app was not removed");
+  for (let i = 0; i < 60 && fs.existsSync(path.join(installed, "r-runtime")); i++) await sleep(1000);
+  need(!fs.existsSync(path.join(installed, "r-runtime")), "The R of the app was left behind");
   need([excel, word, thesis].every((f) => fs.existsSync(f)), "Removing the app touched the person's files");
   say("removed; the person's files are still there");
 })().catch((e) => {

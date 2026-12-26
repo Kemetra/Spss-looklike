@@ -1021,6 +1021,10 @@ pub fn run() {
             if let Ok(local) = app.path().app_local_data_dir() {
                 service.set_library_root(local.join("r-library"));
             }
+            // The Windows installer brings R and the most used libraries (scripts/r_runtime.py).
+            if let Ok(resources) = app.path().resource_dir() {
+                service.set_own_r(resources.join("r-runtime"));
+            }
             let service = Arc::new(service);
             // Ask R early, so the first study opens without waiting for it.
             let early = service.clone();

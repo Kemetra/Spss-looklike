@@ -84,6 +84,24 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      # Many people have an Arabic Windows user name, and with it an Arabic folder for programs.
+      - name: Install in an Arabic folder, start its R there, and remove it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $folder = Join-Path $env:RUNNER_TEMP 'أحمد علي\Thesis Studio'
+          Start-Process $setup.FullName -ArgumentList "/S /D=$folder" -Wait
+          & "$folder\r-runtime\bin\Rscript.exe" --vanilla -e "library(lavaan); library(lme4); cat(R.version.string, R.home(), mean(c(1, 2)))"
+          if ($LASTEXITCODE -ne 0) { throw 'R does not start in an Arabic folder' }
+          # Libraries that a person has for the same version of R stay within reach.
+          New-Item -ItemType Directory -Force (Join-Path $env:LOCALAPPDATA 'R/win-library/4.6') | Out-Null
+          $places = & "$folder\r-runtime\bin\Rscript.exe" --vanilla -e "cat(.libPaths(), sep = '\n')"
+          $places
+          if (-not ($places -match 'win-library')) { throw 'The libraries of the person are out of reach' }
+          Start-Process "$folder\uninstall.exe" -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 120 -and (Test-Path $folder); $i++) { Start-Sleep 1 }
+          if (Test-Path $folder) { Get-ChildItem $folder -Recurse | Select-Object -First 20 FullName; throw 'Something was left behind' }
+
       - name: Install silently
         shell: pwsh
         run: |
@@ -126,7 +144,7 @@ jobs:
           path: ${{ runner.temp }}/smoke/shots
           if-no-files-found: ignore
 
-  # A computer without R and without WebView2, used the way a person uses it.
+  # A computer without R, without WebView2 and without a way to download them, used the way a person uses it.
   first-journey:
     needs: build
     runs-on: windows-latest

@@ -46,6 +46,8 @@ export interface RJob {
 export interface RLibrary {
   name: string;
   version: string;
-  /** In the app's own folder, rather than in the person's R. */
+  /** In the app's own folder for libraries, where the person put it. */
   own: boolean;
+  /** Part of the R that came with the app. */
+  withApp: boolean;
 }

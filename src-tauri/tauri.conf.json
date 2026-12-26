@@ -53,6 +53,7 @@
           "English"
         ],
         "displayLanguageSelector": true,
+        "installerHooks": "installer/hooks.nsh",
         "customLanguageFiles": {
           "Arabic": "installer/Arabic.nsh",
           "English": "installer/English.nsh"
