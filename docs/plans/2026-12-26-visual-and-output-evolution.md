@@ -35,7 +35,7 @@ Three working screens were built first, with made-up data, and compared with the
 - **No template, no loss.** An analysis without key numbers of its own shows who is in it and what its tests say, and has all four views.
 - **Significance is not success.** A small p is bold. Green and red belong to usual guides only, always with a sign, and the guide is named. A line for which there is not enough evidence is dashed, a point is hollow, and the words say that this proves nothing.
 - **Cautions travel.** What warns the reader stays in a file when the person leaves the sentences out.
-- **People stay out.** A file holds no answers of single people. Only the full evidence as a page for a browser can hold them, after the person ticks that they may share them.
+- **People stay out.** A file holds no answers of single people, and no table about single people (`people` on a table) unless the person ticks that one. Only the full evidence as a page for a browser can hold them, after the person ticks that they may share them.
 - **Presets.** *Publication*: main tables and drawings. *Scientific review*: with the detailed tables and all notes. *Full evidence*: everything.
 
 ## Rules for screens

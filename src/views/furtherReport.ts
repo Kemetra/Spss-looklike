@@ -137,6 +137,8 @@ export const furtherFormat = (table: string, column: string) =>
 
 /** Tables with a row for each person or period. */
 export const PERSON_TABLES = ["growth_up", "growth_down", "pulling_people", "signed_people", "disputed_rows", "trend_points"];
+/** Those that say something about single people. They go into a file only when the researcher allows it. */
+export const isOfPeople = (id: string) => PERSON_TABLES.includes(id) && id !== "trend_points";
 
 const isOurs = (analysis: string) => analysis in FURTHER_TITLES;
 

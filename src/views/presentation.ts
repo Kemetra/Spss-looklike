@@ -39,15 +39,19 @@ interface Wanted {
   term?: string;
   /** Columns with the two ends of the interval. */
   range?: [low: string, high: string];
+  /** How sure the interval is, in percent, where it is not 95. */
+  level?: number;
   /** Other cells of the row, named: `F(3, 116) = 14.358`. */
   beside?: [name: string, column: string, row?: string][];
+  /** Another table that takes its place where the report has it. */
+  unless?: string;
 }
 
 const R2: Pair = ["Variance explained", "التباين المفسَّر"];
 const FIT: Wanted[] = [
   { table: "sem_fit", column: "value", row: "cfi", name: ["Comparative fit", "المطابقة المقارنة"], term: "CFI" },
   { table: "sem_fit", column: "value", row: "tli", name: ["Tucker-Lewis index", "مؤشر تاكر لويس"], term: "TLI" },
-  { table: "sem_fit", column: "value", row: "rmsea", name: ["Misfit per degree of freedom", "خطأ الاقتراب"], term: "RMSEA", range: ["ci_low", "ci_high"] },
+  { table: "sem_fit", column: "value", row: "rmsea", name: ["Misfit per degree of freedom", "خطأ الاقتراب"], term: "RMSEA", range: ["ci_low", "ci_high"], level: 90 },
   { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR" },
 ];
 const D: Wanted = { table: "effect_size", column: "value", name: ["Size of the effect", "حجم الأثر"], range: ["ci_low", "ci_high"] };
@@ -56,7 +60,9 @@ const D: Wanted = { table: "effect_size", column: "value", name: ["Size of the e
 const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
   regression: [
     { table: "model", column: "r2", name: R2, term: "R²", beside: [["R²adj", "adj_r2"]] },
-    { table: "anova", column: "f", row: "regression", name: ["The model as a whole", "النموذج كله"], term: "F", beside: [["df", "df"], ["", "df", "residual"], ["p", "p"]] },
+    // With robust errors, the usual F says something else than the sentences.
+    { table: "robust_test", column: "f", row: "regression", name: ["The model as a whole (HC3)", "النموذج كله (HC3)"], term: "F", beside: [["df", "df1"], ["", "df2"], ["p", "p"]] },
+    { table: "anova", column: "f", row: "regression", name: ["The model as a whole", "النموذج كله"], term: "F", beside: [["df", "df"], ["", "df", "residual"], ["p", "p"]], unless: "robust_test" },
     { table: "model", column: "see", name: ["Typical miss of the model", "الخطأ المعياري للتقدير"], term: "SEE" },
   ],
   compare_groups: [
@@ -128,7 +134,7 @@ const equals = (name: string, value: string) => (/^[<>]/.test(value) ? `${name} 
 function keyNumber(report: AnalysisReport, w: Wanted, L: (p: Pair) => string): KeyNumber[] {
   const cell = (column: string, row = w.row) => cellOf(report, w.table, column, row);
   const value = cell(w.column);
-  if (value === null) return [];
+  if (value === null || report.tables.some((t) => w.unless && t.of?.id === w.unless)) return [];
   const [low, high] = w.range?.map((c) => cell(c)) ?? [null, null];
   const parts: string[] = [];
   for (const [name, column, row] of w.beside ?? []) {
@@ -138,7 +144,7 @@ function keyNumber(report: AnalysisReport, w: Wanted, L: (p: Pair) => string): K
     if (name === "" && parts.length > 0) parts[parts.length - 1] += `, ${text}`;
     else parts.push(equals(name, text));
   }
-  if (low !== null && high !== null) parts.unshift(`95% CI [${low}, ${high}]`);
+  if (low !== null && high !== null) parts.unshift(`${w.level ?? 95}% CI [${low}, ${high}]`);
   return [{ name: L(w.name), value, ...(w.term ? { term: w.term } : {}), ...(parts.length > 0 ? { beside: parts.join(" · ") } : {}) }];
 }
 

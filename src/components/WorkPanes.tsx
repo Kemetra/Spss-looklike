@@ -24,6 +24,28 @@ export const keep = (key: string, value: string) => {
 };
 /** Less than this is no room for a result with a drawing and tables. */
 const RESULT_LEAST = 480;
+/** A narrower window has no room for two panes. Larger letters need as much more of it. */
+const TWO_PANES = 880;
+const isNarrow = () => window.innerWidth <= TWO_PANES * (Number(document.documentElement.style.getPropertyValue("--text-scale")) || 1);
+function useNarrow() {
+  const [narrow, setNarrow] = useState(isNarrow);
+  useEffect(() => {
+    const look = () => setNarrow(isNarrow());
+    look();
+    window.addEventListener("resize", look);
+    // The size of the letters is a style of the page.
+    const letters = new MutationObserver(look);
+    letters.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      window.removeEventListener("resize", look);
+      letters.disconnect();
+    };
+  }, []);
+  return narrow;
+}
+/** What scrolls when a result is read: its pane, or the page where the panes stand under one another. */
+export const scrollerOf = (part: HTMLElement | null) => part?.closest<HTMLElement>(".panes[data-stacked]")?.closest<HTMLElement>(".main-content") ?? part?.closest<HTMLElement>(".pane-main") ?? null;
+
 const within = (v: number) => Math.round(Math.min(SETUP.most, Math.max(SETUP.least, v)));
 
 interface Focus {
@@ -56,6 +78,7 @@ export const WorkPanes: React.FC<{
   const setWidth = useCallback((to: number) => setWidths((w) => ({ ...w, [key]: to })), [key]);
   const [folded, setFolded] = useState(() => read(FOLD_KEY) === "yes");
   const [focused, setFocused] = useState(false);
+  const narrow = useNarrow();
   const panes = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
 
@@ -77,6 +100,8 @@ export const WorkPanes: React.FC<{
   useEffect(() => {
     const all = panes.current?.clientWidth ?? 0;
     setFolded(read(FOLD_KEY) === "yes" || (done && all > 0 && all - taken.current < RESULT_LEAST));
+    // There is nothing to look at alone any more, and the choices are needed.
+    if (!done) setFocused(false);
   }, [done]);
 
   // The menu and the bar above belong to the shell, which only needs to know that they are not wanted now.
@@ -106,7 +131,7 @@ export const WorkPanes: React.FC<{
 
   return (
     <FocusContext.Provider value={{ focused, setFocused }}>
-      <div ref={panes} className="panes" data-folded={hidden || undefined} data-alone={alone || undefined} style={{ "--setup-width": `${width}px` } as React.CSSProperties}>
+      <div ref={panes} className="panes" data-folded={hidden || undefined} data-alone={alone || undefined} data-stacked={narrow || undefined} style={{ "--setup-width": `${width}px` } as React.CSSProperties}>
         {/* Hidden and not taken away, so that nothing typed is lost. */}
         <div className="pane-setup" hidden={hidden}>
           {!alone && <button type="button" className="pane-fold" onClick={() => fold(true)} title={tx("Hide the choices", "أخفِ الاختيارات")} aria-label={tx("Hide the choices", "أخفِ الاختيارات")}>

@@ -190,10 +190,12 @@ interface Report {
   paragraphs: string[];
   footnotes: string[];
   figures: ReportFigure[];
+  /** Those of `paragraphs` that warn about something. */
+  cautions: string[];
 }
 
 export function describeMore(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools): Report {
-  const report: Report = { paragraphs: [], footnotes: [], figures: [] };
+  const report: Report = { paragraphs: [], footnotes: [], figures: [], cautions: [] };
   if (!isMoreResult(result)) return report;
   const ar = locale === "ar";
   const plain = (key: string, v: number | null) => num(key, v).replace(/\u200e/g, "");
@@ -201,6 +203,7 @@ export function describeMore(result: DataAnalysisResult, { locale, label, num, p
     result, label, num, pText, ltr, ar, report, plain,
     say: (en, arabic) => void report.paragraphs.push(ar ? arabic : en),
     foot: (en, arabic) => void report.footnotes.push(ar ? arabic : en),
+    warn: (en, arabic) => void (report.paragraphs.push(ar ? arabic : en), report.cautions.push(ar ? arabic : en)),
     quote: (s) => (ar ? `«${s}»` : `“${s}”`),
     list: (names, most = 12) => names.slice(0, most).join(ar ? "، " : ", ") + (names.length > most ? (ar ? "، وغيرها" : ", and others") : ""),
     share: (v) => ltr(`${plain("percent", v)}%`),
@@ -230,6 +233,8 @@ interface Parts {
   ar: boolean;
   report: Report;
   say: (en: string, arabic: string) => void;
+  /** A sentence that warns about something. */
+  warn: (en: string, arabic: string) => void;
   foot: (en: string, arabic: string) => void;
   quote: (s: string) => string;
   list: (names: string[], most?: number) => string;
@@ -277,7 +282,7 @@ function describeOnce({ say, foot, quote, list, find, notes, num, range }: Parts
   foot("Lambda 3 is Cronbach's alpha. Lambda 4 is for the first half of the items against the second.", "لامدا 3 هي ألفا كرونباخ. ولامدا 4 للنصف الأول من الفقرات مقابل الثاني.");
 }
 
-function describeTwice({ say, foot, quote, find, notes, num, pText, range, ltr, plain, ar }: Parts) {
+function describeTwice({ say, warn, foot, quote, find, notes, num, pText, range, ltr, plain, ar }: Parts) {
   const [t, icc, gap] = [find("twice"), find("twice_icc"), find("twice_gap")];
   const [first = "", second = ""] = t?.rows[0]?.label.names ?? [];
   const r = at(t, 0, "r") ?? 0;
@@ -306,7 +311,7 @@ function describeTwice({ say, foot, quote, find, notes, num, pText, range, ltr, 
     `A change of less than ${num("diff", at(t, 0, "smallest_change"))} in one person's score can come from the measurement itself.`,
     `أي تغير أقل من ${num("diff", at(t, 0, "smallest_change"))} في درجة شخص واحد قد يكون سببه القياس نفسه.`,
   );
-  if (notes("few_twice").length > 0) say("Fewer than 30 people answered both times, so these numbers are uncertain.", "عدد من أجابوا في المرتين أقل من 30، لذلك هذه الأرقام غير مؤكدة.");
+  if (notes("few_twice").length > 0) warn("Fewer than 30 people answered both times, so these numbers are uncertain.", "عدد من أجابوا في المرتين أقل من 30، لذلك هذه الأرقام غير مؤكدة.");
   foot("The standard error of measurement and the smallest real change (1.96 × √2 × the error) count a steady shift between the times as error too.", "الخطأ المعياري للقياس وأصغر تغير حقيقي (1.96 × √2 × الخطأ) يحسبان التحرك العام بين المرتين ضمن الخطأ.");
   foot("ICC: two-way model. “The same score” is absolute agreement, and “the same order” is consistency.", "معامل ICC من نموذج ثنائي الاتجاه. «نفس الدرجة» تعني الاتفاق التام، و«نفس الترتيب» تعني الاتساق.");
 }

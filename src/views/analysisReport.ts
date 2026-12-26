@@ -24,7 +24,7 @@ import { estimateFigures } from "./estimateFigures";
 import { explainedIn, guideKey, marksOf, ownMarks, placeOf, sameSide } from "./reportParts";
 
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
-import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
+import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, isOfPeople, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
@@ -351,11 +351,21 @@ export function formatP(p: number): string {
   return getLook().zero ? shown : shown.replace("0.", ".");
 }
 
+/** How the reports of models and theories begin a sentence about a result that does not hold yet. */
+const NOT_YET =
+  /^(Do not rely on this|The model does not fit well enough|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف)/;
 const STARS: Pair = ["* p < .05, ** p < .01. The value itself is written beside the star.", "\u200e* p < .05\u200e، \u200e** p < .01\u200e. والقيمة نفسها مكتوبة بجانب النجمة."];
 /** Probabilities that are not the p-value of one test, and never get a star. */
 const NO_STARS = new Set(["cvm_p", "same_p", "mean_p", "spread_p", "p_low", "p_high", "p_lowest", "p_highest", "reported_p"]);
 /** The stars of a p-value in a table, for a thesis that wants them. */
 const starsOf = (key: string, p: number | null) => (!getLook().stars || p === null || p >= 0.05 || !PROBABILITIES.has(key) || NO_STARS.has(key) ? "" : p < 0.01 ? "**" : "*");
+
+/** The notes with what the stars mean before the last one, where a table has stars, and without it where none has. */
+export function starsExplained(notes: string[], tables: { rows: string[][] }[], locale: Locale): string[] {
+  const legend = STARS[locale === "ar" ? 1 : 0];
+  const others = notes.filter((n) => n !== legend);
+  return tables.some((t) => t.rows.some((row) => row.slice(1).some((cell) => /[\d\u200e]\*{1,2}$/.test(cell)))) ? [...others.slice(0, -1), legend, ...others.slice(-1)] : others;
+}
 
 /** Rounds halves away from zero: 3.4125 is stored as 3.41249999..., and `toFixed` alone would print 3.412. */
 export function fixed(value: number, digits: number): string {
@@ -878,7 +888,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const tools = { locale, label, num, pText, formatNumber };
   const limits = describeLimits(result, tools);
   paragraphs.push(...limits.paragraphs);
-  const cautions = [...limits.paragraphs];
+  // A result that cannot be relied on yet says so in its first words.
+  const cautions = [...paragraphs.filter((p) => NOT_YET.test(p)), ...limits.paragraphs];
   const six = describeSix(result, tools);
   paragraphs.push(...six.paragraphs);
   figures.push(...six.figures);
@@ -1113,6 +1124,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         }),
       ]),
       ...(PERSON_TABLES.includes(t.id) ? { onePerRow: true } : {}),
+      ...(isOfPeople(t.id) ? { people: true } : {}),
       numbers,
       place: placeOf(result.analysis, t.id, shortName(t.id), locale),
       ...(t.subject ? { about: label(t.subject) } : {}),
@@ -1165,9 +1177,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   ];
   // A second reader often judges only a part of the cases, on purpose.
   if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
-    footnotes.push(
-      L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]),
-    );
+    const many = L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]);
+    footnotes.push(many);
+    cautions.push(many);
   }
   if (find("t_test")?.rows.some((r) => r.label.key === "welch")) {
     const row = L(WORDS.unequal);
@@ -1186,6 +1198,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         : `This result alone was calculated without ${leftOut.length} rows of the file, for comparison: ${some}.`,
     );
   }
+  for (const part of [six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   if (find("effect_size")?.rows.some((r) => r.label.key === "cohen_d")) {
     footnotes.push(L(["Cohen's d: first group minus second, divided by the pooled standard deviation.", "كوهين د: المجموعة الأولى ناقص الثانية، مقسومًا على الانحراف المعياري المشترك."]));
@@ -1515,7 +1528,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     paragraphs,
     ...(cautions.length > 0 ? { cautions } : {}),
     tables,
-    footnotes: tables.some((t) => t.rows.some((row) => row.slice(1).some((cell) => /[\d\u200e]\*{1,2}$/.test(cell)))) ? [...footnotes.slice(0, -1), L(STARS), ...footnotes.slice(-1)] : footnotes,
+    footnotes: starsExplained(footnotes, tables, locale),
     facts,
     how,
     ...(result.dataName ? { from: L([`Data: “${result.dataName}”`, `البيانات: «${result.dataName}»`]) } : {}),

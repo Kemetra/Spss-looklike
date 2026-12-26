@@ -4,9 +4,11 @@ import { outputsText } from "../i18n/outputs";
 import { scriptFacts, scriptText } from "../i18n/scripts";
 import { spssFilesText } from "../i18n/spssFiles";
 import { numberTables, type Look } from "../look";
-import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { isOfPeople } from "./furtherReport";
 import type { OutputItem, ScriptItem, SpssItem } from "./outputs";
+import { withoutPeople } from "./publication";
 
 type Locale = "ar" | "en";
 
@@ -18,8 +20,10 @@ function firstLine(code: string | null): string {
   return lines.map((line) => line.replace(/^[#\s'-]+/, "").trim()).find(Boolean)?.slice(0, 60) ?? "";
 }
 
-/** Whether one of the results holds the answers of each person, for its page in a browser. */
-export const hasPeople = (items: OutputItem[]) => items.some((i) => i.kind === "analysis" && i.result.printout?.some((t) => t.id === "pls_answers"));
+/** Whether everything behind a model holds the answers of each person. */
+export const hasAnswers = (result: DataAnalysisResult) => result.printout?.some((t) => t.id === "pls_answers" || t.id === "sem_answers") ?? false;
+/** Whether one of the results holds something about single people, for a page in a browser that has it. */
+export const hasPeople = (items: OutputItem[]) => items.some((i) => i.kind === "analysis" && (hasAnswers(i.result) || i.result.tables.some((t) => isOfPeople(t.id))));
 
 export function titleOf(item: OutputItem, locale: Locale): string {
   if (item.title) return item.title;
@@ -100,10 +104,13 @@ function spssReport({ output }: SpssItem, title: string, locale: Locale): Analys
   return { locale, title, paragraphs: [t.from(output.fileName, output.version)], tables: [], blocks, footnotes: [] };
 }
 
+/** The tables that have a number: those that every file holds. */
+const numberedIn = (report: AnalysisReport) => report.tables.filter((t) => !t.people).length;
+
 /** How many numbered tables stand before an entry. The tables of a script have no titles, so no numbers. */
 export function tablesBefore(items: OutputItem[], id: string, locale: Locale): number {
   const before = items.slice(0, Math.max(0, items.findIndex((i) => i.id === id)));
-  return before.reduce((n, item) => n + (item.kind === "analysis" ? buildReport(item.result, locale).tables.length : 0), 0);
+  return before.reduce((n, item) => n + (item.kind === "analysis" ? numberedIn(buildReport(item.result, locale)) : 0), 0);
 }
 
 /** How many drawings stand before an entry. */
@@ -121,14 +128,13 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     }
     if (item.kind === "script") return scriptReport(item, title, locale);
     if (item.kind === "spss") return spssReport(item, title, locale);
-    const report = numberTables(buildReport(item.result, locale, all), look, before);
-    before += report.tables.length;
+    const built = buildReport(item.result, locale, all);
+    const report = numberTables(people ? built : withoutPeople(built), look, before);
+    before += numberedIn(report);
     const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
     const sources = all && sourcesOf(item.result);
-    const { printout } = report;
     return {
       ...report,
-      ...(printout && !people ? { printout: { ...printout, tables: printout.tables.filter((t) => !t.onePerRow) } } : {}),
       title,
       // A result that the person has named keeps what it is about under its name.
       ...(item.title ? { heading: { name: item.title, about: report.title } } : {}),

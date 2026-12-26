@@ -166,13 +166,15 @@ interface Report {
   paragraphs: string[];
   footnotes: string[];
   figures: ReportFigure[];
+  /** Those of `paragraphs` that warn about something. */
+  cautions: string[];
 }
 
 /** More sentences about single factors than this are a table. */
 const MOST_FACTORS = 6;
 
 function tools(result: DataAnalysisResult, { locale, num, pText, ltr }: Tools) {
-  const report: Report = { paragraphs: [], footnotes: [], figures: [] };
+  const report: Report = { paragraphs: [], footnotes: [], figures: [], cautions: [] };
   const ar = locale === "ar";
   const plain = (key: string, v: number | null) => num(key, v).replace(/\u200e/g, "");
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
@@ -181,6 +183,7 @@ function tools(result: DataAnalysisResult, { locale, num, pText, ltr }: Tools) {
     outcome: quote(result.outcome ?? ""),
     say: (en: string, arabic: string) => void report.paragraphs.push(ar ? arabic : en),
     foot: (en: string, arabic: string) => void report.footnotes.push(ar ? arabic : en),
+    warn: (en: string, arabic: string) => void (report.paragraphs.push(ar ? arabic : en), report.cautions.push(ar ? arabic : en)),
     list: (names: string[], most = 12) => names.slice(0, most).join(ar ? "، " : ", ") + (names.length > most ? (ar ? "، وغيرها" : ", and others") : ""),
     share: (v: number | null) => ltr(`${plain("percent", v)}%`),
     range: (t: ResultTable | undefined, i: number, low: string, high: string, unit = "") => {
@@ -348,7 +351,7 @@ function describeCounts(p: Parts) {
 }
 
 function describeWaiting(p: Parts, result: DataAnalysisResult) {
-  const { say, foot, quote, list, find, notes, num, pText, range, outcome, ar, report, plain } = p;
+  const { say, warn, foot, quote, list, find, notes, num, pText, range, outcome, ar, report, plain } = p;
   const people = find("waiting_people");
   const event = quote(notes("event")[0] ?? "");
   const all = people?.rows.findIndex((r) => r.label.key === "total") ?? -1;
@@ -413,7 +416,7 @@ function describeWaiting(p: Parts, result: DataAnalysisResult) {
   }
   if (notes("no_cox").length > 0) say("Cox regression could not be calculated, because it happened to nobody, or to everybody first, in some group or beyond some value. The percentages and the comparison of the groups above still hold.", "تعذر حساب انحدار كوكس، لأن الأمر لم يحدث لأحد في إحدى المجموعات، أو حدث لكل أفرادها أولًا. أما النسب والمقارنة بين المجموعات أعلاه فتبقى صحيحة.");
   const [few] = notes("few_events");
-  if (few) say(`It happened to few people for this many factors. A common rule of thumb asks for about ${few}, so the numbers of the Cox regression may be unstable.`, `عدد من حدث لهم الأمر قليل بالنسبة إلى عدد العوامل. القاعدة الشائعة تطلب ${few} تقريبًا، لذلك قد تكون أرقام انحدار كوكس غير مستقرة.`);
+  if (few) warn(`It happened to few people for this many factors. A common rule of thumb asks for about ${few}, so the numbers of the Cox regression may be unstable.`, `عدد من حدث لهم الأمر قليل بالنسبة إلى عدد العوامل. القاعدة الشائعة تطلب ${few} تقريبًا، لذلك قد تكون أرقام انحدار كوكس غير مستقرة.`);
   if (clear.length > 0) report.paragraphs.push(ar ? NOT_CAUSE[1] : NOT_CAUSE[0]);
   foot("The percentages follow Kaplan and Meier, with log-log intervals. They hold when people left the follow-up for reasons that have nothing to do with what is waited for.", "النسب بطريقة كابلان وماير، وفترات الثقة بتحويل log-log. وهي صحيحة إذا كان خروج الأشخاص من المتابعة لا علاقة له بالأمر المنتظر.");
   if (t) foot(`Cox regression${notes("tied_times").length > 0 ? " with Efron's way for equal times. SPSS uses Breslow's, shown in its own column" : ""}. A hazard ratio above 1 means that it comes sooner.`, `انحدار كوكس${notes("tied_times").length > 0 ? " بطريقة Efron للمدد المتساوية. أما SPSS فيستخدم طريقة Breslow، وهي في عمود خاص بها" : ""}. نسبة الخطر الأكبر من 1 تعني أنه يحدث أسرع.`);
@@ -431,7 +434,7 @@ function describeWaiting(p: Parts, result: DataAnalysisResult) {
 }
 
 function describeWeighted(p: Parts, result: DataAnalysisResult) {
-  const { say, foot, quote, list, find, notes, num, pText, range, share, plain } = p;
+  const { say, warn, foot, quote, list, find, notes, num, pText, range, share, plain } = p;
   const [shares, summary, means] = ["weight_shares", "weight_summary", "weighted_means"].map(find);
   const raked = [...new Set(shares?.rows.map((r) => quote(r.label.names[0] ?? "")))];
   if (raked.length > 0) say(`Each person got a weight, so that the sample has the shares of the population in ${list(raked)}.`, `أخذ كل شخص وزنًا حتى تصبح نسب العينة مثل نسب المجتمع في ${list(raked)}.`);
@@ -466,7 +469,7 @@ function describeWeighted(p: Parts, result: DataAnalysisResult) {
     );
   }
   const [heavy] = notes("heavy_weights");
-  if (heavy) say(`The heaviest weight is ${heavy} times the average one, so a few people carry much of the result. Joining small groups makes the weights more even.`, `أكبر وزن يساوي ${heavy} من متوسط الأوزان، أي أن أشخاصًا قليلين يؤثرون كثيرًا في النتيجة. دمج المجموعات الصغيرة يجعل الأوزان أقرب إلى بعضها.`);
+  if (heavy) warn(`The heaviest weight is ${heavy} times the average one, so a few people carry much of the result. Joining small groups makes the weights more even.`, `أكبر وزن يساوي ${heavy} من متوسط الأوزان، أي أن أشخاصًا قليلين يؤثرون كثيرًا في النتيجة. دمج المجموعات الصغيرة يجعل الأوزان أقرب إلى بعضها.`);
   const [lost] = notes("excluded_rows");
   if (lost) say(`Left out, because a column behind the weights or the groups is empty: ${lost}.`, `تم استبعاد من لديهم خانة فارغة في أعمدة الأوزان أو المجموعات، وعددهم ${lost}.`);
   say("Weights correct only what is known about the population. People who took part can still differ from the others in ways that nobody measured.", "الأوزان تصحح فقط ما نعرفه عن المجتمع. وقد يختلف من شاركوا عن غيرهم في أشياء لم يقسها أحد.");

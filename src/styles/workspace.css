@@ -128,14 +128,12 @@
 }
 [data-focus] :is(.topbar, .sidebar) { display: none; }
 
-/* A narrow window, or very large letters: one under the other, and the page scrolls. */
-@media (max-width: 880px) {
-  .main-content:has(> .an-page > .panes) { overflow: auto; }
-  .main-content > .an-page:has(> .panes) { height: auto; }
-  .panes, .panes[data-folded] { grid-template: auto / minmax(0, 1fr); }
-  .pane-line { display: none; }
-  .pane-setup, .pane-main { overflow: visible; }
-  .pane-setup { border-block-end: 1px solid var(--pane-line); }
-  .pane-strip { flex-direction: row; width: 100%; padding: 8px 16px; border-inline-end: 0; border-block-end: 1px solid var(--pane-line); }
-  .pane-strip span { writing-mode: horizontal-tb; }
-}
+/* A narrow window, or one that is narrow for its large letters: one under the other, and the page scrolls. */
+.main-content:has(> .an-page > .panes[data-stacked]) { overflow: auto; }
+.main-content > .an-page:has(> .panes[data-stacked]) { height: auto; }
+.panes[data-stacked], .panes[data-stacked][data-folded] { grid-template: auto / minmax(0, 1fr); }
+.panes[data-stacked] > .pane-line { display: none; }
+.panes[data-stacked] > :is(.pane-setup, .pane-main) { overflow: visible; }
+.panes[data-stacked] > .pane-setup { border-block-end: 1px solid var(--pane-line); }
+.panes[data-stacked] > .pane-strip { flex-direction: row; width: 100%; padding: 8px 16px; border-inline-end: 0; border-block-end: 1px solid var(--pane-line); }
+.panes[data-stacked] > .pane-strip span { writing-mode: horizontal-tb; }

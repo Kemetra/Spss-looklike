@@ -11,9 +11,10 @@ import { looksText } from "../i18n/looks";
 import { LOOK_STYLES, changeLook, isNumbered, numberTables, useLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { hasAnswers } from "./outputExport";
 import { plainTitle } from "./presentation";
-import { PRESETS, newChoice, publication, tableKey, tablesIn, type Preset, type PublishChoice } from "./publication";
-import { FILE_KINDS, lookFor, saveReports, type FileKind } from "./saveReports";
+import { PRESETS, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
+import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { FilePreview, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 
@@ -28,24 +29,37 @@ const PRESET_WORDS: Record<Preset, [name: Pair, about: Pair]> = {
 const PAGE = 794;
 
 /** The result on its page, as the file will show it, with what goes into it beside it. */
-export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean; onSaved?: () => void }> = ({ result, fresh, onSaved }) => {
+export const PublishView: React.FC<{
+  result: DataAnalysisResult;
+  fresh: boolean;
+  choice: PublishChoice;
+  onChoice: (choice: PublishChoice) => void;
+  /** The draft of the assistant that the person has accepted, which stands after the sentences. */
+  draft?: string | null;
+  onSaved?: () => void;
+}> = ({ result, fresh, choice, onChoice, draft, onSaved }) => {
   const { locale, tx } = useI18n();
   const L = (p: Pair) => p[locale === "ar" ? 1 : 0];
   const look = useLook();
   const files = useThesisFiles();
-  const [choice, setChoice] = useState<PublishChoice>(() => newChoice("publication"));
   const [open, setOpen] = useState<string | null>(null);
   const [state, setState] = useState<{ saving?: FileKind; saved?: string; error?: unknown }>({});
   const [desk, room] = useRoom<HTMLDivElement>();
   const set = (part: Partial<PublishChoice>) => {
-    setChoice((c) => ({ ...c, ...part }));
+    onChoice({ ...choice, ...part });
     setState({});
   };
-  const inLanguage = (l: "ar" | "en", all = false) => buildReport(translated(result, sayIn(files.words, l)), l, all);
-  const whole = useMemo(() => inLanguage(files.shown), [result, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inLanguage = (l: "ar" | "en", all = false) => {
+    const say = sayIn(files.words, l);
+    const report = buildReport(translated(result, say), l, all);
+    return draft ? { ...report, paragraphs: [...report.paragraphs, say(draft)] } : report;
+  };
+  const whole = useMemo(() => inLanguage(files.shown), [result, draft, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps
   const page = useMemo(() => numberTables(publication(whole, choice), look), [whole, choice, look]);
   const offered = tablesIn(whole, choice.preset);
-  const people = result.printout?.some((t) => t.id === "pls_answers") ?? false;
+  const answers = hasAnswers(result);
+  const single = offered.some((t) => t.table.people && isIn(choice, t));
+  const more = choice.preset === "evidence" && (result.printout?.length ?? 0) > 0;
 
   const save = async (ext: FileKind) => {
     setState({ saving: ext });
@@ -56,9 +70,9 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
         ext,
         // Its own words over a table were written for the language that the page shows.
         write: (dest, l, say) => {
-          const own = l === files.shown ? choice : { ...choice, titles: {}, note: "" };
+          const own = { ...choice, ...(l === files.shown ? {} : { titles: {}, note: "" }), people: choice.people && ext === "html" };
           const at = lookFor(ext, look);
-          return saveReports(dest, [numberTables(publication(inLanguage(l, choice.preset === "evidence"), own), at)], at, 0, say);
+          return saveReports(dest, [numberTables(publication(inLanguage(l, more && hasRoom(dest)), own), at)], at, 0, say);
         },
       });
       setState(file ? { saved: file } : {});
@@ -81,7 +95,7 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
           <legend>{tx("What the file is for", "الغرض من الملف")}</legend>
           {PRESETS.map((p) => (
             <label key={p} className="publish-preset">
-              <input type="radio" name="publish-preset" checked={choice.preset === p} onChange={() => setChoice({ ...newChoice(p), titles: choice.titles, note: choice.note })} />
+              <input type="radio" name="publish-preset" checked={choice.preset === p} onChange={() => set({ ...newChoice(p), titles: choice.titles, note: choice.note })} />
               <span>
                 <strong>{L(PRESET_WORDS[p][0])}</strong>
                 <small>{L(PRESET_WORDS[p][1])}</small>
@@ -103,15 +117,17 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
           {whole.figures && whole.figures.length > 0 && tick(tx("The drawings", "الرسوم"), choice.drawings, (drawings) => set({ drawings }))}
           {tick(tx("Notes on the method", "ملاحظات على الطريقة"), choice.notes, (notes) => set({ notes }))}
           <div className="publish-tables">
-            {offered.map((t, i) => {
-              const key = tableKey(t, i);
+            {offered.map(({ key, table: t }) => {
               const name = plainTitle(t);
-              const off = choice.without.includes(key);
+              const off = !isIn(choice, { key, table: t });
+              // What is said about single people is asked for by name. Everything else is there unless it is taken out.
+              const list = t.people ? "allowed" : "without";
+              const put = (on: boolean) => set({ [list]: on === (list === "allowed") ? [...choice[list], key] : choice[list].filter((k) => k !== key) });
               const hidden = choice.hidden[key] ?? [];
               return (
                 <div key={key}>
                   <div className="publish-table">
-                    {tick(name, !off, (on) => set({ without: on ? choice.without.filter((k) => k !== key) : [...choice.without, key] }))}
+                    {tick(t.people ? tx(`${name} (about single people: only if you may share it)`, `${name} (عن أشخاص بعينهم: فقط إذا كان مسموحًا لك بمشاركته)`) : name, !off, put)}
                     <button type="button" aria-expanded={open === key} aria-label={tx(`Edit: ${name}`, `عدّل: ${name}`)} disabled={off} onClick={() => setOpen(open === key ? null : key)}>
                       <ChevronDown size={16} aria-hidden="true" />
                     </button>
@@ -137,7 +153,7 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
             <textarea className="textarea" rows={2} dir="auto" value={choice.note} onChange={(e) => set({ note: e.target.value })} />
           </label>
         </Disclosure>
-        {people && choice.preset === "evidence" && (
+        {answers && choice.preset === "evidence" && (
           <div className="publish-people">
             {tick(tx("Add the answers of each person to the HTML page. I am allowed to share them.", "أضف إجابات كل شخص إلى صفحة HTML، وأنا مسموح لي بمشاركتها."), choice.people, (on) => set({ people: on }))}
           </div>
@@ -148,7 +164,14 @@ export const PublishView: React.FC<{ result: DataAnalysisResult; fresh: boolean;
         <div className="publish-bar">
           <span className="sheet-meta publish-safe">
             <ShieldCheck size={15} aria-hidden="true" />
-            {choice.people ? tx("The HTML page will hold the answers of each person.", "صفحة HTML ستحتوي على إجابات كل شخص.") : tx("No answers of single people in the file.", "لا توجد إجابات أشخاص في الملف.")}
+            {[
+              choice.people && tx("The HTML page will hold the answers of each person.", "صفحة HTML ستحتوي على إجابات كل شخص."),
+              single && tx("The file will hold a table about single people.", "الملف سيحتوي على جدول عن أشخاص بعينهم."),
+              !choice.people && !single && tx("No table about single people in the file.", "لا يوجد في الملف جدول عن أشخاص بعينهم."),
+              more && tx("Excel and HTML also hold every table behind the model.", "ملف Excel وصفحة HTML فيهما أيضًا كل الجداول التي وراء النموذج."),
+            ]
+              .filter(Boolean)
+              .join(" ")}
           </span>
           <div className="publish-files">
             {(Object.keys(FILE_KINDS) as FileKind[]).map((k) => (

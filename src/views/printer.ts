@@ -24,7 +24,7 @@ export interface Tools {
   /** The drawing of the whole model with the loadings, when the model is small enough to be drawn. */
   whole: Extract<ReportFigure, { type: "structure" }> | undefined;
 }
-export type Made = Pick<ReportTable, "title" | "headers" | "rows" | "numbers" | "grid" | "onePerRow" | "legend"> & {
+export type Made = Pick<ReportTable, "title" | "headers" | "rows" | "numbers" | "grid" | "onePerRow" | "people" | "legend"> & {
   id: string;
   /** The kind of number in its cells, for the marks: one for the whole table, or one for each cell. */
   kind?: string | string[][];
@@ -97,7 +97,7 @@ export function printer(result: DataAnalysisResult, { locale, label, format }: T
         grid: true,
         headers: [L(grid.corner ?? (grid.people ? ["Row", "الصف"] : ["", ""])), ...t.columns.map(label)],
         rows: t.rows.map((r) => [start ? r.label.key.replace(start, "") : label(r.label), ...r.cells.map((v, c) => (whole[c] && v !== null ? String(v) : grid.blank && v === 0 ? "" : format("bias", v)))]),
-        ...(grid.people ? { onePerRow: true } : {}),
+        ...(grid.people ? { onePerRow: true, people: true } : {}),
         ...(legend ? { legend: L(legend) } : {}),
       });
     }

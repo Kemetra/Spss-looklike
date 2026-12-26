@@ -40,7 +40,7 @@
 .rw .page-tab:nth-child(5) { margin-inline-start: 13px; }
 .rw .page-tab:nth-child(5)::before { content: ""; position: absolute; inset-block: 11px; inset-inline-start: -9px; width: 1px; background: var(--border-button); }
 .rw #page-tabpanel { padding-top: 18px; }
-.rw .da-stale :is(.keys, .summary-lead) { opacity: 0.45; }
+.rw.da-stale :is(.keys, .summary-lead, .xp) { opacity: 0.45; }
 .rw [hidden] { display: none; }
 
 /* Summary */

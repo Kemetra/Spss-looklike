@@ -122,14 +122,17 @@ interface Report {
   paragraphs: string[];
   footnotes: string[];
   figures: ReportFigure[];
+  /** Those of `paragraphs` that warn about something. */
+  cautions: string[];
 }
 
 export function describeRaters(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools): Report {
-  const report: Report = { paragraphs: [], footnotes: [], figures: [] };
+  const report: Report = { paragraphs: [], footnotes: [], figures: [], cautions: [] };
   if (!isOurs(result)) return report;
   const ar = locale === "ar";
   const say = (en: string, arabic: string) => report.paragraphs.push(ar ? arabic : en);
   const foot = (en: string, arabic: string) => report.footnotes.push(ar ? arabic : en);
+  const warn = (en: string, arabic: string) => (say(en, arabic), report.cautions.push(ar ? arabic : en));
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
   const list = (names: string[], most = 12) => names.slice(0, most).map(quote).join(ar ? "، " : ", ") + (names.length > most ? (ar ? "، وغيرها" : ", and others") : "");
   const share = (v: number | null) => ltr(`${num("percent", v).replace(/\u200e/g, "")}%`);
@@ -144,7 +147,7 @@ export function describeRaters(result: DataAnalysisResult, { locale, label, num,
     const [interval, p] = [range(t, i, key), at(t, i, "p")];
     return [interval && `${ar ? "فترة الثقة 95%" : "95% interval"} ${interval}`, p !== null && pText(p)].filter(Boolean).join(ar ? "، " : ", ");
   };
-  const tools: Parts = { result, say, foot, quote, list, share, find, notes, range, support, label, num, pText, ltr, ar, report };
+  const tools: Parts = { result, say, warn, foot, quote, list, share, find, notes, range, support, label, num, pText, ltr, ar, report };
   if (result.analysis === "outcomes") describeOutcomes(tools);
   else if (find("content_items")) describeExperts(tools);
   else describeJudges(tools);
@@ -156,6 +159,8 @@ interface Parts extends Omit<Tools, "locale"> {
   report: Report;
   ar: boolean;
   say: (en: string, ar: string) => void;
+  /** A sentence that warns about something. */
+  warn: (en: string, ar: string) => void;
   foot: (en: string, ar: string) => void;
   quote: (s: string) => string;
   list: (names: string[], most?: number) => string;
@@ -372,7 +377,7 @@ function describeExperts({ say, foot, list, share, find, notes, label, num, ltr 
   );
 }
 
-function describeOutcomes({ result, say, foot, quote, list, find, notes, label, num, pText, ltr, ar, report }: Parts) {
+function describeOutcomes({ result, say, warn, foot, quote, list, find, notes, label, num, pText, ltr, ar, report }: Parts) {
   const by = result.group ?? "";
   const relation = find("outcome_relations");
   const tests = find("outcome_tests");
@@ -425,8 +430,8 @@ function describeOutcomes({ result, say, foot, quote, list, find, notes, label, 
   }
   const [skipped, tiny, small] = ["skipped_outcome", "tiny_outcome", "small_outcome"].map(notes);
   if (skipped.length > 0) say(`These results could not be calculated, because a group is nearly empty or the values do not differ: ${list(skipped)}.`, `هذه النتائج لم يمكن حسابها، لأن إحدى المجموعات شبه فارغة أو لأن القيم لا تختلف: ${list(skipped)}.`);
-  if (tiny.length > 0) say(`A group has fewer than 5 people in: ${list(tiny)}. These rows describe only.`, `توجد مجموعة فيها أقل من 5 أشخاص في: ${list(tiny)}. هذه الصفوف للوصف فقط.`);
-  if (small.length > 0) say(`A group has fewer than 10 people in: ${list(small)}. The intervals matter more than the p-values there.`, `توجد مجموعة فيها أقل من 10 أشخاص في: ${list(small)}. فترات الثقة هنا أهم من القيم الاحتمالية.`);
+  if (tiny.length > 0) warn(`A group has fewer than 5 people in: ${list(tiny)}. These rows describe only.`, `توجد مجموعة فيها أقل من 5 أشخاص في: ${list(tiny)}. هذه الصفوف للوصف فقط.`);
+  if (small.length > 0) warn(`A group has fewer than 10 people in: ${list(small)}. The intervals matter more than the p-values there.`, `توجد مجموعة فيها أقل من 10 أشخاص في: ${list(small)}. فترات الثقة هنا أهم من القيم الاحتمالية.`);
   if (clear.length > 0) say("This shows a relationship, not a cause.", "هذه علاقة، وليست دليلًا على السبب.");
 
   report.figures.push({

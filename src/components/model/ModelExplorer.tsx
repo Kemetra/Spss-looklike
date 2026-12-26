@@ -160,7 +160,11 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
       window.removeEventListener("pointercancel", up);
       // A click on nothing lets go of what was picked. Moving something is no click.
       if (!far && axis === undefined) setPicked(null);
-      if (far) window.addEventListener("click", (c) => c.stopPropagation(), { capture: true, once: true });
+      if (far) {
+        const noClick = (c: MouseEvent) => c.stopPropagation();
+        window.addEventListener("click", noClick, { capture: true, once: true });
+        window.setTimeout(() => window.removeEventListener("click", noClick, { capture: true }), 0);
+      }
       window.setTimeout(() => (dragged.current = false), 0);
       dragged.current = far;
     };
@@ -249,7 +253,12 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   );
   const interval = (e: Estimate) => (e.low && e.high ? `[${e.low.text}, ${e.high.text}]` : "");
   const evidence = (clear: boolean, e: Estimate) => {
-    const apart = e.low && e.high ? e.low.value > 0 || e.high.value < 0 : clear;
+    // Without an interval, only the p-value can say something.
+    if (!e.low || !e.high) {
+      if (!clear) return tx("Not enough evidence of a relationship, by the p-value alone: no interval was calculated. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة. وهذا لا يثبت عدم وجودها.");
+      return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship, by the p-value alone: no interval was calculated.", "توجد أدلة على علاقة عكسية حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة.") : tx("There is evidence of a positive relationship, by the p-value alone: no interval was calculated.", "توجد أدلة على علاقة طردية حسب القيمة الاحتمالية وحدها، فلم تُحسب فترة ثقة.");
+    }
+    const apart = e.low.value > 0 || e.high.value < 0;
     if (clear && apart) return (e.value ?? 0) < 0 ? tx("There is evidence of a negative relationship: the whole interval is below zero.", "توجد أدلة على علاقة عكسية: الفترة كلها أقل من الصفر.") : tx("There is evidence of a positive relationship: the whole interval is above zero.", "توجد أدلة على علاقة طردية: الفترة كلها أعلى من الصفر.");
     if (clear !== apart) return tx("The p-value and the interval do not agree here. Report both, and call the evidence weak.", "القيمة الاحتمالية وفترة الثقة لا تتفقان هنا. اذكر الاثنتين، وصف الدليل بأنه ضعيف.");
     return tx("Not enough evidence of a relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على العلاقة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.");
@@ -456,7 +465,9 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           {large95(path.estimate)}
           <Interval of={path.estimate} clear={routeClear(path.estimate)} />
           <p className="xp-says">
-            {routeClear(path.estimate)
+            {!path.estimate.low || !path.estimate.high
+              ? tx("No interval was calculated for this indirect relationship, so there is nothing to judge it by.", "لم تُحسب فترة ثقة لهذه العلاقة غير المباشرة، فلا يوجد ما نحكم به عليها.")
+              : routeClear(path.estimate)
               ? tx("The interval of this indirect relationship does not include zero.", "فترة هذه العلاقة غير المباشرة لا تضم الصفر.")
               : tx("Not enough evidence of an indirect relationship: the interval includes zero. This does not prove that there is none.", "لا توجد أدلة كافية على علاقة غير مباشرة، فالفترة تضم الصفر. وهذا لا يثبت عدم وجودها.")}
           </p>

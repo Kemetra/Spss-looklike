@@ -545,6 +545,8 @@ export interface AnalysisReport {
     numbers?: (number | null)[][];
     /** Each row is one person of the file, so the table is never sent to the optional AI. */
     onePerRow?: boolean;
+    /** The rows say something about single people, so the table goes into a file only when the researcher allows it. */
+    people?: boolean;
     /** Where the table stands in the report that opens in a browser, and what it is about when several tables say the same about different things. */
     place?: Place;
     about?: string;

@@ -5,7 +5,7 @@ import { PageTabs } from "../components/PageTabs";
 import { ModelExplorer } from "../components/model/ModelExplorer";
 import { ReportFigures } from "../components/ReportFigures";
 import { HowCalculated, HowList, ReportTable, howTitle, isAnswer, notesUnder } from "../components/ReportBody";
-import { useFocus } from "../components/WorkPanes";
+import { scrollerOf, useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
@@ -14,6 +14,7 @@ import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine, 
 import { useTerms, useThesisNames } from "./thesisFiles";
 import { reportWith, sayIn, translated } from "./thesisWords";
 import { PublishView } from "./PublishView";
+import { usePublishChoice } from "./usePublishChoice";
 import "../styles/result.css";
 
 /** The four ways to look at one result, and the tools that start from it. */
@@ -137,7 +138,8 @@ const TableIndex: React.FC<{ parts: Part[]; onOpen: (card: string) => void }> = 
 const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult; model?: React.ReactNode; children?: React.ReactNode }> = ({ report, result, model, children }) => {
   const keys = useMemo(() => keyNumbers(result, report), [result, report]);
   const cautions = report.cautions ?? [];
-  const said = report.paragraphs.filter((p) => !cautions.includes(p));
+  // The first words stay first, also when they warn.
+  const said = report.paragraphs.filter((p, i) => i === 0 || !cautions.includes(p));
   const lead = isAnswer(report.paragraphs) && said.length > 0;
   const rest = lead ? said.slice(1) : said;
   const say = (p: string) => <p key={p}>{setText(listInOrder(p, report.locale))}</p>;
@@ -158,7 +160,7 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
           )}
           <div className="summary-words">
             {rest.length > 0 && <div className="da-summary">{rest.map(say)}</div>}
-            <Cautions list={cautions} report={report} />
+            <Cautions list={cautions.filter((c) => !said.includes(c))} report={report} />
           </div>
           {drawn && model && (
             <div className="summary-figures many">
@@ -181,7 +183,7 @@ const DetailsView: React.FC<{ report: AnalysisReport; parts: Part[]; /** The car
   const page = useRef<HTMLDivElement | null>(null);
   const cards = parts.flatMap((p) => p.cards);
   useEffect(() => {
-    const scroller = page.current?.closest<HTMLElement>(".pane-main");
+    const scroller = scrollerOf(page.current);
     if (!scroller) return;
     const look = () => {
       const top = scroller.getBoundingClientRect().top + FROM_THE_TOP;
@@ -323,7 +325,7 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
         <h3 className="evidence-title">{howTitle(report.locale)}</h3>
         <HowList report={report} />
         <div className="evidence-notes">
-          {notesUnder(report).map((f) => (
+          {notesUnder(report).filter((f) => !cautions.includes(f)).map((f) => (
             <p key={f}>{setText(listInOrder(f, report.locale))}</p>
           ))}
         </div>
@@ -344,6 +346,7 @@ export function ResultWorkspace<T extends string>({
   actions,
   next,
   under,
+  draft,
   onSaved,
 }: {
   report: AnalysisReport;
@@ -356,6 +359,7 @@ export function ResultWorkspace<T extends string>({
   actions: React.ReactNode;
   next: React.ReactNode;
   under?: React.ReactNode;
+  draft?: string | null;
   onSaved?: () => void;
 }) {
   const { locale, tx } = useI18n();
@@ -363,6 +367,7 @@ export function ResultWorkspace<T extends string>({
   const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
   const { focused, setFocused } = useFocus();
   const [card, setCard] = useState<string | null>(null);
+  const { choice, setChoice } = usePublishChoice(result);
   const checks = tools.filter((x) => x.check);
   const others = tools.filter((x) => !x.check);
   const check = checks.find((x) => x.id === current);
@@ -386,7 +391,7 @@ export function ResultWorkspace<T extends string>({
   useLayoutEffect(() => {
     if (before.current === shown) return;
     before.current = shown;
-    const scroller = page.current?.closest<HTMLElement>(".pane-main");
+    const scroller = scrollerOf(page.current);
     const start = page.current?.querySelector<HTMLElement>(".rw-head")?.offsetHeight ?? 0;
     if (scroller && scroller.scrollTop > start) scroller.scrollTop = start;
   }, [shown]);
@@ -426,7 +431,7 @@ export function ResultWorkspace<T extends string>({
             {under}
           </div>
           {shown === "details" && <DetailsView report={report} parts={parts} at={card} />}
-          {shown === "publish" && <PublishView result={result} fresh={fresh} onSaved={onSaved} />}
+          {shown === "publish" && <PublishView result={result} fresh={fresh} choice={choice} onChoice={setChoice} draft={draft} onSaved={onSaved} />}
           <HowCalculated report={report} />
         </section>
         <div hidden={shown !== "evidence"}>
