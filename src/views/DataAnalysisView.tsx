@@ -8,13 +8,16 @@ import { AiPlanForm, PlanCard } from "./PlanPanel";
 import type { PlanSession } from "./usePlan";
 import { NumberQuestions, PairedQuestion, TwiceQuestion } from "./StepQuestions";
 import { Chooser } from "../components/Chooser";
-import { ReportBody } from "../components/ReportBody";
+import { WorkPanes, keep, read } from "../components/WorkPanes";
+import { ResultWorkspace, type ResultTool, type ResultView } from "./ResultWorkspace";
 import { RCodePanel } from "./RCodePanel";
 import { aiText } from "../i18n/ai";
 import { rCodeText } from "../i18n/rCode";
-import { CataloguePanel } from "./CataloguePanel";
-import { rememberKind } from "./catalogue";
+import { CataloguePanel, GuideFacts } from "./CataloguePanel";
+import { rememberKind, type Kind } from "./catalogue";
+import { GUIDE } from "./catalogueGuide";
 import { titleOf } from "./outputExport";
+import { withoutPeople } from "./publication";
 import { openEntry } from "./dataShelf";
 import type { useOutputs } from "./useOutputs";
 import { AskPanel } from "./AskPanel";
@@ -34,7 +37,9 @@ import { MAX_PARTS } from "./theories";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { ratersText } from "../i18n/raters";
-import { ColumnTray, type DropPlace } from "../components/ColumnTray";
+import { ColumnList } from "../components/ColumnList";
+import { ColumnTray } from "../components/ColumnTray";
+import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
 import { FileNotes, NamesRow, PracticeNotice } from "../components/FileNotes";
@@ -53,7 +58,7 @@ import { sixQuestionsText } from "../i18n/sixQuestions";
 import { theoriesText } from "../i18n/theories";
 import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
-import { listInOrder, numberTables, useLook } from "../look";
+import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, asksWhatMatters, fileColumnNames, isMade, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
@@ -69,12 +74,17 @@ import "../styles/data-analysis.css";
 import "../styles/diagram.css";
 import "../styles/questionnaire.css";
 import { saveReports } from "./saveReports";
-import { useReport, useTerms, useThesisFiles } from "./thesisFiles";
+import { useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { stillToDo } from "./stillToDo";
 
 const LOOK_ROWS = 8;
-type ResultTab = "result" | "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
+type ToolTab = "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
+type ResultTab = ResultView | ToolTab;
+
+/** Some begin with the answer, others with the tables, and each finds the next result the same way. */
+const READ_KEY = "thesis-studio-result-view";
+const wayToRead = (): ResultTab => (read(READ_KEY) === "details" ? "details" : "result");
 
 const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, rows }) => {
   const { locale } = useI18n();
@@ -126,6 +136,17 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
   ));
 };
 
+/** The place of the result, before there is one: what the analysis needs, gives and assumes. */
+const BeforeResult: React.FC<{ kind: Choices["kind"] }> = ({ kind }) => {
+  const { tx } = useI18n();
+  return (
+    <div className="an-before">
+      {kind in GUIDE && <GuideFacts kind={kind as Kind} />}
+      <p className="sheet-meta">{tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>
+    </div>
+  );
+};
+
 export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
@@ -147,9 +168,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const entry = openEntry(outputs.shelf);
   const [path, setPath] = useState("");
   const [showPublished, setShowPublished] = useState(false);
-  const [resultTab, setResultTab] = useState<ResultTab>("result");
-  // Another kind of analysis begins with its own result.
-  useEffect(() => setResultTab("result"), [kind]);
+  const [resultTab, setResultTab] = useState<ResultTab>(wayToRead);
+  // Another kind of analysis begins with its own result, in the way that the person reads.
+  useEffect(() => setResultTab(wayToRead()), [kind]);
+  const showView = (to: ResultTab) => {
+    if (to === "result" || to === "details") keep(READ_KEY, to);
+    setResultTab(to);
+  };
   /** The list or the work of one analysis: a new page begins at its top. */
   const page = useRef<HTMLDivElement | null>(null);
   // Braces: a new Chromium answers scrollTo with a promise, which is no clean-up for an effect.
@@ -173,7 +198,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const tableLook = useLook();
   const report = useReport(result);
   const files = useThesisFiles();
-  const terms = useTerms(locale);
 
   const chooseFile = async () => {
     const file = await pickDataFileDialog(t.openFile);
@@ -250,7 +274,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         name: (l) => inLanguage(l).title,
         ext: "docx",
         write: (dest, l, say) => {
-          const shown = numberTables(inLanguage(l), tableLook);
+          const shown = numberTables(withoutPeople(inLanguage(l)), tableLook);
           return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
         },
       });
@@ -305,21 +329,21 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
 
   /** The result on the page, and everything that can be asked about it. */
   const made = result && items.find((i) => i.kind === "analysis" && i.result.ranAt === result.ranAt && i.result.analysis === result.analysis);
-  const aboutResult: { id: ResultTab; label: string; panel: React.ReactNode }[] = result
+  const tools: ResultTool<ToolTab>[] = result
     ? [
         ...(result.analysis === "regression" && result.factors && result.factors.length > 0
-          ? [{ id: "ask" as const, label: t.ask.title, panel: <AskPanel factors={result.factors} result={result} session={session} /> }]
+          ? [{ id: "ask" as const, label: t.ask.title, about: "", check: false, panel: <AskPanel factors={result.factors} result={result} session={session} /> }]
           : []),
         ...(result.analysis === "regression"
           ? [
-              { id: "checkup" as const, label: tx("Can it be trusted?", "هل نثق فيه؟"), panel: <CheckupPanel session={session} /> },
-              { id: "predict" as const, label: tx("New people", "أشخاص جدد"), panel: <PredictPanel session={session} /> },
+              { id: "checkup" as const, label: tx("Can it be trusted?", "هل نثق فيه؟"), about: tx("The assumptions of the regression, and people who change it alone", "افتراضات الانحدار، والأشخاص الذين يغيّرون النتيجة وحدهم"), check: true, panel: <CheckupPanel session={session} /> },
+              { id: "predict" as const, label: tx("New people", "أشخاص جدد"), about: tx("How well the model guesses people it has not seen", "دقة النموذج مع أشخاص لم يرهم"), check: true, panel: <PredictPanel session={session} /> },
             ]
           : []),
-        ...(canShake(result) ? [{ id: "shake" as const, label: tx("Shake the result", "رج النتيجة"), panel: <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} /> }] : []),
-        ...(result.analysis === "find_factors" ? [{ id: "axes" as const, label: tx("Make the axes", "كوّن المحاور"), panel: <FoundAxesPanel key={`axes${result.ranAt}`} result={result} session={session} /> }] : []),
-        ...(result.analysis === "answer_signs" ? [{ id: "without" as const, label: tx("Without them", "من دونهم"), panel: <SignsPanel key={result.ranAt} result={result} session={session} /> }] : []),
-        ...(made?.kind === "analysis" ? [{ id: "code" as const, label: rCodeText[locale].open, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("result")} /> }] : []),
+        ...(canShake(result) ? [{ id: "shake" as const, label: tx("Shake the result", "رج النتيجة"), about: tx("The same question answered in other reasonable ways", "السؤال نفسه بطرق أخرى معقولة"), check: true, panel: <ShakePanel key={`shake${result.ranAt}`} result={result} session={session} /> }] : []),
+        ...(result.analysis === "find_factors" ? [{ id: "axes" as const, label: tx("Make the axes", "كوّن المحاور"), about: "", check: false, panel: <FoundAxesPanel key={`axes${result.ranAt}`} result={result} session={session} /> }] : []),
+        ...(result.analysis === "answer_signs" ? [{ id: "without" as const, label: tx("Without them", "من دونهم"), about: "", check: false, panel: <SignsPanel key={result.ranAt} result={result} session={session} /> }] : []),
+        ...(made?.kind === "analysis" ? [{ id: "code" as const, label: rCodeText[locale].open, about: tx("The same numbers again, in R alone", "الأرقام نفسها مرة أخرى في برنامج R وحده"), check: true, panel: <RCodePanel key={made.id} item={made} title={titleOf(made, locale)} onClose={() => setResultTab("evidence")} /> }] : []),
       ]
     : [];
   const done = useMemo(() => new Set(items.flatMap((i) => (i.kind === "analysis" ? [i.result.analysis] : []))), [items]);
@@ -333,7 +357,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       change({ kind: goal.kind, others: [] });
     }
   };
-  const shownTab = aboutResult.some((x) => x.id === resultTab) ? resultTab : "result";
   /** Drawings and long lists of axes need the whole width, so their result comes below. */
   const wide = Boolean(form?.structure || form?.cause || form?.theories);
 
@@ -394,7 +417,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const groupList = form?.groups.filter((c) => !form.theories || c.distinct <= MAX_PARTS) ?? [];
   const holds = (list: DataColumn[]) => list.filter((c) => c.valid > 0);
   /** The same columns that each list below takes. */
-  const places: Partial<Record<DropPlace, DataColumn[]>> = form
+  const places: DropPlaces = form
     ? {
         ...(form.single && { outcome: holds(form.outcomes) }),
         ...((form.asGroups || kind === "association" || kind === "outcomes" || kind === "nested") && { group: holds(groupList) }),
@@ -411,7 +434,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const still = form && stillToDo(form, choices, { outcome: outcomeLabel, group: groupLabel }, t);
 
   const workPanel = form && (
-    <div className={`an-work${wide ? " an-wide" : ""}`}>
+    <WorkPanes
+      wide={wide}
+      alone={wide && !report && error === null}
+      done={report !== null}
+      setupLabel={t.step2}
+      strip={t.kinds[kind][0]}
+      setup={
           <section className="stack an-form" aria-label={t.step2}>
             <div>
               <button type="button" className="link an-back" onClick={() => setPicking(true)}>
@@ -438,7 +467,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
             {form.numeric.length === 0 && kind !== "descriptives" && kind !== "item_table" && kind !== "association" && kind !== "raters" && kind !== "readers" && kind !== "many_choices" && kind !== "known_number" && kind !== "many_answers" && kind !== "weighted" && kind !== "test_items" && kind !== "answer_map" && kind !== "preferences" && kind !== "choices" && kind !== "recipes" && <p className="callout callout-warn">{t.noNumeric}</p>}
-            {Object.keys(places).length > 0 && <ColumnTray columns={madeFirst(holds(columns))} places={places} onDrop={drop} />}
+            {Object.keys(places).length > 0 && !places.chosen && <ColumnTray columns={madeFirst(holds(columns))} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
             {form.single && columnSelect("da-outcome", outcomeLabel, form.outcome, form.outcomes, "outcome")}
             {(form.asGroups || kind === "association") &&
@@ -503,29 +532,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     ))}
                   </div>
                 )}
-                <div className="row-wrap sheet-meta">
-                  <span>{t.selected(form.variables.length)}</span>
-                  {!form.asRegression && (
-                    <button type="button" className="btn btn-sm" onClick={() => change({ chosen: form.options.map((c) => c.key) })}>
-                      {t.selectAll}
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-sm" onClick={() => change({ chosen: [] })}>
-                    {t.clear}
-                  </button>
-                </div>
-                <div className="da-columns">
-                  {madeFirst(form.options).map((c) => (
-                    <label key={c.key} className="da-check">
-                      <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
-                      <span>
-                        <bdi>{c.name}</bdi>
-                        {(kind === "repeated" || kind === "growth" || kind === "mixed_design" || form.more?.task === "twice") && form.variables.includes(c.key) && <span className="sheet-meta"> ({form.variables.indexOf(c.key) + 1})</span>}
-                        {c.description && <span className="sheet-meta"> {c.description}</span>}
-                      </span>
-                    </label>
-                  ))}
-                </div>
+                <ColumnList
+                  key={kind}
+                  columns={madeFirst(form.options)}
+                  chosen={form.variables}
+                  onToggle={toggle}
+                  onChosen={(keys) => change({ chosen: keys })}
+                  ordered={kind === "repeated" || kind === "growth" || kind === "mixed_design" || form.more?.task === "twice"}
+                  all={form.asRegression ? undefined : form.options.map((c) => c.key)}
+                  places={places}
+                  onDrop={drop}
+                />
                 {kind !== "item_table" && kind !== "many_choices" && kind !== "test_items" && form.more?.task !== "pairs" && !(kind === "raters" && ["names", "experts"].includes(choices.rating)) && columns.some((c) => c.kind === "text" && c.key !== form.outcome && c.key !== form.group && !form.listed.includes(c)) && <p className="sheet-meta">{t.textHidden}</p>}
               </fieldset>
             )}
@@ -629,79 +646,72 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 <Play size={15} aria-hidden="true" />
                 {busy === "run" ? t.running : t.run}
               </button>
-              <label className="da-check">
-                <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
-                <span>{t.auto.label}</span>
-              </label>
               {still && <p id="da-still" className="sheet-meta">{still}</p>}
+              {(report || !still) && (
+                <label className="da-check">
+                  <input type="checkbox" checked={autoUpdate} onChange={(e) => setAutoUpdate(e.target.checked)} />
+                  <span>{t.auto.label}</span>
+                </label>
+              )}
             </div>
           </section>
-      <div className="stack an-answer">
+      }
+    >
+      <div className="an-answer">
             <div ref={answer}>{rSetup && String(error).includes("|r_missing|") ? null : errorMessage}</div>
             {rSetup}
 
-      {!report && error === null && <p className="an-empty">{busy === "run" ? t.running : tx("Choose the columns, then press Run. The result appears here.", "اختر الأعمدة ثم شغّل التحليل، وستظهر النتيجة هنا.")}</p>}
-      {report && (
-        <div className="an-result-head">
-          <h2 className="an-result-title">{listInOrder(terms(report.title), locale)}</h2>
-        </div>
-      )}
-      {report && (
-        <PageTabs<ResultTab>
-          label={tx("The result and what to ask about it", "النتيجة وما يمكن أن تسأله عنها")}
-          tabs={[{ id: "result", label: t.result }, ...aboutResult]}
-          current={shownTab}
-          onSelect={setResultTab}
-          end={
-          <p className="row-wrap sheet-meta an-kept">
-            <span role="status">{updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}</span>
-            <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
-              {outputsText[locale].show}
-            </button>
-            {api.isTauri() && (
-              <button type="button" className="btn btn-sm" onClick={save} disabled={busy !== null || !fresh}>
-                <FileDown size={15} aria-hidden="true" />
-                {t.saveWord}
-              </button>
+            {!report && error === null && (busy === "run" ? <p className="an-empty">{t.running}</p> : <BeforeResult kind={kind} />)}
+            {report && result && (
+              <ResultWorkspace<ToolTab>
+                report={report}
+                result={result}
+                fresh={fresh}
+                tools={tools}
+                current={resultTab}
+                onSelect={showView}
+                status={updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}
+                actions={
+                  <>
+                    <button type="button" className="btn btn-sm" onClick={onShowOutputs}>
+                      {outputsText[locale].show}
+                    </button>
+                    {api.isTauri() && (
+                      <button type="button" className="btn btn-sm" onClick={save} disabled={busy !== null || !fresh}>
+                        <FileDown size={15} aria-hidden="true" />
+                        {t.saveWord}
+                      </button>
+                    )}
+                  </>
+                }
+                next={
+                  <NextSteps
+                    result={result}
+                    around={{ inChapter: made !== undefined && made !== null && isLinked(chapter, made.id), done, tabs: new Set(tools.map((x) => x.id)) }}
+                    onGo={follow}
+                    busy={busy !== null || !fresh}
+                  />
+                }
+                under={
+                  fresh && ai.on ? (
+                    <AiResult
+                      key={`${result.ranAt}:${locale}`}
+                      settings={ai}
+                      result={resultForAi(report, result.fileName)}
+                      included={aiDraft}
+                      onInclude={(text) => {
+                        setAiDraft(text);
+                        setSaved(false);
+                      }}
+                    />
+                  ) : null
+                }
+                draft={aiDraft}
+                onSaved={() => setSaved(true)}
+              />
             )}
-          </p>
-          }
-        >
-          <div className="stack" hidden={shownTab !== "result"}>
-        <section className={`sheet stack${fresh ? "" : " da-stale"}`} aria-label={t.result} aria-busy={!fresh}>
-          <ReportBody report={report} />
-          {result && (
-            <NextSteps
-              result={result}
-              around={{ inChapter: made !== undefined && made !== null && isLinked(chapter, made.id), done, tabs: new Set(aboutResult.map((x) => x.id)) }}
-              onGo={follow}
-              busy={busy !== null || !fresh}
-            />
-          )}
-        </section>
-      {report && result && fresh && ai.on && (
-        <AiResult
-          key={`${result.ranAt}:${locale}`}
-          settings={ai}
-          result={resultForAi(report, result.fileName)}
-          included={aiDraft}
-          onInclude={(text) => {
-            setAiDraft(text);
-            setSaved(false);
-          }}
-        />
-      )}
-          </div>
-          {/* Hidden and not taken away, so that an answer stays while the person looks at another tab. */}
-          {aboutResult.map((x) => (
-            <div key={x.id} hidden={shownTab !== x.id}>
-              {x.id === "code" && shownTab !== "code" ? null : x.panel}
-            </div>
-          ))}
-        </PageTabs>
-      )}
       </div>
-    </div>
+    </WorkPanes>
   );
 
   /** While a file is looked at, the page is about the file. */

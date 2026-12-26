@@ -189,7 +189,7 @@ export function describeStronger(result: DataAnalysisResult, tools: Tools): Repo
 /** Whether a factor reads as a must-have: a corner large enough, and rare when the result is shuffled. */
 export const isMust = (t: ResultTable | undefined, row: number) => (at(t, row, "steps_d") ?? 0) >= LEAST_CORNER && (at(t, row, "p_holm") ?? at(t, row, "p") ?? 1) < 0.05;
 
-function describeMust({ result, report, say, foot, find, notes, num, pText, quote, label, ltr, L, ar }: Writer) {
+function describeMust({ result, report, say, warn, foot, find, notes, num, pText, quote, label, ltr, L, ar }: Writer) {
   const comma = ar ? "، " : ", ";
   const [effects, levels] = [find("must_effects"), find("must_levels")];
   const low = result.more?.task === "low";
@@ -210,7 +210,7 @@ function describeMust({ result, report, say, foot, find, notes, num, pText, quot
       `Nobody reached ${value} in ${y} with ${low ? "more" : "less"} than ${short(needed)} in ${quote(r.name)}.`,
       `لم يصل أحد إلى ${value} في ${y} وعنده ${low ? "أكثر" : "أقل"} من ${short(needed)} في ${quote(r.name)}.`,
     );
-    if (Math.abs(r.one - r.d) > Math.max(0.05, r.d / 4)) say(
+    if (Math.abs(r.one - r.d) > Math.max(0.05, r.d / 4)) warn(
       `This rests on few people: without a single one of them, the size becomes ${num("steps_d", r.one)}.`,
       `هذه النتيجة تعتمد على عدد قليل جدًا: بدون شخص واحد فقط يصبح الحجم ${num("steps_d", r.one)}.`,
     );
@@ -296,7 +296,7 @@ function describeRecipes({ result, say, foot, find, notes, num, percent, pText, 
   foot("The answer depends on the marks of the sets. Recipes say what goes together with the result, and do not show that one thing makes another.", "الإجابة تعتمد على علامات المجموعات. والخلطات تقول ما يجتمع مع النتيجة، ولا تثبت أن شيئًا يسبب شيئًا.");
 }
 
-function describeChoices({ report, say, foot, find, notes, plain, percent, pText, quote, list, label, ltr, L, ar }: Writer) {
+function describeChoices({ report, say, warn, foot, find, notes, plain, percent, pText, quote, list, label, ltr, L, ar }: Writer) {
   const [parts, effects, fit, counts] = [find("choice_importance"), find("choice_effects"), find("choice_fit"), find("offer_counts")];
   const comma = ar ? "، " : ", ";
   const range = (i: number) => ltr(`${plain("importance", at(parts, i, "ci_low"))}% - ${plain("importance", at(parts, i, "ci_high"))}%`);
@@ -323,8 +323,8 @@ function describeChoices({ report, say, foot, find, notes, plain, percent, pText
     `النموذج يتوقع ${percent(at(fit, 0, "hits"))} من الاختيارات صوابًا، مقابل ${percent(at(fit, 0, "by_chance"))} بالصدفة.`,
   );
   const [few, lazy, broken, blank] = ["few_choosers", "same_place_always", "broken_sets", "unanswered_choices"].map((c) => notes(c)[0]);
-  if (few) say(`Only ${few} people answered, so the numbers are not steady.`, `عدد من أجابوا ${ltr(few)} فقط، لذلك الأرقام غير مستقرة.`);
-  if (lazy) say(`People who picked the same place in every question: ${lazy}. They may not have read the options.`, `أشخاص اختاروا نفس المكان في كل الأسئلة، وعددهم ${ltr(lazy)}. ربما لم يقرؤوا الخيارات.`);
+  if (few) warn(`Only ${few} people answered, so the numbers are not steady.`, `عدد من أجابوا ${ltr(few)} فقط، لذلك الأرقام غير مستقرة.`);
+  if (lazy) warn(`People who picked the same place in every question: ${lazy}. They may not have read the options.`, `أشخاص اختاروا نفس المكان في كل الأسئلة، وعددهم ${ltr(lazy)}. ربما لم يقرؤوا الخيارات.`);
   if (broken) say(`Questions left out, because they do not have exactly one chosen option or because something about them is missing: ${broken}.`, `أسئلة تم استبعادها لأنها ليس فيها خيار واحد تم اختياره أو لأن بياناتها ناقصة، وعددها ${ltr(broken)}.`);
   if (blank) say(`Questions left without an answer that names an option: ${blank}.`, `أسئلة تُركت بدون إجابة تذكر أحد الخيارات، وعددها ${ltr(blank)}.`);
   foot(
@@ -344,7 +344,7 @@ function describeChoices({ report, say, foot, find, notes, plain, percent, pText
   if (rows.length > 0) report.figures.push({ type: "forest", caption: L("Above 1: chosen more often than the first level. The lines are 95% intervals.", "أكبر من 1: يُختار أكثر من المستوى الأول. والخطوط هي فترات الثقة 95%."), x: L("Odds ratio", "نسبة الأرجحية (OR)"), none: 1, ratio: true, rows });
 }
 
-function describeJoint({ report, say, foot, find, notes, num, plain, pText, quote, list, ltr, L, ar }: Writer) {
+function describeJoint({ report, say, warn, foot, find, notes, num, plain, pText, quote, list, ltr, L, ar }: Writer) {
   const [paths, through, fit, left, explained, pooled, spread] = ["joint_paths", "joint_through", "joint_fit", "joint_left", "joint_explained", "joint_pooled", "joint_spread"].map(find);
   const comma = ar ? "، " : ", ";
   const pair = (l: ResultLabel) => L(`${quote(l.names[0])} to ${quote(l.names[1])}`, `من ${quote(l.names[0])} إلى ${quote(l.names[1])}`);
@@ -380,10 +380,10 @@ function describeJoint({ report, say, foot, find, notes, num, plain, pText, quot
   const q = at(spread, 0, "p");
   if (q !== null && q < 0.05) say("The studies differ from each other more than chance explains, so a new study may find something else. The table shows the range for each correlation.", "الدراسات تختلف فيما بينها أكثر مما تفسره الصدفة، فقد تجد دراسة جديدة شيئًا مختلفًا. والجدول يوضح المدى المتوقع لكل ارتباط.");
   const [few, single] = ["few_studies", "one_study_pairs"].map((c) => notes(c)[0]);
-  if (few) say(`There are only ${few} studies, so how much studies differ is known poorly.`, `عدد الدراسات ${ltr(few)} فقط، لذلك لا نعرف جيدًا مدى اختلاف الدراسات.`);
+  if (few) warn(`There are only ${few} studies, so how much studies differ is known poorly.`, `عدد الدراسات ${ltr(few)} فقط، لذلك لا نعرف جيدًا مدى اختلاف الدراسات.`);
   if (single) say(`Correlations that come from one study only: ${single}.`, `ارتباطات جاءت من دراسة واحدة فقط، وعددها ${ltr(single)}.`);
   const odd = notes("impossible_table");
-  if (odd.length > 0) say(`The correlations of these studies cannot all come from the same people, so one of them was printed or typed wrong: ${list(odd)}.`, `ارتباطات هذه الدراسات لا يمكن أن تأتي كلها من نفس الأشخاص، فيوجد رقم خطأ في البحث أو في الكتابة: ${list(odd)}.`);
+  if (odd.length > 0) warn(`The correlations of these studies cannot all come from the same people, so one of them was printed or typed wrong: ${list(odd)}.`, `ارتباطات هذه الدراسات لا يمكن أن تأتي كلها من نفس الأشخاص، فيوجد رقم خطأ في البحث أو في الكتابة: ${list(odd)}.`);
   foot(
     "Two-stage meta-analytic structural equation modelling (Cheung): the tables become one with random effects by maximum likelihood, then the arrows are fitted to it by weighted least squares.",
     "نمذجة المعادلات البنائية للتحليل البعدي على مرحلتين (Cheung): تُجمع الجداول في جدول واحد بنموذج الآثار العشوائية، ثم تُحسب الأسهم منه بطريقة المربعات الصغرى الموزونة.",

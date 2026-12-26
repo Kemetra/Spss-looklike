@@ -552,6 +552,8 @@ export interface AnalysisReport {
     numbers?: (number | null)[][];
     /** Each row is one person of the file, so the table is never sent to the optional AI. */
     onePerRow?: boolean;
+    /** The rows say something about single people, so the table goes into a file only when the researcher allows it. */
+    people?: boolean;
     /** Where the table stands in the report that opens in a browser, and what it is about when several tables say the same about different things. */
     place?: Place;
     about?: string;
@@ -560,8 +562,12 @@ export interface AnalysisReport {
     /** For each cell of `numbers`: what is special about it. `legend` says it in words. */
     marks?: (CellMark | null)[][];
     legend?: string;
+    /** Which table of the result this is, with the names of its columns and rows, so that a page can show one of its cells elsewhere. For the screen only: files do not get it. */
+    of?: { id: string; columns: string[]; rows: string[] };
   }[];
   footnotes: string[];
+  /** Those of `paragraphs` that warn about something. */
+  cautions?: string[];
   /** The title in two lines, for the top of a page: what was done, and what it is about. */
   heading?: { name: string; about: string };
   /** What the file is and who is in it, for the top of a report. */
@@ -729,8 +735,10 @@ type Drawing =
       guide?: string;
       /** Ratios are drawn so that 0.5 and 2 lie equally far from 1. */
       ratio?: boolean;
+      /** The names of `cells`, which are the numbers of each row in columns beside the drawing, as its table writes them. */
+      heads?: string[];
       /** `weight`: the share of a study, shown by the size of its mark. `total`: all of them together, with the range of a new one. */
-      rows: { name: string; value: number; low: number | null; high: number | null; text: string; clear: boolean; weight?: number; total?: { low: number | null; high: number | null } }[];
+      rows: { name: string; value: number; low: number | null; high: number | null; text: string; clear: boolean; cells?: string[]; weight?: number; total?: { low: number | null; high: number | null } }[];
     }
   | {
       /** Answers of two columns on one map. */

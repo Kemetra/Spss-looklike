@@ -1,0 +1,215 @@
+import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
+import { findingsOf } from "./findings";
+
+/**
+ * How one finished result is laid out for reading: its model in one line, the few numbers that carry it, and its tables in parts.
+ * Every number is a cell of a table of the report, letter for letter. Nothing is calculated, rounded or left out here:
+ * what has no place of its own stands with the rest.
+ */
+type Locale = "ar" | "en";
+type Pair = readonly [en: string, ar: string];
+
+export interface KeyNumber {
+  name: string;
+  /** The symbol, such as R². */
+  term?: string;
+  value: string;
+  /** "95% CI [0.31, 0.63]", or what belongs beside the number. */
+  beside?: string;
+}
+
+/** What a line of the model says: the result, and what stands behind it. */
+export interface ModelLine {
+  outcome: string;
+  from: string[];
+}
+
+export interface Part {
+  id: string;
+  title: string;
+  cards: { id: string; title: string; term?: string; tables: ReportTable[]; figures: ReportFigure[] }[];
+}
+
+interface Wanted {
+  table: string;
+  column: string;
+  /** The key of the row; the first one without it. */
+  row?: string;
+  name: Pair;
+  term?: string;
+  /** Columns with the two ends of the interval. */
+  range?: [low: string, high: string];
+  /** How sure the interval is, in percent, where it is not 95. */
+  level?: number;
+  /** Other cells of the row, named: `F(3, 116) = 14.358`. */
+  beside?: [name: string, column: string, row?: string][];
+  /** Another table that takes its place where the report has it. */
+  unless?: string;
+}
+
+const R2: Pair = ["Variance explained", "التباين المفسَّر"];
+const FIT: Wanted[] = [
+  { table: "sem_fit", column: "value", row: "cfi", name: ["Comparative fit", "المطابقة المقارنة"], term: "CFI" },
+  { table: "sem_fit", column: "value", row: "tli", name: ["Tucker-Lewis index", "مؤشر تاكر لويس"], term: "TLI" },
+  { table: "sem_fit", column: "value", row: "rmsea", name: ["Misfit per degree of freedom", "خطأ الاقتراب"], term: "RMSEA", range: ["ci_low", "ci_high"], level: 90 },
+  { table: "sem_fit", column: "value", row: "srmr", name: ["Average misfit", "متوسط البواقي"], term: "SRMR" },
+];
+const D: Wanted = { table: "effect_size", column: "value", name: ["Size of the effect", "حجم الأثر"], range: ["ci_low", "ci_high"] };
+
+/** The numbers that a reader looks for first, for each kind of result. A number whose cell is missing is left out. */
+const KEYS: Partial<Record<AnalysisKind, Wanted[]>> = {
+  regression: [
+    { table: "model", column: "r2", name: R2, term: "R²", beside: [["R²adj", "adj_r2"]] },
+    // With robust errors, the usual F says something else than the sentences.
+    { table: "robust_test", column: "f", row: "regression", name: ["The model as a whole (HC3)", "النموذج كله (HC3)"], term: "F", beside: [["df", "df1"], ["", "df2"], ["p", "p"]] },
+    { table: "anova", column: "f", row: "regression", name: ["The model as a whole", "النموذج كله"], term: "F", beside: [["df", "df"], ["", "df", "residual"], ["p", "p"]], unless: "robust_test" },
+    { table: "model", column: "see", name: ["Typical miss of the model", "الخطأ المعياري للتقدير"], term: "SEE" },
+  ],
+  compare_groups: [
+    { table: "t_test", column: "diff", row: "welch", name: ["Difference of the averages", "الفرق بين المتوسطين"], range: ["ci_low", "ci_high"] },
+    { table: "t_test", column: "t", row: "welch", name: ["Welch's test", "اختبار ولش"], term: "t", beside: [["df", "df"], ["p", "p"]] },
+    { table: "welch_anova", column: "f", name: ["Welch's test", "اختبار ولش"], term: "F", beside: [["df", "df1"], ["", "df2"], ["p", "p"]] },
+    { table: "mann_whitney", column: "u", name: ["Mann-Whitney test", "اختبار مان ويتني"], term: "U", beside: [["p", "p"]] },
+    { table: "kruskal", column: "h", name: ["Kruskal-Wallis test", "اختبار كروسكال واليس"], term: "H", beside: [["df", "df"], ["p", "p"]] },
+    D,
+  ],
+  repeated: [
+    { table: "paired_test", column: "diff", name: ["Average change", "متوسط التغير"], range: ["ci_low", "ci_high"] },
+    { table: "paired_test", column: "t", name: ["Paired test", "اختبار العينات المترابطة"], term: "t", beside: [["df", "df"], ["p", "p"]] },
+    { table: "repeated_anova", column: "f", name: ["Repeated measures test", "اختبار القياسات المتكررة"], term: "F", beside: [["df", "df1"], ["", "df2"], ["p", "p"]] },
+    { table: "friedman", column: "chi2", name: ["Friedman's test", "اختبار فريدمان"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
+    { table: "wilcoxon", column: "z", name: ["Wilcoxon's test", "اختبار ويلكوكسون"], term: "z", beside: [["p", "p"]] },
+    D,
+  ],
+  reliability: [
+    { table: "reliability", column: "alpha", name: ["Reliability", "الثبات"], term: "α", range: ["ci_low", "ci_high"] },
+    { table: "reliability", column: "items", name: ["Items", "عدد الفقرات"] },
+  ],
+  association: [
+    { table: "chi_square", column: "chi2", name: ["Chi-square test", "اختبار مربع كاي"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
+    { table: "effect_size", column: "value", name: ["Strength of the link", "قوة الارتباط"], term: "V" },
+  ],
+  logistic: [
+    { table: "omnibus", column: "chi2", name: ["The model as a whole", "النموذج كله"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
+    { table: "logit_summary", column: "nagelkerke", name: ["Nagelkerke's R²", "معامل ناجلكيرك"], term: "R²" },
+    { table: "auc", column: "value", name: ["Telling the two apart", "التمييز بين الحالتين"], term: "AUC", range: ["ci_low", "ci_high"] },
+    { table: "classification", column: "correct_percent", row: "total", name: ["Classified rightly, %", "تصنيف صحيح %"] },
+  ],
+  mediation: [
+    { table: "effects", column: "b", row: "total_effect", name: ["Total effect", "الأثر الكلي"], range: ["ci_low", "ci_high"] },
+    { table: "effects", column: "b", row: "direct_effect", name: ["Direct effect", "الأثر المباشر"], range: ["ci_low", "ci_high"] },
+    { table: "indirect", column: "b", name: ["Indirect effect", "الأثر غير المباشر"], range: ["boot_low", "boot_high"] },
+  ],
+  moderation: [
+    { table: "interaction", column: "r2_change", name: ["Added by the interaction", "ما يضيفه التفاعل"], term: "ΔR²", beside: [["p", "p"]] },
+    { table: "model_fit", column: "r2", name: R2, term: "R²" },
+  ],
+  find_factors: [
+    { table: "kmo", column: "kmo", name: ["Fit for factoring", "ملاءمة البيانات للتحليل"], term: "KMO" },
+    { table: "kmo", column: "chi2", name: ["Bartlett's test", "اختبار بارتليت"], term: "χ²", beside: [["df", "df"], ["p", "p"]] },
+  ],
+  factorial: [
+    { table: "factorial_fit", column: "r2", name: R2, term: "R²", beside: [["R²adj", "adj_r2"]] },
+  ],
+  nested: [
+    { table: "place_share", column: "icc", name: ["Share of the places", "نصيب الأماكن من التباين"], term: "ICC", range: ["ci_low", "ci_high"] },
+    { table: "nested_model", column: "r2_factors", name: ["Explained by the factors", "ما تفسره العوامل"], term: "R²" },
+  ],
+  sem: FIT,
+};
+
+const at = (locale: Locale) => (pair: Pair) => pair[locale === "ar" ? 1 : 0];
+
+/** One cell of the report, exactly as its table writes it. */
+export function cellOf(report: Pick<AnalysisReport, "tables">, table: string, column: string, row?: string): string | null {
+  const t = report.tables.find((x) => x.of?.id === table);
+  if (!t?.of) return null;
+  const [r, c] = [row === undefined ? 0 : t.of.rows.indexOf(row), t.of.columns.indexOf(column)];
+  return (r < 0 || c < 0 ? "" : t.rows[r]?.[c + 1]) || null;
+}
+
+/** "p" and its value, which may bring its own sign: `p = .031`, `p < .001`. */
+const equals = (name: string, value: string) => (/^[<>]/.test(value) ? `${name} ${value}` : `${name} = ${value}`);
+
+function keyNumber(report: AnalysisReport, w: Wanted, L: (p: Pair) => string): KeyNumber[] {
+  const cell = (column: string, row = w.row) => cellOf(report, w.table, column, row);
+  const value = cell(w.column);
+  if (value === null || report.tables.some((t) => w.unless && t.of?.id === w.unless)) return [];
+  const [low, high] = w.range?.map((c) => cell(c)) ?? [null, null];
+  const parts: string[] = [];
+  for (const [name, column, row] of w.beside ?? []) {
+    const text = cell(column, row);
+    if (text === null) continue;
+    // A second number of the same thing, such as the two degrees of freedom.
+    if (name === "" && parts.length > 0) parts[parts.length - 1] += `, ${text}`;
+    else parts.push(equals(name, text));
+  }
+  if (low !== null && high !== null) parts.unshift(`${w.level ?? 95}% CI [${low}, ${high}]`);
+  return [{ name: L(w.name), value, ...(w.term ? { term: w.term } : {}), ...(parts.length > 0 ? { beside: parts.join(" · ") } : {}) }];
+}
+
+const MOST_KEYS = 5;
+
+/** The few numbers over a result. A kind without a list of its own shows who was in it and what its tests say. */
+export function keyNumbers(result: DataAnalysisResult, report: AnalysisReport): KeyNumber[] {
+  const L = at(report.locale);
+  const keys = (KEYS[result.analysis] ?? []).flatMap((w) => keyNumber(report, w, L));
+  // Each result of a model has its share explained.
+  if (result.structure) {
+    const table = report.tables.find((t) => t.of?.id === "pls_r2" || t.of?.id === "sem_r2");
+    for (const [i, row] of (table?.rows ?? []).entries()) {
+      const r2 = table!.of!.columns.indexOf("r2");
+      if (r2 >= 0 && row[r2 + 1]) keys.push({ name: L([`Explained of ${table!.rows[i][0]}`, `المفسَّر من ${table!.rows[i][0]}`]), term: "R²", value: row[r2 + 1] });
+    }
+  }
+  if (keys.length === 0) {
+    const findings = findingsOf(result, report.locale).filter((f) => f.main && f.stat);
+    if (findings.length <= 3) for (const f of findings) keys.push({ name: f.label, value: f.stat });
+  }
+  const people: KeyNumber[] = result.rowsTotal > 0 ? [{ name: L(["People in it", "عدد المشاركين"]), term: "N", value: String(result.rowsUsed), beside: L([`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]) }] : [];
+  return [...keys.slice(0, MOST_KEYS), ...people];
+}
+
+/** The model of a result in lines of names: what is explained, and by what. Empty for a result that explains nothing. */
+export function modelLines(result: DataAnalysisResult): ModelLine[] {
+  const { analysis, structure, outcome } = result;
+  if (structure) {
+    return structure.constructs.flatMap((c, to) => {
+      const from = structure.paths.filter(([, end]) => end === to).map(([start]) => structure.constructs[start].name);
+      return from.length > 0 ? [{ outcome: c.name, from }] : [];
+    });
+  }
+  if (analysis === "regression" && outcome && result.factors?.length) return [{ outcome, from: result.factors.map((f) => f.name) }];
+  return [];
+}
+
+/** The tables of a report in the parts and cards that they belong to, in order. A result without parts has one, with a card for each table. */
+export function partsOfReport(report: AnalysisReport): Part[] {
+  const more = report.more;
+  const tables = [...report.tables, ...(more?.tables ?? [])];
+  const figures = more?.figures ?? [];
+  const L = at(report.locale);
+  if (!tables.some((t) => t.place)) {
+    const card = (t: ReportTable, i: number) => ({ id: `t${i}`, title: plainTitle(t), ...(t.term ? { term: t.term } : {}), tables: [t], figures: [] });
+    const first: Part = { id: "p0", title: L(["Tables", "الجداول"]), cards: report.tables.map(card) };
+    if (!more) return [first];
+    return [first, { id: "p1", title: L(["More detail", "تفاصيل أكثر"]), cards: [...more.tables.map((t, i) => card(t, report.tables.length + i)), ...(figures.length > 0 ? [{ id: "figures", title: L(["Drawings", "الرسوم"]), tables: [], figures }] : [])] }];
+  }
+  const parts: Part[] = [];
+  const placed = [...tables.map((table) => ({ place: table.place, table, figure: null })), ...figures.map((figure) => ({ place: figure.place, table: null, figure }))]
+    .map((x, i) => ({ ...x, order: x.place?.at ?? Number.MAX_SAFE_INTEGER, i }))
+    .sort((a, b) => a.order - b.order || a.i - b.i);
+  for (const { place, table, figure } of placed) {
+    const [part, card] = [place?.part ?? L(["More", "أخرى"]), place?.card ?? (table ? plainTitle(table) : "")];
+    let p = parts.find((x) => x.title === part);
+    if (!p) parts.push((p = { id: `p${parts.length}`, title: part, cards: [] }));
+    let c = p.cards.find((x) => x.title === card);
+    if (!c) p.cards.push((c = { id: `${p.id}c${p.cards.length}`, title: card, ...(place?.term ? { term: place.term } : {}), tables: [], figures: [] }));
+    if (table) c.tables.push(table);
+    if (figure) c.figures.push(figure);
+  }
+  return parts;
+}
+
+/** The title without its number and its English term. */
+export const plainTitle = (t: ReportTable) => t.title.replace(` (${t.term})`, "").split("\n").pop() ?? t.title;

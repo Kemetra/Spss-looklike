@@ -62,6 +62,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 1500}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             expect.set_options(timeout=20000)
             errors = []
@@ -89,10 +90,17 @@ def main():
                 for text in texts:
                     expect(result).to_contain_text(text)
                 assert not wide()
-                inside = result.inner_text()
+                inside = result.text_content()
                 assert not [x for x in ("undefined", "NaN", "V1", "V2", "cluster", "period") if x in inside], inside
-                expect(result.locator("figure svg, figure .share-bar, figure").first).to_be_visible()
                 result.screenshot(path=SHOTS / f"{shot}.png")
+                # Published numbers have a page of their own, with everything in one view.
+                views = page.locator(".an-answer").count() > 0
+                if views:
+                    shell.answer(page)
+                expect(result.locator("figure svg, figure .share-bar, figure").first).to_be_visible()
+                if views:
+                    result.screenshot(path=SHOTS / f"{shot}-summary.png")
+                    shell.tables(page)
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
             page.locator(".nav-item", has_text="التحليل").click()

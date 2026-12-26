@@ -62,6 +62,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 1500}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             expect.set_options(timeout=20000)
             errors = []
@@ -85,11 +86,17 @@ def main():
                 for text in texts:
                     expect(result).to_contain_text(text)
                 assert not wide()
-                inside = result.inner_text()
+                inside = result.text_content()
                 assert not [x for x in ("undefined", "NaN", "V1", "V2", "A1", "level", "must_", "recipe_", "joint_") if x in inside], inside
-                if drawn:
-                    expect(result.locator("figure").first).to_be_visible()
                 result.screenshot(path=SHOTS / f"{shot}.png")
+                # Published numbers have a page of their own, with everything in one view.
+                if drawn and page.locator(".an-answer").count() == 0:
+                    expect(result.locator("figure").first).to_be_visible()
+                elif drawn:
+                    shell.answer(page)
+                    expect(result.locator("figure").first).to_be_visible()
+                    result.screenshot(path=SHOTS / f"{shot}-summary.png")
+                    shell.tables(page)
 
             # The questions are made first, kept, and still there after the app opens again.
             address = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"

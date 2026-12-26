@@ -173,13 +173,16 @@ interface Report {
   paragraphs: string[];
   footnotes: string[];
   figures: ReportFigure[];
+  /** Those of `paragraphs` that warn about something. */
+  cautions: string[];
 }
 
 export function describeClassic(result: DataAnalysisResult, { locale, label, num, pText, ltr }: Tools): Report {
   const ar = locale === "ar";
-  const report: Report = { paragraphs: [], footnotes: [], figures: [] };
+  const report: Report = { paragraphs: [], footnotes: [], figures: [], cautions: [] };
   const say = (enText: string, arText: string) => report.paragraphs.push(ar ? arText : enText);
   const foot = (enText: string, arText: string) => report.footnotes.push(ar ? arText : enText);
+  const warn = (enText: string, arText: string) => (say(enText, arText), report.cautions.push(ar ? arText : enText));
   const L = (pair: Pair) => pair[ar ? 1 : 0];
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
   const list = (names: string[], most = 12) => names.slice(0, most).map(quote).join(ar ? "، " : ", ") + (names.length > most ? (ar ? "، وغيرها" : ", and others") : "");
@@ -415,7 +418,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
       const factors = loadings.columns.map((c) => c.key).filter((k) => k !== "extraction");
       const m = factors.length;
       if (kmo >= KMO.good) say(`The items share enough to look for axes (KMO = ${num("kmo", kmo)}).`, `الفقرات بينها ما يكفي من الارتباط للبحث عن محاور (${ltr(`KMO = ${num("kmo", kmo)}`)}).`);
-      else say(`The items share little (KMO = ${num("kmo", kmo)}, and 0.60 is usually asked for), so read the axes with care.`, `الارتباط بين الفقرات قليل (${ltr(`KMO = ${num("kmo", kmo)}`)}، والمطلوب عادة ${ltr("0.60")})، فاقرأ المحاور بحذر.`);
+      else warn(`The items share little (KMO = ${num("kmo", kmo)}, and 0.60 is usually asked for), so read the axes with care.`, `الارتباط بين الفقرات قليل (${ltr(`KMO = ${num("kmo", kmo)}`)}، والمطلوب عادة ${ltr("0.60")})، فاقرأ المحاور بحذر.`);
       const [parallel, kaiser] = [notes("parallel_count")[0], notes("kaiser_count")[0]].map(Number);
       // Axes that are related hide one another in the first count; the second one finds them, but counts small nuisances too.
       const shared = notes("related_count").length > 0 ? Number(notes("related_count")[0]) : null;
@@ -511,7 +514,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
       }
     }
     const [enough] = notes("few_for_factors");
-    if (enough) say(`These are few people for this many items. About ${enough} or more are advised.`, `عدد الأشخاص قليل بالنسبة إلى عدد الفقرات. المقترح ${ltr(enough)} أو أكثر.`);
+    if (enough) warn(`These are few people for this many items. About ${enough} or more are advised.`, `عدد الأشخاص قليل بالنسبة إلى عدد الفقرات. المقترح ${ltr(enough)} أو أكثر.`);
   }
 
   if (result.analysis === "checkup") {

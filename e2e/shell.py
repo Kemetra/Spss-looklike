@@ -40,9 +40,32 @@ def example(page, question):
     page.locator(".da-examples").get_by_role("button", name=question, exact=True).click()
 
 
-def about(page, tab):
-    """Another side of the result on the page: a tab beside it."""
-    page.locator(".an-answer").get_by_role("tab", name=tab).click()
+def tables(page):
+    """Every table and note of the result. The app remembers it, so the next result opens here too."""
+    page.locator(".an-answer").get_by_role("tab", name=re.compile("^(التفاصيل العلمية|Scientific details)$")).click()
+
+
+def reads_tables(page):
+    """The person of this script reads tables: results open with them, and the answer is one tab before."""
+    page.add_init_script("localStorage.getItem('thesis-studio-result-view') || localStorage.setItem('thesis-studio-result-view', 'details')")
+
+
+def answer(page):
+    """The answer in words, with its main numbers and its drawing."""
+    page.locator(".an-answer").get_by_role("tab", name=re.compile("^(الملخص|Summary)$")).click()
+
+
+def about(page, tool):
+    """Something to ask about the result: a tab beside it, or a check that opens among the evidence."""
+    page.locator(".an-answer [role=tab]").first.wait_for()
+    tab = page.locator(".an-answer").get_by_role("tab", name=tool)
+    if tab.count():
+        tab.click()
+        return
+    page.locator(".an-answer").get_by_role("tab", name=re.compile("^(الفحوص والأدلة|Checks and evidence)$")).click()
+    row = page.locator(".check-row > button", has_text=tool)
+    if row.get_attribute("aria-expanded") == "false":
+        row.click()
 
 
 def thesis(page, tool):

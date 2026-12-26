@@ -52,6 +52,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
             page = browser.new_page(viewport={"width": 1280, "height": 1500}, device_scale_factor=2)
+            shell.reads_tables(page)
             page.set_default_timeout(15000)
             expect.set_options(timeout=15000)
             errors = []
@@ -76,7 +77,7 @@ def main():
                 for text in texts:
                     expect(result).to_contain_text(text)
                 assert not wide()
-                inside = result.inner_text()
+                inside = result.text_content()
                 assert not [x for x in ("undefined", "NaN", "V1", "V2", "V3") if x in inside], inside
                 result.screenshot(path=SHOTS / f"{shot}.png")
 
@@ -106,7 +107,9 @@ def main():
             page.locator("#da-group").select_option("V8")
             pick("القراءة", "الكتابة", "الحساب")
             run("4-many-groups", "كوهين د", "«القراءة»")
+            shell.answer(page)
             expect(result.locator(".line-figure").first).to_be_visible()
+            shell.tables(page)
             page.locator("#da-group").select_option("V9")
             run("5-many-relations", "معامل الارتباط (r)", "«الكتابة»")
 

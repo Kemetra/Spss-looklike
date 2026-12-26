@@ -36,6 +36,7 @@ def main():
         wait(f"http://127.0.0.1:{UI}/")
         with sync_playwright() as p:
             page = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            shell.reads_tables(page)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             url = f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}"

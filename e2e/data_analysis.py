@@ -85,7 +85,10 @@ def main():
             expect(result).to_have_attribute("aria-busy", "true")
             result.screenshot(path=SHOTS / "3-updating.png")
             expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
+            # Every table is one press away, and stays the way to read until the person goes back.
+            shell.tables(page)
             page.get_by_role("heading", name="اختبار ت لعينتين مستقلتين (Independent Samples Test)").wait_for()
+            shot("3-tables")
             page.get_by_label("حدّث النتيجة وحدها").uncheck()
             page.locator("#da-group").select_option("V3")
             expect(result).to_have_count(0)
@@ -170,6 +173,7 @@ def main():
             shell.forget(page)
             button("Try a sample questionnaire").click()
             shell.example(page, "Does satisfaction differ between study years?")
+            shell.answer(page)
             page.get_by_text("is not the same in all groups").wait_for(timeout=30000)
             page.set_viewport_size({"width": 1024, "height": 680})
             assert not overflow()

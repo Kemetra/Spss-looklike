@@ -35,6 +35,7 @@ def main():
 
             def open_page():
                 page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+                shell.reads_tables(page)
                 page.set_default_timeout(15000)
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(url)
@@ -82,11 +83,11 @@ def main():
             tick("age")
             page.get_by_role("radio", name="مقدار أو درجة").check()
             run()
-            answer().get_by_text("43.2%").first.wait_for()
+            expect(answer()).to_contain_text("43.2%")
             shot("1-places")
             page.get_by_role("checkbox", name="انظر إلى كل عامل بطريقتين").check()
             run()
-            answer().get_by_text("داخل المكان:").first.wait_for()
+            expect(answer()).to_contain_text("داخل المكان:")
             assert not overflow()
             page.close()
 
@@ -121,7 +122,7 @@ def main():
             tick("support")
             page.get_by_role("group", name="أعمدة أخرى تساعد").get_by_role("checkbox", name="hours").check()
             run()
-            answer().get_by_text("استبعاد غير المكتملين كان سيغيّر").wait_for()
+            expect(answer()).to_contain_text("استبعاد غير المكتملين كان سيغيّر")
             shot("3-gaps")
             page.close()
 

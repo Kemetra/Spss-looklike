@@ -119,10 +119,9 @@ describe("places and marks", () => {
     expect(marksOf("frequencies", [[0.1]], [["ave"]], () => false, "en")).toEqual({});
   });
 
-  it("paints a p-value red only where it is about a relationship", () => {
+  it("never paints a p-value as good or bad news", () => {
     const p = (id: string) => marksOf(id, [[0.01], [0.4]], [["p"], ["p"]], (k) => k === "p", "en").marks;
-    expect(p("pls_paths")).toEqual([["good"], ["unclear"]]);
-    expect(p("normality")).toEqual([["clear"], [null]]);
+    for (const id of ["pls_paths", "normality"]) expect(p(id)).toEqual([["clear"], [null]]);
   });
 
   it("tells where the numbers come from at the top of the page", () => {
@@ -185,12 +184,13 @@ describe("everything behind a model, for the page in a browser", () => {
     expect(weights.place).toMatchObject({ card: "Outer weights: histogram", tab: "A" });
   });
 
-  it("leaves the people out when asked", () => {
+  it("leaves the people out unless they are asked for", () => {
     const item = { kind: "analysis", id: "1", title: "", result: full, aiDraft: null, made: null } as OutputItem;
-    const titles = (people: boolean) => reportsOf([item], "en", DEFAULT_LOOK, 0, true, people)[0].printout!.tables.map((t) => t.title);
+    const titles = (people?: boolean) => reportsOf([item], "en", DEFAULT_LOOK, 0, true, people)[0].printout!.tables.map((t) => t.title);
     expect(hasPeople([item])).toBe(true);
     expect(titles(true)).toContain("Answers of each person");
     expect(titles(false)).not.toContain("Answers of each person");
+    expect(titles()).toEqual(titles(false));
     expect(titles(false)).toContain("Path coefficients");
     expect(reportsOf([item], "en", DEFAULT_LOOK, 0, true)[0].sources!.length).toBeGreaterThan(1);
   });
