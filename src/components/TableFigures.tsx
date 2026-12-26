@@ -170,7 +170,8 @@ export const BoxesFigure: React.FC<{ figure: Boxes }> = ({ figure: { caption, x:
   const ar = locale === "ar";
   const wide = useWidth(480);
   const { width: names } = namesOf(rows, Math.min(220, wide * 0.31));
-  const numbers = Math.max(widthOf(head, 12.5, 600), ...rows.map((r) => widthOf(r.text, NAME))) + 8;
+  // The digits of a drawing are all as wide as the widest one.
+  const numbers = Math.max(widthOf(head, 12.5, 600), ...rows.map((r) => widthOf(r.text.replace(/\d/g, "0"), NAME))) + 12;
   const [row, top] = [46, 28];
   const bottom = top + rows.length * row;
   const [start, end] = ar ? [numbers + GAP, wide - names - GAP] : [names + GAP, wide - numbers - GAP];

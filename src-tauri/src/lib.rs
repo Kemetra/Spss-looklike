@@ -537,6 +537,18 @@ fn written_answers(
 }
 
 #[tauri::command(async)]
+fn look_at_columns(
+    state: State<'_, AppState>,
+    token: String,
+    columns: Vec<String>,
+) -> Result<thesis_studio_core::column_look::ColumnsLook, String> {
+    state
+        .service
+        .look_at_columns(&token, &columns)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn check_dataset(state: State<'_, AppState>, token: String) -> Result<DataCheck, String> {
     state.service.check_dataset(&token).map_err(Into::into)
 }
@@ -1088,6 +1100,7 @@ pub fn run() {
             try_preparation,
             item_directions,
             written_answers,
+            look_at_columns,
             check_dataset,
             save_analysis_session,
             load_analysis_session,

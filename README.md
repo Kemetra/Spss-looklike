@@ -70,6 +70,7 @@ python3 e2e/verify_ui.py
 python3 e2e/first_journey.py  # needs R and openpyxl; a computer without R: the steps, R arriving, an Excel file, the result
 python3 e2e/ai_assistant.py   # needs R; uses a pretend model
 python3 e2e/ai_abilities.py   # needs R and Node; the other abilities, and the extension for Claude
+python3 e2e/column_look.py  # one look at a column, or at two, before an analysis, on a small and a large file
 python3 e2e/data_analysis.py  # needs R; sample, file preview, automatic updates, restart, number checks
 python3 e2e/models.py  # needs R; mediation, moderation, PLS-SEM and CB-SEM, their drawings, saved choices
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors

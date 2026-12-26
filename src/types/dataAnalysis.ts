@@ -739,6 +739,8 @@ export type ReportFigure = Drawing & {
   again?: boolean;
   /** The table that it was drawn from, by `tableName`. */
   drawnFrom?: string;
+  /** Single people can be seen in it, so it stays on the screen and is not saved as a picture. */
+  people?: boolean;
 };
 
 /** A number of a drawing with its text, as the table writes it. */
@@ -905,6 +907,28 @@ type Drawing =
       /** The names of the two columns. */
       keys: [first: string, second: string];
       points: { name: string; x: number; y: number; second: boolean; clear: boolean }[];
+    }
+  | {
+      /** How many people gave numbers of each size: bars that touch, from `start` in steps of one width. */
+      type: "histogram";
+      caption: string;
+      x: string;
+      y: string;
+      start: number;
+      step: number;
+      bars: number[];
+      /** The middle half of the people under the bars, on the same scale. */
+      box: { low: number; q1: number; median: number; q3: number; high: number };
+    }
+  | {
+      /** People by two columns of numbers. A larger circle stands for more people. */
+      type: "cloud";
+      caption: string;
+      x: string;
+      y: string;
+      xRange: [number, number];
+      yRange: [number, number];
+      cells: { x: number; y: number; n: number }[];
     }
   | {
       /** A trend before and after a change. `change`: how many periods lie before it. */

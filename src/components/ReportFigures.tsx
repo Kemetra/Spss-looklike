@@ -17,7 +17,7 @@ import { LargeDrawing } from "./LargeDrawing";
 import { SaveDrawing } from "./SaveDrawing";
 import { DrawingRoom, FULL, unitsIn, useWidth } from "./drawingRoom";
 import { smallestLetters, svgFile } from "./pictureFile";
-import { LevelsFigure, SpreadFigure } from "./DetailFigures";
+import { HistogramFigure, LevelsFigure, SpreadFigure } from "./DetailFigures";
 import { WholeModelDiagram } from "./WholeModelDiagram";
 import { BoxesFigure, DotsFigure, MatrixFigure, StackedFigure } from "./TableFigures";
 import { Words, widthOf } from "./Words";
@@ -230,13 +230,15 @@ const CornerFigure: React.FC<{ figure: Corner }> = ({ figure: { caption, x: fact
     border.push([px, height], [px, py]);
     height = py;
   }
+  /** Without steps there is no border to show, and the drawing is people alone. */
+  const bordered = steps.length > 0;
   const shape = [...corner, ...border, [end, yRange[1]] as [number, number]].map(([a, b]) => `${across(a)} ${up(b)}`).join("L");
   const most = Math.max(...cells.map((c) => c.n), 1);
   /** The part of the straight line that lies inside the drawing. */
   const ends = line && line.slope !== 0 ? [...xRange, ...yRange.map((v) => (v - line.intercept) / line.slope)].filter((v) => v >= xRange[0] - 1e-9 && v <= xRange[1] + 1e-9 && line.intercept + line.slope * v >= yRange[0] - 1e-9 && line.intercept + line.slope * v <= yRange[1] + 1e-9) : [];
   const [from, to] = [Math.min(...ends), Math.max(...ends)];
   return (
-    <Chart w={w} h={h} label={caption} x={factor} y={outcome} keys={keys.slice(0, line ? 2 : 1).map((name, i) => ({ name, colour: SEPARATE[i], dash: DASHES[i] }))}>
+    <Chart w={w} h={h} label={caption} x={factor} y={outcome} keys={keys.slice(0, line ? 2 : bordered ? 1 : 0).map((name, i) => ({ name, colour: SEPARATE[i], dash: DASHES[i] }))}>
       {ys.map((v) => (
         <g key={v}>
           <line x1={area.left} x2={area.right} y1={up(v)} y2={up(v)} stroke="var(--border-subtle)" />
@@ -251,13 +253,13 @@ const CornerFigure: React.FC<{ figure: Corner }> = ({ figure: { caption, x: fact
         </text>
       ))}
       <line x1={area.left} x2={area.right} y1={area.bottom} y2={area.bottom} stroke="var(--border-strong)" />
-      <path d={`M${shape}Z`} fill={SEPARATE[1]} fillOpacity={0.14} />
+      {bordered && <path d={`M${shape}Z`} fill={SEPARATE[1]} fillOpacity={0.14} />}
       {cells.map((c) => (
         <circle key={`${c.x} ${c.y}`} cx={across(c.x)} cy={up(c.y)} r={3 + 5 * Math.sqrt(c.n / most)} fill="var(--text-secondary)" fillOpacity={0.55}>
           <title>{`${c.x}, ${c.y}: ${c.n}`}</title>
         </circle>
       ))}
-      <path d={`M${border.map(([a, b]) => `${across(a)} ${up(b)}`).join("L")}`} fill="none" stroke={SEPARATE[0]} strokeWidth={2.5} />
+      {bordered && <path d={`M${border.map(([a, b]) => `${across(a)} ${up(b)}`).join("L")}`} fill="none" stroke={SEPARATE[0]} strokeWidth={2.5} />}
       {line && ends.length > 1 && <line x1={across(from)} x2={across(to)} y1={up(line.intercept + line.slope * from)} y2={up(line.intercept + line.slope * to)} stroke={SEPARATE[1]} strokeWidth={2.5} strokeDasharray="9 5" />}
     </Chart>
   );
@@ -769,6 +771,10 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
       return <TrendFigure figure={figure} />;
     case "corner":
       return <CornerFigure figure={figure} />;
+    case "cloud":
+      return <CornerFigure figure={{ ...figure, type: "corner", keys: ["", ""], turned: false, steps: [], line: null }} />;
+    case "histogram":
+      return <HistogramFigure figure={figure} />;
     case "levels":
       return <LevelsFigure figure={figure} />;
     case "spread":
@@ -794,7 +800,7 @@ const Titled: React.FC<{ title: string; figure: ReportFigure; atFull: <T>(read: 
       <h3 className="da-figure-title">{title}</h3>
       <div className="fig-tools">
         <LargeDrawing name={title}>{() => <Drawing figure={figure} />}</LargeDrawing>
-        <SaveDrawing brief name={plain} letters={() => atFull((svg) => smallestLetters(svg))} take={() => atFull((svg) => svgFile(svg, plain))} />
+        {!figure.people && <SaveDrawing brief name={plain} letters={() => atFull((svg) => smallestLetters(svg))} take={() => atFull((svg) => svgFile(svg, plain))} />}
       </div>
     </div>
   );

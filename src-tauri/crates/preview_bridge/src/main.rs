@@ -456,6 +456,13 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),
+        "look_at_columns" => {
+            let columns = args.get("columns").cloned().unwrap_or_default();
+            let columns: Vec<String> =
+                serde_json::from_value(columns).map_err(|e| e.to_string())?;
+            let look = svc.look_at_columns(&req_s("token")?, &columns);
+            serde_json::to_value(look.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        }
         "check_dataset" => serde_json::to_value(
             svc.check_dataset(&req_s("token")?)
                 .map_err(|e| e.to_string())?,

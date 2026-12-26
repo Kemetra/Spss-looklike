@@ -201,6 +201,8 @@ The foot of the menu always says that files stay local and whether R was found. 
 
 `e2e/new_answers.py` changes a data file after the chapter is written, with a new word and another spelling in it, and compares the numbers of the chapter with its own calculation. Then it opens a download under another name and a second measurement with the same columns.
 
+“Look at a column” stands above the check of the data. It shows how the answers of one column are spread, or two columns side by side, as the data are prepared today, with a few numbers and the picture as a table. It is a look and no result: nothing of it enters the list of results, the chapter or a pack. Groups of fewer than 5 people are counted and not drawn, words that one person wrote are never shown, and a picture in which single people can be seen has no button to save it. The core counts; the averages and quartiles are those of R's descriptives, which `column_look_tests.rs` compares. `e2e/column_look.py` goes through it with the keyboard, in both languages, and with 33,000 rows.
+
 `e2e/answer_order.py` opens a new file with degrees and ages, puts the degrees in another order with the keyboard, finds the older results by their mark, calculates one again, and reads the list of results at the start of the saved Word and Excel files.
 
 `e2e/old_spss.py` opens an invented SPSS file with old Arabic letters, a right score, a wrong one and a choice of people, makes axes of its scores and compares a t-test, a reliability and a correlation with its own calculation, in both languages.
