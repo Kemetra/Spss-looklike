@@ -813,7 +813,7 @@
 .an-answer {
   border: 1px solid var(--border-subtle);
   border-radius: var(--r-lg);
-  background: #fff;
+  background: var(--surface-paper);
   box-shadow: var(--shadow-card);
 }
 .an-form {
@@ -842,7 +842,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .an-form .da-role > bdi { grid-column: 1 / -1; }
 .an-form .da-question { padding: 0; background: none; }
 .an-form .da-question legend { font-size: var(--text-sm); }
-.an-form .da-run { position: sticky; bottom: 0; margin: auto -18px 0; padding: var(--sp-3) 18px; border-top: 1px solid var(--border-subtle); background: #fff; }
+.an-form .da-run { position: sticky; bottom: 0; margin: auto -18px 0; padding: var(--sp-3) 18px; border-top: 1px solid var(--border-subtle); background: var(--surface-paper); }
 .an-form .da-run .btn { flex: 1 1 100%; justify-content: center; }
 .an-wide .an-form .da-run .btn { flex: none; }
 /* The page scrolls here and not the card, so the bar goes down past the padding of the page. */

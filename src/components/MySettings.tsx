@@ -145,7 +145,7 @@ export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) =
           const now = settingsNow(locale);
           start();
           setAsking(false);
-          use({ language: locale, textSize: 100, look: DEFAULT_LOOK }, false);
+          use({ language: locale, textSize: 100, theme: "light", look: DEFAULT_LOOK }, false);
           setBefore(now);
           setSaid(t.originalDone);
         }}

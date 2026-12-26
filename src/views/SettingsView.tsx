@@ -13,6 +13,7 @@ import { ClaudeLink } from "../components/ClaudeLink";
 import { MetricCard } from "../components/MetricCard";
 import { MySettings } from "../components/MySettings";
 import { TEXT_SIZES, saveTextSize, savedTextSize } from "../textSize";
+import { THEMES, saveTheme, savedTheme } from "../theme";
 import { StateIcon } from "../components/StateIcon";
 import { StatusBadge } from "../components/StatusBadge";
 import { ThesisSettings } from "../components/ThesisSettings";
@@ -31,6 +32,7 @@ export const SettingsView: React.FC<{
   const { locale, setLocale, t, tx, tb } = useI18n();
   const text = settingsText[locale];
   const [size, setSize] = useState(savedTextSize);
+  const [theme, setTheme] = useState(savedTheme);
   const [customPath, setCustomPath] = useState("");
   const [audit, setAudit] = useState<EnvironmentAuditReport | null>(null);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -119,6 +121,16 @@ export const SettingsView: React.FC<{
             onChange={(s) => {
               setSize(s);
               saveTextSize(s);
+            }}
+          />
+          <Choice
+            label={text.theme}
+            hint={text.themeHint}
+            value={theme}
+            options={THEMES.map((s) => ({ value: s, label: text.themes[s] }))}
+            onChange={(s) => {
+              setTheme(s);
+              saveTheme(s);
             }}
           />
         </div>
@@ -243,7 +255,12 @@ export const SettingsView: React.FC<{
 
       <AiSettings />
       <ClaudeLink link={claude} />
-      <MySettings onChanged={() => setSize(savedTextSize())} />
+      <MySettings
+        onChanged={() => {
+          setSize(savedTextSize());
+          setTheme(savedTheme());
+        }}
+      />
 
       <Disclosure title={tx("About this computer and the app", "عن الجهاز والبرنامج")}>
         <div className="stack" style={{ gap: 20 }}>

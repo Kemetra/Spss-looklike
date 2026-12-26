@@ -18,7 +18,7 @@
   padding: 3px 11px;
   border: 1px solid var(--border-button);
   border-radius: 9px;
-  background: #fff;
+  background: var(--button);
   box-shadow: var(--shadow-control);
   font-size: var(--text-sm);
   text-overflow: ellipsis;
@@ -31,7 +31,7 @@
   position: fixed;
   z-index: 60;
   border-color: var(--accent);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  box-shadow: var(--shadow-flying);
   pointer-events: none;
   transform: translate(-50%, -120%);
 }
@@ -46,7 +46,7 @@
   place-content: center;
   gap: var(--sp-2);
   border: 4px dashed var(--accent);
-  background: rgb(255 255 255 / 0.94);
+  background: var(--drop-veil);
   text-align: center;
   pointer-events: none;
 }

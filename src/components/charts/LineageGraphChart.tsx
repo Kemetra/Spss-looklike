@@ -221,7 +221,7 @@ export const LineageGraphChart: React.FC<{
       {mode === "chart" ? (
         <div
           ref={containerRef}
-          className="lineage-canvas"
+          className="lineage-canvas on-paper"
           role="img"
           aria-label={tx(
             "Links from the plan through hypotheses, analyses and runs to result files. The table shows the same links.",

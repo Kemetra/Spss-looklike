@@ -11,12 +11,16 @@
   max-height: 400px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
-  background: #fff;
+  background: var(--surface-field);
 }
 
 .rs-editor .cm-editor.cm-focused {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
+}
+
+.rs-editor .cm-editor .cm-content {
+  caret-color: var(--text-primary);
 }
 
 .rs-editor .cm-scroller {
