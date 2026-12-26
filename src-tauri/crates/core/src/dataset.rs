@@ -13,9 +13,10 @@ use crate::join::Joined;
 use crate::mend::{Mended, Mixed, Stray};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::table_file::{
-    content, names_below, notice, split, unmarked_utf16, Content, Noticed, Reading, Table,
+    content, hidden_rows, names_below, notice, short_names, split, unmarked_utf16, Content,
+    Noticed, Reading, Table,
 };
-use crate::written_numbers::{Commas, DoubtfulNumber, Writing};
+use crate::written_numbers::{with_unit, Commas, DoubtfulNumber, Writing};
 
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_ROWS: usize = 200_000;
@@ -42,6 +43,9 @@ pub struct ColumnSummary {
     pub name: String,
     /// The question text that SPSS files keep next to the short name.
     pub description: Option<String>,
+    /// The question that several columns of a form stand under, once it is no part of their names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
     pub kind: ColumnKind,
     pub valid: usize,
     pub missing: usize,
@@ -94,6 +98,9 @@ pub struct DatasetSummary {
     pub weighted_by: Option<String>,
     /// Set when the ordinary way to read the table did not fit.
     pub reading: Option<Reading>,
+    /// Rows under the table that are not people, and that were left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_below: Vec<usize>,
     pub sha256: String,
     pub rows: usize,
     pub columns: Vec<ColumnSummary>,
@@ -118,6 +125,10 @@ pub struct Dataset {
     pub sha256: String,
     /// Where each row stands in the file, counted as the spreadsheet (or SPSS) counts.
     pub row_numbers: Vec<usize>,
+    /// Rows at the end that do not look like people but count as such.
+    pub below: Vec<usize>,
+    /// Rows that the spreadsheet does not show, often because of a filter.
+    pub hidden: Vec<usize>,
     /// What the person decided about the answers. `base` is the file without these decisions.
     pub preparation: Preparation,
     pub base: Option<Arc<Dataset>>,
@@ -286,16 +297,19 @@ fn read_table_file(
     looking: bool,
 ) -> CoreResult<(Dataset, Noticed)> {
     let bytes = read_limited(path)?;
-    let cells = read_cells(&extension(path), &bytes, sheet, encoding, cell_text)?;
     let mut reading = reading.unwrap_or_default();
-    if std::mem::take(&mut reading.propose) {
+    let propose = std::mem::take(&mut reading.propose);
+    let ending = extension(path);
+    let cells = read_cells(&ending, &bytes, sheet, encoding, propose, cell_text)?;
+    // The person can have said that there are no names.
+    if propose && reading.header != Some(0) {
         reading.header = names_below(&cells.grid);
     }
     let commas = Commas {
         semicolons: cells.semicolons,
         agreed: reading.decimal_comma,
     };
-    let (table, noticed) = if looking {
+    let (mut table, mut noticed) = if looking {
         let table = split(cells.grid.clone(), reading.header)?;
         let asks = commas == Commas::default();
         let noticed = notice(&cells.grid, &table, asks);
@@ -304,6 +318,12 @@ fn read_table_file(
         (split(cells.grid, reading.header)?, Noticed::default())
     };
     reading.header = table.header;
+    let people = table.rows.len() - table.below;
+    let below: Vec<usize> = table.rows[people..].iter().map(|(n, _)| *n).collect();
+    reading.without_end |= propose && !below.is_empty();
+    if reading.without_end {
+        table.rows.truncate(people);
+    }
     let mut dataset = build_dataset(
         table,
         file_name(path),
@@ -311,10 +331,25 @@ fn read_table_file(
         commas,
         SpssLabels::default(),
     )?;
+    let short = short_names(dataset.summary.columns.iter().map(|c| c.name.as_str()));
+    noticed.under_one_question = short.len();
+    reading.short_names &= !short.is_empty();
+    for (i, question, name) in short.into_iter().filter(|_| reading.short_names) {
+        let about = &mut dataset.summary.columns[i];
+        (about.name, about.question) = (name, Some(question));
+    }
+    let shown = |row: &usize| cells.hidden.binary_search(row).is_err();
+    dataset.hidden = (dataset.row_numbers.iter().copied())
+        .filter(|row| !shown(row))
+        .collect();
     dataset.summary.sheet = cells.sheet;
     dataset.summary.sheets = cells.sheets;
     dataset.summary.encoding = cells.encoding;
     dataset.summary.reading = Some(reading).filter(|r| *r != Reading::default());
+    match reading.without_end {
+        true => dataset.summary.left_below = below,
+        false => dataset.below = below,
+    }
     Ok((dataset, noticed))
 }
 
@@ -360,6 +395,7 @@ pub(crate) type Grid = Vec<(usize, Vec<String>)>;
 fn read_workbook(
     bytes: &[u8],
     sheet: Option<&str>,
+    skip_covers: bool,
     cell_text: fn(&Data) -> String,
 ) -> CoreResult<(Grid, Option<String>, Vec<String>)> {
     let refused = |e: calamine::Error| match e.to_string().to_lowercase() {
@@ -373,7 +409,9 @@ fn read_workbook(
             return Err(CoreError::data("file_unreadable", wanted));
         }
     }
-    // Without a choice, take the first sheet that has something in it.
+    // Without a choice, take the first sheet that has something in it. In a new file a sheet without a
+    // table, such as a cover, gives way to one that has a table.
+    let mut cover = None;
     let candidates: Vec<String> = match sheet {
         Some(s) => vec![s.to_string()],
         None => sheets.clone(),
@@ -394,12 +432,20 @@ fn read_workbook(
             .zip(range.rows())
             .map(|(number, row)| (number, row.iter().map(cell_text).collect()))
             .collect();
-        if grid
-            .iter()
-            .any(|(_, row)| row.iter().any(|c| !c.is_empty()))
-        {
+        let filled = |least: usize| {
+            let wide = |row: &&(usize, Vec<String>)| {
+                row.1.iter().filter(|c| !c.is_empty()).count() >= least
+            };
+            grid.iter().filter(wide).count()
+        };
+        if skip_covers && (1..).contains(&filled(1)) && filled(2) < 3 {
+            cover = cover.or(Some((grid, name)));
+        } else if filled(1) > 0 {
             return Ok((grid, Some(name), sheets));
         }
+    }
+    if let Some((grid, name)) = cover {
+        return Ok((grid, Some(name), sheets));
     }
     Err(CoreError::data(
         if sheet.is_some() {
@@ -478,6 +524,8 @@ pub(crate) struct Cells {
     /// Whether ";" separates the columns.
     pub semicolons: bool,
     pub encoding: Option<String>,
+    /// Rows that the spreadsheet does not show.
+    pub hidden: Vec<usize>,
 }
 
 pub(crate) fn read_cells(
@@ -485,12 +533,15 @@ pub(crate) fn read_cells(
     bytes: &[u8],
     sheet: Option<&str>,
     encoding: Option<&str>,
+    skip_covers: bool,
     cell_text: fn(&Data) -> String,
 ) -> CoreResult<Cells> {
     Ok(match content(extension, bytes)? {
         Content::Workbook(bytes) => {
-            let (grid, sheet, sheets) = read_workbook(&bytes, sheet, cell_text)?;
+            let (grid, sheet, sheets) = read_workbook(&bytes, sheet, skip_covers, cell_text)?;
+            let hidden = sheet.as_ref().map(|s| hidden_rows(&bytes, s));
             Cells {
+                hidden: hidden.unwrap_or_default(),
                 grid,
                 sheet,
                 sheets,
@@ -501,6 +552,7 @@ pub(crate) fn read_cells(
         Content::Text(bytes) => {
             let (grid, semicolons, used) = read_delimited(&bytes, encoding)?;
             Cells {
+                hidden: vec![],
                 grid,
                 sheet: None,
                 sheets: vec![],
@@ -691,7 +743,9 @@ pub(crate) fn build_dataset(
             (numbers, spss.values.get(i).cloned().unwrap_or_default())
         } else {
             let texts = || cells.iter().filter(|c| !is_missing(c));
-            if numeric * 10 >= valid * 8 && numeric > 0 {
+            let united = |c: &&String| with_unit(c).is_some();
+            let like_numbers = numeric + texts().filter(united).count();
+            if like_numbers * 10 >= valid * 8 && like_numbers > 0 {
                 let doubtful = doubtful.clone();
                 mixed.insert(key.clone(), Mixed { numbers, doubtful });
             }
@@ -708,6 +762,7 @@ pub(crate) fn build_dataset(
             key,
             name,
             description: spss.descriptions.get(i).cloned().flatten(),
+            question: None,
             kind,
             valid: 0,
             missing: 0,
@@ -736,6 +791,7 @@ pub(crate) fn build_dataset(
             encoding: None,
             weighted_by: None,
             reading: None,
+            left_below: vec![],
             sha256: sha256.clone(),
             rows: grid.len(),
             columns: summaries,
@@ -746,6 +802,8 @@ pub(crate) fn build_dataset(
         columns,
         sha256,
         row_numbers,
+        below: vec![],
+        hidden: vec![],
         preparation: Preparation::default(),
         base: None,
         mended: None,

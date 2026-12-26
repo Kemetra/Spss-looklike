@@ -66,9 +66,9 @@ export const CATALOGUE: Record<Kind, Entry> = {
   trend_change: { group: "time", name: ["Did a trend change?", "هل تغير الاتجاه؟"], term: ["time series", "سلسلة زمنية"], also: "interrupted time series سلسلة زمنية" },
   waiting: { group: "time", name: ["How long until it happens", "كم من الوقت حتى يحدث؟"], term: ["survival", "البقاء"], also: "kaplan-meier cox كابلان ماير كوكس" },
 
-  correlation: { group: "relations", name: ["Between columns", "العلاقة بين الأعمدة"], term: ["Pearson", "بيرسون"], also: "correlation spearman ارتباط سبيرمان" },
-  association: { group: "relations", name: ["Between two categories", "العلاقة بين تصنيفين"], term: ["chi-square", "كاي تربيع"], also: "chi square mcnemar fisher crosstab كا2 مربع كاي ماكنمار فيشر جدول تقاطعي" },
-  partial: { group: "relations", name: ["With something held constant", "علاقة مع تثبيت شيء"], term: ["partial r", "ارتباط جزئي"], also: "partial correlation ارتباط جزئي" },
+  correlation: { group: "relations", name: ["How columns relate", "العلاقة بين الأعمدة"], term: ["Pearson", "بيرسون"], also: "correlation spearman ارتباط سبيرمان" },
+  association: { group: "relations", name: ["How two categories relate", "العلاقة بين تصنيفين"], term: ["chi-square", "كاي تربيع"], also: "chi square mcnemar fisher crosstab كا2 مربع كاي ماكنمار فيشر جدول تقاطعي" },
+  partial: { group: "relations", name: ["Relation with one thing constant", "علاقة مع تثبيت شيء"], term: ["partial r", "ارتباط جزئي"], also: "partial correlation ارتباط جزئي" },
 
   regression: { group: "factors", name: ["Factors and one result", "عدة عوامل ونتيجة"], term: ["regression", "الانحدار"], also: "linear regression ols hc3 انحدار خطي متعدد" },
   blocks: { group: "factors", name: ["Factors in steps", "عوامل على خطوات"], term: ["hierarchical", "هرمي"], also: "hierarchical regression r2 change الانحدار الهرمي" },

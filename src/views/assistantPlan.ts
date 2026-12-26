@@ -39,7 +39,7 @@ const usable = (data: DatasetSummary) => data.columns.filter((c) => c.valid > 0)
 
 /** What a model may know about the columns. Named one by one, so that a new field is never sent by accident. */
 export const columnsForAi = (data: DatasetSummary): AiColumn[] =>
-  usable(data).map((c) => ({ key: c.key, name: c.name, ...(c.description ? { description: c.description } : {}), kind: c.kind, distinct: c.distinct }));
+  usable(data).map((c) => ({ key: c.key, name: c.name, ...(c.description || c.question ? { description: c.description || c.question } : {}), kind: c.kind, distinct: c.distinct }));
 
 /** The analyses that make sense for this file, with the names that the app gives them. */
 export const analysesForAi = (data: DatasetSummary, names: Record<PlannedKind, readonly [string, string]>): AiAnalysis[] =>

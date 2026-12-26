@@ -8,6 +8,7 @@ use crate::data_analysis::{
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Choices that only some of these analyses have.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -856,6 +857,33 @@ fn ticks(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<(String, V
         return Err(CoreError::data("choose_ticks", ""));
     }
     Ok(out)
+}
+
+/// Whether the cells of a column hold several choices from one list, as when people ticked all that apply.
+/// `answers`: each text with the people who have it. In free sentences with commas few parts come again.
+pub(crate) fn holds_choices(answers: &[(&str, usize)]) -> bool {
+    let holds = |text: &str| SEPARATORS.iter().position(|s| text.contains(*s));
+    let Some(separator) = answers.iter().filter_map(|(t, _)| holds(t)).min() else {
+        return false;
+    };
+    let separator = SEPARATORS[separator];
+    let people = |wanted: &dyn Fn(&str) -> bool| -> usize {
+        let these = answers.iter().filter(|(t, _)| wanted(t));
+        these.map(|(_, count)| count).sum()
+    };
+    let several = people(&|t| t.split(separator).filter(|p| !p.trim().is_empty()).count() > 1);
+    let mut parts: BTreeMap<&str, usize> = BTreeMap::new();
+    for (text, count) in answers {
+        for part in text.split(separator).map(str::trim) {
+            *parts.entry(part).or_default() += count;
+        }
+    }
+    parts.remove("");
+    let named: usize = parts.values().sum();
+    several >= 2
+        && several * 10 >= people(&|_| true)
+        && (2..=MOST_PARTS).contains(&parts.len())
+        && named >= 3 * parts.len()
 }
 
 /// The choices written in one column, such as "Phone; Laptop", in the order they first appear, with the

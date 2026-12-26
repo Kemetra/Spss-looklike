@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileDown, Link2, Plus, Trash2, Unlink } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleHelp, FileDown, Link2, Plus, Trash2, Unlink } from "lucide-react";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
@@ -164,7 +164,9 @@ export const ChapterView: React.FC<{
   data: DatasetSummary | null;
   onShowResult: (itemId: string) => void;
   onBack: () => void;
-}> = ({ outputs, data, onShowResult, onBack }) => {
+  /** Opens the questions that lead to an analysis. */
+  onChooser: () => void;
+}> = ({ outputs, data, onShowResult, onBack, onChooser }) => {
   const { locale, dir } = useI18n();
   const t = chapterText[locale];
   const { items } = outputs;
@@ -359,6 +361,15 @@ export const ChapterView: React.FC<{
             {h.kind !== "question" && (
               <p role="status" className="ch-decision">
                 {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${d.decision(decision)}`}
+              </p>
+            )}
+            {linked.length === 0 && suggested.length === 0 && (
+              <p className="row-wrap">
+                <button type="button" className="btn btn-sm" onClick={onChooser}>
+                  <CircleHelp size={16} aria-hidden="true" />
+                  {t.whichAnalysis}
+                </button>
+                <span className="sheet-meta">{t.whichHint}</span>
               </p>
             )}
             <label className="da-field">

@@ -180,8 +180,8 @@ def main():
             # 3. An axis from the column names. The reverse-worded item is found, and turned only by the person.
             button("راجع «الرضا» (الفقرات: 5)").click()
             button("ابحث عن الفقرات العكسية").click()
-            page.get_by_text("هذه الفقرات تسير عكس الباقي: الرضا [أجد الموقع مربكًا]").wait_for(timeout=30000)
-            turn = page.get_by_label("صياغتها عكسية: الرضا [أجد الموقع مربكًا]")
+            page.get_by_text(re.compile("هذه الفقرات تسير عكس الباقي: .?" + re.escape("أجد الموقع مربكًا"))).wait_for(timeout=30000)
+            turn = page.get_by_label("صياغتها عكسية: أجد الموقع مربكًا")
             expect(turn).not_to_be_checked()
             turn.check()
             shot("3-axis")
@@ -206,7 +206,7 @@ def main():
                 assert [r[1:] for r in table(f"متوسط كل فقرة وترتيبها: {name}")] == items, (items, table(f"متوسط كل فقرة وترتيبها: {name}"))
                 wholes.append(whole)
             assert [[*r[1:5], r[6]] for r in summary] == wholes, (summary, wholes)
-            assert "أرقام الإجابات" in result.text_content() and "الرضا [أجد الموقع مربكًا] (معكوسة)" in result.text_content()
+            assert "أرقام الإجابات" in result.text_content() and "أجد الموقع مربكًا (معكوسة)" in result.text_content()
             shot("5-table")
 
             # 5. Reliability of the axis uses the turned item.
@@ -370,7 +370,7 @@ def main():
                 for figure in (rounded(statistics.mean(scores), 3), rounded(statistics.stdev(scores), 3)):
                     assert figure in shown[name], (name, figure, shown)
             note = clean(result.text_content()).replace("\u00a0", " ")
-            assert f"وعددهم {len(out)}: {codes[0]} = {low} - {WORDS[low]} ({by_answer})" in note and f"الفرق هنا = {PEOPLE[1]} ناقص {PEOPLE[0]}" in note, note
+            assert f"وعددهم {len(out)}: {codes[0].split("[")[1][:-1]} = {low} - {WORDS[low]} ({by_answer})" in note and f"الفرق هنا = {PEOPLE[1]} ناقص {PEOPLE[0]}" in note, note
             shot("13-difference")
             assert not errors, errors
         print("Preparing a questionnaire: all checks passed. Screenshots:", SHOTS)

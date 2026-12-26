@@ -498,7 +498,7 @@ fn write_data(data: &Dataset, dir: &Path) -> CoreResult<()> {
         columns.write_record([
             &about.name,
             kind,
-            about.description.as_deref().unwrap_or_default(),
+            (about.description.as_deref().or(about.question.as_deref())).unwrap_or_default(),
         ])?;
         for (code, text) in &column.labels {
             labels.write_record([&(i + 1).to_string(), &code.to_string(), text])?;

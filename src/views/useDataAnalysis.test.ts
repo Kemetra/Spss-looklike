@@ -8,7 +8,7 @@ import { NO_SHELF, type DataShelf } from "./dataShelf";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis, type ResultSink } from "./useDataAnalysis";
 
-const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 };
 
 const column = (key: string, name: string): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 9, missing: 0, distinct: 9, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null,
@@ -669,7 +669,7 @@ it("looks at a new file as the app proposes, and at a known one as it was read b
   preview.mockResolvedValueOnce({ ...found, noticed: PLAIN });
   vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(found);
   await act(() => s.current.lookAt("/f.csv"));
-  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, propose: true } });
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, propose: true } });
   await act(() => s.current.openLooked());
   expect(list().all[0].work.reading).toEqual(reading);
   await act(() => s.current.lookAt("/f.csv"));
@@ -702,7 +702,7 @@ it("shows a new sheet first when something about it has to be decided, and goes 
 it("opens a plain file at once from the map, and shows one first in which something has to be decided", async () => {
   const { result } = renderHook(() => useDataAnalysis());
   let went = "";
-  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t2"), noticed: { ...PLAIN, totalRow: 41 } });
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t2"), noticed: { ...PLAIN, below: [{ number: 41, cells: ["Total", "120"] }] } });
   await act(async () => void (went = await result.current.openAt("/sum.csv")));
   expect([went, result.current.look?.path, result.current.data]).toEqual(["look", "/sum.csv", null]);
   vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...file("t1"), noticed: PLAIN });

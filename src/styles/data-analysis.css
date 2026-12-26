@@ -809,6 +809,16 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .da-try { margin-bottom: var(--sp-3); }
 .da-try .da-examples { margin-top: var(--sp-2); }
 
+/* The step after this one, under the last card of the page. */
+.da-next {
+  margin-top: 14px;
+}
+#qn-coding,
+#qn-axes {
+  scroll-margin-top: 28px;
+  outline: none;
+}
+
 /* Forest drawings: rows with their numbers in columns. */
 .forest-figure .forest-head { fill: var(--text-secondary); }
 .forest-figure .forest-name,

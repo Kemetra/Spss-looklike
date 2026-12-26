@@ -5,6 +5,71 @@
 
 use serde::Serialize;
 
+/// Units that people write beside a number, the ways to write one unit together.
+const UNITS: [&[&str]; 17] = [
+    &[
+        "سنة",
+        "سنه",
+        "سنوات",
+        "سنين",
+        "عام",
+        "عاما",
+        "عامًا",
+        "أعوام",
+        "اعوام",
+        "year",
+        "years",
+        "yr",
+        "yrs",
+        "y",
+    ],
+    &[
+        "شهر",
+        "شهرا",
+        "شهرًا",
+        "شهور",
+        "أشهر",
+        "اشهر",
+        "month",
+        "months",
+    ],
+    &["أسبوع", "اسبوع", "أسابيع", "اسابيع", "week", "weeks"],
+    &["يوم", "يوما", "يومًا", "أيام", "ايام", "day", "days"],
+    &["ساعة", "ساعه", "ساعات", "hour", "hours", "hr", "hrs"],
+    &[
+        "دقيقة",
+        "دقيقه",
+        "دقائق",
+        "minute",
+        "minutes",
+        "min",
+        "mins",
+    ],
+    &["كجم", "كيلو", "كيلوجرام", "كغ", "kg", "kgs"],
+    &["سم", "سنتيمتر", "cm"],
+    &["%", "٪", "في المئة", "بالمئة", "في المائة", "بالمائة"],
+    &["جنيه", "جنيها", "جنيهًا", "ج.م", "egp"],
+    &["ريال", "ريالا", "sar"],
+    &["درهم", "درهما", "aed"],
+    &["دينار", "دينارا", "kwd", "jod"],
+    &["دولار", "دولارا", "$", "usd"],
+    &["درجة", "درجه", "درجات", "point", "points"],
+    &["مرة", "مره", "مرات", "time", "times"],
+    &["طالب", "طلاب", "student", "students"],
+];
+
+/// "35 years": the number and which unit stands beside it. More words, as in "under 35 years", say
+/// something else than the number.
+pub(crate) fn with_unit(cell: &str) -> Option<(f64, usize)> {
+    let text = cell.trim().to_lowercase();
+    UNITS.iter().enumerate().find_map(|(unit, ways)| {
+        ways.iter().find_map(|way| {
+            let number = text.strip_suffix(way).or_else(|| text.strip_prefix(way))?;
+            Some((alone(number.trim())?, unit))
+        })
+    })
+}
+
 /// How a number was read although it could also have been another one.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

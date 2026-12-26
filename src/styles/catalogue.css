@@ -118,7 +118,8 @@
 .guide-facts dt svg { color: var(--accent); }
 .guide-facts dd { margin: 2px 0 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.7; }
 .cat-use { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); }
-.cat-lost { margin-top: auto; padding-top: var(--sp-4); }
+.cat-lost { margin-bottom: var(--sp-2); padding-bottom: var(--sp-4); border-block-end: 1px solid var(--pane-line); }
+.cat-lost > .pp-chooser { margin-top: 0; }
 .cat-lost > .btn { width: 100%; }
 
 @container cat (max-width: 45rem) {

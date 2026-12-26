@@ -268,7 +268,10 @@ fn sav(data: &Dataset) -> Result<Vec<u8>, String> {
     let mut arrays: Vec<(String, ArrayRef)> = Vec::new();
     for (i, name) in names(data).into_iter().enumerate() {
         let (about, column) = (&data.summary.columns[i], &data.columns[i]);
-        let label = about.description.clone().or_else(|| {
+        // A label has little room, and what is said of this column matters more than what it shares with others.
+        let whole = |q: &String| format!("{q} [{}]", about.name);
+        let asked = (about.question.as_ref().map(whole)).filter(|l| l.len() <= LABEL_BYTES);
+        let label = about.description.clone().or(asked).or_else(|| {
             // The name of an item's number or reversed copy says which item it came from.
             (about.name != name).then(|| about.name.clone())
         });

@@ -1,6 +1,7 @@
 //! Files as people really have them: titles above the names, no names, another ending, packed in a zip.
 
 use std::io::Write;
+use thesis_studio_core::data_check::check;
 use thesis_studio_core::dataset::{load_table_file, look_at_table_file, ColumnKind, Dataset};
 use thesis_studio_core::error::{CoreError, CoreResult};
 use thesis_studio_core::table_file::{Noticed, Reading};
@@ -34,6 +35,8 @@ fn from_row(header: usize) -> Option<Reading> {
 const NEW: Option<Reading> = Some(Reading {
     header: None,
     decimal_comma: false,
+    without_end: false,
+    short_names: true,
     propose: true,
 });
 
@@ -151,7 +154,7 @@ fn an_ordinary_file_is_read_as_it_always_was() {
         assert_eq!(seen.summary.reading, None);
         assert!(!noticed.starts_with_person, "{:?}", file.1);
         assert_eq!(noticed.with_comma, None);
-        assert_eq!(noticed.total_row, None);
+        assert_eq!(noticed.below, []);
     }
 }
 
@@ -208,9 +211,8 @@ fn numbers_with_a_comma_are_read_only_after_the_person_agrees() {
         ("المعدل", "60,5")
     );
     let agreed = Some(Reading {
-        header: None,
         decimal_comma: true,
-        propose: false,
+        ..Reading::default()
     });
     let data = open(&book, agreed);
     assert_eq!(
@@ -231,9 +233,115 @@ fn numbers_with_a_comma_are_read_only_after_the_person_agrees() {
 }
 
 #[test]
-fn a_last_row_that_adds_the_others_up_is_pointed_out() {
-    let (data, noticed) = look(&file("a.csv", format!("{PEOPLE}المتوسط,,3.5,\n")));
-    assert_eq!((data.summary.rows, noticed.total_row), (5, Some(6)));
+fn sums_and_notes_under_the_table_are_not_people() {
+    let end = "المجموع,115,14,\nالمتوسط,28.75,3.5,\n\nملحوظة: جُمعت الإجابات في مايو,,,\n";
+    let file = file("a.csv", format!("{PEOPLE}{end}"));
+    let (data, noticed) = look(&file);
+    let rows: Vec<usize> = noticed.below.iter().map(|r| r.number).collect();
+    assert_eq!((data.summary.rows, &rows[..]), (4, &[6, 7, 9][..]));
+    assert_eq!(noticed.below[0].cells, ["المجموع", "115", "14"]);
+    assert_eq!(data.summary.left_below, rows);
+    // It stays so when the thesis opens again, and the person can say otherwise.
+    let kept = data.summary.reading.unwrap();
+    assert!(kept.without_end);
+    let again = open(&file, Some(kept));
+    assert_eq!((again.summary.rows, again.summary.left_below), (4, rows));
+    let all = Some(Reading::default());
+    let (all, noticed) = look_at_table_file(&file.1, None, None, all).unwrap();
+    assert_eq!((all.summary.rows, noticed.below.len()), (7, 3));
+    assert_eq!((all.summary.reading, all.below), (None, vec![6, 7, 9]));
+}
+
+#[test]
+fn an_earlier_thesis_keeps_the_rows_that_it_counted() {
+    let data = open(&file("a.csv", format!("{PEOPLE}المجموع,115,14,\n")), None);
+    assert_eq!((data.summary.rows, data.summary.reading), (5, None));
+    assert!(data.summary.left_below.is_empty());
+    assert_eq!(check(&data).below, [6]);
+}
+
+#[test]
+fn a_longer_version_of_a_file_loses_its_sums_and_no_person() {
+    let first = file("a.csv", format!("{PEOPLE}المجموع,115,14,\n"));
+    let kept = look(&first).0.summary.reading;
+    let longer = file("a.csv", format!("{PEOPLE}سعاد,40,5,لا\nالمجموع,155,19,\n"));
+    let data = open(&longer, kept);
+    assert_eq!(
+        (data.summary.rows, &data.summary.left_below[..]),
+        (5, &[7][..])
+    );
+    // And one without any sums keeps everybody.
+    let data = open(&file("a.csv", PEOPLE), kept);
+    assert_eq!((data.summary.rows, data.summary.left_below.len()), (4, 0));
+}
+
+#[test]
+fn sums_without_a_word_are_found_by_adding_up() {
+    let people = "1,25,3\n2,31,4\n3,28,2\n4,40,5\n5,22,1\n";
+    let last = |row: &str| {
+        let text = format!("م,العمر,الدرجة\n{people}{row}\n");
+        look(&file("a.csv", text)).0.summary.left_below
+    };
+    assert_eq!(last(",146,15"), [7]);
+    assert_eq!(last(",29.2,3"), [7]);
+    // A person whose answers are near the others.
+    assert!(last("6,29,3").is_empty());
+    assert!(last(",29,3").is_empty());
+}
+
+#[test]
+fn people_at_the_end_of_a_table_stay() {
+    let last = |row: &str| {
+        let data = look(&file("a.csv", format!("{PEOPLE}{row}\n"))).0;
+        (data.summary.rows, data.summary.left_below)
+    };
+    // Somebody who stopped early, somebody without answers but a name, and a name like a word of sums.
+    for row in ["سعاد,,,", "سعاد عبد الرحمن,40,,", ",40,,", "عدد,31,4,نعم"] {
+        assert_eq!(last(row), (5, vec![]), "{row}");
+    }
+    // "Average" is also an answer.
+    let text = "المستوى,العمر,الدرجة\nمتوسط,25,3\nجيد,31,4\nجيد,28,2\nمتوسط,40,5\n";
+    assert!(look(&file("a.csv", text)).0.summary.left_below.is_empty());
+    // People after an empty row, as when two groups were typed one under the other.
+    let two = format!("{PEOPLE},,,\nسعاد,40,5,لا\nكريم,35,2,نعم\n");
+    assert_eq!(look(&file("a.csv", two)).0.summary.rows, 6);
+}
+
+#[test]
+fn rows_that_excel_hides_are_named() {
+    let mut book = rust_xlsxwriter::Workbook::new();
+    book.add_worksheet().set_name("أ & ب").unwrap();
+    let sheet = book.add_worksheet().set_name("الردود & غيرها").unwrap();
+    for row in 0..8u32 {
+        sheet.write(row, 0, format!("ش{row}")).unwrap();
+        sheet.write(row, 1, row).unwrap();
+        sheet.write(row, 2, 2 * row).unwrap();
+    }
+    for row in [2, 5] {
+        sheet.set_row_hidden(row).unwrap();
+    }
+    let file = file("a.xlsx", book.save_to_buffer().unwrap());
+    let data = open(&file, None);
+    assert_eq!((data.summary.rows, &data.hidden[..]), (7, &[3, 6][..]));
+    assert_eq!(check(&data).hidden, [3, 6]);
+}
+
+#[test]
+fn a_cover_sheet_gives_way_to_the_table_in_a_new_file() {
+    let mut book = rust_xlsxwriter::Workbook::new();
+    let cover = book.add_worksheet().set_name("غلاف").unwrap();
+    cover.write(0, 0, "استبيان الرضا الوظيفي").unwrap();
+    cover.write(2, 0, "إعداد: الباحث").unwrap();
+    let people = book.add_worksheet().set_name("الردود").unwrap();
+    for row in 0..5u32 {
+        people.write(row, 0, format!("ش{row}")).unwrap();
+        people.write(row, 1, row).unwrap();
+    }
+    let file = file("a.xlsx", book.save_to_buffer().unwrap());
+    let sheet_of = |data: Dataset| data.summary.sheet.unwrap();
+    assert_eq!(sheet_of(look(&file).0), "الردود");
+    // An earlier thesis without the name of a sheet reads what it read then.
+    assert_eq!(sheet_of(open(&file, None)), "غلاف");
 }
 
 #[test]
@@ -362,4 +470,58 @@ fn other_marks_between_the_columns_are_understood() {
     assert_eq!(told.row_numbers, [2, 3]);
     let lines = open(&file("a.txt", "a|b|c\n1|2|3\n4|5|6\n"), None);
     assert_eq!(names(&lines), ["a", "b", "c"]);
+}
+
+const GRID: &str = "Gender,Rate these [The site is clear],Rate these [I found my order],Rate these [Easy to pay]\nMale,1,2,3\nFemale,4,5,1\n";
+
+#[test]
+fn columns_under_one_question_are_called_by_what_they_say() {
+    let form = file("form.csv", GRID);
+    let (data, noticed) = look(&form);
+    assert_eq!(noticed.under_one_question, 3);
+    assert_eq!(
+        names(&data),
+        [
+            "Gender",
+            "The site is clear",
+            "I found my order",
+            "Easy to pay"
+        ]
+    );
+    let questions: Vec<_> = (data.summary.columns.iter())
+        .map(|c| c.question.as_deref())
+        .collect();
+    let rate = Some("Rate these");
+    assert_eq!(questions, [None, rate, rate, rate]);
+    // The way it was read is kept, and gives the same names again.
+    let kept = data.summary.reading.expect("this is no ordinary reading");
+    assert!(kept.short_names);
+    assert_eq!(names(&open(&form, Some(kept))), names(&data));
+
+    // Work from before, and a person who wants the names as they are, keep the whole names.
+    let (whole, still) = look_at_table_file(&form.1, None, None, None).unwrap();
+    assert_eq!(names(&whole)[1], "Rate these [The site is clear]");
+    assert_eq!((still.under_one_question, whole.summary.reading), (3, None));
+}
+
+#[test]
+fn a_name_stays_whole_where_the_short_one_says_too_little() {
+    for (heads, why) in [
+        ("Hours on [Facebook],Hours on [WhatsApp]", "single words"),
+        ("Where [at home],Where [at work]", "no sentences"),
+        ("Rate [The site is clear],Age", "one column alone"),
+        (
+            "Matters [The site is clear],Matters [It is easy to pay],True [The site is clear],True [It is easy to pay]",
+            "the same words under two questions",
+        ),
+        ("The site is clear,Rate [The site is clear],Rate [It is easy to pay]", "a column has that name"),
+        ("[The site is clear],[It is easy to pay]", "no question"),
+    ] {
+        let width = heads.split(',').count();
+        let row = |n: usize| vec![n.to_string(); width].join(",");
+        let form = file("form.csv", format!("{heads}\n{}\n{}\n", row(1), row(2)));
+        let (data, noticed) = look(&form);
+        assert_eq!(names(&data).join(","), heads, "{why}");
+        assert_eq!((noticed.under_one_question, data.summary.reading), (0, None), "{why}");
+    }
 }
