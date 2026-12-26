@@ -11,6 +11,8 @@ Two kinds of comparison stand behind each row:
 
 **How to repeat it.** `scripts/compare_with_r/compare.py quick WORK` takes one file of every shape and one to two minutes; use it after any change to the numbers. `all` takes every file and more than an hour. Both end with an error when a number is wrong, missing on one or both sides, turned round, not asked for, or read from another file; `expected.json` says what has to be there, `gate.py` holds the rules, and `test_gate.py` plants an error of each kind and sees it found. The first lines of `compare.py` name the packages. It is not part of CI, because the packages are not installed there.
 
+**The 97 files were not made in one go.** While differences were being worked through, the other side was repeated for single analyses in 11 files, and only one file ran again with the last build of the app. The check at the end covers all 97 files, but one complete run with a single build is still `NOT RUN`.
+
 "By hand" in the last column means that the published rule was written out once more, mostly the slow way, without a line of the app: every place where a line may bend is tried, and hidden people really are left out.
 
 | Analysis | Status | Stored values, or the test that holds them | Numbers on made-up files (compared with) |
