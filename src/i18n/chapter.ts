@@ -1,4 +1,5 @@
 import type { Decision } from "../views/chapter";
+import type { Changed } from "../views/decisions";
 import { arabicCount } from "./thesisMap";
 
 /** Texts of the page that builds the results chapter, and of the chapter itself. */
@@ -61,6 +62,14 @@ const en = {
   tables: "Tables in the chapter",
   comment: "Your interpretation",
   commentHint: "Why do you think the result came out this way? Compare it with earlier studies in your own words.",
+  reread: "The numbers of this hypothesis were calculated again since you wrote your interpretation. Read it beside the new numbers.",
+  rereadDecision: "The numbers were calculated again, and the decision is not the one that you saw before.",
+  looked: "I have looked at it",
+  limits: "What limits the result behind this decision. The chapter and the slides say it too:",
+  linkedDisagree: "The decision counts all of them. Say in your interpretation which one was planned, or which one fits your data, and why. The reason is never that its answer is the better one.",
+  planned: (names: string) => `Your plan names this method: ${names}. Another one was used here, and the chapter says so. Write the reason beside the result in Output.`,
+  lacks: (what: string) => `The data have no measure of this: ${what}. Without one, the hypothesis cannot be tested with this file.`,
+  oldOnes: (n: number) => (n === 1 ? "One result in this chapter is from before the data, or your decisions about them, changed." : `${n} results in this chapter are from before the data, or your decisions about them, changed.`),
   up: "Move up",
   down: "Move down",
   remove: "Delete",
@@ -137,6 +146,14 @@ const ar: typeof en = {
   tables: "الجداول التي تظهر في الفصل",
   comment: "تفسيرك",
   commentHint: "لماذا خرجت النتيجة هكذا في رأيك؟ قارنها بالدراسات السابقة بكلامك.",
+  reread: "أُعيد حساب أرقام هذا الجزء بعد أن كتبت تفسيرك. اقرأه من جديد مع الأرقام الجديدة.",
+  rereadDecision: "أُعيد حساب الأرقام، والقرار الآن ليس القرار الذي رأيته من قبل.",
+  looked: "راجعته",
+  limits: "ما يحد من النتيجة وراء هذا القرار، ويظهر أيضًا في الفصل والشرائح:",
+  linkedDisagree: "القرار يحسبها كلها. اذكر في تفسيرك أيها كان في خطتك أو أيها يناسب بياناتك، ولماذا. ولا يكون السبب أبدًا أن إجابته أفضل.",
+  planned: (names) => `تذكر خطتك هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر، ويذكر الفصل ذلك. اكتب السبب مع النتيجة في صفحة المخرجات.`,
+  lacks: (what) => `ليس في البيانات ما يقيس هذا: ${what}. وبدونه لا يمكن اختبار الفرض بهذا الملف.`,
+  oldOnes: (n) => `نتائج في هذا الفصل من قبل أن تتغير البيانات أو قراراتك فيها، وعددها ${n}.`,
   up: "انقل لأعلى",
   down: "انقل لأسفل",
   remove: "احذف",
@@ -170,7 +187,9 @@ export function documentText(locale: "ar" | "en", f: boolean) {
   const it = f ? "الفرضية" : "الفرض";
   const level = L("at the 0.05 level", "عند مستوى دلالة \u200e0.05\u200e");
   // A line never ends inside it.
-  const share = ({ good, total }: Decision) => L(`${good} of ${total}`, `${good} من ${total}`).replaceAll(" ", "\u00a0");
+  const outOf = (n: number, total: number) => L(`${n} of ${total}`, `${n} من ${total}`).replaceAll(" ", "\u00a0");
+  const share = ({ good, total }: Decision) => outOf(good, total);
+  const opposed = ({ against = 0, total }: Decision) => outOf(against, total);
   return {
     title: L("Results", "نتائج الدراسة"),
     methods: L("Statistical methods", "الأساليب الإحصائية"),
@@ -221,6 +240,22 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         .filter(Boolean)
         .join(" "),
     changedWhy: (reason: string) => (reason ? L(`The reason: ${reason}`, `وسبب ذلك: ${reason}`) : L("[Write the reason for this change here]", "[اكتب هنا سبب هذا التعديل]")),
+    /** The person changed the data by hand, and calculated a result again that was there already. */
+    laterAgain: (parts: string, what: string) => L(`After the first results were seen, the numbers of these parts were calculated again: ${parts}. What had changed in the data: ${what}.`, `بعد الاطلاع على النتائج الأولى، أُعيد حساب أرقام هذه الأجزاء: ${parts}. وما تغيّر في البيانات: ${what}.`),
+    laterFile: (before: number, now: number) => L(`the data file itself (rows before: ${before}, now: ${now})`, `ملف البيانات نفسه (عدد الصفوف من قبل: ${before}، والآن: ${now})`),
+    laterWhat: (what: Changed["what"], names: string): string =>
+      ({
+        people: L("who is left out", "من استُبعدوا"),
+        axis: L(`how these axes are calculated: ${names}`, `طريقة حساب هذه المحاور: ${names}`),
+        axis_gone: L(`how these axes are calculated: ${names}`, `طريقة حساب هذه المحاور: ${names}`),
+        words: L(`corrected answers in ${names}`, `إجابات صُححت في ${names}`),
+        groups: L(`answers put together in ${names}`, `إجابات جُمعت معًا في ${names}`),
+        order: L(`the order of the answers in ${names}`, `ترتيب الإجابات في ${names}`),
+        numbers: L(`the numbers of the answers in ${names}`, `أرقام الإجابات في ${names}`),
+        missing: L(`which values mean no answer in ${names}`, `القيم التي تعني «بلا إجابة» في ${names}`),
+        written: L(`the ideas in the written answers of ${names}`, `الأفكار في الإجابات المكتوبة في ${names}`),
+        pairs: L("two people in one row", "جمع كل شخصين في صف واحد"),
+      })[what],
     addedLater: (kind: "hypothesis" | "question") =>
       kind === "question"
         ? L("This question was added after the first results were seen, so its answer is exploratory.", "أُضيف هذا السؤال بعد الاطلاع على النتائج الأولى، لذلك تُعد إجابته استكشافية.")
@@ -231,6 +266,19 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     unclear: L("not statistically significant", "غير دالة إحصائيًا"),
     interpretation: L("Interpretation", "التفسير"),
     decisionLabel: L("Decision", "القرار"),
+    /** Several results about the same columns that do not say the same. Each is a test with its numbers. */
+    disagree: (clear: string, unclear: string) => L(`These results concern the same variables and do not agree. Statistically significant: ${clear}. Not statistically significant: ${unclear}.`, `تتناول هذه النتائج المتغيرات نفسها ولا تتفق فيما بينها. الدالة إحصائيًا: ${clear}. وغير الدالة إحصائيًا: ${unclear}.`),
+    opposed: (one: string, other: string) => L(`These results concern the same variables and point in opposite directions: ${one}, against ${other}.`, `تتناول هذه النتائج المتغيرات نفسها وتشير إلى اتجاهين متعاكسين: ${one}، مقابل ${other}.`),
+    planned: (names: string) => L(`The research plan names this method: ${names}. Another one was used here.`, `تذكر خطة البحث هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر.`),
+    many: (n: number) =>
+      L(
+        `${n} hypotheses were tested, each at this level. The level was not adjusted for their number. The more hypotheses are tested, the more likely it is that one is significant by chance alone.`,
+        f
+          ? `اختُبرت كل فرضية وحدها عند هذا المستوى، وعدد الفرضيات ${n}، ولم يُعدَّل المستوى حسب عددها. وكلما زاد العدد زاد احتمال أن تكون إحداها دالة بالصدفة وحدها.`
+          : `اختُبر كل فرض وحده عند هذا المستوى، وعدد الفروض ${n}، ولم يُعدَّل المستوى حسب عددها. وكلما زاد العدد زاد احتمال أن يكون أحدها دالًا بالصدفة وحدها.`,
+      ),
+    lacks: (what: string) => L(`[The data have no measure of this: ${what}]`, `[ليس في البيانات ما يقيس هذا: ${what}]`),
+    olderWords: L("[The words below were written before the numbers above changed. Read them again]", "[كُتب التفسير التالي قبل أن تتغير الأرقام أعلاه. راجعه]"),
     toWrite: L("[Your interpretation and comparison with earlier studies go here]", "[اكتب هنا تفسيرك ومقارنة النتيجة بالدراسات السابقة]"),
     toTest: L("[No result is linked to this hypothesis yet]", "[لم تُربط نتيجة بهذا الجزء بعد]"),
     summary: L("Summary of the decisions", "ملخص القرارات"),
@@ -240,16 +288,19 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     summaryTable: L("Decisions on the hypotheses", f ? "القرارات الخاصة بالفرضيات" : "القرارات الخاصة بالفروض"),
     range: (from: string, to: string, drawings = false) => L(`${drawings ? "Figures" : "Tables"} ${from} to ${to}`, `${drawings ? "الأشكال" : "الجداول"} من \u200e(${from})\u200e إلى \u200e(${to})\u200e`),
     summaryHeads: [L("Hypothesis", it), L("Test", "الاختبار"), L("Result", "النتيجة"), L("Decision", "القرار")],
+    limited: L("* This decision rests on a result whose limits are named beside it above.", "* يستند هذا القرار إلى نتيجة ذُكرت حدودها معها أعلاه."),
     notes: L("Notes on the calculations", "ملاحظات على الحسابات"),
     decision: (d: Decision): string => {
       switch (d.kind) {
         case "supported":
           return L(`The results support the hypothesis ${level}.`, `تدعم النتائج ${it} ${level}.`);
         case "partly":
+          if (d.against) return L(`The results do not agree with one another ${level}: ${share(d)} support the hypothesis, and ${opposed(d)} are statistically significant in the opposite direction.`, `نتائج ${it} غير متفقة ${level}: النتائج التي تدعم${f ? "ها" : "ه"} ${share(d)}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
           return L(`The results support the hypothesis in part ${level}: ${share(d)} results agree with it.`, `تدعم النتائج ${it} جزئيًا ${level}: النتائج التي تتفق ${f ? "معها" : "معه"} ${share(d)}.`);
         case "unsupported":
           return L(`There is no sufficient evidence for the hypothesis ${level}. This does not prove that it is false.`, `لا توجد أدلة كافية تدعم ${it} ${level}. وهذا لا يثبت عدم ${f ? "صحتها" : "صحته"}.`);
         case "opposite":
+          if (d.against) return L(`No result supports the hypothesis ${level}, and ${opposed(d)} are statistically significant in the opposite direction.`, `لا توجد نتيجة تدعم ${it} ${level}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
           return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
         case "undecided":
           return L("[The hypothesis names a direction. Choose it beside the result, and the decision is written here]", `[${f ? "تذكر الفرضية" : "يذكر الفرض"} اتجاهًا. حدده بجانب النتيجة ليُكتب القرار هنا]`);
@@ -268,7 +319,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     short: (d: Decision): string =>
       ({
         supported: L("Supported", f ? "مدعومة" : "مدعوم"),
-        partly: L(`Supported in part (${share(d)})`, `${f ? "مدعومة" : "مدعوم"} جزئيًا (${share(d)})`),
+        partly: d.against ? L(`Results disagree (for: ${share(d)}, against: ${opposed(d)})`, `النتائج غير متفقة (تدعم: ${share(d)}، بعكس الاتجاه: ${opposed(d)})`) : L(`Supported in part (${share(d)})`, `${f ? "مدعومة" : "مدعوم"} جزئيًا (${share(d)})`),
         unsupported: L("No sufficient evidence", "لا توجد أدلة كافية"),
         opposite: L("Opposite direction", "عكس الاتجاه المتوقع"),
         undecided: L("Choose the direction first", "حدد الاتجاه أولًا"),

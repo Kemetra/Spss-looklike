@@ -23,8 +23,8 @@ export function entriesOf(chapter: Chapter, items: OutputItem[], locale: "ar" | 
   });
 }
 
-/** Whether the data are with it, wholly or in part. */
-export const isYes = ({ kind }: Decision) => kind === "supported" || kind === "partly" || kind === "rejected" || kind === "partly_rejected";
+/** Whether the data are with it, wholly or in part. Results that go both ways are no yes. */
+export const isYes = ({ kind, against }: Decision) => !against && (kind === "supported" || kind === "partly" || kind === "rejected" || kind === "partly_rejected");
 
 /** What the data say, in two or three words. */
 export function verdictOf({ decision, linked }: ChapterEntry, feminine: boolean, locale: "ar" | "en"): { yes: boolean; text: string } {

@@ -55,6 +55,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -67,6 +68,10 @@ pub struct AppService {
     db: Arc<Mutex<SqliteStore>>,
     registry: Arc<AdapterRegistry>,
     rscript_override: Arc<Mutex<Option<PathBuf>>>,
+    /// The folder of the R that came with the app.
+    own_r: Option<PathBuf>,
+    /// Its R did not start, and another R on this computer does.
+    own_r_fails: AtomicBool,
     /// The last answer from R. Starting R takes seconds on Windows, and every page load needs it.
     r_probe: Arc<Mutex<Option<(PathBuf, Instant, RProbe)>>>,
     /// Commands run in parallel, so checking for an active run and starting one must not interleave.
@@ -162,6 +167,8 @@ impl AppService {
             db: Arc::new(Mutex::new(store)),
             registry: Arc::new(AdapterRegistry::new()),
             rscript_override: Arc::new(Mutex::new(place)),
+            own_r: None,
+            own_r_fails: AtomicBool::new(false),
             r_probe: Arc::new(Mutex::new(None)),
             launch_guard: Arc::new(Mutex::new(())),
             bridge_script_path,
@@ -193,6 +200,8 @@ impl AppService {
             db: Arc::new(Mutex::new(store)),
             registry: Arc::new(AdapterRegistry::new()),
             rscript_override: Arc::new(Mutex::new(None)),
+            own_r: None,
+            own_r_fails: AtomicBool::new(false),
             r_probe: Arc::new(Mutex::new(None)),
             launch_guard: Arc::new(Mutex::new(())),
             bridge_script_path,
@@ -218,19 +227,38 @@ impl AppService {
         self.library_root = root;
     }
 
+    /// The R that came with the app. It is used unless the person chose another one.
+    pub fn set_own_r(&mut self, home: PathBuf) {
+        // Windows can name a folder as `\\?\C:\...`, and R does not start from such a name.
+        let plain = (home.to_str())
+            .and_then(|name| name.strip_prefix(r"\\?\"))
+            .filter(|name| !name.starts_with("UNC"))
+            .map(PathBuf::from);
+        self.own_r = Some(plain.unwrap_or(home)).filter(|home| rscript_at(home).is_some());
+    }
+
     /// Another copy of CRAN, for tests without the internet.
     pub fn set_library_source(&mut self, source: String) {
         self.library_source = source;
     }
 
     fn rscript(&self) -> CoreResult<PathBuf> {
-        let configured = self
-            .rscript_override
+        let chosen = self.chosen_r();
+        let place = chosen.as_deref().or_else(|| self.working_own_r());
+        find_rscript_executable(place).ok_or_else(|| CoreError::data("r_missing", ""))
+    }
+
+    /// The place of R that the person chose.
+    fn chosen_r(&self) -> Option<PathBuf> {
+        self.rscript_override
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone();
-        find_rscript_executable(configured.as_deref())
-            .ok_or_else(|| CoreError::data("r_missing", ""))
+            .clone()
+    }
+
+    fn working_own_r(&self) -> Option<&Path> {
+        let fails = self.own_r_fails.load(Ordering::Relaxed);
+        self.own_r.as_deref().filter(|_| !fails)
     }
 
     fn read_dataset(
@@ -624,6 +652,15 @@ impl AppService {
         run_analysis(&self.data_of(&req.token)?.1, req, &self.rscript()?)
     }
 
+    /// What the analysis would have in each group of this column. Nothing is calculated.
+    pub fn groups_apart(
+        &self,
+        req: &DataAnalysisRequest,
+        column: &str,
+    ) -> CoreResult<Vec<crate::apart::GroupApart>> {
+        crate::apart::groups_apart(&self.data_of(&req.token)?.1, req, column)
+    }
+
     /// A saved result as an R script, after running it here and comparing every number.
     pub fn r_code(&self, ask: &RCodeRequest) -> CoreResult<RCode> {
         let data = self.read_again(
@@ -704,9 +741,13 @@ impl AppService {
     pub fn list_libraries(&self) -> CoreResult<Vec<Library>> {
         let (rscript, folder) = self.r_with_library()?;
         let mut all = own_libraries(&folder);
+        let own = self.own_r.as_deref().filter(|r| rscript.starts_with(r));
+        let brought = own.map_or(vec![], |r| own_libraries(&r.join("library")));
         for package in self.known_r(&rscript).packages {
             if !all.iter().any(|l| l.name == package.name) {
+                let is_it = |l: &Library| l.name == package.name && l.version == package.version;
                 all.push(Library {
+                    with_app: brought.iter().any(is_it),
                     name: package.name,
                     version: package.version,
                     own: false,
@@ -881,21 +922,31 @@ impl AppService {
             .rscript_override
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = p;
+        self.own_r_fails.store(false, Ordering::Relaxed);
         self.forget_r_probe();
         Ok(self.get_runtime_snapshot(None))
     }
 
     pub fn get_runtime_snapshot(&self, adapter_id: Option<&str>) -> RuntimeSnapshot {
-        let cfg = self
-            .rscript_override
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+        let chosen = self.chosen_r();
         let req = adapter_id
             .and_then(|id| self.registry.get(id))
             .map(|a| a.required_packages())
             .unwrap_or(&[]);
-        detect_r_runtime(cfg.as_deref(), req, |rscript| self.known_r(rscript))
+        let look = |place| detect_r_runtime(place, req, |rscript| self.known_r(rscript));
+        let own = self.working_own_r().filter(|_| chosen.is_none());
+        let first = look(chosen.as_deref().or(own));
+        if first.r_available || own.is_none() {
+            return first;
+        }
+        // An antivirus program can take a file out of the app's folder. An R of the person helps then.
+        let other = look(None);
+        self.own_r_fails.store(other.r_available, Ordering::Relaxed);
+        if other.r_available {
+            other
+        } else {
+            first
+        }
     }
 
     /// Asks R once and reuses the answer for a few minutes. A second caller waits for the first instead of starting R again.

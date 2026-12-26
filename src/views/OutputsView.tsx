@@ -316,7 +316,7 @@ export const OutputsView: React.FC<{
         />
       )}
       {effects && items.length > 0 && <EffectForest items={shownItems} onClose={() => setEffects(false)} />}
-      {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
+      {repeat.shown && items.length > 0 && <RepeatPanel items={items} repeat={repeat} calledNow={analysis.calledNow} chapter={outputs.chapter} onData={onData} onChapter={() => onPage("chapter")} />}
 
       {selected && (
         <section className="sheet stack" aria-label={shownTitle} key={selected.id} ref={section}>

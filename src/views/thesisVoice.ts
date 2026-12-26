@@ -3,6 +3,10 @@ type Rule = readonly [RegExp | string, string];
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
   [/ Put each “[^”]*” in one row first, in step 3 .*$/, ""],
+  [/ Use “People inside places \(multilevel\)” instead, .*$/, ""],
+  [" The app has no form of this analysis for pairs.", ""],
+  [" Keep only one of them.", ""],
+  [" This app does not have it; lavaan (in R) and Mplus do.", ""],
   // Is the comparison fair?
   ["Do not rely on this result yet: ", "This result is not dependable yet: "],
   [" Look at the model of the axes first.", ""],
@@ -31,6 +35,7 @@ const ENGLISH: Rule[] = [
   ["The app groups the items; naming an axis is yours, from what its items say.", "The calculation groups the items; an axis is named by what its items say."],
   [": take anyone away, and each factor keeps the same conclusion.", ": with any one person taken away, each factor keeps the same conclusion."],
   [" Say so in the thesis.", ""],
+  [" Give this share in the thesis.", ""],
   ["The robust errors you chose already allow for that.", "The robust errors used here allow for that."],
   [" Run the regression again with robust standard errors (HC3) and compare.", " The usual standard errors are therefore uncertain."],
   [" “Turning point” and “moderation” can look for that.", ""],
@@ -109,6 +114,10 @@ const ENGLISH: Rule[] = [
 
 const ARABIC: Rule[] = [
   [/ اجعل كل «[^»]*» في صف واحد أولًا من الخطوة 3 .*$/, ""],
+  [/ استخدم بدلًا منه «أشخاص داخل أماكن .*$/, ""],
+  [" ولا توجد في التطبيق صورة من هذا التحليل للأزواج.", ""],
+  [" استخدم واحدًا منها فقط.", ""],
+  [/ وهي غير موجودة في هذا التطبيق، لكنها متاحة في .*$/, ""],
   // Is the comparison fair?
   ["لا تعتمد على هذه النتيجة بعد: ", "لا يُعتمد على هذه النتيجة بعد: "],
   [" راجع نموذج المحاور أولًا.", ""],
@@ -191,6 +200,7 @@ const ARABIC: Rule[] = [
   ["، فاعتبر هذه الأرقام تقريبية.", "، فهذه الأرقام تقريبية."],
   ["نعتبرها هنا غير واضحة", "تُعتبر هنا غير واضحة"],
   ["فلا تعتمد على مقارنة علاقاته", "فلا يُعتمد على مقارنة علاقاته"],
+  [" اذكر هذه النسبة في الرسالة.", ""],
   ["إذا كانت خريطتك صحيحة", "إذا كانت خريطة الأسباب المفترضة صحيحة"],
   ["خريطتك تقول إنه", "خريطة الأسباب المفترضة تقول إنه"],
   ["خريطتك", "خريطة الأسباب المفترضة"],

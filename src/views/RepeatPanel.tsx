@@ -4,25 +4,29 @@ import { api, pickDataFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { Disclosure } from "../components/Disclosure";
 import { Mixed } from "../components/Mixed";
+import { NameMatches } from "../components/NameMatches";
 import { useI18n } from "../i18n";
 import { documentText } from "../i18n/chapter";
 import { explainError } from "../i18n/dataAnalysis";
-import { sayChanged } from "../i18n/fileNow";
+import { fileNowText, sayChanged } from "../i18n/fileNow";
+import { quoted, shortList } from "../i18n/mends";
 import { repeatText } from "../i18n/repeat";
 import { calledIn, fileColumnNames, proposed } from "./analysisChoices";
 import { titleOf } from "./outputExport";
 import { isLinked, reconsidered, type Chapter, type Reconsidered } from "./chapter";
 import { changedSince } from "./decisions";
 import { isTable } from "./joinedFit";
+import { axesWithout, calledAs } from "./otherNames";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
 import { byFile, isOwnFile, questionsFor, type Repeated, type useRepeat } from "./useRepeat";
 import { isolated } from "../i18n/direction";
 
 type Repeat = ReturnType<typeof useRepeat>;
+const NO_NAMES: Renames = {};
 
 /** Runs the analyses of the output list again on another file, and shows the old and new numbers. */
-export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapter: Chapter | null; onData: () => void; onChapter: () => void }> = ({ items, repeat, chapter, onData, onChapter }) => {
+export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapter: Chapter | null; /** New names of columns that the person has given already. */ calledNow?: Renames; onData: () => void; onChapter: () => void }> = ({ items, repeat, chapter, calledNow = NO_NAMES, onData, onChapter }) => {
   const { locale } = useI18n();
   const t = repeatText[locale];
   const { file, job, done, at, state, error, asked } = repeat;
@@ -233,7 +237,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
           {reason(error)}
         </p>
       )}
-      {file && <Settle key={`${file.summary.token} ${chosen.map((s) => s.id).join()}`} steps={chosen} file={file} repeat={repeat} />}
+      {file && <Settle key={`${file.summary.token} ${chosen.map((s) => s.id).join()}`} steps={chosen} file={file} repeat={repeat} calledNow={calledNow} />}
     </section>
   );
 };
@@ -263,26 +267,31 @@ const InChapter: React.FC<{ chapter: Chapter; items: OutputItem[]; done: Repeate
 };
 
 /** What is left to settle once the file is known: other column names, and where the results go. */
-const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ steps, file, repeat }) => {
+const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat; calledNow: Renames }> = ({ steps, file, repeat, calledNow }) => {
   const { locale } = useI18n();
   const t = repeatText[locale];
   const { summary, source } = file;
   const called = calledIn(summary);
   const { gone, free, suggested } = useMemo(() => questionsFor(steps, file), [steps, file]);
-  const [renames, setRenames] = useState<Renames>(suggested);
-  const [agreed, setAgreed] = useState(false);
+  // What the person said on "My data" about these columns is not asked again.
+  const isKnown = (name: string) => free.includes(calledNow[name]);
+  const [renames, setRenames] = useState<Renames>(() => ({ ...suggested, ...Object.fromEntries(gone.filter(isKnown).map((n) => [n, calledNow[n]])) }));
+  const [agreed, setAgreed] = useState(gone.length > 0 && gone.every(isKnown));
   const own = steps.every((s) => isOwnFile(s, file));
   const [inPlace, setInPlace] = useState(own);
-  const [asNow, setAsNow] = useState(true);
+  const [chosenAsNow, setAsNow] = useState<boolean | null>(null);
   /** What was decided in another way since. Words that were mended count either way. */
   const changed = useMemo(() => {
     const all = own ? steps.flatMap((s) => {
       const now = repeat.todayOf(s.made);
-      return now ? changedSince(s.made, now).filter((c) => c.what !== "words") : [];
+      return now ? changedSince({ ...s.made, work: calledAs(s.made.work, renames) }, now).filter((c) => c.what !== "words") : [];
     }) : [];
     return all.filter((c, i) => all.findIndex((x) => x.what === c.what && x.name === c.name) === i);
-  }, [own, steps, repeat]);
+  }, [own, steps, repeat, renames]);
   const matched = Object.fromEntries(Object.entries(renames).filter(([, to]) => to));
+  // The file was opened before anybody said that a column was renamed, so an axis of today can stand without it.
+  const without = own ? [...new Set(steps.flatMap((s) => axesWithout(s.made, repeat.todayOf(s.made), Object.keys(matched))))] : [];
+  const asNow = chosenAsNow ?? without.length === 0;
   const possible = steps.filter((s) => columnsOf(s.made).every((n) => !gone.includes(n) || matched[n]));
   const lost = steps.filter((s) => !possible.includes(s));
   const needsYes = Object.keys(matched).length > 0;
@@ -309,46 +318,16 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
         <div className="stack">
           <h3 className="da-table-title">{t.renamedTitle}</h3>
           <p>{t.renamedText}</p>
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>{t.oldName}</th>
-                  <th>{t.newName}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {gone.map((name) => (
-                  <tr key={name}>
-                    <td>
-                      <Mixed>{name}</Mixed>
-                    </td>
-                    <td>
-                      <select
-                        className="select"
-                        aria-label={`${t.newName}: ${name}`}
-                        value={renames[name]}
-                        onChange={(e) => {
-                          setAgreed(false);
-                          setRenames((all) => ({ ...all, [name]: e.target.value }));
-                        }}
-                      >
-                        <option value="">{t.notThere}</option>
-                        {free
-                          .filter((f) => f === renames[name] || !Object.values(renames).includes(f))
-                          .map((f) => (
-                            <option key={f} value={f}>
-                              {f}
-                              {called(f) === f ? "" : ` - ${called(f)}`}
-                            </option>
-                          ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <NameMatches
+            gone={gone}
+            free={free}
+            names={renames}
+            called={called}
+            onChange={(names) => {
+              setAgreed(false);
+              setRenames(names);
+            }}
+          />
           {lost.length > 0 && <p className="callout callout-warn">{t.leftOut(lost.map((s) => titleOf(s, locale)).join("، "))}</p>}
           {needsYes && (
             <label className="da-check">
@@ -364,6 +343,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
           <p className="sheet-meta">
             {t.differs} {sayChanged(changed, locale, called)}. {t.mendsStay}
           </p>
+          {without.length > 0 && <p className="callout callout-warn">{fileNowText[locale].otherNames.without(shortList(without.map((n) => quoted(n, locale)), locale))}</p>}
           {[true, false].map((v) => (
             <label key={String(v)} className="da-check">
               <input type="radio" name="repeat-decisions" checked={asNow === v} onChange={() => setAsNow(v)} />

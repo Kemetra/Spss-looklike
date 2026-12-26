@@ -26,6 +26,7 @@ import { entryFor, isFar, openEntry } from "./views/dataShelf";
 import { DataTodayContext, useFilesNow, type DataToday } from "./views/filesNow";
 import { isItemOutOfDate } from "./views/outputs";
 import { isStep, type Step } from "./views/repeat";
+import { hypothesesOn, touchedBy, wouldTouch } from "./views/touched";
 import { samePlace } from "./recentTheses";
 import { useDataAnalysis } from "./views/useDataAnalysis";
 import { useHistory } from "./views/useHistory";
@@ -115,13 +116,29 @@ const WorkspaceApp: React.FC = () => {
   const plan = usePlan(dataAnalysis, outputs);
   const map = useThesisMap(dataAnalysis, outputs);
   const change = useMapChange(dataAnalysis, outputs);
+  const { snapshot, offer, data: openData, source: openSource } = dataAnalysis;
+  const { shelf } = outputs;
+  const isSampleOpen = openSource?.type === "sample";
+  /** The place of the data of a result in the list of the data files. */
+  const entryOf = useCallback((made: Made) => shelf.all.find((e) => e.id === made.entry?.id) ?? entryFor(shelf, made.work), [shelf]);
+  /** The open data as they are prepared now, when the result came from them. */
+  const openNow = useCallback(
+    (made: Made) => {
+      if (made.work.source.type === "sample") return isSampleOpen ? snapshot() : null;
+      const entry = entryOf(made);
+      return entry && entry.id === shelf.open ? snapshot() : null;
+    },
+    [shelf, entryOf, snapshot, isSampleOpen],
+  );
   /** The data of a result as they are prepared today, in its own place in the list of the data files. */
-  const preparedNow = (made: Made) => {
-    const { shelf } = outputs;
-    if (made.work.source.type === "sample") return dataAnalysis.source?.type === "sample" ? dataAnalysis.snapshot() : null;
-    const entry = shelf.all.find((e) => e.id === made.entry?.id) ?? entryFor(shelf, made.work);
-    return (entry && entry.id === shelf.open && (dataAnalysis.snapshot() ?? dataAnalysis.offer)) || (entry?.work ?? null);
-  };
+  const preparedNow = useCallback(
+    (made: Made) => {
+      if (made.work.source.type === "sample") return openNow(made);
+      const entry = entryOf(made);
+      return (entry && entry.id === shelf.open && (openNow(made) ?? offer)) || (entry?.work ?? null);
+    },
+    [shelf, entryOf, openNow, offer],
+  );
   const repeat = useRepeat(outputs.addRepeated, preparedNow);
   const scripts = useScripts({ onResult: outputs.addScript });
   const thesis = useThesis();
@@ -334,7 +351,6 @@ const WorkspaceApp: React.FC = () => {
     handleNavigate({ section: "papers" });
   };
 
-  const { data: openData, source: openSource, offer } = dataAnalysis;
   /** The open data came from several measurements, whose files can change too. */
   const combined = (openData ? openSource?.type === "file" : offer !== null) ? openEntry(outputs.shelf)?.combined : undefined;
   /** What the results and the open data were read from. */
@@ -344,12 +360,23 @@ const WorkspaceApp: React.FC = () => {
   );
   const { files } = useFilesNow(behind, ({ source }) => source.type === "file" && isFar(source) && !knows(source.path));
   /** Leads to the panel that calculates results again, which stands on the page of the output. */
-  const again = (steps: Step[]) => {
+  const again = (steps: Step[], atOnce = false) => {
     showOutputs();
-    void repeat.show(steps);
+    void repeat.show(steps, atOnce ? (step) => titleOf(step, locale) : undefined);
   };
   const old = outputs.items.filter(isStep).filter((i) => isItemOutOfDate(i, openData, files));
-  const today: DataToday = { files, old, preparedNow, again: repeat.state === "running" || repeat.state === "opening" ? null : again };
+  // Every look compares all results with the preparation, so it is kept until one of them changes.
+  const touched = useMemo(() => touchedBy(outputs.items, preparedNow), [outputs.items, preparedNow]);
+  const today: DataToday = {
+    files,
+    old,
+    preparedNow,
+    again: repeat.state === "running" || repeat.state === "opening" ? null : again,
+    touched: touched.filter((t) => !old.includes(t.step)),
+    hypothesesOf: (some) => hypothesesOn(some, outputs.chapter),
+    wouldTouch: (next) => wouldTouch(outputs.items, openNow, next),
+    results: outputs.items.filter(isStep).length,
+  };
   /** New answers in the file: the app reads it again, and the person looks through them first. */
   const openNew = () => {
     openMenu("data");
@@ -528,7 +555,7 @@ const WorkspaceApp: React.FC = () => {
           error={outputs.error}
           onFindData={() => openMenu("analyse")}
         />
-        {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
+        {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
         {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (
           <div className="callout callout-info row-wrap" role="status">
             <span>{assistantText[locale].claude.proposal(plan.plan.steps.length)}</span>

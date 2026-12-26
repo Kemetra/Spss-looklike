@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { ColumnsLook } from "../types/columnLook";
@@ -55,7 +55,7 @@ declare global {
 }
 
 /** Always the newest R for Windows. The app opens the same address, kept in src-tauri/src/start.rs. */
-export const R_DOWNLOAD = "https://cran.r-project.org/bin/windows/base/release.html";
+export const R_DOWNLOAD = "https://cloud.r-project.org/bin/windows/base/release.html";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
@@ -225,6 +225,8 @@ export const api = {
   rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  /** How many people the analysis would have in each group of this column. Nothing is calculated. */
+  groupsApart: (request: DataAnalysisRequest, column: string) => callBackend<GroupApart[]>("groups_apart", { request, column }),
   /** A saved result as an R script. The app runs it and compares every number first. */
   rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
   /** Saves the script and its data beside it; gives the name of the data file. */

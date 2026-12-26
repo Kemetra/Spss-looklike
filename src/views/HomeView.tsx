@@ -49,13 +49,14 @@ export const HomeView: React.FC<{
   };
 
   const tested = testedCount(outputs.chapter, outputs.items);
+  const hypotheses = outputs.chapter?.hypotheses.length ?? 0;
   const steps: (Omit<IndexEntry, "open"> & { id: MenuId })[] = [
     {
       id: "map",
       icon: Waypoints,
       name: thesisMapText[locale].nav,
       what: tx("From your research plan and your data to the results chapter, on one page", "من خطة البحث وبياناتك إلى فصل النتائج، في صفحة واحدة"),
-      state: tested > 0 ? tx(`Hypotheses with results: ${tested}`, `فرضيات لها نتائج: ${tested}`) : "",
+      state: tested > 0 ? tx(`Hypotheses with a result: ${tested} of ${hypotheses}`, `فرضيات لها نتيجة: ${tested} من ${hypotheses}`) : "",
     },
     { id: "plan", icon: ClipboardList, name: planningText[locale].nav, what: tx("Scales, sample size and a rehearsal", "المقاييس وحجم العينة وبروفة الدراسة"), state: scales > 0 ? tx(`Scales saved: ${scales}`, `مقاييس محفوظة: ${scales}`) : "" },
     { id: "data", icon: Table2, name: t.nav, what: tx("Open the file, check it and make the axes", "افتح الملف وراجعه وجهّز المحاور"), state: data ? (axes > 0 ? tx(`File open, axes: ${axes}`, `الملف مفتوح، والمحاور: ${axes}`) : tx("File open", "الملف مفتوح")) : "" },

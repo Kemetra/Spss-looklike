@@ -252,7 +252,7 @@ interface Parts {
   notes: (code: string) => string[];
 }
 
-function describeOnce({ result, say, foot, quote, list, find, notes, num, range }: Parts) {
+function describeOnce({ result, say, warn, foot, quote, list, find, notes, num, range }: Parts) {
   const [forIt, ofIt] = forScale(scaleOf(result));
   const [omega, halves, lambdas] = [find("omega"), find("halves"), find("lambdas")];
   const alpha = at(omega, 0, "alpha") ?? at(lambdas, 2, "value");
@@ -286,7 +286,7 @@ function describeOnce({ result, say, foot, quote, list, find, notes, num, range 
     );
   });
   const stuck = notes("omega_stuck");
-  if (stuck.length > 0) say(`Omega is uncertain here, because the calculation reached its limit at: ${list(stuck.map(quote))}.`, `معامل أوميغا هنا غير مؤكد، لأن الحساب وصل إلى حده عند: ${list(stuck.map(quote))}.`);
+  if (stuck.length > 0) warn(`Omega is uncertain here, because the calculation reached its limit at: ${list(stuck.map(quote))}.`, `معامل أوميغا هنا غير مؤكد، لأن الحساب وصل إلى حده عند: ${list(stuck.map(quote))}.`);
   foot("Halves depend on how the items are split, so omega or alpha usually leads.", "نتيجة التجزئة النصفية تتغير حسب طريقة التقسيم، لذلك تُقدَّم أوميغا أو ألفا عادة.");
   if (omega) foot("Omega comes from a model with one axis (maximum likelihood); its interval comes from 1,000 samples drawn from the same people.", "معامل أوميغا من نموذج بمحور واحد (الأرجحية العظمى)، وفترة الثقة من 1000 عينة مسحوبة من نفس الأشخاص.");
   foot("Lambda 3 is Cronbach's alpha. Lambda 4 is for the first half of the items against the second.", "لامدا 3 هي ألفا كرونباخ. ولامدا 4 للنصف الأول من الفقرات مقابل الثاني.");
@@ -492,7 +492,7 @@ function describePartial({ result, say, foot, quote, list, find, notes, plain, p
   if (result.method === "spearman") foot("Partial Spearman correlation: the columns are ranked first. The interval uses the standard error of Bonett and Wright.", "ارتباط سبيرمان الجزئي: تُرتَّب قيم الأعمدة أولًا. وفترة الثقة بالخطأ المعياري لبونيت ورايت.");
 }
 
-function describeKnown({ say, foot, quote, list, find, notes, num, plain, pText, ltr, ar }: Parts) {
+function describeKnown({ say, warn, foot, quote, list, find, notes, num, plain, pText, ltr, ar }: Parts) {
   const [t, stats] = [find("known_tests")!, find("known_stats")];
   const several = columnOf(t, "p_holm") >= 0;
   const known = ltr(String(at(t, 0, "known")));
@@ -506,7 +506,7 @@ function describeKnown({ say, foot, quote, list, find, notes, num, plain, pText,
   });
   if (t.rows.length > 20) say(...OTHERS);
   const small = notes("small_known");
-  if (small.length > 0) say(`Fewer than 30 people answered: ${list(small.map(quote))}. The test then needs values without extreme ones.`, `عدد من أجابوا أقل من 30 في: ${list(small.map(quote))}. والاختبار هنا يحتاج إلى قيم ليس فيها قيم متطرفة.`);
+  if (small.length > 0) warn(`Fewer than 30 people answered: ${list(small.map(quote))}. The test then needs values without extreme ones.`, `عدد من أجابوا أقل من 30 في: ${list(small.map(quote))}. والاختبار هنا يحتاج إلى قيم ليس فيها قيم متطرفة.`);
   foot("One-sample t-test. The known number is treated as exact. If it came from another sample, it has an uncertainty of its own that is not counted here.", "اختبار ت لعينة واحدة. الرقم المعروف يُعامل كأنه مؤكد، فإذا جاء من عينة أخرى فله خطأ خاص به غير محسوب هنا.");
   if (several) foot("The Holm correction counts the rows of this table.", "تصحيح هولم يحسب صفوف هذا الجدول.");
 }

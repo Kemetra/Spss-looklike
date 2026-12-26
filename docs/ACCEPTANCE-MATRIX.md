@@ -25,7 +25,7 @@
 ## Explicit `NOT RUN` Items (Environment Boundaries)
 1. **OS scaling (125%, 150%) on Windows, and any launch on a person's own Windows 10/11 computer** — `NOT RUN`. The launch itself passes on GitHub's Windows Server, also where WebView2 was missing before the installation.
 2. **The saved Word file in Microsoft Word itself, SmartScreen, antivirus programs, managed computers, Windows on ARM** — `NOT RUN`.
-3. **R 4.0 to 4.2 on Windows, and R's own installer pages pressed by hand** — `NOT RUN`. The newest R is found and used in the Windows journey.
+3. **R 4.0 to 4.2 on Windows, and R's own installer pages pressed by hand** — `NOT RUN`. The Windows journey uses the R that comes with the app, and the newest R when that one is damaged.
 4. **Real private Thesis V38 bundle onboarding & historical import** — `NOT RUN` (owner-selected local root not attached; zero real thesis data accessed).
 
 The full list of what was and was not checked on Windows: [Windows guide, section 5](USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run).

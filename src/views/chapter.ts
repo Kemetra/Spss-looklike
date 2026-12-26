@@ -35,6 +35,8 @@ export interface Hypothesis {
   results: LinkedResult[];
   /** The person's own words after the numbers. */
   comment: string;
+  /** When the person last wrote these words, or said that they still fit the numbers. */
+  seen?: string;
   /** Where the research plan has it. Missing for one that was typed here. */
   source?: { file: string; section: string };
   /** What it speaks of and the data file does not have, as the map found. */
@@ -160,7 +162,7 @@ export function readChapter(raw: unknown): Chapter | null {
     hypotheses: raw.hypotheses.flatMap((h) => {
       if (!isObject(h) || !isText(h.id) || !isText(h.text) || ids.has(h.id)) return [];
       ids.add(h.id);
-      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "", ...(isObject(h.source) && isText(h.source.file) && isText(h.source.section) && { source: { file: h.source.file, section: h.source.section } }), ...(isText(h.lacks) && h.lacks && { lacks: h.lacks }) }];
+      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "", ...(isObject(h.source) && isText(h.source.file) && isText(h.source.section) && { source: { file: h.source.file, section: h.source.section } }), ...(isText(h.lacks) && h.lacks && { lacks: h.lacks }), ...(isText(h.seen) && h.seen && { seen: h.seen }) }];
     }),
   };
 }
@@ -251,6 +253,8 @@ export interface Decision {
   kind: "supported" | "partly" | "unsupported" | "opposite" | "undecided" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question";
   good: number;
   total: number;
+  /** Of several results: how many are significant in the direction opposite to the hypothesis. */
+  against?: number;
 }
 
 /** What one test says about a hypothesis; "asked": its direction must be known first. */
@@ -294,7 +298,7 @@ export function decide(kind: HypothesisKind, linked: Linked[], text: string): De
   if (total === 0) return { kind: "untested", good: 0, total };
   if (ways.includes("asked")) return { kind: "undecided", good: 0, total };
   const [good, against] = [ways.filter((w) => w === "with").length, ways.filter((w) => w === "against").length];
-  return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total };
+  return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total, ...(against > 0 && total > 1 && { against }) };
 }
 
 /** A hypothesis whose results were calculated again: its number among its kind, and the decision before and now. */

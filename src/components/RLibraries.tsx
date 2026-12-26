@@ -22,11 +22,12 @@ export const RLibraries: React.FC<{ session: ScriptSession }> = ({ session }) =>
   const others = (libraries ?? []).filter((l) => l.own && !suggested.includes(l.name));
   const list = (names: string[]) => names.map((n) => `\u2066${n}\u2069`).join(locale === "ar" ? "، " : ", ");
   const busy = running || libraries === null;
+  const ready = absent.length === 0 && suggested.some((n) => found.get(n)?.withApp);
 
   return (
     <div className="stack">
       <section className="stack">
-        <p>{t.intro}</p>
+        <p>{ready ? t.introWithApp : t.intro}</p>
         <div className="row-wrap">
           {absent.length > 0 && (
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => changeLibraries("install", absent)}>
@@ -97,7 +98,7 @@ export const RLibraries: React.FC<{ session: ScriptSession }> = ({ session }) =>
                           <bdi dir="ltr" className="tabular">
                             {here.version}
                           </bdi>
-                          {!here.own && <div className="sheet-meta">{t.inYourR}</div>}
+                          {!here.own && <div className="sheet-meta">{here.withApp ? t.withApp : t.inYourR}</div>}
                         </>
                       ) : (
                         <button

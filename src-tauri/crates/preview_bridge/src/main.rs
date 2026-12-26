@@ -590,6 +590,16 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             serde_json::to_value(svc.run_data_analysis(&req).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())
         }
+        "groups_apart" => {
+            let req: DataAnalysisRequest =
+                serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
+                    .map_err(|e| e.to_string())?;
+            serde_json::to_value(
+                svc.groups_apart(&req, &req_s("column")?)
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())
+        }
         "analyse_published" => {
             let req =
                 serde_json::from_value(args.get("request").cloned().ok_or("Missing request")?)
@@ -794,6 +804,9 @@ fn main() {
     let mut service = AppService::open(&db_path, bridge_script)
         .expect("Failed to initialize AppService for preview_bridge");
     service.set_smoke_step_delay(Duration::from_millis(320));
+    if let Ok(home) = std::env::var("THESIS_STUDIO_OWN_R") {
+        service.set_own_r(PathBuf::from(home));
+    }
     if let Ok(source) = std::env::var("THESIS_STUDIO_CRAN") {
         service.set_library_source(source);
     }

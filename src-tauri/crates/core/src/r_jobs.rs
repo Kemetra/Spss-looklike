@@ -148,8 +148,10 @@ pub struct JobView {
 pub struct Library {
     pub name: String,
     pub version: String,
-    /// In the app's own folder, rather than in the person's R.
+    /// In the app's own folder for libraries, where the person put it.
     pub own: bool,
+    /// Part of the R that came with the app.
+    pub with_app: bool,
 }
 
 pub(crate) struct Job {
@@ -217,6 +219,7 @@ pub fn own_libraries(folder: &Path) -> Vec<Library> {
                 name,
                 version,
                 own: true,
+                with_app: false,
             })
         })
         .collect();

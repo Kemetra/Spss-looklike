@@ -33,10 +33,13 @@ import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
 import { carry, keptOf, measuringOf, timeOf, type Measuring } from "./measurements";
 import { lookForOlder, movedTo, readingOf, type Older } from "./newer";
+import { calledAs, otherNames } from "./otherNames";
+import type { Renames } from "./repeat";
 import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCombined, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
 import { chosenWords, followWords, moveWords } from "./followWords";
 import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
+import { ofRun } from "./repeat";
 import { applyEach, replay, type Decided } from "./replay";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
@@ -137,7 +140,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [live, setLive] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "published" | "save" | null>(null);
+  const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "groups" | "published" | "save" | null>(null);
   /** Whether this result was saved in a file, and where when the page has to say it. */
   const [saved, setSaved] = useState<boolean | string[]>(false);
   /** An AI draft that the person chose to put in the Word file. */
@@ -149,6 +152,10 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [fileChanged, setFileChanged] = useState(false);
   /** Columns of the older file that this one does not have. */
   const [goneColumns, setGoneColumns] = useState<string[]>([]);
+  /** The work as it was before the file changed, until the person says what the columns that are gone are called now. */
+  const [unnamed, setUnnamed] = useState<{ saved: SavedSession; path?: string; kept: Preparation } | null>(null);
+  /** The names that the person gave them. */
+  const [calledNow, setCalledNow] = useState<Renames>({});
   const [autosaved, setAutosaved] = useState(false);
   const [switched, setSwitched] = useState<Switched | null>(null);
   /** The data were not in their place, and the app found them beside the thesis. */
@@ -307,6 +314,28 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setBusy(null);
     }
   };
+  /** The same analysis for these groups of one column, one after another. Each result stands in the list by itself. */
+  const runGroups = async (column: string, texts: string[], onDone: (text: string, error: unknown) => void) => {
+    if (!request) return;
+    const [mine, work] = [round.current, snapshot()];
+    setBusy("groups");
+    try {
+      for (const text of texts) {
+        const wanted: DataAnalysisRequest = { ...request, only: { column, text, groups: texts.length } };
+        try {
+          const result = named(await api.runDataAnalysis(wanted));
+          if (mine !== round.current) return;
+          sink.current?.onResult(result, "beside", work && { work, ...ofRun(wanted, result), followUp: null });
+          onDone(text, null);
+        } catch (error) {
+          if (mine !== round.current) return;
+          onDone(text, error);
+        }
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
   const beside = fresh && apart?.about === key && apart.main === main ? apart : null;
 
   const analysePublished = async (request: PublishedRequest) => {
@@ -361,6 +390,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setMeasuring(null);
     setOffer(null);
     setFileChanged(false);
+    setUnnamed(null);
     setFailed(null);
     setAiDraft(null);
     setSaved(false);
@@ -662,6 +692,19 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const entry = openOf(park());
       await resume({ ...work, ...change, showResult: false }, { into: entry });
     }, true);
+  // A decision that was made since would be lost by going back to the work from before.
+  const isOpen = unnamed !== null && unnamed.kept === preparation;
+  const otherNamed = useMemo(() => (isOpen && data ? otherNames(unnamed.saved, data) : null), [isOpen, unnamed, data]);
+  /** The person knows the columns that are gone under other names, or, without names, that they are other questions. */
+  const nameColumns = async (names: Renames | null) => {
+    if (!unnamed || !names) return setUnnamed(null);
+    const { saved, path } = unnamed;
+    await opening(async () => {
+      await resume({ ...calledAs(saved, names), showResult: false }, { path, into: openOf(park()) });
+      setUnnamed(null);
+      setCalledNow((all) => ({ ...all, ...names }));
+    }, true);
+  };
   /** Calls the columns of an SPSS file by their questions, or by their short names. */
   const nameByQuestions = (labelNames: boolean) => refresh({ reading: { header: null, decimalComma: false, ...data?.reading, labelNames } });
 
@@ -687,6 +730,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setFileChanged(!same);
     const names = fileColumnNames(opened);
     setGoneColumns(saved.columns.filter((name) => !names.includes(name)));
+    setUnnamed(same ? null : { saved, path, kept });
     // The person had already run exactly this on exactly this file.
     const again = same && lost.length === 0 && saved.showResult ? readChoices(prepared, next).request : null;
     if (again) await execute(again, back ? "new" : "update", sessionOf(prepared, place, next, kept, true, saved.autoUpdate));
@@ -825,7 +869,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
     shake, shaken: about("shake")?.result ?? null, shakeError: about("shake")?.error ?? null,
     checkUp, checkedUp: about("checkup")?.result ?? null, checkUpError: about("checkup")?.error ?? null,
-    main, compareWithout, without: beside?.result ?? null, withoutError: beside?.error ?? null,
+    request, runGroups, main, compareWithout, without: beside?.result ?? null, withoutError: beside?.error ?? null,
     published, publishedResult, publishedError, analysePublished,
     /** The result of other numbers would be misleading beside the new ones. */
     setPublished: (next: PublishedDraft) => {
@@ -835,7 +879,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, autosaved,
+    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

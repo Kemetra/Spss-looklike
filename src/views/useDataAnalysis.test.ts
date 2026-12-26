@@ -318,6 +318,39 @@ it("brings back what waited for a new word, once the person has said what it mea
   expect(s.current.lostSteps).toEqual([]);
 });
 
+it("asks what a column of an axis is called in a newer file, and goes on with the whole axis", async () => {
+  const axis = { key: "S1", name: "x", items: ["V1", "V2", "V3"], reversed: ["V2"], min: 1, max: 5, minAnswered: 1 };
+  const named = ["a", "about b", "c"];
+  open.mockResolvedValue(file("n1", named, "new"));
+  const prepare = vi.spyOn(api, "prepareDataset").mockReset().mockImplementation(async () => file("n2", named, "new"));
+  load.mockResolvedValue(session({ preparation: { ...NO_PREPARATION, axes: [axis] }, choices: NO_CHOICES }));
+  const s = renderHook(() => useDataAnalysis()).result;
+  await wait(0);
+  await act(() => s.current.restore(undefined, true));
+  expect(s.current.preparation.axes[0].items).toEqual(["V1", "V3"]);
+  expect(s.current.otherNamed).toMatchObject({ gone: ["b"], free: ["about b"], axes: [{ name: "x", was: 3, now: 2 }] });
+
+  await act(() => s.current.nameColumns({ b: "about b" }));
+  expect(prepare.mock.lastCall![1].axes).toEqual([axis]);
+  expect([s.current.preparation.axes, s.current.otherNamed, s.current.goneColumns, s.current.calledNow]).toEqual([[axis], null, [], { b: "about b" }]);
+});
+
+it("asks no more about a column once it is another question, or once something else was decided", async () => {
+  const axis = { key: "S1", name: "x", items: ["V1", "V2", "V3"], reversed: [], min: 1, max: 5, minAnswered: 1 };
+  open.mockResolvedValue(file("n1", ["a", "d", "c"], "new"));
+  vi.spyOn(api, "prepareDataset").mockReset().mockImplementation(async () => file("n2", ["a", "d", "c"], "new"));
+  load.mockResolvedValue(session({ preparation: { ...NO_PREPARATION, axes: [axis] }, choices: NO_CHOICES }));
+  for (const settle of [(s: ReturnType<typeof useDataAnalysis>) => s.nameColumns(null), (s: ReturnType<typeof useDataAnalysis>) => s.prepare({ ...s.preparation, missing: [{ column: "V1", value: 9 }] })]) {
+    const s = renderHook(() => useDataAnalysis()).result;
+    await wait(0);
+    await act(() => s.current.restore(undefined, true));
+    expect(s.current.otherNamed).not.toBeNull();
+    await act(async () => void (await settle(s.current)));
+    expect(s.current.otherNamed).toBeNull();
+    expect(s.current.preparation.axes[0].items).toEqual(["V1", "V3"]);
+  }
+});
+
 it("builds a model from columns that can take their place, and moves it with a changed file", () => {
   const data = file("t", ["a", "b", "c", "d"]);
   const model = { ...NO_CHOICES, kind: "mediation" as const, chosen: ["V4"], outcome: "V3", focal: "V1", mediators: ["V2"] };

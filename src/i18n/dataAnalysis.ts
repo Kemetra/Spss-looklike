@@ -307,6 +307,7 @@ const en = {
     constant_total: "Every person has the same total, so reliability cannot be calculated.",
     need_two_groups: "This column has fewer than two groups:",
     too_many_groups: "This column has more than 20 groups:",
+    groups_of_pairs: "The rows of this file are pairs of people, so they cannot be divided by the answer of one person.",
     group_too_small: "This group has fewer than two people:",
     too_few_rows: "There are too few complete rows for this analysis.",
     too_many_columns: "Too many columns were chosen. The most for this analysis is:",
@@ -443,7 +444,7 @@ const en = {
     repeated_item: "This item can be calculated exactly from the others. Leave it out, or check that it is not a total:",
     too_many_factors: "This is too many axes for this number of items. Write a smaller number.",
     factors_do_not_fit: "The calculation did not settle on this number of axes. Try a smaller number.",
-    save_failed: "The Word file could not be saved. If it is open in Word, close it and try again.",
+    save_failed: "The Word file could not be saved here. If it is open in Word, close it and try again. If not, choose another folder, such as Documents.",
   } as Record<string, string>,
   unknownError: "Something went wrong.",
 };
@@ -750,6 +751,7 @@ const ar: typeof en = {
     constant_total: "مجموع الدرجات متساوٍ عند كل الأشخاص، فلا يمكن حساب الثبات.",
     need_two_groups: "هذا العمود فيه أقل من مجموعتين:",
     too_many_groups: "هذا العمود فيه أكثر من 20 مجموعة:",
+    groups_of_pairs: "كل صف في هذا الملف فيه شخصان، فلا يمكن تقسيم الصفوف حسب إجابة شخص واحد.",
     group_too_small: "هذه المجموعة فيها أقل من شخصين:",
     too_few_rows: "عدد الصفوف المكتملة أقل من المطلوب لهذا التحليل.",
     too_many_columns: "عدد الأعمدة المختارة كبير. الحد الأقصى لهذا التحليل:",
@@ -886,7 +888,7 @@ const ar: typeof en = {
     not_categories: "هذا العمود ليس فيه عدد قليل من الاختيارات:",
     no_shared_cases: "لا توجد حالة حكم عليها الشخصان هنا:",
     profiles_not_found: "تعذر العثور على هذا العدد من الأنواع في البيانات. جرّب عددًا أقل.",
-    save_failed: "تعذر حفظ ملف Word. إذا كان مفتوحًا في Word فأغلقه وحاول مرة أخرى.",
+    save_failed: "تعذر حفظ ملف Word هنا. إذا كان مفتوحًا في Word فأغلقه وحاول مرة أخرى. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
   },
   unknownError: "حدث خطأ.",
 };

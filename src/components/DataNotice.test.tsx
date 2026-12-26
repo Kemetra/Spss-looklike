@@ -6,9 +6,11 @@ import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "../views/analysisChoices";
 import { DataTodayContext, type DataToday, type FileNow } from "../views/filesNow";
 import type { AnalysisItem } from "../views/outputs";
+import type { Touched } from "../views/touched";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import { DataNotice } from "./DataNotice";
 import { OldMark, OldNumbers } from "./OldNumbers";
+import { Reaches } from "./Reaches";
 
 afterEach(cleanup);
 
@@ -60,6 +62,59 @@ it("says nothing while the file on the disk is the one that was read, or cannot 
   expect(screen.queryByRole("status")).toBeNull();
   rerender(notice("old", [item("1", "old")], null));
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("says after a change of the data which results it reached, and calculates only those", () => {
+  const steps = [item("1", "a"), item("2", "a")] as unknown as Touched["step"][];
+  const touched: Touched[] = [{ step: steps[1], changed: [{ what: "axis", name: "Trust" }] }];
+  const at = (page: { onCheck: boolean; onResults?: boolean }, some = touched, now: FileNow | null = null) => (
+    <I18nProvider>
+      <DataTodayContext.Provider value={{ files: () => now, old: [], preparedNow: () => null, again, touched: some, results: 15, hypothesesOf: () => [3] }}>
+        <DataNotice analysis={open("a")} onCombine={vi.fn()} onOpenNew={onOpenNew} {...page} />
+      </DataTodayContext.Provider>
+    </I18nProvider>
+  );
+  const { rerender } = render(at({ onCheck: true }));
+  expect(screen.getByRole("status").textContent).toMatch(/another way about: the axes “Trust”\. Saved results from before that: 1 of 15\. The others stay as they are\.Hypotheses that rest on them: 3\./);
+  fireEvent.click(screen.getByText("Calculate only this one again"));
+  expect(again).toHaveBeenLastCalledWith([steps[1]], true);
+  // Other pages have marks of their own, and a file that changed comes first.
+  rerender(at({ onCheck: false }));
+  expect(screen.queryByRole("status")).toBeNull();
+  rerender(at({ onCheck: false, onResults: true }, touched, { sha256: "b", contents: null, rows: 3 }));
+  expect(screen.getByRole("status").textContent).toContain("was changed after the app read it");
+  // "Not now" holds until another decision.
+  rerender(at({ onCheck: false, onResults: true }));
+  fireEvent.click(screen.getByText("Not now"));
+  expect(screen.queryByRole("status")).toBeNull();
+  rerender(at({ onCheck: true }, [...touched, { step: steps[0], changed: [{ what: "people", name: "" }] }]));
+  expect(buttons()).toEqual(["Calculate only these 2 again", "Not now"]);
+  // Without its axis a result can only be calculated as it was, so that is not offered.
+  const gone: Touched = { step: steps[0], changed: [{ what: "axis_gone", name: "Way" }] };
+  rerender(at({ onCheck: true }, [...touched, gone]));
+  expect(buttons()).toEqual(["Calculate only this one again", "Not now"]);
+  expect(screen.getByRole("status").textContent).toContain("1 of them asks for something that is no longer in your data");
+  rerender(at({ onCheck: true }, [gone]));
+  expect(buttons()).toEqual(["Not now"]);
+});
+
+it("says before a change what it reaches", () => {
+  const steps = [item("1", "a"), item("2", "a")] as unknown as Touched["step"][];
+  const wouldTouch = vi.fn((next: Preparation): Touched[] => (next.missing.length > 0 ? [{ step: steps[0], changed: [] }] : []));
+  const at = (results: number, next: Preparation) => (
+    <I18nProvider>
+      <DataTodayContext.Provider value={{ files: () => null, old: [], preparedNow: () => null, again, results, wouldTouch, hypothesesOf: (some) => (some.length > 0 ? [1, 4] : []) }}>
+        <Reaches next={next} />
+      </DataTodayContext.Provider>
+    </I18nProvider>
+  );
+  const { container, rerender } = render(at(2, { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] }));
+  expect(container.textContent).toBe("Saved results that this reaches: 1 of 2. Their numbers stay until you calculate them again. Hypotheses that rest on them: 1, 4.");
+  rerender(at(2, NO_PREPARATION));
+  expect(container.textContent?.trim()).toBe("This reaches none of your saved results.");
+  // Before the first result there is nothing to reach.
+  rerender(at(0, NO_PREPARATION));
+  expect(container.textContent).toBe("");
 });
 
 it("says at the result itself which decisions are others now", () => {

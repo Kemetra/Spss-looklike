@@ -713,6 +713,18 @@ fn rehearse_study(state: State<'_, AppState>, plan: RehearsalPlan) -> Result<Pla
 }
 
 #[tauri::command(async)]
+fn groups_apart(
+    state: State<'_, AppState>,
+    request: DataAnalysisRequest,
+    column: String,
+) -> Result<Vec<thesis_studio_core::apart::GroupApart>, String> {
+    state
+        .service
+        .groups_apart(&request, &column)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_data_analysis(
     state: State<'_, AppState>,
     request: DataAnalysisRequest,
@@ -1019,6 +1031,7 @@ pub fn run() {
     if !start::window_can_open() {
         return;
     }
+    thesis_studio_core::runner::no_system_messages();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -1043,6 +1056,10 @@ pub fn run() {
             // Libraries are large, so they stay out of the folder that Windows may copy between computers.
             if let Ok(local) = app.path().app_local_data_dir() {
                 service.set_library_root(local.join("r-library"));
+            }
+            // The Windows installer brings R and the most used libraries (scripts/r_runtime.py).
+            if let Ok(resources) = app.path().resource_dir() {
+                service.set_own_r(resources.join("r-runtime"));
             }
             let service = Arc::new(service);
             // Ask R early, so the first study opens without waiting for it.
@@ -1127,6 +1144,7 @@ pub fn run() {
             plan_sample_size,
             rehearse_study,
             run_data_analysis,
+            groups_apart,
             analyse_published,
             start_script,
             start_library_job,

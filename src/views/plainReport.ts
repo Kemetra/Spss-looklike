@@ -1,5 +1,7 @@
 import type { AnalysisReport, Bars, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
+import { apartName, peopleOfStudy } from "./apartReport";
+import { limitsOf } from "./chapterCautions";
 import { cell, find, findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { scaleOf } from "./scaleName";
@@ -225,6 +227,11 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     silent = true;
     say.push(L("This part has no short answer that keeps its meaning. Its details are in the thesis.", "ليس لهذا الجزء إجابة قصيرة تحفظ معناه، وتفاصيله في الرسالة."));
   }
+  const { only } = result;
+  if (only) {
+    if (!ask.endsWith(apartName(result))) ask += apartName(result);
+    say.unshift(L(`This is about ${quote(only.text)} alone. It does not say how the other groups answered, or whether they differ.`, `هذا عن ${quote(only.text)} وحدها. ولا يقول كيف أجابت المجموعات الأخرى، ولا إن كانت مختلفة.`));
+  }
   return { ask, bars, say, clear: analysis === "profiles" ? null : clear, silent };
 }
 
@@ -235,7 +242,7 @@ export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale
   const blocks: ReportBlock[] = [];
   const say = (text: string, tone?: "note") => blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
   if (study.trim()) say(L(`This page is about the study “${study.trim()}”.`, `هذه الصفحة عن دراسة «${study.trim()}».`));
-  const people = Math.max(0, ...chosen.filter((i) => i.result.analysis !== "published").map((i) => i.result.rowsTotal));
+  const people = Math.max(0, ...chosen.filter((i) => i.result.analysis !== "published").map((i) => peopleOfStudy(i.result)));
   if (people > 0) say(L(`People who took part: ${people}.`, `عدد المشاركين: ${people}.`));
   say(L("[Why this study matters, in one or two sentences]", "[أهمية هذه الدراسة في جملة أو جملتين]"));
   // One question for all axes, not the same question once for each of them.
@@ -247,7 +254,7 @@ export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale
   for (const { result } of chosen) {
     if (gathered.some((g) => g.result === result)) {
       if (gathered[0].result !== result) continue;
-      const names = (enough: boolean) => gathered.filter((g) => g.enough === enough).map((g) => L(`“${g.axis}” (${g.items} items)`, `«${g.axis}» (عدد فقراته ${g.items})`)).join(L(", ", "، "));
+      const names = (enough: boolean) => gathered.filter((g) => g.enough === enough).map((g) => L(`“${g.axis}”${apartName(g.result)} (${g.items} items)`, `«${g.axis}»${apartName(g.result)} (عدد فقراته ${g.items})`)).join(L(", ", "، "));
       blocks.push({ type: "heading", level: 2, text: L("Do the items of each axis agree with one another?", "هل تتفق فقرات كل محور مع بعضها؟") });
       if (names(true)) say(L(`Yes, as far as is usually asked, in: ${names(true)}. People who score high on one of the items of an axis tend to score high on its others.`, `نعم، بالقدر المطلوب عادة، في: ${names(true)}. فمن يرتفع في إحدى فقرات المحور يميل إلى الارتفاع في باقيها.`));
       if (names(false)) say(L(`Less than is usually asked, in: ${names(false)}. The average of such an axis is therefore less dependable.`, `أقل من القدر المطلوب عادة، في: ${names(false)}. ولذلك فمتوسط المحور أقل دقة.`));
@@ -257,6 +264,7 @@ export function buildPlain(chosen: AnalysisItem[], study: string, locale: Locale
     blocks.push({ type: "heading", level: 2, text: plain.ask });
     if (plain.bars) blocks.push({ type: "bars", ...plain.bars });
     plain.say.forEach((text) => say(text));
+    if (plain.clear !== null && limitsOf(result, locale).length > 0) say(L("This answer is less certain than it looks. The thesis says why.", "هذه الإجابة أقل تأكيدًا مما تبدو، والرسالة تذكر السبب."));
   }
   if (chosen.some((i) => findingsOf(i.result, locale).length > 0)) {
     say(L("“Clear” here means: if there were really nothing there, chance alone would give such a result less than 5 times in every 100.", "المقصود بكلمة «واضح»: لو لم يكن هناك شيء في الحقيقة، لظهرت نتيجة كهذه بالمصادفة أقل من 5 مرات في كل 100 مرة."), "note");

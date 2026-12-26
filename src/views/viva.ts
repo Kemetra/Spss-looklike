@@ -119,7 +119,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   // The study. Numbers typed from another study say nothing about this sample.
   const own = used.filter((i) => i.result.analysis !== "published" && i.result.rowsTotal > 0);
   if (own.length > 0) {
-    const counted = (i: AnalysisItem) => from(i, L(`${i.result.rowsUsed} of the ${i.result.rowsTotal} rows of the file`, `${i.result.rowsUsed} من ${i.result.rowsTotal} صفًا في الملف`));
+    const counted = (i: AnalysisItem) => from(i, i.result.only ? L(`${i.result.rowsUsed} of the ${i.result.rowsTotal} people of one group`, `${i.result.rowsUsed} من ${i.result.rowsTotal} في مجموعة واحدة`) : L(`${i.result.rowsUsed} of the ${i.result.rowsTotal} rows of the file`, `${i.result.rowsUsed} من ${i.result.rowsTotal} صفًا في الملف`));
     const most = Math.max(...own.map((i) => i.result.rowsUsed));
     add("study", "sample", L(`Your results rest on ${most} cases. Is that enough, and whom do they represent?`, `نتائجك مبنية على ${most} حالة. هل هذا العدد كافٍ؟ ومن الذين تمثلهم؟`), own.map(counted), [
       L("The population, and how the participants were chosen from it.", "مجتمع الدراسة، وكيف تم اختيار المشاركين منه."),

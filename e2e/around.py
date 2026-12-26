@@ -86,10 +86,14 @@ def main():
             chooser = page.get_by_role("region", name="أي تحليل أحتاج؟")
             expect(chooser.locator(".pp-ask")).to_have_text("ماذا تريد أن تعرف؟")
             shot("1-question")
+            expect(chooser).to_contain_text("لا تختر الأقرب")
             for option in ("هل يوجد فرق؟", "أشخاص مختلفون في كل مجموعة", "رقم واحد لكل شخص", "عمودان معًا"):
                 chooser.locator(".pp-option", has=page.get_by_text(option, exact=True)).focus()
                 page.keyboard.press("Enter")
                 expect(chooser.locator(".pp-ask")).to_be_focused()
+            # The advice says what it needs and what these questions do not know.
+            expect(chooser.locator(".guide-facts")).to_contain_text("انتبه")
+            expect(chooser).to_contain_text("هذه الأسئلة لا تنظر إلى بياناتك ولا إلى نتائجك")
             shot("2-advice")
             chooser.get_by_role("button", name="رقم واحد لكل شخص").click()
             expect(chooser.locator(".pp-ask")).to_have_text("ما الذي تقارنه بينهم؟")

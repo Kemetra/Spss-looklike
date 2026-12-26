@@ -1,5 +1,5 @@
 # Makes a GitHub Windows machine like the computer of a person who has neither R nor WebView2, and that
-# cannot download WebView2. Only for throw-away machines: it removes programs.
+# cannot download either of them. Only for throw-away machines: it removes programs.
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'This removes programs. It runs only on GitHub machines.' }
 
@@ -10,8 +10,9 @@ foreach ($key in 'HKLM:\SOFTWARE\R-core', 'HKLM:\SOFTWARE\WOW6432Node\R-core', '
 
 & "$PSScriptRoot/remove_webview2.ps1"
 
-# The installer must bring WebView2 itself. A download would be a dead end for a person without internet.
-$hosts = 'go.microsoft.com', 'msedge.sf.dl.delivery.mp.microsoft.com', 'msedge.api.cdp.microsoft.com', 'msedge.f.tlu.dl.delivery.mp.microsoft.com', 'msedge.b.tlu.dl.delivery.mp.microsoft.com'
+# The installer must bring WebView2 and R itself. A download would be a dead end for a person without internet.
+# The journey takes the lines about R out again when it comes to an R that the person installs.
+$hosts = 'cran.r-project.org', 'cloud.r-project.org', 'go.microsoft.com', 'msedge.sf.dl.delivery.mp.microsoft.com', 'msedge.api.cdp.microsoft.com', 'msedge.f.tlu.dl.delivery.mp.microsoft.com', 'msedge.b.tlu.dl.delivery.mp.microsoft.com'
 Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" ($hosts | ForEach-Object { "`r`n0.0.0.0 $_" })
 Clear-DnsClientCache
 
@@ -19,3 +20,6 @@ Clear-DnsClientCache
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
 New-Item -Path $policy -Force | Out-Null
 New-ItemProperty -Path $policy -Name 'thesis-studio.exe' -Value '--remote-debugging-port=9222' | Out-Null
+
+# Windows allows a path of 260 letters on a person's computer. On GitHub's machine that limit is lifted.
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 0

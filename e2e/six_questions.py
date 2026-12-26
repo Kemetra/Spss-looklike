@@ -95,7 +95,7 @@ def main():
             page.get_by_label("لا، أشخاص مختلفون").check()
             run("2-no-limit", "أم أن المعلومات لا تكفي؟")
             limit = page.get_by_label("أصغر فرق يهمك")
-            page.locator(".an-more > summary").click()
+            page.locator(".an-more > summary", has_text="اختيارات إضافية").click()
             limit.fill("30")
             expect(result).to_contain_text("يهمك: فترة الثقة 95% من")
             limit.fill("0.01")

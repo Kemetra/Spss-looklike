@@ -1,4 +1,5 @@
 pub mod adapters;
+pub mod apart;
 pub mod archive;
 pub mod column_look;
 pub mod comments_file;
