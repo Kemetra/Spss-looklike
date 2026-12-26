@@ -1,5 +1,5 @@
-//! Answers mended inside the app: words among numbers, and one answer written in several ways. The
-//! expected numbers were worked out by hand.
+//! Answers mended inside the app: words among numbers, one answer written in several ways, and answers put
+//! together in a group. The expected numbers were worked out by hand.
 
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -328,5 +328,164 @@ fn the_r_code_and_the_result_repeat_the_decisions() {
                 {"type": "numbers", "column": "الدرجة", "given": [], "none": ["لم يحضر"], "cells": 1},
             ])
         );
+    }
+}
+
+const DEGREES: &str = "المؤهل,الدرجة
+ثانوي,10
+بكالوريوس,12
+ماجستير,15
+دكتوراه,17
+بكالوريوس,13
+ماجستير,16
+ثانوي,9
+دكتوراه,18
+بكالوريوس,11
+ثانوي,8
+";
+
+fn group(texts: &[&str], to: &str) -> Value {
+    json!({"type": "same", "column": "V1", "texts": texts, "to": to, "grouped": true})
+}
+
+fn pairs(all: &[(&str, usize)]) -> Vec<(String, usize)> {
+    all.iter().map(|(t, n)| (t.to_string(), *n)).collect()
+}
+
+/// The same people, with the numbers and words of an SPSS file. 9 has no word.
+fn coded() -> Arc<Dataset> {
+    let mut text = DEGREES.to_string();
+    for (word, code) in [
+        ("ثانوي", "1"),
+        ("بكالوريوس", "2"),
+        ("ماجستير", "3"),
+        ("دكتوراه", "4"),
+    ] {
+        text = text.replace(word, code);
+    }
+    let mut data = load_built_in_csv("f.csv", (text + "9,14\n").as_bytes()).unwrap();
+    let words = ["ثانوي", "بكالوريوس", "ماجستير", "دكتوراه", "أخرى"];
+    data.columns[0].labels = (1..).zip(words.map(String::from)).collect();
+    data.summary.columns[0].labelled = true;
+    Arc::new(prepare(&Arc::new(data), &Preparation::default()).unwrap())
+}
+
+#[test]
+fn different_answers_become_a_group_with_a_name() {
+    let file = open(DEGREES);
+    let higher = group(&["ماجستير", "دكتوراه"], "دراسات عليا");
+    let data = mended(&file, json!({"mends": [higher]})).unwrap();
+    assert_eq!(
+        answers(&data, "V1"),
+        pairs(&[("بكالوريوس", 3), ("ثانوي", 3), ("دراسات عليا", 4)])
+    );
+    // A second group can hold the first one, and a group can keep the name of one of its answers.
+    let all = json!({"mends": [higher, group(&["دراسات عليا", "بكالوريوس"], "بكالوريوس")]});
+    assert_eq!(
+        answers(&mended(&file, all).unwrap(), "V1"),
+        pairs(&[("بكالوريوس", 7), ("ثانوي", 3)])
+    );
+    // Those who were left out by their own answer stay out.
+    let out = json!([{"type": "answer", "column": "V1", "text": "دكتوراه"}]);
+    let kept = mended(&file, json!({"mends": [higher], "excluded": out})).unwrap();
+    assert_eq!(kept.summary.rows, 8);
+    // Another answer never joins without a word about it.
+    let taken = group(&["ماجستير", "دكتوراه"], "ثانوي");
+    assert_eq!(
+        code(mended(&file, json!({"mends": [taken]}))),
+        ("mend_taken".into(), "المؤهل: ثانوي".into())
+    );
+    for wrong in [
+        group(&["ماجستير"], "س"),
+        group(&["ماجستير", "دكتوراه"], " "),
+    ] {
+        assert!(matches!(
+            mended(&file, json!({"mends": [wrong]})),
+            Err(CoreError::InvalidArgument(_))
+        ));
+    }
+}
+
+#[test]
+fn the_numbers_of_an_spss_file_can_be_a_group_too() {
+    let file = coded();
+    let higher = group(&["ماجستير", "دكتوراه"], "دراسات عليا");
+    let data = mended(&file, json!({"mends": [higher]})).unwrap();
+    let about = &data.summary.columns[0];
+    assert_eq!((about.kind, about.labelled), (ColumnKind::Numeric, true));
+    assert_eq!(
+        values(&data, "V1"),
+        [1, 2, 3, 3, 2, 3, 1, 3, 2, 1, 9].map(|v| Some(v as f64)),
+        "the other answers keep their numbers"
+    );
+    assert_eq!(
+        answers(&data, "V1"),
+        pairs(&[("ثانوي", 3), ("بكالوريوس", 3), ("دراسات عليا", 4), ("9", 1)])
+    );
+    let named = group(&["بكالوريوس", "ثانوي"], "بكالوريوس");
+    let data = mended(
+        &file,
+        json!({"mends": [higher, named, group(&["دراسات عليا", "9"], "غير ذلك")]}),
+    )
+    .unwrap();
+    assert_eq!(
+        answers(&data, "V1"),
+        pairs(&[("بكالوريوس", 6), ("غير ذلك", 5)])
+    );
+    // A number without words is no group, and words that nobody chose are no answer.
+    let amount = json!({"type": "same", "column": "V2", "texts": ["10", "12"], "to": "قليل", "grouped": true});
+    assert_eq!(
+        code(mended(&file, json!({"mends": [amount]}))),
+        ("not_words".into(), "الدرجة".into())
+    );
+    assert_eq!(
+        code(mended(
+            &file,
+            json!({"mends": [group(&["أخرى", "دبلوم"], "س")]})
+        ))
+        .0,
+        "mend_unknown"
+    );
+}
+
+#[test]
+fn the_r_code_puts_the_same_answers_together() {
+    let Some(rscript) = find_rscript_executable(None) else {
+        return;
+    };
+    let mends = json!([
+        group(&["ماجستير", "دكتوراه"], "دراسات عليا"),
+        group(&["دراسات عليا", "بكالوريوس"], "جامعي")
+    ]);
+    let ask: RCodeRequest = serde_json::from_value(json!({
+        "path": null, "sheet": null, "encoding": null, "sha256": "", "sampleLocale": "ar", "locale": "ar",
+        "request": {"token": "", "analysis": "compare_groups", "outcome": "V2", "group": "V1", "variables": [], "missingCodes": []},
+        "preparation": {"mends": mends, "excluded": [{"type": "range", "column": "V2", "above": 17.5}]},
+    }))
+    .unwrap();
+    for (file, line) in [
+        (
+            open(DEGREES),
+            "%in% c(\"ماجستير\", \"دكتوراه\")] <- \"دراسات عليا\"",
+        ),
+        (coded(), "%in% c(4)] <- 3"),
+    ] {
+        let mut ask = ask.clone();
+        if line.contains("c(4)") {
+            let nobody = json!({"type": "answer", "column": "V1", "text": "9"});
+            ask.preparation
+                .excluded
+                .push(serde_json::from_value(nobody).unwrap());
+        }
+        let (first, own) = scripts(&file, &ask, &rscript, false).unwrap();
+        for script in [first.unwrap(), own.unwrap()] {
+            assert_eq!(script.same, script.numbers, "{}", script.code);
+            assert!(script.code.contains(line), "{}", script.code);
+            let record = serde_json::to_value(&script.result.preparation.mended).unwrap();
+            assert_eq!(
+                record[0],
+                json!({"type": "same", "column": "المؤهل", "texts": ["ماجستير", "دكتوراه"], "to": "دراسات عليا", "grouped": true})
+            );
+        }
     }
 }

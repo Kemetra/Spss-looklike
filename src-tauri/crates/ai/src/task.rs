@@ -205,6 +205,7 @@ pub enum Reply {
         leave_out: Vec<LeaveOut>,
         /// Columns whose people come back.
         bring_back: Vec<String>,
+        join: Vec<Join>,
         scales: Vec<ScaleChange>,
         /// With 0 for a new hypothesis, or the place of the hypothesis that gets another analysis.
         steps: Vec<Step>,
@@ -278,6 +279,16 @@ pub struct LeaveOut {
     pub above: Option<f64>,
     /// The words of the request that say who, exactly. Empty when they are not in it.
     pub quote: String,
+}
+
+/// Answers of one column that are to count as one.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Join {
+    pub column: String,
+    /// Answers as the request says them, as in `LeaveOut`.
+    pub answers: Vec<String>,
+    /// Empty when the request gives the group no name.
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -378,6 +389,10 @@ who into exact. For a numeric column put a limit in below to leave out everyone 
 above to leave out everyone over it. For other columns list in answers what those people answered, \
 as the request says it. Use an empty string for a limit and an empty list for answers that are not \
 needed. In bring_back, list the columns in left_out whose people are to come back. \
+In join, list the answers of one column that are to count as one answer: one answer that was written \
+in several ways, or groups to put together, such as two degrees. List them in answers as the request \
+says them, and copy the name that the request gives the group into name, or use an empty string when \
+it gives none. Nobody leaves the study by this. \
 In scales, name a scale by its key, with the keys of the columns to add to it in add and to take \
 out of it in remove. \
 In steps, propose one analysis from the listed analyses for each new question of the request, with \
@@ -669,6 +684,18 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
             Self::Change { .. } => object(&[
                 ("bring_back", between(0, MAX_CHANGES, text())),
                 ("cannot", between(0, MAX_CHANGES, text())),
+                (
+                    "join",
+                    between(
+                        0,
+                        MAX_CHANGES,
+                        object(&[
+                            ("answers", between(0, MAX_VARIABLES, text())),
+                            ("column", text()),
+                            ("name", text()),
+                        ]),
+                    ),
+                ),
                 (
                     "leave_out",
                     between(
@@ -1220,6 +1247,8 @@ struct RawChange {
     #[serde(default)]
     cannot: Vec<String>,
     #[serde(default)]
+    join: Vec<RawJoin>,
+    #[serde(default)]
     leave_out: Vec<RawLeaveOut>,
     #[serde(default)]
     note: String,
@@ -1227,6 +1256,15 @@ struct RawChange {
     scales: Vec<RawScaleChange>,
     #[serde(default)]
     steps: Vec<RawStep>,
+}
+
+#[derive(Deserialize)]
+struct RawJoin {
+    #[serde(default)]
+    answers: Vec<String>,
+    column: String,
+    #[serde(default)]
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -1284,12 +1322,23 @@ struct Known<'a> {
 fn read_change(raw: RawChange, request: &str, known: &Known) -> Reply {
     let asked = raw.bring_back.len()
         + raw.cannot.len()
+        + raw.join.len()
         + raw.leave_out.len()
         + raw.scales.len()
         + raw.steps.len();
     let column = |said: String| {
         let key = key_of(known.columns, said);
         known.columns.iter().find(|c| c.key == key)
+    };
+    let said = |list: Vec<String>| {
+        let mut answers: Vec<String> = Vec::new();
+        for answer in list {
+            let answer = answer.trim();
+            if !answer.is_empty() && !answers.iter().any(|a| a == answer) {
+                answers.push(answer.to_string());
+            }
+        }
+        answers
     };
 
     let mut leave_out: Vec<LeaveOut> = Vec::new();
@@ -1298,13 +1347,7 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Reply {
             continue;
         };
         let numeric = column.kind == "numeric";
-        let mut answers: Vec<String> = Vec::new();
-        for answer in people.answers {
-            let answer = answer.trim();
-            if !answer.is_empty() && !answers.iter().any(|a| a == answer) {
-                answers.push(answer.to_string());
-            }
-        }
+        let answers = said(people.answers);
         let limit = |limit: Limit| limit.value().filter(|_| numeric);
         let (below, above) = (limit(people.below), limit(people.above));
         // Without a word about who, there is still a column to choose in.
@@ -1318,6 +1361,22 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Reply {
                     .unwrap_or_default()
                     .to_string(),
             });
+        }
+    }
+
+    let mut join: Vec<Join> = Vec::new();
+    for group in raw.join {
+        let Some(column) = column(group.column) else {
+            continue;
+        };
+        let group = Join {
+            column: column.key.clone(),
+            answers: said(group.answers),
+            name: group.name.trim().to_string(),
+        };
+        // One column can get two groups, but not the same one twice.
+        if join.len() < MAX_CHANGES && !join.contains(&group) {
+            join.push(group);
         }
     }
 
@@ -1365,11 +1424,13 @@ fn read_change(raw: RawChange, request: &str, known: &Known) -> Reply {
         })
         .map(str::to_string)
         .collect();
-    let kept = bring_back.len() + cannot.len() + leave_out.len() + scales.len() + steps.len();
+    let kept =
+        bring_back.len() + cannot.len() + join.len() + leave_out.len() + scales.len() + steps.len();
     Reply::Change {
         dropped: asked - kept,
         leave_out,
         bring_back,
+        join,
         scales,
         steps,
         cannot,

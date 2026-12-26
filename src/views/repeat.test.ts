@@ -41,7 +41,45 @@ beforeEach(() => {
   prepare.mockReset().mockImplementation(async () => ({ ...now, token: `p${++n}` }));
   run.mockReset().mockImplementation(async (request) => answerTo(request));
 });
-const again = async (s: Step, renames = {}) => repeatStep(s, await reopen(source, {}), renames);
+const again = async (s: Step, renames = {}, next?: Preparation) => repeatStep(s, await reopen(source, {}), renames, { next });
+
+describe("after answers of the same file were put together", () => {
+  const texts = (...all: string[]) => ({ kind: "text" as const, categorical: true, distinct: all.length, answers: all.map((text, i) => ({ value: i + 1, text, count: 30 })) });
+  const apart = file(["passed", "score", "degree", "age"], "old", { passed: texts("fail", "late", "pass"), degree: texts("Bachelor", "Doctorate", "Master") });
+  const next = (column: string, all: string[], to: string): Preparation => ({ ...NO_PREPARATION, mends: [{ type: "same", column, texts: all, to, grouped: true }] });
+  const event = (code: string, text: string): Partial<DataAnalysisResult> => ({ notes: [{ code: "event", detail: { key: `V1=${code}`, names: [text] } }] });
+  const waiting = step({ kind: "waiting", outcome: "V2", others: ["V1"], chosen: [], event: "3" }, NO_PREPARATION, file(["passed", "score"], "old", { passed: texts("fail", "late", "pass") }), event("3", "pass"));
+
+  it("asks about the same answer under its new number", async () => {
+    now = file(["passed", "score"], "old", { passed: texts("not passed", "pass") });
+    run.mockImplementation(async (r) => answerTo(r, event("2", "pass")));
+    const { made } = await again(waiting, {}, next("V1", ["fail", "late"], "not passed"));
+    expect(prepare.mock.lastCall![1].mends).toHaveLength(1);
+    expect(run.mock.lastCall![0].event).toBe(2);
+    expect(made.work.preparation?.mends).toHaveLength(1);
+  });
+
+  it("follows an answer into the group that it is in now, and refuses one that stands for something else", async () => {
+    now = file(["passed", "score"], "old", { passed: texts("fail", "in the end") });
+    const mended = next("V1", ["late", "pass"], "in the end");
+    run.mockImplementation(async (r) => answerTo(r, event("2", "in the end")));
+    await again(waiting, {}, mended);
+    expect(run.mock.lastCall![0].event).toBe(2);
+    run.mockImplementation(async (r) => answerTo(r, event("2", "fail")));
+    await expect(again(waiting, {}, mended)).rejects.toMatchObject({ code: "answers_gone" });
+  });
+
+  it("counts two answers of a table as one row when they are one now", async () => {
+    const table = (...names: string[]): Partial<DataAnalysisResult> => ({ tables: [{ id: "answer_counts", subject: null, columns: [{ key: "n", names: [] }], rows: names.map((n, i) => ({ label: { key: `V3=${i + 1}`, names: [n] }, cells: [30] })) }] });
+    const counted = step({ chosen: ["V2", "V4"] }, NO_PREPARATION, apart, table("Bachelor", "Doctorate", "Master"));
+    now = apart;
+    const mended = next("V3", ["Doctorate", "Master"], "Higher");
+    run.mockImplementation(async (r) => answerTo(r, table("Bachelor", "Higher")));
+    await expect(again(counted, {}, mended)).resolves.toBeTruthy();
+    run.mockImplementation(async (r) => answerTo(r, table("Higher", "Bachelor")));
+    await expect(again(counted, {}, mended)).rejects.toMatchObject({ code: "answers_gone" });
+  });
+});
 
 describe("repeating one result", () => {
   it("asks exactly the same of the same file", async () => {

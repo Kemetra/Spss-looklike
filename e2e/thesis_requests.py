@@ -26,6 +26,7 @@ BRIDGE, UI = 14721, 14722
 YEARS = "سنوات الخبرة"
 REQUEST = "استبعد من خبرتهم أقل من سنة، وأضف الفروق في المناخ المدرسي حسب المؤهل، وكبّر خط الجداول"
 COMMENT = "احذف فقرة ترك العمل من محور الرضا الوظيفي"
+GROUPS = "ادمج الماجستير والدكتوراه في فئة واحدة اسمها دراسات عليا"
 of = lambda analysis, outcome, group: {"hypothesis": 0, "analysis": analysis, "outcome": outcome, "group": group, "variables": [], "aim": "تقارن متوسطات ثلاث مجموعات."}
 
 
@@ -50,16 +51,18 @@ def write_answers(path):
 
 
 def said(content):
-    """What a careful assistant would say. The two requests are told apart by their words."""
+    """What a careful assistant would say. The requests are told apart by their words."""
     study = json.loads(content)
     if "plan" in study:
         return map_reply(content)
     axes = {s["name"]: s["key"] for s in study["scales"]}
     items = {c["key"]: c["name"] for c in study["columns"]}
-    empty = {"bring_back": [], "cannot": [], "leave_out": [], "note": "", "scales": [], "steps": []}
+    empty = {"bring_back": [], "cannot": [], "join": [], "leave_out": [], "note": "", "scales": [], "steps": []}
     if study["request"] == COMMENT:
         [scale] = [s for s in study["scales"] if s["name"] == "الرضا الوظيفي"]
         return {**empty, "scales": [{"add": [], "remove": [k for k in scale["items"] if "ترك" in items[k]], "scale": scale["key"]}]}
+    if study["request"] == GROUPS:
+        return {**empty, "join": [{"answers": ["الماجستير", "الدكتوراه"], "column": "المؤهل العلمي", "name": "دراسات عليا"}]}
     out = {"above": "", "answers": [], "below": "1", "column": YEARS, "exact": "من خبرتهم أقل من سنة"}
     return {**empty, "leave_out": [out], "cannot": ["كبّر خط الجداول"], "steps": [of("compare_groups", axes["المناخ المدرسي"], "المؤهل العلمي")]}
 
@@ -215,10 +218,36 @@ def main():
             assert numbers() == at_first, (numbers(), at_first)
             shot("7-back")
 
-            # 7. Without the assistant, from lists.
+            # 7. Two answers become one group. Only the results that use the column are made again, and the way back is open.
+            bar = page.locator(".rq-foot textarea")
+            bar.fill(GROUPS)
+            bar.press("Enter")
+            send.click()
+            expect(change).to_contain_text("في «المؤهل العلمي» تصبح «دكتوراه»، «ماجستير» فئة واحدة: «دراسات عليا»")
+            expect(change).to_contain_text("مجموعات «المؤهل العلمي» تصبح 2 بدلًا من 3")
+            expect(change).to_contain_text("يُعاد حساب تحليل واحد")
+            expect(button("موافق، نفّذ التغييرات")).to_be_enabled()
+            fits("8-groups")
+            page.get_by_role("button", name="عدّل: في «المؤهل العلمي»").click()
+            shot("9-groups-editor")
+            page.get_by_role("button", name="تم: في «المؤهل العلمي»").click()
+            button("موافق، نفّذ التغييرات").click()
+            button("شاهد النتائج").click(timeout=120000)
+            third = numbers()
+            assert len(third) == len(at_first) and sum(a != b for a, b in zip(third, at_first)) == 1, (at_first, third)
+            word.unlink()
+            button("احفظ الفصل في Word").click()
+            page.get_by_text("تم الحفظ").wait_for()
+            text = "\n".join(p.text for p in Document(word).paragraphs)
+            for words in ("جُمعت في «المؤهل العلمي» هذه الإجابات وتُحسب إجابة واحدة باسم «دراسات عليا»: «دكتوراه»، «ماجستير»",):
+                assert words in text, (words, text)
+            button("ارجع إلى ما قبل هذا التعديل").click()
+            expect(last).to_have_count(0, timeout=60000)
+            assert numbers() == at_first, (numbers(), at_first)
+
+            # 8. Without the assistant, from lists.
             page.evaluate("localStorage.removeItem('thesis-studio-ai')")
             sent = len(first.seen)
-            bar = page.locator(".rq-foot textarea")
             bar.fill("استبعد حملة الدكتوراه")
             bar.press("Enter")
             button("اختر التغييرات").click()
@@ -228,7 +257,7 @@ def main():
             expect(change).to_contain_text("المؤهل العلمي = دكتوراه")
             expect(change).to_contain_text("مجموعات «المؤهل العلمي» تصبح 2 بدلًا من 3")
             expect(button("موافق، نفّذ التغييرات")).to_be_enabled()
-            fits("8-alone")
+            fits("10-alone")
             button("لا تغيّر شيئًا").click()
             expect(rows).to_have_count(5)
             assert len(first.seen) == sent, "the assistant is off"

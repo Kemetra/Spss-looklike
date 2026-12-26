@@ -3,7 +3,7 @@ import type { AiChangeReply } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { isStep, reopen, repeatStep } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
-import { changesOfReply, choicesOf, describes, effectOf, hasSeen, isChange, isWhole, knownAnswers, linkedSteps, questionsAbout, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import { changesOfReply, choicesOf, describes, effectOf, followAnswers, hasSeen, isChange, isWhole, knownAnswers, linkedSteps, questionsAbout, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { sameHypothesis } from "./planText";
 import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -64,11 +64,18 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     last.current = file;
   }, [file]);
 
+  /** The columns that the new analyses of the list were chosen in. */
+  const chosenIn = useRef<Pick<Effect, "data" | "preparation"> | null>(null);
+
   const open = draft?.state === "open";
   // Words touch nothing, so typing them does not ask again.
   const parts = open ? JSON.stringify(draft.changes.map((c) => (c.type === "test" ? { ...c, text: "", reason: "" } : c))) : null;
   const id = draft?.id;
-  useEffect(() => setEffect(null), [id]);
+  const forget = () => {
+    setEffect(null);
+    chosenIn.current = null;
+  };
+  useEffect(forget, [id]);
   useEffect(() => {
     if (parts === null || !data) return;
     let current = true;
@@ -76,7 +83,16 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     setError(null);
     effectOf(chapter ?? NEW_CHAPTER, items, data, preparation, JSON.parse(parts) as MapChange[], entry)
       .then(
-        (e) => current && setEffect(e),
+        (e) => {
+          if (!current) return;
+          setEffect(e);
+          const was = chosenIn.current ?? { data, preparation };
+          chosenIn.current = e;
+          setDraft((d) => {
+            const changes = d?.state === "open" ? followAnswers(d.changes, was, e) : null;
+            return d && changes ? { ...d, changes } : d;
+          });
+        },
         (e) => {
           if (!current) return;
           setEffect(null);
@@ -91,7 +107,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
 
   const steps = data && chapter ? linkedSteps(chapter, items, data, entry) : [];
   const questions = draft && data ? questionsAbout(effect?.data ?? data, draft.changes, draft.answers) : null;
-  const whole = draft && data ? draft.changes.every((c) => isWhole(c, effect?.data ?? data, draft.answers)) : false;
+  const whole = draft && data ? draft.changes.every((c) => isWhole(c, data, draft.answers, effect?.data)) : false;
   const ready = open && !looking && effect !== null && whole && draft.changes.length > 0 && (questions?.open ?? 0) === 0;
 
   const edit = (change: (draft: Draft) => Partial<Draft>) => setDraft((d) => (d && d.state !== "running" ? { ...d, ...change(d) } : d));
@@ -103,9 +119,9 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     setError(null);
     setDraft({ id: crypto.randomUUID(), request, from, state: "words", changes: [], answers: knownAnswers(steps), why: "", cannot: [], note: "", dropped: 0, progress: {} });
   };
-  const receive = (reply: AiChangeReply, sentence: (choices: ChangeOf<"test">["choices"]) => string) => {
+  const receive = (reply: AiChangeReply, sentence: (choices: ChangeOf<"test">["choices"]) => string, locale: "ar" | "en") => {
     if (!data) return;
-    const read = changesOfReply(reply, data, preparation, chapter?.hypotheses ?? [], sentence);
+    const read = changesOfReply(reply, data, preparation, chapter?.hypotheses ?? [], sentence, locale);
     edit(() => ({ state: "open", changes: read.changes, dropped: read.dropped, cannot: reply.cannot, note: reply.note }));
   };
 
@@ -120,7 +136,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       if (!item || !isStep(item)) continue;
       onEach(id, { state: "running", error: null });
       try {
-        const { result, made } = await repeatStep({ ...item, made: { ...item.made, work: { ...item.made.work, preparation: next } } }, opened, {});
+        const { result, made } = await repeatStep(item, opened, {}, { next });
         if (left()) return;
         outputs.addRepeated(id, result, made, {}, null);
         onEach(id, { state: "done", error: null });
@@ -166,6 +182,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       out: (effect.data.excluded?.answers ?? []).filter((a) => draft.changes.some((c) => c.type === "leave_out" && names(data, [c.column])[0] === a.column && (a.side ? String(c[a.side]) === a.text : c.answers.includes(a.text)))),
       back: names(data, draft.changes.filter(isChange("bring_back")).map((c) => c.column)),
       scales: draft.changes.filter(isChange("scale")).map((c) => ({ name: preparation.axes.find((a) => a.key === c.key)?.name ?? "", added: names(data, Object.keys(c.turn)), removed: names(data, c.remove) })),
+      joined: draft.changes.filter(isChange("join")).map((c) => ({ column: names(data, [c.column])[0], texts: c.texts, to: c.to.trim() })),
       added: [...own.values()],
       replaced: tests.flatMap((c) => (c.hypothesis ? [{ hypothesis: c.hypothesis, results: chapter?.hypotheses.find((h) => h.id === c.hypothesis)?.results ?? [] }] : [])),
       described: [],
@@ -252,7 +269,10 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     /** The list without the assistant, to be filled by hand. */
     byHand: () => edit(() => ({ state: "open" })),
     /** Back to the words of the request. */
-    rewrite: () => edit(() => ({ state: "words", changes: [], cannot: [], note: "", dropped: 0 })),
+    rewrite: () => {
+      edit(() => ({ state: "words", changes: [], cannot: [], note: "", dropped: 0 }));
+      forget();
+    },
     say: (request: string) => edit(() => ({ request })),
     setWhy: (why: string) => edit(() => ({ why })),
     answer: (change: Partial<MapAnswers>) => edit((d) => ({ answers: { ...d.answers, ...change } })),

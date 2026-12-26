@@ -19,7 +19,7 @@ const en = {
   join: "Make them one answer",
   joinColumn: (column: string, to: string) => `Make them one answer: ${column}, “${to}”`,
   way: (text: string, n: number) => `“${text}” (${n})`,
-  title: "Answers you mended",
+  title: "Answers you mended or put together",
   hint: "Your file stays as it is. Every result that uses these columns says what you did.",
   undo: "Undo",
   readAlready: "You already read the written answers of this column, and your ticks go with the words as they are now. To undo this, first delete its ideas in “Prepare the questionnaire”.",
@@ -28,6 +28,16 @@ const en = {
   noAnswer: (words: string) => `Without an answer: ${words}.`,
   became: (texts: string, to: string) => `${texts} became ${to}.`,
   goThere: "Say what they mean",
+  groupHint: "Small groups can be put together in one group with a name.",
+  group: "Put groups together",
+  groupIt: (column: string) => `Put groups of “${column}” together`,
+  groupColumn: "Column",
+  pick: "Choose...",
+  groupAnswers: "The answers that become one group",
+  groupName: "The name of the group",
+  groupTaken: "The column has this answer already. Tick it too, or write another name.",
+  groupDone: "Make it one group",
+  cancel: "Cancel",
 };
 type Texts = typeof en;
 const ar: Texts = {
@@ -48,7 +58,7 @@ const ar: Texts = {
   join: "اجعلها إجابة واحدة",
   joinColumn: (column, to) => `اجعلها إجابة واحدة: ${column}، «${to}»`,
   way: (text, n) => `«${text}» (${n})`,
-  title: "إجابات صحّحتها",
+  title: "إجابات صحّحتها أو جمعتها",
   hint: "ملفك يبقى كما هو، وكل نتيجة تستخدم هذه الأعمدة تذكر ما فعلته.",
   undo: "تراجع",
   readAlready: "قرأت الإجابات المكتوبة في هذا العمود من قبل، وعلاماتك مرتبطة بالكلام كما هو الآن. للتراجع عن هذا، احذف أفكاره أولًا من «جهّز الاستبيان».",
@@ -57,6 +67,16 @@ const ar: Texts = {
   noAnswer: (words) => `بلا إجابة: ${words}.`,
   became: (texts, to) => `${texts} أصبحت ${to}.`,
   goThere: "حدّد معناها",
+  groupHint: "يمكنك جمع المجموعات الصغيرة في فئة واحدة لها اسم.",
+  group: "اجمعها في فئة واحدة",
+  groupIt: (column) => `اجمع فئات من «${column}» في فئة واحدة`,
+  groupColumn: "العمود",
+  pick: "اختر...",
+  groupAnswers: "الإجابات التي تصبح فئة واحدة",
+  groupName: "اسم الفئة",
+  groupTaken: "في العمود إجابة بهذا الاسم. ضع علامة عليها أيضًا، أو اكتب اسمًا آخر.",
+  groupDone: "اجعلها فئة واحدة",
+  cancel: "إلغاء",
 };
 export const mendsText = { en, ar };
 
@@ -85,6 +105,10 @@ export function sayMended(record: MendRecord, locale: "ar" | "en"): string {
   const quote = (s: string) => quoted(s, locale);
   const list = (all: string[]) => shortList(all, locale);
   const name = quote(record.column);
+  if (record.type === "same" && record.grouped) {
+    const all = list(record.texts.map(quote));
+    return isArabic ? `جُمعت في ${name} هذه الإجابات في فئة واحدة باسم ${quote(record.to)}: ${all}.` : `In ${name}, these answers were put together in one group, ${quote(record.to)}: ${all}.`;
+  }
   if (record.type === "same") {
     const ways = list(record.texts.map(quote));
     return isArabic ? `إجابة واحدة كانت مكتوبة بأكثر من شكل في ${name}: ${ways} حُسبت مع ${quote(record.to)}.` : `One answer was written in several ways in ${name}: ${ways} counted as ${quote(record.to)}.`;

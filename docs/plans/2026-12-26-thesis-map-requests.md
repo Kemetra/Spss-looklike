@@ -16,6 +16,7 @@ The second stage of the [thesis map](2026-12-25-thesis-map.md). The person write
 |---|---|---|
 | Leave people out | A column, and the words of the request that say who | The answers of that column to tick, or a limit for a number. The number of people. |
 | Bring people back | A column | What was left out before |
+| Answers put together | A column, the words of the request for its answers, and a name when it gives one | The answers of that column to tick, the number of people in the group, and the groups that are left. Ways of writing one answer keep the way that most people wrote. |
 | New analysis | An analysis with its columns, as on the map | The sentence of the hypothesis, which the person can write anew |
 | Another analysis for a hypothesis | The hypothesis, and an analysis with its columns | A note that the first result stays in Output |
 | Items of an axis | The axis, and the items to take out or to add | Which analyses use the axis |
@@ -34,6 +35,8 @@ A change that does not fit is dropped and counted, never repaired, as on the map
 
 - `Task::Change` in `crates/ai`: one request, with a reply that is a list of changes.
 - `Exclusion::Numbers` in `prepare.rs`: people below or above a limit in a column of numbers.
+- `Mend::Same` in `mend.rs`, with `grouped` for different answers under one name. The same form stands under "Small groups" on the page that checks the data.
+- `src/views/repeat.ts`: makes a result again with another preparation of the same file. Joined answers give the others new numbers, so a chosen answer is followed by its words, and a result about another answer is refused.
 - `src/views/mapChange.ts`: the list of changes, the preparation that follows from it, and what it touches. `try_preparation` counts the people and the groups without changing the open data.
 - `src/views/useMapChange.ts`: approves, runs the touched results again in their place (`addRepeated`), and adds the new ones.
 - `Chapter.changes`: what was changed after the results, for the sentences in the chapter and for the way back.
