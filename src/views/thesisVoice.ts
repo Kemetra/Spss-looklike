@@ -46,6 +46,9 @@ const ENGLISH: Rule[] = [
   ["Do not rely on this solution yet: ", "This solution is not dependable yet: "],
   [" Read the relationships with care until the model fits.", " Until the model fits, its relationships are uncertain."],
   ["so read it with the measures above", "so it is read together with the fit measures"],
+  [" Think again about whether they belong in one axis.", ""],
+  [/ If it measures the opposite, reverse its items first in “[^”]*”\./, " It may measure the opposite of the others."],
+  ["so the reason for it has to come from your theory", "so the reason for it has to come from the theory"],
   ["Trust the 95% intervals more than the P column.", "The 95% intervals are more dependable here than the P column."],
   [
     "Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
@@ -187,6 +190,8 @@ const ARABIC: Rule[] = [
   [" اذكر في الرسالة القاعدة التي استخدمتها.", ""],
   [" إذا لم يكن توزيع الأشخاص عشوائيًا، فاعتمد على الفرق بين التغيرات: لأن تثبيت المرة الأولى (تحليل التغاير) قد يُظهر عندها أثرًا سببه هذا الفرق وحده.", " وتثبيت المرة الأولى (تحليل التغاير) قد يُظهر أثرًا سببه هذا الفرق وحده إذا لم يكن توزيع الأشخاص عشوائيًا."],
   [" راجع معناها.", ""],
+  [" راجع هل من المناسب جمعها في محور واحد.", ""],
+  [/ إذا كان يقيس العكس، فاعكس درجات فقراته أولًا من «[^»]*»\./, " ربما يقيس العكس."],
   [/ إذا كانت صياغتها عكسية، فاعكس درجاتها أولًا من «[^»]*»\./, " قد تكون صياغتها عكسية."],
   ["تأكد أن أصحابها لا يختلفون عن الباقين.", "وقد يختلف أصحابها عن الباقين."],
   ["الجملة المكتوبة تعتمد على", "يعتمد التفسير على"],

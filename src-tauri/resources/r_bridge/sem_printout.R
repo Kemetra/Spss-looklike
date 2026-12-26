@@ -41,15 +41,22 @@ sem_score_weights <- function(M, R, head) {
     if (min(e$values) < 1e-10) stop("not positive")
     e$vectors %*% (e$values^by * t(e$vectors))
   }
+  # These two take a score from the items of its axis, so an axis made of axes has none.
+  with_items <- function(way) {
+    own <- colSums(M$L != 0) > 0
+    out <- matrix(NA_real_, nrow(M$L), ncol(M$L))
+    out[, own] <- way(M$L[, own, drop = FALSE], M$C[own, own, drop = FALSE])
+    out
+  }
   ways <- list(
     thurstone = function() W %*% M$LC,
-    bartlett = function() W %*% M$L %*% solve(crossprod(M$L, W %*% M$L)),
-    berge = function() {
-      half <- power(M$C, 0.5)
+    bartlett = function() with_items(function(L, C) W %*% L %*% solve(crossprod(L, W %*% L))),
+    berge = function() with_items(function(L, C) {
+      half <- power(C, 0.5)
       side <- power(R, -0.5)
-      G <- side %*% M$L %*% half
+      G <- side %*% L %*% half
       side %*% G %*% power(crossprod(G), -0.5) %*% half
-    }
+    })
   )
   Filter(Negate(is.null), lapply(ways, function(way) tryCatch(way(), error = function(e) NULL)))
 }
@@ -125,7 +132,7 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
   keys <- colnames(X)
   M <- fit$M
   z <- sem_standard(M)
-  head <- spread[vapply(m$items, function(b) b[[1L]], "")]
+  head <- spread[sem_first_items(m)]
   Y <- X * sqrt(n / (n - 1))
   value <- fit$x * units
   by_item <- tcrossprod(spread)
@@ -162,12 +169,17 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
     t <- value[[r]] / robust[[r]]
     put_full(table, named[[r]], b = value[[r]], se = robust[[r]], z = t, p = 2 * pnorm(-abs(t)))
   }
-  arrows <- which(u$kind == "B")
+  made <- sem_parts(m)
+  arrows <- which(u$kind == "B" & !u$i %in% made$part)
   list_of("sem_paths_robust", arrows[order(u$i[arrows], u$j[arrows])])
   for (l in seq_along(m$lv)) for (b in m$items[[l]]) {
     r <- which(u$kind == "L" & u$i == match(b, keys))
     if (length(r) > 0L) list_of("sem_loadings_robust", r)
     else put_full("sem_loadings_robust", paste(m$lv[[l]], b, sep = "|"), b = 1, se = NA_real_, z = NA_real_, p = NA_real_)
+  }
+  for (i in seq_len(nrow(made))) {
+    if (!made$first[[i]]) list_of("sem_loadings_robust", which(u$kind == "B" & u$i == made$part[[i]]))
+    else put_full("sem_loadings_robust", paste(m$lv[c(made$of[[i]], made$part[[i]])], collapse = "|"), b = 1, se = NA_real_, z = NA_real_, p = NA_real_)
   }
   list_of("sem_axes_robust", which(u$kind == "P"))
   list_of("sem_errors_robust", which(u$kind == "T"))

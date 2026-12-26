@@ -169,9 +169,10 @@ const isModelRecord = (x: unknown) =>
 const isStructureRecord = (x: unknown) => {
   if (!isObject(x) || !Array.isArray(x.constructs) || !Array.isArray(x.paths)) return false;
   const count = x.constructs.length;
+  const isAxis = (i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < count;
   return (
-    x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean") &&
-    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < count)) &&
+    x.constructs.every((c) => isObject(c) && isText(c.name) && Array.isArray(c.items) && c.items.every(isText) && typeof c.formative === "boolean" && (c.parts === undefined || (Array.isArray(c.parts) && c.parts.every(isAxis)))) &&
+    x.paths.every((p) => Array.isArray(p) && p.length === 2 && p.every(isAxis)) &&
     (x.released === undefined || (Array.isArray(x.released) && x.released.every(isText))) &&
     (x.errors === undefined || (Array.isArray(x.errors) && x.errors.every((p) => Array.isArray(p) && p.length === 2 && p.every(isText))))
   );

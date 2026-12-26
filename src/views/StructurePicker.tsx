@@ -6,7 +6,8 @@ import { StructureDiagram } from "../components/StructureDiagram";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { Construct } from "../types/dataAnalysis";
-import { MAX_CONSTRUCTS, besideName, leadsTo, withoutConstruct, type Choices, type readChoices } from "./analysisChoices";
+import { partArrows } from "./madeOfAxes";
+import { MAX_CONSTRUCTS, besideName, leadsTo, partsFor, withoutConstruct, type Choices, type readChoices } from "./analysisChoices";
 
 /** An axis that can go into the model as it is. */
 interface Ready {
@@ -66,6 +67,47 @@ const ItemList: React.FC<{ empty: boolean; summary: string; children: React.Reac
   );
 };
 
+/** "This axis is made of other axes": instead of items, it takes axes that have items of their own. */
+const MadeOf: React.FC<{ choices: Choices; at: number; nameOf: (i: number) => string; change: (patch: Partial<Choices>) => void }> = ({ choices, at, nameOf, change }) => {
+  const { locale } = useI18n();
+  const s = dataAnalysisText[locale].structure;
+  const { constructs, paths } = choices;
+  const { parts } = constructs[at];
+  const free = partsFor(constructs, at);
+  const inside = constructs.some((c) => c.parts?.includes(at));
+  // Two axes are needed beside this one.
+  if (!parts && (inside || free.length < 2)) return null;
+  const edit = (patch: Partial<Construct>, arrows = paths) => change({ constructs: constructs.map((c, i) => (i === at ? { ...c, ...patch } : c)), paths: arrows });
+  return (
+    <>
+      <label className="da-check">
+        <input type="checkbox" checked={Boolean(parts)} onChange={() => edit({ items: [], parts: parts ? undefined : [] })} />
+        <span>
+          {s.madeOf}
+          <span className="sheet-meta"> {s.madeOfHint}</span>
+        </span>
+      </label>
+      {parts && (
+        <div className="da-role" role="group" aria-label={s.itsAxes}>
+          <span>{s.itsAxes}</span>
+          {free.map((i) => (
+            <label key={i} className="da-check">
+              <input
+                type="checkbox"
+                checked={parts.includes(i)}
+                // The arrows go to the axis that holds it.
+                onChange={() => (parts.includes(i) ? edit({ parts: parts.filter((p) => p !== i) }) : edit({ parts: [...parts, i].sort((a, b) => a - b) }, paths.filter((ends) => !ends.includes(i))))}
+              />
+              <Mixed>{nameOf(i)}</Mixed>
+            </label>
+          ))}
+          <p className="sheet-meta">{free.length < 2 ? s.axesFirst : s.itsAxesHint}</p>
+        </div>
+      )}
+    </>
+  );
+};
+
 /** What leads to one axis. In a large model it is one line that says what is chosen, and opens. */
 const Leading: React.FC<{ name: string; folded: boolean; chosen: string; children: React.ReactNode }> = ({ name, folded, chosen, children }) => {
   const group = (
@@ -110,6 +152,8 @@ export const StructurePicker: React.FC<{
   const put = (list: Ready[]) => change({ constructs: [...constructs, ...list.map(({ name, items, range }) => ({ name, items, range, formative: false }))].slice(0, MAX_CONSTRUCTS) });
   const comma = locale === "ar" ? "، " : ", ";
   const sources = (to: number) => paths.filter(([, b]) => b === to).map(([from]) => nameOf(from));
+  const inside = new Set(form.parts);
+  const madeHere = (i: number) => form.sem && !form.fair && constructs[i].parts !== undefined;
 
   return (
     <>
@@ -137,8 +181,9 @@ export const StructurePicker: React.FC<{
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
               </div>
-              <ItemList empty={items.length === 0} summary={`${s.items} (${t.selected(items.length)})`}>
-                <div className="da-columns">
+              <ItemList empty={items.length === 0} summary={madeHere(i) ? `${s.itsAxes} (${t.selected(form.constructs[i].parts?.length ?? 0)})` : `${s.items} (${t.selected(items.length)})`}>
+                {form.sem && !form.fair && <MadeOf choices={choices} at={i} nameOf={nameOf} change={change} />}
+                {!madeHere(i) && <div className="da-columns">
                   {form.options
                     .filter((o) => owner(o.key) < 0 || owner(o.key) === i)
                     .map((o) => (
@@ -146,7 +191,7 @@ export const StructurePicker: React.FC<{
                         <input
                           type="checkbox"
                           checked={items.includes(o.key)}
-                          onChange={() => edit(i, { items: items.includes(o.key) ? items.filter((k) => k !== o.key) : [...items, o.key] })}
+                          onChange={() => edit(i, { items: items.includes(o.key) ? items.filter((k) => k !== o.key) : [...items, o.key], ...(c.parts && { parts: undefined }) })}
                         />
                         <span>
                           <Mixed>{o.name}</Mixed>
@@ -155,7 +200,7 @@ export const StructurePicker: React.FC<{
                         </span>
                       </label>
                     ))}
-                </div>
+                </div>}
                 {!form.sem && (
                   <label className="da-check">
                     <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
@@ -198,14 +243,15 @@ export const StructurePicker: React.FC<{
         )}
       </fieldset>
 
-      {!form.fair && constructs.length > 1 && (
+      {!form.fair && constructs.length - inside.size > 1 && (
         <fieldset className="da-field stack">
           <legend className="field-label">{s.arrows}</legend>
           <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
-          {constructs.map((_, to) => (
+          {inside.size > 0 && <p className="sheet-meta">{s.partsNoArrow(form.parts.map(nameOf).join(comma))}</p>}
+          {constructs.map((_, to) => !inside.has(to) && (
             <Leading key={to} name={s.leadsTo(nameOf(to))} folded={constructs.length > MOST_OPEN} chosen={sources(to).join(comma) || s.noArrow}>
               {constructs.map((_, from) => {
-                if (from === to) return null;
+                if (from === to || inside.has(from)) return null;
                 const at = paths.findIndex(([a, b]) => a === from && b === to);
                 // An arrow back to where a route started would make a circle.
                 const circle = at < 0 && leadsTo(paths, to, from);
@@ -277,12 +323,14 @@ export const StructurePicker: React.FC<{
         </div>
       )}
 
-      {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{s.unfinished}</p>}
+      {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{s.unfinished}{constructs.some((_, i) => madeHere(i)) && ` ${s.madeUnfinished}`}</p>}
+      {form.twoAlone && !form.unfinished && <p className="callout callout-warn">{s.twoAlone(form.twoAlone)}</p>}
+      {form.elsewhere.length > 0 && <p className="callout callout-warn">{s.onlySem(form.elsewhere.join(comma))}</p>}
       {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
       {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
-      {!form.fair && paths.length > 0 && (
+      {!form.fair && (paths.length > 0 || inside.size > 0) && (
         <figure className="da-figure" aria-label={t.model.preview}>
-          <StructureDiagram constructs={constructs.map((_, i) => ({ name: nameOf(i), note: "" }))} paths={paths.map(([from, to]) => ({ from, to, text: "", clear: true }))} label={t.model.preview} />
+          <StructureDiagram constructs={constructs.map((_, i) => ({ name: nameOf(i), note: "" }))} paths={[...form.paths.map(([from, to]) => ({ from, to, text: "", clear: true })), ...partArrows(form.constructs)]} label={t.model.preview} />
         </figure>
       )}
     </>

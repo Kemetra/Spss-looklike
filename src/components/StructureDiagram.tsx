@@ -133,13 +133,13 @@ export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths"> 
           <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
         </marker>
       </defs>
-      {arrows.map(({ from, to, clear, a, m, b }) => (
+      {arrows.map(({ from, to, clear, part, a, m, b }) => (
         <path
           key={`${from}-${to}`}
           d={`M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`}
           fill="none"
           stroke="var(--accent)"
-          strokeWidth={2}
+          strokeWidth={part ? 1.2 : 2}
           strokeDasharray={clear ? undefined : "6 5"}
           markerEnd={`url(#${id})`}
         />

@@ -27,6 +27,8 @@ export interface ModelAxis {
   name: string;
   /** The items make up the axis, so their arrows point to it. */
   makes: boolean;
+  /** It is made of axes, which stand here in the place of its items. */
+  ofAxes?: true;
   /** The share explained, for an axis that arrows lead to. */
   r2?: string;
   facts: Fact[];
@@ -39,6 +41,8 @@ export interface ModelArrow {
   /** As the report has it: its p is below .05. */
   clear: boolean;
   p?: string;
+  /** From an axis to one that it is made of. */
+  part?: true;
   /** t, or the critical ratio of a model that is fitted to covariances. */
   t?: string;
   facts: Fact[];
@@ -103,16 +107,17 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
   const names = structure.constructs.map((c, i) => inner?.constructs[i]?.name ?? measured?.constructs[i]?.name ?? c.name);
 
   const axes = structure.constructs.map((c, i): ModelAxis => {
-    const quality = row(pls ? "pls_quality" : "sem_quality", key(i));
+    const quality = row(pls ? "pls_quality" : c.parts ? "sem_made" : "sem_quality", key(i));
     const share = row(pls ? "pls_r2" : "sem_r2", key(i));
-    const loadings = tables.find((t) => ["pls_loadings", "pls_weights", "sem_loadings"].includes(t.of!.id) && t.about === names[i]);
+    const loadings = tables.find((t) => ["pls_loadings", "pls_weights", c.parts ? "sem_parts" : "sem_loadings"].includes(t.of!.id) && t.about === names[i]);
     const column = loadings?.of!.id === "pls_weights" ? "weight_b" : pls ? "loading" : "beta";
     return {
       name: names[i],
       makes: c.formative,
+      ...(c.parts && { ofAxes: true }),
       ...(share ? { r2: text(share, "r2") } : {}),
-      facts: [...(share ? factsOf(share, locale, []) : []), ...(quality ? factsOf(quality, locale, ["items"]) : [])],
-      items: c.items.map((name, n) => {
+      facts: [...(share ? factsOf(share, locale, []) : []), ...(quality ? factsOf(quality, locale, ["items", "parts"]) : [])],
+      items: (c.parts?.map((p) => names[p]) ?? c.items).map((name, n) => {
         const r = loadings && loadings.rows[n] ? { table: loadings, of: loadings.of!, i: n } : undefined;
         return { name: loadings?.rows[n]?.[0] ?? name, loading: r ? estimateOf(r, column) : { text: "", value: null }, facts: r ? factsOf(r, locale, [column]) : [] };
       }),
@@ -132,6 +137,15 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
       facts: r ? factsOf(r, locale, [column]) : [],
     };
   });
+
+  // An axis that is made of axes is joined to them in the same way, by what R calls their loadings.
+  structure.constructs.forEach((c, from) =>
+    c.parts?.forEach((to) => {
+      const r = rowsOf("sem_parts").find((x) => x.table.about === names[from] && x.of.rows[x.i] === key(to));
+      const shown = inner?.paths.find((p) => p.part && p.from === from && p.to === to);
+      if (r) arrows.push({ from, to, part: true, clear: shown?.clear ?? true, estimate: estimateOf(r, "beta"), p: text(r, "p"), t: text(r, "z"), facts: factsOf(r, locale, ["beta"]) });
+    }),
+  );
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
     const through = r.of.rows[r.i].split("|").map((k) => Number(k.slice(1)) - 1);

@@ -382,6 +382,8 @@ export interface Construct {
   formative: boolean;
   /** The lowest and highest answer that the items allow. Without it, those that were given. */
   range?: [low: number, high: number] | null;
+  /** CB-SEM only: the places in `constructs` of the axes that this one is made of. Then it has no items. */
+  parts?: number[];
 }
 
 export interface Structure {
@@ -781,14 +783,16 @@ type Drawing =
       caption: string;
       /** `note` is a second line, such as the share explained. */
       constructs: { name: string; note: string }[];
-      paths: { from: number; to: number; text: string; clear: boolean }[];
+      /** `part`: from an axis to one that it is made of. These come after all the others. */
+      paths: { from: number; to: number; text: string; clear: boolean; part?: true }[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
     }
   | {
       type: "measurement";
       caption: string;
-      constructs: { name: string; items: { name: string; text: string }[] }[];
+      /** `axes`: it is made of axes, which stand in the place of its items. */
+      constructs: { name: string; axes?: true; items: { name: string; text: string }[] }[];
       /** Correlations, by places in `constructs`. */
       joined: { from: number; to: number; text: string; clear: boolean }[];
     }

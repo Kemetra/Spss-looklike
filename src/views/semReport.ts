@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
 import { leftOutSamples } from "./lostSamples";
+import { partsOf } from "./madeOfAxes";
 import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
 /** Words and sentences for models fitted to covariances (CFA and CB-SEM). What they share with PLS-SEM is in `analysisReport.ts`. */
@@ -15,6 +16,8 @@ export const SEM_TABLES: Record<string, Pair> = {
   sem_fit: ["Fit measures", "مؤشرات جودة المطابقة"],
   sem_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
   sem_loadings: ["Items (loadings)", "الفقرات (التشبعات)"],
+  sem_made: ["Axes that are made of axes (second-order factors)", "محاور تتكوّن من محاور (عوامل من الدرجة الثانية)"],
+  sem_parts: ["Its axes (second-order loadings)", "محاوره (تشبعات الدرجة الثانية)"],
   sem_r2: ["What the model explains", "ما يفسره النموذج"],
   sem_paths: ["Direct relationships (regression weights)", "العلاقات المباشرة (أوزان الانحدار)"],
   sem_indirect: ["Indirect relationships by route (specific indirect effects)", "العلاقات غير المباشرة لكل مسار"],
@@ -53,6 +56,7 @@ export const SEM_WORDS: Record<string, Pair> = {
 
 const HEADINGS: Record<string, Pair> = {
   value: ["Value", "القيمة"],
+  parts: ["Number of its axes", "عدد محاوره"],
   b: ["Estimate", "التقدير"],
   se: ["S.E.", "الخطأ المعياري (S.E.)"],
   z: ["C.R.", "النسبة الحرجة (C.R.)"],
@@ -205,6 +209,12 @@ export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools)
       `الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. ${leadAr}`,
     );
   }
+  if (note("parts_not_tested")) {
+    say(
+      "The data cannot tell whether an axis that is made of axes is really there: a model in which those axes are only correlated with one another fits exactly as well. The fit says nothing about it, so the reason for it has to come from your theory.",
+      "البيانات لا تستطيع أن تبيّن هل المحور الذي يتكوّن من محاور موجود فعلًا: النموذج الذي ترتبط فيه تلك المحاور ببعضها فقط يطابق البيانات بنفس القدر تمامًا. المطابقة لا تقول شيئًا عنه، فلا بد أن يأتي مبرره من الإطار النظري.",
+    );
+  }
   if (note("no_intervals")) {
     const [solved, tried] = ["samples_solved", "samples_tried"].map((code) => note(code)?.key);
     say(
@@ -226,6 +236,10 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
       `الطريقة: الأرجحية العظمى (Maximum likelihood) على تغاير الفقرات. وكما في ${ltr("AMOS")}، يستخدم مربع كاي عدد الأشخاص ناقص واحد، وتقدير أول فقرة في كل محور يساوي 1.`,
     ],
     ["C.R. is the estimate divided by its standard error, and P uses the normal curve.", "النسبة الحرجة هي التقدير مقسومًا على خطئه المعياري، والقيمة الاحتمالية من التوزيع الطبيعي."],
+    result.tables.some((t) => t.id === "sem_parts") && [
+      "An axis that is made of axes has no items of its own. The arrow to the first of its axes has an estimate of 1, and its composite reliability and AVE come from the standardised loadings of its axes. The measurement model, HTMT and Fornell-Larcker are about the axes that have items, each correlated with every other.",
+      `المحور الذي يتكوّن من محاور ليست له فقرات خاصة به. تقدير السهم إلى أول محاوره يساوي 1، والثبات المركب ومتوسط التباين المستخلص له محسوبان من التشبعات المعيارية لمحاوره. ونموذج القياس و${ltr("HTMT")} وفورنل-لاركر تخص المحاور التي لها فقرات، وكل منها مرتبط بالآخر.`,
+    ],
     Boolean(samples) && [
       `95% intervals of the standardised values: percentile bootstrap, ${samples} samples, seed ${seed}. The same file gives the same numbers every time.`,
       `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (Percentile bootstrap)، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
@@ -257,15 +271,17 @@ export function measurementFigure(result: DataAnalysisResult, structure: Structu
   const joined = find("sem_joined");
   const place = (name: string) => structure.constructs.findIndex((c) => c.name === name);
   const curves = structure.constructs.length <= MOST_CURVES;
+  const parts = partsOf(result, format);
   return {
     type: "measurement",
     caption: (
       [
-        `Numbers beside the items are standardised loadings.${curves && joined ? " Numbers on the curves are correlations between the axes. Dashed: not enough evidence of a relationship." : ""}`,
-        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${curves && joined ? " والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. الخط المتقطع: لا توجد أدلة كافية على الارتباط." : ""}`,
+        `Numbers beside the items are standardised loadings.${parts.length > 0 ? " Boxes with round ends are axes." : ""}${curves && joined ? " Numbers on the curves are correlations between the axes. Dashed: not enough evidence of a relationship." : ""}`,
+        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${parts.length > 0 ? " والمربعات ذات الأطراف المستديرة هي محاور." : ""}${curves && joined ? " والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. الخط المتقطع: لا توجد أدلة كافية على الارتباط." : ""}`,
       ] as const
     )[locale === "ar" ? 1 : 0],
-    constructs: structure.constructs.map((c) => {
+    constructs: structure.constructs.map((c, made) => {
+      if (c.parts) return { name: c.name, axes: true, items: parts.filter((p) => p.from === made).map((p) => ({ name: structure.constructs[p.to].name, text: p.text })) };
       const t = result.tables.find((x) => x.id === "sem_loadings" && x.subject !== null && same(x.subject, [c.name]));
       return {
         name: c.name,
