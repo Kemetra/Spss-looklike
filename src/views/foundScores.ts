@@ -13,6 +13,9 @@ export interface ScoreToTake {
   careful: boolean;
 }
 
+/** SPSS notes in this column whom a choice of cases left in. */
+export const FILTER = "filter_$";
+
 const MOST_LETTERS = 120;
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
@@ -50,6 +53,22 @@ export function scoresToTake(data: DatasetSummary, preparation: Preparation): Sc
     const axis = { key: nextAxisKey(preparation.axes), name: axisNameOf(data, preparation, about), items, reversed: score.ofScores ? [] : [...reversed, ...unturned], min, max, minAnswered };
     return [{ score, column: about, axis, outside, careful: unturned.length + outside.length > 0 }];
   });
+}
+
+/** The scores of the file that are axes by now: the key of the axis, and the column that the file has for it. */
+export function olderScores(data: DatasetSummary): Map<string, DataColumn> {
+  const column = new Map(data.columns.map((c) => [c.key, c]));
+  const older = new Map<string, DataColumn>();
+  for (const { key, origin } of data.columns) {
+    if (origin?.type !== "score") continue;
+    const items = origin.items.map((k) => {
+      const from = column.get(k)?.origin;
+      return from?.type === "reversed" ? from.from : k;
+    });
+    const score = data.found?.scores.find((s) => !s.ofScores && same(s.items, items));
+    if (score && column.has(score.column)) older.set(key, column.get(score.column)!);
+  }
+  return older;
 }
 
 /** Axes for all scores that need no look, and then for the totals of these. */

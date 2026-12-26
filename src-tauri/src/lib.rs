@@ -507,6 +507,18 @@ fn try_preparation(
 }
 
 #[tauri::command(async)]
+fn item_directions(
+    state: State<'_, AppState>,
+    token: String,
+    preparation: Preparation,
+) -> Result<std::collections::BTreeMap<String, Vec<String>>, String> {
+    state
+        .service
+        .item_directions(&token, &preparation)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn written_answers(
     state: State<'_, AppState>,
     token: String,
@@ -1049,6 +1061,7 @@ pub fn run() {
             open_sample_dataset,
             prepare_dataset,
             try_preparation,
+            item_directions,
             written_answers,
             check_dataset,
             save_analysis_session,

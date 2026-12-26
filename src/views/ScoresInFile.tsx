@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { oldFileText } from "../i18n/oldFile";
 import type { Axis, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { ownName } from "./analysisChoices";
-import { scoresToTake, takeAll } from "./foundScores";
+import { FILTER, scoresToTake, takeAll } from "./foundScores";
 
 const MOST_ROWS = 8;
 
@@ -100,9 +100,6 @@ export const ScoresInFile: React.FC<{
     </div>
   );
 };
-
-/** SPSS notes in this column whom a choice of cases left in. */
-const FILTER = "filter_$";
 
 /** The people that somebody chose in SPSS. The file still holds the others, and every analysis would count them. */
 export const FilterNotice: React.FC<{ data: DatasetSummary; preparation: Preparation; busy: boolean; onLeaveOut: (excluded: NonNullable<Preparation["excluded"]>) => void }> = ({ data, preparation, busy, onLeaveOut }) => {

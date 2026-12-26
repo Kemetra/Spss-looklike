@@ -97,6 +97,8 @@
 .tm-before .da-check { font-size: var(--text-sm); font-weight: 400; }
 .tm-editor { margin: 0 18px 14px; padding: 16px 18px; border-radius: var(--r-md); background: var(--surface-subtle); }
 .tm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-4); }
+.tm-fields > .da-field { display: grid; align-content: start; gap: 4px; }
+.tm-fields > .da-field > .select { width: 100%; }
 .tm-columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 2px 16px; max-height: 15rem; overflow: auto; }
 .tm-another { display: block; margin: 0 18px 14px; }
 .tm-left { display: grid; margin: 0; padding: 0; list-style: none; }

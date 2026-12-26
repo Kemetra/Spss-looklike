@@ -181,6 +181,8 @@ export const api = {
   openSampleDataset: (locale: "ar" | "en") => callBackend<DatasetSummary>("open_sample_dataset", { locale }),
   /** What the data would look like. The open data stay as they are. */
   tryPreparation: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("try_preparation", { token, preparation }),
+  /** By the key of an axis: its items that seem to run against the others. */
+  itemDirections: (token: string, preparation: Preparation) => callBackend<Record<string, string[]>>("item_directions", { token, preparation }),
   prepareDataset: (token: string, preparation: Preparation) => callBackend<DatasetSummary>("prepare_dataset", { token, preparation }),
   writtenAnswers: (token: string, column: string) => callBackend<{ answers: WrittenAnswer[]; blank: number }>("written_answers", { token, column }),
   saveDataset: (token: string, destPath: string) => callBackend<void>("save_dataset", { token, destPath }),
