@@ -83,6 +83,7 @@ beforeEach(() => {
   vi.spyOn(api, "aiPreview").mockResolvedValue({ instructions: "rules", content: "data" });
   vi.spyOn(api, "readPlan").mockResolvedValue(plan);
   vi.spyOn(api, "tryPreparation").mockReset().mockResolvedValue(data);
+  vi.spyOn(api, "itemDirections").mockReset().mockResolvedValue({});
   vi.spyOn(api, "prepareDataset").mockReset().mockResolvedValue(data);
   vi.spyOn(api, "runDataAnalysis").mockReset().mockImplementation(async (r: DataAnalysisRequest) => results[r.analysis === "correlation" ? "correlation" : "welch"]);
   vi.spyOn(api, "loadAnalysisSession").mockResolvedValue(null);
@@ -106,23 +107,32 @@ describe("the start of a map", () => {
     expect(JSON.stringify(task)).not.toMatch(/PRIVATE-BUDGET|ROW-MARKER|secret-file/);
   });
 
-  it("works without the assistant: the hypotheses come from the plan, and the person chooses", async () => {
+  it("works without the assistant: the app reads the hypotheses of the plan, and says why it proposes each analysis", async () => {
     await begin(null);
     await press("Draw the map");
-    expect(screen.getAllByRole("button", { name: "Choose" })).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Approve, and run the analyses" })).toBeDisabled();
-    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
-    const editor = screen.getByRole("group", { name: /The analysis of/ });
-    expect(within(editor).getByRole("button", { name: "Use it" })).toBeDisabled();
-    fireEvent.change(within(editor).getByLabelText(/^Analysis/), { target: { value: "compare_groups" } });
-    fireEvent.change(within(editor).getByLabelText("Result"), { target: { value: "V2" } });
-    fireEvent.change(within(editor).getByLabelText("Groups"), { target: { value: "V1" } });
-    fireEvent.click(within(editor).getByRole("button", { name: "Use it" }));
+    expect(screen.getByText(/The app read the hypotheses by itself, without artificial intelligence/)).toBeInTheDocument();
+    expect(screen.getByText("The hypothesis is about a relationship.")).toBeInTheDocument();
+    expect(screen.getByText("The hypothesis compares groups.")).toBeInTheDocument();
+    expect(screen.getByText(/No clear column was found in your file for “income”/)).toBeInTheDocument();
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText("Yes"));
     alone();
-    await press("Approve, and run the analysis");
-    expect(ran()).toEqual(["compare_groups"]);
+    await press("Approve, and run 2 analyses");
+    expect(ran()).toEqual(["correlation", "compare_groups"]);
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("opens the form of the person with what the app understood", async () => {
+    await begin(null);
+    await press("Draw the map");
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    const editor = screen.getByRole("group", { name: /The analysis of/ });
+    expect(within(editor).getByLabelText(/^Analysis/)).toHaveValue("regression");
+    expect(within(editor).getByLabelText("Result")).toHaveValue("V2");
+    expect(within(editor).getByRole("button", { name: "Use it" })).toBeDisabled();
+    fireEvent.click(within(editor).getByLabelText("Support"));
+    fireEvent.click(within(editor).getByRole("button", { name: "Use it" }));
+    expect(screen.queryByText(/No clear column was found in your file/)).not.toBeInTheDocument();
   });
 });
 

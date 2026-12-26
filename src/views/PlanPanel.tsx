@@ -106,7 +106,7 @@ export const AiPlanForm: React.FC<{
 };
 
 /** What is written in Output before the first result exists. */
-export function recordOf(planned: { text: string; lacks?: string; steps: Pick<PlanStep, "choices" | "reason">[] }[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en", byAi = true): string {
+export function recordOf(planned: { text: string; lacks?: string; steps: Pick<PlanStep, "choices" | "reason">[] }[], data: DatasetSummary, items: OutputItem[], locale: "ar" | "en", by: "ai" | "app" | null = "ai"): string {
   const t = assistantText[locale].plan;
   const { kinds } = dataAnalysisText[locale];
   const when = new Date().toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
@@ -115,7 +115,7 @@ export function recordOf(planned: { text: string; lacks?: string; steps: Pick<Pl
     const lines = h.steps.map((s) => `   ${kinds[s.choices.kind][0]}. ${columnsOf(data, s, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}.${s.reason ? ` ${s.reason}` : ""}`);
     return [`${i + 1}. ${h.text}`, ...(lines.length > 0 ? lines : [`   ${t.notPlanned}${h.lacks ? ` ${t.lacks(h.lacks)}` : ""}`])].join("\n");
   });
-  return [t.recordTime(when), t.recordEarlier(earlier), ...(byAi ? [t.recordAi] : []), "", ...steps].join("\n");
+  return [t.recordTime(when), t.recordEarlier(earlier), ...(by === null ? [] : [by === "ai" ? t.recordAi : t.recordApp]), "", ...steps].join("\n");
 }
 
 export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "choices">, locale: "ar" | "en"): [string, string][] => {

@@ -7,7 +7,7 @@ import { NEW_CHAPTER, newLink, withDescription, withHypotheses, type Hypothesis 
 import { describingLeft, type Describing } from "./chapterNeeds";
 import type { OutputItem } from "./outputs";
 import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
-import { NO_ANSWERS, answered, directionOf, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
+import { NO_ANSWERS, answered, directionOf, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
@@ -116,7 +116,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     setBusy("drawing");
     setError(null);
     try {
-      const drawing = await drawMap(data, preparation, source, words, (p) => api.tryPreparation(data.token, p));
+      const drawing = await drawMap(data, preparation, source, words, (p) => api.tryPreparation(data.token, p), (p) => api.itemDirections(data.token, p));
       put({ ...drawing, id: crypto.randomUUID(), source, sections, base: preparation, answers: NO_ANSWERS, state: "open", describe, before: [], removed: [] });
       setAgain(false);
     } catch (e) {
@@ -127,7 +127,8 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   };
   const fileName = plan?.fileName ?? "";
   const receive = (reply: AiReply, words: Preparation["words"]) => (reply.type === "map" ? draw(sourceOfReply(reply, chosen, fileName), chosen, words) : undefined);
-  const drawAlone = (words: Preparation["words"]) => draw(sourceOfPlan(chosen, fileName), chosen, words);
+  /** The app reads the hypotheses itself, and looks for the axes in the questionnaire and in the whole plan. */
+  const drawAlone = (words: Preparation["words"]) => draw(sourceOfPlan(chosen, fileName, [...(questionnaire?.lines ?? []), ...(plan?.sections.flatMap((s) => [s.title, ...s.lines]) ?? [])]), chosen, words);
   /** The same reply for data that were prepared in another way since. Nothing is sent again. */
   const redraw = (words: Preparation["words"]) => map && draw(map.source, map.sections, words, map.describe);
 
@@ -224,12 +225,16 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     dropQuestionnaire: () => setQuestionnaire(null),
     answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change } })),
     setDescribe: (describe: boolean) => edit(() => ({ describe })),
-    turn: (axis: string, item: string, answer: boolean) => editAxis(axis, (a) => ({ turn: { ...a.turn, [item]: answer } })),
+    turn: (item: string, answer: boolean) => edit((m) => ({ axes: m.axes.map((a) => (!a.own && item in a.turn ? { ...a, turn: { ...a.turn, [item]: answer } } : a)) })),
     setItems: (axis: string, items: string[]) => editAxis(axis, () => ({ items })),
     /** Puts a step in the place of another, or after the others. Without choices the step goes. */
     setStep: (row: string, at: number | null, choices: Choices | null) =>
       editRow(row, (r) => ({ steps: at === null ? [...r.steps, ...(choices ? [newStep(choices)] : [])] : r.steps.flatMap((s, i) => (i === at ? (choices ? [newStep(choices)] : []) : [s])) })),
-    addRow: ({ text, kind, section }: FoundHypothesis) => edit((m) => ({ rows: [...m.rows, newRow({ text, kind, section, lacks: "" })] })),
+    addRow: ({ text, kind, section }: FoundHypothesis) =>
+      edit((m) => {
+        const found = { text, kind, section, lacks: "" };
+        return { rows: [...m.rows, m.source.from === "app" ? rowRead(m.data, found) : newRow(found)] };
+      }),
     removeRow: (id: string) =>
       edit((m) => {
         const at = m.rows.findIndex((r) => r.id === id);

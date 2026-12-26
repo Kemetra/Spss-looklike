@@ -845,3 +845,34 @@ fn trying_a_preparation_leaves_the_open_data_as_they_are() {
         "file_changed"
     );
 }
+
+#[test]
+fn the_item_that_runs_against_its_axis_is_pointed_out_before_anything_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("data.csv");
+    let row = |p: i32| {
+        let level = p % 5 + 1;
+        format!("{level},{},{},{}\n", (level + p % 2).min(5), 6 - level, 9)
+    };
+    let text: String = (0..30).map(row).collect();
+    std::fs::write(&path, format!("a,b,c,d\n{text}")).unwrap();
+    let svc = thesis_studio_core::AppService::open_in_memory(None).unwrap();
+    let open = svc
+        .open_dataset(path.to_str().unwrap(), None, None, None)
+        .unwrap();
+    let wanted = Preparation {
+        axes: vec![
+            axis("S1", "الأول", &["V1", "V2", "V3"], &[], 5),
+            axis("S2", "الثاني", &["V1", "V2"], &[], 5),
+        ],
+        ..Default::default()
+    };
+    let found = svc.item_directions(&open.token, &wanted).unwrap();
+    // Two items say nothing about which of them is the one that was turned round.
+    assert_eq!(
+        found.into_iter().collect::<Vec<_>>(),
+        [("S1".to_string(), strings(&["V3"]))]
+    );
+    // The data that are open have no axis from that.
+    assert!(svc.prepare_dataset(&open.token, &wanted).is_ok());
+}

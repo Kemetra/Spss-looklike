@@ -389,6 +389,17 @@ impl AppService {
         Ok(prepare(&base, preparation)?.summary.clone())
     }
 
+    /// The items of each axis that seem to run against the others, before these decisions are taken.
+    pub fn item_directions(
+        &self,
+        token: &str,
+        preparation: &Preparation,
+    ) -> CoreResult<std::collections::BTreeMap<String, Vec<String>>> {
+        let (_, current) = self.data_of(token)?;
+        let base = current.base.clone().unwrap_or(current);
+        Ok(crate::directions::against(&prepare(&base, preparation)?))
+    }
+
     /// The written answers of one column, for the person who gives them codes.
     pub fn written_answers(&self, token: &str, column: &str) -> CoreResult<WrittenAnswers> {
         let data = self.open_data()?;

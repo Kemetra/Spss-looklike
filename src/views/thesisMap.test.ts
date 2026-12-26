@@ -134,6 +134,51 @@ describe("drawing the map", () => {
     // No numbers are made for questions that are in no axis.
     expect(map.data.columns.some((c) => c.key === "C2")).toBe(false);
   });
+
+  const drawnAlone = (hypotheses: string[], lines: string[], found: Record<string, string[]> = {}) =>
+    drawMap(data, NO_PREPARATION, sourceOfPlan([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines: hypotheses }], "خطة.docx", lines), words, look, async () => found);
+  const QUESTIONNAIRE = ["المحور الأول: الرضا عن العمل", "1. أحب عملي", "2. أفكر في ترك عملي", "المحور الثاني: المناخ", "3. مناخ 1", "4. مناخ 2", "5. مناخ 3"];
+
+  it("reads the axes from the questionnaire, and the analyses from the words of the hypotheses", async () => {
+    const map = await drawnAlone(["توجد علاقة بين المناخ والرضا عن العمل", "توجد فروق في الرضا عن العمل تبعًا للنوع", "يؤثر الدخل في الرضا عن العمل"], QUESTIONNAIRE);
+    expect(map.axes.map((a) => [a.key, a.name, a.items])).toEqual([["S1", "الرضا عن العمل", ["C2", "C3"]], ["S2", "المناخ", ["C4", "C5", "C6"]]]);
+    expect(map.rows.map((r) => r.steps.map((s) => [s.choices.kind, s.choices.outcome, s.choices.group, s.choices.chosen, s.why]))).toEqual([
+      [["correlation", "", "", ["S2", "S1"], "relation"]],
+      [["compare_groups", "S1", "V1", [], "groups"]],
+      [],
+    ]);
+    // What is not found is said, and what was understood opens the form. Nothing counts as left out.
+    expect([map.rows[2].missing, map.rows[2].guess]).toEqual([["الدخل"], { analysis: "regression", outcome: "S1", group: "", variables: [] }]);
+    expect([map.rows[2].lacks, map.dropped]).toEqual(["", 0]);
+  });
+
+  it("asks about the items that run against their axis, whoever drew it", async () => {
+    const alone = await drawnAlone(["توجد فروق في الرضا عن العمل تبعًا للنوع"], QUESTIONNAIRE, { S1: ["C3"] });
+    expect(questionsOf(alone, NO_ANSWERS).turn.map((q) => [q.item.key, q.answer])).toEqual([["C3", null]]);
+    const drawn = await drawMap(data, NO_PREPARATION, source, words, look, async () => ({ S2: ["C5"] }));
+    expect(drawn.axes.map((a) => a.turn)).toEqual([{ C3: null }, { C5: null }]);
+    // The assistant named the item in one of the two axes that have it.
+    const whole: MapSource = { ...source, axes: [source.axes[0], { key: "A2", name: "بيئة العمل", items: ["V2", "V3", "V4"], reversed: [] }] };
+    expect((await drawMap(data, NO_PREPARATION, whole, words, look)).axes.map((a) => a.turn)).toEqual([{ C3: null }, { C3: null }]);
+  });
+
+  it("asks once about an item of an axis and of its part, and turns it round in both", async () => {
+    const parts = ["المحور الأول: المناخ العام", "البعد الأول: الرضا", "أحب عملي", "أفكر في ترك عملي", "البعد الثاني: البيئة", "مناخ 1", "مناخ 2", "مناخ 3"];
+    const map = await drawnAlone(["توجد فروق في المناخ العام تبعًا للنوع", "توجد علاقة بين الرضا والبيئة"], parts, { S1: ["C3"], S3: ["C5"] });
+    // The parts of an axis may go different ways: only its own part says that an item runs against the others.
+    const whole = map.axes.find((a) => a.name === "المناخ العام")!;
+    expect(whole.items).toHaveLength(5);
+    expect(map.axes.filter((a) => "C3" in a.turn).map((a) => a.name).sort()).toEqual(["الرضا", "المناخ العام"]);
+    expect(questionsOf(map, NO_ANSWERS).turn.map((q) => q.item.key)).toEqual(["C3"]);
+  });
+
+  it("gives an axis a name that no column has", async () => {
+    const taken = { ...data, columns: data.columns.map((c) => (c.key === "V7" ? { ...c, name: "المناخ" } : c)) };
+    const map = await drawMap(taken, NO_PREPARATION, sourceOfPlan([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines: ["توجد علاقة"] }], "خطة.docx", QUESTIONNAIRE), words, async (p) => ({ ...(await look(p)), columns: (await look(p)).columns.map((c) => (c.key === "V7" ? { ...c, name: "المناخ" } : c)) }));
+    const names = map.axes.map((a) => a.name);
+    expect(names).toHaveLength(2);
+    expect(names).not.toContain("المناخ");
+  });
 });
 
 describe("the reply of the assistant", () => {
