@@ -796,8 +796,11 @@ type Drawing =
       type: "structure";
       caption: string;
       /** `note` is a second line, such as the share explained. */
-      constructs: { name: string; note: string }[];
-      paths: { from: number; to: number; text: string; clear: boolean }[];
+      constructs: { name: string; note: string; /** Beside another version of the model: only that one has this axis. */ gone?: boolean }[];
+      /** `only`: beside another version of the model, an arrow that this version alone has, or one that only the other has. */
+      paths: { from: number; to: number; text: string; clear: boolean; only?: "here" | "there" }[];
+      /** The arrows that decide where everything stands, so that two versions have the same places. Without it, those of `paths`. */
+      places?: { from: number; to: number }[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
       /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */

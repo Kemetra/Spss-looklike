@@ -15,6 +15,8 @@ const DOWN = { box: { w: BOX.h, h: BOX.w }, gap: { x: 84, crossed: 112, y: 30 } 
 const ON_SLIDE = { box: BOX, gap: { x: 64, crossed: 88, y: 38 } };
 /** A model of more steps than this would be a flat strip on a page, with letters too small to read. */
 const MOST_ACROSS = 4;
+/** The width beside a result, where the letters keep their size. */
+const NARROW = 420;
 
 /** Constructs in columns: each stands after everything that leads to it, so all arrows go one way. */
 export function placeConstructs(count: number, paths: { from: number; to: number }[], { box, gap: room } = ACROSS): { at: Point[]; width: number; height: number; steps: number } {
@@ -80,12 +82,19 @@ export function placeNumbers(arrows: { a: Point; m: Point; b: Point }[], boxes: 
   return placed;
 }
 
-/** Where everything of a model stands: from side to side, or from top to bottom where it has many steps and the paper is not `wide`. */
-export function drawStructure<P extends { from: number; to: number }>(count: number, paths: P[], fromRight: boolean, wide = false) {
-  const across = placeConstructs(count, paths);
+/** What a drawing goes on: a page, a slide, or the narrow place beside a result where it is changed. */
+export type Room = "page" | "wide" | "narrow";
+
+/**
+ * Where everything of a model stands: from side to side, or from top to bottom. A page turns a model of many steps, and a narrow place takes the way that needs less width.
+ * `places`: the arrows that decide it, when they are not those that are drawn.
+ */
+export function drawStructure<P extends { from: number; to: number }>(count: number, paths: P[], fromRight: boolean, room: Room = "page", places: { from: number; to: number }[] = paths) {
+  const across = placeConstructs(count, places);
+  const below = placeConstructs(count, places, DOWN);
   const large = across.steps > MOST_ACROSS;
-  const down = large && !wide;
-  const { at, width, height } = large ? placeConstructs(count, paths, wide ? ON_SLIDE : DOWN) : across;
+  const down = room === "narrow" ? across.width > NARROW && below.height < across.width : large && room === "page";
+  const { at, width, height } = down ? below : large && room === "wide" ? placeConstructs(count, places, ON_SLIDE) : across;
   // Worked out lying on its side, a drawing from top to bottom is turned at the end.
   const turned = ([x, y]: Point): Point => (down ? [y, x] : [x, y]);
   // Arabic reads the model from the right.
@@ -124,28 +133,31 @@ export const Named: React.FC<{ name: string; note: string; x: number; y: number;
   );
 };
 
+/** An arrow that only the other version of a model has. It is drawn so thin that nobody reads it as a part of this one. */
+const DOTTED = { strokeDasharray: "1 5", strokeLinecap: "round" } as const;
+
 /** Constructs, the arrows between them and their numbers. The items are in the tables. */
-export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "wide"> & { label: string }> = ({ constructs, paths, wide, label }) => {
+export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "wide" | "places"> & { label: string }> = ({ constructs, paths, wide, places, label }) => {
   const { locale } = useI18n();
   const id = useId();
-  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide);
+  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide ? "wide" : "page", places);
+  const lineOf = ({ clear, only }: Structure["paths"][number]) => {
+    if (only === "there") return { stroke: "var(--text-muted)", strokeWidth: 1.5, ...DOTTED, markerEnd: `url(#${id}-there)` };
+    return { stroke: "var(--accent)", strokeWidth: only ? 4 : 2, strokeDasharray: clear ? undefined : only ? "9 6" : "6 5", markerEnd: `url(#${id}${only ? "-here" : ""})` };
+  };
+  // The head of an arrow grows with its line, and a thick line needs no head of twice the size.
+  const heads = [{ of: "", size: 7, color: "var(--accent)" }, ...(paths.some((p) => p.only) ? [{ of: "-here", size: 4.5, color: "var(--accent)" }, { of: "-there", size: 8, color: "var(--text-muted)" }] : [])];
   return (
     <svg className="path-diagram" viewBox={`${left} ${top} ${width} ${height}`} style={{ maxWidth: width }} role="img" aria-label={label}>
       <defs>
-        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
-        </marker>
+        {heads.map((h) => (
+          <marker key={h.of} id={`${id}${h.of}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth={h.size} markerHeight={h.size} orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10z" fill={h.color} />
+          </marker>
+        ))}
       </defs>
-      {arrows.map(({ from, to, clear, a, m, b }) => (
-        <path
-          key={`${from}-${to}`}
-          d={`M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`}
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth={2}
-          strokeDasharray={clear ? undefined : "6 5"}
-          markerEnd={`url(#${id})`}
-        />
+      {arrows.map((p) => (
+        <path key={`${p.from}-${p.to}`} d={`M${p.a[0]} ${p.a[1]}Q${p.m[0]} ${p.m[1]} ${p.b[0]} ${p.b[1]}`} fill="none" {...lineOf(p)} />
       ))}
       {arrows.map(
         ({ from, to, text }, i) =>
@@ -157,8 +169,8 @@ export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" |
       )}
       {boxes.map(([x, y], i) => (
         <g key={i} className="path-box path-construct">
-          <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={28} />
-          <Named {...constructs[i]} x={x} y={y} />
+          <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={28} {...(constructs[i].gone ? DOTTED : {})} />
+          <Named name={constructs[i].name} note={constructs[i].note} x={x} y={y} />
         </g>
       ))}
     </svg>
