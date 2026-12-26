@@ -3,6 +3,7 @@ import { explainError } from "../i18n/dataAnalysis";
 import { DEFAULT_LOOK, changeLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport, formatNumber, formatP } from "./analysisReport";
+import { asHandedIn } from "./publication";
 
 const word = (key: string) => ({ key, names: [] });
 
@@ -387,6 +388,23 @@ describe("rank tests, repeated measures and categories", () => {
     const report = buildReport(result, "ar");
     expect(report.title).toContain("قبل، بعد");
     expect(report.paragraphs[0]).toContain("متوسط «قبل» أقل من متوسط «بعد» بمقدار \u200e1.500\u200e");
+    expect(report.paragraphs[0]).toContain("عند نفس الأشخاص");
+    // Two people for one unit are no same person.
+    const joined = { unit: "Branch", roles: ["Manager", "Deputy"], units: 40, leftOut: 0, otherRows: 0 };
+    const pairs = buildReport({ ...result, preparation: { ...result.preparation, joined } }, "en");
+    expect(pairs.title).toMatch(/^Comparison for the same “Branch”/);
+    expect(pairs.paragraphs[0]).toMatch(/^For the same “Branch”, the average of/);
+    expect([pairs.title, ...pairs.paragraphs].join(" ")).not.toContain("the same people");
+  });
+
+  it("says before anything else that rows go together, and gives no advice in a file", () => {
+    const result = { ...tTest(0.001, -0.9), notes: [{ code: "matched_rows", detail: { key: "V1", names: ["Branch"] } }] };
+    for (const locale of ["en", "ar"] as const) {
+      const report = buildReport(result, locale);
+      expect(report.cautions).toContain(report.paragraphs[0]);
+      expect(report.paragraphs[0]).toMatch(locale === "en" ? /“Branch”.*not independent.*Prepare the questionnaire/ : /«Branch».*ليست مستقلة.*جهّز الاستبيان/);
+      expect(asHandedIn(report).paragraphs[0]).toMatch(locale === "en" ? /does not allow for that\.$/ : /لا يراعي ذلك\.$/);
+    }
   });
 });
 

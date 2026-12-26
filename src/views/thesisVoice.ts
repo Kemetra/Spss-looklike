@@ -2,6 +2,7 @@ type Rule = readonly [RegExp | string, string];
 
 /** In order. The result page talks to the person ("your data", "judge whether..."); a thesis talks about the study. */
 const ENGLISH: Rule[] = [
+  [/ Put each “[^”]*” in one row first, in step 3 .*$/, ""],
   // Is the comparison fair?
   ["Do not rely on this result yet: ", "This result is not dependable yet: "],
   [" Look at the model of the axes first.", ""],
@@ -107,6 +108,7 @@ const ENGLISH: Rule[] = [
 ];
 
 const ARABIC: Rule[] = [
+  [/ اجعل كل «[^»]*» في صف واحد أولًا من الخطوة 3 .*$/, ""],
   // Is the comparison fair?
   ["لا تعتمد على هذه النتيجة بعد: ", "لا يُعتمد على هذه النتيجة بعد: "],
   [" راجع نموذج المحاور أولًا.", ""],

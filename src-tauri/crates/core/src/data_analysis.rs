@@ -2309,6 +2309,52 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
         .collect()
 }
 
+/// A column whose units stand in every group, such as a branch with one row of its manager and one of its
+/// deputy. Such rows go together, and a comparison of groups takes them for people who have nothing to do
+/// with each other.
+fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
+    use AnalysisKind as A;
+    let compares = matches!(
+        req.analysis,
+        A::CompareGroups | A::Outcomes | A::Association | A::Factorial
+    );
+    let group = data.index_of(req.group.as_ref()?)?;
+    if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {
+        return None;
+    }
+    let asked: Vec<&String> = (req.variables.iter())
+        .chain(&req.group)
+        .chain(&req.second)
+        .chain(&req.outcome)
+        .collect();
+    let id = |v: f64| (v + 0.0).to_bits();
+    let (groups, grouped) = (
+        data.summary.columns[group].distinct,
+        data.summary.columns[group].valid,
+    );
+    let unit = (data.summary.columns.iter().zip(&data.columns)).find(|(about, column)| {
+        let too_few = about.distinct * groups * 10 < grouped * 9;
+        if about.origin.is_some() || asked.contains(&&about.key) || too_few {
+            return false;
+        }
+        let mut units: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+        for (unit, group) in column.values.iter().zip(&data.columns[group].values) {
+            if let (Some(unit), Some(group)) = (unit, group) {
+                units.entry(id(*unit)).or_default().push(id(*group));
+            }
+        }
+        units.retain(|_, groups| {
+            groups.len() > 1 && groups.iter().collect::<BTreeSet<_>>().len() == groups.len()
+        });
+        let rows: usize = units.values().map(Vec::len).sum();
+        units.len() >= 5 && rows * 10 >= grouped * 9
+    })?;
+    Some(ResultNote {
+        code: "matched_rows".into(),
+        detail: resolve(data, &[], &unit.0.key),
+    })
+}
+
 pub fn run_analysis(
     data: &Dataset,
     req: &DataAnalysisRequest,
@@ -2462,6 +2508,7 @@ pub fn run_analysis(
         ran_at: chrono::Utc::now().to_rfc3339(),
     };
     result.notes = overlapping_columns(data, req);
+    result.notes.extend(matched_rows(data, req));
     if let Some(name) = &data.summary.weighted_by {
         if req.analysis != AnalysisKind::Weighted {
             result.notes.push(ResultNote {
