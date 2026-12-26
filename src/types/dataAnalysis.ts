@@ -772,6 +772,8 @@ type Drawing =
       constructs: { name: string; items: { name: string; text: string }[] }[];
       /** Correlations, by places in `constructs`. */
       joined: { from: number; to: number; text: string; clear: boolean }[];
+      /** For a printed page, where many axes stand in two columns. */
+      onPage?: boolean;
     }
   | {
       type: "lines";

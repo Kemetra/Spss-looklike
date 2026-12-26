@@ -61,6 +61,9 @@ async function dots(svg: string, width: number, height: number, sharp: number): 
   return canvas.toDataURL("image/png").split(",")[1];
 }
 
+/** A drawing measures its words before it is made. Without the letters of the app, which come later, the first file of a day would differ from the next one. */
+const lettersReady = () => Promise.all([...document.fonts].map((f) => f.load().catch(() => null)));
+
 /** Draws one element of the app as it stands on the screen at the normal size of letters. `room`: the widest it may be. `sharp`: dots for each dot of the screen. */
 export async function drawPicture(element: React.ReactElement, locale: Locale, room = ROOM, sharp = PAPER): Promise<DrawnPicture> {
   styles ??= readStyles().catch((e) => {
@@ -68,6 +71,7 @@ export async function drawPicture(element: React.ReactElement, locale: Locale, r
     throw e;
   });
   const css = `${await styles}\n${plain(room)}`;
+  await lettersReady();
   // A page of its own: the size of the letters that the person chose for the screen does not reach it.
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
