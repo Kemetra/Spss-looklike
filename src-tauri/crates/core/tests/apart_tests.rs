@@ -223,6 +223,7 @@ fn the_r_code_of_a_group_result_gives_its_numbers() {
             preparation: serde_json::from_value(json!({"missing": [], "codings": [], "axes": [], "words": {"coded": "number", "reversed": "reversed"}})).unwrap(),
             request: asked,
             locale: "en".into(),
+            answers: None,
         };
         let (readable, own) = scripts(&data, &ask, &r, false).unwrap();
         for code in [readable.unwrap(), own.unwrap()] {
