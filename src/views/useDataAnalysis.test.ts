@@ -698,7 +698,7 @@ it("looks at a new file as the app proposes, and at a known one as it was read b
   preview.mockResolvedValueOnce({ ...found, noticed: PLAIN });
   vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(found);
   await act(() => s.current.lookAt("/f.csv"));
-  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, propose: true } });
+  expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: { header: null, decimalComma: false, shortNames: true, answerOrder: 1, propose: true } });
   await act(() => s.current.openLooked());
   expect(list().all[0].work.reading).toEqual(reading);
   await act(() => s.current.lookAt("/f.csv"));
@@ -846,7 +846,7 @@ it("remembers that the person chose the first row for the names", async () => {
   expect(preview).toHaveBeenLastCalledWith("/f.csv", { reading: null });
   // The same for a new file whose letters are read in another way.
   await act(() => s.current.lookAt("/new.csv", { encoding: "windows-1256", reading: null }));
-  expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: null });
+  expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: { header: null, decimalComma: false, answerOrder: 1 } });
 });
 
 it("begins each new analysis with the choices of the thesis, and leaves the person's own ones alone", async () => {

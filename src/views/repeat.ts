@@ -27,7 +27,7 @@ export const isStep = (item: OutputItem): item is Step => item.kind === "analysi
 
 /** The file that an entry came from. Entries of different files are repeated apart. */
 export const placeOf = ({ source, sheet, reading }: Pick<SavedSession, "source" | "sheet" | "reading">) =>
-  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : [])] : [])] : [source.locale]);
+  JSON.stringify(source.type === "file" ? [source.path, sheet, ...(reading ? [reading.header, reading.decimalComma, ...(reading.withoutEnd ? ["without end"] : []), ...(reading.shortNames ? ["short names"] : []), ...(reading.answerOrder ? [reading.answerOrder] : [])] : [])] : [source.locale]);
 
 /** Column names of the old file, and what the same columns are called in the new one. */
 export type Renames = Record<string, string>;
@@ -244,6 +244,7 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
         preparation = {
           ...preparation,
           mends: preparation.mends?.filter((m) => isUsed(m.column)),
+          orders: preparation.orders?.filter((o) => isUsed(o.column)),
           missing: preparation.missing.filter((m) => isUsed(m.column)),
           codings: preparation.codings.map((c) => ({ ...c, columns: c.columns.filter(isUsed) })).filter((c) => c.columns.length > 0),
           themes: preparation.themes?.filter((s) => isUsed(s.column)),
@@ -299,6 +300,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   const known = (list: Mend[], m: Mend) => list.some((x) => JSON.stringify(x) === JSON.stringify(m));
   /** Decisions about answers that came or went since. */
   const mends = [...is.filter((m) => !known(was, m)), ...was.filter((m) => !known(is, m))];
+  const renumbered = mends.length > 0 || JSON.stringify(mine.orders ?? []) !== JSON.stringify(wanted.orders ?? []);
   /** A word more in a column gives its other words new numbers, so chosen answers are followed by their words. */
   const follow = (now: Choices): Choices => {
     const said: ChosenWords = moveWords({ ...Object.fromEntries(wordsIn(before, ["event", "right_answer", "set_member"])), ...work.said }, move);
@@ -310,14 +312,14 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   };
   const own = same ? work.choices : moveChoices(work, summary);
   const told = { ...own, noAnswer: { ...own.noAnswer, ...codes } };
-  let choices: Choices = keepKnown(same && mends.length === 0 ? told : follow(told), data);
+  let choices: Choices = keepKnown(same && !renumbered ? told : follow(told), data);
   const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
   // Not asked the first time, so it was an amount then.
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
   const { followUp } = made;
   const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) }, ...(followUp.shake && { shake: moveShake(followUp.shake, move) }) };
   const request = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
-  const question = (r: DataAnalysisRequest | null) => questionOf(r && (!same || mends.length > 0) ? withoutCodes(r, mends.length > 0) : r);
+  const question = (r: DataAnalysisRequest | null) => questionOf(r && (!same || renumbered) ? withoutCodes(r, renumbered) : r);
   if (!request || question(request) !== question(asked)) throw new CannotRepeat("other_question");
   if (!same) {
     for (const s of readChoices(data, choices).suspects) if (!choices.noAnswer[s.id]) notices.push({ code: "new_code", detail: `${s.column.name}: ${s.value}` });

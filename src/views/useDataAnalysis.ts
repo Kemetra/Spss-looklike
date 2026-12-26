@@ -6,6 +6,7 @@ import { samePlace } from "../recentTheses";
 import type { AnalysisQuestion, DataAnalysisRequest, DataAnalysisResult, DatasetLook, DatasetSummary, FollowUpKind, Preparation, PublishedRequest, ReadAs, Reading, ShakeRecord, ThemeSet } from "../types/dataAnalysis";
 import {
   NEW_FILE,
+  asNew,
   NO_CHOICES,
   NO_PREPARATION,
   fileColumnNames,
@@ -372,9 +373,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** Without `as.reading` a file is read as it was before, or as the app proposes. */
   const previewOf = (path: string, as: ReadAs): Promise<DatasetLook> => {
     const read = (reading: Reading | null) => api.previewDataset(path, { ...as, reading });
-    // `null` is a decision too: the first row holds the names.
-    if (as.reading !== undefined) return read(as.reading);
     const before = readBefore(shelf(), path, as.sheet);
+    // `null` is a decision too: the first row holds the names.
+    if (as.reading !== undefined) return read(before ? as.reading : asNew(as.reading));
     return before ? readAsBefore(read, before.work) : read(NEW_FILE);
   };
   const olderThan = (path: string, seen: DatasetLook) => lookForOlder(shelf(), path, seen, (work) => farPlace(work) === null);
@@ -466,8 +467,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const { data: prepared, preparation: next, lost } = await applyEach(first, wanted, waiting);
       setLostSteps(lost);
       open.current = { ...open.current, token: prepared.token, preparation: next, data: prepared };
-      // Words that were mended give the other answers of their column new numbers.
-      const mended = JSON.stringify(preparation.mends ?? []) !== JSON.stringify(next.mends ?? []);
+      // Words that were mended, and another order, give the answers of their column new numbers.
+      const mended = (["mends", "orders"] as const).some((part) => JSON.stringify(preparation[part] ?? []) !== JSON.stringify(next[part] ?? []));
       const follow = (now: Choices) => keepKnown(mended ? followWords(now, chosenWords(now, data), prepared, preparation.mends, next.mends) : now, prepared);
       setData(prepared);
       setMain(null);

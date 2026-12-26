@@ -4,7 +4,7 @@ import { quoted, sayMended } from "../i18n/mends";
 import type { DataColumn, DatasetSummary, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, keyMover, moveChoices, movePreparation, readSession, sessionOf } from "./analysisChoices";
 import { chosenWords, followWords, moveWords } from "./followWords";
-import { groupable, isMend, isOneAnswer, joinOf, nameOfJoin, strayWords, withMend, withoutMend } from "./mends";
+import { groupable, isMend, isOneAnswer, joinOf, nameOfJoin, orderable, strayWords, withMend, withOrder, withoutMend } from "./mends";
 import { NO_THEORY } from "./theories";
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
@@ -67,6 +67,38 @@ describe("one answer in several ways", () => {
     const words: Mend = { type: "same", column: "V1", texts: ["30 years", "30 Years"], to: "30 years" };
     const both = withMend(withMend(NO_PREPARATION, words), numbers);
     expect(withoutMend(both, both.mends![0]).mends).toEqual([{ ...numbers, answers: [...(numbers.type === "numbers" ? numbers.answers : []), { text: "30 Years", value: 30 }] }]);
+  });
+});
+
+describe("the order of the answers", () => {
+  const ordered = withOrder(NO_PREPARATION, "V2", ["Male", "male", "MALE", "Female"]);
+
+  it("is one for each column, and nothing is left of it when it goes", () => {
+    expect(withOrder(ordered, "V2", ["Female", "Male"]).orders).toEqual([{ column: "V2", answers: ["Female", "Male"] }]);
+    expect(withOrder(ordered, "V2", null)).toEqual(NO_PREPARATION);
+  });
+
+  it("holds the place of answers that become one and come apart again", () => {
+    const joined = withMend(ordered, same);
+    expect(joined.orders).toEqual([{ column: "V2", answers: ["Male", "Female"] }]);
+    expect(withoutMend(joined, joined.mends![0]).orders).toEqual(ordered.orders);
+    // A column of numbers has the order of its numbers.
+    expect(withMend(withOrder(ordered, "V1", ["?", "30 years"]), numbers).orders).toEqual(ordered.orders);
+  });
+
+  it("is offered for words whose answers are all known, unless their numbers say it", () => {
+    const answers = ["Female", "Male"].map((text, i) => ({ value: i + 1, text, count: 9 }));
+    const data = file([column("V1", "sex", { answers, distinct: 2 }), column("V2", "town", { answers, distinct: 40 }), column("V3", "age", { kind: "numeric", answers, distinct: 2 })]);
+    expect(orderable(data, NO_PREPARATION).map((c) => c.key)).toEqual(["V1"]);
+    expect(orderable(data, { ...NO_PREPARATION, codings: [{ columns: ["V1"], answers: [] }] })).toEqual([]);
+  });
+
+  it("moves to a newer file with its column, and is read from saved work", () => {
+    const now = file([column("V1", "sex"), column("V2", "age", { kind: "numeric" })], "two");
+    const saved = sessionOf(file([age, column("V2", "sex")]), { type: "file", path: "/f.csv" }, NO_CHOICES, withOrder(ordered, "V1", ["30 years"]), false, true);
+    expect(movePreparation(saved, now).orders).toEqual([{ ...ordered.orders![0], column: "V1" }]);
+    expect(readSession(JSON.parse(JSON.stringify(saved)))?.preparation?.orders).toHaveLength(2);
+    expect(readSession({ ...saved, preparation: { ...ordered, orders: [{ column: "V2" }] } })?.preparation?.orders).toBeUndefined();
   });
 });
 

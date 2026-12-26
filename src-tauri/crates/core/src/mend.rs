@@ -4,6 +4,7 @@
 
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
+use crate::order::{in_order, numbered};
 use crate::written_numbers::with_unit;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +29,13 @@ pub enum Mend {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         grouped: bool,
     },
+}
+
+/// The order that the person gave the answers of a column, from the first to the last.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AnswerOrder {
+    pub column: String,
+    pub answers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -142,8 +150,12 @@ impl Dataset {
 }
 
 /// Reads the file with the person's decisions. `None` when there are none.
-pub(crate) fn mend(base: &Dataset, mends: &[Mend]) -> CoreResult<Option<Arc<Mended>>> {
-    if mends.is_empty() {
+pub(crate) fn mend(
+    base: &Dataset,
+    mends: &[Mend],
+    orders: &[AnswerOrder],
+) -> CoreResult<Option<Arc<Mended>>> {
+    if mends.is_empty() && orders.is_empty() {
         return Ok(None);
     }
     let (mut file, mut done) = (base.clone(), vec![]);
@@ -163,8 +175,29 @@ pub(crate) fn mend(base: &Dataset, mends: &[Mend]) -> CoreResult<Option<Arc<Mend
             } => (column.clone(), as_group(&mut file, column, texts, to)?),
         });
     }
+    for order in orders {
+        put_in_order(&mut file, order)?;
+    }
     file.refresh();
     Ok(Some(Arc::new(Mended { file, done })))
+}
+
+/// Numbers the answers of a column as the person ordered them. Answers that the person did not see, such as
+/// those of a newer file, stand after the others.
+fn put_in_order(file: &mut Dataset, order: &AnswerOrder) -> CoreResult<()> {
+    let i = words_of(file, &order.column)?;
+    let column = &mut file.columns[i];
+    let place = |text: &String| order.answers.iter().position(|t| t == text);
+    let mut answers: Vec<(i64, String)> = std::mem::take(&mut column.labels).into_iter().collect();
+    answers.sort_by_key(|(code, text)| (place(text).unwrap_or(usize::MAX), *code));
+    let codes: BTreeMap<i64, i64> = (answers.iter().map(|(code, _)| *code)).zip(1..).collect();
+    for value in column.values.iter_mut().flatten() {
+        *value = codes[&(*value as i64)] as f64;
+    }
+    column.labels = (1..)
+        .zip(answers.into_iter().map(|(_, text)| text))
+        .collect();
+    Ok(())
 }
 
 fn words_of(file: &Dataset, key: &str) -> CoreResult<usize> {
@@ -320,6 +353,7 @@ fn join_words(file: &mut Dataset, i: usize, texts: &[String], to: &str) -> CoreR
     if texts.iter().any(|t| numbers.contains(t)) {
         return Err(CoreError::data("not_words", name));
     }
+    let way = (file.summary.reading.as_ref()).map_or(0, |r| r.answer_order);
     let column = &mut file.columns[i];
     if !column.labels.values().any(|t| texts.contains(t)) {
         return Err(CoreError::data("mend_unknown", format!("{name}: {to}")));
@@ -331,7 +365,18 @@ fn join_words(file: &mut Dataset, i: usize, texts: &[String], to: &str) -> CoreR
     };
     // The codes of words are 1, 2, 3 in the order of the words, as when a file is opened.
     let words: BTreeSet<String> = column.labels.values().map(now).collect();
-    let codes: BTreeMap<String, i64> = words.into_iter().zip(1..).collect();
+    let words: BTreeSet<&str> = words.iter().map(String::as_str).collect();
+    let mut codes = numbered(&words, way);
+    if way > 0 && in_order(&words).is_none() {
+        // A name that says no place, such as "young", stands where the first of its answers stood.
+        let mut placed: Vec<String> = vec![];
+        for text in column.labels.values().map(now) {
+            if !placed.contains(&text) {
+                placed.push(text);
+            }
+        }
+        codes = placed.into_iter().zip(1..).collect();
+    }
     for value in column.values.iter_mut().flatten() {
         *value = codes[&now(&column.labels[&(*value as i64)])] as f64;
     }

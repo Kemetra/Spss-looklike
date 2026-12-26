@@ -1,4 +1,4 @@
-import type { DataColumn, DatasetSummary, Mend, Preparation } from "../types/dataAnalysis";
+import type { AnswerOrder, DataColumn, DatasetSummary, Mend, Preparation } from "../types/dataAnalysis";
 import { plainText } from "./questionnaire";
 
 /** The words among the numbers of a column, when the app can list them all and nothing else was decided about them. */
@@ -23,6 +23,27 @@ export const groupable = (data: DatasetSummary, preparation: Preparation): DataC
           !c.origin && c.answers.length > 2 && (c.kind === "text" ? !c.strayCells : c.labelled) && canJoin(c.key, preparation) &&
           !preparation.codings.some((x) => x.columns.includes(c.key)) && !preparation.axes.some((a) => a.items.includes(c.key)),
       );
+
+/** Columns of words whose answers are all listed, so that the person can put them in another order. */
+export const orderable = (data: DatasetSummary, preparation: Preparation): DataColumn[] =>
+  preparation.joined
+    ? []
+    : data.columns.filter(
+        (c) =>
+          !c.origin && c.kind === "text" && !c.strayCells && c.answers.length > 1 && c.answers.length === c.distinct && canJoin(c.key, preparation) &&
+          // The numbers of these answers say their order already.
+          !preparation.codings.some((x) => x.columns.includes(c.key)),
+      );
+
+/** `answers`: the texts from the first to the last; null for the order that the app gives them. */
+export function withOrder({ orders: before = [], ...preparation }: Preparation, column: string, answers: string[] | null): Preparation {
+  const orders = [...before.filter((o) => o.column !== column), ...(answers ? [{ column, answers }] : [])];
+  return orders.length > 0 ? { ...preparation, orders } : preparation;
+}
+
+/** The orders with `now` in the place of each answer of a column. */
+const inPlace = (orders: AnswerOrder[] | undefined, column: string, now: (text: string) => string[]) =>
+  orders && { orders: orders.map((o) => (o.column === column ? { ...o, answers: [...new Set(o.answers.flatMap(now))] } : o)) };
 
 const signs = (text: string) => (text.match(/[-+<>≤≥%]/g) ?? []).join("");
 /** Whether the answers are one answer, written in several ways. A+ is not A. */
@@ -55,10 +76,12 @@ export function nameOfJoin(column: DataColumn, texts: string[], locale: "ar" | "
 /** Adds a decision. The number of the answer that stays counts for all of its ways. People who were left out stay out by the words that they wrote. */
 export function withMend(preparation: Preparation, mend: Mend): Preparation {
   const next = { ...preparation, mends: [...(preparation.mends ?? []), mend] };
-  if (mend.type === "numbers") return next;
+  // Numbers have their own order.
+  if (mend.type === "numbers") return { ...next, ...(next.orders && { orders: next.orders.filter((o) => o.column !== mend.column) }) };
   const { column, texts, to } = mend;
   return {
     ...next,
+    ...inPlace(next.orders, column, (text) => [texts.includes(text) ? to : text]),
     // Other columns with the same numbers can still have the other ways.
     codings: preparation.codings.map((c) => (c.columns.length === 1 && c.columns[0] === column ? { ...c, answers: c.answers.filter((a) => a.text === to || !texts.includes(a.text)) } : c)),
   };
@@ -82,6 +105,7 @@ export function withoutMend(preparation: Preparation, mend: Mend): Preparation {
   };
   return {
     ...next,
+    ...inPlace(next.orders, column, (text) => (text === to ? texts : [text])),
     mends: mends.map((m) => {
       if (m.column !== column) return m;
       if (m.type === "numbers") return { ...m, answers: withWays(m.answers) };

@@ -32,10 +32,10 @@ export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): D
   return best;
 }
 
-/** How the newer file is read, so that its columns have the names that the decisions go by. */
+/** How the newer file is read, so that its columns have the names that the decisions go by, and its answers the order that the results have. */
 export function readingOf(older: SavedSession, seen: DatasetSummary): Reading | undefined {
-  const shortNames = older.reading?.shortNames ?? false;
-  return seen.reading || shortNames ? { header: null, decimalComma: false, ...seen.reading, shortNames } : undefined;
+  const { shortNames = false, answerOrder } = older.reading ?? {};
+  return seen.reading || shortNames || answerOrder ? { header: null, decimalComma: false, ...seen.reading, shortNames, answerOrder } : undefined;
 }
 
 /** Compares the two files. It is only help for the person's answer, so a file that cannot be read stops nothing. */

@@ -646,10 +646,14 @@ export function requestAgain(data: DatasetSummary, { work, followUp, leaveOut }:
   return request && followUp ? { ...request, analysis: followUp.kind, question: followUp.question ?? undefined, ...(followUp.shake && { shake: followUp.shake }) } : request;
 }
 
-/** A file that was just chosen: the app looks for the first and the last row of the table itself, and for short names. */
-export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, propose: true };
+/** `LATEST` in `order.rs`. */
+const ANSWER_ORDER = 1;
+/** A file that was just chosen: the app looks for the first and the last row of the table itself, for short names, and for the order of the answers. */
+export const NEW_FILE: Reading = { header: null, decimalComma: false, shortNames: true, answerOrder: ANSWER_ORDER, propose: true };
+/** The person decides something about a new file. The numbers of its answers have no results behind them yet. */
+export const asNew = (reading: Reading | null): Reading => ({ header: null, decimalComma: false, ...reading, answerOrder: ANSWER_ORDER });
 /** Another table instead of the one that `reading` was chosen for. The names can stand in another row there, unless the person said that there are none. Its columns are called as they were, so that they are found again. */
-export const proposed = (reading?: Reading | null): Reading => ({ header: reading?.header === 0 ? 0 : null, decimalComma: reading?.decimalComma ?? false, ...(reading?.shortNames && { shortNames: true }), propose: true });
+export const proposed = (reading?: Reading | null): Reading => ({ header: reading?.header === 0 ? 0 : null, decimalComma: reading?.decimalComma ?? false, ...(reading?.shortNames && { shortNames: true }), ...(reading?.answerOrder && { answerOrder: reading.answerOrder }), propose: true });
 
 /** What the person made of the columns comes first in a list: it is what most questions are about, and it is added at the end of the file. */
 export const isMade = ({ origin }: DataColumn) => origin?.type === "score" || origin?.type === "pair" || origin?.type === "difference";
@@ -704,6 +708,7 @@ export function readPreparation(raw: unknown): Preparation {
     raw.axes.every((a) => isObject(a) && typeof a.key === "string" && isStrings(a.items) && isStrings(a.reversed)) &&
     (raw.themes === undefined || (Array.isArray(raw.themes) && raw.themes.every(isThemeSet))) &&
     (raw.mends === undefined || (Array.isArray(raw.mends) && raw.mends.every(isMend))) &&
+    (raw.orders === undefined || (Array.isArray(raw.orders) && raw.orders.every((o) => isObject(o) && typeof o.column === "string" && isStrings(o.answers)))) &&
     (raw.excluded === undefined || (Array.isArray(raw.excluded) && raw.excluded.every(isExclusion))) &&
     (!raw.joined || (isObject(raw.joined) && [raw.joined.unit, raw.joined.role, raw.joined.first, raw.joined.second].every((x) => typeof x === "string")));
   return usable ? ({ ...NO_PREPARATION, ...raw } as Preparation) : NO_PREPARATION;
@@ -834,6 +839,7 @@ export function movePreparation(saved: SavedSession, data: DatasetSummary): Prep
     ...before,
     // A column that holds only numbers there has no words left to say anything about.
     ...(before.mends && { mends: before.mends.map((m) => ({ ...m, column: newKey(m.column) })).filter(hasWords) }),
+    ...(before.orders && { orders: before.orders.map((o) => ({ ...o, column: newKey(o.column) })).filter((o) => data.columns.find((c) => c.key === o.column)?.kind === "text") }),
     // Row numbers say nothing about another file. Empty rows fail to replay, so the person is told.
     excluded: (before.excluded ?? []).map((e) => (e.type === "rows" ? { ...e, rows: [] } : { ...e, column: newKey(e.column) })),
     missing: before.missing.map((m) => ({ ...m, column: newKey(m.column) })).filter((m) => m.column),

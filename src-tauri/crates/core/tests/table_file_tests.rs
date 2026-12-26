@@ -37,6 +37,7 @@ const NEW: Option<Reading> = Some(Reading {
     decimal_comma: false,
     without_end: false,
     short_names: true,
+    answer_order: thesis_studio_core::order::LATEST,
     propose: true,
 });
 
@@ -151,7 +152,14 @@ fn an_ordinary_file_is_read_as_it_always_was() {
         let old = open(&file, None);
         assert_eq!(names(&seen), names(&old), "{:?}", file.1);
         assert_eq!(seen.summary.preview, old.summary.preview);
-        assert_eq!(seen.summary.reading, None);
+        // Only the numbers of answers in words can be others.
+        let reading = seen.summary.reading.unwrap_or_default();
+        let answer_order = reading.answer_order;
+        let ordinary = Reading {
+            answer_order,
+            ..Reading::default()
+        };
+        assert_eq!(reading, ordinary);
         assert!(!noticed.starts_with_person, "{:?}", file.1);
         assert_eq!(noticed.with_comma, None);
         assert_eq!(noticed.below, []);
@@ -470,6 +478,63 @@ fn other_marks_between_the_columns_are_understood() {
     assert_eq!(told.row_numbers, [2, 3]);
     let lines = open(&file("a.txt", "a|b|c\n1|2|3\n4|5|6\n"), None);
     assert_eq!(names(&lines), ["a", "b", "c"]);
+}
+
+/// The answers of a column as "1 first, 2 second".
+fn numbered(data: &Dataset, column: usize) -> String {
+    let answers = data.summary.columns[column].answers.iter();
+    let each: Vec<String> = answers.map(|a| format!("{} {}", a.value, a.text)).collect();
+    each.join(", ")
+}
+
+#[test]
+fn answers_of_a_new_file_stand_in_their_own_order() {
+    let ages = file(
+        "ages.csv",
+        "Gender,Age\nMale,30 - 40\nFemale,More than 40\nMale,Less than 30\nMale,Other\n",
+    );
+    let (data, _) = look(&ages);
+    assert_eq!(numbered(&data, 0), "1 Female, 2 Male");
+    let own = "1 Less than 30, 2 30 - 40, 3 More than 40, 4 Other";
+    assert_eq!(numbered(&data, 1), own);
+    // It is kept, so that the same numbers come back.
+    let kept = data.summary.reading.expect("this is no ordinary reading");
+    assert_eq!(kept.answer_order, thesis_studio_core::order::LATEST);
+    assert_eq!(numbered(&open(&ages, Some(kept)), 1), own);
+
+    // Work from before has numbers by the alphabet, in its choices and in its results.
+    let before = open(&ages, None);
+    assert_eq!(
+        numbered(&before, 1),
+        "1 30 - 40, 2 Less than 30, 3 More than 40, 4 Other"
+    );
+    assert_eq!(before.summary.contents, data.summary.contents);
+
+    // Where no answers have an order, there is nothing to keep.
+    let (plain, _) = look(&file("plain.csv", "Gender,City\nMale,Cairo\nFemale,Giza\n"));
+    assert_eq!(plain.summary.reading, None);
+}
+
+#[test]
+fn a_group_stands_where_its_answers_stood() {
+    use thesis_studio_core::prepare::prepare;
+    let degrees = file(
+        "degrees.csv",
+        "المؤهل\nثانوي\nبكالوريوس\nماجستير\nدكتوراه\nثانوي\n",
+    );
+    let data = std::sync::Arc::new(look(&degrees).0);
+    let own = "1 ثانوي, 2 بكالوريوس, 3 ماجستير, 4 دكتوراه";
+    assert_eq!(numbered(&data, 0), own);
+    let after = |texts: &[&str], to: &str| {
+        let mend = serde_json::json!({"type": "same", "column": "V1", "texts": texts, "to": to, "grouped": true});
+        let wanted = serde_json::from_value(serde_json::json!({"mends": [mend]})).unwrap();
+        numbered(&prepare(&data, &wanted).unwrap(), 0)
+    };
+    let higher = after(&["ماجستير", "دكتوراه"], "دراسات عليا");
+    assert_eq!(higher, "1 ثانوي, 2 بكالوريوس, 3 دراسات عليا");
+    // "أهل العلم" says no level, and by the alphabet it would stand first.
+    let named = after(&["ماجستير", "دكتوراه"], "أهل العلم");
+    assert_eq!(named, "1 ثانوي, 2 بكالوريوس, 3 أهل العلم");
 }
 
 const GRID: &str = "Gender,Rate these [The site is clear],Rate these [I found my order],Rate these [Easy to pay]\nMale,1,2,3\nFemale,4,5,1\n";

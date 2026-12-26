@@ -66,6 +66,7 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
     case "words": return isArabic ? `أرقام الكلام في ${where}` : `the numbers for the words in ${where}`;
     case "ways": return isArabic ? `أشكال كتابة ${quoted(detail, locale)} في ${where}` : `the ways of writing ${quoted(detail, locale)} in ${where}`;
     case "group": return isArabic ? `مجموعة ${quoted(detail, locale)} في ${where}` : `the group ${quoted(detail, locale)} in ${where}`;
+    case "order": return isArabic ? `ترتيب الإجابات في ${where}` : `the order of the answers in ${where}`;
     case "rows": return isArabic ? `استبعاد الصفوف ${detail}، لأن أرقام الصفوف قد تتغير في ملف جديد` : `leaving out rows ${detail.split("، ").join(", ")}, because rows can have other numbers in a new file`;
     case "answer": return isArabic ? `استبعاد من إجابته ${quoted(detail, locale)} في ${where}` : `leaving out those who answered ${quoted(detail, locale)} in ${where}`;
     case "range": return isArabic ? `استبعاد أشخاص بحد في ${where}` : `leaving out people by a limit in ${where}`;
@@ -85,6 +86,7 @@ export function sayChanged(changed: Changed[], locale: Locale): string {
     [[...of("axis"), ...of("axis_gone")], "المحاور", "the axes"],
     [of("words"), "الكلام الذي صحّحته في", "the words you mended in"],
     [of("groups"), "الإجابات التي جمعتها في", "the answers you put together in"],
+    [of("order"), "ترتيب الإجابات في", "the order of the answers in"],
     [of("numbers"), "أرقام الإجابات في", "the numbers of the answers in"],
     [of("missing"), "ما يعني بلا إجابة في", "what means no answer in"],
     [of("written"), "أفكار الإجابات المكتوبة في", "the ideas in the written answers of"],

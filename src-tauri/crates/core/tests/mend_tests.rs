@@ -407,6 +407,39 @@ fn different_answers_become_a_group_with_a_name() {
 }
 
 #[test]
+fn the_person_gives_the_answers_their_order() {
+    let file = open(DEGREES);
+    let texts = |data: &Dataset| -> Vec<String> {
+        let all = answers(data, "V1").into_iter();
+        all.map(|(text, _)| text).collect()
+    };
+    assert_eq!(texts(&file), ["بكالوريوس", "ثانوي", "دكتوراه", "ماجستير"]);
+    let order = |answers: &[&str]| json!({"orders": [{"column": "V1", "answers": answers}]});
+    let own = ["ثانوي", "بكالوريوس", "ماجستير", "دكتوراه"];
+    let data = mended(&file, order(&own)).unwrap();
+    assert_eq!(texts(&data), own);
+    assert_eq!(
+        values(&data, "V1")[..4],
+        [1, 2, 3, 4].map(|v| Some(v as f64))
+    );
+    // The same people still have the same answers.
+    for text in own {
+        let count = |d: &Dataset| answers(d, "V1").into_iter().find(|(t, _)| t == text);
+        assert_eq!(count(&data), count(&file));
+    }
+    // An answer that came later stands after the others, and one that is gone stops nothing.
+    let some = mended(&file, order(&["ماجستير", "دبلوم", "ثانوي"])).unwrap();
+    assert_eq!(texts(&some), ["ماجستير", "ثانوي", "بكالوريوس", "دكتوراه"]);
+
+    // Numbers have the order of numbers.
+    let numbers = json!({"orders": [{"column": "V2", "answers": ["10"]}]});
+    assert_eq!(code(mended(&file, numbers)).0, "not_words");
+    // Nothing is written about it where there is nothing to say.
+    let kept: Preparation = serde_json::from_value(json!({})).unwrap();
+    assert!(!serde_json::to_string(&kept).unwrap().contains("orders"));
+}
+
+#[test]
 fn the_numbers_of_an_spss_file_can_be_a_group_too() {
     let file = coded();
     let higher = group(&["ماجستير", "دكتوراه"], "دراسات عليا");

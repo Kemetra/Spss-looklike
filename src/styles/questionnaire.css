@@ -144,6 +144,32 @@
   margin-block-end: var(--sp-3);
 }
 
+/* The answers of a column, each with the buttons that move it */
+.qn-order {
+  max-width: 34rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+}
+
+.qn-order > li {
+  display: grid;
+  grid-template-columns: 2ch 1fr auto auto;
+  gap: var(--sp-2) var(--sp-3);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.qn-order > li + li {
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.qn-order > li > span:first-child {
+  color: var(--text-muted);
+}
+
 /* Written answers and the ideas ticked beside them */
 .oa-list {
   margin: 0;

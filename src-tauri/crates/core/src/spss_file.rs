@@ -83,7 +83,7 @@ pub fn open_sav(path: &Path) -> CoreResult<Dataset> {
     let grid = std::iter::once(names).chain(rows).enumerate().collect();
     let sha256 = crate::security::sha256_bytes(&bytes);
     let table = crate::table_file::split(grid, None)?;
-    let mut data = build_dataset(table, file_name(path), sha256, Commas::default(), labels)?;
+    let mut data = build_dataset(table, file_name(path), sha256, Commas::default(), labels, 0)?;
     // A weight of 1 for everybody changes nothing.
     data.summary.weighted_by = meta.weight_variable.filter(|weight| {
         let column = data.summary.columns.iter().position(|c| c.name == *weight);

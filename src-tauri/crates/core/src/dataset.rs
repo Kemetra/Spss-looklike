@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use crate::join::Joined;
 use crate::mend::{Mended, Mixed, Stray};
+use crate::order::{has_order, numbered};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::security::Contents;
 use crate::table_file::{
@@ -333,7 +334,13 @@ fn read_table_file(
         crate::security::sha256_bytes(&bytes),
         commas,
         SpssLabels::default(),
+        reading.answer_order,
     )?;
+    let ordered = dataset.summary.columns.iter().zip(&dataset.columns);
+    let mut ordered = ordered.filter(|(about, _)| about.kind == ColumnKind::Text);
+    if reading.answer_order > 0 && !ordered.any(|(_, c)| has_order(&c.labels)) {
+        reading.answer_order = 0;
+    }
     let short = short_names(dataset.summary.columns.iter().map(|c| c.name.as_str()));
     noticed.under_one_question = short.len();
     reading.short_names &= !short.is_empty();
@@ -368,6 +375,7 @@ pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
             agreed: false,
         },
         SpssLabels::default(),
+        0,
     )
 }
 
@@ -710,6 +718,7 @@ pub(crate) fn build_dataset(
     sha256: String,
     commas: Commas,
     spss: SpssLabels,
+    answer_order: u8,
 ) -> CoreResult<Dataset> {
     let header = table.names;
     let (row_numbers, grid): (Vec<usize>, Vec<Vec<String>>) = table.rows.into_iter().unzip();
@@ -785,13 +794,12 @@ pub(crate) fn build_dataset(
                 let doubtful = doubtful.clone();
                 mixed.insert(key.clone(), Mixed { numbers, doubtful });
             }
-            let levels: BTreeSet<&String> = texts().collect();
-            let codes: BTreeMap<&String, i64> = levels.into_iter().zip(1..).collect();
+            let codes = numbered(&texts().map(String::as_str).collect(), answer_order);
             let values = cells
                 .iter()
                 .map(|c| codes.get(c).map(|code| *code as f64))
                 .collect();
-            let labels = codes.into_iter().map(|(t, c)| (c, t.clone())).collect();
+            let labels = codes.into_iter().map(|(t, c)| (c, t)).collect();
             (values, labels)
         };
         summaries.push(ColumnSummary {

@@ -4,7 +4,7 @@ import { isTotal } from "./analysisChoices";
 
 /** One saved decision about the answers, and what it is about, so that one that no longer fits can be named. */
 export interface Decided {
-  what: "words" | "ways" | "group" | "rows" | "answer" | "range" | "missing" | "numbers" | "written" | "axis" | "pairs";
+  what: "words" | "ways" | "group" | "order" | "rows" | "answer" | "range" | "missing" | "numbers" | "written" | "axis" | "pairs";
   /** Names of columns, or of an axis. */
   names: string[];
   /** The answer or the value, where one is meant. */
@@ -29,6 +29,12 @@ export function decisionsIn(wanted: Preparation, data: DatasetSummary): Decided[
       mend,
       put: (p) => ({ ...p, mends: [...(p.mends ?? []), mend] }),
       isSettled: (p) => (p.mends ?? []).some((m) => (mend.type === "numbers" ? m.type === "numbers" && m.column === mend.column : same(m, mend))),
+    })),
+    ...(wanted.orders ?? []).map((o): Decided => ({
+      what: "order",
+      names: [nameOf(o.column)],
+      put: (p) => ({ ...p, orders: [...(p.orders ?? []), o] }),
+      isSettled: (p) => (p.orders ?? []).some((x) => x.column === o.column),
     })),
     ...(wanted.excluded ?? []).map((e): Decided => ({
       what: e.type,
@@ -91,6 +97,6 @@ export async function replay(opened: DatasetSummary, wanted: Preparation) {
   try {
     return { data: await api.prepareDataset(opened.token, wanted), preparation: wanted, lost: [] };
   } catch {
-    return applyEach(opened, { ...wanted, mends: [], excluded: [], missing: [], codings: [], themes: [], axes: [], joined: null }, steps);
+    return applyEach(opened, { ...wanted, mends: [], orders: [], excluded: [], missing: [], codings: [], themes: [], axes: [], joined: null }, steps);
   }
 }

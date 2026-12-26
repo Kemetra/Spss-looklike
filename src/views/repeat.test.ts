@@ -69,6 +69,13 @@ describe("after answers of the same file were put together", () => {
     await expect(again(waiting, {}, mended)).rejects.toMatchObject({ code: "answers_gone" });
   });
 
+  it("follows an answer to its new number when the person put the answers in another order", async () => {
+    now = file(["passed", "score"], "old", { passed: texts("pass", "late", "fail") });
+    run.mockImplementation(async (r) => answerTo(r, event("1", "pass")));
+    const { made } = await again(waiting, {}, { ...NO_PREPARATION, orders: [{ column: "V1", answers: ["pass", "late", "fail"] }] });
+    expect([run.mock.lastCall![0].event, made.work.choices.event]).toEqual([1, "1"]);
+  });
+
   it("follows an answer by its words into a newer file, where one word more gives it another number", async () => {
     now = file(["score", "passed"], "new", { passed: texts("fail", "ill", "late", "pass") });
     const moved: Partial<DataAnalysisResult> = { notes: [{ code: "event", detail: { key: "V2=4", names: ["pass"] } }] };
