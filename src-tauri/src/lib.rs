@@ -996,6 +996,7 @@ pub fn run() {
     if !start::window_can_open() {
         return;
     }
+    thesis_studio_core::runner::no_system_messages();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {

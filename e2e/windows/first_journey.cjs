@@ -172,7 +172,7 @@ async function installR() {
     const { invoke } = window.__TAURI_INTERNALS__;
     await invoke("start_script", { code, token: null });
     for (;;) {
-      const { outcome } = await invoke("r_job");
+      const { outcome } = await invoke("get_r_job");
       if (outcome) return JSON.stringify(outcome);
       await new Promise((r) => setTimeout(r, 500));
     }
