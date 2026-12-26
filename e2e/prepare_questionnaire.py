@@ -369,7 +369,7 @@ def main():
             for name, scores in order:
                 for figure in (rounded(statistics.mean(scores), 3), rounded(statistics.stdev(scores), 3)):
                     assert figure in shown[name], (name, figure, shown)
-            note = clean(result.text_content())
+            note = clean(result.text_content()).replace("\u00a0", " ")
             assert f"وعددهم {len(out)}: {codes[0]} = {low} - {WORDS[low]} ({by_answer})" in note and f"الفرق هنا = {PEOPLE[1]} ناقص {PEOPLE[0]}" in note, note
             shot("13-difference")
             assert not errors, errors

@@ -37,6 +37,21 @@ pub enum Exclusion {
     Rows { rows: Vec<usize> },
     /// Everyone who gave this answer in a column of the file.
     Answer { column: String, text: String },
+    /// Everyone under `below` or over `above` in a column of numbers.
+    Range {
+        column: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        below: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        above: Option<f64>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Below,
+    Above,
 }
 
 /// Whom the person left out, for the screen and for the note under each result.
@@ -50,8 +65,11 @@ pub struct ExcludedPeople {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ExcludedAnswer {
     pub column: String,
+    /// The answer, or the limit when `side` is set.
     pub text: String,
     pub count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side: Option<Side>,
 }
 
 /// What is added to the name of a new column, in the person's language.
@@ -257,7 +275,40 @@ fn leave_out(data: &mut Dataset, base: &Dataset, rules: &[Exclusion]) -> CoreRes
                     column: base.summary.columns[i].name.clone(),
                     text: text.clone(),
                     count,
+                    side: None,
                 });
+            }
+            Exclusion::Range {
+                column,
+                below,
+                above,
+            } => {
+                let i = index(base, column)?;
+                let about = &base.summary.columns[i];
+                if about.kind != ColumnKind::Numeric {
+                    return Err(CoreError::data("not_numeric", &about.name));
+                }
+                for (side, limit) in [(Side::Below, below), (Side::Above, above)] {
+                    let Some(limit) = limit else { continue };
+                    let past = |v: f64| match side {
+                        Side::Below => v < *limit,
+                        Side::Above => v > *limit,
+                    };
+                    let mut count = 0;
+                    for (row, value) in base.columns[i].values.iter().enumerate() {
+                        if value.is_some_and(past) {
+                            out[row] = true;
+                            count += 1;
+                        }
+                    }
+                    // Nobody past the limit is no mistake: the rule holds for answers that come later too.
+                    answers.push(ExcludedAnswer {
+                        column: about.name.clone(),
+                        text: limit.to_string(),
+                        count,
+                        side: Some(side),
+                    });
+                }
             }
         }
     }
@@ -347,6 +398,7 @@ pub(crate) fn add_column(
         missing: 0,
         distinct: 0,
         stray_text: vec![],
+        doubtful_number: None,
         categorical: false,
         labelled: !column.labels.is_empty(),
         suspect_codes: vec![],

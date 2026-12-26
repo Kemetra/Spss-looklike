@@ -33,6 +33,13 @@ const en = {
   noFinding: "This result has no test, so it stands in the chapter without a decision.",
   direction: "Direction in the hypothesis",
   noDirection: "Not stated",
+  chooseDirection: "This hypothesis names a direction. Say which one it is here, so that the decision can be written.",
+  pickDirection: "Choose…",
+  sameWay: "The numbers go the way the hypothesis says",
+  otherWay: "The numbers go the opposite way",
+  highest: "The group expected to be higher",
+  higherThan: "Higher than",
+  allOthers: "All the others",
   tables: "Tables in the chapter",
   comment: "Your interpretation",
   commentHint: "Why do you think the result came out this way? Compare it with earlier studies in your own words.",
@@ -88,6 +95,13 @@ const ar: typeof en = {
   noFinding: "ليس في هذه النتيجة اختبار، فستظهر في الفصل بدون قرار.",
   direction: "الاتجاه المذكور في الفرض",
   noDirection: "غير مذكور",
+  chooseDirection: "هذا الفرض يذكر اتجاهًا. حدده هنا حتى يُكتب القرار.",
+  pickDirection: "اختر…",
+  sameWay: "الأرقام في الاتجاه الذي يذكره الفرض",
+  otherWay: "الأرقام في عكس الاتجاه الذي يذكره الفرض",
+  highest: "المجموعة المتوقع أن تكون أعلى",
+  higherThan: "أعلى من",
+  allOthers: "كل المجموعات الأخرى",
   tables: "الجداول التي تظهر في الفصل",
   comment: "تفسيرك",
   commentHint: "لماذا خرجت النتيجة هكذا في رأيك؟ قارنها بالدراسات السابقة بكلامك.",
@@ -142,6 +156,24 @@ export function documentText(locale: "ar" | "en", f: boolean) {
       tables ? L(`Test used: ${tests}. The results are shown in ${tables}.`, `الاختبار المستخدم: ${tests}. وتظهر النتائج في ${tables}.`) : L(`Test used: ${tests}.`, `الاختبار المستخدم: ${tests}.`),
     shownIn: (tables: string) => L(`The results are shown in ${tables}.`, `تظهر النتائج في ${tables}.`),
     why: (reason: string) => L(`Reason for choosing it: ${reason}`, `سبب اختياره: ${reason}`),
+    changes: L("Changes after the first results", "تعديلات بعد الاطلاع على النتائج الأولى"),
+    changedPeople: (before: number, after: number, who: string) =>
+      L(`After the first results were seen, people were left out of the analyses: ${who}. The number of people went from ${before} to ${after}.`, `بعد الاطلاع على النتائج الأولى، استُبعد من التحليلات من ينطبق عليه ما يلي، والعدد بين القوسين: ${who}. وتغير عدد الأشخاص من ${before} إلى ${after}.`),
+    changedBack: (before: number, after: number, columns: string) =>
+      L(`After the first results were seen, people who had been left out by ${columns} came back into the analyses. The number of people went from ${before} to ${after}.`, `بعد الاطلاع على النتائج الأولى، عاد إلى التحليلات أشخاص كانوا مستبعدين حسب: ${columns}. وتغير عدد الأشخاص من ${before} إلى ${after}.`),
+    changedScale: (name: string, removed: string, added: string) =>
+      [
+        removed && L(`After the first results were seen, these items were taken out of the scale “${name}”: ${removed}.`, `بعد الاطلاع على النتائج الأولى، حُذفت من محور «${name}» هذه الفقرات: ${removed}.`),
+        added && L(`After the first results were seen, these items were added to the scale “${name}”: ${added}.`, `بعد الاطلاع على النتائج الأولى، أُضيفت إلى محور «${name}» هذه الفقرات: ${added}.`),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    changedWhy: (reason: string) => (reason ? L(`The reason: ${reason}`, `وسبب ذلك: ${reason}`) : L("[Write the reason for this change here]", "[اكتب هنا سبب هذا التعديل]")),
+    addedLater: (kind: "hypothesis" | "question") =>
+      kind === "question"
+        ? L("This question was added after the first results were seen, so its answer is exploratory.", "أُضيف هذا السؤال بعد الاطلاع على النتائج الأولى، لذلك تُعد إجابته استكشافية.")
+        : L("This hypothesis was added after the first results were seen, so its result is exploratory.", f ? "أُضيفت هذه الفرضية بعد الاطلاع على النتائج الأولى، لذلك تُعد نتيجتها استكشافية." : "أُضيف هذا الفرض بعد الاطلاع على النتائج الأولى، لذلك تُعد نتيجته استكشافية."),
+    otherAnalysis: L("The analysis for it was changed after the first results were seen.", "تغيّر التحليل المستخدم هنا بعد الاطلاع على النتائج الأولى."),
     result: L("Test result", "نتيجة الاختبار"),
     clear: L("statistically significant", "دالة إحصائيًا"),
     unclear: L("not statistically significant", "غير دالة إحصائيًا"),
@@ -164,6 +196,8 @@ export function documentText(locale: "ar" | "en", f: boolean) {
           return L(`There is no sufficient evidence for the hypothesis ${level}. This does not prove that it is false.`, `لا توجد أدلة كافية تدعم ${it} ${level}. وهذا لا يثبت عدم ${f ? "صحتها" : "صحته"}.`);
         case "opposite":
           return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
+        case "undecided":
+          return L("[The hypothesis names a direction. Choose it beside the result, and the decision is written here]", `[${f ? "تذكر الفرضية" : "يذكر الفرض"} اتجاهًا. حدده بجانب النتيجة ليُكتب القرار هنا]`);
         case "rejected":
           return L(`The null hypothesis is rejected ${level}.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level}.`);
         case "partly_rejected":
@@ -182,6 +216,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         partly: L(`Supported in part (${share(d)})`, `${f ? "مدعومة" : "مدعوم"} جزئيًا (${share(d)})`),
         unsupported: L("No sufficient evidence", "لا توجد أدلة كافية"),
         opposite: L("Opposite direction", "عكس الاتجاه المتوقع"),
+        undecided: L("Choose the direction first", "حدد الاتجاه أولًا"),
         rejected: L("Null hypothesis rejected", f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"),
         partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
         not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),

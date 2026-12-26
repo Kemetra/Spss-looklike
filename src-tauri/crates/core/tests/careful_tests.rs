@@ -1,0 +1,294 @@
+//! Words and numbers that have to stay right in awkward files: items that run both ways, two axes given as
+//! one, a total beside its own parts, and answers without any spread. Tests that need R are skipped
+//! without it.
+
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::Arc;
+use thesis_studio_core::data_analysis::{
+    run_analysis, DataAnalysisRequest, DataAnalysisResult, ResultTable,
+};
+use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::prepare::prepare;
+use thesis_studio_core::runtime::find_rscript_executable;
+
+fn has_r() -> bool {
+    let found = find_rscript_executable(None).is_some();
+    if !found {
+        assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
+        eprintln!("SKIPPED: R is not installed");
+    }
+    found
+}
+
+fn rscript() -> PathBuf {
+    find_rscript_executable(None).unwrap()
+}
+
+/// Numbers from 0 to 1 that are the same in every run.
+fn chance() -> impl FnMut() -> f64 {
+    let mut state = 23u32;
+    move || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(state >> 8) / f64::from(1u32 << 24)
+    }
+}
+
+fn csv(names: &[&str], rows: impl Iterator<Item = Vec<f64>>) -> Dataset {
+    let mut text = format!("{}\n", names.join(","));
+    for row in rows {
+        let cells: Vec<String> = row.iter().map(f64::to_string).collect();
+        text += &format!("{}\n", cells.join(","));
+    }
+    load_built_in_csv("data.csv", text.as_bytes()).unwrap()
+}
+
+fn run(data: &Dataset, mut parts: Value) -> DataAnalysisResult {
+    parts["token"] = data.summary.token.clone().into();
+    let request: DataAnalysisRequest = serde_json::from_value(parts).unwrap();
+    run_analysis(data, &request, &rscript()).unwrap()
+}
+
+fn notes(result: &DataAnalysisResult, code: &str) -> Vec<String> {
+    (result.notes.iter())
+        .filter(|n| n.code == code)
+        .map(|n| n.detail.key.clone())
+        .collect()
+}
+
+fn table<'a>(result: &'a DataAnalysisResult, id: &str) -> &'a ResultTable {
+    (result.tables.iter().find(|t| t.id == id)).unwrap_or_else(|| panic!("no table {id}"))
+}
+
+fn cell(result: &DataAnalysisResult, id: &str, row: &str, col: &str) -> Option<f64> {
+    let t = table(result, id);
+    let c = t.columns.iter().position(|c| c.key == col).unwrap();
+    t.rows.iter().find(|r| r.label.key == row).unwrap().cells[c]
+}
+
+/// Eight items; the second person in `ways` says which mood and direction each of them has.
+fn items(ways: [(usize, f64); 8]) -> Dataset {
+    let mut chance = chance();
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    csv(
+        &names,
+        (0..200).map(|_| {
+            let moods = [chance(), chance()];
+            ways.map(|(mood, way)| {
+                let answer = (1.0 + 2.6 * moods[mood] + 1.4 * chance()).round();
+                if way < 0.0 {
+                    6.0 - answer
+                } else {
+                    answer
+                }
+            })
+            .to_vec()
+        }),
+    )
+}
+
+const ALL: [&str; 8] = ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"];
+
+#[test]
+fn half_of_the_items_worded_in_reverse_are_named_and_the_others_are_not() {
+    if !has_r() {
+        return;
+    }
+    let ways = [1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0].map(|w| (0, w));
+    for analysis in ["reliability", "steadiness"] {
+        let result = run(
+            &items(ways),
+            json!({ "analysis": analysis, "variables": ALL }),
+        );
+        assert_eq!(
+            notes(&result, "reversed_item"),
+            ["V3", "V5", "V6", "V8"],
+            "{analysis}"
+        );
+        assert!(notes(&result, "weak_item").is_empty());
+        assert!(notes(&result, "several_axes").is_empty());
+    }
+}
+
+#[test]
+fn two_axes_given_as_one_are_not_called_reversed_items() {
+    if !has_r() {
+        return;
+    }
+    let ways = [0, 0, 0, 0, 1, 1, 1, 1].map(|mood| (mood, 1.0));
+    for analysis in ["reliability", "steadiness"] {
+        let result = run(
+            &items(ways),
+            json!({ "analysis": analysis, "variables": ALL }),
+        );
+        assert_eq!(notes(&result, "several_axes"), ["2"], "{analysis}");
+        assert!(notes(&result, "reversed_item").is_empty());
+    }
+}
+
+#[test]
+fn a_total_beside_its_own_parts_is_said() {
+    if !has_r() {
+        return;
+    }
+    let ways = [0, 0, 0, 0, 1, 1, 1, 1].map(|mood| (mood, 1.0));
+    let axis = |key: &str, items: &[&str]| json!({ "key": key, "name": key, "items": items, "reversed": [], "min": 1, "max": 5, "minAnswered": 0.8 });
+    let axes = json!([
+        axis("S1", &ALL[..4]),
+        axis("S2", &ALL[4..]),
+        axis("S3", &["S1", "S2"]),
+        axis("S4", &ALL[2..6]),
+    ]);
+    let preparation = serde_json::from_value(json!({ "axes": axes })).unwrap();
+    let data = prepare(&Arc::new(items(ways)), &preparation).unwrap();
+    let result = run(
+        &data,
+        json!({ "analysis": "correlation", "variables": ["S1", "S2", "S3", "S4"] }),
+    );
+    assert_eq!(notes(&result, "part_of_whole"), ["S1|S3", "S2|S3", "S4|S3"]);
+    assert_eq!(notes(&result, "same_answers"), ["S1|S4", "S2|S4"]);
+    let result = run(
+        &data,
+        json!({ "analysis": "regression", "outcome": "S3", "variables": ["S1", "V7"] }),
+    );
+    assert_eq!(notes(&result, "part_of_whole"), ["S1|S3", "V7|S3"]);
+    let clean = run(
+        &data,
+        json!({ "analysis": "correlation", "variables": ["S1", "S2"] }),
+    );
+    assert!(notes(&clean, "part_of_whole").is_empty() && notes(&clean, "same_answers").is_empty());
+}
+
+#[test]
+fn axes_that_are_related_are_not_lost_in_silence() {
+    if !has_r() {
+        return;
+    }
+    // Four axes of three items with much in common.
+    let mut chance = chance();
+    let names: Vec<String> = (1..=12).map(|i| format!("i{i}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let data = csv(
+        &names,
+        (0..400).map(|_| {
+            let all = chance();
+            let own = [chance(), chance(), chance(), chance()];
+            (0..12)
+                .map(|i| (1.0 + 2.2 * all + 1.2 * own[i / 3] + 0.8 * chance()).round())
+                .collect()
+        }),
+    );
+    let variables: Vec<String> = (1..=12).map(|i| format!("V{i}")).collect();
+    let result = run(
+        &data,
+        json!({ "analysis": "find_factors", "variables": variables, "factoring": { "rotation": "promax" } }),
+    );
+    let count = |code: &str| notes(&result, code)[0].parse::<usize>().unwrap();
+    assert!(count("parallel_count") < count("related_count"));
+    assert_eq!(count("related_count"), 4);
+}
+
+#[test]
+fn the_change_of_groups_is_compared_without_assuming_equal_spread() {
+    if !has_r() {
+        return;
+    }
+    // Everybody starts at 0. A small group changes unevenly, a large one evenly.
+    let small = [-9.0, 14.0, 2.0, 21.0, -4.0, 12.0];
+    let large = (0..30).map(|i| 1.0 + f64::from(i % 5) * 0.2);
+    let rows: Vec<Vec<f64>> = (small.iter().map(|x| vec![1.0, 0.0, *x]))
+        .chain(large.map(|x| vec![2.0, 0.0, x]))
+        .collect();
+    let data = csv(&["group", "before", "after"], rows.into_iter());
+    let change = |analysis: &str, more: Value| {
+        let mut parts = json!({ "analysis": analysis, "group": "V1" });
+        parts
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        run(&data, parts)
+    };
+    let both = change("mixed_design", json!({ "variables": ["V2", "V3"] }));
+    // Because of the zeros, the change is the last column, so this is the same question.
+    let alone = change("compare_groups", json!({ "outcome": "V3" }));
+    let row = "V2|V3|V1=1|V1=2";
+    for (one, other) in [
+        ("diff", "diff"),
+        ("t", "t"),
+        ("df", "df"),
+        ("p", "p"),
+        ("ci_low", "ci_low"),
+    ] {
+        let (a, b) = (
+            cell(&both, "mixed_differences", row, one).unwrap(),
+            cell(&alone, "t_test", "welch", other).unwrap(),
+        );
+        assert!((a - b).abs() < 1e-9, "{one}: {a} {b}");
+    }
+    let d = cell(&both, "mixed_differences", row, "d").unwrap();
+    assert!((d - cell(&alone, "effect_size", "cohen_d", "value").unwrap()).abs() < 1e-9);
+    let p = |row: &str| cell(&both, "mixed_tests", row, "p").unwrap();
+    assert!(
+        (p("times_groups_welch") - cell(&both, "mixed_differences", row, "p").unwrap()).abs()
+            < 1e-9
+    );
+    assert!(p("times_groups") < p("times_groups_welch") / 2.0);
+}
+
+#[test]
+fn large_effects_keep_their_interval_and_perfect_orders_their_chance() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let rows = (0..384).map(|i| vec![3.0 + 0.8 * chance() + 0.8 * chance(), f64::from(i).exp2()]);
+    let data = csv(&["agree", "other"], rows);
+    let result = run(
+        &data,
+        json!({ "analysis": "known_number", "variables": ["V1"], "more": { "task": "mean", "number": 3 } }),
+    );
+    let t = |col: &str| cell(&result, "known_tests", "V1", col);
+    let (low, d, high) = (
+        t("effect_low").unwrap(),
+        t("cohen_d").unwrap(),
+        t("effect_high").unwrap(),
+    );
+    assert!(t("t").unwrap() > 40.0 && low < d && d < high && high - low < 0.5);
+
+    let order = csv(
+        &["a", "b"],
+        (0..5).map(|i| vec![f64::from(i), f64::from(i).exp2()]),
+    );
+    for method in ["spearman", "kendall"] {
+        let result = run(
+            &order,
+            json!({ "analysis": "correlation", "method": method, "variables": ["V1", "V2"] }),
+        );
+        let p = cell(&result, "correlation_pairs", "V1|V2", "p").unwrap();
+        assert!((p - 2.0 / 120.0).abs() < 1e-12, "{method}: {p}");
+    }
+}
+
+#[test]
+fn one_table_has_the_same_answer_in_both_analyses_of_categories() {
+    if !has_r() {
+        return;
+    }
+    // Expected counts between 1 and 5: 2 of 18 against 8 of 20.
+    let rows = [(1.0, 0.0, 2), (1.0, 1.0, 16), (2.0, 0.0, 8), (2.0, 1.0, 12)];
+    let people = rows
+        .into_iter()
+        .flat_map(|(group, answer, n)| vec![vec![group, answer, 1.0]; n]);
+    let data = csv(&["group", "answer", "seen"], people);
+    let table = run(
+        &data,
+        json!({ "analysis": "association", "outcome": "V1", "group": "V2" }),
+    );
+    let choices = run(
+        &data,
+        json!({ "analysis": "many_choices", "group": "V1", "variables": ["V2", "V3"], "more": { "task": "ticks", "accepted": ["1"] } }),
+    );
+    let one = cell(&table, "chi_square", "n_minus_1", "p").unwrap();
+    let other = cell(&choices, "choice_tests", "V2", "p_holm").unwrap();
+    assert!((one - other).abs() < 1e-12 && one < 0.05);
+}

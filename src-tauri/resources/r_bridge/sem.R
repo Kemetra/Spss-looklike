@@ -11,9 +11,9 @@
 # Options: constructs=C1,C2  items_C1=V1,V2  paths=C1:C2 (none: a confirmatory factor analysis)
 #          errors=V1:V2 (pairs of items whose errors may be correlated)
 
+# A sample starts at the solution of the whole data, so most need only a few rounds. Some need many
+# more, and to stop early would keep only the samples that suit the model.
 SEM_ROUNDS <- 300L
-# A sample starts at the solution of the whole data, so a sound model needs only a few rounds.
-SAMPLE_ROUNDS <- 40L
 CHANGES_SHOWN <- 8L
 
 # Every number the model has to find, as one row: which matrix it is in, and where.
@@ -188,6 +188,33 @@ sem_start <- function(R, m, a) {
   x
 }
 
+# The model fitted to the correlations. An axis takes its unit from its first item, and when that item
+# hardly belongs to it, the search is a walk along an edge. The same model with the unit of the
+# strongest item is easy to find, and its solution is then written in the unit of the first item.
+# `start` in the answer is where the search began, when that was not sem_start().
+sem_find <- function(R, m, a) {
+  start <- sem_start(R, m, a)
+  fit <- sem_fit(R, a, start)
+  if (!is.null(fit)) return(fit)
+  other <- m
+  M <- sem_matrices(start, a)
+  for (l in seq_along(m$lv)) {
+    b <- m$items[[l]]
+    lead <- which.max(abs(M$L[match(b, rownames(m$member)), l]))
+    other$items[[l]] <- c(b[[lead]], b[-lead])
+  }
+  layout <- sem_layout(other, sem_unknowns(other))
+  fit <- sem_fit(R, layout, sem_start(R, other, layout))
+  if (is.null(fit)) return(NULL)
+  unit <- fit$M$L[cbind(match(vapply(m$items, function(b) b[[1L]], ""), rownames(m$member)), seq_along(m$lv))]
+  if (any(abs(unit) < 1e-6)) return(NULL)
+  M <- list(L = fit$M$L / rep(unit, each = a$p), B = fit$M$B * outer(unit, 1 / unit), P = fit$M$P * outer(unit, unit), T = fit$M$E)
+  x <- start
+  for (kind in names(M)) x[a$spots[[kind]]$rows] <- M[[kind]][a$spots[[kind]]$at]
+  fit <- sem_fit(R, a, x)
+  if (!is.null(fit)) c(fit, list(start = x))
+}
+
 # From correlations back to the units of the items: every construct has the unit of its first item.
 sem_units <- function(m, a, spread) {
   head <- spread[vapply(m$items, function(b) b[[1L]], "")]
@@ -240,6 +267,40 @@ sem_changes <- function(M, S, W, u, more, n, above = 4, most = CHANGES_SHOWN) {
   more[order(-more$mi), ][seq_len(min(most, nrow(more))), ]
 }
 
+# The first item gives an axis its unit and its direction. When it is worded against most of the others,
+# the whole axis would be turned round, so the first item that runs with most of them takes its place.
+sem_leading_items <- function(m, X) {
+  for (l in m$lv) {
+    b <- m$items[[l]]
+    lead <- which(directions_of(X[, b, drop = FALSE]) > 0)[[1L]]
+    if (lead == 1L) next
+    note("other_first_item", paste(l, b[[1L]], b[[lead]], sep = "|"))
+    m$items[[l]] <- c(b[[lead]], b[-lead])
+  }
+  m
+}
+
+# Items that run against most of the items of their axis.
+against_the_rest <- function(loadings) if (sum(loadings) < 0) loadings > 0 else loadings < 0
+
+# Chi-square and the measures of fit of one solution.
+sem_fit_of <- function(fit, R, n, free) {
+  p <- ncol(R)
+  df <- p * (p + 1) / 2 - free
+  # A model with as many unknowns as covariances always fits; what is left is rounding error.
+  chi <- if (df == 0) 0 else (n - 1) * max(fit$f - as.numeric(determinant(R)$modulus) - p, 0)
+  # The model without any relationship is the one that CFI and the others compare with.
+  chi0 <- -(n - 1) * as.numeric(determinant(R)$modulus)
+  df0 <- p * (p - 1) / 2
+  out <- list(chi = chi, df = df, chi0 = chi0, df0 = df0, p = if (df > 0) pchisq(chi, df, lower.tail = FALSE) else NA_real_)
+  if (df == 0) return(out)
+  over <- max(chi - df, 0)
+  over0 <- max(chi0 - df0, over)
+  gap <- (R - fit$M$S)[lower.tri(R, diag = TRUE)]
+  c(out, list(cfi = if (over0 > 0) 1 - over / over0 else 1, tli = (chi0 / df0 - chi / df) / (chi0 / df0 - 1),
+    rmsea = sem_rmsea(chi, df, n), srmr = sqrt(mean(gap^2))))
+}
+
 sem <- function(data) {
   m <- read_pls_model()
   keys <- rownames(m$member)
@@ -258,13 +319,17 @@ sem <- function(data) {
     if (n <= p) fail("too_few_rows")
     fail("overlapping_predictors", keys[[basis$pivot[[basis$rank + 1L]]]])
   }
+  m <- sem_leading_items(m, X)
   u <- sem_unknowns(m)
   free <- nrow(u)
   df <- p * (p + 1) / 2 - free
   if (df < 0) fail("too_many_unknowns", paste(free, p * (p + 1) / 2, sep = "/"))
   a <- sem_layout(m, u)
-  fit <- sem_fit(R, a, sem_start(R, m, a))
+  fit <- sem_find(R, m, a)
   if (is.null(fit)) fail("no_solution")
+  # Without a positive variance an axis has no standard deviation, so nothing about it can be said.
+  lost <- which(diag(fit$M$C) <= 0)
+  if (length(lost) > 0L) fail("axis_without_variance", m$lv[[lost[[1L]]]])
   info <- sem_information(fit$W, sem_directions(fit$M, a$columns))
   size <- sqrt(diag(info))
   ev <- eigen(info / tcrossprod(size), symmetric = TRUE)
@@ -292,27 +357,37 @@ sem <- function(data) {
     }
   }
 
-  # Fit. The model without any relationship is the one that CFI and the others compare with.
-  chi <- (n - 1) * max(fit$f - as.numeric(determinant(R)$modulus) - p, 0)
-  # A model with as many unknowns as covariances always fits; what is left is rounding error.
-  if (df == 0) chi <- 0
-  chi0 <- -(n - 1) * as.numeric(determinant(R)$modulus)
-  df0 <- p * (p - 1) / 2
-  put("sem_test", "model", chi2 = chi, df = df, p = if (df > 0) pchisq(chi, df, lower.tail = FALSE) else NA_real_,
-    chi2_df = if (df > 0) chi / df else NA_real_, unknowns = free, n = n)
+  fits <- sem_fit_of(fit, R, n, free)
+  chi <- fits$chi
+  chi0 <- fits$chi0
+  put("sem_test", "model", chi2 = chi, df = df, p = fits$p, chi2_df = if (df > 0) chi / df else NA_real_, unknowns = free, n = n)
+  # Whether the axes are apart is a question about the measures alone, where every pair of axes may be
+  # correlated. The arrows would only show the correlations that they allow (Anderson and Gerbing, 1988).
+  measures <- list(z = z)
+  if (any(m$P > 0)) {
+    loose <- m
+    loose$P[] <- 0
+    free_u <- sem_unknowns(loose)
+    layout <- sem_layout(loose, free_u)
+    alone <- if (p * (p + 1) / 2 >= nrow(free_u)) sem_find(R, loose, layout)
+    measures <- NULL
+    if (!is.null(alone)) {
+      measures <- list(z = sem_standard(alone$M))
+      by <- sem_fit_of(alone, R, n, nrow(free_u))
+      # With an arrow or a curve between every two axes it is the same model.
+      if (by$df < df && by$df > 0) put("sem_measurement", "measurement", chi2 = by$chi, df = by$df, p = by$p, chi2_df = by$chi / by$df, cfi = by$cfi, tli = by$tli, rmsea = by$rmsea$rmsea, srmr = by$srmr)
+    }
+  }
   if (df > 0) {
-    over <- max(chi - df, 0)
-    over0 <- max(chi0 - df0, over)
     WR <- fit$W %*% R
     gfi <- 1 - sum((WR - diag(p)) * t(WR - diag(p))) / sum(WR * t(WR))
-    gap <- (R - M$S)[lower.tri(R, diag = TRUE)]
-    rmsea <- sem_rmsea(chi, df, n)
+    rmsea <- fits$rmsea
     index <- function(row, value, low = NA_real_, high = NA_real_) put("sem_fit", row, value = value, ci_low = low, ci_high = high)
-    index("cfi", if (over0 > 0) 1 - over / over0 else 1)
-    index("tli", (chi0 / df0 - chi / df) / (chi0 / df0 - 1))
+    index("cfi", fits$cfi)
+    index("tli", fits$tli)
     index("rmsea", rmsea$rmsea, rmsea$low, rmsea$high)
     index("pclose", rmsea$close)
-    index("srmr", sqrt(mean(gap^2)))
+    index("srmr", fits$srmr)
     index("gfi", gfi)
     index("agfi", 1 - p * (p + 1) / (2 * df) * (1 - gfi))
     index("nfi", 1 - chi / chi0)
@@ -363,7 +438,8 @@ sem <- function(data) {
       indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs]
     )
   }
-  samples <- boot_samples(n)
+  # As in pls.R; and with 70 items one sample takes so long that 5,000 pass the limit of the app.
+  samples <- boot_samples(n, heavy = n > 20000L || n * p^2 > 1.2e7 || p > 70L)
   inverse <- sem_inverse(info)
   set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
   found <- vector("list", samples)
@@ -376,7 +452,7 @@ sem <- function(data) {
     width <- sqrt(pmax(diag(S), 0))
     if (any(width < 1e-8)) next
     S <- S / tcrossprod(width)
-    b <- sem_fit(S, a, fit$x, 1e-9, inverse, SAMPLE_ROUNDS)
+    b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS)
     if (is.null(b)) next
     one <- unlist(pieces(b$M, sem_standard(b$M), S), use.names = FALSE)
     if (all(is.finite(one))) found[[i]] <- one
@@ -409,18 +485,20 @@ sem <- function(data) {
     unexplained <- sum(M$E[at, at] / tcrossprod(sqrt(diag(M$S)[at])))
     put("sem_quality", m$lv[[l]], items = length(b), alpha = alpha_of(as.matrix(data[b])),
       rho_c = sum(loading)^2 / (sum(loading)^2 + unexplained), ave = mean(loading^2))
-    if (any(loading < 0)) note("negative_loading", b[[which.min(loading)]])
+    for (v in b[against_the_rest(loading)]) note("negative_loading", v)
     for (i in which(inside[, 2L] == l)) {
       r <- which(u$kind == "L" & u$i == inside[i, 1L])
       row(paste0("sem_loadings:", m$lv[[l]]), keys[[inside[i, 1L]]], if (length(r)) r else NA_integer_, whole$loadings[[i]], "loadings", i)
     }
   }
   if (sum(many) > 1L) {
-    shown <- which(many)
+    # The same axes in the model of the measures.
+    apart <- measures$z
+    shown <- if (is.null(apart)) integer() else which(many)
     for (i in seq_along(shown)) {
       cells <- lapply(setNames(seq_along(shown), m$lv[shown]), function(j) {
-        if (j < i) z$C[shown[[i]], shown[[j]]]
-        else if (j == i) sqrt(mean(z$L[match(m$items[[shown[[i]]]], keys), shown[[i]]]^2)) else NA_real_
+        if (j < i) apart$C[shown[[i]], shown[[j]]]
+        else if (j == i) sqrt(mean(apart$L[match(m$items[[shown[[i]]]], keys), shown[[i]]]^2)) else NA_real_
       })
       do.call(put, c(list("fornell_larcker", m$lv[[shown[[i]]]]), cells))
     }

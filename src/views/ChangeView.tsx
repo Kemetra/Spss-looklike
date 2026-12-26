@@ -1,0 +1,587 @@
+import React, { useMemo, useState } from "react";
+import { BookOpenText, Check, CircleAlert, Lock, MessageSquareQuote, Plus, RefreshCw, Rows3, Send, Undo2, Users, Waypoints, type LucideIcon } from "lucide-react";
+import { loadAiSettings } from "../ai";
+import { AiSend, receiverOf } from "../components/AiSend";
+import { useI18n } from "../i18n";
+import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
+import { mapChangeText } from "../i18n/mapChange";
+import { whoIsOut } from "../i18n/questionnaire";
+import { thesisMapText } from "../i18n/thesisMap";
+import type { AiTask } from "../types/ai";
+import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
+import { fileColumns, type Choices } from "./analysisChoices";
+import { namesOf, type PlannedKind } from "./assistantPlan";
+import { NEW_CHAPTER, kindOf, type Chapter } from "./chapter";
+import { Answer, StepEditor } from "./MapParts";
+import { changeTask, describes, hasSeen, isThere, scalesOf, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import type { OutputItem } from "./outputs";
+import { columnsOf } from "./PlanPanel";
+import { itemColumns, questionName } from "./questionnaire";
+import { NumberQuestions } from "./StepQuestions";
+import { formOf } from "./thesisMap";
+import type { ChangeSession, Draft } from "./useMapChange";
+
+type Locale = "ar" | "en";
+const listed = (names: string[], locale: Locale) => names.join(locale === "ar" ? "، " : ", ");
+
+/** A hypothesis in the app's own words, from the analysis and the names of its columns. */
+export function sentenceOf(data: DatasetSummary, choices: Choices, locale: Locale): string {
+  const { outcome, group, variables } = namesOf(data, choices);
+  return mapChangeText[locale].sentence(choices.kind as PlannedKind, outcome[0] ?? "", group[0] ?? "", variables);
+}
+
+/** A change in words: what it is, and what stands under it. */
+function wordsOf(change: MapChange, data: DatasetSummary, preparation: Preparation, effect: Effect | null, chapter: Chapter, locale: Locale): { title: string; more: string[] } {
+  const t = mapChangeText[locale];
+  const nameOf = (key: string) => data.columns.find((c) => c.key === key)?.name ?? key;
+  switch (change.type) {
+    case "leave_out": {
+      const { column, answers, below, above } = change;
+      const who = [...answers.map((text) => ({ text })), ...(below === null ? [] : [{ text: String(below), side: "below" as const }]), ...(above === null ? [] : [{ text: String(above), side: "above" as const }])];
+      if (who.length === 0) return { title: column ? `${t.leaveOutOpen}: ${nameOf(column)}` : t.leaveOutOpen, more: [] };
+      const said = listed(who.map((w) => whoIsOut(nameOf(column), w, locale)), locale);
+      const n = effect?.out[change.id];
+      return { title: `${n === undefined ? t.leaveOutOpen : t.leaveOut(n)}: ${said}`, more: effect && n ? [t.peopleLine(effect.people.before, effect.people.after)] : [] };
+    }
+    case "bring_back":
+      return { title: t.bringBack(nameOf(change.column)), more: effect ? [t.peopleLine(effect.people.before, effect.people.after)] : [] };
+    case "scale": {
+      const added = Object.keys(change.turn).map(nameOf);
+      return {
+        title: t.scale(preparation.axes.find((a) => a.key === change.key)?.name ?? ""),
+        more: [...(added.length > 0 ? [t.adds(listed(added, locale))] : []), ...(change.remove.length > 0 ? [t.removes(listed(change.remove.map(nameOf), locale))] : [])],
+      };
+    }
+    case "test": {
+      const parts = columnsOf(data, change, locale).map(([label, names]) => `${label}: ${names}`);
+      const about = chapter.hypotheses.find((h) => h.id === change.hypothesis);
+      const head = about ? `${t.other}: ${about.text}` : describes(change.choices) ? t.describes : `${kindOf(change.text) === "question" ? t.newQuestion : t.newHypothesis}: ${change.text}`;
+      return { title: head, more: [`${dataAnalysisText[locale].kinds[change.choices.kind][0]}. ${parts.join(locale === "ar" ? "؛ " : "; ")}`, ...(change.reason ? [change.reason] : [])] };
+    }
+  }
+}
+
+const whenOf = (locale: Locale) => new Date().toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" });
+/** What is kept in Output about the change, before anything of it runs. */
+function recordOf(draft: Draft, data: DatasetSummary, preparation: Preparation, effect: Effect, chapter: Chapter, items: OutputItem[], locale: Locale): string {
+  const { record: t } = mapChangeText[locale];
+  const changes = draft.changes.map((c, i) => {
+    const { title, more } = wordsOf(c, data, preparation, effect, chapter, locale);
+    return [`${i + 1}. ${title}`, ...(c.type === "test" || c.type === "scale" ? more.map((m) => `   ${m}`) : [])].join("\n");
+  });
+  return [
+    t.time(whenOf(locale)),
+    ...(hasSeen(chapter, items, data) ? [t.seen] : []),
+    ...(draft.request.trim() ? [t.request(draft.request.trim())] : []),
+    ...(draft.why.trim() ? [t.why(draft.why.trim())] : []),
+    "",
+    t.changes,
+    ...changes,
+    ...(effect.people.before === effect.people.after ? [] : ["", t.people(effect.people.before, effect.people.after)]),
+  ].join("\n");
+}
+export const recordOfReturn = (request: string, locale: Locale) => {
+  const { record: t } = mapChangeText[locale];
+  return { record: [t.back(whenOf(locale), request), t.backMore].join("\n"), title: t.backTitle };
+};
+
+const Line: React.FC<{ icon: LucideIcon; title: string; more?: string[]; children?: React.ReactNode; actions?: React.ReactNode }> = ({ icon: Icon, title, more = [], children, actions }) => (
+  <li className="ch-line">
+    <Icon size={20} aria-hidden="true" />
+    <div>
+      <div className="ch-head">
+        <strong>
+          <bdi>{title}</bdi>
+        </strong>
+        {actions && <span className="ch-actions">{actions}</span>}
+      </div>
+      {more.map((m) => (
+        <p key={m} className="tm-muted">
+          <bdi>{m}</bdi>
+        </p>
+      ))}
+      {children}
+    </div>
+  </li>
+);
+
+/** Who is left out: a column, and its answers or a limit. */
+const OutEditor: React.FC<{ data: DatasetSummary; change: ChangeOf<"leave_out">; onChange: (next: Partial<ChangeOf<"leave_out">>) => void }> = ({ data, change, onChange }) => {
+  const t = mapChangeText[useI18n().locale];
+  const columns = fileColumns(data).filter((c) => c.answers.length > 1 || c.kind === "numeric");
+  const column = columns.find((c) => c.key === change.column);
+  // A number that was typed half is no limit yet.
+  const [typed, setTyped] = useState({ below: change.below?.toString() ?? "", above: change.above?.toString() ?? "" });
+  const limit = (side: "below" | "above") => (
+    <label className="da-field ch-limit">
+      <span>{t[side]}</span>
+      <input
+        className="input"
+        type="number"
+        step="any"
+        dir="ltr"
+        value={typed[side]}
+        onChange={(e) => {
+          setTyped({ ...typed, [side]: e.target.value });
+          onChange({ [side]: e.target.value === "" || !Number.isFinite(Number(e.target.value)) ? null : Number(e.target.value) });
+        }}
+      />
+    </label>
+  );
+  return (
+    <div className="stack ch-editor">
+      <label className="da-field">
+        <span>{t.column}</span>
+        <select
+          className="select"
+          value={change.column}
+          onChange={(e) => {
+            setTyped({ below: "", above: "" });
+            onChange({ column: e.target.value, answers: [], below: null, above: null, unknown: [] });
+          }}
+        >
+          <option value="">{t.pick}</option>
+          {columns.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {column?.kind === "numeric" && (
+        <div className="row-wrap">
+          {limit("below")}
+          {limit("above")}
+        </div>
+      )}
+      {column && column.answers.length > 1 && (
+        <fieldset className="da-field">
+          <legend>{t.answers}</legend>
+          <div className="tm-columns">
+            {column.answers.map((a) => (
+              <label key={a.text} className="da-check">
+                <input type="checkbox" checked={change.answers.includes(a.text)} onChange={(e) => onChange({ answers: column.answers.map((x) => x.text).filter((x) => (x === a.text ? e.target.checked : change.answers.includes(x))), unknown: [] })} />
+                <span>
+                  <bdi>{a.text}</bdi> <span className="tm-muted">({a.count})</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+    </div>
+  );
+};
+
+/** The items of an axis, ticked as they would be. */
+const ScaleEditor: React.FC<{ data: DatasetSummary; preparation: Preparation; change: ChangeOf<"scale">; free: Preparation["axes"]; onChange: (next: Partial<ChangeOf<"scale">>) => void }> = ({ data, preparation, change, free, onChange }) => {
+  const { locale } = useI18n();
+  const t = mapChangeText[locale];
+  const axis = preparation.axes.find((a) => a.key === change.key);
+  const added = Object.keys(change.turn);
+  const now = [...(axis?.items ?? []).filter((k) => !change.remove.includes(k)), ...added];
+  const flip = (key: string) => {
+    if (axis?.items.includes(key)) return onChange({ remove: change.remove.includes(key) ? change.remove.filter((k) => k !== key) : [...change.remove, key] });
+    onChange({ turn: added.includes(key) ? Object.fromEntries(Object.entries(change.turn).filter(([k]) => k !== key)) : { ...change.turn, [key]: null } });
+  };
+  return (
+    <div className="stack ch-editor">
+      <label className="da-field">
+        <span>{t.scaleOpen}</span>
+        <select className="select" value={change.key} onChange={(e) => onChange({ key: e.target.value, turn: {}, remove: [] })}>
+          {[...(axis ? [axis] : []), ...free].map((a) => (
+            <option key={a.key} value={a.key}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <fieldset className="da-field">
+        <legend>{t.scaleKeep}</legend>
+        <div className="tm-columns">
+          {itemColumns(data).map((c) => (
+            <label key={c.key} className="da-check">
+              <input type="checkbox" checked={now.includes(c.key)} disabled={now.includes(c.key) && now.length <= 2} onChange={() => flip(c.key)} />
+              <bdi>{questionName(data, c)}</bdi>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  );
+};
+
+/** A request from its words to a list of changes, and from the list to the new numbers. */
+export const ChangeView: React.FC<{
+  session: ChangeSession;
+  draft: Draft;
+  chapter: Chapter | null;
+  items: OutputItem[];
+  data: DatasetSummary | null;
+  preparation: Preparation;
+  busy: boolean;
+  onData: () => void;
+  onSettings: () => void;
+}> = ({ session, draft, chapter: saved, items, data, preparation, busy, onData, onSettings }) => {
+  const { locale } = useI18n();
+  const t = mapChangeText[locale];
+  const m = thesisMapText[locale].map;
+  const { kinds } = dataAnalysisText[locale];
+  const chapter = saved ?? NEW_CHAPTER;
+  const [ai] = useState(loadAiSettings);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const { effect, questions, looking } = session;
+  const { state, changes, request } = draft;
+  const words = state === "words";
+  const open = state === "open";
+  const task = useMemo<AiTask | null>(() => (words && data && ai.on && request.trim() ? changeTask(request, chapter, items, data, preparation, kinds, locale) : null), [words, data, ai.on, request, chapter, items, preparation, kinds, locale]);
+
+  const back = [...new Set((preparation.excluded ?? []).flatMap((e) => (e.type === "rows" ? [] : [e.column])))].filter((c) => !changes.some((x) => x.type === "bring_back" && x.column === c));
+  const start = (change: MapChange) => {
+    session.add(change);
+    setEditing(change.id);
+  };
+  const id = () => crypto.randomUUID();
+  const nameOf = (key: string) => data?.columns.find((c) => c.key === key)?.name ?? key;
+
+  const Quote = (
+    <section className="sheet ch-request">
+      <MessageSquareQuote size={22} aria-hidden="true" />
+      <div>
+        <p className="tm-muted">{draft.from === "supervisor" ? t.supervisor : t.yours}</p>
+        {words ? (
+          <textarea className="textarea" rows={3} dir={request ? "auto" : undefined} aria-label={t.yours} placeholder={t.example} value={request} onChange={(e) => session.say(e.target.value)} />
+        ) : (
+          <p className="ch-words" dir="auto">
+            {request.trim() || t.title}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+  const head = (
+    <>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">{thesisMapText[locale].title}</h1>
+          <p className="page-subtitle">{t.subtitle}</p>
+        </div>
+      </div>
+      {Quote}
+      {session.error !== null && (
+        <p className="callout callout-err" role="alert">
+          {explainError(session.error, locale)}
+        </p>
+      )}
+    </>
+  );
+  const nothing = (
+    <button type="button" className="btn btn-large" onClick={session.close}>
+      {t.nothing}
+    </button>
+  );
+
+  if (!data)
+    return (
+      <div className="stack stack-page tm-page">
+        {head}
+        <div className="callout callout-info row-wrap">
+          <span>{t.noData}</span>
+          <button type="button" className="btn btn-sm" onClick={onData}>
+            {t.openData}
+          </button>
+        </div>
+        <div>{nothing}</div>
+      </div>
+    );
+
+  if (words)
+    return (
+      <div className="stack stack-page tm-page">
+        {head}
+        <section className="sheet stack">
+          {ai.on ? (
+            <>
+              <div className="tm-two tm-send">
+                <div>
+                  <h2>
+                    <Send size={18} aria-hidden="true" /> {t.words.sent(receiverOf(ai, locale))}
+                  </h2>
+                  <ul>
+                    <li>{t.words.sentRequest}</li>
+                    {chapter.hypotheses.length > 0 && <li>{t.words.sentStudy(chapter.hypotheses.length)}</li>}
+                    <li>{t.words.sentColumns(data.columns.length)}</li>
+                  </ul>
+                </div>
+                <div>
+                  <h2>
+                    <Lock size={18} aria-hidden="true" /> {t.words.stays}
+                  </h2>
+                  <ul>
+                    <li>{t.words.staysAnswers}</li>
+                    <li>{t.words.staysNumbers}</li>
+                    <li>{t.words.staysMath}</li>
+                  </ul>
+                </div>
+              </div>
+              {task && <AiSend settings={ai} task={task} onReply={(reply) => reply.type === "change" && session.receive(reply, (choices) => sentenceOf(data, choices, locale))} own={{ exact: t.words.readAll, send: t.words.send, icon: Waypoints, disabled: busy }} />}
+              <div className="row-wrap">
+                <button type="button" className="link" onClick={session.byHand}>
+                  {t.words.byHand}
+                </button>
+                <button type="button" className="link" onClick={session.close}>
+                  {t.nothing}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <h2 className="sheet-title">{t.words.offTitle}</h2>
+                <p>{t.words.offText}</p>
+              </div>
+              <div className="row-wrap">
+                <button type="button" className="btn btn-primary btn-large" onClick={session.byHand}>
+                  <Rows3 size={18} aria-hidden="true" />
+                  {t.words.offButton}
+                </button>
+                {nothing}
+                <button type="button" className="link" onClick={onSettings}>
+                  {thesisMapText[locale].start.turnOn}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    );
+
+  if (!open) {
+    const failed = Object.values(draft.progress).some((p) => p.state === "failed");
+    const line = (key: string, icon: LucideIcon, title: string, old: boolean) => {
+      const p = draft.progress[key];
+      return (
+        p && (
+          <Line key={key} icon={p.state === "failed" ? CircleAlert : p.state === "done" ? Check : icon} title={title}>
+            {p.state === "failed" ? <p className="tm-failed">{`${old ? t.failed : t.failedNew} ${explainError(p.error, locale)}`}</p> : <p className="tm-muted">{p.state === "done" ? t.worked : p.state === "running" ? t.running : t.next}</p>}
+          </Line>
+        )
+      );
+    };
+    return (
+      <div className="stack stack-page tm-page">
+        {head}
+        <section className="sheet stack">
+          <h2 className="ch-title" role="status">
+            {state === "running" ? t.runningTitle : failed ? t.finished : t.finishedAll}
+          </h2>
+          <ul className="ch-list">
+            {(effect?.again ?? []).map((s) => {
+              const { choices } = s.made.work;
+              return line(s.id, RefreshCw, `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}`, true);
+            })}
+            {changes.map((c) => c.type === "test" && line(c.id, Plus, wordsOf(c, data, preparation, effect, chapter, locale).title, false))}
+          </ul>
+          {state === "finished" && (
+            <div>
+              <button type="button" className="btn btn-primary btn-large" onClick={session.close}>
+                {t.results}
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  const seen = hasSeen(chapter, items, data);
+  const tests = changes.filter((c): c is ChangeOf<"test"> => c.type === "test");
+  /** Axes without a change of their own yet. */
+  const free = scalesOf(preparation).filter((a) => !changes.some((c) => c.type === "scale" && c.key === a.key));
+  const touches = changes.some((c) => c.type !== "test");
+  const icons: Record<MapChange["type"], LucideIcon> = { leave_out: Users, bring_back: Undo2, scale: Rows3, test: Plus };
+  const editorOf = (c: MapChange) => {
+    if (c.type === "leave_out") return <OutEditor data={data} change={c} onChange={(next) => session.patch<"leave_out">(c, next)} />;
+    if (c.type === "scale") return <ScaleEditor data={data} preparation={preparation} change={c} free={free} onChange={(next) => session.patch<"scale">(c, next)} />;
+    if (c.type === "test")
+      return (
+        <div className="stack ch-editor">
+          {c.hypothesis === null && !describes(c.choices) && (
+            <label className="da-field">
+              <span>{t.newText}</span>
+              <input className="input" dir="auto" value={c.text} onChange={(e) => session.patch<"test">(c, { text: e.target.value })} />
+            </label>
+          )}
+          <StepEditor
+            data={effect?.data ?? data}
+            text={c.text}
+            from={formOf(c.choices)}
+            onKeep={(choices) => {
+              // Words that the app made follow the analysis. Words of the person stay.
+              session.patch<"test">(c, { choices, reason: "", ...(c.hypothesis === null && c.text === sentenceOf(data, c.choices, locale) && { text: sentenceOf(data, choices, locale) }) });
+              setEditing(null);
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        </div>
+      );
+    return null;
+  };
+
+  return (
+    <div className="stack stack-page tm-page">
+      {head}
+      <section className="sheet stack">
+        <h2 className="ch-title">{t.title}</h2>
+        <div className="ch-split">
+          <div className="stack">
+            {draft.cannot.length > 0 && (
+              <div className="callout callout-warn ch-cannot">
+                <span>{t.cannot}</span>
+                <ul>
+                  {draft.cannot.map((c) => (
+                    <li key={c}>
+                      <bdi>{c}</bdi>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {draft.note && (
+              <p className="callout callout-info">
+                <span>
+                  {t.note} <bdi>{draft.note}</bdi>
+                </span>
+              </p>
+            )}
+            {changes.length === 0 && <p>{t.empty}</p>}
+            <ul className="ch-list">
+              {changes.map((c) => {
+                const { title, more } = wordsOf(c, data, preparation, effect, chapter, locale);
+                const on = editing === c.id;
+                return (
+                  <Line
+                    key={c.id}
+                    icon={icons[c.type]}
+                    title={title}
+                    more={more}
+                    actions={
+                      <>
+                        {c.type !== "bring_back" && (
+                          <button type="button" className="link" aria-expanded={on} aria-label={`${on ? t.done : t.edit}: ${title}`} onClick={() => setEditing(on ? null : c.id)}>
+                            {on ? t.done : t.edit}
+                          </button>
+                        )}
+                        <button type="button" className="link" aria-label={`${t.drop}: ${title}`} onClick={() => session.drop(c.id)}>
+                          {t.drop}
+                        </button>
+                      </>
+                    }
+                  >
+                    {c.type === "leave_out" && c.unknown.length > 0 && <p className="callout callout-warn">{t.unknown(listed(c.unknown, locale), nameOf(c.column))}</p>}
+                    {c.type === "test" && isThere(session.steps, c.choices) && <p className="callout callout-info">{t.there}</p>}
+                    {(on || (c.type === "leave_out" && c.unknown.length > 0)) && editorOf(c)}
+                    {c.type === "scale" &&
+                      Object.entries(c.turn).map(([key, answer]) => {
+                        const column = data.columns.find((x) => x.key === key);
+                        return column && <Answer key={key} name={`ch-turn-${c.id}-${key}`} question={m.turn(questionName(data, column), preparation.axes.find((a) => a.key === c.key)?.name ?? "")} value={answer} yes={m.turnYes} no={m.turnNo} onChange={(v) => session.patch<"scale">(c, { turn: { ...c.turn, [key]: v } })} />;
+                      })}
+                  </Line>
+                );
+              })}
+              {effect && changes.length > 0 && (
+                <>
+                  {effect.again.length > 0 && <Line icon={RefreshCw} title={t.again(effect.again.length)} more={effect.groups.map((g) => t.groups(g.name, g.before, g.after))} />}
+                  {effect.again.length === 0 && effect.groups.length > 0 && <Line icon={Users} title={effect.groups.map((g) => t.groups(g.name, g.before, g.after)).join(" ")} />}
+                  {(effect.again.length > 0 || tests.length > 0) && <Line icon={BookOpenText} title={t.chapter} more={effect.again.length > 0 ? [t.chapterMore] : []} />}
+                </>
+              )}
+            </ul>
+            {effect && effect.left > 0 && <p className="callout callout-warn">{t.left(effect.left)}</p>}
+            {adding && (
+              <div className="sheet-inset">
+                <StepEditor
+                  data={effect?.data ?? data}
+                  text={t.editor}
+                  from={null}
+                  onKeep={(choices) => {
+                    session.add({ id: id(), type: "test", hypothesis: null, text: sentenceOf(data, choices, locale), choices, reason: "" });
+                    setAdding(false);
+                  }}
+                  onCancel={() => setAdding(false)}
+                />
+              </div>
+            )}
+            <div className="row-wrap" role="group" aria-label={t.add}>
+              <button type="button" className="btn btn-sm" onClick={() => start({ id: id(), type: "leave_out", column: "", answers: [], below: null, above: null, unknown: [] })}>
+                <Users size={15} aria-hidden="true" />
+                {t.addOut}
+              </button>
+              <button type="button" className="btn btn-sm" disabled={adding} onClick={() => setAdding(true)}>
+                <Plus size={15} aria-hidden="true" />
+                {t.addTest}
+              </button>
+              {free.length > 0 && (
+                <button type="button" className="btn btn-sm" onClick={() => start({ id: id(), type: "scale", key: free[0].key, turn: {}, remove: [] })}>
+                  <Rows3 size={15} aria-hidden="true" />
+                  {t.addScale}
+                </button>
+              )}
+              {back.map((column) => (
+                <button key={column} type="button" className="btn btn-sm" onClick={() => session.add({ id: id(), type: "bring_back", column })}>
+                  <Undo2 size={15} aria-hidden="true" />
+                  {t.addBack}: {nameOf(column)}
+                </button>
+              ))}
+            </div>
+            {questions && (questions.once || questions.twice.length > 0) && (
+              <div className="tm-questions">
+                {questions.once && <Answer name="ch-once" question={m.once} value={draft.answers.once} yes={m.onceYes} no={m.onceNo} onChange={(once) => session.answer({ once })} />}
+                {questions.twice.map((q) => (
+                  <Answer key={q.key} name={`ch-twice-${q.key}`} question={`${listed(q.names, locale)}: ${dataAnalysisText[locale].twiceQuestion}`} value={q.answer} yes={dataAnalysisText[locale].twiceYes} no={dataAnalysisText[locale].twiceNo} onChange={(v) => session.answer({ twice: { ...draft.answers.twice, [q.key]: v } })} />
+                ))}
+              </div>
+            )}
+            {questions && (questions.askRole.length > 0 || questions.suspects.length > 0) && <NumberQuestions name="ch" form={questions} choices={draft.answers} change={({ roles, noAnswer }) => session.answer({ ...(roles && { roles }), ...(noAnswer && { noAnswer }) })} />}
+          </div>
+          <div className="stack ch-side">
+            {seen && (
+              <div className="callout callout-warn ch-honest">
+                <strong>{t.honesty}</strong>
+                <span>{touches || tests.length === 0 ? t.honestyText : t.honestyNew}</span>
+              </div>
+            )}
+            {(touches || tests.length === 0) && (
+              <label className="da-field">
+                <span>{t.why}</span>
+                <textarea className="textarea" rows={3} dir={draft.why ? "auto" : undefined} placeholder={t.whyHint} value={draft.why} onChange={(e) => session.setWhy(e.target.value)} />
+                <span className="sheet-meta">{t.whyEmpty}</span>
+              </label>
+            )}
+            <p className="tm-muted">{t.kept}</p>
+            {draft.dropped > 0 && <p className="tm-muted">{t.dropped(draft.dropped)}</p>}
+          </div>
+        </div>
+        <div className="row-wrap">
+          <button
+            type="button"
+            className="btn btn-primary btn-large"
+            disabled={!session.ready || busy}
+            onClick={() => effect && void session.approve({ record: recordOf(draft, data, preparation, effect, chapter, items, locale), title: t.record.title })}
+          >
+            <Check size={18} aria-hidden="true" />
+            {t.approve}
+          </button>
+          <button type="button" className="btn btn-large" onClick={session.rewrite}>
+            {t.rewrite}
+          </button>
+          {nothing}
+          <span className="tm-muted" role="status">
+            {looking ? t.looking : !session.ready && changes.length > 0 ? t.finishFirst : ""}
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+};

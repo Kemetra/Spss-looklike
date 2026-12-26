@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
-import { questionnaireText } from "../i18n/questionnaire";
+import { questionnaireText, whoIsOut } from "../i18n/questionnaire";
 import type { DataCheck, DatasetSummary, Exclusion } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
 import { readRows } from "./questionnaire";
@@ -296,7 +296,12 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
             <p>{x.done(data.excluded.total, data.rows)}</p>
             <ul className="qn-list">
               {excluded.map((e) => {
-                const about = e.type === "rows" ? x.byRows(e.rows.length, some(e.rows.map(String))) : `${nameOf(e.column)}: ${e.text}`;
+                const about =
+                  e.type === "rows"
+                    ? x.byRows(e.rows.length, some(e.rows.map(String)))
+                    : e.type === "answer"
+                      ? `${nameOf(e.column)}: ${e.text}`
+                      : (["below", "above"] as const).flatMap((side) => (e[side] === undefined ? [] : [whoIsOut(nameOf(e.column), { text: String(e[side]), side }, locale)])).join(locale === "ar" ? "، " : ", ");
                 return (
                   <li key={JSON.stringify(e)}>
                     <bdi>{about}</bdi>

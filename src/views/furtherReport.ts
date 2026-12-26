@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { byNewRules } from "./engineRules";
 
 /** Words and sentences for people inside places, change over time, missing answers and hidden groups. */
 type Pair = readonly [en: string, ar: string];
@@ -39,6 +40,7 @@ export const FURTHER_TABLES: Record<string, Pair> = {
   profile_fit: ["How well each number of groups fits", "ملاءمة كل عدد من الأنواع"],
   profile_test: ["Against one group fewer (bootstrap test)", "مقارنة بنوع أقل (اختبار إعادة المعاينة)"],
   profile_sizes: ["The size of each group", "حجم كل نوع"],
+  profile_answers: ["How each group answered (%)", "كيف أجاب كل نوع (%)"],
   profile_means: ["The averages of each group", "متوسطات كل نوع"],
   profile_z: ["Distance from everyone's average, in standard deviations", "البعد عن متوسط الجميع، بالانحراف المعياري"],
   profile_others: ["Other columns: averages", "أعمدة أخرى: المتوسطات"],
@@ -67,7 +69,7 @@ export const FURTHER_WORDS: Record<string, Pair> = {
   before: ["Without the factors", "دون العوامل"],
   after: ["With the factors", "مع العوامل"],
   time: ["Time", "الوقت"],
-  start: ["At time 0", "عند الوقت 0"],
+  start: ["At the start", "عند البداية"],
   step: ["Change for each unit of time", "التغير لكل وحدة زمن"],
   leftover: ["Around each person's own line", "حول خط كل شخص"],
   start_step: ["Start and change", "البداية مع التغير"],
@@ -123,7 +125,7 @@ const HEADINGS: Record<string, Pair> = {
 };
 const ROWS: Record<string, Pair> = {
   "places|people": ["All", "الكل"],
-  "growth_coefficients|": ["at time 0", "عند الوقت 0"],
+  "growth_coefficients|": ["at the start", "عند البداية"],
   time: ["change for each unit of time", "التغير لكل وحدة زمن"],
   within: ["inside the place", "داخل المكان"],
   between: ["between places", "بين الأماكن"],
@@ -133,7 +135,7 @@ const ROWS: Record<string, Pair> = {
 
 /** The kind of number in a cell, where the name of its column does not say it. */
 export const furtherFormat = (table: string, column: string) =>
-  table === "profile_shares" ? "percent" : table === "growth_lines" && column.startsWith("x_") ? "time" : column;
+  table === "profile_shares" || table === "profile_answers" ? "percent" : table === "growth_lines" && column.startsWith("x_") ? "time" : column;
 
 /** Tables with a row for each person or period. */
 export const PERSON_TABLES = ["growth_up", "growth_down", "pulling_people", "signed_people", "disputed_rows", "trend_points"];
@@ -175,6 +177,11 @@ export const FURTHER_NOTES: Record<string, (x: string) => Pair> = {
   no_complete_model: () => ["Too few people answered everything, so there is no comparison with leaving people out.", "عدد من أجابوا عن كل شيء قليل جدًا، لذلك لا توجد مقارنة مع طريقة الاستبعاد."],
   profiles_small: (x) => [`Usual guidance asks for about ${x} people to find hidden groups. With fewer, small groups may be missed and the number of groups may change with another sample.`, `الإرشاد المعتاد هو ${x} شخص تقريبًا للبحث عن الأنواع. مع عدد أقل قد لا تظهر الأنواع الصغيرة، وقد يتغير عدد الأنواع مع عينة أخرى.`],
   profiles_unsure: () => ["The best solution was found from only one starting point, so another may exist. Try fewer groups.", "أفضل حل ظهر من نقطة بداية واحدة فقط، فقد يوجد حل آخر. جرّب عددًا أقل من الأنواع."],
+  profiles_untested: () => [
+    "The test against one group fewer is left out, because it would take too long with a file of this size. The number of groups rests on the BIC.",
+    "اختبار المقارنة بنوع أقل غير محسوب، لأنه يستغرق وقتًا طويلًا مع ملف بهذا الحجم. وعدد الأنواع مبني على مؤشر BIC.",
+  ],
+  profiles_stopped: (x) => [`More than ${x} groups were not tried, because the fit (BIC) had already become worse twice in a row.`, `لم يُجرَّب أكثر من ${x} أنواع، لأن الملاءمة (BIC) ساءت مرتين متتاليتين.`],
   profiles_tiny: () => ["One group holds fewer than 5% of the people. It may be a few unusual people instead of a kind of its own.", "أحد الأنواع فيه أقل من 5% من الأشخاص. قد يكون بضعة أشخاص مختلفين وليس نوعًا قائمًا بذاته."],
   profiles_blurred: () => ["The groups overlap (entropy below 0.60), so do not rely on the group of a single person.", "الأنواع متداخلة (وضوح التقسيم أقل من 0.60)، فلا تعتمد على تصنيف شخص بعينه."],
   one_answer_only: (x) => [`Kappa cannot be calculated for “${x}”, because both people gave every case the same answer.`, `لا يمكن حساب كابا في «${x}»، لأن الشخصين أعطيا كل الحالات نفس الإجابة.`],
@@ -399,6 +406,8 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       "A person clearly went up or down when the 95% interval of their own change does not include zero. That change leans towards the average of similar people, and about one person in twenty may be placed wrongly by chance.",
       "يُعد الشخص مرتفعًا أو منخفضًا بوضوح إذا كانت فترة الثقة 95% لتغيره لا تشمل الصفر. وتغير كل شخص مقدَّر بالاستعانة بمتوسط من يشبهونه، وقد يُصنَّف نحو شخص من كل عشرين خطأً بالصدفة.",
     );
+    if (byNewRules(result)) foot("The start is the first measurement.", "البداية هي القياس الأول.");
+    else foot("The start is time 0.", "البداية هي الوقت 0.");
     const middle = result.notes.filter((x) => x.code === "centred").map((x) => x.detail.names[0]);
     if (middle.length > 0) foot(`The start and the change are for people at the average of: ${list(middle)}.`, `البداية والتغير محسوبان لمن هم عند متوسط: ${list(middle)}.`);
   }
@@ -416,7 +425,7 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
     const model = find("missing_model");
     const [r2, sure] = ["r2", "p"].map((c) => cell(model, 0, c));
     if (r2 !== null && sure !== null) {
-      if (sure < 0.05) say(`Together the factors go with ${share(r2)} of the differences in ${outcome} (${pText(sure)}).`, `العوامل معًا ترتبط بنسبة ${share(r2)} من الاختلاف في ${outcome} (${pText(sure)}).`);
+      if (sure < 0.05) say(`Together the factors go with ${share(r2)} of the differences in ${outcome} (${pText(sure)}).`, `تفسر العوامل معًا ${share(r2)} من التباين في ${outcome} (${pText(sure)}).`);
       else say(`There is no sufficient evidence that the factors together go with ${outcome} (${pText(sure)}).`, `لا توجد أدلة كافية على ارتباط العوامل معًا بـ${outcome} (${pText(sure)}).`);
     }
     const rows = t?.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ name: rowName("", r.label), key: r.label.key, b: cell(t, i, "b") ?? 0, p: cell(t, i, "p") ?? 1 }])) ?? [];
@@ -457,12 +466,13 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
         "مجموعة واحدة هي أفضل وصف لهذه الإجابات (أقل BIC)، فلا توجد أدلة كافية على وجود أنواع. الفروق بين الأشخاص هنا تبدو متدرجة.",
       );
     } else {
-      if (result.further?.count == null) say(`${k} groups fit these answers best (lowest BIC).`, `العدد الأنسب لهذه الإجابات هو ${k} أنواع (أقل BIC).`);
-      else if (lowest !== k) say(`You chose ${k} groups. The best fit has ${lowest} (lowest BIC), so explain your choice.`, `اخترت ${k} أنواع. العدد الأنسب للبيانات هو ${lowest} (أقل BIC)، فوضّح سبب اختيارك.`);
-      else say(`You chose ${k} groups, which is also the best fit (lowest BIC).`, `اخترت ${k} أنواع، وهو أيضًا العدد الأنسب للبيانات (أقل BIC).`);
+      const [kinds, chosen] = k === 2 ? ["نوعان", "نوعين"] : [`${k} أنواع`, `${k} أنواع`];
+      if (result.further?.count == null) say(`${k} groups fit these answers best (lowest BIC).`, `العدد الأنسب لهذه الإجابات هو ${kinds} (أقل BIC).`);
+      else if (lowest !== k) say(`You chose ${k} groups. The best fit has ${lowest} (lowest BIC), so explain your choice.`, `اخترت ${chosen}. العدد الأنسب للبيانات هو ${lowest} (أقل BIC)، فوضّح سبب اختيارك.`);
+      else say(`You chose ${k} groups, which is also the best fit (lowest BIC).`, `اخترت ${chosen}، وهو أيضًا العدد الأنسب للبيانات (أقل BIC).`);
       const test = cell(find("profile_test"), 0, "p");
       if (test !== null && test >= 0.05) say(`There is no sufficient evidence that ${k} groups are better than ${k - 1} (${pText(test)}).`, `لا توجد أدلة كافية على أن ${k} أفضل من ${k - 1} (${pText(test)}).`);
-      if (test !== null && test < 0.05) say(`${k} groups describe the answers better than ${k - 1} (${pText(test)}).`, `${k} أنواع تصف الإجابات أفضل من ${k - 1} (${pText(test)}).`);
+      if (test !== null && test < 0.05) say(`${k} groups describe the answers better than ${k - 1} (${pText(test)}).`, `التقسيم إلى ${chosen} يصف الإجابات أفضل من ${k === 2 ? "مجموعة واحدة" : `التقسيم إلى ${k - 1}`} (${pText(test)}).`);
       const z = find("profile_z");
       sizes.rows.forEach((r, i) => {
         const far = z?.rows.map((x, j) => ({ name: x.label.names[0], z: cell(z, j, r.label.key) ?? 0 })) ?? [];
@@ -495,6 +505,13 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       "Method: latent profile analysis, a normal mixture in which columns are unrelated inside a group and have the same spread in every group. High and low mean at least half a standard deviation from everyone's average, which is a convention.",
       "الطريقة: تحليل البروفايل الكامن (Latent profile analysis)، ويفترض أن الأعمدة غير مرتبطة داخل النوع الواحد وأن تشتتها واحد في كل الأنواع. مرتفع ومنخفض تعني نصف انحراف معياري على الأقل عن متوسط الجميع، وهو حد متعارف عليه.",
     );
+    const counted = result.notes.filter((n) => n.code === "answers_counted").map((n) => n.detail.names[0]);
+    if (counted.length > 0) {
+      foot(
+        `Columns with 7 different answers or fewer enter by the share of each answer in a group, as in latent class analysis, and not by a curve: ${list(counted)}.`,
+        `الأعمدة التي فيها 7 إجابات مختلفة أو أقل تدخل بنسبة كل إجابة داخل النوع، كما في تحليل الفئات الكامنة (Latent class analysis)، وليس بمنحنى: ${list(counted)}.`,
+      );
+    }
     const samples = cell(find("profile_test"), 0, "samples");
     if (samples !== null) foot(`Against one group fewer: a parametric bootstrap with ${samples} samples, seed ${noted("profile_seed")}.`, `المقارنة بنوع أقل: إعادة معاينة بعدد ${ltr(String(samples))} عينة وبداية ثابتة ${ltr(noted("profile_seed"))}.`);
     if (find("profile_differences")) {

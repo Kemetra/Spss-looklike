@@ -240,7 +240,7 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
   }
 
   # Each unknown with the value that the calculation started from, then the rounds until it stopped.
-  start <- sem_start(R, m, a)
+  start <- if (is.null(fit$start)) sem_start(R, m, a) else fit$start
   kinds <- match(u$kind, c("L", "B", "P", "T"))
   grid("sem_unknowns", cbind(kinds, start * units, value), named, c("matrix", "start", "b"))
   seen <- list()

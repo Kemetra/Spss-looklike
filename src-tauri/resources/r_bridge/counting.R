@@ -79,6 +79,7 @@ many_choices <- function(data) {
   refs <- vapply(levels, function(l) level_ref(gv, l), "")
   people <- tabulate(at)
   tests <- list()
+  drawn <- FALSE
   for (i in order) {
     here <- tabulate(at[P[, i] == 1], length(levels))
     cells <- list()
@@ -86,12 +87,18 @@ many_choices <- function(data) {
     do.call(put, c(list("choice_groups", names[[i]]), cells))
     if (count[[i]] == n) next
     T <- rbind(here, people - here)
-    expected <- outer(rowSums(T), colSums(T)) / n
-    chi2 <- sum((T - expected)^2 / expected)
-    p <- pchisq(chi2, length(levels) - 1, lower.tail = FALSE)
-    exact <- tryCatch(fisher.test(T, workspace = 2e7)$p.value, error = function(e) NA_real_)
-    tests[[names[[i]]]] <- c(chi2 = chi2, p = p, exact = exact, lead = if (min(expected) < 5 && !is.na(exact)) exact else p, small = min(expected) < 5)
+    # The rule of association(), so that the same table has the same answer in both.
+    found <- table_test(T)
+    chi2 <- found$chi2 * if (found$square) (n - 1) / n else 1
+    p <- pchisq(chi2, found$df, lower.tail = FALSE)
+    # Many groups with many people are too much for the exact count, so tables are drawn instead.
+    exact <- tryCatch(fisher.test(T, workspace = 2e7)$p.value, error = function(e) {
+      drawn <<- TRUE
+      simulated_fisher(T)
+    })
+    tests[[names[[i]]]] <- c(chi2 = chi2, p = p, exact = exact, lead = if (found$exact_leads) exact else p, small = found$exact_leads)
   }
+  if (drawn) note("simulation_seed", SIMULATION_SEED)
   holm <- p.adjust(vapply(tests, function(t) t[["lead"]], 0), "holm")
   for (i in seq_along(tests)) {
     t <- tests[[i]]

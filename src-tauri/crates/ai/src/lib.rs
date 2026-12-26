@@ -13,8 +13,9 @@ pub use keys::Keys;
 pub use numbers::Segment;
 pub use provider::{Assistant, Connection, Provider};
 pub use task::{
-    AnalysisInfo, ColumnInfo, Finding, Language, PlanAxis, PlanHypothesis, PlanSection, Preview,
-    Reply, ResultText, Sentence, Step, Table, TableRow, Task, Topic, Turn,
+    AnalysisInfo, ColumnInfo, Finding, Language, LeaveOut, PlanAxis, PlanHypothesis, PlanSection,
+    Preview, Reply, ResultText, Scale, ScaleChange, Sentence, Step, Table, TableRow, Task,
+    TestedHypothesis, Topic, Turn,
 };
 
 /// The screen translates the code. No variant carries what the service wrote, because services

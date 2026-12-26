@@ -5,6 +5,8 @@ known <- lapply(variables, function(x) x[!is.na(x)])
 result("correlation_descriptives", "<<الأعمدة|The columns>>",
   data.frame(mean = sapply(known, mean), sd = sapply(known, sd), n = lengths(known)))
 
+# <<احتمال أن يتطابق ترتيبان بالصدفة عندما لا توجد علاقة|The chance that two orders agree perfectly without a relationship>>
+#use perfect_order
 k <- ncol(variables)
 matrix_r <- diag(k)
 dimnames(matrix_r) <- list(names(variables), names(variables))
@@ -28,7 +30,7 @@ for (i in 1:(k - 1)) {
     ci <- if (perfect || !enough) c(NA, NA) else tanh(atanh(r) + c(-1, 1) * qnorm(0.975) * se)
     matrix_r[i, j] <- matrix_r[j, i] <- r
     rows[[paste(names(variables)[[i]], names(variables)[[j]], sep = " / ")]] <-
-      data.frame(r = r, ci_low = ci[[1]], ci_high = ci[[2]], p = if (perfect) 0 else test$p.value, n = length(x))
+      data.frame(r = r, ci_low = ci[[1]], ci_high = ci[[2]], p = if (!perfect) test$p.value else if (method == "pearson") 0 else perfect_order(x), n = length(x))
   }
 }
 if (k > 2) result("correlation_matrix", "<<جدول الارتباطات|Correlation table>>", matrix_r)

@@ -35,6 +35,7 @@ type Language = "ar" | "en";
 export type AiTask =
   | { task: "plan"; language: Language; request: string; hypotheses: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "map"; language: Language; sections: AiPlanSection[]; questionnaire: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
+  | { task: "change"; language: Language; request: string; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "explain" | "draft"; language: Language; result: AiResultText }
   | { task: "answer"; language: Language; question: string; results: AiResultText[] }
   | { task: "review"; language: Language; paragraphs: string[]; results: AiResultText[] }
@@ -122,9 +123,24 @@ export interface ClaudeAnswer {
   text: string;
 }
 
+/** What a request asks to change. Columns, scales and steps are named as in a plan. */
+export interface AiChangeReply {
+  type: "change";
+  /** `answers` as the request says them; `quote`: the words of the request that say who. */
+  leaveOut: { column: string; answers: string[]; below: number | null; above: number | null; quote: string }[];
+  bringBack: string[];
+  scales: { key: string; add: string[]; remove: string[] }[];
+  steps: AiStep[];
+  /** Words of the request that no change was found for. */
+  cannot: string[];
+  dropped: number;
+  note: string;
+}
+
 export type AiReply =
   | { type: "plan"; steps: AiStep[]; dropped: number; note: string }
   | { type: "map"; hypotheses: AiHypothesis[]; axes: AiAxis[]; steps: AiStep[]; dropped: number; lost: number; note: string }
+  | AiChangeReply
   | { type: "text"; segments: AiSegment[] }
   | { type: "answer"; sentences: AiSentence[] }
   | { type: "review"; findings: AiFinding[]; dropped: number }

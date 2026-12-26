@@ -23,7 +23,7 @@ const textsOf = (r: AnalysisReport) =>
   (r.blocks ?? []).flatMap((b) => (b.type === "text" || b.type === "heading" ? [b.text] : b.type === "table" ? [b.title, ...b.headers, ...b.rows.flat()] : b.type === "bars" ? [b.caption, ...b.bars.flatMap((x) => [x.name, x.text])] : []));
 
 describe("rows that are not people", () => {
-  const method = (name: string) => textsOf(buildMethod([item(byName(name))], "en")).join("\n");
+  const method = (name: string) => textsOf(buildMethod([item(byName(name))], "en")).join("\n").replace(/\u00a0/g, " ");
   it("counts periods as measurements and studies as k", () => {
     expect(method("trend_change")).toContain("The data file held 36 measurements over time.");
     expect(method("trend_change")).not.toContain("36 people");

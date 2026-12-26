@@ -1,3 +1,5 @@
+import { comparedWith, readableStep, stepText } from "./factorWords";
+import { byNewRules } from "./engineRules";
 import { BELONGS } from "./foundAxes";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
@@ -212,15 +214,18 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
       if (row.label.key === "constant" || b === null || rowP === null || rowP >= 0.05 || report.paragraphs.length > 7) return;
       const name = classicRow(t.id, row.label, locale) ?? label(row.label);
       const group = row.label.key.includes("=");
-      const range = ltr(`[${num("odds", low)}, ${num("odds", high)}]`);
+      const found = group ? { step: 1, ratio: odds, low, high } : readableStep(odds, low, high);
+      const [shown, range] = [num("odds", found.ratio), ltr(`[${num("odds", found.low)}, ${num("odds", found.high)}]`)];
+      const base = comparedWith(result, row.label.key);
+      const against = base === undefined ? (ar ? "الفئة المرجعية" : "the reference group") : quote(base);
       const held = alone ? [", with the other factors held constant", "، مع تثبيت باقي العوامل"] : ["", ""];
       say(
         group
-          ? `“${name}”${held[0]}: the odds of “${event}” are ${num("odds", odds)} times those of the reference group (95% interval ${range}, ${pText(rowP)}).`
-          : `“${name}”${held[0]}: each step of 1 multiplies the odds of “${event}” by ${num("odds", odds)} (95% interval ${range}, ${pText(rowP)}).`,
+          ? `“${name}”${held[0]}: the odds of “${event}” are ${shown} times those of ${against} (95% interval ${range}, ${pText(rowP)}).`
+          : `“${name}”${held[0]}: each step of ${stepText(found.step)} multiplies the odds of “${event}” by ${shown} (95% interval ${range}, ${pText(rowP)}).`,
         group
-          ? `«${name}»${held[1]}: أرجحية «${event}» تساوي ${num("odds", odds)} من أرجحيتها في الفئة المرجعية (فترة الثقة 95% ${range}، ${pText(rowP)}).`
-          : `«${name}»${held[1]}: كل زيادة بمقدار 1 تضرب أرجحية «${event}» في ${num("odds", odds)} (فترة الثقة 95% ${range}، ${pText(rowP)}).`,
+          ? `«${name}»${held[1]}: أرجحية «${event}» تساوي ${shown} من أرجحيتها عند ${against} (فترة الثقة 95% ${range}، ${pText(rowP)}).`
+          : `«${name}»${held[1]}: كل زيادة بمقدار ${stepText(found.step)} تضرب أرجحية «${event}» في ${shown} (فترة الثقة 95% ${range}، ${pText(rowP)}).`,
       );
       const key = row.label.key;
       const [from, to] = ["p16", "p84"].map((q) => chances?.rows.findIndex((r) => r.label.key === `${key}|${q}`) ?? -1);
@@ -293,8 +298,11 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         `The difference between the groups of “${first}” is not the same in every group of “${second}” (${pText(crossed)})${heldText[0]}. So read each group on its own, not the averages of one column alone.`,
         `الفرق بين مجموعات «${first}» ليس واحدًا في كل مجموعات «${second}» (${pText(crossed)})${heldText[1]}. لذلك اقرأ كل مجموعة وحدها، ولا تكتفِ بمتوسطات عمود واحد.`,
       );
-      const clear = simple?.rows.flatMap((r, i) => ((at(simple, i, "p") ?? 1) < 0.05 ? [classicRow(simple.id, r.label, locale)!] : [])) ?? [];
-      if (clear.length > 0) say(`A difference is found in: ${clear.join("; ")}.`, `يظهر الفرق في: ${clear.join("؛ ")}.`);
+      const adjusted = columnOf(simple, "p_holm") >= 0;
+      const clear = simple?.rows.flatMap((r, i) => ((at(simple, i, adjusted ? "p_holm" : "p") ?? 1) < 0.05 ? [classicRow(simple.id, r.label, locale)!] : [])) ?? [];
+      const after = adjusted ? [", after allowing for the number of tests", " بعد مراعاة عدد الاختبارات"] : ["", ""];
+      if (clear.length > 0) say(`A difference is found in${after[0]}: ${clear.join("; ")}.`, `يظهر الفرق${after[1]} في: ${clear.join("؛ ")}.`);
+      else if (simple) say(`No single group shows a clear difference on its own${after[0]}.`, `لكن لا تظهر مجموعة بعينها فيها فرق واضح${after[1]}.`);
     } else if (both) {
       say(
         `There is no sufficient evidence that the difference between the groups of “${first}” changes with “${second}” (${pText(crossed)}). ${notProof[0]}`,
@@ -354,9 +362,11 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
       `كل تأثير مختبر مع وجود باقي التأثيرات (Type III)، حتى لو اختلفت أعداد المجموعات.${effectsType ? " الاختبارات والأخطاء وفترات الثقة لا تفترض تساوي التشتت (HC3)، لذلك لا ينطبق مجموع المربعات." : ""}`,
     );
     foot(
-      `Adjusted averages: ${held.length > 0 ? "at the average of the columns held constant, " : ""}each group with the same weight.${columnOf(pairs, "p_holm") >= 0 ? " The pairs named above use the p-values adjusted by Holm, within each column." : ""}`,
-      `المتوسطات المعدلة: ${held.length > 0 ? "عند متوسط الأعمدة المثبتة، و" : ""}لكل مجموعة الوزن نفسه.${columnOf(pairs, "p_holm") >= 0 ? " الأزواج المذكورة أعلاه حسب القيم المعدلة بطريقة هولم داخل كل عمود." : ""}`,
+      `Adjusted averages: ${held.length > 0 ? "at the average of the columns held constant, " : ""}each group with the same weight.${columnOf(pairs, "p_holm") >= 0 ? " The pairs named above use the p-values adjusted by Holm, within each column. The intervals are not adjusted, so an interval can leave out zero while its adjusted p-value is above .05." : ""}`,
+      `المتوسطات المعدلة: ${held.length > 0 ? "عند متوسط الأعمدة المثبتة، و" : ""}لكل مجموعة الوزن نفسه.${columnOf(pairs, "p_holm") >= 0 ? " الأزواج المذكورة أعلاه حسب القيم المعدلة بطريقة هولم داخل كل عمود. أما فترات الثقة فبدون تعديل، لذلك قد لا تشمل الفترة الصفر مع أن القيمة المعدلة أكبر من .05." : ""}`,
     );
+    const heldAt = result.notes.filter((n) => n.code === "held_at").map((n) => `${quote(n.detail.names[0] ?? "")} = ${num("mean", Number(n.detail.key.split("=")[1]))}`);
+    if (heldAt.length > 0) foot(`The adjusted averages stand at: ${list(heldAt)}.`, `المتوسطات المعدلة محسوبة عند: ${list(heldAt)}.`);
     if (find("factorial_levene")) {
       foot(
         "Levene's test is shown for information and changes nothing in the calculation. If the spread differs much between groups, choose the robust option.",
@@ -410,9 +420,22 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
       if (kmo >= KMO.good) say(`The items share enough to look for axes (KMO = ${num("kmo", kmo)}).`, `الفقرات بينها ما يكفي من الارتباط للبحث عن محاور (${ltr(`KMO = ${num("kmo", kmo)}`)}).`);
       else warn(`The items share little (KMO = ${num("kmo", kmo)}, and 0.60 is usually asked for), so read the axes with care.`, `الارتباط بين الفقرات قليل (${ltr(`KMO = ${num("kmo", kmo)}`)}، والمطلوب عادة ${ltr("0.60")})، فاقرأ المحاور بحذر.`);
       const [parallel, kaiser] = [notes("parallel_count")[0], notes("kaiser_count")[0]].map(Number);
+      // Axes that are related hide one another in the first count; the second one finds them, but counts small nuisances too.
+      const shared = notes("related_count").length > 0 ? Number(notes("related_count")[0]) : null;
+      const between = L([`between ${Math.max(1, parallel)} and ${shared}`, `بين ${Math.max(1, parallel)} و${shared}`]);
       if (notes("count_from_parallel").length > 0) {
-        if (parallel === 0) {
+        if (shared !== null && parallel > 0) {
+          say(
+            `The number of axes is ${between}, and the app used ${m}. ${m === 1 ? "One axis is" : `${m} axes are`} stronger than what chance gives in random answers of the same size (parallel analysis), but axes that are related to each other can hide in that count. The same count on what the items share gives ${shared}.`,
+            `عدد المحاور ${between}، والبرنامج استخدم ${m}. ${m === 1 ? "محور واحد أقوى" : "عدد المحاور الأقوى"} مما تعطيه الصدفة في إجابات عشوائية بنفس الحجم (التحليل الموازي)${m === 1 ? "" : ` هو ${m}`}، لكن المحاور المرتبطة ببعضها قد تختفي في هذا العدّ. ونفس العدّ على ما تشترك فيه الفقرات يعطي ${shared}.`,
+          );
+          say(
+            "Try each number, starting with the one that your questionnaire was built on, and keep the one whose axes have a meaning.",
+            "جرّب كل عدد، وابدأ بالعدد الذي بُني عليه الاستبيان، واحتفظ بالعدد الذي يكون لمحاوره معنى.",
+          );
+        } else if (parallel === 0) {
           say("No axis is stronger than what chance alone would give. One axis is shown so that you can look at it, not because the data ask for it.", "لا يوجد محور أقوى مما تعطيه الصدفة وحدها. المعروض محور واحد لتطلع عليه فقط، وليس لأن البيانات تدل عليه.");
+          if (shared !== null) say(`Axes that are related to each other can hide in that count: the same count on what the items share gives ${shared}.`, `لكن المحاور المرتبطة ببعضها قد تختفي في هذا العدّ: نفس العدّ على ما تشترك فيه الفقرات يعطي ${shared}.`);
         } else {
           say(
             `Suggested number of axes: ${m}. ${m === 1 ? "This is the only one" : "These are the ones"} stronger than what chance gives in random answers of the same size (parallel analysis).`,
@@ -421,13 +444,18 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         }
       } else if (notes("count_from_eigenvalue").length > 0) {
         say(
-          `Number of axes: ${m}, one for each eigenvalue above 1, as you chose. This is the usual rule in SPSS. It often gives too many or too few axes. Parallel analysis suggests ${parallel}${parallel === m ? " too" : ""}.`,
-          `عدد المحاور: ${m}، محور لكل جذر كامن أكبر من 1 كما اخترت. هذه هي القاعدة المعتادة في SPSS، وكثيرًا ما تعطي عددًا أكثر أو أقل من اللازم. والتحليل الموازي يقترح ${parallel}${parallel === m ? " أيضًا" : ""}.`,
+          `Number of axes: ${m}, one for each eigenvalue above 1, as you chose. This is the usual rule in SPSS. It often gives too many or too few axes. Parallel analysis suggests ${shared === null ? `${parallel}${parallel === m ? " too" : ""}` : between}.`,
+          `عدد المحاور: ${m}، محور لكل جذر كامن أكبر من 1 كما اخترت. هذه هي القاعدة المعتادة في SPSS، وكثيرًا ما تعطي عددًا أكثر أو أقل من اللازم. والتحليل الموازي يقترح ${shared === null ? `${parallel}${parallel === m ? " أيضًا" : ""}` : `عددًا ${between}`}.`,
         );
       } else {
-        say(`You asked for ${m} ${m === 1 ? "axis" : "axes"}. Parallel analysis suggests ${parallel}.`, `العدد الذي طلبته: ${m}. والتحليل الموازي يقترح: ${parallel}.`);
+        say(`You asked for ${m} ${m === 1 ? "axis" : "axes"}. Parallel analysis suggests ${shared === null ? parallel : between}.`, `العدد الذي طلبته: ${m}. والتحليل الموازي يقترح: ${shared === null ? parallel : between}.`);
       }
-      if (kaiser !== m) {
+      if (kaiser !== m && shared !== null && kaiser >= parallel && kaiser <= shared) {
+        say(
+          `SPSS's usual rule (eigenvalue above 1) gives ${kaiser}, which is in this range.`,
+          `والقاعدة المعتادة في SPSS (جذر كامن أكبر من 1) تعطي ${kaiser}، وهو داخل هذا المدى.`,
+        );
+      } else if (kaiser !== m) {
         say(
           `SPSS's usual rule (eigenvalue above 1) would give ${kaiser}. That rule is known to miscount, so do not choose by it alone.`,
           `القاعدة المعتادة في SPSS (جذر كامن أكبر من 1) تعطي ${kaiser}. ومعروف أن هذه القاعدة تخطئ في العدد، فلا تعتمد عليها وحدها.`,
@@ -466,9 +494,10 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
         `Method: ${how?.extraction === "components" ? "principal components" : "principal axis factoring"} on the correlations${several ? `, with ${rotation} rotation and Kaiser normalisation` : ", without rotation"}. An item is counted in an axis from a loading of 0.40.`,
         `الطريقة: ${how?.extraction === "components" ? "المكونات الأساسية" : "المحاور الأساسية (Principal axis factoring)"} على مصفوفة الارتباط${several ? `، مع تدوير ${ltr(rotation)} وتسوية Kaiser` : "، بدون تدوير"}. تُحسب الفقرة ضمن المحور من تشبع ${ltr("0.40")}.`,
       );
+      const twice = byNewRules(result);
       foot(
-        "Parallel analysis: 500 random sets of the same size, 95th percentile, with a fixed start, so the same file gives the same numbers.",
-        "التحليل الموازي: 500 مجموعة عشوائية بنفس الحجم، المئين 95، وبداية ثابتة، فنفس الملف يعطي نفس الأرقام.",
+        `Parallel analysis: 500 random sets of the same size, 95th percentile, with a fixed start, so the same file gives the same numbers.${twice ? " It is done on the correlations, and again with what each item shares with the others in the diagonal." : ""}`,
+        `التحليل الموازي: 500 مجموعة عشوائية بنفس الحجم، المئين 95، وبداية ثابتة، فنفس الملف يعطي نفس الأرقام.${twice ? " وهو يتم على مصفوفة الارتباط، ثم مرة أخرى مع وضع ما تشترك فيه كل فقرة مع الباقي في القطر." : ""}`,
       );
       const [left] = notes("large_residuals");
       if (left) foot(`Correlations between items that these axes miss by more than 0.05: ${left}%.`, `ارتباطات بين الفقرات تخطئها هذه المحاور بأكثر من ${ltr("0.05")}: ${ltr(`${left}%`)}.`);

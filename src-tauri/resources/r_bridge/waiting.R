@@ -195,7 +195,7 @@ waiting <- function(data) {
       # Nobody in this group was followed for that long.
       if (t > s$at[[nrow(s)]] && s$share[[nrow(s)]] > 0) next
       still <- if (i < nrow(s)) s$risk[[i + 1L]] else 0
-      put("waiting_shares", sprintf("%s|time%s", row, format(t, digits = 15, trim = TRUE)), time = t, followed = still,
+      put("waiting_shares", sprintf("%s|time%s", row, level_text(t)), time = t, followed = still,
         still_percent = 100 * if (i == 0L) 1 else s$share[[i]],
         low_percent = if (i == 0L) NA_real_ else 100 * s$low[[i]], high_percent = if (i == 0L) NA_real_ else 100 * s$high[[i]])
     }

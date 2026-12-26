@@ -72,12 +72,29 @@ describe("the answer about a fair comparison", () => {
   it("follows the guides exactly, and stops at the first step that fails", () => {
     const step = (row: string, values: Record<string, number | null>) => fairSteps(change("fair_released", "fair_changes", row, values));
     expect(step("intercepts", { cfi_change: -0.01, rmsea_change: 0.015 }).averages).toBe(true);
-    expect(step("intercepts", { cfi_change: -0.0101 }).averages).toBe(false);
-    expect(step("intercepts", { rmsea_change: 0.0151 }).averages).toBe(false);
-    expect(step("loadings", { cfi_change: -0.02 })).toMatchObject({ relationships: false, averages: false });
+    // Both guides passed: the step fails.
+    expect(step("intercepts", { cfi_change: -0.0101, rmsea_change: 0.0151 })).toMatchObject({ intercepts: false, averages: false });
+    expect(step("loadings", { cfi_change: -0.02, rmsea_change: 0.02 })).toMatchObject({ loadings: false, relationships: false, averages: false });
     // Equal errors are not needed to compare averages.
-    expect(step("errors", { cfi_change: -0.2 })).toMatchObject({ errors: false, averages: true });
+    expect(step("errors", { cfi_change: -0.2, rmsea_change: 0.2 })).toMatchObject({ errors: false, averages: true });
     expect(step("intercepts", { cfi_change: null })).toMatchObject({ intercepts: null, averages: false });
+    // A first step without an RMSEA leaves one guide, and that one decides.
+    expect(step("loadings", { cfi_change: -0.02, rmsea_change: null }).loadings).toBe(false);
+  });
+
+  it("calls a step not clear when only one of the two guides is passed", () => {
+    const step = (row: string, values: Record<string, number | null>) => change("fair_released", "fair_changes", row, values);
+    for (const values of [{ cfi_change: -0.0101, rmsea_change: 0 }, { cfi_change: 0, rmsea_change: 0.0151 }]) {
+      expect(fairSteps(step("intercepts", values))).toMatchObject({ intercepts: "open", relationships: true, averages: false });
+    }
+    const loadings = step("loadings", { cfi_change: -0.02, rmsea_change: 0 });
+    expect(fairSteps(loadings)).toMatchObject({ loadings: "open", relationships: false, averages: false });
+    expect(text(loadings)).toContain("It is not clear whether the comparison is fair");
+    expect(text(loadings)).toContain("Equal loadings: not clear (");
+    expect(text(loadings, "ar")).toContain("تساوي التشبعات: غير واضح (");
+    // Without a clear answer no average is called higher.
+    expect(text(loadings)).not.toMatch(/is higher than|is lower than/);
+    expect(findingsOf(loadings, "en")).toEqual([]);
   });
 
   it("does not trust the steps when the axes do not fit, or a variance is impossible", () => {

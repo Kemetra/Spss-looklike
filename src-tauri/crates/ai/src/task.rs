@@ -87,6 +87,21 @@ pub enum Task {
         columns: Vec<ColumnInfo>,
         analyses: Vec<AnalysisInfo>,
     },
+    /// Changes to a study that has results already, for a request in the person's own words.
+    Change {
+        language: Language,
+        request: String,
+        /// The hypotheses of the results chapter with their analyses, and no result.
+        #[serde(default)]
+        hypotheses: Vec<TestedHypothesis>,
+        #[serde(default)]
+        scales: Vec<Scale>,
+        /// The columns by which people are left out already.
+        #[serde(default)]
+        left_out: Vec<String>,
+        columns: Vec<ColumnInfo>,
+        analyses: Vec<AnalysisInfo>,
+    },
     Explain {
         language: Language,
         result: ResultText,
@@ -135,6 +150,22 @@ pub struct PlanSection {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TestedHypothesis {
+    pub text: String,
+    /// Each analysis as the person reads it, such as "correlation: Climate, Satisfaction".
+    #[serde(default)]
+    pub analyses: Vec<String>,
+}
+
+/// A scale that the person made of several columns.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Scale {
+    pub key: String,
+    pub name: String,
+    pub items: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Turn {
     pub ask: String,
     pub answer: String,
@@ -167,6 +198,20 @@ pub enum Reply {
         dropped: usize,
         /// Hypotheses whose words are not in the plan.
         lost: usize,
+        note: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Change {
+        leave_out: Vec<LeaveOut>,
+        /// Columns whose people come back.
+        bring_back: Vec<String>,
+        scales: Vec<ScaleChange>,
+        /// With 0 for a new hypothesis, or the place of the hypothesis that gets another analysis.
+        steps: Vec<Step>,
+        /// Words of the request that the app has no change for.
+        cannot: Vec<String>,
+        /// Changes that named something the app does not have.
+        dropped: usize,
         note: String,
     },
     Text {
@@ -223,6 +268,25 @@ pub struct PlanAxis {
     pub reversed: Vec<String>,
 }
 
+/// People to leave out, by one column.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct LeaveOut {
+    pub column: String,
+    /// Answers as the request says them. The app looks them up in the column, which it never sends.
+    pub answers: Vec<String>,
+    pub below: Option<f64>,
+    pub above: Option<f64>,
+    /// The words of the request that say who, exactly. Empty when they are not in it.
+    pub quote: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ScaleChange {
+    pub key: String,
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Sentence {
     pub segments: Vec<Segment>,
@@ -254,6 +318,7 @@ const MAX_VARIABLES: usize = 30;
 /// A thesis with more hypotheses than this is drawn in two maps.
 const MAX_HYPOTHESES: usize = 24;
 const MAX_AXES: usize = 20;
+const MAX_CHANGES: usize = 12;
 const MAX_ITEMS: usize = 60;
 /// A shorter quote says nothing about where it stands.
 const MIN_QUOTE_LETTERS: usize = 8;
@@ -303,6 +368,23 @@ lacks something gets no step.";
 
 const HYPOTHESIS_RULES: &str = "The request is the numbered list of hypotheses. Propose one \
 analysis for each hypothesis, in their order, and put its number in hypothesis.";
+
+const CHANGE_RULES: &str = "The JSON holds a request of a student, or the comment of a \
+supervisor, about a study that was analysed already. It also holds the hypotheses with their \
+analyses, the scales, the columns of the data file, and the analyses of the program. Turn the \
+request into changes, and into no change that it does not ask for. \
+In leave_out, list who is to be left out, one column each. Copy the words of the request that say \
+who into exact. For a numeric column put a limit in below to leave out everyone under it, or in \
+above to leave out everyone over it. For other columns list in answers what those people answered, \
+as the request says it. Use an empty string for a limit and an empty list for answers that are not \
+needed. In bring_back, list the columns in left_out whose people are to come back. \
+In scales, name a scale by its key, with the keys of the columns to add to it in add and to take \
+out of it in remove. \
+In steps, propose one analysis from the listed analyses for each new question of the request, with \
+0 in hypothesis. When the request asks for another analysis of a listed hypothesis, put its number \
+in hypothesis. Name a column or a scale by its key. \
+In cannot, copy the words of the request that ask for something else, such as writing, explaining \
+or removing a result.";
 
 const NO_RESULTS: &str = "You have not seen any results, and must not guess them.";
 
@@ -364,6 +446,41 @@ impl Task {
                 })?;
                 (
                     format!("{MAP_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    *language,
+                    content,
+                )
+            }
+            Self::Change {
+                language,
+                request,
+                hypotheses,
+                scales,
+                left_out,
+                columns,
+                analyses,
+            } => {
+                let request = request.trim();
+                if request.is_empty() || columns.is_empty() || analyses.is_empty() {
+                    return Err(AiError::NothingToSend);
+                }
+                let hypotheses = hypotheses
+                    .iter()
+                    .enumerate()
+                    .map(|(i, hypothesis)| NumberedHypothesis {
+                        number: i + 1,
+                        hypothesis,
+                    })
+                    .collect();
+                let content = pretty(&ChangeContent {
+                    request,
+                    hypotheses,
+                    scales,
+                    left_out,
+                    columns,
+                    analyses,
+                })?;
+                (
+                    format!("{CHANGE_RULES} {STEP_RULES} {NO_RESULTS}"),
                     *language,
                     content,
                 )
@@ -549,6 +666,38 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                 ("note", text()),
                 ("steps", between(0, MAX_HYPOTHESES, step())),
             ]),
+            Self::Change { .. } => object(&[
+                ("bring_back", between(0, MAX_CHANGES, text())),
+                ("cannot", between(0, MAX_CHANGES, text())),
+                (
+                    "leave_out",
+                    between(
+                        0,
+                        MAX_CHANGES,
+                        object(&[
+                            ("above", text()),
+                            ("answers", between(0, MAX_VARIABLES, text())),
+                            ("below", text()),
+                            ("column", text()),
+                            ("exact", text()),
+                        ]),
+                    ),
+                ),
+                ("note", text()),
+                (
+                    "scales",
+                    between(
+                        0,
+                        MAX_CHANGES,
+                        object(&[
+                            ("add", between(0, MAX_ITEMS, text())),
+                            ("remove", between(0, MAX_ITEMS, text())),
+                            ("scale", text()),
+                        ]),
+                    ),
+                ),
+                ("steps", between(0, MAX_STEPS, step())),
+            ]),
             Self::Answer { .. } => object(&[(
                 "sentences",
                 between(
@@ -601,6 +750,25 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                 analyses,
                 ..
             } => read_map(text, sections, columns, analyses),
+            Self::Change {
+                request,
+                hypotheses,
+                scales,
+                left_out,
+                columns,
+                analyses,
+                ..
+            } => {
+                let raw: RawChange = read_json(text)?;
+                let known = Known {
+                    hypotheses: hypotheses.len(),
+                    scales,
+                    left_out,
+                    columns,
+                    analyses,
+                };
+                Ok(read_change(raw, request, &known))
+            }
             Self::Explain { .. } | Self::Draft { .. } => {
                 let text = text.trim();
                 if text.is_empty() {
@@ -742,6 +910,26 @@ struct MapContent<'a> {
     plan: Vec<NumberedSection<'a>>,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     questionnaire: &'a [String],
+    columns: &'a [ColumnInfo],
+    analyses: &'a [AnalysisInfo],
+}
+
+#[derive(Serialize)]
+struct NumberedHypothesis<'a> {
+    number: usize,
+    #[serde(flatten)]
+    hypothesis: &'a TestedHypothesis,
+}
+
+#[derive(Serialize)]
+struct ChangeContent<'a> {
+    request: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hypotheses: Vec<NumberedHypothesis<'a>>,
+    #[serde(skip_serializing_if = "<[Scale]>::is_empty")]
+    scales: &'a [Scale],
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    left_out: &'a [String],
     columns: &'a [ColumnInfo],
     analyses: &'a [AnalysisInfo],
 }
@@ -1023,6 +1211,170 @@ fn read_map(
         steps,
         note: raw.note.trim().to_string(),
     })
+}
+
+#[derive(Deserialize)]
+struct RawChange {
+    #[serde(default)]
+    bring_back: Vec<String>,
+    #[serde(default)]
+    cannot: Vec<String>,
+    #[serde(default)]
+    leave_out: Vec<RawLeaveOut>,
+    #[serde(default)]
+    note: String,
+    #[serde(default)]
+    scales: Vec<RawScaleChange>,
+    #[serde(default)]
+    steps: Vec<RawStep>,
+}
+
+#[derive(Deserialize)]
+struct RawLeaveOut {
+    #[serde(default)]
+    above: Limit,
+    #[serde(default)]
+    answers: Vec<String>,
+    #[serde(default)]
+    below: Limit,
+    column: String,
+    #[serde(default)]
+    exact: String,
+}
+
+/// A number, or a text with one. Services differ in how they fill a field that may be empty.
+#[derive(Deserialize, Default)]
+#[serde(untagged)]
+enum Limit {
+    Number(f64),
+    Text(String),
+    #[default]
+    None,
+}
+
+impl Limit {
+    fn value(&self) -> Option<f64> {
+        match self {
+            Self::Number(n) => Some(*n),
+            Self::Text(text) => text.trim().parse().ok(),
+            Self::None => None,
+        }
+        .filter(|n: &f64| n.is_finite())
+    }
+}
+
+#[derive(Deserialize)]
+struct RawScaleChange {
+    #[serde(default)]
+    add: Vec<String>,
+    #[serde(default)]
+    remove: Vec<String>,
+    scale: String,
+}
+
+/// What a reply about changes may name.
+struct Known<'a> {
+    hypotheses: usize,
+    scales: &'a [Scale],
+    left_out: &'a [String],
+    columns: &'a [ColumnInfo],
+    analyses: &'a [AnalysisInfo],
+}
+
+fn read_change(raw: RawChange, request: &str, known: &Known) -> Reply {
+    let asked = raw.bring_back.len()
+        + raw.cannot.len()
+        + raw.leave_out.len()
+        + raw.scales.len()
+        + raw.steps.len();
+    let column = |said: String| {
+        let key = key_of(known.columns, said);
+        known.columns.iter().find(|c| c.key == key)
+    };
+
+    let mut leave_out: Vec<LeaveOut> = Vec::new();
+    for people in raw.leave_out {
+        let Some(column) = column(people.column) else {
+            continue;
+        };
+        let numeric = column.kind == "numeric";
+        let mut answers: Vec<String> = Vec::new();
+        for answer in people.answers {
+            let answer = answer.trim();
+            if !answer.is_empty() && !answers.iter().any(|a| a == answer) {
+                answers.push(answer.to_string());
+            }
+        }
+        let limit = |limit: Limit| limit.value().filter(|_| numeric);
+        let (below, above) = (limit(people.below), limit(people.above));
+        // Without a word about who, there is still a column to choose in.
+        if leave_out.len() < MAX_CHANGES && !leave_out.iter().any(|x| x.column == column.key) {
+            leave_out.push(LeaveOut {
+                column: column.key.clone(),
+                answers,
+                below,
+                above,
+                quote: find_words(request, &people.exact)
+                    .unwrap_or_default()
+                    .to_string(),
+            });
+        }
+    }
+
+    let mut bring_back: Vec<String> = Vec::new();
+    for key in raw.bring_back.into_iter().filter_map(column) {
+        if known.left_out.contains(&key.key) && !bring_back.contains(&key.key) {
+            bring_back.push(key.key.clone());
+        }
+    }
+
+    let mut scales: Vec<ScaleChange> = Vec::new();
+    for change in raw.scales {
+        let named = change.scale.trim();
+        let scale = (known.scales.iter()).find(|s| s.key == named || s.name.trim() == named);
+        let Some(scale) = scale.filter(|s| !scales.iter().any(|x| x.key == s.key)) else {
+            continue;
+        };
+        let keys = |list: Vec<String>, inside: bool| {
+            let mut keys: Vec<String> = Vec::new();
+            for key in list.into_iter().filter_map(column) {
+                if scale.items.contains(&key.key) == inside && !keys.contains(&key.key) {
+                    keys.push(key.key.clone());
+                }
+            }
+            keys
+        };
+        let (add, remove) = (keys(change.add, false), keys(change.remove, true));
+        if add.len() + remove.len() > 0 {
+            scales.push(ScaleChange {
+                key: scale.key.clone(),
+                add,
+                remove,
+            });
+        }
+    }
+
+    let steps: Vec<Step> = (raw.steps.into_iter())
+        .filter_map(|step| read_step(step, known.hypotheses, known.columns, known.analyses))
+        .take(MAX_STEPS)
+        .collect();
+    let cannot: Vec<String> = (raw.cannot.iter())
+        // "And" is part of the next word in Arabic, and a quote may leave it out.
+        .filter_map(|words| {
+            find_words(request, words).or_else(|| find_words(request, &format!("و{words}")))
+        })
+        .map(str::to_string)
+        .collect();
+    let kept = bring_back.len() + cannot.len() + leave_out.len() + scales.len() + steps.len();
+    Reply::Change {
+        dropped: asked - kept,
+        leave_out,
+        bring_back,
+        scales,
+        steps,
+        cannot,
+        note: raw.note.trim().to_string(),
+    }
 }
 
 /// The words of a paragraph that a quote repeats. Spaces, marks and the signs over Arabic letters may

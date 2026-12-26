@@ -318,7 +318,7 @@ function importance(result: DataAnalysisResult, w: Writer, { label, pText, forma
   if (rows.length < 2 || p === null) return;
   say(
     `Together, these factors account for ${percent(share("together"))} of the differences in “${y}” (${pText(p)}).`,
-    `ترتبط هذه العوامل معًا بنسبة ${percent(share("together"))} من التباين في «${y}» (${pText(p)}).`,
+    `تفسر هذه العوامل معًا ${percent(share("together"))} من التباين في «${y}» (${pText(p)}).`,
   );
   if (!clear(p)) {
     say(
@@ -386,8 +386,8 @@ function turning(result: DataAnalysisResult, w: Writer, { num, pText }: Tools) {
   if (clear(p)) {
     const [at, low, high] = ["value", "ci_low", "ci_high"].map((c) => num("mean", value("turning_point", 0, c)));
     say(
-      `The relationship between “${x}” and “${y}” changes at about ${at} (${pText(p)}). The place could be anywhere from ${low} to ${high}.`,
-      `العلاقة بين «${x}» و«${y}» تتغير عند ${at} تقريبًا (${pText(p)}). وقد يكون المكان الحقيقي في أي نقطة من ${low} إلى ${high}.`,
+      `The relationship between “${x}” and “${y}” changes at about ${at} (${pText(p)}). The 95% confidence interval of this place runs from ${low} to ${high}.`,
+      `العلاقة بين «${x}» و«${y}» تتغير عند ${at} تقريبًا (${pText(p)}). وفترة الثقة 95% لهذه النقطة من ${low} إلى ${high}.`,
     );
     tell("before_turn", "Before it", "قبلها");
     tell("after_turn", "After it", "بعدها");
@@ -504,7 +504,7 @@ function published(result: DataAnalysisResult, w: Writer, { label, num, pText, l
   const share = `${(100 * r2).toFixed(1)}%`;
   say(
     `From these correlations, the factors together account for ${share} of the differences in “${y}” (${pText(p)}).`,
-    `بحساب هذه الارتباطات، ترتبط العوامل معًا بنسبة ${locale === "ar" ? `\u200e${share}\u200e` : share} من التباين في «${y}» (${pText(p)}).`,
+    `بحساب هذه الارتباطات، تفسر العوامل معًا ${locale === "ar" ? `\u200e${share}\u200e` : share} من التباين في «${y}» (${pText(p)}).`,
   );
   const found = slopes.rows.filter((r) => clear(value("published_slopes", r.label.key, "p")));
   for (const r of found) {
@@ -559,7 +559,7 @@ export function describeLimits(result: DataAnalysisResult, { locale, label, num 
   if (rows.length === 0) return report;
   const relation = t.id === "correlation_pairs";
   const format = relation ? "r" : "diff";
-  const thing = relation ? (["relationship", "العلاقة الحقيقية", "علاقة"] as const) : (["difference", "الفرق الحقيقي", "فرق"] as const);
+  const thing = relation ? (["relationship", "للعلاقة", "علاقة"] as const) : (["difference", "للفرق", "فرق"] as const);
   const limit = result.matters ?? null;
   const crosses = rows.some((r) => r.low <= 0 && r.high >= 0);
   if (limit === null) {
@@ -567,8 +567,8 @@ export function describeLimits(result: DataAnalysisResult, { locale, label, num 
     if (rows.length === 1) {
       const [from, to] = [num(format, rows[0].low), num(format, rows[0].high)];
       say(
-        `No ${thing[0]}, or not enough information? The real ${thing[0]} could be anywhere from ${from} to ${to}. If all of these are small to you, there is no ${thing[0]} that matters. If some are large, these people are not enough to tell.`,
-        `هل لا ${relation ? "توجد" : "يوجد"} ${thing[2]}، أم أن المعلومات لا تكفي؟ ${thing[1]} قد ${relation ? "تكون" : "يكون"} في أي مكان من ${from} إلى ${to}. إذا كانت كل هذه القيم صغيرة في نظرك، فلا ${relation ? "توجد" : "يوجد"} ${thing[2]} مهم${relation ? "ة" : ""}. وإذا كان بعضها كبيرًا، فهؤلاء الأشخاص لا يكفون للحكم.`,
+        `No ${thing[0]}, or not enough information? The 95% confidence interval for the ${thing[0]} runs from ${from} to ${to}. Values outside it are less compatible with these answers. If all the values inside it are small to you, there is no ${thing[0]} that matters. If some are large, these people are not enough to tell.`,
+        `هل لا ${relation ? "توجد" : "يوجد"} ${thing[2]}، أم أن المعلومات لا تكفي؟ فترة الثقة 95% ${thing[1]} من ${from} إلى ${to}، والقيم خارجها أقل توافقًا مع هذه الإجابات. إذا كانت كل القيم داخلها صغيرة في نظرك، فلا ${relation ? "توجد" : "يوجد"} ${thing[2]} مهم${relation ? "ة" : ""}. وإذا كان بعضها كبيرًا، فهؤلاء الأشخاص لا يكفون للحكم.`,
       );
     }
     say(
@@ -585,14 +585,14 @@ export function describeLimits(result: DataAnalysisResult, { locale, label, num 
     if (verdict === "matters") say(`The ${thing[0]} matters: the whole interval is beyond ${l}, the smallest that matters to you.`, `${relation ? "العلاقة مهمة" : "الفرق مهم"}: فترة الثقة كلها أبعد من ${l}، وهو أصغر ما يهمك.`);
     if (verdict === "small") {
       say(
-        `${crosses ? `There is no ${thing[0]} that matters to you` : `There is a ${thing[0]}, but it is too small to matter to you`}: the real one is between ${from} and ${to}, all of it within ${l}.`,
-        `${crosses ? `لا ${relation ? "توجد علاقة تهمك" : "يوجد فرق يهمك"}` : relation ? "توجد علاقة، لكنها أصغر من أن تهمك" : "يوجد فرق، لكنه أصغر من أن يهمك"}: القيمة الحقيقية بين ${from} و${to}، وكلها أقل من ${l}.`,
+        `${crosses ? `There is no ${thing[0]} that matters to you` : `There is a ${thing[0]}, but it is too small to matter to you`}: the 95% confidence interval, from ${from} to ${to}, is all within ${l}.`,
+        `${crosses ? `لا ${relation ? "توجد علاقة تهمك" : "يوجد فرق يهمك"}` : relation ? "توجد علاقة، لكنها أصغر من أن تهمك" : "يوجد فرق، لكنه أصغر من أن يهمك"}: فترة الثقة 95% من ${from} إلى ${to}، وكلها أقل من ${l}.`,
       );
     }
     if (verdict === "unknown") {
       say(
-        `It is not possible to tell yet: the real ${thing[0]} could be anywhere from ${from} to ${to}, which includes values below and above ${l}. More people could settle it.`,
-        `لا يمكن الحكم بعد: ${thing[1]} قد ${relation ? "تكون" : "يكون"} في أي مكان من ${from} إلى ${to}، وفيه قيم أصغر من ${l} وأكبر منه. عدد أكبر من الأشخاص قد يحسم الأمر.`,
+        `It is not possible to tell yet: the 95% confidence interval for the ${thing[0]} runs from ${from} to ${to}, which includes values below and above ${l}. More people could settle it.`,
+        `لا يمكن الحكم بعد: فترة الثقة 95% ${thing[1]} من ${from} إلى ${to}، وفيها قيم أصغر من ${l} وأكبر منه. عدد أكبر من الأشخاص قد يحسم الأمر.`,
       );
     }
   } else {

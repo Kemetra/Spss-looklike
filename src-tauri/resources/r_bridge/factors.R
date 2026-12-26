@@ -18,18 +18,41 @@ LOWEST_KMO <- 0.5
 
 eigen_of <- function(R) eigen(R, symmetric = TRUE)
 
+# What each item shares with all the others stands in the diagonal instead of 1.
+shared_part <- function(R) {
+  diag(R) <- 1 - 1 / diag(chol2inv(chol(R)))
+  R
+}
+
 # What random answers without any factor would give: the 95th percentile of each eigenvalue
-# (Horn 1965; Glorfeld 1995). A factor counts while it is above that.
-random_eigenvalues <- function(n, k) {
+# (Horn 1965; Glorfeld 1995). A factor counts while it is above that. With `shared`, those of the shared
+# part of the items follow.
+random_eigenvalues <- function(n, k, shared = FALSE) {
   set.seed(PARALLEL_SEED)
+  values <- function(R) eigen(R, symmetric = TRUE, only.values = TRUE)$values
+  size <- if (shared) 2L * k else k
   draws <- vapply(seq_len(PARALLEL_SAMPLES), function(i) {
     # The cross-products of n random rows, drawn directly, so that many people cost nothing.
     A <- matrix(0, k, k)
     A[lower.tri(A)] <- rnorm(k * (k - 1L) / 2L)
     diag(A) <- sqrt(rchisq(k, n - seq_len(k)))
-    eigen(cov2cor(tcrossprod(A)), symmetric = TRUE, only.values = TRUE)$values
-  }, numeric(k))
-  apply(matrix(draws, nrow = k), 1L, quantile, probs = 0.95, names = FALSE)
+    R <- cov2cor(tcrossprod(A))
+    c(values(R), if (shared) values(shared_part(R)))
+  }, numeric(size))
+  apply(matrix(draws, nrow = size), 1L, quantile, probs = 0.95, names = FALSE)
+}
+
+# How many of the first eigenvalues are above those of random answers.
+beyond_chance <- function(found, random) {
+  above <- found > random
+  if (all(above)) length(found) else which(!above)[[1L]] - 1L
+}
+
+# The items stand on at least this many axes; 1 when that cannot be told.
+fewest_axes <- function(R, n) {
+  k <- ncol(R)
+  if (k < 4L || n < k + 2L) return(1L)
+  max(1L, beyond_chance(eigen_of(R)$values, random_eigenvalues(n, k)))
 }
 
 loadings_of <- function(e, m) {
@@ -184,14 +207,18 @@ find_factors <- function(data) {
     return(invisible())
   }
 
-  random <- random_eigenvalues(n, k)
-  above <- e$values > random
-  parallel <- if (all(above)) k else which(!above)[[1L]] - 1L
+  random <- random_eigenvalues(n, k, shared = TRUE)
+  parallel <- beyond_chance(e$values, random[seq_len(k)])
   kaiser <- sum(e$values > 1)
-  note("parallel_count", parallel)
-  note("kaiser_count", kaiser)
   # A solution needs fewer numbers than there are correlations.
   most <- max(1L, sum(vapply(seq_len(k), function(m) (k - m)^2 >= k + m, NA)))
+  # One strong thing behind all the items pushes the next axes below chance in the usual count, so axes
+  # that are related are missed. The same count on the shared part finds them, but small nuisances too.
+  # The truth lies between the two.
+  related <- min(most, MAX_FACTORS, beyond_chance(eigen_of(shared_part(R))$values, random[k + seq_len(k)]))
+  note("parallel_count", parallel)
+  if (related > max(1L, parallel)) note("related_count", related)
+  note("kaiser_count", kaiser)
   asked <- opts$count
   by_eigenvalue <- is.null(asked) && identical(opts$rule, "eigenvalue")
   m <- if (is.null(asked)) max(1L, if (by_eigenvalue) kaiser else parallel) else as.integer(asked)

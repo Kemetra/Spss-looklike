@@ -9,11 +9,12 @@ import { chapterText, documentText } from "../i18n/chapter";
 import { explainOutputError } from "../i18n/outputs";
 import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { DESCRIBING, NEW_CHAPTER, decide, disagreements, isLinked, isPrivate, kindOf, mixesVersions, newLink, parseHypotheses, resolve, suggest, tableKeys, withHypotheses, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
+import { DESCRIBING, NEW_CHAPTER, decide, disagreements, isLinked, isPrivate, kindOf, mixesVersions, needsDirection, newLink, orderIn, parseHypotheses, resolve, suggest, tableKeys, withHypotheses, type Chapter, type Hypothesis, type HypothesisKind, type Linked, type LinkedResult } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
 import { findingsOf, testName } from "./findings";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
+import { statesDirection } from "./statedDirection";
 import { FileLanguagePicker, FilePreview, useItemsShown, useReport, useThesisNames } from "./thesisFiles";
 import { itemsIn, sayIn, translated, type ThesisWords } from "./thesisWords";
 import { titleOf } from "./outputExport";
@@ -26,11 +27,14 @@ const KINDS: HypothesisKind[] = ["research", "null", "question"];
 /** One linked result: what the decision rests on, the direction, and the tables to show. */
 const LinkEditor: React.FC<{
   linked: Linked;
+  /** The text of a hypothesis that says something is there; null for a question or a null hypothesis, which have no direction. */
+  text: string | null;
   stale: boolean;
   onChange: (link: LinkedResult) => void;
   onRemove: () => void;
   onShow: () => void;
-}> = ({ linked: { link, item, all, chosen }, stale, onChange, onRemove, onShow }) => {
+}> = ({ linked, text, stale, onChange, onRemove, onShow }) => {
+  const { link, item, all, chosen } = linked;
   const { locale } = useI18n();
   const t = chapterText[locale];
   const keys = useMemo(() => tableKeys(item.result), [item.result]);
@@ -42,6 +46,14 @@ const LinkEditor: React.FC<{
   const chosenKeys = chosen.map((f) => f.key);
   const directed = chosen.find((f) => f.directions);
   const directions = directed && (labels.get(directed.key) ?? directed).directions;
+  const grouped = chosen.find((f) => f.groups);
+  const groups = grouped && (labels.get(grouped.key) ?? grouped).groups?.all;
+  const order = grouped ? orderIn(grouped, link.order) : null;
+  const ask = text !== null && needsDirection(linked, text);
+  /** A test of its own kind has no direction, so the person reads it from the table. */
+  const judged = text !== null && !directions && !groups && chosen.length > 0 && statesDirection(text);
+  const way = order || (link.expected === null && ask) ? "" : String(link.expected ?? 0);
+  const setWay = (v: string) => onChange({ ...link, order: null, expected: v === "" ? null : (([1, -1, 0] as const).find((x) => String(x) === v) ?? null) });
   const toggle = (list: string[], key: string, on: boolean) => (on ? [...list, key] : list.filter((k) => k !== key));
   const [shown] = useItemsShown(useMemo(() => [item], [item]));
   const name = titleOf(shown, locale);
@@ -82,15 +94,56 @@ const LinkEditor: React.FC<{
           </div>
         </fieldset>
       )}
-      {directions && (
+      {ask && chosen.length > 0 && (
+        <p className="callout callout-warn" role="status">
+          {t.chooseDirection}
+        </p>
+      )}
+      {(directions || judged) && (
         <label className="da-field">
           <span>{t.direction}</span>
-          <select className="select" value={link.expected ?? 0} onChange={(e) => onChange({ ...link, expected: ([1, -1] as const).find((v) => v === Number(e.target.value)) ?? null })}>
-            <option value={0}>{t.noDirection}</option>
-            <option value={1}>{directions[1]}</option>
-            <option value={-1}>{directions[0]}</option>
+          <select className="select" value={way} onChange={(e) => setWay(e.target.value)}>
+            {way === "" && <option value="">{t.pickDirection}</option>}
+            <option value="1">{directions ? directions[1] : t.sameWay}</option>
+            <option value="-1">{directions ? directions[0] : t.otherWay}</option>
+            <option value="0">{t.noDirection}</option>
           </select>
         </label>
+      )}
+      {text !== null && groups && !directions && (
+        <div className="row-wrap">
+          <label className="da-field">
+            <span>{t.highest}</span>
+            <select
+              className="select"
+              value={order?.higher ?? way}
+              onChange={(e) => (groups.some((g) => g.key === e.target.value) ? onChange({ ...link, expected: null, order: { higher: e.target.value, lower: null } }) : setWay(e.target.value))}
+            >
+              {way === "" && !order && <option value="">{t.pickDirection}</option>}
+              {groups.map((g) => (
+                <option key={g.key} value={g.key}>
+                  {g.name}
+                </option>
+              ))}
+              <option value="0">{t.noDirection}</option>
+            </select>
+          </label>
+          {order && (
+            <label className="da-field">
+              <span>{t.higherThan}</span>
+              <select className="select" value={order.lower ?? ""} onChange={(e) => onChange({ ...link, order: { ...order, lower: e.target.value || null } })}>
+                <option value="">{t.allOthers}</option>
+                {groups
+                  .filter((g) => g.key !== order.higher)
+                  .map((g) => (
+                    <option key={g.key} value={g.key}>
+                      {g.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+        </div>
       )}
       <Disclosure title={t.tables} hint={`${offered.filter((k) => !link.skip.includes(k)).length} / ${offered.length}`}>
         <div className="ch-findings">
@@ -150,7 +203,7 @@ export const ChapterView: React.FC<{
   const cards = chapter.hypotheses.map((h, index) => {
     const kind = h.kind === "question" ? "question" : "hypothesis";
     const linked = resolve(h.results, items, h.text, locale);
-    return { h, index, name: d[kind](++count[kind]), linked, decision: decide(h.kind, linked) };
+    return { h, index, name: d[kind](++count[kind]), linked, decision: decide(h.kind, linked, h.text) };
   });
   const open = cards.filter((c) => c.linked.length === 0).length;
   const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
@@ -250,6 +303,7 @@ export const ChapterView: React.FC<{
               <LinkEditor
                 key={one.item.id}
                 linked={one}
+                text={h.kind === "research" ? h.text : null}
                 stale={isItemOutOfDate(one.item, data)}
                 onShow={() => onShowResult(one.item.id)}
                 onRemove={() => edit(h.id, { results: h.results.filter((l) => l !== one.link) })}

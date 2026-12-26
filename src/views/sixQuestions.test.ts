@@ -91,8 +91,8 @@ describe("no difference, or not enough information", () => {
   });
 
   it("without a limit it speaks only when the interval includes zero", () => {
-    expect(text(compared(-0.2, 0.9))).toContain("could be anywhere from -0.200 to 0.900");
-    expect(text(compared(0.2, 0.9))).not.toContain("anywhere");
+    expect(text(compared(-0.2, 0.9))).toContain("The 95% confidence interval for the difference runs from -0.200 to 0.900.");
+    expect(text(compared(0.2, 0.9))).not.toContain("confidence interval");
   });
 
   it("is asked only of averages and correlations, and must be possible", () => {

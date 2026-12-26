@@ -10,6 +10,7 @@ export const semTitle = (s: Structure): Pair => (s.paths.length > 0 ? SEM_TITLE 
 
 export const SEM_TABLES: Record<string, Pair> = {
   sem_test: ["Does the model fit? (chi-square)", "هل يطابق النموذج البيانات؟ (مربع كاي)"],
+  sem_measurement: ["The measurement model alone (no arrows)", "نموذج القياس وحده (بدون الأسهم)"],
   sem_fit: ["Fit measures", "مؤشرات جودة المطابقة"],
   sem_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
   sem_loadings: ["Items (loadings)", "الفقرات (التشبعات)"],
@@ -152,7 +153,17 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     );
   }
   const text = ltr(`χ²(${df})\u00a0=\u00a0${format("chi2", chi)}`);
-  if (p < 0.05) {
+  // Answers that are not normal push chi-square up. The scaled one takes that out (Yuan and Bentler).
+  const all = result.printout?.find((t) => t.id === "sem_fit_all");
+  const scaled = (key: string) => at(all, all?.rows.findIndex((r) => r.label.key === key) ?? -1, "model_scaled");
+  const [chiScaled, pScaled] = [scaled("chi2"), scaled("p")];
+  if (note("not_normal") && chiScaled !== null && pScaled !== null) {
+    const both = ltr(`χ²(${df})\u00a0=\u00a0${format("chi2", chiScaled)}`);
+    say(
+      `The exact test ${pScaled < 0.05 ? "finds a" : "found no clear"} difference between the model and the data (${both}, ${pText(pScaled)}). This is the scaled test, because the answers are far from a normal distribution; the usual one gives ${text}, ${pText(p)}.${pScaled < 0.05 ? " With a large sample even small differences are found, so read it with the measures above." : ""}`,
+      `الاختبار الدقيق ${pScaled < 0.05 ? "وجد فرقًا" : "لم يجد فرقًا واضحًا"} بين النموذج والبيانات (${both}، ${pText(pScaled)}). هذا هو الاختبار المصحح (scaled)، لأن الإجابات بعيدة عن التوزيع الطبيعي، والاختبار المعتاد يعطي ${text}، ${pText(p)}.${pScaled < 0.05 ? " ومع العينات الكبيرة تظهر حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة." : ""}`,
+    );
+  } else if (p < 0.05) {
     say(
       `The exact test finds a difference between the model and the data (${text}, ${pText(p)}). With a large sample even small differences are found, so read it with the measures above.`,
       `الاختبار الدقيق وجد فرقًا بين النموذج والبيانات (${text}، ${pText(p)}). ومع العينات الكبيرة تظهر حتى الفروق الصغيرة، فاقرأه مع المؤشرات السابقة.`,
@@ -179,8 +190,8 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
   }
   if (note("not_normal")) {
     say(
-      "The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. Trust the 95% intervals more than the P column.",
-      "الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. اعتمد على فترات الثقة 95% أكثر من عمود القيمة الاحتمالية.",
+      "The answers are far from a normal distribution, so chi-square may come out too high and the errors too small. What is said here follows the 95% intervals from repeated samples, and not the P column.",
+      "الإجابات بعيدة عن التوزيع الطبيعي، فقد يزيد مربع كاي عن حقيقته وتقل الأخطاء المعيارية. الكلام هنا مبني على فترات الثقة 95% من إعادة المعاينة، وليس على عمود القيمة الاحتمالية.",
     );
   }
   if (note("no_intervals")) {
@@ -227,8 +238,8 @@ const MOST_CURVES = 6;
 export function measurementFigure(result: DataAnalysisResult, structure: Structure, { locale, format }: SemTools): ReportFigure {
   const { find, at } = readers(result);
   const clear = (t: ResultTable | undefined, i: number) => {
-    const p = at(t, i, "p");
-    return p !== null && p < 0.05;
+    const [p, low, high] = ["p", "boot_low", "boot_high"].map((c) => at(t, i, c));
+    return low !== null && high !== null ? low > 0 || high < 0 : p !== null && p < 0.05;
   };
   const same = (a: ResultLabel, b: string[]) => a.names.length === b.length && a.names.every((n, i) => n === b[i]);
   const joined = find("sem_joined");

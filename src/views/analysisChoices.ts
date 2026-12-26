@@ -562,7 +562,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables,
           method,
           completeRows: (kind === "correlation" || repeating) && completeRows,
-          robust: ((Boolean(model) && kind !== "turning") || kind === "regression" || factorial) && choices.robust,
+          robust: ((Boolean(model) && kind !== "turning") || kind === "regression" || kind === "blocks" || factorial) && choices.robust,
           ranks: (kind === "compare_groups" || kind === "repeated") && choices.ranks,
           scheffe: kind === "compare_groups" && !choices.ranks && threeGroups && choices.scheffe,
           paired: maybeTwice && choices.askedTwice === true,
@@ -684,9 +684,11 @@ const isThemeSet = (s: unknown) =>
 
 const isExclusion = (e: unknown) =>
   isObject(e) &&
-  (e.type === "rows" ? Array.isArray(e.rows) && e.rows.every((r) => Number.isInteger(r)) : e.type === "answer" && typeof e.column === "string" && typeof e.text === "string");
+  (e.type === "rows"
+    ? Array.isArray(e.rows) && e.rows.every((r) => Number.isInteger(r))
+    : typeof e.column === "string" && (e.type === "answer" ? typeof e.text === "string" : e.type === "range" && [e.below, e.above].every((x) => x === undefined || Number.isFinite(x))));
 
-function readPreparation(raw: unknown): Preparation {
+export function readPreparation(raw: unknown): Preparation {
   if (!isObject(raw) || !Array.isArray(raw.missing) || !Array.isArray(raw.codings) || !Array.isArray(raw.axes)) return NO_PREPARATION;
   const usable =
     raw.missing.every((m) => isObject(m) && typeof m.column === "string" && typeof m.value === "number") &&

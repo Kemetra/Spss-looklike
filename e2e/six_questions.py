@@ -97,7 +97,7 @@ def main():
             limit = page.get_by_label("أصغر فرق يهمك")
             page.locator(".an-more > summary").click()
             limit.fill("30")
-            expect(result).to_contain_text("يهمك: القيمة الحقيقية بين")
+            expect(result).to_contain_text("يهمك: فترة الثقة 95% من")
             limit.fill("0.01")
             expect(result).to_contain_text("لا يمكن الحكم بعد")
             result.screenshot(path=SHOTS / "2-limit.png")

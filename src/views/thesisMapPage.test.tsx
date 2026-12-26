@@ -2,12 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
-import type { AiReply, AiStep, AiTask } from "../types/ai";
+import type { AiChangeReply, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
 import sample from "./testData/sampleResults.json";
 import { ThesisMapView } from "./ThesisMapView";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useOutputs } from "./useOutputs";
+import { useMapChange } from "./useMapChange";
 import { useThesisMap } from "./useThesisMap";
 
 /** Real results of the app's own sample questionnaire, which holds invented answers. */
@@ -40,15 +41,16 @@ const reply = (steps: AiStep[]): AiReply => ({
 
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
-let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap> };
+let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange> };
 const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), settings: vi.fn() };
 
 const Page = () => {
   const outputs = useOutputs();
   const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
   const map = useThesisMap(session, outputs);
-  now = { session, outputs, map };
-  return <ThesisMapView map={map} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onSettings={on.settings} />;
+  const change = useMapChange(session, outputs);
+  now = { session, outputs, map, change };
+  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onSettings={on.settings} />;
 };
 const press = async (name: string | RegExp) => {
   const button = await screen.findByRole("button", { name });
@@ -233,5 +235,124 @@ describe("the results of a map", () => {
     const { hypotheses } = now.outputs.chapter!;
     expect(hypotheses.map((h) => [h.text, h.results.length])).toEqual([[TEXTS[0], 1], [TEXTS[1], 1], [TEXTS[2], 0]]);
     expect(hypotheses[0].results[0].itemId).toBe(now.outputs.items.at(-1)!.id);
+  });
+});
+
+describe("a request", () => {
+  const REQUEST = "Leave out everyone with an ease below 2, and add the differences by gender";
+  const change = (patch: Partial<AiChangeReply> = {}): AiReply => ({ type: "change", leaveOut: [], bringBack: [], scales: [], steps: [], cannot: [], dropped: 0, note: "", ...patch });
+  const wanted = change({ leaveOut: [{ column: "V3", answers: [], below: 2, above: null, quote: "below 2" }], steps: [step(0, "compare_groups", { outcome: "V2", group: "V1" })], cannot: ["the font of the tables"] });
+  /** The data without the ten people that the request leaves out. */
+  const fewer: DatasetSummary = { ...data, rows: 30, token: "t2", excluded: { total: 10, rows: [], answers: [{ column: "Ease", text: "2", count: 10, side: "below" }] } };
+  /** The page with a result of the first hypothesis, and a request that was read. */
+  async function asked(answer: AiReply | null) {
+    await drawn([correlation]);
+    await press("Approve, and run the analysis");
+    vi.mocked(api.runDataAnalysis).mockClear();
+    if (!answer) localStorage.setItem("thesis-studio-ai", JSON.stringify({ ...loadAiSettings(), on: false }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a request, or paste a comment of your supervisor" }), { target: { value: REQUEST } });
+    await press("Show what will change");
+    if (!answer) return;
+    ask.mockReset().mockResolvedValue(answer);
+    vi.mocked(api.tryPreparation).mockResolvedValue(fewer);
+    vi.mocked(api.prepareDataset).mockResolvedValue(fewer);
+    vi.spyOn(api, "openRepeatDataset").mockResolvedValue({ ...data, token: "r1" });
+    await press("Send, and show what will change");
+  }
+
+  it("sends no result and no answer of a participant, and nothing before Send", async () => {
+    await drawn([correlation]);
+    await press("Approve, and run the analysis");
+    ask.mockReset().mockResolvedValue(change());
+    act(() => now.change.begin(REQUEST));
+    expect(ask).not.toHaveBeenCalled();
+    await press("Send, and show what will change");
+    const [, task] = ask.mock.calls[0] as [unknown, AiTask];
+    expect(task).toMatchObject({ task: "change", request: REQUEST, hypotheses: [{ text: TEXTS[0], analyses: ["Relationship between columns: Satisfaction, Ease"] }, { analyses: [] }, { analyses: [] }] });
+    expect(JSON.stringify(task)).not.toMatch(/ROW-MARKER|PRIVATE|secret/);
+  });
+
+  it("shows all that would change, and changes nothing before the approval", async () => {
+    await asked(wanted);
+    expect(await screen.findByText("10 people will be left out: Ease below 2")).toBeInTheDocument();
+    expect(screen.getByText("From 40 people to 30. Your own file does not change.")).toBeInTheDocument();
+    expect(screen.getByText("New hypothesis: There are differences in Satisfaction by Gender")).toBeInTheDocument();
+    expect(screen.getByText("One analysis is calculated again")).toBeInTheDocument();
+    expect(screen.getByText("the font of the tables")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I agree, make the changes" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Yes"));
+    expect(screen.getByRole("button", { name: "I agree, make the changes" })).toBeEnabled();
+    expect(api.prepareDataset).not.toHaveBeenCalled();
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    const before = now.outputs.items.length;
+    await press("Change nothing");
+    expect(now.outputs.items).toHaveLength(before);
+    expect(now.outputs.chapter?.changes).toBeUndefined();
+  });
+
+  it("does it after a yes, tells the chapter, and goes back", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    fireEvent.change(screen.getByLabelText(/^The reason, as the chapter gives it/), { target: { value: "They do not know the job yet" } });
+    const [, first] = now.outputs.items;
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    expect(ran()).toEqual(["correlation", "compare_groups"]);
+    expect(vi.mocked(api.prepareDataset).mock.calls[0][1].excluded).toEqual([{ type: "range", column: "V3", below: 2 }]);
+    const { hypotheses, changes } = now.outputs.chapter!;
+    expect(hypotheses.map((h) => [h.text, h.results.length])).toEqual([[TEXTS[0], 1], [TEXTS[1], 0], [TEXTS[2], 0], ["There are differences in Satisfaction by Gender", 1]]);
+    expect(changes).toMatchObject([{ request: REQUEST, why: "They do not know the job yet", seen: true, people: { before: 40, after: 30 }, out: [{ column: "Ease", text: "2", side: "below", count: 10 }], added: [hypotheses[3].id], again: [first.id] }]);
+    // The record stands before the first new number, and the old number stays with its result.
+    expect(now.outputs.items.map((i) => i.kind)).toEqual(["text", "analysis", "text", "analysis"]);
+    expect(now.outputs.items[1]).toMatchObject({ id: first.id, earlier: [{ result: { analysis: "correlation" } }] });
+
+    await press("See the results");
+    expect(screen.getByText(/From 40 people to 30/)).toBeInTheDocument();
+    expect(screen.getByText("Added after the results were seen")).toBeInTheDocument();
+    vi.mocked(api.prepareDataset).mockResolvedValue(data);
+    await press("Go back to before this change");
+    await waitFor(() => expect(now.change.going).toBe(false));
+    expect(now.outputs.chapter?.changes ?? []).toEqual([]);
+    expect(now.outputs.chapter?.hypotheses).toHaveLength(3);
+    expect(now.outputs.items[1]).toMatchObject({ id: first.id, result: { analysis: "correlation" } });
+    expect(now.session.preparation.excluded ?? []).toEqual([]);
+  });
+
+  it("keeps the earlier numbers of an analysis that fails, and says so", async () => {
+    await asked(change({ leaveOut: [{ column: "V3", answers: [], below: 2, above: null, quote: "" }] }));
+    await screen.findByText("One analysis is calculated again");
+    vi.mocked(api.runDataAnalysis).mockRejectedValueOnce("Validation|r_missing");
+    await press("I agree, make the changes");
+    expect(await screen.findByText(/so the earlier numbers stay/)).toBeInTheDocument();
+    expect(now.outputs.items[1]).toMatchObject({ kind: "analysis", result: { analysis: "correlation" } });
+  });
+
+  it("stops when another thesis is opened, and writes nothing into it", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    let finish = (_: DataAnalysisResult) => {};
+    vi.mocked(api.runDataAnalysis).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await press("I agree, make the changes");
+    await waitFor(() => expect(ran()).toEqual(["correlation"]));
+    const was = now.outputs.items;
+    act(() => now.change.clear());
+    await act(async () => finish(results.welch));
+    expect(ran()).toEqual(["correlation"]);
+    expect(now.outputs.items).toEqual(was);
+    expect(now.change.draft).toBeNull();
+  });
+
+  it("works without the assistant, from lists", async () => {
+    await asked(null);
+    await press("Choose the changes");
+    await press("Leave people out");
+    expect(screen.getByRole("button", { name: "I agree, make the changes" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Column"), { target: { value: "V1" } });
+    vi.mocked(api.tryPreparation).mockResolvedValue({ ...fewer, excluded: { total: 10, rows: [], answers: [{ column: "Gender", text: "f", count: 10 }] } });
+    await act(async () => void fireEvent.click(screen.getByLabelText(/^f/)));
+    expect(await screen.findByText("10 people will be left out: Gender = f")).toBeInTheDocument();
+    expect(ask).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole("button", { name: "I agree, make the changes" })).toBeEnabled());
   });
 });

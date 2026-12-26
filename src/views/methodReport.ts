@@ -1,3 +1,4 @@
+import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport, fixed } from "./analysisReport";
@@ -5,6 +6,7 @@ import { find, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
+import { scaleOf } from "./scaleName";
 import { inThesisVoice } from "./thesisVoice";
 
 type Locale = "ar" | "en";
@@ -29,7 +31,8 @@ function about(r: DataAnalysisResult, locale: Locale): string {
   }
   if (r.analysis === "reliability") {
     const names = rows("items");
-    return count(names.length, "items", "فقرات عددها")[ar ? 1 : 0];
+    const scale = scaleOf(r)?.name;
+    return `${scale ? `${scale}: ` : ""}${count(names.length, "items", "فقرات عددها")[ar ? 1 : 0]}`;
   }
   const title = buildReport(r, locale).title.split(": ").slice(1).join(": ");
   if (r.analysis !== "regression") return title;
@@ -74,7 +77,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
       say(L(`The analyses used the answers of ${n} people.`, `عدد الأشخاص الذين استُخدمت إجاباتهم في التحليلات: ${n}.`));
     }
     if (excluded) {
-      const parts = excluded.answers.map((a) => `${quote(a.column)} = ${a.text} (${a.count})`);
+      const parts = excluded.answers.map((a) => `${whoIsOut(quote(a.column), a, locale)} (${a.count})`);
       if (excluded.rows.length > 0) parts.push(L(`rows chosen one by one (${excluded.rows.length})`, `صفوف محددة بأرقامها (${excluded.rows.length})`));
       say(
         L(`People left out of every analysis: ${excluded.total}. They are: ${parts.join(comma)}.`, `عدد من استُبعدوا من كل التحليلات: ${excluded.total}، وهم: ${parts.join(comma)}.`),

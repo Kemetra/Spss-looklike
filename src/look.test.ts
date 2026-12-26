@@ -48,6 +48,8 @@ describe("the look of the tables", () => {
 
   it("keeps a p-value on one line", () => {
     expect(keepTogether("x (p < .001) y")).toBe("x (p\u00a0<\u00a0.001) y");
+    expect(keepTogether("F(2, 76.772) = 6.960, p = .002, d = -0.039")).toBe("F(2,\u00a076.772)\u00a0=\u00a06.960, p\u00a0=\u00a0.002, d\u00a0=\u00a0-0.039");
+    expect(keepTogether("people < 30 or a, b")).toBe("people\u00a0<\u00a030 or a, b");
   });
 
   it("keeps a bracket of numbers in one piece from left to right, and leaves brackets of words alone", () => {
