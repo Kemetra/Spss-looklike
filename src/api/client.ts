@@ -54,7 +54,7 @@ declare global {
 }
 
 /** Always the newest R for Windows. The app opens the same address, kept in src-tauri/src/start.rs. */
-export const R_DOWNLOAD = "https://cran.r-project.org/bin/windows/base/release.html";
+export const R_DOWNLOAD = "https://cloud.r-project.org/bin/windows/base/release.html";
 
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);

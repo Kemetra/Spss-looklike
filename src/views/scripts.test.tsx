@@ -95,7 +95,7 @@ describe("R scripts", () => {
   });
 
   it("installs one library, all missing ones, and updates", async () => {
-    const own = { name: "psych", version: "2.6", own: true };
+    const own = { name: "psych", version: "2.6", own: true, withApp: false };
     vi.spyOn(api, "listLibraries").mockResolvedValue([own]);
     const start = vi.spyOn(api, "startLibraryJob").mockResolvedValue(null);
     finishWith({ type: "libraries", value: { installed: [], failed: [], unknown: [], stopped: false, log: "" } });
@@ -116,6 +116,24 @@ describe("R scripts", () => {
     expect(start).toHaveBeenLastCalledWith("install", missing);
     await press("Update the libraries");
     expect(start.mock.lastCall?.[0]).toBe("update");
+  });
+
+  it("says which libraries came with the app", async () => {
+    const all = SUGGESTED_LIBRARIES.map((s) => ({ name: s.name, version: "1.0", own: s.name === "psych", withApp: s.name !== "psych" }));
+    const list = vi.spyOn(api, "listLibraries").mockResolvedValue(all);
+    const page = render(<Page />);
+    fireEvent.click(screen.getByRole("tab", { name: "R libraries" }));
+    // A newer copy that the person asked for is theirs.
+    expect(await screen.findAllByText("Came with the app")).toHaveLength(all.length - 1);
+    expect(screen.getByText(/came with the app and are ready/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Install all/ })).toBeNull();
+    page.unmount();
+
+    list.mockResolvedValue(all.map((l) => ({ ...l, own: false, withApp: false })));
+    render(<Page />);
+    fireEvent.click(screen.getByRole("tab", { name: "R libraries" }));
+    expect(await screen.findAllByText("From your own R")).toHaveLength(all.length);
+    expect(screen.queryByText(/came with the app/)).toBeNull();
   });
 
   it("keeps the numbers after an Arabic name in their order", () => {

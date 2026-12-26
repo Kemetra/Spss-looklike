@@ -431,3 +431,78 @@ fn a_script_can_use_the_numbers_and_scores_of_a_prepared_questionnaire() {
         "س1|س2|س3|س1 (رقم)|س2 (رقم)|س3 (معكوسة)|الرضا\n5 2.67 1 5 2 1"
     );
 }
+
+/// A folder that looks like the R that the Windows installer brings. `script` is its Rscript.
+#[cfg(unix)]
+fn r_of_the_app(dir: &Path, script: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let home = dir.join("r-runtime");
+    let rscript = home.join("bin").join("Rscript");
+    fs::create_dir_all(home.join("bin")).unwrap();
+    fs::write(&rscript, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&rscript, fs::Permissions::from_mode(0o755)).unwrap();
+    home
+}
+
+#[cfg(unix)]
+#[test]
+fn the_r_of_the_app_is_used_unless_the_person_chose_another() {
+    let Some(mut app) = app() else { return };
+    let real = find_r().unwrap();
+    let start = format!("exec '{}' \"$@\"", real.display());
+    let home = r_of_the_app(app.dir.path(), &start);
+    let place = |service: &AppService| service.get_runtime_snapshot(None).rscript_path.unwrap();
+    let own = home.join("bin").join("Rscript").display().to_string();
+    let theirs = real.display().to_string();
+
+    // A copy that is not there changes nothing.
+    app.service.set_own_r(app.dir.path().join("absent"));
+    assert_eq!(place(&app.service), theirs);
+
+    app.service.set_own_r(home.clone());
+    let found = app.service.get_runtime_snapshot(None);
+    assert!(found.r_available);
+    assert_eq!(found.rscript_path.unwrap(), own);
+    // The list says which libraries came with the app. `stats` is in every R.
+    let all = app.service.list_libraries().unwrap();
+    let stats = all.iter().find(|l| l.name == "stats").unwrap();
+    assert!(!stats.with_app);
+    let library = home.join("library").join("stats");
+    fs::create_dir_all(&library).unwrap();
+    let description = format!("Package: stats\nVersion: {}\n", stats.version);
+    fs::write(library.join("DESCRIPTION"), description).unwrap();
+    let all = app.service.list_libraries().unwrap();
+    let with_app: Vec<&str> = (all.iter().filter(|l| l.with_app))
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(with_app, ["stats"]);
+
+    app.service.set_rscript_path(Some(theirs.clone())).unwrap();
+    assert_eq!(place(&app.service), theirs);
+    assert!(!app.service.list_libraries().unwrap()[0].with_app);
+    app.service.set_rscript_path(None).unwrap();
+    assert_eq!(place(&app.service), own);
+}
+
+#[cfg(unix)]
+#[test]
+fn another_r_helps_when_the_r_of_the_app_does_not_start() {
+    let Some(mut app) = app() else { return };
+    let theirs = find_r().unwrap().display().to_string();
+    let home = r_of_the_app(app.dir.path(), "exit 1");
+    app.service.set_own_r(home);
+    let found = app.service.get_runtime_snapshot(None);
+    assert!(found.r_available, "{}", found.detection_note);
+    assert_eq!(found.rscript_path.unwrap(), theirs);
+    // Everything that starts R goes to the one that works.
+    assert!(text(&app.run("cat(1 + 1)", None)).contains('2'));
+
+    // Looking again asks the R of the app first: it may have been put back.
+    let start = format!("exec '{theirs}' \"$@\"");
+    let mended = r_of_the_app(app.dir.path(), &start);
+    let found = app.service.set_rscript_path(None).unwrap();
+    assert!(found
+        .rscript_path
+        .unwrap()
+        .starts_with(mended.to_str().unwrap()));
+}

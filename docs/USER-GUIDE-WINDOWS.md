@@ -8,8 +8,8 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 
 1. **نزّل ملف التثبيت** `Thesis-Studio-Setup.exe` وافتحه.
 2. لو ظهرت شاشة زرقاء مكتوب فيها **Windows protected your PC**، اضغط **More info** ثم **Run anyway**. تظهر لأن الملف غير موقّع بشهادة مدفوعة. افعل ذلك فقط مع ملف نزّلته من صفحة هذا المشروع.
-3. اختر اللغة، واضغط **التالي** حتى النهاية. لا يحتاج التثبيت إلى الإنترنت، ولا إلى تنزيل WebView2: هو داخل الملف، ولهذا حجمه كبير.
-4. **لو كان R غير موجود** ستجد في أول صفحة أربع خطوات وزر **نزّل R**. ثبّته واضغط Next حتى النهاية، ثم ارجع إلى البرنامج: سيجده وحده.
+3. اختر اللغة، واضغط **التالي** حتى النهاية. لا يحتاج التثبيت إلى الإنترنت، ولا إلى تثبيت أي شيء آخر: كل ما يحسب به البرنامج موجود داخل الملف، ولهذا حجمه كبير ويستغرق التثبيت بضع دقائق.
+4. افتح البرنامج، وهو جاهز للعمل. لا تحتاج إلى تنزيل R ولا إلى معرفته.
 5. اضغط **افتح ملفًا** واختر ملف Excel، ثم **استخدم هذا الملف**، ثم **اختر التحليل**. لا يحتاج الملف إلى ترتيب قبلها: العناوين التي فوق الجدول، والملف المضغوط من Google Forms، والأرقام المكتوبة بفاصلة يعرفها البرنامج، ويسألك حين يحتاج إلى قرار. ولو ظهرت الأسماء خطأ بعد الفتح، اضغط **أسماء الأعمدة غير صحيحة؟**. ولو كان كل سؤال في ملفك مكتوبًا في صف وكل شخص في عمود، فاضغط **اقلب الجدول**، وملفك يبقى كما هو. ولو كان في عمود الأرقام كلام مثل «30 سنة»، أو كُتبت إجابة واحدة بأكثر من شكل، فستجد حلها في **راجع البيانات** من دون أن يتغير ملفك. وهناك أيضًا ينبهك البرنامج إلى صفوف المجموع والمتوسط التي تحت الجدول، والصفوف المخفية في Excel، والشخص المسجّل مرتين. والأسئلة الطويلة التي تأتي من Google Forms تأخذ أسماء قصيرة، ويمكنك إعادتها كاملة بزر واحد. ولو لم تعرف أي تحليل يناسبك، فابدأ من **أي تحليل أحتاج؟**.
 6. اختر الأسئلة واضغط **شغّل التحليل**. تظهر النتيجة بجانب الاختيارات.
 7. اضغط **احفظ في Word** واختر مكان الملف.
@@ -27,8 +27,8 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 
 1. Download `Thesis-Studio-Setup.exe` and open it.
 2. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. It appears because the file is not signed with a paid certificate. Do this only for a file from this project's own page.
-3. Choose the language and press **Next** until the end. Installing needs no internet: WebView2, the part of Windows that shows the window, is inside the file, which is why the file is large.
-4. If R is not on the computer, the first page shows four steps and a **Download R** button. Install it, press Next until the end and come back: the app finds it by itself.
+3. Choose the language and press **Next** until the end. Installing needs no internet and no other program: R, which calculates, the libraries that scripts use most, and WebView2, the part of Windows that shows the window, are inside the file. That is why the file is large and installing takes a few minutes.
+4. Open the app. It is ready to work, and you never need to open R or know about it.
 5. Press **Open a file**, choose your Excel file, use it, and choose the analysis. The file needs no tidying first: titles above the table, the zip that Google Forms gives, and numbers written with a comma are recognised, and the app asks when something is yours to decide. If the names are wrong after opening, press **Column names wrong?**. If each question stands in a row of your file and each person in a column, press **Turn the table round**, and your file stays as it is. Words in a column of numbers, such as "30 years", and one answer written in several ways are mended under **Check the data**, and your file stays as it is. The same place points out rows with a sum or a mean under the table, rows that Excel hides, and a person who is in the file twice. Long questions from Google Forms get short names, and one button brings the whole names back. If you do not know which analysis fits, begin with **Which analysis do I need?**.
 6. Choose the questions and run. The result appears beside the choices.
 7. Save the result in Word.
@@ -46,11 +46,14 @@ Your work is kept: next time, continue from the first page. To update, run the n
 
 | What you see | What to do |
 |---|---|
-| The app does not find R, but it is installed | On the R steps, or in Settings, choose the folder of R (its name looks like `R-4.6.2`). The choice is remembered. |
+| The app asks for R, although it brings its own | A program against viruses may have taken a part of it. Run the installer of the app again, or follow the four steps on the page: the app then uses the R that you install. |
+| You want the app to use another R | In **Settings**, choose the folder of that R (its name looks like `R-4.6.2`). The choice is remembered. |
 | "R needs an update" | Install the newest R beside the old one (the app needs R 4 or newer). |
 | A message that names WebView2 when the app opens | Agree, and Microsoft's download of WebView2 opens; install it and open the app again, or run the installer of the app again. |
 
-**Where the app looks for R:** the place you chose, then the newest R in Program Files, your own programs folder, Documents, `C:\R` and the Windows registry, then `PATH`. It never installs or changes R by itself. Libraries you install on the **R scripts** page go to a separate folder of the app.
+**Which R the app uses:** the place you chose, then the R that came with the app (`r-runtime` in its folder), then, when that one does not start, the newest R in Program Files, your own programs folder, Documents, `C:\R` and the Windows registry, then `PATH`. It never changes an R that you installed. Libraries that you add on the **R scripts** page go to a separate folder of the app, and libraries that you had installed for the same version of R stay within reach of your scripts.
+
+**What comes with the app:** R 4.6.2 and the 17 libraries of the **R scripts** page with all that they need, as their authors made them. The list with versions, licences and the fingerprint of each file is [`scripts/r_runtime.json`](../scripts/r_runtime.json); `ABOUT.txt` in `r-runtime` says where the sources are.
 
 ## 2. For developers: run or build it
 
@@ -62,9 +65,12 @@ pnpm typecheck
 pnpm lint
 pnpm test
 pnpm tauri dev     # Launch desktop app locally
-# Optional local package (no code signing / no publishing):
-pnpm tauri build
+# Optional local package (no code signing / no publishing). Without the first line it holds no R:
+python scripts/r_runtime.py src-tauri/r-runtime
+pnpm tauri build --config src-tauri/tauri.with-r.json
 ```
+**A newer R or newer libraries:** run the workflow *Windows installer* by hand with a version of R and a day, such as `4.6.2 2026-12-24`. It gives a new `scripts/r_runtime.json` and starts what it names. Compare the numbers (`scripts/compare_with_r`) before you commit it.
+
 Uninstalling or resetting Thesis Studio metadata **never** deletes your research workspace directory. Metadata lives separately in your OS app data directory (`thesis_studio_metadata.sqlite`).
 
 ## 3. Daily Research Workflow
@@ -88,26 +94,28 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 
 ## 5. Checked on Windows, and `NOT RUN`
 
-"Checked" means that it runs by itself, on every change to the installer, on a GitHub Windows Server machine from which R and WebView2 were first removed, with the download addresses of WebView2 blocked (`first-journey` in [windows-installer.yml](../.github/workflows/windows-installer.yml), script `e2e/windows/first_journey.cjs`). Pictures of each step are kept with each run. For what no machine can check, such as the real Word, there is a list of 20 minutes for a person: [Try it yourself](TRY-IT-YOURSELF.md).
+"Checked" means that it runs by itself, on every change to the installer, on a GitHub Windows Server machine from which R and WebView2 were first removed, with the download addresses of both blocked (`first-journey` in [windows-installer.yml](../.github/workflows/windows-installer.yml), script `e2e/windows/first_journey.cjs`). Pictures of each step are kept with each run. For what no machine can check, such as the real Word, there is a list of 20 minutes for a person: [Try it yourself](TRY-IT-YOURSELF.md).
 
 | Step | Status |
 |---|---|
 | Build the installer; install page by page in its real window; an icon on the desktop; the last page opens the app | Checked |
 | Install and open where WebView2 is missing and cannot be downloaded | Checked |
-| First page without R: the four steps are shown | Checked |
-| Open an Excel file with an Arabic name and folder through the Windows file window, without R | Checked |
-| Get R from the address that the button opens, install it for one user while the app is open; the app finds it by itself | Checked (R's installer ran silently) |
+| R and its libraries come with the app: the first analysis runs on a computer without R and without a way to download it | Checked |
+| A script opens all 17 libraries of the **R scripts** page without the internet | Checked |
+| The app installed in a folder with an Arabic name and a space: its R starts, and removing leaves nothing behind | Checked |
+| Open an Excel file with an Arabic name and folder through the Windows file window | Checked |
+| A part of the app's R is taken away: the four steps are shown; an R from the address that the button opens is installed for one user, and the app finds it by itself | Checked (R's installer ran silently) |
 | Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
-| Install again over the first; the work continues | Checked |
+| Install again over the first; the work continues with the same R | Checked |
 | A second analysis, and the thesis saved through the Windows save window; after installing again, that file opens with both results | Checked |
 | Start the app a second time while it is open: a message, and one window stays | Checked |
 | WebView2 removed afterwards: a message says what is missing | Checked |
-| Remove the app; the Excel and Word files stay | Checked |
+| Remove the app; its R goes too, the Excel and Word files stay | Checked |
 | Demo study in the installed app on a machine that already has R and WebView2 | Checked |
 | Stop a running analysis, R's own child processes included (`windows_cancel_tests.rs`) | Checked |
 | A person's own Windows 10 or Windows 11 computer | `NOT RUN` |
-| The blue SmartScreen page, an antivirus program, or a computer managed by a university | `NOT RUN` |
+| The blue SmartScreen page, an antivirus program, or a computer managed by a university, also with the many files of R | `NOT RUN` |
 | Pressing the **Download R** button and going through R's own pages by hand; R installed for all users during the journey | `NOT RUN` |
 | R 4.0 to 4.2, and an R too old for the app, on Windows | `NOT RUN` (recognising an R that is too old is checked on Linux) |
 | The saved file in Microsoft Word itself | `NOT RUN` |
