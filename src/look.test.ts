@@ -49,6 +49,7 @@ describe("the look of the tables", () => {
   it("keeps a p-value on one line", () => {
     expect(keepTogether("x (p < .001) y")).toBe("x (p\u00a0<\u00a0.001) y");
     expect(keepTogether("F(2, 76.772) = 6.960, p = .002, d = -0.039")).toBe("F(2,\u00a076.772)\u00a0=\u00a06.960, p\u00a0=\u00a0.002, d\u00a0=\u00a0-0.039");
+    expect(keepTogether("d = 0.3, 95% CI [-0.346, 0.279]")).toBe("d\u00a0=\u00a00.3, 95%\u00a0CI\u00a0[-0.346,\u00a00.279]");
     expect(keepTogether("people < 30 or a, b")).toBe("people\u00a0<\u00a030 or a, b");
   });
 
