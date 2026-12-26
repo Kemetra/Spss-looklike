@@ -1224,7 +1224,7 @@ fn w_source(text: &str) -> String {
 /// Each bar is two cells of a table, so that it can be edited and needs no picture. A long name
 /// stands above its bar, or the bar would be as high as the name, and longer names would look like more.
 /// All bars stay on one page, because they are there to be compared.
-fn w_bars(bars: &Bars, rtl: bool) -> String {
+fn w_bars(bars: &Bars, look: &Look, rtl: bool) -> String {
     /// Twentieths of a point: the name, the longest bar and the number.
     const PARTS: (i64, i64, i64) = (2600, 5200, 1200);
     /// Letters of a name that stand in one line beside the bar.
@@ -1249,8 +1249,8 @@ fn w_bars(bars: &Bars, rtl: bool) -> String {
             )
         };
         let mut widths = vec![long, longest - long, PARTS.2];
-        let mut cells = cell(long, "00747D", "")
-            + &cell(longest - long, "E3F1F1", "")
+        let mut cells = cell(long, look.share_bar().0, "")
+            + &cell(longest - long, look.share_bar().1, "")
             + &cell(PARTS.2, "", &bar.text);
         if above {
             let near = r#"<w:keepNext/><w:spacing w:before="40" w:after="20"/>"#;
@@ -1365,7 +1365,7 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
             SimpleBlock::Table(table) if table.own => put_table(&mut body, table, rtl),
             SimpleBlock::Code { text } => body.push_str(&w_code(text)),
             SimpleBlock::Source { text } => body.push_str(&w_source(text)),
-            SimpleBlock::Bars(bars) if bars.max > 0.0 => body.push_str(&w_bars(bars, rtl)),
+            SimpleBlock::Bars(bars) if bars.max > 0.0 => body.push_str(&w_bars(bars, look, rtl)),
             SimpleBlock::Bars(_) => {}
             // R's own tables read from left to right in both languages, as on the screen.
             SimpleBlock::Table(table) => put_table(&mut body, table, false),

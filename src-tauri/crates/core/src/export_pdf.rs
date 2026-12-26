@@ -329,6 +329,7 @@ impl Writer<'_> {
 
     fn bars(&mut self, bars: &Bars, rtl: bool) {
         self.note(&bars.caption, rtl);
+        let (bar_colour, track) = self.look.share_bar();
         let mut code = String::from(
             "grid(columns: (28%, 1fr, 16%), column-gutter: 6pt, row-gutter: 6pt, align: start + horizon,\n",
         );
@@ -336,7 +337,7 @@ impl Writer<'_> {
             let part = (bar.value / bars.max).clamp(0.0, 1.0) * 100.0;
             let _ = writeln!(
                 code,
-                "text({}), block(width: 100%, height: 14pt, fill: rgb(\"#E3F1F1\"), align(start, block(width: {part:.2}%, height: 14pt, fill: rgb(\"#00747D\")))), text({}),",
+                "text({}), block(width: 100%, height: 14pt, fill: rgb(\"#{track}\"), align(start, block(width: {part:.2}%, height: 14pt, fill: rgb(\"#{bar_colour}\")))), text({}),",
                 words(&bar.name, rtl),
                 words(&bar.text, rtl)
             );
@@ -427,7 +428,14 @@ impl Writer<'_> {
             }
             if doc.is_source(n) {
                 // The line and its words stay on one page.
-                self.code.push_str("#block(breakable: false, width: 100%, above: 14pt)[#line(length: 100%, stroke: 0.5pt + rgb(\"#C9D8D9\"))\n");
+                let rule = match self.look.style {
+                    LookStyle::App => "B9C6DA",
+                    _ => "C9D8D9",
+                };
+                let _ = writeln!(
+                    self.code,
+                    "#block(breakable: false, width: 100%, above: 14pt)[#line(length: 100%, stroke: 0.5pt + rgb(\"#{rule}\"))"
+                );
                 self.note(text, rtl);
                 self.code.push_str("]\n");
                 continue;

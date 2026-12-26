@@ -239,3 +239,48 @@ fn the_words_of_a_drawing_stay_words_in_pdf() {
     assert_eq!(count(b"/Subtype /Image") + count(b"/Subtype/Image"), 1);
     assert!(count(b"IBMPlexSansArabic-SmBld") > 0);
 }
+
+/// The look "app" is navy, and the marks that carry a result are burnt orange: nothing of the old teal is left.
+#[test]
+fn no_file_of_the_app_look_keeps_the_old_colours() {
+    let app = looks().remove(0);
+    let word = part(
+        &simple_docx(&[report("ar")], &app).unwrap(),
+        "word/document.xml",
+    );
+    let styles = part(
+        &simple_docx(&[report("ar")], &app).unwrap(),
+        "word/styles.xml",
+    );
+    let page = thesis_studio_core::export_html::page(&[report("ar")], "report");
+    for (name, text) in [
+        ("word", word),
+        ("word styles", styles),
+        ("report page", page),
+    ] {
+        let low = text.to_lowercase();
+        for old in [
+            "00747d", "00525a", "e3f1f1", "e0f0f0", "10292c", "7fa6a9", "c9d8d9", "f1f6f6",
+        ] {
+            assert!(!low.contains(old), "{name} still has {old}");
+        }
+    }
+}
+
+/// Only the look "app" is navy and orange: the bars of the SPSS, APA and thesis looks are as they were.
+#[test]
+fn only_the_app_look_has_orange_bars() {
+    for (i, look) in looks().into_iter().enumerate() {
+        let xml = part(
+            &simple_docx(&[report("ar")], &look).unwrap(),
+            "word/document.xml",
+        );
+        let (bar, track) = if i == 0 {
+            ("B23A12", "F3D9CD")
+        } else {
+            ("00747D", "E3F1F1")
+        };
+        assert!(xml.contains(&format!(r#"w:fill="{bar}""#)), "look {i}");
+        assert!(xml.contains(&format!(r#"w:fill="{track}""#)), "look {i}");
+    }
+}
