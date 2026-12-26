@@ -579,3 +579,59 @@ fn a_result_of_the_sample_without_a_readable_script() {
     let code = svc.r_code(&ask).unwrap();
     assert_eq!((code.same, code.readable), (code.numbers, false));
 }
+
+#[test]
+fn a_pack_without_answers_tells_nothing_about_single_people() {
+    let Some(rscript) = rscript() else {
+        return;
+    };
+    // Names that nearly everybody has alone, a file named after a person, and one row that pulls.
+    let people = ["Mariam Test", "Omar Test", "Salma Test", "Tarek Test"];
+    let mut csv = String::from("Name,City,Hours,Score\n");
+    for i in 0..40 {
+        let name = format!("{} {}", people[i % 4], i / 2);
+        let score = if i == 7 { 95 } else { 20 + (i * 7) % 13 };
+        let city = if i % 2 == 0 { "Cairo" } else { "Luxor" };
+        csv += &format!("{name},{city},{},{score}\n", (i * 5) % 11);
+    }
+    let data = Arc::new(load_built_in_csv("Mariam.csv", csv.as_bytes()).unwrap());
+    let pack = |preparation: Value, request: Value, answers: bool| {
+        let mut ask = ask(preparation, request, "en");
+        ask.answers = Some(answers);
+        thesis_studio_core::r_code::r_code(&data, &ask, &rscript).unwrap()
+    };
+    let compare = json!({"analysis": "compare_groups", "outcome": "V4", "group": "V2"});
+    let whole = pack(nothing(), compare.clone(), true);
+    let bare = pack(nothing(), compare.clone(), false);
+    assert_eq!(
+        (bare.same, bare.code.contains("Mariam")),
+        (bare.numbers, false)
+    );
+    let (with, without) = (whole.pack.unwrap(), bare.pack.unwrap());
+    assert!(with.data.unwrap().contains("Luxor") && without.data.is_none());
+    assert_eq!(with.data_sha256, without.data_sha256);
+    assert!(
+        without.written.is_empty(),
+        "a city is no writing of one person"
+    );
+
+    // People left out by their name: the script cannot do without the name, and says so.
+    let mut left_out = nothing();
+    left_out["excluded"] = json!([{"type": "answer", "column": "V1", "text": "Omar Test 2"}]);
+    let named = pack(left_out, compare, false);
+    assert!(named.code.contains("Omar Test 2"));
+    assert_eq!(named.pack.unwrap().written, ["V1"]);
+
+    // The rows that pull a regression are single people.
+    let line = json!({"analysis": "checkup", "outcome": "V4", "variables": ["V3"]});
+    let [all, some] = [true, false].map(|answers| pack(nothing(), line.clone(), answers));
+    assert!(all.code.contains("\npulling_people,") && !some.code.contains("\npulling_people,"));
+    assert_eq!(
+        (some.same, some.numbers < all.numbers),
+        (some.numbers, true)
+    );
+
+    // A list of names is a table of names.
+    let both = json!({"analysis": "descriptives", "variables": ["V1", "V2"]});
+    assert_eq!(pack(nothing(), both, false).pack.unwrap().written, ["V1"]);
+}

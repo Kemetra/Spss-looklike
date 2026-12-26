@@ -14,7 +14,8 @@ import { sameNumbers } from "./repeat";
 import { isolated } from "../i18n/direction";
 import { SavedFiles, fileNameOf } from "../components/SavedFiles";
 
-const askFor = ({ work, request }: Made, locale: "ar" | "en"): RCodeRequest => ({
+/** What the app needs to write the script of a result. */
+export const askFor = ({ work, request }: Made, locale: "ar" | "en"): RCodeRequest => ({
   path: work.source.type === "file" ? work.source.path : null,
   sampleLocale: work.source.type === "sample" ? work.source.locale : locale,
   sheet: work.sheet,

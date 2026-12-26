@@ -417,6 +417,15 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                     .map_err(|e| e.to_string())
             }
         }
+        "save_evidence_pack" => {
+            let files = serde_json::from_value(args.get("files").cloned().ok_or("Missing files")?)
+                .map_err(|e| e.to_string())?;
+            let dest = req_s("destPath")?;
+            let files: Vec<thesis_studio_core::evidence_pack::PackFile> = files;
+            thesis_studio_core::evidence_pack::save(Path::new(&dest), &files, &req_s("locale")?)
+                .map(|()| Value::Null)
+                .map_err(|e| e.to_string())
+        }
         "open_sample_dataset" => serde_json::to_value(
             svc.open_sample_dataset(&req_s("locale")?)
                 .map_err(|e| e.to_string())?,

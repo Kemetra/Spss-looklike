@@ -227,6 +227,8 @@ export const api = {
   rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
   /** Saves the script and its data beside it; gives the name of the data file. */
   saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
+  /** Texts with their names as one ZIP. The app adds the script that runs all the others and the list of checksums. */
+  saveEvidencePack: (destPath: string, files: { name: string; text: string }[], locale: "ar" | "en") => callBackend<void>("save_evidence_pack", { destPath, files, locale }),
   analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
   /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),

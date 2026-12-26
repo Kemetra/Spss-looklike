@@ -15,6 +15,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::mend::{codes_of, Mend};
 use crate::output_file::replace;
 use crate::prepare::{prepare, who_answered, Exclusion, Origin, Preparation};
+use crate::security::sha256_bytes;
 use crate::themes::words_of;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,6 +80,9 @@ pub struct RCodeRequest {
     pub request: DataAnalysisRequest,
     /// The language of the comments and headings.
     pub locale: String,
+    /// For a pack of evidence: whether the answers of people may be in it. Missing for the code of one result.
+    #[serde(default)]
+    pub answers: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,7 +98,29 @@ pub struct RCode {
     pub result: DataAnalysisResult,
     #[serde(skip)]
     pub data: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Packed>,
 }
+
+/// What a pack of evidence says about the data of a script.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Packed {
+    /// The data file that the script reads; missing when the answers stay out.
+    pub data: Option<String>,
+    pub data_sha256: String,
+    /// Columns of free writing, such as names, whose words stand in the script itself.
+    pub written: Vec<String>,
+}
+
+/// Tables with a row for each person. The numbers in them stay out of a pack without answers.
+const PERSON_TABLES: [&str; 5] = [
+    "growth_up",
+    "growth_down",
+    "pulling_people",
+    "signed_people",
+    "disputed_rows",
+];
 
 pub fn template(name: &str) -> Option<&'static str> {
     TEMPLATES
@@ -138,7 +164,13 @@ pub fn scripts(
     let checked = |analysis: String, readable: bool| {
         let code = writer.whole(&analysis);
         let (numbers, same) = run_code(rscript, &code, &writer.csv)?;
+        let pack = ask.answers.map(|answers| Packed {
+            data: answers.then(|| writer.csv.clone()),
+            data_sha256: sha256_bytes(writer.csv.as_bytes()),
+            written: writer.written_in(&code),
+        });
         Ok::<_, CoreError>(RCode {
+            pack,
             code,
             numbers,
             same,
@@ -233,6 +265,25 @@ fn text(s: &str) -> String {
     out
 }
 
+/// The texts in a line of R, with their quotation marks.
+fn quoted(line: &str) -> Vec<&str> {
+    let mut found = vec![];
+    let (mut start, mut escaped) = (None, false);
+    for (i, c) in line.char_indices() {
+        match (c, start) {
+            _ if std::mem::take(&mut escaped) => {}
+            ('\\', Some(_)) => escaped = true,
+            ('"', None) => start = Some(i),
+            ('"', Some(from)) => {
+                found.push(&line[from..=i]);
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 /// A note at the end of a line: names from the file must not end the comment.
 fn comment(s: &str) -> String {
     let line: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -314,6 +365,8 @@ struct Writer<'a> {
     /// Names of the columns in the data file.
     names: Vec<String>,
     csv: String,
+    /// The columns in it, by their place in the person's file.
+    columns: BTreeSet<usize>,
     prepared: String,
 }
 
@@ -356,12 +409,35 @@ impl<'a> Writer<'a> {
             mode: args[0].clone(),
             names,
             csv: String::new(),
+            columns: BTreeSet::new(),
             prepared: String::new(),
         };
         let mut from_file = BTreeSet::new();
         writer.prepared = writer.preparation(&mut from_file)?;
         writer.csv = writer.data_file(&from_file)?;
+        writer.columns = from_file;
         Ok(writer)
+    }
+
+    /// The columns where people wrote freely, such as names, when a word of theirs stands in the script.
+    fn written_in(&self, code: &str) -> Vec<String> {
+        // No text of the script goes on in the next line.
+        let words: BTreeSet<&str> = code.lines().flat_map(quoted).collect();
+        let about = &self.raw.summary.columns;
+        (self.columns.iter())
+            .filter(|&&i| {
+                let c = &about[i];
+                // Many different answers, or hardly two people with the same one.
+                let free = c.answers.is_empty() || c.distinct * 2 > c.valid;
+                let read = (self.ask.preparation.themes.iter()).any(|s| s.column == c.key);
+                c.kind == ColumnKind::Text && (free || read)
+            })
+            .filter(|&&i| {
+                let mut answers = self.raw.columns[i].labels.values();
+                answers.any(|a| words.contains(text(a).as_str()))
+            })
+            .map(|&i| about[i].key.clone())
+            .collect()
     }
 
     fn tr<'t>(&self, ar: &'t str, en: &'t str) -> &'t str {
@@ -1127,7 +1203,11 @@ impl<'a> Writer<'a> {
     fn numbers(&self) -> String {
         let mut out = String::new();
         let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+        let private = self.ask.answers == Some(false);
         for table in &self.result.tables {
+            if private && PERSON_TABLES.contains(&table.id.as_str()) {
+                continue;
+            }
             let id = if table.subject.is_some() {
                 let place = seen.entry(&table.id).or_default();
                 *place += 1;
@@ -1154,7 +1234,11 @@ impl<'a> Writer<'a> {
 
     fn whole(&self, analysis: &str) -> String {
         let arabic = self.ask.locale == "ar";
-        let file = comment(&self.result.file_name);
+        // A file can be named after a person, and its contents say more surely which one it is.
+        let file = match self.ask.answers {
+            None => comment(&self.result.file_name),
+            Some(_) => format!("SHA-256 {}", self.result.file_sha256),
+        };
         let file = file.trim_start_matches([' ', '#']);
         let intro = [
             self.tr(

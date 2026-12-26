@@ -9,6 +9,7 @@ use thesis_studio_ai::{Assistant, Connection, Preview, Provider, Reply, Task};
 use thesis_studio_core::data_analysis::{DataAnalysisRequest, DataAnalysisResult};
 use thesis_studio_core::data_check::DataCheck;
 use thesis_studio_core::dataset::DatasetSummary;
+use thesis_studio_core::evidence_pack::{self, PackFile};
 use thesis_studio_core::export_docs::SimpleDoc;
 use thesis_studio_core::export_pptx::Deck;
 use thesis_studio_core::file_now::{FileNow, KnownFile};
@@ -828,6 +829,16 @@ fn save_r_code(
         .map_err(Into::into)
 }
 
+/// A pack of evidence: the files that the page made, with their checksums, in one ZIP.
+#[tauri::command(async)]
+fn save_evidence_pack(
+    dest_path: String,
+    files: Vec<PackFile>,
+    locale: String,
+) -> Result<(), String> {
+    evidence_pack::save(std::path::Path::new(&dest_path), &files, &locale).map_err(Into::into)
+}
+
 #[tauri::command(async)]
 fn save_dataset(
     state: State<'_, AppState>,
@@ -1117,6 +1128,7 @@ pub fn run() {
             write_script_file,
             r_code,
             save_r_code,
+            save_evidence_pack,
             export_reports,
             export_slides,
             compare_versions,

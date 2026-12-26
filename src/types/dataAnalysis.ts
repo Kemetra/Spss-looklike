@@ -1087,6 +1087,8 @@ export interface RCodeRequest {
   request: DataAnalysisRequest;
   /** The language of the comments and headings in the script. */
   locale: "ar" | "en";
+  /** For a pack of evidence: whether the answers of people may be in it. */
+  answers?: boolean;
 }
 
 export interface RCode {
@@ -1098,6 +1100,8 @@ export interface RCode {
   readable: boolean;
   /** What the app calculates now. */
   result: DataAnalysisResult;
+  /** For a pack of evidence. `data`: the data file of the script, null when the answers stay out. `written`: columns, by key, where people wrote freely and whose words stand in the script. */
+  pack?: { data: string | null; dataSha256: string; written: string[] };
 }
 
 /** Mirrors `file_now.rs`: how a file stands on the disk. `table` is missing for contents that were named as known, and where the table is no longer there. */

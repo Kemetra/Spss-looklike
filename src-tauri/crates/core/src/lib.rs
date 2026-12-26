@@ -10,6 +10,7 @@ pub mod directions;
 mod drawing;
 pub mod error;
 pub mod evidence;
+pub mod evidence_pack;
 pub mod explainer;
 pub mod export_docs;
 pub mod export_html;
