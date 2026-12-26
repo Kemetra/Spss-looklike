@@ -19,9 +19,11 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
   const t = importText[locale];
   if (!look) return null;
   const { reading, noticed } = look.summary;
-  const { top, namesRow, startsWithPerson, withComma, totalRow } = noticed;
+  const { top, namesRow, startsWithPerson, withComma, below, underOneQuestion } = noticed;
+  const questions = [...new Set(look.summary.columns.flatMap((c) => c.question ?? []))];
   const again = readAgain(look, lookAt);
   const off = busy !== null;
+  const comma = locale === "ar" ? "، " : ", ";
   const button = (label: string, change: Partial<Reading>) => (
     <button type="button" className="btn btn-sm" disabled={off} onClick={() => again(change)}>
       {label}
@@ -50,7 +52,18 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
           {button(t.commaNo, { decimalComma: false })}
         </div>
       )}
-      {totalRow !== null && <p className="callout callout-warn">{t.total(totalRow)}</p>}
+      {underOneQuestion > 0 && (
+        <div className="callout row-wrap">
+          <span>{!reading?.shortNames ? t.wholeNames(underOneQuestion) : questions.length === 1 ? t.shortNames(underOneQuestion, `\u2068${questions[0]}\u2069`) : t.shortNamesMany(underOneQuestion)}</span>
+          {button(reading?.shortNames ? t.makeWhole : t.makeShort, { shortNames: !reading?.shortNames })}
+        </div>
+      )}
+      {below.length > 0 && (
+        <div className={`callout row-wrap${reading?.withoutEnd ? "" : " callout-warn"}`}>
+          <span>{(reading?.withoutEnd ? t.below : t.belowCounted)(below.map((r) => t.belowRow(r.number, `\u2068${r.cells.slice(0, 3).join(comma)}\u2069`)).join(comma))}</span>
+          {button(reading?.withoutEnd ? t.belowPeople : t.belowLeave, { withoutEnd: !reading?.withoutEnd })}
+        </div>
+      )}
     </>
   );
 };

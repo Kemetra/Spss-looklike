@@ -435,7 +435,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     let waits = false;
     const fine = await opening(async () => {
       const summary = await previewOf(path, {});
-      waits = summary.sheets.length > 1 || (!readBefore(shelf(), path, null) && (!isPlain(summary) || summary.noticed.totalRow !== null));
+      waits = summary.sheets.length > 1 || (!readBefore(shelf(), path, null) && (!isPlain(summary) || summary.noticed.below.length > 0));
       if (waits) setLook({ path, summary });
       else await openOrReturn(path, summary);
     }, true);

@@ -28,7 +28,7 @@ export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2
 /** Names the data that a result or a step came from. */
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
-const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (a?.decimalComma ?? false) === (b?.decimalComma ?? false);
+const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
 type FilePlace = ReadAs & { source: DataSource };
 /** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>

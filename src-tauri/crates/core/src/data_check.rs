@@ -2,6 +2,7 @@
 //! changed or left out here.
 
 use crate::dataset::{ColumnKind, Dataset};
+use crate::more::holds_choices;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +28,14 @@ pub struct DataCheck {
     /// Rows with the same answers in every column that offers a few choices.
     pub repeated: Vec<Vec<usize>>,
     pub repeated_total: usize,
+    /// Rows that seem to be one person, apart from those in `repeated`.
+    pub twice: Vec<Twice>,
+    /// Columns of words where some cells hold several choices from one list, each with such a cell.
+    pub several: Vec<Several>,
+    /// Rows at the end that do not look like people.
+    pub below: Vec<usize>,
+    /// Rows that the spreadsheet does not show, often because of a filter.
+    pub hidden: Vec<usize>,
     /// 0 when there are too few such columns for a fair comparison.
     pub compared_columns: usize,
     /// Rows with one and the same answer to every item.
@@ -49,6 +58,19 @@ pub struct IncompleteRow {
 pub struct SameAnswer {
     pub row: usize,
     pub answer: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Twice {
+    pub rows: Vec<usize>,
+    /// The column with the same e-mail address. `None`: all cells are the same.
+    pub mail: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Several {
+    pub column: String,
+    pub example: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -197,6 +219,82 @@ fn far_values(values: &[Option<f64>]) -> Vec<f64> {
     sorted
 }
 
+/// People in two rows or more: with the same e-mail address, or with the same cells where one column, such
+/// as a number or a time, is different for nearly everybody. Without such a column equal rows are usual.
+fn twice(data: &Dataset, columns: usize) -> Vec<Twice> {
+    let rows = data.summary.rows;
+    let about = |i: usize| &data.summary.columns[i];
+    let tells_apart =
+        |i: usize| about(i).valid * 2 > rows && about(i).distinct * 10 >= about(i).valid * 9;
+    let groups = |key: &dyn Fn(usize) -> Option<Vec<String>>| -> Vec<Vec<usize>> {
+        let mut same: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
+        for (row, number) in data.row_numbers.iter().enumerate() {
+            if let Some(key) = key(row) {
+                same.entry(key).or_default().push(*number);
+            }
+        }
+        let mut same: Vec<_> = same.into_values().filter(|r| r.len() > 1).collect();
+        same.sort();
+        same
+    };
+    let text = |i: usize, row: usize| data.columns[i].values[row].map(|v| data.value_text(i, v));
+    let mut found: Vec<Twice> = vec![];
+    if rows >= 10 && (0..columns).any(tells_apart) {
+        let whole = |row| {
+            let cells = (0..columns).map(|i| text(i, row).unwrap_or_default());
+            Some(cells.collect::<Vec<_>>()).filter(|c| c.iter().any(|t| !t.is_empty()))
+        };
+        found.extend(
+            groups(&whole)
+                .into_iter()
+                .map(|rows| Twice { rows, mail: None }),
+        );
+    }
+    let is_mail = |t: &String| t.split_once('@').is_some_and(|(_, at)| at.contains('.'));
+    for i in (0..columns).filter(|i| about(*i).kind == ColumnKind::Text) {
+        let labels = data.columns[i].labels.values();
+        if labels.clone().filter(|t| is_mail(t)).count() * 10 < labels.len() * 8 {
+            continue;
+        }
+        let mail = |row| Some(vec![text(i, row).filter(is_mail)?.to_lowercase()]);
+        let more = groups(&mail).into_iter();
+        let more: Vec<Twice> = more
+            .filter(|rows| !found.iter().any(|f| f.rows == *rows))
+            .map(|rows| Twice {
+                rows,
+                mail: Some(about(i).key.clone()),
+            })
+            .collect();
+        found.extend(more);
+    }
+    found
+}
+
+fn several(data: &Dataset, columns: usize) -> Vec<Several> {
+    let texts = (data.summary.columns.iter().enumerate().take(columns))
+        .filter(|(_, col)| col.kind == ColumnKind::Text && col.origin.is_none());
+    texts
+        .filter_map(|(i, col)| {
+            let mut counts: BTreeMap<i64, usize> = BTreeMap::new();
+            for code in data.columns[i].values.iter().flatten() {
+                *counts.entry(*code as i64).or_default() += 1;
+            }
+            let answers: Vec<(&str, usize)> = (counts.iter())
+                .map(|(code, count)| (data.columns[i].labels[code].as_str(), *count))
+                .collect();
+            holds_choices(&answers).then_some(())?;
+            let shown = answers
+                .iter()
+                .filter(|(t, _)| t.contains([';', '؛', '|', '\n', ',', '،']));
+            let (example, _) = shown.min_by_key(|(t, _)| t.chars().count())?;
+            Some(Several {
+                column: col.key.clone(),
+                example: example.to_string(),
+            })
+        })
+        .collect()
+}
+
 pub fn check(data: &Dataset) -> DataCheck {
     // Columns the app made repeat what the file says.
     let columns = data
@@ -242,6 +340,14 @@ pub fn check(data: &Dataset) -> DataCheck {
         repeated.sort();
     }
     let repeated_total = repeated.len();
+    let mut twice = twice(data, columns);
+    twice.retain(|t| !repeated.contains(&t.rows));
+    twice.truncate(MAX_PEOPLE);
+    // People who were left out already are not among the rows.
+    let still = |rows: &[usize]| -> Vec<usize> {
+        let here: BTreeSet<&usize> = data.row_numbers.iter().collect();
+        rows.iter().filter(|r| here.contains(r)).copied().collect()
+    };
     repeated.truncate(MAX_PEOPLE);
 
     let runs = item_runs(data, columns);
@@ -301,6 +407,7 @@ pub fn check(data: &Dataset) -> DataCheck {
         }
     }
 
+    let several = several(data, columns);
     let mut spellings = vec![];
     let mut small_groups = vec![];
     for (i, col) in data.summary.columns.iter().enumerate().take(columns) {
@@ -331,6 +438,7 @@ pub fn check(data: &Dataset) -> DataCheck {
         }
         let groups = (col.kind == ColumnKind::Text || col.labelled)
             && (2..=10).contains(&col.distinct)
+            && several.iter().all(|s| s.column != col.key)
             && !items.contains(&i);
         if groups {
             small_groups.extend(
@@ -355,6 +463,10 @@ pub fn check(data: &Dataset) -> DataCheck {
         counted_columns: counted.len(),
         repeated,
         repeated_total,
+        twice,
+        several,
+        below: still(&data.below),
+        hidden: still(&data.hidden),
         compared_columns: if compared.len() >= MIN_ITEMS {
             compared.len()
         } else {

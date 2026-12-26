@@ -732,6 +732,82 @@ fn repeated_answers_are_found_in_spite_of_a_time_stamp() {
     assert_eq!(found.compared_columns, 9);
 }
 
+/// Twelve people with a time, an address and three answers. Some more lines can follow.
+fn sent(more: &str) -> Arc<Dataset> {
+    let mut text = "الوقت,البريد,النوع,العمر,الرضا\n".to_string();
+    for p in 0..12 {
+        let gender = ["ذكر", "أنثى"][p % 2];
+        let (age, answer) = (20 + p % 6, 1 + p % 5);
+        text += &format!("2026-01-01 10:{p},p{p}@mail.com,{gender},{age},{answer}\n");
+    }
+    open(&(text + more))
+}
+
+#[test]
+fn a_person_who_stands_twice_is_found() {
+    let twice = |data: &Dataset| -> Vec<_> {
+        let found = check(data).twice.into_iter();
+        found.map(|t| (t.rows, t.mail)).collect()
+    };
+    assert_eq!(twice(&sent("")), []);
+    // Copied as it is, and sent again with other answers.
+    let copy = "2026-01-01 10:3,p3@mail.com,أنثى,23,4\n";
+    let again = "2026-01-02 09:15,P5@Mail.com ,أنثى,25,2\n";
+    let data = sent(&format!("{copy}{again}"));
+    let mail = Some("V2".to_string());
+    assert_eq!(
+        twice(&data),
+        [(vec![5, 14], None), (vec![7, 15], mail.clone())]
+    );
+    // Who was left out already is not named again.
+    let out = Preparation {
+        excluded: vec![Exclusion::Rows { rows: vec![14] }],
+        ..Default::default()
+    };
+    assert_eq!(twice(&prepare(&data, &out).unwrap()), [(vec![7, 15], mail)]);
+    // Equal answers of people whom nothing tells apart are usual.
+    let short = "النوع,العمر\nذكر,25\n".to_string() + &"أنثى,25\n".repeat(12);
+    assert_eq!(twice(&open(&short)), []);
+}
+
+#[test]
+fn several_choices_in_one_cell_are_pointed_out() {
+    let cells = [
+        "فيديو, كتاب",
+        "كتاب",
+        "فيديو",
+        "فيديو, كتاب, تطبيق",
+        "تطبيق, كتاب",
+    ];
+    let mut text = "النوع,الوسائل,الرأي\n".to_string();
+    for p in 0..15 {
+        let gender = ["ذكر", "أنثى"][p % 2];
+        text += &format!(
+            "{gender},\"{}\",\"جيد، لكن رقم {p} أفضل، شكرًا {p}\"\n",
+            cells[p % 5]
+        );
+    }
+    let found = check(&open(&text));
+    // A set of choices is no group.
+    assert!(found.small_groups.iter().all(|g| g.column == "V1"));
+    let found = found.several;
+    let found: Vec<_> = (found.iter())
+        .map(|s| (s.column.as_str(), s.example.as_str()))
+        .collect();
+    assert_eq!(found, [("V2", "تطبيق, كتاب")]);
+}
+
+#[test]
+fn rows_under_the_table_are_named_until_they_are_left_out() {
+    let data = sent("المجموع,,,300,40\n");
+    assert_eq!(check(&data).below, [14]);
+    let out = Preparation {
+        excluded: vec![Exclusion::Rows { rows: vec![14] }],
+        ..Default::default()
+    };
+    assert!(check(&prepare(&data, &out).unwrap()).below.is_empty());
+}
+
 #[test]
 fn a_clean_file_raises_no_alarm() {
     let sample = include_bytes!("../../../resources/sample/questionnaire_ar.csv");
@@ -742,6 +818,8 @@ fn a_clean_file_raises_no_alarm() {
     assert_eq!(found.items, 13);
     assert!(found.spellings.is_empty() && found.small_groups.is_empty());
     assert!(found.incomplete.is_empty() && found.repeated.is_empty());
+    assert!(found.several.is_empty() && found.twice.is_empty());
+    assert!(found.below.is_empty() && found.hidden.is_empty());
 }
 
 #[test]

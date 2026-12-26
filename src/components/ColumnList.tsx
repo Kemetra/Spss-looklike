@@ -31,7 +31,7 @@ export const ColumnList: React.FC<{
   const [find, setFind] = useState("");
   const { take, flying, refused } = useColumnDrag({ places, onDrop, home: "chosen" });
   const wanted = plain(find);
-  const shown = wanted ? columns.filter((c) => plain(`${c.name} ${c.description ?? ""}`).includes(wanted)) : columns;
+  const shown = wanted ? columns.filter((c) => plain(`${c.name} ${c.description ?? c.question ?? ""}`).includes(wanted)) : columns;
   const names = new Map(columns.map((c) => [c.key, c.name]));
   const elsewhere = Object.keys(places).some((p) => p !== "chosen");
 
@@ -72,7 +72,7 @@ export const ColumnList: React.FC<{
           const at = chosen.indexOf(c.key);
           const [Kind, kind] = c.origin ? [Sigma, tx("Made in the app", "مكوّن في البرنامج")] : c.kind === "text" ? [Tags, tx("Words", "كلمات")] : [Hash, tx("Numbers", "أرقام")];
           return (
-            <label key={c.key} className="da-check" data-column={c.key} title={c.description ?? undefined} onPointerDown={elsewhere ? take(c) : undefined}>
+            <label key={c.key} className="da-check" data-column={c.key} title={c.description ?? c.question} onPointerDown={elsewhere ? take(c) : undefined}>
               <input type="checkbox" checked={at >= 0} aria-labelledby={`${id}${c.key}-name`} aria-describedby={`${c.description ? `${id}${c.key}-about ` : ""}${id}${c.key}`} onChange={() => onToggle(c.key)} />
               <span>
                 <bdi id={`${id}${c.key}-name`}>{c.name}</bdi>

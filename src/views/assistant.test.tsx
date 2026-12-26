@@ -20,7 +20,7 @@ import { useOutputs } from "./useOutputs";
 import { usePlan, type Proposal } from "./usePlan";
 import type { VivaQuestion } from "./viva";
 
-const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, totalRow: null };
+const PLAIN = { top: [], namesRow: null, startsWithPerson: false, withComma: null, below: [], underOneQuestion: 0 };
 
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 40, missing: 0, distinct: 30, strayText: [{ text: "ROW-MARKER", count: 1 }], strayCells: 1, categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
