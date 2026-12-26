@@ -2,9 +2,10 @@ import { api } from "../api/client";
 import { isAnswer, sharedHeadings } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { LookFrame } from "../components/LookFrame";
-import { drawPicture } from "../drawPicture";
-import { isNumbered, listInOrder, type Look } from "../look";
+import { drawPicture, type DrawnPicture } from "../drawPicture";
+import { isNumbered, listInOrder, type Look, type LookStyle } from "../look";
 import type { AnalysisReport, Place, ReportBlock, ReportFigure } from "../types/dataAnalysis";
+import type { Deck } from "./slides";
 import { figureWords, howToRead } from "./figureWords";
 import { WithTerms } from "./thesisFiles";
 import { AS_IS, reportWith, withTerms, type Say } from "./thesisWords";
@@ -49,25 +50,28 @@ function withMore({ more, printout, ...report }: AnalysisReport, dest: string): 
 /** The whole model with its items needs more than the width of a page. */
 const WIDE = 960;
 
+const drawFigure = (figure: ReportFigure, locale: "ar" | "en", style: LookStyle, terms: Say, sharp?: number): Promise<DrawnPicture> =>
+  drawPicture(
+    <WithTerms locale={locale} terms={terms}>
+      <LookFrame as={style}>
+        <div className="file-picture">
+          <ReportFigures figures={[figure]} tools={false} />
+        </div>
+      </LookFrame>
+    </WithTerms>,
+    locale,
+    figure.type === "structure" && figure.items ? WIDE : undefined,
+    sharp,
+  );
+
 /** Writes results to one Word, Excel or PDF file, or a page for a browser. Each drawing goes in as a picture. `before`: the drawings that stand before the first. `terms`: the supervisor's words. */
 export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0, terms: Say = AS_IS): Promise<void> {
   let n = before;
   const page = /\.html$/i.test(dest);
   // In a chapter, a drawing has a name of its own, and the words under it do not speak to the reader.
   const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
-    const drawn = await drawPicture(
-      <WithTerms locale={locale} terms={terms}>
-        <LookFrame as={look.style}>
-          <div className="file-picture">
-            <ReportFigures figures={[figure]} tools={false} />
-          </div>
-        </LookFrame>
-      </WithTerms>,
-      locale,
-      figure.type === "structure" && figure.items ? WIDE : undefined,
-      // A page for a browser may have dozens of drawings, and is sent by mail.
-      page ? 2 : undefined,
-    );
+    // A page for a browser may have dozens of drawings, and is sent by mail.
+    const drawn = await drawFigure(figure, locale, look.style, terms, page ? 2 : undefined);
     const { title, reading } = withTerms(figureWords(figure, locale), terms);
     return {
       ...drawn,
@@ -94,4 +98,13 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: written.map(withHeads), blocks: drawn, pictures });
   }
   await api.exportReports(dest, files, look);
+}
+
+/** Writes the slides of a defence to a PowerPoint file, with their drawings as pictures. */
+export async function saveDeck(dest: string, deck: Deck, terms: Say = AS_IS): Promise<void> {
+  const slides = [];
+  for (const { drawing, ...slide } of withTerms(deck, terms).slides) {
+    slides.push({ ...slide, picture: drawing && { ...(await drawFigure(drawing.figure, deck.locale, "app", terms)), title: withTerms({ alt: drawing.alt }, terms).alt } });
+  }
+  await api.exportSlides(dest, { locale: deck.locale, slides });
 }

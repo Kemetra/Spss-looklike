@@ -1,11 +1,13 @@
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { linesOf } from "./components/pictureFile";
 import { InLanguage, type Locale } from "./i18n";
 
-/** A drawing of the app as a PNG in base64, with its size on the screen. */
+/** A drawing of the app as a PNG in base64, with its size on the screen. `svg`: the same drawing as lines and words. */
 export interface DrawnPicture {
   data: string;
+  svg?: string;
   width: number;
   height: number;
 }
@@ -45,6 +47,20 @@ const plain = (room: number) => `html, body { margin: 0; padding: 0; width: ${ro
 .file-picture figcaption, .file-picture .da-figure-title { display: none; }
 .file-picture figure { margin: 0; border: 0; padding: 0; background: none; }`;
 
+/** An SVG on white, as a PNG in base64. */
+async function dots(svg: string, width: number, height: number, sharp: number): Promise<string> {
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [width * sharp, height * sharp];
+  const paper = canvas.getContext("2d")!;
+  paper.fillStyle = "#ffffff";
+  paper.fillRect(0, 0, canvas.width, canvas.height);
+  paper.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/png").split(",")[1];
+}
+
 /** Draws one element of the app as it stands on the screen at the normal size of letters. `room`: the widest it may be. `sharp`: dots for each dot of the screen. */
 export async function drawPicture(element: React.ReactElement, locale: Locale, room = ROOM, sharp = PAPER): Promise<DrawnPicture> {
   styles ??= readStyles().catch((e) => {
@@ -77,19 +93,17 @@ export async function drawPicture(element: React.ReactElement, locale: Locale, r
       all.selectNodeContents(page.body);
       const height = Math.ceil(all.getBoundingClientRect().bottom);
       if (height < 1) throw new Error("nothing to draw");
+      const alone = page.querySelectorAll("svg");
+      const lines = alone.length === 1 && page.querySelector(".file-picture") ? await linesOf(alone[0]) : null;
+      if (lines) {
+        const at = alone[0].getBoundingClientRect();
+        const [wide, tall] = [Math.round(at.width * lines.share[0]), Math.round(at.height * lines.share[1])];
+        return { data: await dots(lines.seen, wide, tall, sharp), svg: lines.set, width: wide, height: tall };
+      }
 
       const inside = new XMLSerializer().serializeToString(page.body);
       const whole = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><style>${css.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</style><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" lang="${locale}" dir="${page.documentElement.dir}">${inside}</div></foreignObject></svg>`;
-      const image = new Image();
-      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(whole)}`;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      [canvas.width, canvas.height] = [width * sharp, height * sharp];
-      const paper = canvas.getContext("2d")!;
-      paper.fillStyle = "#ffffff";
-      paper.fillRect(0, 0, canvas.width, canvas.height);
-      paper.drawImage(image, 0, 0, canvas.width, canvas.height);
-      return { data: canvas.toDataURL("image/png").split(",")[1], width, height };
+      return { data: await dots(whole, width, height, sharp), width, height };
     } finally {
       root.unmount();
     }

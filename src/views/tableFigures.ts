@@ -74,7 +74,7 @@ interface Estimates {
 
 const UNITS: Pair = [
   "Each number is in the units of its own factor, so the lengths of two rows cannot be compared. The standardised column can.",
-  "كل رقم بوحدة عامله هو، فلا تقارن بُعد صفين عن الخط ببعضهما، وللمقارنة استخدم العمود المعياري.",
+  "كل رقم بوحدة عامله هو، لذلك لا يُقارن بُعد صفين عن الخط ببعضهما، والمقارنة تكون بالعمود المعياري.",
 ];
 const HELD: Pair = ["The other factors are held constant.", "العوامل الأخرى ثابتة."];
 const ODDS: Pair = [
@@ -371,7 +371,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       made.push({
         type: "matrix",
         title: L(["The correlation of each two columns", "ارتباط كل عمودين"]),
-        caption: L(["Darker means a stronger relationship, in either direction. The shade says how strong it is, and not how sure.", "كلما كان اللون أغمق كانت العلاقة أقوى، في أي من الاتجاهين. اللون يعبر عن قوة العلاقة، وليس عن مدى التأكد منها."]),
+        caption: L(["Darker means a stronger relationship, in either direction. The shade says how strong it is, not how clear the evidence is.", "كلما كان اللون أغمق كانت العلاقة أقوى، في أي من الاتجاهين. اللون يعبر عن قوة العلاقة، ولا يعبر عن وضوح الدليل عليها."]),
         ends: [-1, 1],
         ...square,
       });

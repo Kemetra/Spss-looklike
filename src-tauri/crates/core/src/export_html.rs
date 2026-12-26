@@ -311,7 +311,13 @@ fn block_html(block: &SimpleBlock) -> String {
         SimpleBlock::Heading { text: t, .. } => format!("<h4 class=\"name\">{}</h4>", text(t)),
         SimpleBlock::Code { text: t } => format!("<pre dir=\"ltr\">{}</pre>", text(t)),
         SimpleBlock::Image { data, alt } => match Plot::read(data) {
-            Some(plot) => drawing(data, plot.width.min(900.0), alt, None, &[]),
+            Some(plot) => drawing(
+                &format!("png;base64,{data}"),
+                plot.width.min(900.0),
+                alt,
+                None,
+                &[],
+            ),
             None => String::new(),
         },
         SimpleBlock::Source { text: t } => source(t),
@@ -344,8 +350,16 @@ fn last_line(title: &str) -> &str {
     title.rsplit('\n').next().unwrap_or(title)
 }
 
+/// The lines of a drawing where there are any, and its dots otherwise.
+fn picture_data(picture: &Picture, plot: &Plot) -> String {
+    match &plot.lines {
+        Some(lines) => format!("svg+xml;base64,{}", base64(lines.as_bytes())),
+        None => format!("png;base64,{}", picture.data),
+    }
+}
+
 fn drawing(
-    data: &str,
+    source: &str,
     width: f64,
     name: &str,
     caption: Option<&str>,
@@ -361,7 +375,7 @@ fn drawing(
     }
     let _ = write!(
         out,
-        "<div class=\"paper\"><img src=\"data:image/png;base64,{data}\" width=\"{width:.0}\" alt=\"{}\"></div>",
+        "<div class=\"paper\"><img src=\"data:image/{source}\" width=\"{width:.0}\" alt=\"{}\"></div>",
         text(last_line(name))
     );
     for line in reading {
@@ -614,7 +628,7 @@ fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
                         false => &p.reading,
                     };
                     out.push_str(&drawing(
-                        &p.data,
+                        &picture_data(p, &plot),
                         plot.width,
                         &p.title,
                         named(&p.title).as_deref(),

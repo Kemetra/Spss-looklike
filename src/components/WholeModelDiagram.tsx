@@ -2,12 +2,12 @@ import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { BOX, Named, bend, on, placeConstructs, placeNumbers, type Point } from "./StructureDiagram";
-import { Words, widthOf } from "./Words";
+import { Words, inLines, widthOf } from "./Words";
 import "../styles/detail-figures.css";
 
 type Structure = Extract<ReportFigure, { type: "structure" }>;
 
-const ITEM = { w: 122, h: 26, gap: 7 };
+const ITEM = { w: 122, h: 26, two: 40, gap: 7, room: 106 };
 const REACH = 92;
 const LINE = 20;
 const LIST = 132;
@@ -25,7 +25,9 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
   const columns = [...new Set(plain.map(([x]) => x))].sort((a, b) => a - b).map((x) => plain.flatMap((p, i) => (p[0] === x ? [i] : [])).sort((a, b) => plain[a][1] - plain[b][1]));
   const last = columns.length - 1;
   const outside = (c: number) => c === 0 || c === last;
-  const tall = (c: number, i: number) => (outside(c) ? Math.max(BOX.h, items[i].list.length * (ITEM.h + ITEM.gap) - ITEM.gap) : BOX.h + 8 + items[i].list.length * LINE + 8);
+  // A long question outside takes two lines, and then every box there is as high.
+  const high = items.some(({ list }, i) => (columns[0].includes(i) || columns[last].includes(i)) && list.some((item) => inLines(item.name, ITEM.room, 2, 12.5).length > 1)) ? ITEM.two : ITEM.h;
+  const tall = (c: number, i: number) => (outside(c) ? Math.max(BOX.h, items[i].list.length * (high + ITEM.gap) - ITEM.gap) : BOX.h + 8 + items[i].list.length * LINE + 8);
   const whole = columns.map((column, c) => column.reduce((sum, i) => sum + tall(c, i) + GAP.y, -GAP.y));
   const height = Math.max(...whole) + 4;
   const side = ITEM.w + REACH;
@@ -87,7 +89,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
           const way = where[i] === 0 ? -1 : 1;
           const near = cx + way * (BOX.w / 2 + 2);
           const far = cx + way * (BOX.w / 2 + REACH - 3);
-          const itemY = (k: number) => cy + (k - (list.length - 1) / 2) * (ITEM.h + ITEM.gap);
+          const itemY = (k: number) => cy + (k - (list.length - 1) / 2) * (high + ITEM.gap);
           return (
             <React.Fragment key={i}>
               {list.map((_, k) => (
@@ -102,8 +104,8 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
                       {item.text}
                     </text>
                     <g className="path-box model-item">
-                      <rect x={edge + 0.5} y={itemY(k) - ITEM.h / 2 + 0.5} width={ITEM.w - 1} height={ITEM.h - 1} rx={4} />
-                      <Words text={item.name} x={edge + (ar ? ITEM.w - 9 : 9)} y={itemY(k)} room={ITEM.w - 18} most={1} side={ar ? "right" : "left"} />
+                      <rect x={edge + 0.5} y={itemY(k) - high / 2 + 0.5} width={ITEM.w - 1} height={high - 1} rx={4} />
+                      <Words text={item.name} x={edge + (ar ? ITEM.w - 8 : 8)} y={itemY(k)} room={ITEM.room} size={12.5} side={ar ? "right" : "left"} />
                     </g>
                   </React.Fragment>
                 );

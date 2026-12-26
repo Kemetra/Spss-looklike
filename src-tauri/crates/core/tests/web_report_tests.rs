@@ -310,3 +310,24 @@ fn drawings_stand_under_the_tabs_and_the_words_at_the_end() {
         "<p class=\"source\" dir=\"ltr\">Hair, J. (2019). <i>Book &lt;b&gt;</i>. Press.</p>"
     ));
 }
+
+#[test]
+fn a_drawing_of_lines_brings_no_script_into_the_page() {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 20" width="60" height="20" onload="alert(1)"><script>alert(2)</script><image href="https://example.org/a.png" width="9" height="9"/><text x="9" y="15" font-size="12" fill="#000000">0.58</text></svg>"##;
+    let html = page(
+        &[doc(
+            serde_json::json!({"pictures": [{"data": DOT, "svg": svg, "width": 60, "height": 20, "title": "Model"}]}),
+        )],
+        "",
+    );
+    let data = between(body(&html), "src=\"data:image/svg+xml;base64,", "\"");
+    let lines = {
+        use base64::Engine;
+        let bytes = (base64::engine::general_purpose::STANDARD.decode(data)).unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    assert!(lines.contains("<path"));
+    for bad in ["alert", "script", "example.org", "<image", "<text"] {
+        assert!(!lines.contains(bad), "{bad}");
+    }
+}

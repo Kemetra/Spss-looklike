@@ -1,11 +1,11 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
-import { Words } from "./Words";
+import { inLines, Words } from "./Words";
 
 type Measurement = Extract<ReportFigure, { type: "measurement" }>;
 
-const ITEM = { w: 230, h: 30, gap: 8 };
+const ITEM = { w: 230, h: 30, two: 44, gap: 8, room: 210 };
 const AXIS = { w: 150, h: 58 };
 const BETWEEN = 24;
 const ARROW = 120;
@@ -16,7 +16,9 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
   const { locale } = useI18n();
   const ar = locale === "ar";
   const id = useId();
-  const heights = constructs.map((c) => Math.max(AXIS.h, c.items.length * (ITEM.h + ITEM.gap) - ITEM.gap));
+  // A long question takes two lines, and then every box is as high.
+  const high = constructs.some((c) => c.items.some((i) => inLines(i.name, ITEM.room, 2, 13).length > 1)) ? ITEM.two : ITEM.h;
+  const heights = constructs.map((c) => Math.max(AXIS.h, c.items.length * (high + ITEM.gap) - ITEM.gap));
   const tops = heights.map((_, i) => 4 + heights.slice(0, i).reduce((a, h) => a + h + BETWEEN, 0));
   const middle = tops.map((t, i) => t + heights[i] / 2);
   const furthest = Math.max(0, ...joined.map((j) => Math.abs(j.to - j.from)));
@@ -26,7 +28,7 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
   // Arabic reads the drawing from the right.
   const x = (v: number) => (ar ? width - v : v);
   const box = (v: number, w: number) => (ar ? width - v - w : v);
-  const itemAt = (c: number, i: number) => middle[c] + (i - (constructs[c].items.length - 1) / 2) * (ITEM.h + ITEM.gap);
+  const itemAt = (c: number, i: number) => middle[c] + (i - (constructs[c].items.length - 1) / 2) * (high + ITEM.gap);
   const curves = joined.map((j) => {
     const [a, b] = j.from < j.to ? [j.from, j.to] : [j.to, j.from];
     const out = (b - a) * CURVE;
@@ -68,8 +70,8 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
                 </text>
               )}
               <g className="path-box path-item">
-                <rect x={box(2, ITEM.w) + 1} y={itemAt(k, i) - ITEM.h / 2 + 1} width={ITEM.w - 2} height={ITEM.h - 2} rx={4} />
-                <Words text={item.name} x={box(2, ITEM.w) + (ar ? ITEM.w - 10 : 10)} y={itemAt(k, i)} room={ITEM.w - 20} most={1} side={ar ? "right" : "left"} />
+                <rect x={box(2, ITEM.w) + 1} y={itemAt(k, i) - high / 2 + 1} width={ITEM.w - 2} height={high - 2} rx={4} />
+                <Words text={item.name} x={box(2, ITEM.w) + (ar ? ITEM.w - 10 : 10)} y={itemAt(k, i)} room={ITEM.room} side={ar ? "right" : "left"} />
               </g>
             </React.Fragment>
           ))}

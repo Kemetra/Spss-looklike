@@ -508,7 +508,7 @@ export function describeClassic(result: DataAnalysisResult, { locale, label, num
           caption: L(["Axes above the dashed line are stronger than chance.", "المحاور التي فوق الخط المتقطع أقوى من الصدفة."]),
           x: L(["Possible axes, from the strongest", "المحاور الممكنة، من الأقوى"]),
           y: L(["Strength (eigenvalue)", "القوة (الجذر الكامن)"]),
-          keys: [L(["Your data", "بياناتك"]), L(["Chance", "الصدفة"])],
+          keys: [L(["The data", "البيانات"]), L(["Chance", "الصدفة"])],
           points: variance.rows.map((_, i) => ({ found: at(variance, i, "eigenvalue") ?? 0, random: at(variance, i, "random_eigen") ?? 0 })),
         });
       }

@@ -120,6 +120,18 @@
   text-align: start;
 }
 
+.pp-drawing figcaption,
+.pp-drawing .da-figure-title {
+  display: none;
+}
+
+.pp-drawing figure {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .pp-cover {
   justify-content: center;
   text-align: center;

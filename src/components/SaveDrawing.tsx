@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Download } from "lucide-react";
+import { api } from "../api/client";
 import { useI18n } from "../i18n";
-import { keepPicture, pngFile, sizedSvg, smallestLetters } from "./pictureFile";
+import { forDocument, keepPicture, pngFile, sizedSvg, smallestLetters } from "./pictureFile";
 import "../styles/figure-tools.css";
 
 /** Widths that journals and theses ask for, in centimetres. */
@@ -40,14 +41,15 @@ export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; 
     setLetters(svg ? smallestLetters(svg, units) : null);
     menu.current?.querySelector<HTMLElement>("input:checked")?.focus();
   };
-  const save = async (kind: "svg" | "png", dpi = 300) => {
+  const save = async (kind: "svg" | "png" | "pdf", dpi = 300) => {
     if (!menu.current || state === "busy") return;
     menu.current.open = false;
     menu.current.querySelector("summary")?.focus();
     setState("busy");
     try {
       const svg = await take();
-      const saved = await keepPicture(tx("Save the drawing", "احفظ الرسم"), name, kind, kind === "svg" ? sizedSvg(svg, cm) : await pngFile(svg, cm, dpi));
+      const picture = kind === "png" ? await pngFile(svg, cm, dpi) : sizedSvg(kind === "pdf" ? forDocument(svg) : svg, cm);
+      const saved = await keepPicture(tx("Save the drawing", "احفظ الرسم"), name, kind, picture);
       setState(saved ? { saved } : null);
     } catch {
       setState("failed");
@@ -104,6 +106,11 @@ export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; 
           <button type="button" onClick={() => save("svg")}>
             <strong>SVG</strong> {tx("lines that stay sharp at any size", "خطوط تظل حادة بأي حجم")}
           </button>
+          {api.isTauri() && (
+            <button type="button" onClick={() => save("pdf")}>
+              <strong>PDF</strong> {tx("sharp lines, for a journal", "خطوط حادة، للنشر في مجلة")}
+            </button>
+          )}
         </div>
       </details>
       <span className="save-drawing-state" role="status">

@@ -53,7 +53,9 @@ Three working screens were built first, with made-up data, and compared with the
 - The kind of a drawing follows its table: estimates with intervals (forest), numbers of pairs (squares with shades and the number in each), parts of 100% (one bar for each row), middle and spread (boxes), and one number in two groups (two marks on a line).
 - A drawing that only repeats another one or a table is on the screen and in the full evidence, and not in the chapter or the file for publication.
 - The line of an average with its standard deviation, and the line from the lowest to the highest coefficient without one person, look like intervals, so their captions say that they are none.
-- What is saved is what is seen, without what was chosen or faded: SVG with its letters inside, PNG at 300 or 600 DPI for a width in centimetres.
+- What is saved is what is seen, without what was chosen or faded: SVG with its letters inside, PDF, or PNG at 300 or 600 DPI, for a width in centimetres.
+- In a file, a drawing is lines with the shapes of its letters, and the dots stay beside them for older programs. In a PDF its words stay words.
+- A slide shows the drawing of a result with the sentence that says how to read it. Where the result has several tests, their table has the next slide. Averages and shares stay bars that can be changed in PowerPoint.
 - An arrow in a model is the assumption of the researcher, and the drawing says so in words nearby.
 
 ## Order of the work

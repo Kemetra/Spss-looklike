@@ -159,9 +159,22 @@
   for (const open of opened) open();
   for (const drawing of all(".drawing")) {
     const image = drawing.querySelector("img");
-    const link = make("a", { className: "btn small", href: image.src, download: `${image.alt.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "drawing"}.png`, textContent: words.save });
+    const name = image.alt.replace(/[\\/:*?"<>|\n]+/g, " ").trim() || "drawing";
+    const lines = image.src.startsWith("data:image/svg");
+    const link = make("a", { className: "btn small", href: image.src, download: `${name}.${lines ? "svg" : "png"}`, textContent: lines ? `${words.save} SVG` : words.save });
     link.style.cssText = "color:inherit;text-decoration:none";
-    drawing.querySelector(".paper").after(make("div", { className: "rows" }, link));
+    const row = make("div", { className: "rows" }, link);
+    // Older programs read only pictures made of dots.
+    if (lines)
+      row.prepend(
+        button(`${words.save} PNG`, async () => {
+          await image.decode();
+          const canvas = make("canvas", { width: image.naturalWidth * 4, height: image.naturalHeight * 4 });
+          canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+          make("a", { href: canvas.toDataURL("image/png"), download: `${name}.png` }).click();
+        }),
+      );
+    drawing.querySelector(".paper").after(row);
   }
 
   // The menu: what stands on the screen now, and a search in everything.

@@ -683,15 +683,21 @@ impl AppService {
             .map_err(|e| CoreError::data("save_failed", e.to_string()))
     }
 
-    /// Writes one drawing of the app: `data` is an SVG file as text, or a PNG in base64.
+    /// Writes one drawing of the app: `data` is an SVG file as text, or a PNG in base64. A PDF is made from an SVG.
     pub fn save_picture(&self, dest: &str, data: &str) -> CoreResult<()> {
         let dest = Path::new(dest);
         let bytes = match extension(dest).as_str() {
             "svg" => data.starts_with("<svg ").then(|| data.as_bytes().to_vec()),
             "png" => crate::export_docs::Plot::read(data).map(|plot| plot.png),
+            "pdf" => {
+                let title = dest.file_stem().unwrap_or_default().to_string_lossy();
+                crate::export_pdf::drawing_pdf(data, &title)
+                    .transpose()
+                    .map_err(CoreError::UnsupportedFormat)?
+            }
             _ => {
                 return Err(CoreError::InvalidArgument(
-                    "The file name must end in .svg or .png".into(),
+                    "The file name must end in .svg, .png or .pdf".into(),
                 ))
             }
         }

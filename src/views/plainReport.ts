@@ -16,6 +16,8 @@ export interface Plain {
   say: string[];
   /** Whether the data answer clearly; null when the result has no test. */
   clear: boolean | null;
+  /** `say` only tells that nothing short can be said. */
+  silent: boolean;
 }
 
 /** No symbols, no p-values and no causes. What cannot be said plainly without losing its meaning says so. */
@@ -30,6 +32,7 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
   const main = findingsOf(result, locale).filter((f) => f.main);
   const clear = main.length > 0 ? main.some((f) => f.clear) : null;
   const say: string[] = [];
+  let silent = false;
   let bars: Bars | null = null;
 
   const topOf = (names: string[]) => {
@@ -175,9 +178,10 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     if (main.some((f) => !f.clear)) say.push(L("Nothing clear does not mean that there is nothing there.", "وعدم الوضوح لا يعني أنه غير موجود."));
     if (main.some((f) => f.clear && f.names.length === 2)) say.push(together);
   } else {
+    silent = true;
     say.push(L("This part has no short answer that keeps its meaning. Its details are in the thesis.", "ليس لهذا الجزء إجابة قصيرة تحفظ معناه، وتفاصيله في الرسالة."));
   }
-  return { ask, bars, say, clear: analysis === "profiles" ? null : clear };
+  return { ask, bars, say, clear: analysis === "profiles" ? null : clear, silent };
 }
 
 /** The chosen results on a page or two, for the family, the school or the workplace where the study was done. */

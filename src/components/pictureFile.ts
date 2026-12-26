@@ -109,14 +109,71 @@ export interface Frame {
 
 /** One drawing as an SVG file, on white. `part`: what is drawn, where the drawing on the screen can be moved and made larger. */
 export async function svgFile(drawing: SVGSVGElement, title: string, frame: Frame = roomy(drawing), part: SVGGraphicsElement = drawing): Promise<string> {
-  return onPaper(drawing, (light) => written(sameIn(light, drawing, part) as SVGGraphicsElement, part === drawing, title, frame));
+  return onPaper(drawing, async (light) => serialized(await written(sameIn(light, drawing, part) as SVGGraphicsElement, part === drawing, title, frame)));
+}
+
+/** The same file for a program that sets a document: it has the letters, but does not know which way a text runs. */
+export function forDocument(svg: string): string {
+  const file = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+  setForDocument(file);
+  return serialized(file);
+}
+
+const serialized = (file: Element) => new XMLSerializer().serializeToString(file);
+let drawn = 0;
+
+/**
+ * A drawing that stands on a light page of its own, as two files: one for a browser, with its letters inside, and one for a document.
+ * `share`: how much wider the files are than the drawing, for the paper around it.
+ */
+export async function linesOf(drawing: SVGSVGElement): Promise<{ seen: string; set: string; share: [width: number, height: number] } | null> {
+  const box = drawing.viewBox.baseVal;
+  if (!box || box.width <= 0 || box.height <= 0) return null;
+  const frame = roomy(drawing);
+  const file = await written(drawing, true, "", frame);
+  const seen = serialized(file);
+  setForDocument(file);
+  // Many drawings may stand in one page, where a name belongs to one of them only.
+  const own = `d${++drawn}-`;
+  const names = new Map([...file.querySelectorAll("[id]")].map((el) => [el.id, own + el.id]));
+  for (const el of file.querySelectorAll("*")) {
+    if (el.id) el.id = names.get(el.id)!;
+    for (const { name, value } of [...el.attributes]) {
+      const wanted = /^url\(["']?#(.+?)["']?\)$/.exec(value)?.[1];
+      if (wanted && names.has(wanted)) el.setAttribute(name, `url(#${names.get(wanted)})`);
+    }
+  }
+  return { seen, set: serialized(file), share: [frame.w / box.width, frame.h / box.height] };
+}
+
+/** Its words say which way they run with signs of their own. */
+function setForDocument(file: Element) {
+  file.querySelectorAll("style, title").forEach((el) => el.remove());
+  for (const text of file.querySelectorAll("text[direction=rtl]")) {
+    text.removeAttribute("direction");
+    const side = text.getAttribute("text-anchor") ?? "start";
+    text.setAttribute("text-anchor", side === "start" ? "end" : side === "end" ? "start" : side);
+    // One line for each part that has a place of its own.
+    const lines = [...text.children].filter((el) => el.hasAttribute("x"));
+    for (const line of lines.length > 0 ? lines : [text]) {
+      line.prepend("\u202b");
+      line.append("\u202c");
+    }
+  }
+  // A number on an arrow has white around its letters. A PDF paints letter by letter, so the white of one would cover the end of the one before.
+  for (const text of file.querySelectorAll("text[paint-order^=stroke]")) {
+    const white = text.cloneNode(true) as Element;
+    text.before(white);
+    for (const el of [text, ...text.querySelectorAll("*")]) ["stroke", "stroke-width", "stroke-linejoin", "paint-order"].forEach((name) => el.removeAttribute(name));
+    for (const el of [white, ...white.querySelectorAll("*")]) if (el.hasAttribute("fill")) el.setAttribute("fill", white.getAttribute("stroke") ?? "#ffffff");
+  }
 }
 
 /** A little paper around the drawing, so that no name touches the edge of the file. */
 const AROUND = 8;
 const roomy = ({ viewBox: { baseVal: b } }: SVGSVGElement): Frame => ({ x: b.x - AROUND, y: b.y - AROUND, w: b.width + 2 * AROUND, h: b.height + 2 * AROUND });
 
-async function written(part: SVGGraphicsElement, whole: boolean, title: string, frame: Frame): Promise<string> {
+async function written(part: SVGGraphicsElement, whole: boolean, title: string, frame: Frame): Promise<Element> {
   const copy = part.cloneNode(true) as SVGGraphicsElement;
   const families = new Set<string>();
   const plain = plainColours();
@@ -167,7 +224,7 @@ async function written(part: SVGGraphicsElement, whole: boolean, title: string, 
     copy.removeAttribute("transform");
     file.append(copy);
   }
-  return new XMLSerializer().serializeToString(file);
+  return file;
 }
 
 const TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -206,8 +263,8 @@ export function smallestLetters(drawing: SVGSVGElement, units = roomy(drawing).w
   return sizes.length > 0 && units > 0 ? Math.min(...sizes) / units : null;
 }
 
-/** Writes a picture where the person says, and gives the name of the file. Null when they changed their mind. */
-export async function keepPicture(ask: string, name: string, kind: "svg" | "png", picture: string | Uint8Array): Promise<string | null> {
+/** Writes a picture where the person says, and gives the name of the file. Null when they changed their mind. The program itself makes a PDF from an SVG. */
+export async function keepPicture(ask: string, name: string, kind: "svg" | "png" | "pdf", picture: string | Uint8Array): Promise<string | null> {
   const first = `${cleanFileName(name.replace(/:\s/g, " - "))}.${kind}`;
   const file = new Blob([picture as BlobPart], { type: kind === "svg" ? "image/svg+xml" : "image/png" });
   if (api.isTauri()) {

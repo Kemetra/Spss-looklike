@@ -42,7 +42,6 @@ import type { SettingsFile } from "../settingsFile";
 import type { SavedSession } from "../views/analysisChoices";
 import type { HistoryStep } from "../views/history";
 import type { OutputFile, OutputsDraft } from "../views/outputs";
-import type { Deck } from "../views/slides";
 
 /** What the app keeps for studies in its own database. */
 type SavedPlan = "scales" | "rehearsal" | "choice_questions" | "responses";
@@ -221,7 +220,8 @@ export const api = {
   analysePublished: (request: PublishedRequest) => callBackend<DataAnalysisResult>("analyse_published", { request }),
   /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
-  exportSlides: (destPath: string, deck: Deck) => callBackend<void>("export_slides", { destPath, deck }),
+  /** Called through saveDeck, which adds the drawings. */
+  exportSlides: (destPath: string, deck: { locale: string; slides: unknown[] }) => callBackend<void>("export_slides", { destPath, deck }),
   /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
   responsesProgress: (path: string, group: string | null) => callBackend<Progress>("responses_progress", { path, group }),
   previewResponses: (addition: Addition) => callBackend<Added>("preview_responses", { addition }),

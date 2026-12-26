@@ -82,6 +82,7 @@ const ENGLISH: Rule[] = [
   ["as strong as a column you held is missing", "as strong as a column that was held constant is missing"],
   ["If your map is right, ", "If the assumed map of causes is right, "],
   ["Your map says that", "The assumed map of causes says that"],
+  ["Your map", "The assumed map of causes"],
   ["The map is your opinion. The app cannot prove that it is right, or that nothing is missing from it.", "The map of causes is an assumption of the study. The data cannot prove that it is right, or that nothing is missing from it."],
   // People inside places, change over time, missing answers and hidden groups.
   ["Use this result as a description: with", "This result is a description only: with"],
@@ -192,6 +193,7 @@ const ARABIC: Rule[] = [
   ["فلا تعتمد على مقارنة علاقاته", "فلا يُعتمد على مقارنة علاقاته"],
   ["إذا كانت خريطتك صحيحة", "إذا كانت خريطة الأسباب المفترضة صحيحة"],
   ["خريطتك تقول إنه", "خريطة الأسباب المفترضة تقول إنه"],
+  ["خريطتك", "خريطة الأسباب المفترضة"],
   ["الخريطة رأيك أنت. لا يستطيع البرنامج أن يثبت أنها صحيحة", "خريطة الأسباب افتراض من الدراسة. لا تستطيع البيانات أن تثبت أنها صحيحة"],
   ["ولا يخبرنا شيئًا عن", "ولا يدل على شيء عن"],
   ["استخدم النتيجة للوصف: مع", "لذلك فالنتيجة للوصف فقط: مع"],

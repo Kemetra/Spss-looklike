@@ -32,6 +32,9 @@ typst-layout = "0.15"
 typst-pdf = "0.15"
 typst-kit = { version = "0.15", features = ["scan-fonts"] }
 arrow = { version = "57", default-features = false }
+# Turns the letters of a drawing into shapes. Typst uses both of these too.
+usvg = "0.47"
+ttf-parser = "0.25"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
