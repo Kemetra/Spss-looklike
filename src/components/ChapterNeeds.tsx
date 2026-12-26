@@ -1,0 +1,181 @@
+import React, { useId, useState } from "react";
+import { Check, CircleHelp, Compass, MessageSquareText, PenLine, Ruler, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+import { useI18n } from "../i18n";
+import { chapterNeedsText } from "../i18n/chapterNeeds";
+import { mapChangeText } from "../i18n/mapChange";
+import { quoted } from "../i18n/mends";
+import type { ChapterChange, Hypothesis } from "../views/chapter";
+import type { Describing, DescribingKind, Yours } from "../views/chapterNeeds";
+import { ChangeLine } from "./ChangeLine";
+
+type Locale = "ar" | "en";
+const listed = (names: string[], locale: Locale) => names.join(locale === "ar" ? "، " : ", ");
+const ICONS: Record<DescribingKind, LucideIcon> = { sample: Users, axes: SlidersHorizontal, reliability: Ruler };
+
+/** The descriptions in words, each kind once. */
+export function describingLines(found: Describing[], locale: Locale): { kind: DescribingKind; title: string; more: string[] }[] {
+  const t = chapterNeedsText[locale];
+  return (["sample", "axes", "reliability"] as const).flatMap((kind) => {
+    const own = found.filter((d) => d.kind === kind);
+    if (own.length === 0) return [];
+    const said = (list: Describing[]) => listed(list.flatMap((d) => d.names).map((n) => quoted(n, locale)), locale);
+    if (kind === "sample") return own[0].amounts ? { kind, title: t.amounts, more: [t.amountsMore(said(own))] } : { kind, title: t.sample, more: [t.sampleMore(said(own))] };
+    if (kind === "axes") return { kind, title: t.axes, more: [t.axesMore(said(own))] };
+    const renewed = own.filter((d) => d.instead);
+    return { kind, title: t.reliability, more: [t.reliabilityMore(said(own)), ...(renewed.length > 0 ? [t.renewed(said(renewed))] : [])] };
+  });
+}
+
+/** What a change did, for the person who has to say why. */
+function whatChanged({ request, people, out, back, scales, joined }: ChapterChange, locale: Locale): string {
+  const t = mapChangeText[locale];
+  if (request.trim()) return request.trim();
+  const said = (texts: string[]) => listed(texts.map((x) => quoted(x, locale)), locale);
+  return [
+    ...(out.length > 0 ? [t.leaveOut(people.before - people.after)] : []),
+    ...back.map(t.bringBack),
+    ...joined.map((j) => t.join(said([j.column]), said(j.texts), said([j.to]))),
+    ...scales.map((s) => t.scale(s.name)),
+  ].join(locale === "ar" ? "؛ " : "; ");
+}
+
+const Reason: React.FC<{ change: ChapterChange; onSave: (why: string) => void }> = ({ change, onSave }) => {
+  const { locale } = useI18n();
+  const t = chapterNeedsText[locale];
+  const [why, setWhy] = useState("");
+  return (
+    <ChangeLine icon={PenLine} title={t.reason} more={[whatChanged(change, locale)]}>
+      <form
+        className="cn-reason"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (why.trim()) onSave(why.trim());
+        }}
+      >
+        <label className="da-field">
+          <span>{t.reasonField}</span>
+          <input className="input" dir={why ? "auto" : undefined} value={why} onChange={(e) => setWhy(e.target.value)} />
+        </label>
+        <button type="submit" className="btn btn-sm" disabled={!why.trim()}>
+          {t.save}
+        </button>
+      </form>
+    </ChangeLine>
+  );
+};
+
+/** How many lines the list has. */
+export const countNeeds = (found: Describing[], { untested, direction, reasons, words }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + Number(direction.length > 0) + reasons.length + Number(words.length > 0);
+
+/** What the chapter still needs: what the app can calculate after one approval, and what only the person can say. */
+export const ChapterNeeds: React.FC<{
+  id?: string;
+  /** null: the data of these results are not open, so the descriptions are not known. */
+  found: Describing[] | null;
+  yours: Yours;
+  /** "Hypothesis 2". */
+  nameOf: (hypothesis: Hypothesis) => string;
+  busy: boolean;
+  onAdd: (found: Describing[]) => void;
+  onChoose: (hypothesis: Hypothesis) => void;
+  /** null: the assistant is off. */
+  onAsk: ((request: string) => void) | null;
+  onReason: (change: string, why: string) => void;
+  onWrite: (hypothesis: Hypothesis) => void;
+  onData: () => void;
+}> = ({ id, found, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onData }) => {
+  const { locale } = useI18n();
+  const t = chapterNeedsText[locale];
+  const title = useId();
+  const lines = describingLines(found ?? [], locale);
+  const { untested, direction, reasons, words } = yours;
+  const mine = untested.length + direction.length + reasons.length + words.length > 0;
+  const names = (list: Hypothesis[]) => listed(list.map(nameOf), locale);
+  return (
+    <section id={id} className="sheet stack cn" aria-labelledby={title} tabIndex={-1}>
+      <div>
+        <h2 id={title} className="sheet-title">
+          {t.title}
+        </h2>
+        <p className="sheet-meta">{t.hint}</p>
+      </div>
+      {found && lines.length === 0 && !mine && (
+        <p className="cn-done">
+          <Check size={18} aria-hidden="true" />
+          <span>{t.complete}</span>
+        </p>
+      )}
+      <div className="cn-two">
+        {(found === null || lines.length > 0) && (
+          <div>
+            <h3>{t.byApp}</h3>
+            {found === null ? (
+              <p className="row-wrap">
+                <span>{t.noData}</span>
+                <button type="button" className="link" onClick={onData}>
+                  {t.openData}
+                </button>
+              </p>
+            ) : (
+              <>
+                <ul className="ch-list">
+                  {lines.map(({ kind, title: name, more }) => (
+                    <ChangeLine key={kind} icon={ICONS[kind]} title={name} more={more} />
+                  ))}
+                </ul>
+                <div className="row-wrap">
+                  <button type="button" className="btn" disabled={busy} onClick={() => onAdd(found)}>
+                    {t.add}
+                  </button>
+                  <span className="tm-muted">{t.addHint}</span>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {mine && (
+          <div>
+            <h3>{t.byYou}</h3>
+            <ul className="ch-list">
+              {untested.map((h) => (
+                <ChangeLine key={h.id} icon={CircleHelp} title={t.untested(nameOf(h))}>
+                  <span className="row-wrap">
+                    <button type="button" className="link" disabled={busy} aria-label={`${t.choose}: ${nameOf(h)}`} onClick={() => onChoose(h)}>
+                      {t.choose}
+                    </button>
+                    {onAsk && (
+                      <button type="button" className="link" disabled={busy} aria-label={`${t.ask}: ${nameOf(h)}`} onClick={() => onAsk(t.request(h.text.trim(), h.kind === "question"))}>
+                        <MessageSquareText size={15} aria-hidden="true" /> {t.ask}
+                      </button>
+                    )}
+                  </span>
+                </ChangeLine>
+              ))}
+              {direction.length > 0 && (
+                <ChangeLine icon={Compass} title={t.direction(names(direction))} more={[t.directionMore]}>
+                  <span>
+                    <button type="button" className="link" onClick={() => onWrite(direction[0])}>
+                      {t.confirm}
+                    </button>
+                  </span>
+                </ChangeLine>
+              )}
+              {reasons.map((c) => (
+                <Reason key={c.id} change={c} onSave={(why) => onReason(c.id, why)} />
+              ))}
+              {words.length > 0 && (
+                <ChangeLine icon={PenLine} title={t.words} more={[t.wordsMore(names(words))]}>
+                  <span>
+                    <button type="button" className="link" onClick={() => onWrite(words[0])}>
+                      {t.write}
+                    </button>
+                  </span>
+                </ChangeLine>
+              )}
+            </ul>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

@@ -78,12 +78,17 @@ export interface ChapterChange {
   replaced: { hypothesis: string; results: LinkedResult[] }[];
   /** Results that describe the data and came with it. */
   described: string[];
+  /** Results before the hypotheses that gave way to one of these, with the place where each stood. */
+  gone?: { link: LinkedResult; at: number }[];
   /** Results that were made again. */
   again: string[];
   /** How the data were prepared before and after. */
   before: Preparation;
   after: Preparation;
 }
+
+/** Whether the chapter tells of a change in the data. A new analysis is told beside its hypothesis. */
+export const isTold = (c: ChapterChange) => c.seen && c.out.length + c.back.length + c.scales.length + c.joined.length > 0;
 
 export const NEW_CHAPTER: Chapter = { title: "", number: "4", feminine: false, before: [], hypotheses: [] };
 
@@ -125,6 +130,7 @@ function readChange(raw: unknown): ChapterChange[] {
       added: texts(raw.added),
       replaced: list(raw.replaced).flatMap((r) => (isText(r.hypothesis) ? [{ hypothesis: r.hypothesis, results: readLinks(r.results) }] : [])),
       described: texts(raw.described),
+      ...(Array.isArray(raw.gone) && { gone: list(raw.gone).flatMap((g) => readLinks([g.link]).flatMap((link) => (isCount(g.at) ? [{ link, at: g.at }] : []))) }),
       again: texts(raw.again),
       before: readPreparation(raw.before),
       after: readPreparation(raw.after),
@@ -190,6 +196,19 @@ export function parseHypotheses(text: string): { text: string; kind: HypothesisK
 export const newLink = (itemId: string): LinkedResult => ({ itemId, findings: null, expected: null, skip: [] });
 /** Results that describe the data and test nothing. */
 export const DESCRIBING = ["descriptives", "item_table", "reliability"];
+
+/** The chapter with one more description before the hypotheses: who took part, then the axes, then how far their items agree. */
+export function withDescription(chapter: Chapter, itemId: string, items: OutputItem[]): Chapter {
+  if (chapter.before.some((l) => l.itemId === itemId)) return chapter;
+  const rank = (id: string) => {
+    const item = items.find((i) => i.id === id);
+    const at = item?.kind === "analysis" ? DESCRIBING.indexOf(item.result.analysis) : -1;
+    return at < 0 ? DESCRIBING.length : at;
+  };
+  const at = chapter.before.findIndex((l) => rank(l.itemId) > rank(itemId));
+  const place = at < 0 ? chapter.before.length : at;
+  return { ...chapter, before: [...chapter.before.slice(0, place), newLink(itemId), ...chapter.before.slice(place)] };
+}
 
 /** The chapter with these hypotheses after its own. The first ones bring the description of the sample, which belongs in every such chapter. */
 export function withHypotheses(chapter: Chapter, found: Pick<Hypothesis, "text" | "kind" | "source" | "lacks">[], items: OutputItem[]): Chapter {

@@ -716,6 +716,8 @@
 }
 
 .main-content {
+  /* What is placed freely in a page scrolls with it, and never makes the window longer. */
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;

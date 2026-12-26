@@ -14,6 +14,8 @@ const en = {
   subtitle: "One request, and all that it touches is shown before anything is done.",
   yours: "Your request",
   supervisor: "Your supervisor's comment",
+  chapterNeeds: "What your results chapter still needs",
+  completes: "Descriptions of the study. They test no hypothesis.",
   noData: "Open your data file first. A request changes the results that come from it.",
   openData: "My data",
   words: {
@@ -60,7 +62,6 @@ const en = {
   newHypothesis: "New hypothesis",
   newQuestion: "New question",
   newText: "Its text in the chapter",
-  describes: "A new description of your data",
   other: "Another analysis for",
   there: "You have this analysis already. It will run once more.",
   again: (n: number) => (n === 1 ? "One analysis is calculated again" : `${n} analyses are calculated again`),
@@ -101,6 +102,7 @@ const en = {
   results: "See the results",
   last: {
     title: "Last change",
+    described: (n: number) => (n === 1 ? "A description of the study was added." : `${n} descriptions of the study were added.`),
     people: (before: number, after: number) => `From ${before} people to ${after}.`,
     changed: (n: number, all: number) => (n === 0 ? (all === 1 ? "The answer to your hypothesis did not change." : "No hypothesis has another answer.") : n === 1 ? "One hypothesis has another answer now." : `${n} hypotheses have another answer now.`),
     back: "Go back to before this change",
@@ -160,6 +162,8 @@ const ar: typeof en = {
   subtitle: "طلب واحد، وكل ما يتأثر به يظهر قبل التنفيذ.",
   yours: "طلبك",
   supervisor: "تعليق المشرف",
+  chapterNeeds: "ما ينقص فصل النتائج",
+  completes: "أوصاف للدراسة، لا تختبر أي فرضية.",
   noData: "افتح ملف بياناتك أولًا، لأن الطلب يغيّر النتائج التي تأتي منه.",
   openData: "بياناتي",
   words: {
@@ -206,7 +210,6 @@ const ar: typeof en = {
   newHypothesis: "فرضية جديدة",
   newQuestion: "سؤال جديد",
   newText: "نصها في الفصل",
-  describes: "وصف جديد لبياناتك",
   other: "تحليل آخر للفرضية",
   there: "هذا التحليل موجود عندك، وسيُحسب مرة أخرى.",
   again: (n) => `يُعاد حساب ${n === 2 ? "تحليلين" : analyses(n)}`,
@@ -247,6 +250,7 @@ const ar: typeof en = {
   results: "شاهد النتائج",
   last: {
     title: "آخر تعديل",
+    described: (n) => `أُضيف وصف للدراسة: ${analyses(n)}.`,
     people: (before, after) => `العدد من ${before} إلى ${after}.`,
     changed: (n, all) =>
       n === 0 ? (all === 1 ? "لم تتغير إجابة فرضيتك." : "لم تتغير إجابة أي فرضية.") : n === 1 ? "تغيّرت إجابة فرضية واحدة." : n === 2 ? "تغيّرت إجابة فرضيتين." : `تغيّرت إجابة ${arabicCount(n, ["", "", "فرضيات", "فرضية", "فرضية"])}.`,

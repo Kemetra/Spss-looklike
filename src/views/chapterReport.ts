@@ -3,7 +3,7 @@ import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import { decide, isPrivate, resolve, tableKeys, type Chapter, type Linked } from "./chapter";
+import { decide, isPrivate, isTold, resolve, tableKeys, type Chapter, type Linked } from "./chapter";
 import { testName } from "./findings";
 import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
@@ -115,7 +115,7 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`)).join(comma);
   // A change that touched only one hypothesis is told there.
   const after = (chapter.changes ?? []).filter((c) => c.seen);
-  const changed = after.filter((c) => c.out.length + c.back.length + c.scales.length + c.joined.length > 0);
+  const changed = after.filter(isTold);
   if (changed.length > 0) {
     heading(2, d.changes);
     for (const { people, out, back, scales, joined, why } of changed) {
@@ -127,7 +127,7 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
     }
   }
   const later = new Set(after.flatMap((c) => c.added));
-  const other = new Set(after.flatMap((c) => c.replaced.map((r) => r.hypothesis)));
+  const other = new Set(after.flatMap((c) => c.replaced.flatMap((r) => (r.results.length > 0 ? [r.hypothesis] : []))));
 
   const summary: string[][] = [];
   const said = new Set<string>(before.map((l) => l.item.id));

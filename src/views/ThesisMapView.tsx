@@ -19,7 +19,7 @@ export const ThesisMapView: React.FC<{
   rSetup?: React.ReactNode;
   onShowResult: (id: string) => void;
   onCode: (id: string) => void;
-  onChapter: () => void;
+  onChapter: (hypothesis?: string) => void;
   onData: () => void;
   onSettings: () => void;
 }> = ({ map, change, session, outputs, rSetup, onShowResult, onCode, onChapter, onData, onSettings }) => {
@@ -35,7 +35,7 @@ export const ThesisMapView: React.FC<{
       ) : drawn ? (
         <MapBoard key={drawn.id} session={map} map={drawn} items={items} busy={session.busy !== null} />
       ) : chapter && tested && !map.again ? (
-        <MapResults chapter={chapter} items={items} data={session.data} map={map.map} change={change} busy={session.busy !== null} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onAgain={map.restart} />
+        <MapResults chapter={chapter} items={items} data={session.data} open={outputs.shelf.open} map={map.map} change={change} busy={session.busy !== null} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onData={onData} onAgain={map.restart} />
       ) : (
         <MapStart map={map} session={session} chapter={chapter} onBack={tested ? map.cancelRestart : null} onSettings={onSettings} onData={onData} />
       )}

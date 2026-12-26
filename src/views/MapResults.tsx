@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Check, FileDown, History, Minus, Undo2 } from "lucide-react";
+import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
+import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
@@ -9,6 +11,7 @@ import { ReportTable } from "../components/ReportBody";
 import { ReportFigures } from "../components/ReportFigures";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
+import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainOutputError } from "../i18n/outputs";
 import { mapChangeText } from "../i18n/mapChange";
@@ -17,6 +20,7 @@ import { useLook } from "../look";
 import type { DatasetSummary, ReportBlock } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Decision, type Hypothesis, type Linked } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
+import { describingLeft, yoursIn } from "./chapterNeeds";
 import { testName } from "./findings";
 import { numberPlaces, piecesOf, type NumberPlace } from "./numberTrace";
 import { sameHypothesis } from "./planText";
@@ -135,15 +139,19 @@ export const MapResults: React.FC<{
   chapter: Chapter;
   items: OutputItem[];
   data: DatasetSummary | null;
+  /** The working copy of the data that is open. */
+  open: string | null;
   /** The map that ran last, for what did not work in it. */
   map: ThesisMap | null;
   change: ChangeSession;
   busy: boolean;
   onShowResult: (id: string) => void;
   onCode: (id: string) => void;
-  onChapter: () => void;
+  /** The page of the chapter, at one hypothesis or at its top. */
+  onChapter: (hypothesis?: string) => void;
+  onData: () => void;
   onAgain: () => void;
-}> = ({ chapter, items, data, map, change, busy, onShowResult, onCode, onChapter, onAgain }) => {
+}> = ({ chapter, items, data, open, map, change, busy, onShowResult, onCode, onChapter, onData, onAgain }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].results;
   const c = mapChangeText[locale];
@@ -209,9 +217,13 @@ export const MapResults: React.FC<{
   const source = now?.place && shown.find((i): i is AnalysisItem => i.kind === "analysis" && i.id === now.place!.itemId);
   const rest = blocks.filter((b) => b.type === "table" || b.type === "figure" || (b.type === "text" && b.tone === "note"));
   const pictures = rest.filter((b) => b.type !== "text").length;
+  const found = useMemo(() => (data ? describingLeft(chapter, items, data, open) : null), [chapter, items, data, open]);
+  const yours = useMemo(() => yoursIn(chapter, items, locale), [chapter, items, locale]);
+  const needs = countNeeds(found ?? [], yours);
+  const [asks] = useState(() => loadAiSettings().on);
   const stale = tested.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data)));
 
-  const whyNot = ({ h }: Entry): React.ReactNode => {
+  const whyNot = (h: Hypothesis): React.ReactNode => {
     const row = map?.rows.find((r) => sameHypothesis(r.text, h.text));
     const failed = row?.steps.find((s) => s.state === "failed");
     if (failed) return `${t.notTestedFailed} ${explainError(failed.error, locale)}`;
@@ -224,7 +236,14 @@ export const MapResults: React.FC<{
       <div className="page-header">
         <div>
           <h1 className="page-title">{thesisMapText[locale].title}</h1>
-          <p className="page-subtitle">{t.summary(new Set(tested.flatMap((e) => e.linked.map((l) => l.item.id))).size)}</p>
+          <p className="page-subtitle">
+            {t.summary(new Set(tested.flatMap((e) => e.linked.map((l) => l.item.id))).size)}{" "}
+            {needs > 0 && (
+              <button type="button" className="link" onClick={() => document.getElementById("chapter-needs")?.scrollIntoView?.({ behavior: "smooth", block: "start" })}>
+                {chapterNeedsText[locale].count(needs)}
+              </button>
+            )}
+          </p>
         </div>
         {api.isTauri() && (
           <button type="button" className="btn btn-large" onClick={() => save("docx")} disabled={saving}>
@@ -252,9 +271,9 @@ export const MapResults: React.FC<{
           <History size={20} aria-hidden="true" />
           <div>
             <p className="tm-muted">{c.last.title}</p>
-            {latest.request && <p dir="auto">{latest.request}</p>}
+            {latest.request ? <p dir="auto">{latest.request}</p> : latest.described.length > 0 && <p>{c.last.described(latest.described.length)}</p>}
             <p className="tm-muted">
-              {latest.people.before !== latest.people.after && c.last.people(latest.people.before, latest.people.after)} {compared > 0 && c.last.changed(earlier.size, compared)}
+              {latest.people.before !== latest.people.after && c.last.people(latest.people.before, latest.people.after)} {compared > 0 && latest.again.length + latest.replaced.length > 0 && c.last.changed(earlier.size, compared)}
             </p>
             {!change.canGoBack && !change.going && data && <p className="tm-muted">{c.last.locked}</p>}
           </div>
@@ -295,7 +314,7 @@ export const MapResults: React.FC<{
                       </span>
                     </>
                   ) : (
-                    <span className="tm-muted tm-untested">{whyNot(e)}</span>
+                    <span className="tm-muted tm-untested">{whyNot(e.h)}</span>
                   )}
                 </button>
               </li>
@@ -327,7 +346,7 @@ export const MapResults: React.FC<{
                   </p>
                 );
               })}
-              {entry.linked.length === 0 && <p>{whyNot(entry)}</p>}
+              {entry.linked.length === 0 && <p>{whyNot(entry.h)}</p>}
             </div>
             <div ref={road}>{now?.place && source && <Trace number={now.text} place={now.place} entry={entry} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}</div>
             {pictures > 0 && (
@@ -337,14 +356,27 @@ export const MapResults: React.FC<{
                 </LookFrame>
               </Disclosure>
             )}
-            <button type="button" className="link" onClick={onChapter}>
+            <button type="button" className="link" onClick={() => onChapter(entry.h.id)}>
               {t.interpret}
             </button>
           </section>
         )}
       </div>
+      <ChapterNeeds
+        id="chapter-needs"
+        found={found}
+        yours={yours}
+        nameOf={(h) => entries.find((e) => e.h.id === h.id)?.name ?? ""}
+        busy={busy || change.going}
+        onAdd={change.complete}
+        onChoose={(h) => change.choose(h.id)}
+        onAsk={asks ? change.begin : null}
+        onReason={change.explain}
+        onWrite={(h) => onChapter(h.id)}
+        onData={onData}
+      />
       <div className="row-wrap">
-        <button type="button" className="btn" onClick={onChapter}>
+        <button type="button" className="btn" onClick={() => onChapter()}>
           {t.whole}
         </button>
         <button type="button" className="btn" onClick={onAgain}>

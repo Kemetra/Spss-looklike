@@ -66,11 +66,14 @@ async function begin(steps: AiStep[] | null) {
   await act(() => now.map.readPlan("/plan.docx"));
   await act(async () => void (await now.session.openAt("/f.csv")));
 }
-async function drawn(steps: AiStep[]) {
+async function drawn(steps: AiStep[], described = false) {
   await begin(steps);
   await press("Send and draw the map");
   await screen.findByRole("table", { name: "Thesis map" });
+  // Most of these tests are about the hypotheses alone.
+  if (!described) alone();
 }
+const alone = () => void fireEvent.click(screen.getByLabelText("Add it to the chapter"));
 
 beforeEach(() => {
   localStorage.clear();
@@ -115,6 +118,7 @@ describe("the start of a map", () => {
     fireEvent.change(within(editor).getByLabelText("Groups"), { target: { value: "V1" } });
     fireEvent.click(within(editor).getByRole("button", { name: "Use it" }));
     fireEvent.click(screen.getByLabelText("Yes"));
+    alone();
     await press("Approve, and run the analysis");
     expect(ran()).toEqual(["compare_groups"]);
     expect(ask).not.toHaveBeenCalled();
@@ -155,6 +159,21 @@ describe("a map", () => {
     ]);
     expect(hypotheses[0].source).toEqual({ file: "plan.docx", section: "Research hypotheses" });
     expect(hypotheses[2].lacks).toBe("income");
+  });
+
+  it("describes the study first when nobody says no, and asks nothing for it", async () => {
+    await drawn([correlation, groups], true);
+    const lane = screen.getByText("Before the hypotheses").closest<HTMLElement>(".tm-row")!;
+    expect(lane).toHaveTextContent("Gender");
+    expect(lane).toHaveTextContent("Who took part, and the columns of the study");
+    expect(document.querySelectorAll(".tm-question")).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText("Yes"));
+    vi.mocked(api.runDataAnalysis).mockImplementation(async (r: DataAnalysisRequest) => ({ ...results.correlation, analysis: r.analysis }));
+    await press("Approve, and run 3 analyses");
+    expect(ran()).toEqual(["descriptives", "correlation", "compare_groups"]);
+    const [record, first] = now.outputs.items;
+    expect(record).toMatchObject({ kind: "text", text: expect.stringContaining("Before the hypotheses:") });
+    expect(now.outputs.chapter!.before.map((l) => l.itemId)).toEqual([first.id]);
   });
 
   it("goes on after an analysis that fails, and says why beside its hypothesis", async () => {
@@ -230,11 +249,79 @@ describe("the results of a map", () => {
     // The assistant quotes the full stop this time.
     ask.mockResolvedValue({ ...(reply([correlation]) as Extract<AiReply, { type: "map" }>), hypotheses: [{ paragraph: 1, quote: `${TEXTS[0]}.`, lacks: "" }] });
     await press("Send and draw the map");
+    await screen.findByRole("table", { name: "Thesis map" });
+    alone();
     await press("Approve, and run the analysis");
     await screen.findByText(/2 analyses are complete/);
     const { hypotheses } = now.outputs.chapter!;
     expect(hypotheses.map((h) => [h.text, h.results.length])).toEqual([[TEXTS[0], 1], [TEXTS[1], 1], [TEXTS[2], 0]]);
     expect(hypotheses[0].results[0].itemId).toBe(now.outputs.items.at(-1)!.id);
+  });
+});
+
+describe("what the chapter still needs", () => {
+  const needs = () => screen.getByRole("region", { name: "What your results chapter still needs" });
+  /** The results of two hypotheses, without a description of the study. */
+  const bare = async () => {
+    await drawn([correlation, groups]);
+    fireEvent.click(screen.getByLabelText("Yes"));
+    await press("Approve, and run 2 analyses");
+    await screen.findByText(/2 analyses are complete/);
+    vi.mocked(api.runDataAnalysis).mockClear().mockImplementation(async (r: DataAnalysisRequest) => ({ ...results.correlation, analysis: r.analysis }));
+  };
+
+  it("is added after a look and a yes, and goes back", async () => {
+    await bare();
+    expect(screen.getByRole("button", { name: /^The chapter still needs/ })).toBeInTheDocument();
+    expect(needs()).toHaveTextContent("Gender");
+    ask.mockClear();
+    fireEvent.click(within(needs()).getByRole("button", { name: "Add to the chapter" }));
+    expect(await screen.findByText("Means and percentages: Gender, Satisfaction, Ease")).toBeInTheDocument();
+    expect(ran()).toEqual([]);
+    // It tests nothing, so nothing is exploratory.
+    expect(document.querySelector(".ch-honest")).toBeNull();
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    expect(ran()).toEqual(["descriptives"]);
+    expect(ask).not.toHaveBeenCalled();
+    const { before, changes } = now.outputs.chapter!;
+    expect(before.map((l) => l.itemId)).toEqual([now.outputs.items.at(-1)!.id]);
+    expect(changes).toMatchObject([{ added: [], again: [], described: [before[0].itemId] }]);
+    await press("See the results");
+    expect(needs()).not.toHaveTextContent("Add to the chapter");
+    expect(screen.getByText("A description of the study was added.")).toBeInTheDocument();
+    await press("Go back to before this change");
+    await waitFor(() => expect(now.outputs.chapter!.before).toEqual([]));
+    expect(needs()).toHaveTextContent("Add to the chapter");
+  });
+
+  it("gives a hypothesis its first analysis, and calls it no addition", async () => {
+    await bare();
+    await press("Choose the analysis: Hypothesis 3");
+    const editor = await screen.findByRole("group", { name: new RegExp(TEXTS[2]) });
+    fireEvent.change(within(editor).getByLabelText(/^Analysis/), { target: { value: "correlation" } });
+    fireEvent.click(within(editor).getByLabelText("Ease"));
+    fireEvent.click(within(editor).getByLabelText("Support"));
+    fireEvent.click(within(editor).getByRole("button", { name: "Use it" }));
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    const { hypotheses } = now.outputs.chapter!;
+    expect(hypotheses.map((h) => h.results.length)).toEqual([1, 1, 1]);
+    expect(hypotheses).toHaveLength(3);
+  });
+
+  it("asks the assistant only with a request that the person sees first", async () => {
+    await bare();
+    ask.mockClear();
+    await press("Ask the assistant: Hypothesis 3");
+    expect(ask).not.toHaveBeenCalled();
+    expect(now.change.draft).toMatchObject({ state: "words", request: expect.stringContaining(TEXTS[2]) });
+  });
+
+  it("sends the person to the words that only they can write", async () => {
+    await bare();
+    await press("Write it in the chapter");
+    expect(on.chapter).toHaveBeenCalledWith(now.outputs.chapter!.hypotheses[0].id);
   });
 });
 

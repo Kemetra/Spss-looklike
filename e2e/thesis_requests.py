@@ -139,6 +139,25 @@ def main():
             expect(rows).to_have_count(5, timeout=90000)
             numbers = lambda: page.locator(".tm-results .tm-verdict small[dir=ltr]").all_inner_texts()
             at_first = numbers()
+            needs = page.locator("#chapter-needs")
+            leaving = "أفكر في ترك عملي"
+
+            def in_word():
+                """The chapter as it is saved now: its text, and what stands in its tables."""
+                word.unlink(missing_ok=True)
+                button("احفظ الفصل في Word").click()
+                # The message of an earlier save can still be there, so the file itself is what is waited for.
+                for _ in range(100):
+                    if word.exists():
+                        break
+                    page.wait_for_timeout(200)
+                page.wait_for_timeout(300)
+                doc = Document(word)
+                return "\n".join(x.text for x in doc.paragraphs), [c.text for t in doc.tables for r in t.rows for c in r.cells]
+
+            of_leaving = lambda: sum(leaving in c for c in in_word()[1])
+            described = of_leaving()
+            assert described >= 2, "the level and the reliability of the axis"
 
             # 2. A request from another page. It is shown before it is sent, and what is sent has no answer and no result.
             shell.go(page, "outputs")
@@ -163,7 +182,8 @@ def main():
             expect(change).to_contain_text(f"{YEARS} أقل من 1")
             expect(change).to_contain_text(f"العدد من 186 إلى {186 - new}")
             expect(change).to_contain_text("فرضية جديدة: توجد فروق في المناخ المدرسي حسب المؤهل العلمي")
-            expect(change).to_contain_text("يُعاد حساب 4 تحليلات")
+            # Four hypotheses, the sample, the level of the axes and three reliabilities.
+            expect(change).to_contain_text("يُعاد حساب 9 تحليلات")
             expect(page.locator(".ch-cannot")).to_contain_text("كبّر خط الجداول")
             expect(page.locator(".ch-honest")).to_contain_text("بعد رؤية النتائج")
             page.get_by_label("السبب كما يظهر في الفصل").fill("من لم يكمل سنة لا يعرف مدرسته بعد")
@@ -183,9 +203,7 @@ def main():
             expect(last).to_contain_text(f"العدد من 186 إلى {186 - new}")
             assert len(numbers()) == 5 and not set(at_first) & set(numbers()), (at_first, numbers())
             fits("5-results")
-            button("احفظ الفصل في Word").click()
-            page.get_by_text("تم الحفظ").wait_for()
-            text = "\n".join(p.text for p in Document(word).paragraphs)
+            text, _ = in_word()
             for words in ("تعديلات بعد الاطلاع على النتائج الأولى", f"من 186 إلى {186 - new}", "وسبب ذلك: من لم يكمل سنة لا يعرف مدرسته بعد", "لذلك تُعد نتيجتها استكشافية"):
                 assert words in text, (words, text)
 
@@ -202,11 +220,14 @@ def main():
             expect(page.locator(".ch-request")).to_contain_text("تعليق المشرف")
             send.click()
             expect(change).to_contain_text("تتغير فقرات محور «الرضا الوظيفي»")
-            expect(change).to_contain_text("يُعاد حساب 4 تحليلات")
+            expect(change).to_contain_text("يُعاد حساب 5 تحليلات")
+            # The reliability of the axis is one of its new items, and the two others stay.
+            expect(change).to_contain_text("يُحسب ثبات «الرضا الوظيفي» من فقراته الجديدة")
             shot("6-comment")
             button("موافق، نفّذ التغييرات").click()
             button("شاهد النتائج").click(timeout=120000)
             second = numbers()
+            assert of_leaving() == 0, "an old reliability stayed in the chapter"
 
             # 6. Back to before each change, one after the other.
             button("ارجع إلى ما قبل هذا التعديل").click()
@@ -216,6 +237,7 @@ def main():
             expect(last).to_have_count(0, timeout=60000)
             expect(rows).to_have_count(5)
             assert numbers() == at_first, (numbers(), at_first)
+            assert of_leaving() == described, "the first reliability did not come back"
             shot("7-back")
 
             # 7. Two answers become one group. Only the results that use the column are made again, and the way back is open.
@@ -225,7 +247,7 @@ def main():
             send.click()
             expect(change).to_contain_text("في «المؤهل العلمي» تصبح «دكتوراه»، «ماجستير» فئة واحدة: «دراسات عليا»")
             expect(change).to_contain_text("مجموعات «المؤهل العلمي» تصبح 2 بدلًا من 3")
-            expect(change).to_contain_text("يُعاد حساب تحليل واحد")
+            expect(change).to_contain_text("يُعاد حساب تحليلين")
             expect(button("موافق، نفّذ التغييرات")).to_be_enabled()
             fits("8-groups")
             page.get_by_role("button", name="عدّل: في «المؤهل العلمي»").click()
@@ -235,11 +257,16 @@ def main():
             button("شاهد النتائج").click(timeout=120000)
             third = numbers()
             assert len(third) == len(at_first) and sum(a != b for a, b in zip(third, at_first)) == 1, (at_first, third)
-            word.unlink()
-            button("احفظ الفصل في Word").click()
-            page.get_by_text("تم الحفظ").wait_for()
-            text = "\n".join(p.text for p in Document(word).paragraphs)
-            for words in ("جُمعت في «المؤهل العلمي» هذه الإجابات وتُحسب إجابة واحدة باسم «دراسات عليا»: «دكتوراه»، «ماجستير»",):
+            # The chapter tells this change without a reason, and only the person has it.
+            page.locator(".page-header .link").click()
+            page.wait_for_timeout(600)
+            expect(needs).to_contain_text("سبب أحد التعديلات")
+            shot("11-needs")
+            needs.get_by_label("السبب كما سيُكتب في الفصل").fill("عدد حملة الدكتوراه قليل")
+            button("احفظ السبب").click()
+            expect(needs).not_to_contain_text("سبب أحد التعديلات")
+            text, _ = in_word()
+            for words in ("وسبب ذلك: عدد حملة الدكتوراه قليل", "جُمعت في «المؤهل العلمي» هذه الإجابات وتُحسب إجابة واحدة باسم «دراسات عليا»: «دكتوراه»، «ماجستير»",):
                 assert words in text, (words, text)
             button("ارجع إلى ما قبل هذا التعديل").click()
             expect(last).to_have_count(0, timeout=60000)
@@ -261,6 +288,33 @@ def main():
             button("لا تغيّر شيئًا").click()
             expect(rows).to_have_count(5)
             assert len(first.seen) == sent, "the assistant is off"
+
+            # 9. What the chapter lacks is found without the assistant, and added after a look and a yes.
+            button("افتح الفصل كاملًا").click()
+            before = page.locator(".ch-before")
+            expect(before.locator("input:checked")).to_have_count(5)
+            before.locator("label").first.locator("input").uncheck()
+            before.locator("label").nth(2).locator("input").uncheck()
+            lacks = page.locator(".cn")
+            expect(lacks).to_contain_text("وصف العينة")
+            lacks.scroll_into_view_if_needed()
+            fits("12-lacks")
+            button("أضفه إلى الفصل").click()
+            page.get_by_role("heading", name="ما الذي سيتغير؟").wait_for()
+            expect(page.locator(".ch-honest")).to_have_count(0)
+            fits("13-adding")
+            button("موافق، نفّذ التغييرات").click()
+            button("شاهد النتائج").click(timeout=120000)
+            expect(needs).not_to_contain_text("أضفه إلى الفصل")
+            assert numbers() == at_first and len(first.seen) == sent, "a description changed a result, or something was sent"
+            needs.scroll_into_view_if_needed()
+            fits("14-added")
+            button("اختر التحليل: الفرضية الخامسة").click()
+            expect(page.locator(".ch-words")).to_contain_text(first.HYPOTHESES[4])
+            fits("15-first-analysis")
+            button("لا تغيّر شيئًا").click()
+            button("اكتبه في الفصل").click()
+            expect(page.locator(".ch-comment").first).to_be_focused()
 
             assert not errors, errors
         print("Requests: all checks passed. Screenshots:", SHOTS)
