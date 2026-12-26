@@ -34,10 +34,10 @@ it("saves the work that still waits on the start page with the results", async (
   const offer = session({ preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } });
   const t = theses({ path: "/a.tsout" }, { offer });
   await act(() => t.current.save());
-  expect(saveTo).toHaveBeenCalledWith("/a.tsout", offer, null);
+  expect(saveTo).toHaveBeenCalledWith("/a.tsout", offer, null, "changed");
   await act(() => t.current.saveElsewhere());
   expect(pickPlace.mock.lastCall?.[1]).toBe("/a.tsout");
-  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", offer, null);
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", offer, null, "chosen");
 });
 
 it("counts the preparation and the choices as changes, and looking at the same work as none", () => {
@@ -67,6 +67,16 @@ it("offers another place when the one of the thesis is gone, and goes on only wh
   expect(openFrom).toHaveBeenCalledWith("/b.tsout");
 });
 
+it("says whether there is anything to save on the way to another thesis, so that a newer file can stay", async () => {
+  const own = session();
+  const opened = theses({ path: "/a.tsout", work: own }, { snapshot: own });
+  await act(() => opened.current.open("/b.tsout"));
+  expect(saveTo.mock.lastCall?.[3]).toBe("same");
+  const changed = theses({ path: "/a.tsout", work: own, unsaved: true }, { snapshot: own });
+  await act(() => changed.current.open("/b.tsout"));
+  expect(saveTo.mock.lastCall?.[3]).toBe("changed");
+});
+
 it("never gives a thesis the data that was only looked at beside it", async () => {
   const own = session();
   const shelf = parked(NO_SHELF, own);
@@ -75,7 +85,7 @@ it("never gives a thesis the data that was only looked at beside it", async () =
   const t = theses({ path: "/stick/a.tsout", work: own, workId: shelf.open, shelf }, { snapshot: beside });
   await act(() => t.current.open("/b.tsout"));
   await act(() => t.current.answer("save"));
-  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", own, shelf.open);
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", own, shelf.open, "chosen");
   expect(openFrom).toHaveBeenCalledWith("/b.tsout");
 });
 
@@ -83,7 +93,7 @@ it("goes on in a copy under a new name, and names a first file after its data", 
   const t = theses({ path: "C:\\رسائل\\a.tsout" }, { snapshot: session() });
   await act(() => t.current.saveAs());
   expect(pickPlace.mock.lastCall?.[1]).toBe("C:\\رسائل\\a - copy.tsout");
-  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", session(), expect.any(String));
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", session(), expect.any(String), "chosen");
   const first = theses({}, { offer: session() });
   await act(() => first.current.save());
   expect(pickPlace.mock.lastCall?.[1]).toBe("f.tsout");

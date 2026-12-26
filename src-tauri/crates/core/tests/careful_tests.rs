@@ -292,3 +292,46 @@ fn one_table_has_the_same_answer_in_both_analyses_of_categories() {
     let other = cell(&choices, "choice_tests", "V2", "p_holm").unwrap();
     assert!((one - other).abs() < 1e-12 && one < 0.05);
 }
+
+#[test]
+fn rows_that_go_together_are_not_called_independent_people() {
+    if !has_r() {
+        return;
+    }
+    // One manager (1) and one deputy (2) of each of 40 branches, and a deputy who is missing in two more.
+    let mut chance = chance();
+    let rows = (0..42).flat_map(|branch| {
+        let level = (chance() * 3.0).round();
+        let both = if branch < 40 { 2 } else { 1 };
+        (1..=both)
+            .map(|role| {
+                vec![
+                    f64::from(branch + 100),
+                    f64::from(role),
+                    level + (chance() * 2.0).round(),
+                    (chance() * 40.0).round(),
+                ]
+            })
+            .collect::<Vec<_>>()
+    });
+    let names = ["branch", "role", "freedom", "age"];
+    let long = csv(&names, rows);
+    let ask = |data: &Dataset| {
+        let compare = json!({ "analysis": "compare_groups", "outcome": "V3", "group": "V2" });
+        notes(&run(data, compare), "matched_rows")
+    };
+    assert_eq!(ask(&long), ["V1"]);
+    // The branch is then a group of many people, and nobody has a partner.
+    let ordinary = csv(
+        &names,
+        (0..80).map(|i| {
+            vec![
+                f64::from(i % 8),
+                f64::from(1 + i % 2),
+                f64::from(i % 5),
+                f64::from(20 + i % 23),
+            ]
+        }),
+    );
+    assert!(ask(&ordinary).is_empty());
+}

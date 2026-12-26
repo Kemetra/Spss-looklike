@@ -113,7 +113,7 @@ export const PublishView: React.FC<{
             </label>
           )}
         </div>
-        <Disclosure title={tx("What is in it", "محتوى الملف")} hint={tx(`${page.tables.length} of ${offered.length} tables`, `${page.tables.length} من ${offered.length} جدول`)}>
+        <Disclosure title={tx("What is in it", "محتوى الملف")} hint={tx(`${page.tables.length} of ${offered.length} tables`, `الجداول: ${page.tables.length} من ${offered.length}`)}>
           {tick(tx("The sentences", "الجمل المكتوبة"), choice.sentences, (sentences) => set({ sentences }))}
           {whole.figures && whole.figures.length > 0 && tick(tx("The drawings", "الرسوم"), choice.drawings, (drawings) => set({ drawings }))}
           {tick(tx("Notes on the method", "ملاحظات على الطريقة"), choice.notes, (notes) => set({ notes }))}

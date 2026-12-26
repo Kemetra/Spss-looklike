@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
-import { Words, inLines } from "./Words";
+import { Words, inLines, sizeOfName } from "./Words";
 
 type Structure = Extract<ReportFigure, { type: "structure" }>;
 export type Point = readonly [x: number, y: number];
@@ -110,11 +110,12 @@ export function drawStructure<P extends { from: number; to: number }>(count: num
 
 /** The name of an axis in the middle of its shape, with its note under it. */
 export const Named: React.FC<{ name: string; note: string; x: number; y: number; room?: number }> = ({ name, note, x, y, room = BOX.w - 24 }) => {
-  if (!note) return <Words text={name} x={x} y={y} room={room} size={14} weight={600} />;
-  const two = inLines(name, room, 2, 14, 600).length > 1;
+  const own = sizeOfName(name, room, 600);
+  if (!note) return <Words text={name} x={x} y={y} {...own} weight={600} />;
+  const two = inLines(name, own.room, 2, own.size, 600).length > 1;
   return (
     <>
-      <Words text={name} x={x} y={two ? y - 8 : y - 9} room={room} size={two ? 13 : 14} weight={600} />
+      <Words text={name} x={x} y={two ? y - 8 : y - 9} room={own.room} size={two ? Math.min(13, own.size) : own.size} weight={600} />
       <Words className="path-note" text={note} x={x} y={two ? y + 18 : y + 11} room={room} most={1} size={12} />
     </>
   );

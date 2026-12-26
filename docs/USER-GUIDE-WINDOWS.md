@@ -100,6 +100,8 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 | Compare two groups; the averages on the page equal those worked out from the Excel file | Checked |
 | Save the table in Word through the Windows save window; the averages are in the file | Checked (read by a program, not by Word) |
 | Install again over the first; the work continues | Checked |
+| A second analysis, and the thesis saved through the Windows save window; after installing again, that file opens with both results | Checked |
+| Start the app a second time while it is open: a message, and one window stays | Checked |
 | WebView2 removed afterwards: a message says what is missing | Checked |
 | Remove the app; the Excel and Word files stay | Checked |
 | Demo study in the installed app on a machine that already has R and WebView2 | Checked |

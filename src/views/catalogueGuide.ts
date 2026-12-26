@@ -138,7 +138,7 @@ export const GUIDE: Record<Kind, Guide> = {
   },
   repeated: {
     method: ["Paired t test and repeated measures ANOVA, or ranks", "اختبار ت للعينات المترابطة والقياسات المتكررة، أو الرتب"],
-    needs: ["The same measure of the same people, one column for each time", "القياس نفسه للأشخاص أنفسهم، وعمود لكل مرة"],
+    needs: ["The same measure of the same people, one column for each time, or of pairs, one column for each of the two", "القياس نفسه للأشخاص أنفسهم، وعمود لكل مرة، أو لأزواج، وعمود لكل طرف"],
     gives: ["The change with its interval and size, and which times differ", "التغير مع فترة الثقة وحجمه، وأي المرات مختلفة"],
     mind: ["Without a second group, time itself may explain the change.", "من غير مجموعة ثانية قد يكون الوقت نفسه هو السبب."],
   },

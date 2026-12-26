@@ -176,8 +176,8 @@ const difference: Question = {
       next: { kind: "mixed_design", why: ["It asks whether one group changed more than the other. The change of one group alone cannot answer that.", "يسأل هل تغيرت مجموعة أكثر من الأخرى. وتغير مجموعة واحدة وحدها لا يجيب عن ذلك."] },
     },
     {
-      text: ["The same people, more than once", "نفس الأشخاص أكثر من مرة"],
-      example: ["Before and after a course", "قبل البرنامج وبعده"],
+      text: ["The same people more than once, or pairs", "نفس الأشخاص أكثر من مرة، أو أزواج"],
+      example: ["Before and after a course, or a manager and the deputy", "قبل البرنامج وبعده، أو المدير ونائبه"],
       next: {
         ask: ["What was measured each time?", "ما الذي قيس في كل مرة؟"],
         options: [

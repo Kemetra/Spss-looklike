@@ -1063,12 +1063,12 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     let path = dir.path().join("مخرجات.tsout");
     let path = path.to_str().unwrap();
     let doc = |n: f64| json!({ "format": "thesis-studio-output", "v": 1, "items": [n] });
-    svc.save_output_file(path, &doc(0.1 + 0.2)).unwrap();
+    svc.save_output_file(path, &doc(0.1 + 0.2), None).unwrap();
     assert_eq!(svc.open_output_file(path).unwrap(), doc(0.1 + 0.2));
-    svc.save_output_file(path, &doc(2.0)).unwrap();
+    svc.save_output_file(path, &doc(2.0), None).unwrap();
     // A name as long as a disk allows leaves no room for a longer one beside it.
     let long = dir.path().join(format!("{}.tsout", "ر".repeat(124)));
-    svc.save_output_file(long.to_str().unwrap(), &doc(2.0))
+    svc.save_output_file(long.to_str().unwrap(), &doc(2.0), None)
         .unwrap();
     assert_eq!(svc.open_output_file(path).unwrap(), doc(2.0));
     // Only these two files: no half-written copy stays behind, whatever its name.
@@ -1095,17 +1095,21 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
     );
     // A data file can never be overwritten by mistake.
     assert!(svc
-        .save_output_file(dir.path().join("data.sav").to_str().unwrap(), &doc(1.0))
+        .save_output_file(
+            dir.path().join("data.sav").to_str().unwrap(),
+            &doc(1.0),
+            None
+        )
         .is_err());
 
     // Settings have a name of their own, and neither file passes for the other.
     let mine = dir.path().join("إعداداتي.tsset");
     let mine = mine.to_str().unwrap();
     let settings = |v: u64| json!({ "format": "thesis-studio-settings", "v": v, "textSize": 115 });
-    svc.save_output_file(mine, &settings(1)).unwrap();
+    svc.save_output_file(mine, &settings(1), None).unwrap();
     assert_eq!(svc.open_output_file(mine).unwrap(), settings(1));
-    assert!(svc.save_output_file(mine, &doc(1.0)).is_err());
-    svc.save_output_file(mine, &settings(2)).unwrap();
+    assert!(svc.save_output_file(mine, &doc(1.0), None).is_err());
+    svc.save_output_file(mine, &settings(2), None).unwrap();
     assert_eq!(code(svc.open_output_file(mine)), "output_newer");
     std::fs::write(mine, doc(1.0).to_string()).unwrap();
     assert_eq!(code(svc.open_output_file(mine)), "output_unreadable");
@@ -1669,6 +1673,39 @@ fn sem_explains_models_that_cannot_work() {
     assert_eq!(code(&two, &r), "too_many_unknowns");
     let circle = sem_request(&data, &[[0, 1], [1, 0]], &THREE_EACH, &[]);
     assert_eq!(code(&circle, &r), "model_circle");
+}
+
+/// With 17 people, half of the drawn samples have no solution. Searching each of them to the end took longer
+/// than the app waits, so the person got no result at all. The app draws 5,000; this draws 300.
+#[test]
+fn sem_with_few_people_gives_up_on_a_sample_in_time() {
+    let Some(r) = rscript() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/r_bridge");
+    for file in std::fs::read_dir(scripts).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let answers = "V1,V2,V3,V4,V5,V6 1,2,2,1,1,1 4,3,4,5,5,3 5,4,4,1,1,4 4,1,2,3,3,1 1,3,2,3,3,4 \
+        3,2,3,3,3,5 5,5,4,5,5,4 2,2,5,3,1,5 3,5,1,3,4,3 1,1,1,1,2,2 5,5,5,4,5,4 3,3,5,2,3,3 \
+        5,5,4,2,3,5 2,2,1,1,3,2 5,4,1,3,1,2 4,1,5,4,3,3 5,2,5,4,1,4 ";
+    std::fs::write(dir.path().join("data.csv"), answers.replace(' ', "\n")).unwrap();
+    let choices = "constructs=A,B items_A=V1,V2,V3 items_B=V4,V5,V6 paths=A:B samples=300";
+    let ran = std::process::Command::new(r)
+        .current_dir(dir.path())
+        .args(["--vanilla", "analyze_data.R", "sem"])
+        .args(choices.split(' '))
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{ran:?}");
+    let result = std::fs::read_to_string(dir.path().join("result.csv")).unwrap();
+    let said = |note: &str| {
+        let at = format!("\"_note\",\"{note}\",\"value\",\"");
+        let rest = result.split_once(&at).map(|(_, rest)| rest)?;
+        rest.split('"').next()?.parse::<u32>().ok()
+    };
+    assert_eq!(said("boot_samples"), Some(300));
+    assert!((100..150).contains(&said("boot_dropped").unwrap()));
 }
 
 /// Two axes of four items in two schools. In the second, `belong3` is answered higher by everyone.
@@ -2287,8 +2324,8 @@ fn a_list_too_large_to_open_again_is_not_saved() {
     let path = path.to_str().unwrap();
     let svc = AppService::open_in_memory(None).unwrap();
     let doc = |n: usize| serde_json::json!({"format": "thesis-studio-output", "v": 1, "items": ["x".repeat(n)]});
-    svc.save_output_file(path, &doc(10)).unwrap();
-    let refused = svc.save_output_file(path, &doc(101 * 1024 * 1024));
+    svc.save_output_file(path, &doc(10), None).unwrap();
+    let refused = svc.save_output_file(path, &doc(101 * 1024 * 1024), None);
     assert_eq!(error_code(refused), "output_too_large");
     assert_eq!(svc.open_output_file(path).unwrap(), doc(10));
 }

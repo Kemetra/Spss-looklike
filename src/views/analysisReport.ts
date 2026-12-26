@@ -6,7 +6,7 @@ import { describePairs, pairsOf } from "./pairs";
 import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
-import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof } from "./testsReport";
+import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
@@ -1191,6 +1191,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `Some of the same answers stand in both of these: ${x}. Part of their relationship comes from that alone.`,
       `بعض الإجابات نفسها داخلة في الاثنين: ${x}. وجزء من العلاقة بينهما يأتي من ذلك وحده.`,
     ],
+    matched_rows: (x) => [
+      `These rows go together by “${x}”, which has one row in each group. If they are pairs, such as the manager and the deputy of one branch or one person at two times, they are not independent, and this test does not allow for that. Put each “${x}” in one row first, in step 3 of “Prepare the questionnaire”. Then compare its columns with “Same people measured more than once”.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فلكل واحد منه صف في كل مجموعة. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فهي ليست مستقلة، وهذا الاختبار لا يراعي ذلك. اجعل كل «${x}» في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان». ثم قارن أعمدته بتحليل «نفس الأشخاص أكثر من مرة».`,
+    ],
     few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
     many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.`],
     most_missing: (x) => [`The column with the most missing answers: ${x}.`, `أكثر عمود فيه إجابات ناقصة: ${x}.`],
@@ -1241,7 +1245,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       return [text];
     });
   // These say how to read everything after them.
-  const before = ["file_weight", "part_of_whole", "same_answers"];
+  const before = ["file_weight", "matched_rows", "part_of_whole", "same_answers"];
   paragraphs.unshift(...noteTexts(before));
   paragraphs.push(...noteTexts(Object.keys(NOTES).filter((code) => !before.includes(code))));
 
@@ -1696,7 +1700,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
       : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
-  const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : TITLES[typed ? "published" : find("share_change") ? "change" : result.analysis]);
+  const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : (!typed && pairedTitle(result)) || TITLES[typed ? "published" : result.analysis]);
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : "";
   const facts: [string, string][] = [
     ...(result.fileName ? [[L(typed ? ["Source", "المصدر"] : ["Data file", "ملف البيانات"]), `${result.fileName}${sheet}`] as [string, string]] : []),

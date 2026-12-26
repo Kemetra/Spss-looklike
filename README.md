@@ -10,6 +10,7 @@ Local-first desktop research workspace (Tauri 2 + React 19 + TypeScript + Vanill
 - [UX Specification & Visual System](docs/UX-SPECIFICATION.md)
 - [Roadmap & Implementation Ledger](docs/ROADMAP-AND-LEDGER.md)
 - [Acceptance Matrix & F–J Depth Matrix](docs/ACCEPTANCE-MATRIX.md)
+- [Verification matrix of the analyses](docs/VERIFICATION-MATRIX.md) — what each number was compared with, and what was not tried
 - [Windows User & Launch Guide](docs/USER-GUIDE-WINDOWS.md)
 - [Adapter Authoring Guide](docs/ADAPTER-AUTHORING-GUIDE.md)
 

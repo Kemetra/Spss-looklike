@@ -19,7 +19,7 @@ import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { explainOutputError } from "../i18n/outputs";
 import { mapChangeText } from "../i18n/mapChange";
 import { thesisMapText } from "../i18n/thesisMap";
-import { useLook } from "../look";
+import { setText, useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Hypothesis } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
@@ -102,7 +102,7 @@ export const MapResults: React.FC<{
   }, [entry, shown, locale]);
   // The list says the hypothesis itself, and the small print goes with the tables that it is about.
   const said = entry && d.says(entry.h.kind === "question" ? "question" : "hypothesis", entry.h.text.trim());
-  const texts = blocks.flatMap((b) => (b.type === "text" && b.tone !== "note" && b.text !== said && b.text !== d.toWrite && b.text !== d.toTest ? [{ ...b, pieces: piecesOf(b.text, places) }] : []));
+  const texts = blocks.flatMap((b) => (b.type === "text" && b.tone !== "note" && b.text !== said && b.text !== d.toWrite && b.text !== d.toTest ? [{ ...b, pieces: piecesOf(setText(b.text), places) }] : []));
   const numbers = texts.flatMap((b) => b.pieces.filter((p) => p.place));
   const [picked, setPicked] = useState<{ of: string; block: number; piece: number } | null>(null);
   const road = useRef<HTMLDivElement>(null);
@@ -125,9 +125,10 @@ export const MapResults: React.FC<{
   const [asks] = useState(() => loadAiSettings().on);
   const stale = tested.some((e) => e.linked.some((l) => isItemOutOfDate(l.item, data, today.files)));
 
+  const rowOf = (h: Hypothesis) => map?.rows.find((r) => sameHypothesis(r.text, h.text));
+  const failedOf = (h: Hypothesis) => rowOf(h)?.steps.find((s) => s.state === "failed");
   const whyNot = (h: Hypothesis): React.ReactNode => {
-    const row = map?.rows.find((r) => sameHypothesis(r.text, h.text));
-    const failed = row?.steps.find((s) => s.state === "failed");
+    const [row, failed] = [rowOf(h), failedOf(h)];
     if (failed) return `${t.notTestedFailed} ${explainError(failed.error, locale)}`;
     const lacks = row?.lacks || h.lacks;
     return lacks ? t.notTestedLacks(lacks) : t.notTested;
@@ -236,8 +237,7 @@ export const MapResults: React.FC<{
                       piece.place ? (
                         <PressNumber key={p} text={piece.text} label={t.source(piece.text)} pressed={piece === now} onPress={() => press(b, p)} />
                       ) : (
-                        // A statistic does not break before its number.
-                        <React.Fragment key={p}>{piece.text.replace(/ ([=<>≤≥]) $/, "\u00a0$1\u00a0")}</React.Fragment>
+                        <React.Fragment key={p}>{piece.text}</React.Fragment>
                       ),
                     )}
                   </bdi>
@@ -272,7 +272,7 @@ export const MapResults: React.FC<{
         nameOf={(h) => entries.find((e) => e.h.id === h.id)?.name ?? ""}
         busy={busy || change.going}
         onAdd={change.complete}
-        onChoose={(h) => change.choose(h.id)}
+        onChoose={(h) => change.choose(h.id, failedOf(h)?.choices)}
         onAsk={asks ? change.begin : null}
         onReason={change.explain}
         onWrite={(h) => onChapter(h.id)}

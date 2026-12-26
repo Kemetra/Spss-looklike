@@ -255,7 +255,7 @@ describe("an answer about the study", () => {
 
 describe("the check of a chapter", () => {
   it("shows the sentence, why, and a wording to copy", async () => {
-    ask.mockResolvedValue({ type: "review", findings: [{ paragraph: 1, quote: "This proves it.", kind: "proof", why: "Too sure.", better: [{ text: "This suggests it.", unverified: false }] }], dropped: 1 });
+    ask.mockResolvedValue({ type: "review", findings: [{ paragraph: 1, quote: "This proves it.", kind: "proof", why: [{ text: "Too sure, with p = ", unverified: false }, { text: ".73", unverified: true }], better: [{ text: "This suggests it.", unverified: false }] }], dropped: 1 });
     render(<ReviewPanel settings={on} report={null} results={[]} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "One.\n\nThis proves it." } });
     fireEvent.click(screen.getByText("Check the text"));
@@ -263,6 +263,8 @@ describe("the check of a chapter", () => {
     await screen.findByText("This suggests it.");
     expect(sent<"review">().paragraphs).toEqual(["One.", "This proves it."]);
     expect(screen.getByText("Too certain")).toBeInTheDocument();
+    expect(screen.getByText(".73", { selector: "mark" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(".73");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Other." } });
     expect(screen.getByText("The text has changed since this check.")).toBeInTheDocument();
   });

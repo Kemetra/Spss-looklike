@@ -91,7 +91,9 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
   const numbered = (title: string, i: number, all: number) => (all > 1 ? `${title} ${L(`(${i + 1} of ${all})`, `(${i + 1} من ${all})`)}` : title);
   const kinds = new Set(parts.map(({ h }) => h.kind === "question"));
   const asked = pages(parts.map(({ h, name }) => `${name}: ${h.text.trim()}`), lineHeight, ROOM).map((lines, i, all) => slide(numbered(d.stated(kinds), i, all.length), { lines }));
-  const decided = parts.filter(({ h, linked }) => h.kind !== "question" && linked.length > 0);
+  // A hypothesis that was stated and not tested yet says so here, as it does in the chapter.
+  const stated = parts.filter(({ h }) => h.kind !== "question");
+  const decided = stated.some(({ linked }) => linked.length > 0) ? stated : [];
   const [hypothesis, , numbersHead, decision] = d.summaryHeads;
   const decisions = pages(
     decided.map(({ h, name, linked }) => decisionRow(name, h, linked, locale, d)).map(([what, , stats, short]) => [what, stats, short]),

@@ -138,10 +138,11 @@ describe("the papers of a thesis", () => {
     const about = slides.filter((s) => s.note.startsWith("Hypothesis 2"));
     expect(about.at(-1)!.note).toContain("τb = 0.334");
     expect(about.every((s) => !s.table)).toBe(true);
-    // The decisions are those of the chapter, and what has no result yet is not among them.
+    // The decisions are those of the chapter, also for what has no result yet.
     const decided = slides.find((s) => s.title === "Decisions on the hypotheses")!.table!;
     const inChapter = buildChapter(chapter, all, DEFAULT_LOOK, "en").blocks!.flatMap((b) => (b.type === "table" && b.title.includes("Decisions on the hypotheses") ? b.rows : []));
-    expect(decided.rows).toEqual(inChapter.filter((r) => !r[0].startsWith("Hypothesis 3")).map(([what, , stats, short]) => [what, stats, short]));
+    expect(decided.rows).toEqual(inChapter.map(([what, , stats, short]) => [what, stats, short]));
+    expect(decided.rows.at(-1)).toEqual(["Hypothesis 3: There are differences in mean ease by gender.", "", "Not tested yet"]);
     expect(slides.at(-2)).toMatchObject({ title: "What the results mean", lines: [`${explain(regression.result, "en").ask} - a clear answer`, "[What this means for the field, and its limits]"] });
   });
 

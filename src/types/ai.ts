@@ -111,7 +111,7 @@ export interface AiFinding {
   paragraph: number;
   quote: string;
   kind: FindingKind;
-  why: string;
+  why: AiSegment[];
   better: AiSegment[];
 }
 

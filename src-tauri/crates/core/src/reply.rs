@@ -36,6 +36,10 @@ pub(crate) fn is_about(name: &str, kind: ColumnKind, cells: &[&str]) -> bool {
     if among(ONLY_PROGRAMS, &name) {
         return true;
     }
+    // For most columns of numbers the name has already said it.
+    if kind == ColumnKind::Numeric && !among(ALSO_QUESTIONS, &name) && !among(NUMBERS, &name) {
+        return false;
+    }
     let mut different = cells.to_vec();
     different.sort_unstable();
     different.dedup();

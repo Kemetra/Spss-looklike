@@ -367,6 +367,12 @@ describe("a map", () => {
     await press("Approve, and run 2 analyses");
     expect(await screen.findByText(/One analysis is complete/)).toBeInTheDocument();
     expect(screen.getByText(/Not tested, because the analysis did not run/)).toBeInTheDocument();
+    // Its form opens as it was approved, not empty.
+    await press("Choose the analysis: Hypothesis 1");
+    const editor = await screen.findByRole("group", { name: new RegExp(TEXTS[0]) });
+    expect(within(editor).getByLabelText(/^Analysis/)).toHaveValue("correlation");
+    expect(within(editor).getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    expect(within(editor).getByRole("button", { name: "Use it" })).toBeEnabled();
   });
 
   it("stays when nothing ran, because it says why", async () => {

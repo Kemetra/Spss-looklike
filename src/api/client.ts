@@ -195,7 +195,8 @@ export const api = {
   loadOutputsDraft: () => callBackend<unknown>("load_outputs_draft"),
   saveAnalysisHistory: (steps: HistoryStep[]) => callBackend<void>("save_analysis_history", { steps }),
   loadAnalysisHistory: () => callBackend<unknown>("load_analysis_history"),
-  saveOutputFile: (path: string, doc: OutputFile) => callBackend<void>("save_output_file", { path, doc }),
+  /** `replaces`: when the file was saved that this one takes the place of. Another one that is there by now stays. */
+  saveOutputFile: (path: string, doc: OutputFile, replaces: string | null = null) => callBackend<void>("save_output_file", { path, doc, replaces }),
   /** The settings have a file of their own kind, written and checked in the same way. */
   saveSettingsFile: (path: string, doc: SettingsFile) => callBackend<void>("save_output_file", { path, doc }),
   openOutputFile: (path: string) => callBackend<unknown>("open_output_file", { path }),

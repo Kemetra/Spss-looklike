@@ -6,6 +6,7 @@ import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
 import { mixedRow } from "./moreReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
+import { inOneRow } from "./testsReport";
 import { words } from "./thesisNumbers";
 
 /** A statistic breaks between its parts, not inside one. */
@@ -341,8 +342,9 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   if (result.analysis === "repeated") {
     const names = namesOf(find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians");
     const [a = "", b = ""] = names;
-    const two = { key: "same_people", names, label: L(`${a} against ${b}, the same people`, `${a} مقابل ${b} عند نفس الأشخاص`), directions: higher(a, b), ...mainSize() };
-    const many = { key: "same_people", names, label: L(`${names.join(", ")}, the same people`, `${names.join("، ")} عند نفس الأشخاص`), ...mainSize(), ...several(groupsOf(find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians"), pairsOf(pairsTable(result))) };
+    const [en, own] = inOneRow(result);
+    const two = { key: "same_people", names, label: L(`${a} against ${b}, ${en}`, `${a} مقابل ${b} عند ${own}`), directions: higher(a, b), ...mainSize() };
+    const many = { key: "same_people", names, label: L(`${names.join(", ")}, ${en}`, `${names.join("، ")} عند ${own}`), ...mainSize(), ...several(groupsOf(find(result, "repeated_stats") ? "repeated_stats" : "repeated_medians"), pairsOf(pairsTable(result))) };
     const [paired, anova, wilcoxon, friedman] = ["paired_test", "repeated_anova", "wilcoxon", "friedman"].map((id) => find(result, id));
     if (paired) byP(cell(paired, 0, "p"), { ...two, sign: signOf(cell(paired, 0, "diff")), ...ci(paired, 0, "diff", gap) }, part("t", "t", cell(paired, 0, "t"), [cell(paired, 0, "df")]));
     const gg = "greenhouse_geisser";

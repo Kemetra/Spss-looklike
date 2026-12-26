@@ -375,7 +375,7 @@ pub struct Finding {
     /// The words of the chapter, exactly.
     pub quote: String,
     pub kind: String,
-    pub why: String,
+    pub why: Vec<Segment>,
     pub better: Vec<Segment>,
 }
 
@@ -1853,7 +1853,7 @@ fn read_review(
             paragraph: place + 1,
             quote: quote.to_string(),
             kind: f.kind,
-            why: f.why.trim().to_string(),
+            why: check(f.why.trim(), &source),
             better: check(f.better.trim(), &source),
         });
     }

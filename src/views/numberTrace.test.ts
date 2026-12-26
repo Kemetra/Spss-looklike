@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { miniLines } from "../components/MiniResult";
+import { setText } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { numberPlaces, piecesOf, type NumberPlace } from "./numberTrace";
 import type { AnalysisItem } from "./outputs";
@@ -26,6 +27,11 @@ describe("the numbers of a sentence", () => {
     expect(traced("«Axis 0.15» and “class 12” and 0.153, 12%, V12, 12.5 and 0.99", places)).toEqual([]);
     const text = "Of 12 people, 0.15.";
     expect(piecesOf(text, places).map((p) => p.text).join("")).toBe(text);
+  });
+
+  it("are found in a bracket that stays in one piece", () => {
+    const text = setText("يزيدان معًا (\u200er = 0.15\u200e، \u200ep < .001\u200e).");
+    expect(piecesOf(text, places).map((p) => p.text)).toEqual(["يزيدان معًا \u2066(r\u00a0=\u00a0", "0.15", ",\u00a0p\u00a0<\u00a0.001)\u2069."]);
   });
 
   it("come from the tables as they are shown", () => {

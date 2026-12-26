@@ -19,8 +19,8 @@ use crate::order::{has_order, numbered};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::security::Contents;
 use crate::table_file::{
-    content, hidden_rows, names_below, notice, short_names, split, unmarked_utf16, without_result,
-    Content, Noticed, Reading, Table,
+    content, first_rows, hidden_rows, names_below, notice, short_names, split, unmarked_utf16,
+    without_result, Content, Noticed, Reading, Table,
 };
 use crate::written_numbers::{with_unit, Commas, DoubtfulNumber, Writing};
 
@@ -381,9 +381,10 @@ fn read_table_file(
         agreed: reading.decimal_comma,
     };
     let (mut table, mut noticed) = if looking {
-        let table = split(cells.grid.clone(), reading.header, reading.two_rows)?;
+        let first = first_rows(&cells.grid);
+        let table = split(cells.grid, reading.header, reading.two_rows)?;
         let asks = commas == Commas::default();
-        let noticed = notice(&cells.grid, &table, asks, reading.two_rows);
+        let noticed = notice(&first, &table, asks, reading.two_rows);
         (table, noticed)
     } else {
         let table = split(cells.grid, reading.header, reading.two_rows)?;

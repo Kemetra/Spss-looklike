@@ -15,6 +15,7 @@
 | **V2.1** | Pure-Rust APA 7 `.docx` & printable HTML5 export, SVG/3× PNG chart export, Onboarding Manifest Wizard + `scripts/generate_manifest.py`, Generic `custom_r_study` adapter (`study_config.json`), read-only `renv.lock` Environment Doctor + passport sealing, Linux+Windows GitHub Actions CI | `PASS` (Linux) / `NOT RUN` (Windows) | Rust `t17`, `t18`, `t19` PASS; Vitest 7/7 PASS; Playwright XML validation & E2E checks PASS; screenshots `13`, `17` inspected. |
 | **V2.2** | Interactive 5-column ECharts `LineageGraphChart` (RTL-aware), Global Evidence Search (excluding restricted CSV contents), `EvidenceTable` & artifact sidebar filters, `DiagnosticOverviewChart`, `ComparisonSensitivityChart` | `PASS` (Linux) | Rust `t20` PASS; Playwright checks & screenshots `14`, `15` inspected. |
 | **V3** | Advisory, opt-in, aggregate-only Explainer (`deterministic_offline` EN/AR default + `127.0.0.1` loopback-only pure-Rust HTTP LLM mode); restricted/binary/external-host blocking; save draft as separate human annotation | `PASS` (Linux) | Rust `t21` PASS; Playwright AR draft & annotation save verified; screenshot `16` inspected. |
+| **Quality round, 2026-12-26** | Numbers against other programs, interrupted work, four whole studies, files | `PASS` (Linux) / see the page for `NOT RUN` | [What was wrong, what holds it, what was measured](plans/2026-12-26-excellence-round.md); [verification matrix](VERIFICATION-MATRIX.md). |
 
 ## Value & Complexity Guard
 

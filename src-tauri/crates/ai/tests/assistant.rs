@@ -659,7 +659,7 @@ fn a_finding_must_quote_the_chapter() {
         "paragraphs": ["Training causes higher scores.", "The groups are equal. Training causes higher scores."],
         "results": [result("One", ".012")],
     }));
-    let finding = |paragraph: usize, quote: &str, kind: &str, better: &str| json!({"at": paragraph, "exact": quote, "kind": kind, "fault": "w", "rewrite": better});
+    let finding = |paragraph: usize, quote: &str, kind: &str, better: &str| json!({"at": paragraph, "exact": quote, "kind": kind, "fault": "The table has p = .012 and not .73.", "rewrite": better});
     let Reply::Review { findings, dropped } = told(
         &asked,
         json!({"findings": [
@@ -679,6 +679,8 @@ fn a_finding_must_quote_the_chapter() {
     );
     assert_eq!(findings[0].quote, "Training causes higher scores.");
     assert_eq!(marked(&findings[0].better), ["0.9"]);
+    // What is said about a sentence can hold an invented number too.
+    assert_eq!(marked(&findings[0].why), [".73"]);
 }
 
 #[test]

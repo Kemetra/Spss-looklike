@@ -1,21 +1,43 @@
-use crate::error::CoreResult;
+use crate::error::{CoreError, CoreResult};
 use crate::models::*;
-use rusqlite::{params, Connection, OptionalExtension};
-use std::path::Path;
+use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
+use std::path::{Path, PathBuf};
 
 pub struct SqliteStore {
     conn: Connection,
+    /// Where the damaged store is that this one took the place of.
+    pub damaged: Option<PathBuf>,
 }
 
 impl SqliteStore {
     /// Open or create the metadata-only SQLite store. Must live in app data dir, never inside study data.
+    /// A store that a power cut damaged would keep the app shut for ever, so it is set aside, never deleted.
     pub fn open(db_path: &Path) -> CoreResult<Self> {
+        match Self::open_as_it_is(db_path) {
+            Err(CoreError::Database(e))
+                if matches!(
+                    e.sqlite_error_code(),
+                    Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)
+                ) =>
+            {
+                let damaged = Some(set_aside(db_path)?);
+                let store = Self::open_as_it_is(db_path)?;
+                Ok(Self { damaged, ..store })
+            }
+            opened => opened,
+        }
+    }
+
+    fn open_as_it_is(db_path: &Path) -> CoreResult<Self> {
         if let Some(parent) = db_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let conn = Connection::open(db_path)?;
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
-        let store = Self { conn };
+        let store = Self {
+            conn,
+            damaged: None,
+        };
         store.migrate()?;
         Ok(store)
     }
@@ -23,7 +45,10 @@ impl SqliteStore {
     pub fn open_in_memory() -> CoreResult<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch("PRAGMA foreign_keys = ON;")?;
-        let store = Self { conn };
+        let store = Self {
+            conn,
+            damaged: None,
+        };
         store.migrate()?;
         Ok(store)
     }
@@ -522,4 +547,23 @@ impl SqliteStore {
         }
         Ok(out)
     }
+}
+
+/// Gives a store that cannot be opened another name, with the two files that SQLite keeps beside it.
+fn set_aside(db_path: &Path) -> CoreResult<PathBuf> {
+    let when = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let beside = |path: &Path, ending: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(ending);
+        PathBuf::from(name)
+    };
+    let aside = beside(db_path, &format!(".damaged-{when}"));
+    std::fs::rename(db_path, &aside)?;
+    for ending in ["-wal", "-shm"] {
+        let extra = beside(db_path, ending);
+        if extra.exists() {
+            std::fs::rename(extra, beside(&aside, ending))?;
+        }
+    }
+    Ok(aside)
 }
