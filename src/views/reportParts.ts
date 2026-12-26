@@ -307,6 +307,32 @@ export interface Marks {
   legend?: string;
 }
 
+/** Every value at which the tables or the sentences begin to say something else about a number. */
+const GUIDES: Record<string, number[]> = {
+  ...Object.fromEntries(["alpha", "alpha_std", "omega", "kr20", "rho_a", "rho_c", "rho_c_std"].map((k) => [k, [0.7, 0.95]])),
+  ...Object.fromEntries(["cfi", "tli", "cfi_robust", "tli_robust"].map((k) => [k, [0.9, 0.95]])),
+  ...Object.fromEntries(["rmsea", "rmsea_robust"].map((k) => [k, [0.06, 0.08]])),
+  ...Object.fromEntries(["d", "cohen_d"].map((k) => [k, [0.2, 0.5, 0.8]])),
+  ...Object.fromEntries(["r", "phi", "steps_d"].map((k) => [k, [0.1, 0.3, 0.5]])),
+  ...Object.fromEntries(["kmo", "msa"].map((k) => [k, [0.5, 0.6]])),
+  loading: [0.7],
+  ave: [0.5],
+  htmt: [0.85, 0.9],
+  srmr: [0.08],
+  f2: [0.02, 0.15, 0.35],
+  vif: [5, 10],
+  partial_eta2: [0.01, 0.06, 0.14],
+  kappa: [0.2, 0.4, 0.6, 0.8],
+  icc: [0.5, 0.75, 0.9],
+  discrimination: [0.2],
+  consistency: [0.9],
+  ron: [0.5],
+};
+/** The standardised estimate of an item is its loading. */
+export const guideKey = (table: string, key: string) => (table === "sem_loadings" && key === "beta" ? "loading" : key);
+/** Whether the size of a number still reads the same after it was rounded: above, on or below each guide. */
+export const sameSide = (key: string, size: number, shown: number) => (GUIDES[key] ?? []).every((g) => Math.sign(size - g) === Math.sign(shown - g));
+
 /** Marks for the numbers of one table, and what they mean. `keys` says what kind of number each cell holds. */
 export function marksOf(id: string, numbers: (number | null)[][], keys: string[][], isP: (key: string) => boolean, locale: "ar" | "en"): Marks {
   const guided = GUIDED[id] ?? [];
@@ -316,8 +342,7 @@ export function marksOf(id: string, numbers: (number | null)[][], keys: string[]
   const mark = (key: string, kind: CellMark) => (seen.add(key), kinds.add(kind), kind);
   const marks = numbers.map((row, r) =>
     row.map((v, c): CellMark | null => {
-      // The standardised estimate of an item is its loading.
-      const key = id === "sem_loadings" && keys[r][c] === "beta" ? "loading" : keys[r][c];
+      const key = guideKey(id, keys[r][c]);
       if (v === null) return null;
       if (isP(key)) return v < 0.05 ? mark("p", effects ? "good" : "clear") : effects ? mark("p", "unclear") : null;
       if (!guided.includes(key) || !(key in LOWEST || key in HIGHEST)) return null;

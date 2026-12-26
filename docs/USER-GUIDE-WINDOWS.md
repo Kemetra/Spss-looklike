@@ -15,6 +15,7 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 7. اضغط **احفظ في Word** واختر مكان الملف.
 8. افتح قائمة **ملف** فوق واضغط **احفظ الرسالة**، واكتب اسمًا لرسالتك. كل رسالة ملف وحدها، والقائمة نفسها تفتح رسالة أخرى أو تبدأ واحدة جديدة.
 9. لتجرّب طريقة أخرى على نفس البيانات (مثلًا الإناث فقط)، افتح **بياناتي** واضغط **اعمل نسخة**. النسخة داخل الرسالة فقط، وملفك الأصلي لا يتغير، وكل نتيجة تقول من أي نسخة جاءت.
+10. لو كليتك تطلب شكلًا معينًا، افتح **ملف** ثم **إعدادات هذه الرسالة**، واختر شكل الجداول وعدد الأرقام بعد العلامة والنجوم. الاختيارات تُحفظ مع هذه الرسالة وحدها.
 
 شغلك محفوظ: في المرة التالية اضغط **أكمل التحليل** في الصفحة الأولى. ولتثبيت نسخة جديدة شغّل ملفها فوق القديمة.
 
@@ -28,6 +29,8 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 6. Choose the questions and run. The result appears beside the choices.
 7. Save the result in Word.
 8. Open the **File** menu at the top, press **Save the thesis** and give your thesis a name. Each thesis is a file of its own, and the same menu opens another one or starts a new one.
+9. To try the same data another way (only the women, for example), open **My data** and press **Make a copy**. The copy is inside the thesis only, your own file never changes, and each result says which copy it came from.
+10. If your faculty asks for a certain look, open **File**, then **Settings of this thesis**, and choose the look of the tables, the decimals and the stars. They are saved with this thesis alone.
 
 Your work is kept: next time, continue from the first page. To update, run the new installer over the old one.
 

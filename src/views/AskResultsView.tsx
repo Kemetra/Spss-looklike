@@ -8,6 +8,7 @@ import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import { assistantText } from "../i18n/assistant";
 import type { AiReply, AiSentence, AiTask } from "../types/ai";
+import { useLook } from "../look";
 import { titleOf } from "./outputExport";
 import type { OutputItem } from "./outputs";
 import { resultsForAi } from "./resultsForAi";
@@ -42,7 +43,9 @@ export const AskResultsView: React.FC<{
   const t = assistantText[locale].ask;
   const [ai] = useState(loadAiSettings);
   const shown = useItemsShown(items);
-  const results = useMemo(() => resultsForAi(shown, locale), [shown, locale]);
+  const look = useLook();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- The numbers in it are written as the look says.
+  const results = useMemo(() => resultsForAi(shown, locale), [shown, locale, look]);
   const [sending, setSending] = useState<{ task: Extract<AiTask, { task: "answer" }>; sources: string[] } | null>(null);
   const chosen = results.filter((r) => !talk.left.includes(r.item.id));
   const Back = dir === "rtl" ? ArrowRight : ArrowLeft;

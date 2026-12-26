@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useKeeper } from "../keep";
-import { lookToKeep, takeLook } from "../look";
+import { getLook, keptLook, onLookChosen, takeLook } from "../look";
 import { rememberThesis, samePlace } from "../recentTheses";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
@@ -56,6 +56,15 @@ export function useOutputs() {
     now.current = next;
     setList(next);
   }, []);
+  // The look belongs to the thesis and is saved with it.
+  useEffect(
+    () =>
+      onLookChosen(() => {
+        const { path, items, unsaved } = now.current;
+        if (!unsaved && (path || items.length > 0)) put({ ...now.current, unsaved: true });
+      }),
+    [put],
+  );
   const edit = useCallback(
     (change: (items: OutputItem[]) => OutputItem[], liveId = now.current.liveId) =>
       put({ ...now.current, items: change(now.current.items), liveId, unsaved: true }),
@@ -273,6 +282,8 @@ export function useOutputs() {
 
   const startEmpty = () => {
     put(EMPTY);
+    // A new thesis begins with the look that the person chose for new ones.
+    takeLook(null);
     setRemovedData(null);
     setPracticeKept(false);
     setSelectedId(null);
@@ -302,9 +313,10 @@ export function useOutputs() {
       const kept = work ?? all.find((e) => e.id === saved.workId)?.work ?? saved.work;
       const keptId = work ? workId : saved.workId;
       const data = all.length > 0 ? { data: { open: keptId, all } } : {};
-      await api.saveOutputFile(path, withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt: new Date().toISOString(), work: kept, ...data, items, chapter, viva, papers, comments, prior, words, look: lookToKeep() }, saved.unread));
+      const look = getLook();
+      await api.saveOutputFile(path, withUnread({ format: "thesis-studio-output", v: all.length > 1 ? 2 : 1, savedAt: new Date().toISOString(), work: kept, ...data, items, chapter, viva, papers, comments, prior, words, look: keptLook(look) }, saved.unread));
       rememberThesis(path);
-      put({ ...now.current, path, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) });
+      put({ ...now.current, path, work: kept, workId: keptId, unsaved: (["items", "shelf", "chapter", "viva", "papers", "comments", "prior", "words"] as const).some((part) => now.current[part] !== saved[part]) || getLook() !== look });
       return true;
     });
 

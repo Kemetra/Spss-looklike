@@ -75,7 +75,7 @@ def main():
             page.keyboard.press("ArrowDown")
             assert now() == "open"
             page.keyboard.press("End")
-            assert now() == "spss"
+            assert now() == "settings"
             page.keyboard.press("ArrowDown")
             assert now() == "new"
             page.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ا', bubbles: true }))")

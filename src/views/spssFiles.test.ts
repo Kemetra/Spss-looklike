@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SAVED, lookOf } from "../look";
+import { DEFAULT_LOOK } from "../look";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import { explainError } from "../i18n/dataAnalysis";
 import { explainOutputError } from "../i18n/outputs";
@@ -38,7 +38,7 @@ describe("an SPSS output file in the list", () => {
 
   it("goes to Word and Excel with its tables and texts, and says what is missing", () => {
     expect(titleOf(item(), "en")).toBe("Output1");
-    const [doc] = reportsOf([item()], "en", lookOf(DEFAULT_SAVED));
+    const [doc] = reportsOf([item()], "en", DEFAULT_LOOK);
     expect(doc.paragraphs[0]).toMatch(/Output1\.spv, saved by SPSS 20\.0.*not this app/);
     expect(doc.blocks?.map((b) => b.type)).toEqual(["heading", "table", "text", "text", "text"]);
     // Only what Excel can show the same way is a number there: a date stays text.

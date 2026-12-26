@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_SAVED, getSaved, lookToKeep, setLook, takeLook } from "./look";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_LOOK, changeLook, getLook, getNewLook, keepForNew, keptLook, onLookChosen, setNewLook, takeLook } from "./look";
 import { readRecent, samePlace, thesisName } from "./recentTheses";
 import { droppedAs } from "./views/useFileDrop";
 
@@ -40,26 +40,39 @@ describe("a dropped file", () => {
 });
 
 describe("the look of a thesis", () => {
-  beforeEach(() => setLook(DEFAULT_SAVED));
-
-  it("comes back with its file, and leaves the other setups alone", () => {
-    const first = getSaved().setups[0];
-    const other = { ...first, name: "Other faculty" };
-    setLook({ style: "apa", setups: [first, other], chosen: 1 });
-    const kept = JSON.parse(JSON.stringify(lookToKeep()));
-    setLook({ ...DEFAULT_SAVED, setups: [first] });
-    takeLook(kept);
-    expect(getSaved().style).toBe("apa");
-    expect(getSaved().setups).toEqual([first, other]);
-    expect(getSaved().chosen).toBe(1);
-    takeLook(kept);
-    expect(getSaved().setups).toHaveLength(2);
+  beforeEach(() => {
+    setNewLook(DEFAULT_LOOK);
+    takeLook(null);
   });
 
-  it("stays as it is with a file that says nothing about it", () => {
-    setLook({ style: "apa" });
-    takeLook(undefined);
+  it("goes with its file, and another thesis keeps its own", () => {
+    changeLook({ style: "apa", digits: 2, firstTable: 4 });
+    const kept = JSON.parse(JSON.stringify(keptLook(getLook())));
+    // A new thesis begins as the person wants new ones to be, whatever stood open before it.
+    takeLook(null);
+    expect(getLook()).toEqual(DEFAULT_LOOK);
+    takeLook(kept);
+    expect(getLook()).toEqual({ ...DEFAULT_LOOK, style: "apa", digits: 2, firstTable: 4 });
+    expect(getNewLook()).toEqual(DEFAULT_LOOK);
+  });
+
+  it("is a copy for new theses, without the number of the first table", () => {
+    changeLook({ style: "spss", firstTable: 9 });
+    keepForNew();
+    changeLook({ style: "apa" });
+    expect(getNewLook()).toEqual({ ...DEFAULT_LOOK, style: "spss" });
+    // A file of an older version says nothing about its look.
     takeLook({});
-    expect(getSaved().style).toBe("apa");
+    expect(getLook().style).toBe("spss");
+  });
+
+  it("tells about a choice of the person, and not about a thesis that opens", () => {
+    const tell = vi.fn();
+    const stop = onLookChosen(tell);
+    takeLook({ style: "apa" });
+    expect(tell).not.toHaveBeenCalled();
+    changeLook({ stars: true });
+    expect(tell).toHaveBeenCalledOnce();
+    stop();
   });
 });

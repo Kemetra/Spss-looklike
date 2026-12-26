@@ -258,13 +258,14 @@
 .look-sample {
   display: block;
   margin-top: auto;
-  padding: var(--sp-3);
+  padding: var(--sp-3) var(--sp-2);
   background: #ffffff;
   pointer-events: none;
 }
 
 /* Every sample has one size, whatever size the thesis has. */
-.main-content .look-sample .look .data-table {
+.main-content .look-sample .look .data-table,
+.main-content .look-sample .look .data-table th {
   font-size: 13px;
 }
 
@@ -272,10 +273,10 @@
   position: static;
 }
 
-/* Two columns always fit in a sample, also beside large text. */
+/* The columns always fit in a sample, also beside large text. */
 .main-content .look-sample .look .data-table th,
 .main-content .look-sample .look .data-table td {
-  padding-inline: var(--sp-2);
+  padding-inline: 6px;
 }
 
 .look-settings {
@@ -295,9 +296,4 @@
 
 .look-number {
   width: 7rem;
-}
-
-/* Starts a new line: the settings of the thesis stand below its name. */
-.look-break {
-  flex-basis: 100%;
 }
