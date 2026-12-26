@@ -436,10 +436,18 @@ fn wants(table: &SimpleTable, heads: &[String], column: usize, wide: bool) -> Wa
         }
         // An arrow at the end of a line points at nothing, so short names keep to one line.
         let route = cell.contains([ARROW, '→']) && whole < 9.0;
-        let least = match (is_number, route) {
+        // Some programs cut "الثابت (Constant)" inside its English word and not at the space.
+        let parts = pieces(cell);
+        let term = |(part, left): &(String, bool)| {
+            *left && part.starts_with('(') && part.contains(char::is_alphabetic)
+        };
+        let both = parts.len() > 1 && parts.last().is_some_and(term) && whole < 9.0;
+        // "B = 0.051," is one word in the file, so it is one here.
+        let held: String = parts.into_iter().map(|(part, _)| part).collect();
+        let least = match (is_number, route || both) {
             (true, _) => whole,
             (_, true) => whole * 1.15,
-            _ => words(cell) * 1.15,
+            _ => words(&held) * 1.15,
         };
         (need, tight) = (need.max(least), tight.max(least));
         want = want.max(whole);
@@ -724,10 +732,7 @@ mod tests {
             left("إصدار 4.3.3 (R Core Team, 2024)."),
             ["4.3.3", "(R Core Team, 2024)"]
         );
-        assert_eq!(
-            left("القيمة F = 5.4 (p = .005)."),
-            ["F = 5.4 (p = .005)"]
-        );
+        assert_eq!(left("القيمة F = 5.4 (p = .005)."), ["F = 5.4 (p = .005)"]);
         assert_eq!(
             with_marks("عددها 5 (n)"),
             "عددها 5\u{200f} \u{200e}(n)\u{200e}"
@@ -825,6 +830,24 @@ mod tests {
         assert!((end("13.338") - end("< .05")).abs() < 0.01);
         assert_eq!(s.after_number(1, "ذكر", true), None);
         assert_eq!(s.after_number(0, "12", true), None);
+    }
+
+    #[test]
+    fn a_statistic_in_an_arabic_cell_has_room_for_its_number() {
+        let long = "الفرض الرابع: تؤثر القيادة التحويلية والرضا الوظيفي والالتزام في الأداء";
+        let test = "تحليل الوساطة بالانحدار الخطي، مع فترات ثقة بإعادة المعاينة";
+        let result = "القيادة التحويلية: B = 0.051, t(219) = 0.817, p = .415";
+        let t = table(
+            &["الفرض", "الاختبار", "النتيجة", "القرار"],
+            &[&[long, test, result, "مدعوم جزئيًا (2 من 3)"]],
+        );
+        let s = shape(&t, 10.0, true);
+        let room = |c: usize| (s.widths[c] - 2.0 * SIDE) / (s.size * 20.0);
+        assert!(room(2) >= width("t(219) = 0.817,", true), "{s:?}");
+        // The short decision may take two lines; the English name of a row does not.
+        let t = table(&["", "ب"], &[&["الثابت (Constant)", "2.098"]]);
+        let s = shape(&t, 10.0, true);
+        assert!(s.widths[0] - 2.0 * SIDE >= width("الثابت (Constant)", true) * s.size * 20.0);
     }
 
     #[test]

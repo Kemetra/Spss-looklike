@@ -162,12 +162,13 @@ impl Writer<'_> {
         )
     }
 
-    /// Adds content that stays on one page when `whole`.
-    fn block(&mut self, inside: &str, whole: bool) {
+    /// Adds content that stays on one page when `whole`, with the note after it when `noted`.
+    fn block(&mut self, inside: &str, whole: bool, noted: bool) {
         let _ = writeln!(
             self.code,
-            "#block(above: 18pt, below: 12pt, breakable: {}, width: 100%, {{\n{inside}}})",
-            !whole
+            "#block(above: 18pt, below: 12pt, breakable: {}, sticky: {}, width: 100%, {{\n{inside}}})",
+            !whole,
+            whole && noted
         );
     }
 
@@ -281,7 +282,7 @@ impl Writer<'_> {
             }
         }
         code.push_str(")\n");
-        self.block(&code, whole);
+        self.block(&code, whole, !table.note.is_empty());
         if !table.note.is_empty() {
             self.note(&table.note, rtl);
         }
@@ -312,7 +313,7 @@ impl Writer<'_> {
             Some(svg) => Bytes::from_string(svg.to_string()),
             None => Bytes::new(plot.png),
         });
-        self.block(&code, true);
+        self.block(&code, true, !reading.is_empty());
         for text in reading {
             self.note(text, rtl);
         }
@@ -341,7 +342,7 @@ impl Writer<'_> {
             );
         }
         code.push_str(")\n");
-        self.block(&code, false);
+        self.block(&code, false, false);
     }
 
     fn code_lines(&mut self, text: &str) {
