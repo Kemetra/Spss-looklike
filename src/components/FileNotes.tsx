@@ -5,6 +5,7 @@ import { oldFileText } from "../i18n/oldFile";
 import type { DatasetSummary, ReadAs, Reading, WithoutResult } from "../types/dataAnalysis";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import type { useOutputs } from "../views/useOutputs";
+import { isolated } from "../i18n/direction";
 
 type Session = ReturnType<typeof useDataAnalysis>;
 /** How a file is read when its reading is the ordinary one, apart from what the person changes now. */
@@ -40,7 +41,7 @@ export const NamesNote: React.FC<{ data: DatasetSummary; busy: boolean; onName: 
   if (!isSpss(data.fileName) || data.joined || (!first && !data.columns.some((c) => c.description && !c.origin))) return null;
   return (
     <div className={quiet ? "row-wrap sheet-meta" : "callout row-wrap"}>
-      <span>{first ? t.questionsOn(`\u2068${first.code}\u2069`) : t.questionsOff}</span>
+      <span>{first?.code ? t.questionsOn(isolated(first.code, locale)) : t.questionsOff}</span>
       <button type="button" className={quiet ? "link" : "btn btn-sm"} disabled={busy} onClick={() => onName(!first)}>
         {first ? t.toCodes : t.toQuestions}
       </button>
@@ -61,7 +62,7 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
   const off = busy !== null;
   const comma = locale === "ar" ? "، " : ", ";
   const rowSaid = ({ number, cells }: { number: number; cells: string[] }) => {
-    const words = `\u2068${cells.slice(0, 3).join(comma)}\u2069`;
+    const words = isolated(cells.slice(0, 3).join(comma), locale);
     return turned ? t.belowColumn(columnLetters(number), words) : t.belowRow(number, words);
   };
   const errors = withoutResult.filter((w) => w.error);
@@ -69,7 +70,7 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
   const cellsOf = (columns: WithoutResult[]) => {
     const one = ({ column, error, cells, rows }: WithoutResult) => {
       const places = rows.map((n) => (turned ? columnLetters(n) : n)).join(comma);
-      return t.inCells(`\u2068${column}\u2069`, (turned ? t.inColumns : t.inRows)(places, cells, rows.length), error && `\u2068${error}\u2069`);
+      return t.inCells(isolated(column, locale), (turned ? t.inColumns : t.inRows)(places, cells, rows.length), error && isolated(error, locale));
     };
     const others = columns.length - NAMED;
     return [...columns.slice(0, NAMED).map(one), ...(others > 0 ? [t.moreColumns(others)] : [])].join(comma);
@@ -110,7 +111,7 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
       )}
       {underOneQuestion > 0 && (
         <div className="callout row-wrap">
-          <span>{!reading?.shortNames ? t.wholeNames(underOneQuestion) : questions.length === 1 ? t.shortNames(underOneQuestion, `\u2068${questions[0]}\u2069`) : t.shortNamesMany(underOneQuestion)}</span>
+          <span>{!reading?.shortNames ? t.wholeNames(underOneQuestion) : questions.length === 1 ? t.shortNames(underOneQuestion, isolated(questions[0], locale)) : t.shortNamesMany(underOneQuestion)}</span>
           {button(reading?.shortNames ? t.makeWhole : t.makeShort, { shortNames: !reading?.shortNames })}
         </div>
       )}

@@ -100,7 +100,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
               </label>
               <label className="da-field">
                 <span className="field-label">{t.levels}</span>
-                <textarea className="input pl-levels" rows={4} dir="auto" value={p.levels} onChange={(e) => setPart(i, { levels: e.target.value })} />
+                <textarea className="input pl-levels" rows={4} dir={/\p{L}/u.test(p.levels) ? "auto" : undefined} value={p.levels} onChange={(e) => setPart(i, { levels: e.target.value })} />
               </label>
               {form.parts.length > 2 && (
                 <button type="button" className="btn btn-sm pl-remove" aria-label={t.removePart(i + 1)} title={t.removePart(i + 1)} onClick={() => setChoiceForm({ parts: form.parts.filter((_, j) => j !== i) })}>

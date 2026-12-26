@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { ChapterBody } from "../components/ChapterBody";
 import { ChapterNeeds } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
@@ -71,7 +72,7 @@ const LinkEditor: React.FC<{
     <div className="ch-link stack" role="group" aria-label={name}>
       <div className="row-wrap">
         <button type="button" className="link" onClick={onShow}>
-          <bdi>{name}</bdi>
+          <Mixed>{name}</Mixed>
         </button>
         <button type="button" className="btn btn-sm" onClick={onRemove} aria-label={`${t.unlink}: ${name}`}>
           <Unlink size={15} aria-hidden="true" />
@@ -82,7 +83,7 @@ const LinkEditor: React.FC<{
       {all.length === 0 && <p className="sheet-meta">{t.noFinding}</p>}
       {all.length === 1 && (
         <p className="sheet-meta">
-          <bdi>{testName(item.result, locale)}</bdi>: <bdi>{all[0].stat}</bdi>
+          <Mixed>{testName(item.result, locale)}</Mixed>: <Mixed>{all[0].stat}</Mixed>
         </p>
       )}
       {all.length > 1 && (
@@ -97,7 +98,7 @@ const LinkEditor: React.FC<{
                   onChange={(e) => onChange({ ...link, findings: all.filter((x) => toggle(chosenKeys, f.key, e.target.checked).includes(x.key)).map((x) => x.key) })}
                 />
                 <span>
-                  <bdi>{(labels.get(f.key) ?? f).label}</bdi> <bdi className="sheet-meta">{f.stat}</bdi>
+                  <Mixed>{(labels.get(f.key) ?? f).label}</Mixed> <Mixed className="sheet-meta">{f.stat}</Mixed>
                 </span>
               </label>
             ))}
@@ -161,7 +162,7 @@ const LinkEditor: React.FC<{
             <label key={key} className="da-check">
               <input type="checkbox" checked={!link.skip.includes(key)} onChange={(e) => onChange({ ...link, skip: toggle(link.skip, key, !e.target.checked) })} />
               <span>
-                <bdi>{tables[i]?.title}</bdi>
+                <Mixed>{tables[i]?.title}</Mixed>
                 {atEnd[i] && <span className="sheet-meta"> ({t.atEnd})</span>}
               </span>
             </label>
@@ -369,7 +370,7 @@ export const ChapterView: React.FC<{
                       <Link2 size={15} aria-hidden="true" />
                       {t.link}
                     </button>
-                    <bdi>{titleShown(i)}</bdi>
+                    <Mixed>{titleShown(i)}</Mixed>
                   </div>
                 ))}
               </div>
@@ -393,7 +394,7 @@ export const ChapterView: React.FC<{
                 <p>{t.disagree}</p>
                 {others.map((i) => (
                   <button key={i.id} type="button" className="link" onClick={() => onShowResult(i.id)}>
-                    <bdi>{titleShown(i)}</bdi>
+                    <Mixed>{titleShown(i)}</Mixed>
                   </button>
                 ))}
               </div>
@@ -465,7 +466,7 @@ export const ChapterView: React.FC<{
                   checked={link !== undefined}
                   onChange={(e) => change({ before: e.target.checked ? describing.flatMap((x) => chapter.before.find((l) => l.itemId === x.id) ?? (x.id === i.id ? newLink(x.id) : [])) : chapter.before.filter((l) => l !== link) })}
                 />
-                <bdi>{titleShown(i)}</bdi>
+                <Mixed>{titleShown(i)}</Mixed>
               </label>
             );
           })}

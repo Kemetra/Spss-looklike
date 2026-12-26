@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { ListPlus } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { foundAxesText } from "../i18n/foundAxes";
@@ -56,7 +57,7 @@ export const FoundAxesPanel: React.FC<{ result: DataAnalysisResult; session: Ret
                   <label key={x.key} className="da-check">
                     <input type="checkbox" checked={!taken(x.key, i)} onChange={() => setOut({ ...out, [`${i}|${x.key}`]: !taken(x.key, i) })} />
                     <span>
-                      <bdi>{x.name}</bdi>
+                      <Mixed>{x.name}</Mixed>
                       {(x.reversed || !x.clear) && <span className="sheet-meta"> ({[x.reversed && t.reversed, !x.clear && t.double].filter(Boolean).join(locale === "ar" ? "، " : ", ")})</span>}
                     </span>
                   </label>

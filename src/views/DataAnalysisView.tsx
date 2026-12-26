@@ -44,6 +44,7 @@ import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
 import { FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
+import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
 import { measurementsText } from "../i18n/measurements";
 import { MeasurementsPanel } from "./MeasurementsPanel";
@@ -89,6 +90,7 @@ import { saveReports } from "./saveReports";
 import { useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { stillToDo } from "./stillToDo";
+import { isolated } from "../i18n/direction";
 
 const LOOK_ROWS = 8;
 type ToolTab = "ask" | "checkup" | "predict" | "shake" | "axes" | "without" | "code";
@@ -108,10 +110,10 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
           <tr>
             {data.columns.map((c) => (
               <th key={c.key}>
-                <bdi>{c.name}</bdi>
+                <Mixed>{c.name}</Mixed>
                 {besideName(c) && (
                   <div className="sheet-meta da-beside">
-                    <bdi>{besideName(c)}</bdi>
+                    <Mixed>{besideName(c)}</Mixed>
                   </div>
                 )}
                 <div className="sheet-meta">
@@ -128,7 +130,7 @@ const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, row
             <tr key={i}>
               {row.map((cell, j) => (
                 <td key={j}>
-                  <bdi>{cell}</bdi>
+                  <Mixed>{cell}</Mixed>
                 </td>
               ))}
             </tr>
@@ -148,7 +150,7 @@ const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; on
   const t = dataAnalysisText[locale];
   const canMend = (c: DataColumn) => strayWords(c, preparation ?? NO_PREPARATION).length > 0;
   const load = importText[locale];
-  const words = (c: DataColumn) => c.strayText.slice(0, 3).map((s) => `\u2068${s.text}\u2069`).join(locale === "ar" ? "، " : ", ");
+  const words = (c: DataColumn) => c.strayText.slice(0, 3).map((s) => isolated(s.text, locale)).join(locale === "ar" ? "، " : ", ");
   const [mendable, others] = [columns.filter(canMend), columns.filter((c) => c.strayText.length > 0 && !canMend(c))];
   const many = mendable.length + others.length > MANY_STRAYS;
   const sentences = columns.flatMap((c) => [
@@ -166,7 +168,7 @@ const StrayText: React.FC<{ columns: DataColumn[]; preparation?: Preparation; on
       )}
       {many && (
         <div className="callout callout-warn row-wrap">
-          <span>{(onMend ? load.strayMany : load.strayManyLater)(all.length, load.names(all.map((c) => `\u2068${c.name}\u2069`)))}</span>
+          <span>{(onMend ? load.strayMany : load.strayManyLater)(all.length, load.names(all.map((c) => isolated(c.name, locale))))}</span>
           {onMend && mendable.length > 0 && (
             <button type="button" className="btn btn-sm" onClick={() => onMend(mendable[0].key)}>
               {mendsText[locale].goThere}
@@ -895,7 +897,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         <section className="sheet da-open" aria-label={t.work.title}>
           <h2 className="sheet-title">{t.work.title}</h2>
           <p>
-            <bdi>{entry?.name ?? offer.fileName}</bdi>
+            <Mixed>{entry?.name ?? offer.fileName}</Mixed>
             <span className="sheet-meta">
               {" "}
               {new Date(offer.savedAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" })}
@@ -937,7 +939,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <h2 className="sheet-title">{t.look.title}</h2>
           <p>
             <strong>
-              <bdi>{look.summary.fileName}</bdi>
+              <Mixed>{look.summary.fileName}</Mixed>
             </strong>{" "}
             <span className="sheet-meta">{t.fileFacts(look.summary.rows, look.summary.columns.length)}</span>
           </p>
@@ -1003,9 +1005,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         <section className="sheet">
           <div className="row-wrap">
             <strong>
-              <bdi>{(source?.type === "file" && entry?.name) || data.fileName}</bdi>
+              <Mixed>{(source?.type === "file" && entry?.name) || data.fileName}</Mixed>
             </strong>
-            {source?.type === "file" && entry?.name && <span className="sheet-meta"><bdi>{data.fileName}</bdi></span>}
+            {source?.type === "file" && entry?.name && <span className="sheet-meta"><Mixed>{data.fileName}</Mixed></span>}
             <span className="sheet-meta">{t.fileFacts(data.rows, fileColumnNames(data).length)}</span>
             {autosaved && <span className="sheet-meta">{t.work.saved}</span>}
             {data.sheets.length > 1 && (

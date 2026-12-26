@@ -6,6 +6,7 @@ import { forgetThesis, samePlace, thesisName, useRecentTheses } from "../recentT
 import type { useTheses } from "../views/useTheses";
 import "../styles/ease.css";
 import { ActionMenu, type Entry } from "./ActionMenu";
+import { Mixed } from "./Mixed";
 
 /** More of them are one click further, so that the steps of the work stay in sight. */
 const SHOWN = 5;
@@ -65,10 +66,10 @@ export const ThesisList: React.FC<{ theses: ReturnType<typeof useTheses> }> = ({
             <li key={p} aria-current={p === path ? "true" : undefined}>
               <NotebookText size={18} aria-hidden="true" />
               {p === path ? (
-                <strong title={p}><bdi>{thesisName(p)}</bdi></strong>
+                <strong title={p}><Mixed>{thesisName(p)}</Mixed></strong>
               ) : (
                 <button type="button" className="recent-open" title={p} onClick={() => theses.open(p)} disabled={busy}>
-                  <bdi>{thesisName(p)}</bdi>
+                  <Mixed>{thesisName(p)}</Mixed>
                 </button>
               )}
               <span className="sheet-meta">{p === path ? (unsaved ? t.changed : t.openNow) : lastUse(p)}</span>

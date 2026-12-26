@@ -59,7 +59,7 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
       own: true,
       title,
       headers: [L("No.", "م"), ...(named ? [L("Name in the file", "الاسم في الملف")] : []), L("Meaning", "المعنى"), ...(shared ? [] : [L("Answers and their numbers", "الإجابات وأرقامها")]), ...(extra ? [L("Direction", "اتجاه الفقرة")] : []), ...(noted ? [L("No answer", "بلا إجابة")] : [])],
-      rows: rows.map((c, i) => [String(i + 1), ...(named ? [shortName(c)] : []), meaning(c), ...(shared ? [] : [answers[i]]), ...(extra ? [extra(c)] : []), ...(noted ? [missing(c).map(ltr).join(comma)] : [])]),
+      rows: rows.map((c, i) => [String(i + 1), ...(named ? [shortName(c) || L("The same as the meaning", "المعنى نفسه")] : []), meaning(c), ...(shared ? [] : [answers[i]]), ...(extra ? [extra(c)] : []), ...(noted ? [missing(c).map(ltr).join(comma)] : [])]),
     });
     return shared ? answers[0] : null;
   };

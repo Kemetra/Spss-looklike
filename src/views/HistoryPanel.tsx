@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { historyText } from "../i18n/history";
@@ -8,6 +9,7 @@ import { calledIn, isSameData } from "./analysisChoices";
 import { changesOf, sameState } from "./history";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useHistory } from "./useHistory";
+import { isolated } from "../i18n/direction";
 
 /** Every step with its time and an optional reason, the latest first, and a way back to each. */
 export const HistoryPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory> }> = ({ session, history }) => {
@@ -36,7 +38,7 @@ export const HistoryPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis
       <ol className="hist">
         {latestFirst.map(({ step, before }, i) => {
           const named = step.title?.[locale];
-          const title = named ? (step.what === "back" ? t.wentTo(named) : named) : t.what[step.what](`\u2068${step.work.fileName}\u2069`);
+          const title = named ? (step.what === "back" ? t.wentTo(named) : named) : t.what[step.what](isolated(step.work.fileName, locale));
           const { parts, ...names } = changesOf(step, before);
           // A step knows its columns by their names in the file.
           const called = session.data && step.what === "run" && isSameData(step.work, session.data) ? calledIn(session.data) : (name: string) => name;
@@ -51,7 +53,7 @@ export const HistoryPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis
                 </time>
                 <div className="hist-body">
                   <strong>
-                    <bdi>{title}</bdi>
+                    <Mixed>{title}</Mixed>
                   </strong>
                   {parts.length > 0 && <p className="sheet-meta">{t.changed(parts.map((p) => t.parts[p]).join(comma))}</p>}
                   {columns.length > 0 && <p className="sheet-meta">{t.columns(columns.slice(0, 8).join(comma) + (columns.length > 8 ? "…" : ""))}</p>}

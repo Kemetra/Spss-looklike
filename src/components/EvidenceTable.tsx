@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { Mixed } from "./Mixed";
 import type { ParsedCell, ParsedTable } from "../types/domain";
 import { useI18n } from "../i18n";
 
@@ -46,7 +47,7 @@ export const EvidenceTable: React.FC<{
           )}
           {table.estimatorSummary && (
             <span>
-              {tx("Estimator:", "طريقة التقدير:")} <bdi>{table.estimatorSummary}</bdi>
+              {tx("Estimator:", "طريقة التقدير:")} <Mixed>{table.estimatorSummary}</Mixed>
             </span>
           )}
         </div>

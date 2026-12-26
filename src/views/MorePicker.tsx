@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { moreText } from "../i18n/more";
@@ -37,7 +38,7 @@ const Answers: React.FC<Pick<Part, "form" | "choices" | "change">> = ({ form, ch
         {answers.map((a) => (
           <label key={a.value} className="da-check">
             <input type="radio" name="da-against" checked={form.against?.value === a.value} onChange={() => change({ against: a.text })} />
-            <bdi>{a.text}</bdi>
+            <Mixed>{a.text}</Mixed>
           </label>
         ))}
       </fieldset>
@@ -55,7 +56,7 @@ const Answers: React.FC<Pick<Part, "form" | "choices" | "change">> = ({ form, ch
       <ol className="answer-order">
         {ranked.map((a, i) => (
           <li key={a.value}>
-            <bdi>{a.text}</bdi>
+            <Mixed>{a.text}</Mixed>
             <button type="button" className="btn btn-sm" disabled={i === 0} aria-label={t.up(a.text)} onClick={() => swap(i, i - 1)}>
               <ArrowUp size={16} aria-hidden="true" />
             </button>
@@ -88,18 +89,18 @@ const Shares: React.FC<Part> = ({ form, columns, choices, change }) => {
         {madeFirst(form.otherOptions).map((c) => (
           <label key={c.key} className="da-check">
             <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => change({ others: flip(form.others, c.key) })} />
-            <bdi>{c.name}</bdi>
+            <Mixed>{c.name}</Mixed>
           </label>
         ))}
       </div>
       {form.raked.map((r) => (
         <fieldset key={r.key} className="da-question">
           <legend>
-            <bdi>{columns.find((c) => c.key === r.key)?.name}</bdi>
+            <Mixed>{columns.find((c) => c.key === r.key)?.name}</Mixed>
           </legend>
           {r.parts.map((p) => (
             <label key={p.id} className="share-line">
-              <bdi>{p.text}</bdi>
+              <Mixed>{p.text}</Mixed>
               <span className="ask-part">
                 <input className="input ask-number" type="number" step="any" min="0" max="100" dir="ltr" value={p.typed} onChange={(e) => change({ shares: { ...choices.shares, [p.id]: e.target.value } })} />%
               </span>
@@ -149,7 +150,7 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
           {form.answers.map((a) => (
             <label key={a.value} className="da-check">
               <input type="radio" name="da-event" checked={form.event?.value === a.value} onChange={() => change({ event: String(a.value) })} />
-              <bdi>{a.text}</bdi>
+              <Mixed>{a.text}</Mixed>
             </label>
           ))}
         </fieldset>
@@ -211,7 +212,7 @@ const RightAnswers: React.FC<Part> = ({ form, columns, choices, change }) => {
       <div className="ask-sentence">
         {form.items.map(({ key, answers }, i) => (
           <label key={key} className="ask-part">
-            <bdi>{columns.find((c) => c.key === key)?.name ?? key}</bdi>
+            <Mixed>{columns.find((c) => c.key === key)?.name ?? key}</Mixed>
             <select className="select" value={form.right[i]} onChange={(e) => change({ right: { ...choices.right, [key]: e.target.value } })}>
               <option value="">{dataAnalysisText[locale].choose}</option>
               {answers.map((a) => <option key={a.value} value={a.value}>{a.text}</option>)}
@@ -237,7 +238,7 @@ const Sets: React.FC<Part> = ({ form, columns, choices, change }) => {
         return (
           <fieldset key={key} className="da-question">
             <legend>
-              <bdi>{name}</bdi>
+              <Mixed>{name}</Mixed>
             </legend>
             <div className="ask-sentence">
               {answers ? (
@@ -298,7 +299,7 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
           <div className="ask-sentence">
             {form.variables.map((key) => (
               <label key={key} className="ask-part">
-                <bdi>{nameOf(key)}</bdi>
+                <Mixed>{nameOf(key)}</Mixed>
                 <select className="select ask-number" value={stepOf(choices.steps, key)} onChange={(e) => change({ steps: { ...choices.steps, [key]: e.target.value } })}>
                   {Array.from({ length: MAX_STEPS }, (_, i) => <option key={i} value={i + 1}>{t.step(i + 1)}</option>)}
                 </select>
@@ -317,7 +318,7 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
               {madeFirst(form.otherOptions).map((c) => (
                 <label key={c.key} className="da-check">
                   <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => change({ others: flip(form.others, c.key) })} />
-                  <bdi>{c.name}</bdi>
+                  <Mixed>{c.name}</Mixed>
                 </label>
               ))}
             </div>
@@ -339,7 +340,7 @@ export const MoreBelow: React.FC<Part> = ({ form, columns, choices, change }) =>
           {form.opinions.map((text) => (
             <label key={text} className="da-check">
               <input type="checkbox" checked={form.accepted.includes(text)} onChange={() => change({ accepted: flip(form.accepted, text) })} />
-              <bdi>{text}</bdi>
+              <Mixed>{text}</Mixed>
             </label>
           ))}
           {form.accepted.length === 0 && <p role="status">{t.acceptedNeed}</p>}

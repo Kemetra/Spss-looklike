@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Mixed } from "./Mixed";
 import type { DataColumn } from "../types/dataAnalysis";
 
 /** Places in the form that take a column: an element with `data-drop` of the same name. */
@@ -88,7 +89,7 @@ export function useColumnDrag({ places, onDrop, home }: { places: DropPlaces; on
 
   const flying = drag && (
     <span className="tray-column tray-flying" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
-      <bdi>{drag.column.name}</bdi>
+      <Mixed>{drag.column.name}</Mixed>
     </span>
   );
   return { take, flying, refused };

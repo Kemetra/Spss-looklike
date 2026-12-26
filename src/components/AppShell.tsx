@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BadgeCheck, BookOpenText, ChartColumn, ClipboardList, Code, FileSpreadsheet, FolderOpen, House, Languages, ListChecks, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Settings, Table2, Waypoints } from "lucide-react";
+import { Mixed } from "./Mixed";
 import type { FocusTarget, NavSection, RunRecord, Workspace, WorkspaceOverview } from "../types/domain";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -169,7 +170,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         {file && (
           <button type="button" className="top-file" onClick={() => onOpenMenu("data")} title={tx("Open My data", "افتح صفحة بياناتي")}>
             <FileSpreadsheet size={17} aria-hidden="true" />
-            <bdi>{file.name}</bdi>
+            <Mixed>{file.name}</Mixed>
             <span>{file.facts}</span>
           </button>
         )}

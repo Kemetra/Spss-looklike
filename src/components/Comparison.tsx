@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { repeatText } from "../i18n/repeat";
 import { useLook } from "../look";
@@ -52,7 +53,7 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
                 <tr>
                   {table.headers.map((h, i) => (
                     <th key={i}>
-                      <bdi>{h}</bdi>
+                      <Mixed>{h}</Mixed>
                     </th>
                   ))}
                 </tr>
@@ -61,7 +62,7 @@ export const Comparison: React.FC<{ before: DataAnalysisResult; after: DataAnaly
                 {table.rows.map((row, i) => (
                   <tr key={i}>
                     <td>
-                      <bdi>{row.label}</bdi>
+                      <Mixed>{row.label}</Mixed>
                     </td>
                     {row.cells.map((c, j) => (
                       <td key={j} className="tabular">

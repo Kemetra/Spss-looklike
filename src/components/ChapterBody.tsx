@@ -4,6 +4,7 @@ import { useTerms } from "../views/thesisFiles";
 import { AS_IS, reportWith } from "../views/thesisWords";
 import { BarsFigure } from "./BarsFigure";
 import { LookFrame } from "./LookFrame";
+import { Mixed } from "./Mixed";
 import { ReportTable } from "./ReportBody";
 import { ReportFigures } from "./ReportFigures";
 
@@ -34,7 +35,7 @@ export const ChapterBody: React.FC<{ report: AnalysisReport; /** Without the wor
             </p>
           );
         if (block.type !== "text") return null;
-        const text = <bdi>{block.text}</bdi>;
+        const text = <Mixed>{block.text}</Mixed>;
         return (
           <p key={i} className={block.tone === "note" ? "sheet-meta" : undefined}>
             {block.tone === "strong" ? <strong>{text}</strong> : text}

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { plain, search, type Kind } from "../views/catalogue";
@@ -97,7 +98,7 @@ export const FindBox: React.FC<{ pages: Place[]; results: Place[]; onAnalysis: (
                 return (
                   // The box keeps the keyboard, so a press must not take the focus from it.
                   <div key={p.id} id={`${list}-${n}`} role="option" aria-selected={n === at} onMouseEnter={() => setAt(n)} onMouseDown={(e) => e.preventDefault()} onClick={() => go(p)}>
-                    <bdi>{p.label}</bdi>
+                    <Mixed>{p.label}</Mixed>
                   </div>
                 );
               })}

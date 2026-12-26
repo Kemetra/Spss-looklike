@@ -3,17 +3,19 @@ import { FileDown, FolderOpen, Play } from "lucide-react";
 import { api, pickSaveFileDialog, pickScriptDialog } from "../api/client";
 import { CommandScreens } from "../components/CommandScreens";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Mixed } from "../components/Mixed";
 import { PageTabs } from "../components/PageTabs";
 import { RCodeEditor, type RCodeEditorHandle } from "../components/RCodeEditor";
 import { RJobProgress } from "../components/RJobProgress";
 import { RLibraries } from "../components/RLibraries";
 import { ScriptOutput } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
-import { explainScriptError, scriptText } from "../i18n/scripts";
+import { STARTERS, explainScriptError, scriptText } from "../i18n/scripts";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import type { ScriptSession } from "./useScripts";
 import "../styles/data-analysis.css";
 import "../styles/scripts.css";
+import { isolated } from "../i18n/direction";
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
@@ -36,15 +38,14 @@ export const ScriptsView: React.FC<{
   const { locale } = useI18n();
   const t = scriptText[locale];
   const { setCode, savedCode, setSavedCode, fileName, setFileName, tab, setTab, job, running, shown, error, setError } = session;
-  const code = session.code ?? t.starter;
+  const code = session.code ?? (opened ? t.starter : t.starterNoFile);
   const editor = useRef<RCodeEditorHandle | null>(null);
   const output = useRef<HTMLDivElement | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const data = useMemo(() => opened && dataInR(opened), [opened]);
 
-  const starters = [scriptText.en.starter, scriptText.ar.starter];
-  const unsaved = code.trim() !== "" && code !== savedCode && !starters.includes(code);
+  const unsaved = code.trim() !== "" && code !== savedCode && !STARTERS.includes(code);
 
   const edit = (next: string) => {
     setCode(next);
@@ -125,7 +126,7 @@ export const ScriptsView: React.FC<{
             <>
               <section className="sheet stack">
                 <div className="row-wrap">
-                  <span>{data ? t.withFile(`\u2068${data.fileName}\u2069`) : t.noFile}</span>
+                  <span>{data ? t.withFile(isolated(data.fileName, locale)) : t.noFile}</span>
                   {!data && (
                     <button type="button" className="btn btn-sm" onClick={onOpenData}>
                       {t.openFile}
@@ -138,13 +139,13 @@ export const ScriptsView: React.FC<{
                     {fileName && (
                       <>
                         {": "}
-                        <bdi>{fileName}</bdi>
+                        <Mixed>{fileName}</Mixed>
                       </>
                     )}
                   </span>
                   {api.isTauri() && (
                     <div className="row-wrap">
-                      {justSaved && fileName && <span role="status">{t.savedAs(`\u2068${fileName}\u2069`)}</span>}
+                      {justSaved && fileName && <span role="status">{t.savedAs(isolated(fileName, locale))}</span>}
                       <button type="button" className="btn btn-sm" onClick={() => (unsaved ? setConfirmOpen(true) : openScript())}>
                         <FolderOpen size={14} aria-hidden="true" />
                         {t.open}
@@ -163,7 +164,7 @@ export const ScriptsView: React.FC<{
                     <div className="row-wrap rs-columns">
                       {data.columns.map((c) => (
                         <button key={c.key} type="button" className="btn btn-sm" title={c.description ?? undefined} onClick={() => editor.current?.insert(columnInR(c.name))}>
-                          <bdi>{c.name}</bdi>
+                          <Mixed>{c.name}</Mixed>
                         </button>
                       ))}
                     </div>

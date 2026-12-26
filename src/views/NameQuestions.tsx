@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Check } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { questionnaireText } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
@@ -48,7 +49,7 @@ const Items: React.FC<{ file: DatasetSummary; base: Preparation; name: string; o
             {range.map((c) => (
               <label key={c.key} className="da-check">
                 <input type="checkbox" checked={!off.includes(c.key)} onChange={(e) => setOff(e.target.checked ? off.filter((k) => k !== c.key) : [...off, c.key])} />
-                <bdi>{questionName(file, c)}</bdi>
+                <Mixed>{questionName(file, c)}</Mixed>
               </label>
             ))}
           </div>
@@ -111,7 +112,7 @@ export const NameQuestions: React.FC<{ session: MapSession; map: ThesisMap; file
             <li key={name}>
               <div className="tm-name">
                 <strong>
-                  <bdi>{name}</bdi>
+                  <Mixed>{name}</Mixed>
                 </strong>
                 {key === undefined ? (
                   <small className="tm-muted">{t.rows(rows)}</small>

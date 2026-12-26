@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { FilePlus2, FileSpreadsheet, FolderOpen, Layers, X } from "lucide-react";
 import { api, pickDataFileDialog, pickSaveFileDialog } from "../api/client";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainMeasuring, measurementsText, type MeasurementsText } from "../i18n/measurements";
 import { shortList } from "../i18n/mends";
@@ -14,11 +15,11 @@ import { MOST_TIMES, firstPair, nextName, placeFor, withBy, withTimes } from "./
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 import "../styles/measurements.css";
+import { isolated } from "../i18n/direction";
 
 type Locale = "ar" | "en";
-const iso = (text: string) => `\u2068${text}\u2069`;
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
-const listOf = (names: string[], locale: Locale) => shortList(names.map(iso), locale);
+const listOf = (names: string[], locale: Locale) => shortList(names.map((n) => isolated(n, locale)), locale);
 /** Rows are few and matter one by one, so more of them are named than of anything else. */
 const rowsOf = (rows: number[], total: number, locale: Locale) => rows.join(locale === "ar" ? "، " : ", ") + (total > rows.length ? "…" : "");
 
@@ -42,6 +43,7 @@ function partsOf(p: Preparation, t: MeasurementsText): string[] {
  */
 export const MeasurementsPanel: React.FC<{ session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs> }> = ({ session, outputs }) => {
   const { locale } = useI18n();
+  const iso = (text: string) => isolated(text, locale);
   const t = measurementsText[locale];
   const { measuring, setMeasuring, busy, error: failed, setError: setFailed, cancelLook, combine, timeFrom } = session;
   const { files } = useDataToday();
@@ -187,7 +189,7 @@ export const MeasurementsPanel: React.FC<{ session: ReturnType<typeof useDataAna
             <li key={i}>
               <input className="input" dir="auto" maxLength={40} aria-label={t.nameOf(i + 1)} value={x.name} onChange={(e) => set({ ...how, times: times.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) })} />
               <span className="ms-file" title={x.path}>
-                <bdi>{fileOf(x.path)}</bdi>
+                <Mixed>{fileOf(x.path)}</Mixed>
                 {facts && <span className="sheet-meta"> {t.people(facts[i].rows)}</span>}
               </span>
               {facts && facts[i].sheets.length > 1 && (
@@ -258,6 +260,7 @@ export const MeasurementsPanel: React.FC<{ session: ReturnType<typeof useDataAna
 /** The column that says who the person is, in each measurement. */
 const Who: React.FC<{ found: Combined; times: Time[]; off: boolean; isSure: boolean; onSure: (on: boolean) => void; onPick: (time: number, by: string | null) => void; onKey: (key: string[]) => void }> = ({ found, times, off, isSure, onSure, onPick, onKey }) => {
   const { locale } = useI18n();
+  const iso = (text: string) => isolated(text, locale);
   const t = measurementsText[locale];
   const { times: facts, keys } = found;
   const known = facts.every((f) => f.by !== null);
@@ -324,6 +327,7 @@ const Who: React.FC<{ found: Combined; times: Time[]; off: boolean; isSure: bool
 /** Who is in every measurement, and by name who is not. */
 const People: React.FC<{ found: Combined; how: Combining; names: string[]; off: boolean; onChange: (next: Combining) => void }> = ({ found, how, names, off, onChange }) => {
   const { locale } = useI18n();
+  const iso = (text: string) => isolated(text, locale);
   const t = measurementsText[locale];
   const { times: facts, apart, apartTotal, near, repeated, repeatedTotal } = found;
   const nameless = facts.reduce((n, f) => n + f.namelessTotal, 0);
@@ -351,10 +355,10 @@ const People: React.FC<{ found: Combined; how: Combining; names: string[]; off: 
                 {near.map(({ first, second }) => (
                   <li key={`${first.text}|${second.text}`}>
                     <span>
-                      <bdi>{first.text}</bdi> <span className="sheet-meta">({where(first.rows)})</span>
+                      <Mixed>{first.text}</Mixed> <span className="sheet-meta">({where(first.rows)})</span>
                     </span>
                     <span>
-                      <bdi>{second.text}</bdi> <span className="sheet-meta">({where(second.rows)})</span>
+                      <Mixed>{second.text}</Mixed> <span className="sheet-meta">({where(second.rows)})</span>
                     </span>
                     <button type="button" className="btn btn-sm" disabled={off} aria-label={`${t.isOne}: ${first.text} = ${second.text}`} onClick={() => isSame(first.text, second.text, second.rows)}>
                       {t.isOne}
@@ -407,14 +411,14 @@ const People: React.FC<{ found: Combined; how: Combining; names: string[]; off: 
                 <tr>
                   <th scope="col">{t.person}</th>
                   {names.map((name, i) => (
-                    <th key={i} scope="col"><bdi>{name}</bdi></th>
+                    <th key={i} scope="col"><Mixed>{name}</Mixed></th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {apart.map((p) => (
                   <tr key={p.text}>
-                    <th scope="row"><bdi>{p.text}</bdi></th>
+                    <th scope="row"><Mixed>{p.text}</Mixed></th>
                     {p.rows.map((r, i) => (
                       <td key={i}>{r === null ? "-" : t.row(r)}</td>
                     ))}
@@ -437,6 +441,7 @@ const People: React.FC<{ found: Combined; how: Combining; names: string[]; off: 
 /** What stands in the new file once for a person, and what for each measurement. */
 const Columns: React.FC<{ found: Combined; how: Combining; names: string[]; off: boolean; onChange: (next: Combining) => void }> = ({ found, how, names, off, onChange }) => {
   const { locale } = useI18n();
+  const iso = (text: string) => isolated(text, locale);
   const t = measurementsText[locale];
   const { shared, columns } = found;
   const called = (c: SharedColumn) => c.asked ?? c.name;
@@ -464,7 +469,7 @@ const Columns: React.FC<{ found: Combined; how: Combining; names: string[]; off:
             <ul className="ms-lines">
               {c.examples.map((e) => (
                 <li key={e.person}>
-                  <bdi>{e.person}</bdi>: {names.map((n, i) => `${iso(n)}: ${iso(e.values[i] || "-")}`).join(locale === "ar" ? "، " : ", ")}
+                  <Mixed>{e.person}</Mixed>: {names.map((n, i) => `${iso(n)}: ${iso(e.values[i] || "-")}`).join(locale === "ar" ? "، " : ", ")}
                 </li>
               ))}
             </ul>
@@ -479,7 +484,7 @@ const Columns: React.FC<{ found: Combined; how: Combining; names: string[]; off:
             <label key={c.name} className="da-check">
               <input type="checkbox" checked={c.once} disabled={off} onChange={(e) => onChange({ ...how, once: { ...how.once, [c.name]: e.target.checked } })} />
               <span>
-                <bdi>{called(c)}</bdi> {c.asked && <bdi className="sheet-meta">{c.name}</bdi>}
+                <Mixed>{called(c)}</Mixed> {c.asked && <Mixed className="sheet-meta">{c.name}</Mixed>}
               </span>
             </label>
           ))}

@@ -6,6 +6,7 @@ import { measurementsText } from "../i18n/measurements";
 import { nameOf } from "../views/dataShelf";
 import { seemsNewer } from "../views/newer";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
+import { isolated } from "../i18n/direction";
 
 /**
  * New answers often come as a download under another name. The columns alone cannot tell them from a second
@@ -23,9 +24,9 @@ export const NewerFile: React.FC<{ session: ReturnType<typeof useDataAnalysis> }
   const off = busy !== null;
   return (
     <div className="callout callout-warn stack newer-file" role="group" aria-label={t.isNewer(nameOf(entry))}>
-      <strong>{t.isNewer(`\u2068${nameOf(entry)}\u2069`)}</strong>
+      <strong>{t.isNewer(isolated(nameOf(entry), locale))}</strong>
       <p>
-        {isSame ? t.sameAnswers : t.sameColumns} {again ? t.sameAgain(again.people, `\u2068${again.by}\u2069`) : changes && !isSame && `${t.found(changes.old.rows, changes.matched, changes.rowsAddedTotal, cells)} ${t.likely(isNewer)}`}
+        {isSame ? t.sameAnswers : t.sameColumns} {again ? t.sameAgain(again.people, isolated(again.by, locale)) : changes && !isSame && `${t.found(changes.old.rows, changes.matched, changes.rowsAddedTotal, cells)} ${t.likely(isNewer)}`}
       </p>
       <p className="sheet-meta">{t.whatNewer}</p>
       <div className="row-wrap">

@@ -1,4 +1,5 @@
 import React from "react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import type { DataColumn } from "../types/dataAnalysis";
@@ -57,7 +58,7 @@ export const NumberQuestions: React.FC<{ name: string; form: Form; choices: Pick
           )}
           {form.askRole.map((c) => (
             <div key={c.key} className="da-role" role="radiogroup" aria-label={c.name}>
-              <bdi>{c.name}</bdi>
+              <Mixed>{c.name}</Mixed>
               {(["amount", "code"] as Role[]).map((role) => (
                 <label key={role} className="da-check">
                   <input type="radio" name={`${name}-role-${c.key}`} checked={roles[c.key] === role} aria-label={t[role]} title={t[role]} onChange={() => setRoles([c], role)} />

@@ -1,5 +1,6 @@
 import React from "react";
 import { ColumnOptions } from "../components/ColumnOptions";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { furtherText } from "../i18n/further";
@@ -41,7 +42,7 @@ export const FurtherPicker: React.FC<{
           <p className="sheet-meta" id="da-times">{t.timesHint}</p>
           {variables.map((key, i) => (
             <label key={key} className="da-time">
-              <bdi>{nameOf(key)}</bdi>
+              <Mixed>{nameOf(key)}</Mixed>
               <input
                 className="input"
                 dir="ltr"
@@ -75,7 +76,7 @@ export const FurtherPicker: React.FC<{
           <p className="sheet-meta">{t.partnerHint}</p>
           {variables.map((key, i) => (
             <label key={key} className="da-time">
-              <bdi>{nameOf(key)}</bdi>
+              <Mixed>{nameOf(key)}</Mixed>
               <select className="select" value={form.partners[i]} onChange={(e) => change({ partners: { ...choices.partners, [key]: e.target.value } })}>
                 <option value="">{t.pickPartner}</option>
                 <ColumnOptions columns={form.options} />
@@ -96,8 +97,9 @@ export const FurtherPicker: React.FC<{
               <label key={c.key} className="da-check">
                 <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => toggle(c.key)} />
                 <span>
-                  <bdi>{c.name}</bdi>
-                  {besideName(c) && <span className="sheet-meta"> {besideName(c)}</span>}
+                  <Mixed>{c.name}</Mixed>
+                  {" "}
+                  <Mixed className="sheet-meta">{besideName(c)}</Mixed>
                 </span>
               </label>
             ))}

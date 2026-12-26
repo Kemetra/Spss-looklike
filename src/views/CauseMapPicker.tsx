@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { DiagramCanvas, freePlace } from "../components/DiagramCanvas";
 import { ColumnOptions } from "../components/ColumnOptions";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { causeMapText } from "../i18n/causeMap";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -165,7 +166,7 @@ export const CauseMapPicker: React.FC<{ cause: Cause; columns: DataColumn[]; cha
               {map.arrows.map((a) => (
                 <li key={`${a.from}>${a.to}`}>
                   <button type="button" className="btn btn-sm" aria-label={m.removeArrow(nameOf(a.from), nameOf(a.to))} onClick={() => cutArrow(a.from, a.to)}>
-                    <bdi>{nameOf(a.from)}</bdi> {locale === "ar" ? "←" : "→"} <bdi>{nameOf(a.to)}</bdi>
+                    <Mixed>{nameOf(a.from)}</Mixed> {locale === "ar" ? "←" : "→"} <Mixed>{nameOf(a.to)}</Mixed>
                     <X size={13} aria-hidden="true" />
                   </button>
                 </li>

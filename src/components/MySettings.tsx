@@ -7,6 +7,7 @@ import { settingsText } from "../i18n/settings";
 import { DEFAULT_LOOK } from "../look";
 import { SETTINGS_EXTENSION, applySettings, changesBetween, readSettings, settingsFile, settingsNow, type Settings } from "../settingsFile";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Mixed } from "./Mixed";
 
 /** The settings as a file for another computer, and the way back to how the app came. */
 export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
@@ -86,7 +87,7 @@ export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) =
           <ul>
             {changes.map((c) => (
               <li key={c.what}>
-                {t.names[c.what]}: <bdi>{c.from}</bdi> {t.to} <strong><bdi>{c.to}</bdi></strong>
+                {t.names[c.what]}: <Mixed>{c.from}</Mixed> {t.to} <strong><Mixed>{c.to}</Mixed></strong>
               </li>
             ))}
           </ul>
@@ -114,7 +115,7 @@ export const MySettings: React.FC<{ onChanged: () => void }> = ({ onChanged }) =
       )}
       {said && (
         <div className="callout callout-ok row-wrap" role="status">
-          <bdi>{said}</bdi>
+          <Mixed>{said}</Mixed>
           {before && (
             <button
               type="button"

@@ -119,7 +119,7 @@ def main():
             button("جرّب الدراسة بهذا العدد").click()
 
             # 3. A rehearsal: stamped, without a way out, and only the design is stored.
-            assert page.get_by_label("٤. كم شخصًا سيجيب؟").input_value() == "84"
+            assert page.get_by_label("4. كم شخصًا سيجيب؟").input_value() == "84"
             button("املأ مثالًا").click()
             shot("5-study")
             button("ابدأ البروفة").click()
@@ -130,7 +130,7 @@ def main():
             assert invented.evaluate("e => getComputedStyle(e, '::after').content").count("إجابات وهمية") > 3
             assert invented.get_by_role("button").count() == 0
             shot("6-rehearsal")
-            page.get_by_label("٤. كم شخصًا سيجيب؟").fill("300")
+            page.get_by_label("4. كم شخصًا سيجيب؟").fill("300")
             page.get_by_text("غيّرت الدراسة بعد هذه البروفة").wait_for()
             button("ابدأ من جديد").click()
             page.get_by_label("أضف من مكتبة المقاييس").select_option(label="تقييم موقع")

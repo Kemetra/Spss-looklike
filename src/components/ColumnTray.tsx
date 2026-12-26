@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { thesesText } from "../i18n/theses";
 import type { DataColumn } from "../types/dataAnalysis";
@@ -29,7 +30,7 @@ export const ColumnTray: React.FC<{
       <div className="tray-columns" aria-hidden="true">
         {shown.map((c) => (
           <span key={c.key} className="tray-column" data-column={c.key} title={besideName(c) ?? c.question} onPointerDown={take(c)}>
-            <bdi>{c.name}</bdi>
+            <Mixed>{c.name}</Mixed>
           </span>
         ))}
       </div>

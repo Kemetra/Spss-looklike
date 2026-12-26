@@ -1,4 +1,5 @@
 import React, { useId, useState } from "react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { choiceNames, commandText, optionNames } from "../i18n/commands";
 import type { CommandOption } from "../types/commands";
@@ -49,7 +50,7 @@ export const CommandField: React.FC<{
     <div className="da-columns" role="group" aria-label={label}>
       {columns.map((c) => (
         <Check key={c.key} checked={isOn(c.name)} onChange={(on) => toggle(c, on)}>
-          <bdi>{c.name}</bdi>
+          <Mixed>{c.name}</Mixed>
           {c.kind === "text" && <span className="sheet-meta"> ({t.textColumn})</span>}
         </Check>
       ))}
@@ -114,7 +115,7 @@ export const CommandField: React.FC<{
               .filter((x) => mayBeGroups(find(x.column)))
               .map((x) => (
                 <Check key={x.column} checked={x.groups} onChange={(groups) => set({ terms: terms.map((o) => (o === x ? { ...x, groups } : o)) })}>
-                  <bdi>{x.column}</bdi>: {t.asGroups}
+                  <Mixed>{x.column}</Mixed>: {t.asGroups}
                 </Check>
               ))}
             {terms.length > 1 && (

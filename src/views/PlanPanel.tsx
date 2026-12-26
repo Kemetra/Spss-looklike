@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Play } from "lucide-react";
 import type { AiSettingsValue } from "../ai";
 import { AiSend } from "../components/AiSend";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import { assistantText } from "../i18n/assistant";
@@ -162,7 +163,7 @@ export const PlanCard: React.FC<{
         <h2 className="sheet-title">{plan.from === "claude" ? t.fromClaude : t.card}</h2>
         {plan.request && (
           <p>
-            {t.asked} <bdi>{plan.request}</bdi>
+            {t.asked} <Mixed>{plan.request}</Mixed>
           </p>
         )}
         {open && plan.steps.length > 0 && <p className="sheet-meta">{t.review}</p>}
@@ -183,7 +184,7 @@ export const PlanCard: React.FC<{
             <li key={i} className={`as-step${step.wanted ? "" : " as-out"}`}>
               {about && (
                 <p className="as-hypothesis">
-                  <bdi>{about.text}</bdi>
+                  <Mixed>{about.text}</Mixed>
                 </p>
               )}
               <div className="as-head">
@@ -211,7 +212,7 @@ export const PlanCard: React.FC<{
                   <div key={label}>
                     <dt>{label}:</dt>
                     <dd>
-                      <bdi>{names}</bdi>
+                      <Mixed>{names}</Mixed>
                     </dd>
                   </div>
                 ))}
@@ -257,7 +258,7 @@ export const PlanCard: React.FC<{
             <ul>
               {missing.map((h) => (
                 <li key={h.text}>
-                  <bdi>{h.text}</bdi>
+                  <Mixed>{h.text}</Mixed>
                 </li>
               ))}
             </ul>

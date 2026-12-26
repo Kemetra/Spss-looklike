@@ -3,6 +3,8 @@ import { useI18n } from "../i18n";
 import { spssFilesText } from "../i18n/spssFiles";
 import type { SpssOutput, SpssPart } from "../types/spssFiles";
 import { LookFrame } from "./LookFrame";
+import { Mixed } from "./Mixed";
+import { isolated } from "../i18n/direction";
 
 /** What an output file of SPSS holds, in its own order. The tables read from left to right, as SPSS made them. */
 export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: number) => string }> = ({ output, tableId }) => {
@@ -16,7 +18,7 @@ export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: num
     if (part.type === "heading") {
       return (
         <h3 key={i} className="spss-heading" dir="ltr">
-          <bdi>{part.text}</bdi>
+          <Mixed>{part.text}</Mixed>
         </h3>
       );
     }
@@ -38,14 +40,14 @@ export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: num
     if (part.type === "missing") {
       return (
         <p key={i} className="callout">
-          {t.missing[part.what](part.title && `\u2068${part.title}\u2069`)}
+          {t.missing[part.what](part.title && isolated(part.title, locale))}
         </p>
       );
     }
     return (
       <div key={i} id={tableId(tables++)} className="report-table">
         <h4 className="da-table-title" dir="ltr">
-          <bdi>{part.title}</bdi>
+          <Mixed>{part.title}</Mixed>
         </h4>
         <div className="table-scroll" dir="ltr">
           <table className="data-table rs-table">
@@ -53,7 +55,7 @@ export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: num
               <tr>
                 {part.headers.map((h, j) => (
                   <th key={j} scope="col">
-                    <bdi>{h}</bdi>
+                    <Mixed>{h}</Mixed>
                   </th>
                 ))}
               </tr>
@@ -63,7 +65,7 @@ export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: num
                 <tr key={r}>
                   {row.map((cell, j) => (
                     <td key={j} className={j < part.labelColumns ? undefined : "tabular"}>
-                      <bdi>{cell}</bdi>
+                      <Mixed>{cell}</Mixed>
                     </td>
                   ))}
                 </tr>
@@ -83,7 +85,7 @@ export const SpssOutputBody: React.FC<{ output: SpssOutput; tableId: (index: num
   return (
     <>
       <div className="sheet-meta">
-        <p>{t.from(`\u2068${output.fileName}\u2069`, output.version)}</p>
+        <p>{t.from(isolated(output.fileName, locale), output.version)}</p>
         <p>{total > 0 ? t.tables(total) : t.noTables}</p>
         <p>{t.notCommands}</p>
       </div>

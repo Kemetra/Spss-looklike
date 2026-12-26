@@ -1,4 +1,5 @@
 import React from "react";
+import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { thesisMapText } from "../i18n/thesisMap";
@@ -38,14 +39,14 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
   const drawn = result.notes.find((n) => n.code === "boot_samples")?.detail;
   const samples = drawn?.names[0] || drawn?.key || "";
   const steps: { what: React.ReactNode; more: React.ReactNode }[] = [
-    ...(about ? [{ what: about.name, more: about.h.source ? <bdi>{t.fromPlan(about.h.source.file, about.h.source.section)}</bdi> : t.typed }] : []),
+    ...(about ? [{ what: about.name, more: about.h.source ? <Mixed>{t.fromPlan(about.h.source.file, about.h.source.section)}</Mixed> : t.typed }] : []),
     { what: t.data(axes.length, axes.reduce((n, s) => n + s.items, 0), names.size), more: t.turned(reversed.length) },
     { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
     {
-      what: <bdi>{place.table}</bdi>,
+      what: <Mixed>{place.table}</Mixed>,
       more: (
         <>
-          <bdi>{t.place(place.row, place.column)}</bdi>
+          <Mixed>{t.place(place.row, place.column)}</Mixed>
           <span className="row-wrap">
             <button type="button" className="link" onClick={onTable}>
               {t.openTable}

@@ -218,6 +218,13 @@ describe("the table of definitions", () => {
       expect(text).toContain("Female");
     }
   });
+  it("leaves no cell empty where the name in the file says what was asked", () => {
+    const mixed = { columns: [data.columns[2], column("V5", "Study year", { distinct: 3, low: 1, high: 3 })] } as unknown as DatasetSummary;
+    for (const [locale, rows] of [["en", [["Age", "[Meaning]"], ["The same as the meaning", "Study year"]]], ["ar", [["Age", "[المعنى]"], ["المعنى نفسه", "Study year"]]]] as const) {
+      const [table] = buildDefinitions(mixed, NO_PREPARATION, locale).blocks!;
+      expect(table.type === "table" && table.rows.map((r) => r.slice(1, 3))).toEqual(rows);
+    }
+  });
   it("tells the answers of an axis once when all its items share them", () => {
     const answers = [{ value: 1, text: "Disagree", count: 30 }, { value: 2, text: "Agree", count: 30 }];
     const items = (second: typeof answers) => ({ columns: [column("V1", "I like it", { labelled: true, distinct: 2, answers }), column("V2", "I use it", { labelled: true, distinct: 2, answers: second })] }) as unknown as DatasetSummary;

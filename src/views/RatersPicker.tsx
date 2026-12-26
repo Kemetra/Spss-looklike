@@ -1,4 +1,5 @@
 import React from "react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { ratersText } from "../i18n/raters";
 import { RATING_TASKS, type Choices, type readChoices } from "./analysisChoices";
@@ -37,7 +38,7 @@ export const AcceptedAnswers: React.FC<Part> = ({ form, change }) => {
       {form.opinions.map((text) => (
         <label key={text} className="da-check">
           <input type="checkbox" checked={form.accepted.includes(text)} onChange={() => toggle(text)} />
-          <bdi>{text}</bdi>
+          <Mixed>{text}</Mixed>
         </label>
       ))}
       {form.accepted.length === 0 && <p role="status">{t.acceptedNeed}</p>}

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, FolderOpen, GitCompare } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { api, pickDataFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { explainVersionError, versionsText } from "../i18n/versions";
@@ -9,6 +10,7 @@ import type { OutputItem } from "./outputs";
 import { proposed } from "./analysisChoices";
 import { filesBehind, touchedBy } from "./versions";
 import "../styles/papers.css";
+import { isolated } from "../i18n/direction";
 
 type Which = "old" | "new";
 const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -174,7 +176,7 @@ const Changes: React.FC<{ changes: VersionChanges; comma: string; onBy: (by: str
         {list.map((n, i) => (
           <React.Fragment key={i}>
             {i > 0 && comma}
-            <bdi>{n}</bdi>
+            <Mixed>{n}</Mixed>
           </React.Fragment>
         ))}
       </p>
@@ -235,14 +237,14 @@ const Changes: React.FC<{ changes: VersionChanges; comma: string; onBy: (by: str
                 {c.changed.map((x) => (
                   <tr key={x.name}>
                     <td>
-                      <bdi>{x.name}</bdi>
+                      <Mixed>{x.name}</Mixed>
                     </td>
                     <td className="tabular">{x.cells}</td>
                     <td className="tabular">{x.filled}</td>
                     <td className="tabular">{x.emptied}</td>
                     <td>
                       {x.examples.slice(0, 3).map((e) => (
-                        <div key={e.newRow}>{t.example(e.newRow, `\u2068${e.before || t.blank}\u2069`, `\u2068${e.after || t.blank}\u2069`)}</div>
+                        <div key={e.newRow}>{t.example(e.newRow, isolated(e.before || t.blank, locale), isolated(e.after || t.blank, locale))}</div>
                       ))}
                     </td>
                   </tr>
@@ -262,7 +264,7 @@ const Results: React.FC<{ items: OutputItem[]; changes: VersionChanges; comma: s
   const { touched, same, others } = touchedBy(items, changes);
   const link = (id: string, title: string) => (
     <button type="button" className="link" onClick={() => onShowResult(id)}>
-      <bdi>{title}</bdi>
+      <Mixed>{title}</Mixed>
     </button>
   );
   return (
@@ -276,7 +278,7 @@ const Results: React.FC<{ items: OutputItem[]; changes: VersionChanges; comma: s
             {touched.map(({ item, reasons, columns }) => (
               <li key={item.id}>
                 {link(item.id, titleOf(item, locale))}
-                <div className="sheet-meta">{reasons.map((r) => t.reasons[r](columns.map((c) => `\u2068${c}\u2069`).join(comma))).join(locale === "ar" ? "؛ " : "; ")}</div>
+                <div className="sheet-meta">{reasons.map((r) => t.reasons[r](columns.map((c) => isolated(c, locale)).join(comma))).join(locale === "ar" ? "؛ " : "; ")}</div>
               </li>
             ))}
           </ul>

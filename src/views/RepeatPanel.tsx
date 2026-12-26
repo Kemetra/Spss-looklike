@@ -3,6 +3,7 @@ import { FolderOpen, Play, RotateCcw, X } from "lucide-react";
 import { api, pickDataFileDialog } from "../api/client";
 import { Comparison } from "../components/Comparison";
 import { Disclosure } from "../components/Disclosure";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { documentText } from "../i18n/chapter";
 import { explainError } from "../i18n/dataAnalysis";
@@ -15,6 +16,7 @@ import { changedSince } from "./decisions";
 import type { OutputItem } from "./outputs";
 import { CannotRepeat, columnsOf, isStep, placeOf, sameNumbers, type Renames, type Reopened, type Step } from "./repeat";
 import { byFile, isOwnFile, questionsFor, type Repeated, type useRepeat } from "./useRepeat";
+import { isolated } from "../i18n/direction";
 
 type Repeat = ReturnType<typeof useRepeat>;
 
@@ -73,7 +75,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
   );
   const notRepeated = others.length > 0 && (
     <p className="sheet-meta">
-      {t.cannot} <bdi>{others.map((i) => titleOf(i, locale)).join("، ")}</bdi>
+      {t.cannot} <Mixed>{others.map((i) => titleOf(i, locale)).join("، ")}</Mixed>
     </p>
   );
 
@@ -184,7 +186,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
         {group.map((s) => (
           <label key={s.id} className="da-check">
             <input type="checkbox" checked={!off.includes(s.id)} disabled={busy} onChange={() => setOff((all) => (all.includes(s.id) ? all.filter((x) => x !== s.id) : [...all, s.id]))} />
-            <bdi>{titleOf(s, locale)}</bdi>
+            <Mixed>{titleOf(s, locale)}</Mixed>
           </label>
         ))}
         {!asked && notRepeated}
@@ -287,7 +289,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
     <>
       <div className="row-wrap">
         <strong>
-          <bdi>{t.facts(summary.fileName, summary.rows, fileColumnNames(summary).length)}</bdi>
+          {t.facts(isolated(summary.fileName, locale), summary.rows, fileColumnNames(summary).length)}
         </strong>
         {summary.sheets.length > 1 && (
           <label className="row-wrap sheet-meta">
@@ -318,7 +320,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat }> = ({ s
                 {gone.map((name) => (
                   <tr key={name}>
                     <td>
-                      <bdi>{name}</bdi>
+                      <Mixed>{name}</Mixed>
                     </td>
                     <td>
                       <select

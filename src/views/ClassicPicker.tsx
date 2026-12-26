@@ -1,4 +1,5 @@
 import React from "react";
+import { Mixed } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { classicText } from "../i18n/classicAnalyses";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -21,7 +22,7 @@ export const EventChoice: React.FC<Part> = ({ form, change }) => {
       {form.answers.map((a) => (
         <label key={a.value} className="da-check">
           <input type="radio" name="da-event" checked={form.event?.value === a.value} onChange={() => change({ event: String(a.value) })} />
-          <bdi>{a.text}</bdi>
+          <Mixed>{a.text}</Mixed>
         </label>
       ))}
     </fieldset>
@@ -63,8 +64,9 @@ export const FactorialPicker: React.FC<Part> = ({ form, choices, change }) => {
               <label key={c.key} className="da-check">
                 <input type="checkbox" checked={form.variables.includes(c.key)} onChange={() => toggle(c.key)} />
                 <span>
-                  <bdi>{c.name}</bdi>
-                  {besideName(c) && <span className="sheet-meta"> {besideName(c)}</span>}
+                  <Mixed>{c.name}</Mixed>
+                  {" "}
+                  <Mixed className="sheet-meta">{besideName(c)}</Mixed>
                 </span>
               </label>
             ))}

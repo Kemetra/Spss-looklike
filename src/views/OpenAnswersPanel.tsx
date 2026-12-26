@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Mixed } from "../components/Mixed";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
@@ -160,7 +161,7 @@ const ReadAnswers: React.FC<{ session: Session; start: ThemeSet; reader: Reader;
     <div className="qn-card stack">
       <div>
         <h3>
-          <bdi>{data?.columns.find((c) => c.key === start.column)?.name}</bdi>
+          <Mixed>{data?.columns.find((c) => c.key === start.column)?.name}</Mixed>
         </h3>
         <p className="sheet-meta">{reader === "second" ? t.secondHint : t.codesHint}</p>
       </div>
@@ -191,7 +192,7 @@ const ReadAnswers: React.FC<{ session: Session; start: ThemeSet; reader: Reader;
                       restart();
                     }}
                   >
-                    <bdi>{w.word}</bdi> <span className="tabular">{w.people}</span>
+                    <Mixed>{w.word}</Mixed> <span className="tabular">{w.people}</span>
                   </button>
                 ))}
               </div>
@@ -251,7 +252,7 @@ const ReadAnswers: React.FC<{ session: Session; start: ThemeSet; reader: Reader;
                     {set.codes.map((c) => (
                       <label key={c.id} className="oa-code">
                         <input type="checkbox" checked={codes?.includes(c.id) ?? false} onChange={() => change(toggled(set, reader, a.id, c.id))} />
-                        <bdi>{c.name}</bdi>
+                        <Mixed>{c.name}</Mixed>
                       </label>
                     ))}
                     {set.codes.length > 0 && (
@@ -339,7 +340,7 @@ export const OpenAnswersPanel: React.FC<{ session: Session }> = ({ session }) =>
                     <li key={s.column}>
                       <div>
                         <strong>
-                          <bdi>{nameOf(s.column)}</bdi>
+                          <Mixed>{nameOf(s.column)}</Mixed>
                         </strong>
                         <p className="sheet-meta">
                           {t.summary(s.codes.length, Math.min(first, all), all)} {second > 0 && t.secondSummary(second)}

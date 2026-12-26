@@ -1,5 +1,6 @@
 import React from "react";
 import { Calculator, Plus, X } from "lucide-react";
+import { Mixed } from "../components/Mixed";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import type { StudyKind } from "../types/dataAnalysis";
@@ -253,7 +254,7 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
                 from !== to && (
                   <label key={from}>
                     <input type="checkbox" checked={d.arrows.includes(arrow)} onChange={(e) => change({ arrows: e.target.checked ? [...d.arrows.filter((a) => a !== `${to}>${from}`), arrow] : d.arrows.filter((a) => a !== arrow) })} />
-                    <bdi>{nameOf(from)}</bdi>
+                    <Mixed>{nameOf(from)}</Mixed>
                   </label>
                 )
               );
@@ -271,7 +272,7 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
               <th>{t.people}</th>
               {pairs.map(([a, b]) => (
                 <th key={`${a} ${b}`}>
-                  <bdi>{nameOf(b)}</bdi> × <bdi>{nameOf(a)}</bdi>
+                  <Mixed>{nameOf(b)}</Mixed> × <Mixed>{nameOf(a)}</Mixed>
                 </th>
               ))}
               <th />
@@ -317,7 +318,7 @@ export const PublishedPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
           <ul>
             {lines.unread.map((l, i) => (
               <li key={i}>
-                <bdi>{l}</bdi>
+                <Mixed>{l}</Mixed>
               </li>
             ))}
           </ul>

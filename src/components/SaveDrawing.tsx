@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Download } from "lucide-react";
+import { Mixed } from "./Mixed";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { forDocument, keepPicture, pngFile, sizedSvg } from "./pictureFile";
@@ -117,7 +118,7 @@ export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; 
         {state === "failed" && tx("The drawing was not saved. If a file with this name is open in another program, close it and try again.", "لم يُحفظ الرسم. إذا كان هناك ملف بالاسم نفسه مفتوح في برنامج آخر، فأغلقه وحاول مرة أخرى.")}
         {state !== null && typeof state === "object" && (
           <>
-            {tx("Saved:", "حُفظ:")} <bdi>{state.saved}</bdi>
+            {tx("Saved:", "حُفظ:")} <Mixed>{state.saved}</Mixed>
           </>
         )}
       </span>

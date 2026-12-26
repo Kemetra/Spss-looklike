@@ -7,6 +7,7 @@ import { Comparison } from "../components/Comparison";
 import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
 import { EffectForest } from "../components/EffectForest";
+import { Mixed } from "../components/Mixed";
 import { RText } from "../components/RText";
 import { SpssOutputBody } from "../components/SpssOutputBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
@@ -97,7 +98,7 @@ const ListRow: React.FC<{ item: OutputItem; name: string; current: boolean; entr
     <div ref={row}>
       <button type="button" className="outline-item" aria-current={current ? "page" : undefined} onClick={onSelect}>
         <Icon size={15} aria-hidden="true" />
-        <bdi>{name}</bdi>
+        <Mixed>{name}</Mixed>
         <OldMark item={item} />
       </button>
       <ActionMenu label={outputsText[locale].acts} entries={entries} area={row} onArea={onSelect} bare />
@@ -133,7 +134,7 @@ export const OutputsList: React.FC<{ outputs: Outputs; theses: ReturnType<typeof
                 className="outline-item out-table"
                 onClick={() => document.getElementById(tableId(item, i))?.scrollIntoView({ block: "start" })}
               >
-                <bdi>{terms(title)}</bdi>
+                <Mixed>{terms(title)}</Mixed>
               </button>
             ))}
         </React.Fragment>
