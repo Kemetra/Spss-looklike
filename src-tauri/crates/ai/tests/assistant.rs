@@ -710,6 +710,67 @@ fn failures_have_plain_codes_that_never_repeat_the_key() {
 }
 
 #[test]
+fn a_used_up_balance_and_a_busy_service_are_told_apart() {
+    for (status, message, expected) in [
+        (400, "Your credit balance is too low", AiError::Quota),
+        (
+            400,
+            "You have reached your API usage limits",
+            AiError::Quota,
+        ),
+        (429, "schema_compilation_rate_limit_exceeded", AiError::Busy),
+    ] {
+        let (ai, _seen) = serve(status, "", json!({"error": {"message": message}}));
+        ai.keys.save(Provider::Claude, KEY).unwrap();
+        let err = ai.ask(&to(Provider::Claude), &explain()).unwrap_err();
+        assert_eq!(err, expected, "{message}");
+    }
+}
+
+#[test]
+fn a_declined_or_cut_reply_is_never_shown_as_an_answer() {
+    let choice = |choice: Value| json!({"choices": [choice]});
+    let part = json!([{"type": "text", "text": "t was"}]);
+    for (provider, reply, expected) in [
+        (
+            Provider::Openai,
+            choice(json!({"finish_reason": "stop", "message": {"content": null, "refusal": "No"}})),
+            AiError::Refused,
+        ),
+        (
+            Provider::Gemini,
+            choice(json!({"finish_reason": "content_filter"})),
+            AiError::Refused,
+        ),
+        (
+            Provider::Gemini,
+            choice(json!({"finish_reason": "length", "message": {"content": "t was"}})),
+            AiError::CutShort,
+        ),
+        (
+            Provider::Claude,
+            json!({"stop_reason": "refusal", "content": []}),
+            AiError::Refused,
+        ),
+        (
+            Provider::Claude,
+            json!({"stop_reason": "max_tokens", "content": part}),
+            AiError::CutShort,
+        ),
+        (
+            Provider::Claude,
+            json!({"stop_reason": "schema_enforcement_failed", "content": part}),
+            AiError::Unreadable,
+        ),
+    ] {
+        let (ai, _seen) = serve(200, "", reply.clone());
+        ai.keys.save(provider, KEY).unwrap();
+        let err = ai.ask(&to(provider), &explain()).unwrap_err();
+        assert_eq!(err, expected, "{reply}");
+    }
+}
+
+#[test]
 fn a_redirect_is_not_followed() {
     let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
     elsewhere.set_nonblocking(true).unwrap();
@@ -750,6 +811,18 @@ fn models_are_listed_for_choosing() {
         ai.models(&connection_with_model()).unwrap(),
         ["gemini-3.8-flash"]
     );
+}
+
+#[test]
+fn every_claude_model_is_asked_for() {
+    let (ai, seen) = serve(200, "", json!({"data": [{"id": "claude-opus-5-6"}]}));
+    ai.keys.save(Provider::Claude, KEY).unwrap();
+    assert_eq!(
+        ai.models(&to(Provider::Claude)).unwrap(),
+        ["claude-opus-5-6"]
+    );
+    let sent = seen.recv().unwrap();
+    assert!(sent.head.starts_with("get /models?limit=1000 "));
 }
 
 /// On Windows this uses the real Credential Manager.
