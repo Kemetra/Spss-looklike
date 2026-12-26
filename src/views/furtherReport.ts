@@ -229,7 +229,8 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
   const paragraphs: string[] = [];
   const figures: ReportFigure[] = [];
   const footnotes: string[] = [];
-  const nothing = { paragraphs, figures, footnotes };
+  const cautions: string[] = [];
+  const nothing = { paragraphs, figures, footnotes, cautions };
   if (result.analysis === "descriptives") {
     const L = (en: string, ar: string) => (locale === "ar" ? ar : en);
     for (const t of result.tables.filter((x) => x.id === "theme_counts")) {
@@ -244,6 +245,7 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
   if (!isOurs(result.analysis)) return nothing;
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
   const say = (en: string, ar: string) => paragraphs.push(L([en, ar]));
+  const warn = (en: string, ar: string) => (say(en, ar), cautions.push(L([en, ar])));
   const foot = (en: string, ar: string) => footnotes.push(L([en, ar]));
   const quote = (n: string) => L([`“${n}”`, `«${n}»`]);
   const list = (names: string[]) => names.map(quote).join(L([", ", "، "]));
@@ -496,6 +498,14 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       const [differ, same] = [true, false].map((want) => tests?.rows.filter((_, i) => (cell(tests, i, col) ?? 1) < 0.05 === want).map((r) => rowName("", r.label)) ?? []);
       if (differ.length > 0) say(`The groups also differ in: ${list(differ)}.`, `الأنواع تختلف أيضًا في: ${list(differ)}.`);
       if (same.length > 0) say(`There is no sufficient evidence that the groups differ in: ${list(same)}.`, `لا توجد أدلة كافية على اختلاف الأنواع في: ${list(same)}.`);
+      // The correction for people in the wrong group subtracts, and can subtract more than there is.
+      const beyond = find("profile_shares")?.rows.filter((r) => r.cells.some((v) => v !== null && (v < 0 || v > 100))).map((r) => quote(rowName("profile_shares", r.label))) ?? [];
+      if (beyond.length > 0) {
+        warn(
+          `Percentages below 0 or above 100 came out for: ${beyond.join(", ")}. That cannot be, so these percentages have no meaning. The groups are too small or overlap too much for the correction that the comparison of the other columns needs.`,
+          `خرجت نسب أقل من 0 أو أكبر من 100 في: ${beyond.join("، ")}. وهذا غير ممكن، فهذه النسب بلا معنى. فالمجموعات أصغر أو أكثر تداخلًا مما يحتاجه التصحيح المستخدم في مقارنة الأعمدة الأخرى.`,
+        );
+      }
       if (z && k <= 4 && z.rows.length >= 2 && z.rows.length <= 12) {
         figures.push({
           type: "profiles",

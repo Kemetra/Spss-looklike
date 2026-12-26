@@ -86,6 +86,7 @@ export function withKeys(request: DataAnalysisRequest, move: (key: string) => st
       },
     }),
     ...(question && { question: { ...question, factor: move(question.factor) } }),
+    ...(request.only && { only: { ...request.only, column: move(request.only.column) } }),
   };
 }
 
@@ -206,6 +207,13 @@ const withoutCodes = (request: DataAnalysisRequest, isMended: boolean): DataAnal
 
 const codeOf = (error: unknown) => String(error instanceof Error ? error.message : error).split("|");
 
+/** What is kept of a run, so that it can be made again. A version of the app that knows no groups finds the same people by their rows. */
+export function ofRun(request: DataAnalysisRequest, result: DataAnalysisResult): Pick<Made, "request" | "leaveOut"> {
+  const leaveOut = request.only ? result.leftOut : request.leaveOut;
+  const rows = leaveOut && leaveOut.length > 0 && { leaveOut };
+  return { request: { ...request, token: "", ...rows }, ...rows };
+}
+
 /** A file that is read for repeating. `token` changes each time it is prepared. */
 export interface Reopened {
   summary: DatasetSummary;
@@ -274,14 +282,15 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (gone.length > 0) throw new CannotRepeat("columns_gone", gone.join("، "));
 
   const move = same ? (key: string) => key : keyMover(work, summary);
-  // Row numbers say nothing about another file.
-  const leaveOut = same ? made.leaveOut : undefined;
+  // A group is found again by its answer. Row numbers say nothing about another file.
+  const byRows = made.request.only ? undefined : made.leaveOut;
+  const leaveOut = same ? byRows : undefined;
   let asked = withKeys({ ...made.request, leaveOut }, move);
   /** The items of its axis today, for a check of an axis that was put together in another way. */
   let items: string[] | null = null;
   const mine = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
   let wanted = same && next ? next : mine;
-  if (!same && (made.leaveOut || wanted.excluded?.some((e) => e.type === "rows"))) {
+  if (!same && (byRows || wanted.excluded?.some((e) => e.type === "rows"))) {
     notices.push({ code: "rows_kept", detail: "" });
     wanted = { ...wanted, excluded: wanted.excluded?.filter((e) => e.type !== "rows") };
   }
@@ -300,6 +309,12 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
     if (today.whole && gone) notices.push({ code: "own_decisions", detail: gone.name });
   }
   const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
+  if (asked.only) {
+    const { only } = asked;
+    // The group is called as its answer is written now.
+    const text = (wanted.mends ?? []).reduce((said, m) => (m.type === "same" && m.column === only.column && m.texts.includes(said) ? m.to : said), only.text);
+    asked.only = { ...only, text };
+  }
 
   const mendsOf = (p: Preparation) => p.mends ?? [];
   const [was, is] = [mendsOf(mine), mendsOf(wanted)];
@@ -324,7 +339,8 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
   const { followUp } = made;
   const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) }, ...(followUp.shake && { shake: moveShake(followUp.shake, move) }) };
-  const request = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
+  const all = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
+  const request = all && asked.only ? { ...all, only: asked.only } : all;
   const question = (r: DataAnalysisRequest | null) => questionOf(r && (!same || renumbered) ? withoutCodes(r, renumbered) : r);
   if (!request || question(request) !== question(asked)) throw new CannotRepeat("other_question");
   if (!same) {
@@ -339,9 +355,8 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   if (!saySame(renamed(before, renames), result, mends)) throw new CannotRepeat("answers_gone");
   const again: Made = {
     work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),
-    request: { ...request, token: "" },
+    ...ofRun(request, result),
     followUp: moved,
-    ...(leaveOut && { leaveOut }),
   };
   return { result, made: again, notices };
 }

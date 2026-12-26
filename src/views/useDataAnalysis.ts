@@ -39,6 +39,7 @@ import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, par
 import { chosenWords, followWords, moveWords } from "./followWords";
 import type { HistoryStep, Run, StepKind } from "./history";
 import { placeSet } from "./openAnswers";
+import { ofRun } from "./repeat";
 import { applyEach, replay, type Decided } from "./replay";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
@@ -139,7 +140,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [live, setLive] = useState(false);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "published" | "save" | null>(null);
+  const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "groups" | "published" | "save" | null>(null);
   /** Whether this result was saved in a file, and where when the page has to say it. */
   const [saved, setSaved] = useState<boolean | string[]>(false);
   /** An AI draft that the person chose to put in the Word file. */
@@ -309,6 +310,28 @@ export function useDataAnalysis(outputs?: ResultSink) {
       sink.current?.onResult(result, "beside", main.work && { work: main.work, request: { ...main.request, token: "", leaveOut: rows }, followUp: null, leaveOut: rows });
     } catch (error) {
       if (mine === round.current) setApart({ main, about: key, result: null, error });
+    } finally {
+      setBusy(null);
+    }
+  };
+  /** The same analysis for these groups of one column, one after another. Each result stands in the list by itself. */
+  const runGroups = async (column: string, texts: string[], onDone: (text: string, error: unknown) => void) => {
+    if (!request) return;
+    const [mine, work] = [round.current, snapshot()];
+    setBusy("groups");
+    try {
+      for (const text of texts) {
+        const wanted: DataAnalysisRequest = { ...request, only: { column, text, groups: texts.length } };
+        try {
+          const result = named(await api.runDataAnalysis(wanted));
+          if (mine !== round.current) return;
+          sink.current?.onResult(result, "beside", work && { work, ...ofRun(wanted, result), followUp: null });
+          onDone(text, null);
+        } catch (error) {
+          if (mine !== round.current) return;
+          onDone(text, error);
+        }
+      }
     } finally {
       setBusy(null);
     }
@@ -846,7 +869,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     predict, predicted: about("prediction")?.result ?? null, predictError: about("prediction")?.error ?? null,
     shake, shaken: about("shake")?.result ?? null, shakeError: about("shake")?.error ?? null,
     checkUp, checkedUp: about("checkup")?.result ?? null, checkUpError: about("checkup")?.error ?? null,
-    main, compareWithout, without: beside?.result ?? null, withoutError: beside?.error ?? null,
+    request, runGroups, main, compareWithout, without: beside?.result ?? null, withoutError: beside?.error ?? null,
     published, publishedResult, publishedError, analysePublished,
     /** The result of other numbers would be misleading beside the new ones. */
     setPublished: (next: PublishedDraft) => {

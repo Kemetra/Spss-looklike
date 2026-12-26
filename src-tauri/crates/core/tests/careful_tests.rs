@@ -335,3 +335,124 @@ fn rows_that_go_together_are_not_called_independent_people() {
     );
     assert!(ask(&ordinary).is_empty());
 }
+
+/// Which caution a comparison of the roles gives, and for which column. Every row is `[branch, role]`.
+fn told_together(rows: Vec<[u32; 2]>) -> Vec<String> {
+    let mut chance = chance();
+    let data = csv(
+        &["branch", "role", "freedom", "age"],
+        rows.into_iter().map(|[branch, role]| {
+            let freedom = (chance() * 9.0).round();
+            vec![
+                branch.into(),
+                role.into(),
+                freedom,
+                (chance() * 40.0).round(),
+            ]
+        }),
+    );
+    let compare = json!({ "analysis": "compare_groups", "outcome": "V3", "group": "V2" });
+    (run(&data, compare).notes.into_iter())
+        .filter(|n| ["matched_rows", "one_and_many"].contains(&n.code.as_str()))
+        .map(|n| format!("{} {}", n.code, n.detail.key))
+        .collect()
+}
+
+#[test]
+fn rows_of_one_branch_are_found_when_the_pairs_are_not_perfect() {
+    if !has_r() {
+        return;
+    }
+    let pairs = |n: u32| (0..n).flat_map(|b| [[b, 1], [b, 2]]);
+    let alone = |from: u32, to: u32, role: u32| (from..to).map(move |b| [b, role]);
+    // Every second deputy is missing: 40 managers and 20 deputies.
+    let missing = pairs(20).chain(alone(20, 40, 1)).collect();
+    assert_eq!(told_together(missing), ["matched_rows V1"]);
+    // One of 40 branches sent its deputy twice.
+    let twice: Vec<_> = pairs(40).chain([[7, 2]]).collect();
+    assert_eq!(told_together(twice), ["matched_rows V1"]);
+    // First all managers, then all deputies in the other direction.
+    let turned = alone(0, 30, 1).chain(alone(0, 30, 2).rev()).collect();
+    assert_eq!(told_together(turned), ["matched_rows V1"]);
+    // Three people of each branch, each in another role.
+    let three = (0..20).flat_map(|b| [[b, 3], [b, 1], [b, 2]]).collect();
+    assert_eq!(told_together(three), ["matched_rows V1"]);
+    // One manager and three employees are no pair, but they go together too.
+    let team = (0..25)
+        .flat_map(|b| [[b, 1], [b, 2], [b, 2], [b, 2]])
+        .collect();
+    assert_eq!(told_together(team), ["one_and_many V1"]);
+}
+
+#[test]
+fn people_who_have_nothing_to_do_with_each_other_are_left_in_peace() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let mut any = |n: u32| (chance() * f64::from(n)) as u32;
+    // A class or a city with many people, a number for each person, and as many shops as people.
+    for (people, units) in [(120, 6), (200, 25), (90, 90), (60, 40)] {
+        let rows = (0..people).map(|_| [any(units), 1 + any(2)]).collect();
+        assert!(told_together(rows).is_empty(), "{people} {units}");
+    }
+    let numbered = (0..90).map(|person| [person, 1 + any(3)]).collect();
+    assert!(told_together(numbered).is_empty());
+    // Two groups of schools: a school is in one of them only.
+    let schools = (0..90).map(|i| [i / 3, 1 + (i / 3) % 2]).collect();
+    assert!(told_together(schools).is_empty());
+}
+
+#[test]
+fn a_model_of_axes_says_that_it_takes_answers_for_numbers() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let rows = (0..120).map(|person: u32| {
+        let mood = chance() * 2.0;
+        // Both groups hold the same 60 people: 1 to 60 before, then again after.
+        let mut row = vec![f64::from(person % 60), f64::from(1 + person / 60)];
+        row.extend((0..6).map(|i| {
+            let top = if i == 5 { 2.0 } else { 4.0 };
+            1.0 + ((mood + chance() * 2.0) / 4.0 * top).round()
+        }));
+        row
+    });
+    let data = csv(&["who", "time", "a", "b", "c", "d", "e", "f"], rows);
+    let axis = json!({ "constructs": [{ "name": "A", "items": ["V3", "V4", "V5", "V6", "V7", "V8"] }], "paths": [] });
+    let model = run(&data, json!({ "analysis": "sem", "structure": axis }));
+    assert_eq!(notes(&model, "answers_as_numbers"), ["3"]);
+    let fair = run(
+        &data,
+        json!({ "analysis": "fairness", "group": "V2", "structure": axis }),
+    );
+    assert_eq!(notes(&fair, "answers_as_numbers"), ["3"]);
+    assert_eq!(notes(&fair, "matched_rows"), ["V1"]);
+}
+
+#[test]
+fn a_question_that_was_copied_is_named() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let people: Vec<Vec<f64>> = (0..60)
+        .map(|_| {
+            let mood = chance() * 3.0;
+            let mut row: Vec<f64> = (0..3).map(|_| (mood + chance() * 2.0).round()).collect();
+            row.push(row[0]);
+            row
+        })
+        .collect();
+    let data = csv(&["a", "b", "c", "again"], people.into_iter());
+    let ask = |items: Value| {
+        let alpha = run(
+            &data,
+            json!({ "analysis": "reliability", "variables": items }),
+        );
+        notes(&alpha, "twin_items")
+    };
+    assert_eq!(ask(json!(["V1", "V2", "V3", "V4"])), ["V1|V4"]);
+    assert!(ask(json!(["V1", "V2", "V3"])).is_empty());
+}

@@ -70,6 +70,24 @@ describe("the written result", () => {
     expect(text(changed(results.checkup, "without_one", row, "turning_people", 3))).toContain("any one of 3");
   });
 
+  it("never reads a check that was not made as one that found nothing", () => {
+    const without = (rowsUsed: number, ...rows: string[]) => {
+      const copy = structuredClone(results.checkup);
+      const checks = copy.tables.find((t) => t.id === "assumption_checks")!;
+      checks.rows = checks.rows.filter((r) => !rows.includes(r.label.key)).map((r) => ({ ...r, cells: r.cells.map((c, i) => (checks.columns[i].key === "p" ? 0.4 : c)) }));
+      return { ...copy, rowsUsed };
+    };
+    const [clear, passed] = ["found no clear sign that the regression does not suit", "The checks found"];
+    expect(text(without(60))).toContain(`The checks ${clear}`);
+    const many = text(without(6012, "bell_shape"));
+    expect(many).toContain(`The checks that were made ${clear}`);
+    expect(many).toContain("up to 5000 people, and here there are 6012");
+    expect(text(without(6012, "bell_shape"), "ar")).toContain("لم يُفحص هل تتبع الأخطاء التوزيع الطبيعي");
+    expect(text(without(60, "straight_line"))).toContain("only divide the people into groups");
+    for (const rows of [["bell_shape"], ["straight_line"], ["even_spread"]]) expect(text(without(6012, ...rows)), rows[0]).not.toContain(passed);
+    expect(text(without(6012, "bell_shape", "straight_line", "even_spread"))).not.toContain(clear);
+  });
+
   it("has a word for every column and row, in the sense of its own table", () => {
     for (const locale of ["ar", "en"] as const) {
       for (const name of ["logistic", "two_way", "ancova", "find_factors", "checkup"]) {

@@ -53,6 +53,15 @@ describe("small choices in the report", () => {
     expect(footnotes.join("\n")).toContain("do not choose your analysis");
     expect(tableOf("shape", "Skewness and kurtosis").headers).toEqual(["", "Skewness", "Std. Error of skewness", "Kurtosis", "Std. Error of kurtosis"]);
     expect(tableOf("shape", "Tests of Normality").rows.at(-1)).toEqual(["Age", "0.143", "< .001", "0.938", "< .001", "117"]);
+    // A column without a shape is named, and so is a test that is not made for this many people.
+    const left = structuredClone(results.shape);
+    left.notes.push({ code: "no_shape", detail: { key: "V9", names: ["Shift"] } });
+    const normality = left.tables.find((t) => t.id === "normality")!;
+    normality.rows[0].cells[normality.columns.findIndex((c) => c.key === "shapiro")] = null;
+    const partly = buildReport(left, "en");
+    expect(partly.paragraphs.join("\n")).toContain("not calculated for “Shift”");
+    expect(partly.footnotes.join("\n")).toContain("up to 5000 answers, so it is missing for:");
+    expect(footnotes.join("\n")).not.toContain("5000 answers");
     const far = structuredClone(results.shape);
     far.tables.find((t) => t.id === "shape")!.rows[0].cells[0] = -2.4;
     expect(buildReport(far, "en").paragraphs.join("\n")).toContain("far from the shape of a normal curve in: “Mean ease”.");

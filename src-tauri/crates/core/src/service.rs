@@ -652,6 +652,15 @@ impl AppService {
         run_analysis(&self.data_of(&req.token)?.1, req, &self.rscript()?)
     }
 
+    /// What the analysis would have in each group of this column. Nothing is calculated.
+    pub fn groups_apart(
+        &self,
+        req: &DataAnalysisRequest,
+        column: &str,
+    ) -> CoreResult<Vec<crate::apart::GroupApart>> {
+        crate::apart::groups_apart(&self.data_of(&req.token)?.1, req, column)
+    }
+
     /// A saved result as an R script, after running it here and comparing every number.
     pub fn r_code(&self, ask: &RCodeRequest) -> CoreResult<RCode> {
         let data = self.read_again(

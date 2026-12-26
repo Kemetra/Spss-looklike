@@ -24,6 +24,7 @@ import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
 import { CheckupPanel } from "./CheckupPanel";
 import { EventChoice, FactorialPicker, FactoringPicker } from "./ClassicPicker";
+import { ApartPicker } from "./ApartPicker";
 import { DetailsPicker } from "./DetailsPicker";
 import { ShakePanel, canShake } from "./ShakePanel";
 import { PublishedPanel } from "./PublishedPanel";
@@ -741,6 +742,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 </label>
               )}
             </div>
+
+            {kind !== "answer_signs" && <ApartPicker key={`${kind}${data?.token}`} session={session} onShowOutputs={onShowOutputs} />}
           </section>
       }
     >
