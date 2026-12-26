@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, ChartColumn, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
+import { ArrowRight, BookOpen, ChartColumn, Copy, FileDown, FlaskConical, FolderOpen, Play } from "lucide-react";
 import { loadAiSettings, resultForAi } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -15,7 +15,8 @@ import { rCodeText } from "../i18n/rCode";
 import { CataloguePanel } from "./CataloguePanel";
 import { rememberKind } from "./catalogue";
 import { titleOf } from "./outputExport";
-import type { OutputItem } from "./outputs";
+import { openEntry } from "./dataShelf";
+import type { useOutputs } from "./useOutputs";
 import { AskPanel } from "./AskPanel";
 import { PredictPanel } from "./PredictPanel";
 import { CheckupPanel } from "./CheckupPanel";
@@ -35,7 +36,9 @@ import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { ratersText } from "../i18n/raters";
 import { ColumnTray, type DropPlace } from "../components/ColumnTray";
 import { NextSteps } from "../components/NextSteps";
-import { isLinked, type Chapter } from "./chapter";
+import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
+import { dataFilesText } from "../i18n/dataFiles";
+import { isLinked } from "./chapter";
 import type { StepGoal, StepPage } from "./nextSteps";
 import "../styles/ease.css";
 import { FoundAxesPanel } from "./FoundAxesPanel";
@@ -118,7 +121,7 @@ const StrayText: React.FC<{ columns: DataColumn[] }> = ({ columns }) => {
     ));
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results: the R code of the one on the page comes from there. */ items: OutputItem[]; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; /** The results chapter, to know what is in it already. */ chapter: Chapter | null; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, items, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, chapter, onPage }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage }) => {
   const { locale, tx } = useI18n();
   const t = dataAnalysisText[locale];
   const q = questionnaireText[locale];
@@ -133,6 +136,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     preparation, lostSteps, tab, setTab, picking, setPicking,
   } = session;
   const { kind, method, completeRows, robust, paired } = choices;
+  const { items, chapter } = outputs;
+  const acts = useDataActs(session, outputs);
+  const entry = openEntry(outputs.shelf);
   const [path, setPath] = useState("");
   const [showPublished, setShowPublished] = useState(false);
   const [resultTab, setResultTab] = useState<ResultTab>("result");
@@ -745,13 +751,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         <section className="sheet da-open" aria-label={t.work.title}>
           <h2 className="sheet-title">{t.work.title}</h2>
           <p>
-            <bdi>{offer.fileName}</bdi>
+            <bdi>{entry?.name ?? offer.fileName}</bdi>
             <span className="sheet-meta">
               {" "}
               {new Date(offer.savedAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" })}
             </span>
           </p>
           {errorMessage}
+          {session.farPlace && <p className="callout callout-warn">{dataFilesText[locale].far(session.farPlace)}</p>}
           <div className="row-wrap">
             <button type="button" className="btn btn-primary" onClick={() => restore()} disabled={busy !== null}>
               {busy === "open" ? t.opening : t.work.resume}
@@ -761,7 +768,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 {t.work.locate}
               </button>
             )}
-            <button type="button" className="btn" onClick={forget} disabled={busy !== null}>
+            <button type="button" className="btn" onClick={() => (offer.source.type === "file" ? takeOut(session, outputs) : forget())} disabled={busy !== null}>
               {t.work.forget}
             </button>
           </div>
@@ -839,8 +846,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         <section className="sheet">
           <div className="row-wrap">
             <strong>
-              <bdi>{data.fileName}</bdi>
+              <bdi>{(source?.type === "file" && entry?.name) || data.fileName}</bdi>
             </strong>
+            {source?.type === "file" && entry?.name && <span className="sheet-meta"><bdi>{data.fileName}</bdi></span>}
             <span className="sheet-meta">{t.fileFacts(data.rows, fileColumnNames(data).length)}</span>
             {autosaved && <span className="sheet-meta">{t.work.saved}</span>}
             {data.sheets.length > 1 && (
@@ -852,6 +860,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   ))}
                 </select>
               </label>
+            )}
+            {source?.type === "file" && entry && (
+              <button type="button" className="btn btn-sm" onClick={() => acts.ask("copy", entry)} disabled={busy !== null}>
+                <Copy size={14} aria-hidden="true" />
+                {dataFilesText[locale].duplicate}
+              </button>
             )}
             {api.isTauri() && (
               <button type="button" className="btn btn-sm" onClick={onSaveData} disabled={busy !== null}>
@@ -876,6 +890,9 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           </details>
         </section>
       )}
+
+      {!look && <DataFiles session={session} outputs={outputs} onAsk={acts.ask} />}
+      {acts.dialog}
 
       {data && !look && (
         <PageTabs<DataTab>

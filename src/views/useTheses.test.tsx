@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import { I18nProvider } from "../i18n";
 import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
+import { NO_SHELF, parked } from "./dataShelf";
 import { useTheses } from "./useTheses";
 
 const session = (patch: Partial<SavedSession> = {}): SavedSession => ({
@@ -14,17 +15,18 @@ type Outputs = Parameters<typeof useTheses>[0]["outputs"];
 type Analysis = Parameters<typeof useTheses>[0]["analysis"];
 const saveTo = vi.fn();
 const openFrom = vi.fn();
+const continueWith = vi.fn(async () => true);
 const pickPlace = vi.spyOn(client, "pickSaveFileDialog");
 
 function theses(outputs: Partial<Outputs>, analysis: { snapshot?: SavedSession | null; offer?: SavedSession | null }) {
-  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, path: null, unsaved: false, work: null, busy: false, saveTo, openFrom, startEmpty: vi.fn(), ...outputs } as unknown as Outputs;
+  const o = { items: [], chapter: null, comments: [], prior: { questions: [] }, words: { names: [], terms: [] }, path: null, unsaved: false, work: null, workId: null, shelf: NO_SHELF, busy: false, saveTo, openFrom, startEmpty: vi.fn(), ...outputs } as unknown as Outputs;
   const now = analysis.snapshot ?? null;
-  const a = { snapshot: () => now, offer: analysis.offer ?? null, source: now?.source ?? null, busy: null, close: vi.fn(), continueWith: vi.fn(async () => true) } as unknown as Analysis;
+  const a = { snapshot: () => now, offer: analysis.offer ?? null, source: now?.source ?? null, busy: null, close: vi.fn(), park: () => (now ? parked(o.shelf, now) : o.shelf), continueWith } as unknown as Analysis;
   return renderHook(() => useTheses({ outputs: o, analysis: a, blocked: false, onSwitched: () => {} }), { wrapper: ({ children }: { children: ReactNode }) => <I18nProvider initialLocale="en">{children}</I18nProvider> }).result;
 }
 beforeEach(() => {
   saveTo.mockReset().mockResolvedValue(true);
-  openFrom.mockReset().mockResolvedValue(null);
+  openFrom.mockReset().mockResolvedValue({ work: null, id: null });
   pickPlace.mockReset().mockResolvedValue("/new.tsout");
 });
 
@@ -32,10 +34,10 @@ it("saves the work that still waits on the start page with the results", async (
   const offer = session({ preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } });
   const t = theses({ path: "/a.tsout" }, { offer });
   await act(() => t.current.save());
-  expect(saveTo).toHaveBeenCalledWith("/a.tsout", offer);
+  expect(saveTo).toHaveBeenCalledWith("/a.tsout", offer, null);
   await act(() => t.current.saveElsewhere());
   expect(pickPlace.mock.lastCall?.[1]).toBe("/a.tsout");
-  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", offer);
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", offer, null);
 });
 
 it("counts the preparation and the choices as changes, and looking at the same work as none", () => {
@@ -67,12 +69,13 @@ it("offers another place when the one of the thesis is gone, and goes on only wh
 
 it("never gives a thesis the data that was only looked at beside it", async () => {
   const own = session();
+  const shelf = parked(NO_SHELF, own);
   const beside = session({ sha256: "two", source: { type: "file", path: "/g.csv" } });
   saveTo.mockResolvedValueOnce(undefined);
-  const t = theses({ path: "/stick/a.tsout", work: own }, { snapshot: beside });
+  const t = theses({ path: "/stick/a.tsout", work: own, workId: shelf.open, shelf }, { snapshot: beside });
   await act(() => t.current.open("/b.tsout"));
   await act(() => t.current.answer("save"));
-  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", own);
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", own, shelf.open);
   expect(openFrom).toHaveBeenCalledWith("/b.tsout");
 });
 
@@ -80,10 +83,19 @@ it("goes on in a copy under a new name, and names a first file after its data", 
   const t = theses({ path: "C:\\رسائل\\a.tsout" }, { snapshot: session() });
   await act(() => t.current.saveAs());
   expect(pickPlace.mock.lastCall?.[1]).toBe("C:\\رسائل\\a - copy.tsout");
-  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", session());
+  expect(saveTo).toHaveBeenLastCalledWith("/new.tsout", session(), expect.any(String));
   const first = theses({}, { offer: session() });
   await act(() => first.current.save());
   expect(pickPlace.mock.lastCall?.[1]).toBe("f.tsout");
+});
+
+it("counts what was prepared in another data file of the thesis, and not a look at it", () => {
+  const own = session();
+  const other = session({ sha256: "two", source: { type: "file", path: "/g.csv" } });
+  const shelf = parked(parked(NO_SHELF, own), other);
+  const outputs = { path: "/a.tsout", work: own, workId: shelf.all[0].id, shelf };
+  expect(theses(outputs, { snapshot: other }).current.unsaved).toBe(false);
+  expect(theses(outputs, { snapshot: { ...other, preparation: { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] } } }).current.unsaved).toBe(true);
 });
 
 it("copies a thesis that is not open, and never over the open one", async () => {

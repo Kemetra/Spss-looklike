@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { NO_CHOICES, NO_PREPARATION, type SavedSession } from "./analysisChoices";
+import { NO_SHELF, copyName, entryFor, hasNewWork, parked, readShelf, withCopy, withOpen, withPlace } from "./dataShelf";
+
+const session = (path = "C:\\T\\f.csv", patch: Partial<SavedSession> = {}): SavedSession => ({
+  v: 1, source: { type: "file", path }, fileName: path.split(/[\\/]/).pop()!, sheet: null, encoding: "UTF-8", sha256: "one", columns: ["a"],
+  choices: NO_CHOICES, preparation: NO_PREPARATION, showResult: false, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z", ...patch,
+});
+const prepared = { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] };
+
+describe("the data files of a thesis", () => {
+  it("keep one entry for a file and a sheet, however its place is written", () => {
+    const one = parked(NO_SHELF, session());
+    expect(parked(one, session("c:/t/F.csv", { preparation: prepared })).all).toHaveLength(1);
+    expect(parked(one, session(undefined, { sheet: "Two" })).all).toHaveLength(2);
+    expect(parked(one, session("C:\\T\\g.csv")).all).toHaveLength(2);
+  });
+
+  it("never hold the fictional sample", () => {
+    const sample = session("", { source: { type: "sample", locale: "ar" } });
+    expect(withOpen(NO_SHELF, sample)).toBe(NO_SHELF);
+    const one = parked(NO_SHELF, session());
+    expect(withOpen(one, sample)).toEqual({ ...one, open: null });
+    expect(parked(one, sample)).toBe(one);
+  });
+
+  it("put what is open in the entry that is open, and not in its original", () => {
+    const one = parked(NO_SHELF, session());
+    const { shelf, id } = withCopy(one, one.open!, "f - copy", session());
+    const left = parked({ ...shelf, open: id }, session(undefined, { preparation: prepared }));
+    expect(left.all.map((e) => e.work.preparation)).toEqual([NO_PREPARATION, prepared]);
+    // The file itself, opened again from outside, is the original.
+    expect(entryFor({ ...left, open: null }, session())?.id).toBe(one.open);
+  });
+
+  it("give a copy the first free name, also a copy of a copy", () => {
+    let shelf = parked(NO_SHELF, session("C:\\T\\الرضا.xlsx"));
+    const first = shelf.all[0];
+    expect(copyName(shelf, first, "نسخة")).toBe("الرضا - نسخة");
+    shelf = withCopy(shelf, first.id, "الرضا - نسخة", first.work).shelf;
+    expect(copyName(shelf, first, "نسخة")).toBe("الرضا - نسخة (2)");
+    expect(copyName(shelf, shelf.all[1], "نسخة")).toBe("الرضا - نسخة (2)");
+    expect(copyName(shelf, shelf.all[1], "copy")).toBe("الرضا - copy");
+  });
+
+  it("know new preparation from a look", () => {
+    const one = parked(NO_SHELF, session());
+    expect(hasNewWork(one, NO_SHELF)).toBe(false);
+    expect(hasNewWork(parked(one, session(undefined, { savedAt: "later" })), one)).toBe(false);
+    expect(hasNewWork(parked(one, session(undefined, { preparation: prepared })), one)).toBe(true);
+    expect(hasNewWork(withCopy(one, one.open!, "x", session()).shelf, one)).toBe(true);
+  });
+
+  it("all move with a file that was found somewhere else", () => {
+    const one = parked(NO_SHELF, session());
+    const { shelf } = withCopy(one, one.open!, "x", session());
+    expect(withPlace(shelf, "c:\\t\\f.csv", "D:\\f.csv").all.map((e) => e.work.source)).toEqual([{ type: "file", path: "D:\\f.csv" }, { type: "file", path: "D:\\f.csv" }]);
+  });
+
+  it("come back from a file, and work from before there was a list stands in a list of one", () => {
+    const one = parked(NO_SHELF, session());
+    expect(readShelf(JSON.parse(JSON.stringify(one)), session())).toEqual(one);
+    const old = readShelf(undefined, session());
+    expect([old.all.length, old.open === old.all[0].id]).toEqual([1, true]);
+    expect(readShelf({ open: "1", all: [{ id: "1" }, 3] }, null)).toEqual(NO_SHELF);
+  });
+});

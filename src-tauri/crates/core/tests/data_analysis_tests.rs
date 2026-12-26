@@ -1070,7 +1070,7 @@ fn output_files_are_replaced_whole_and_checked_when_opened() {
         ("not json", "output_unreadable"),
         ("{\"format\":\"other\",\"v\":1}", "output_unreadable"),
         (
-            "{\"format\":\"thesis-studio-output\",\"v\":2}",
+            "{\"format\":\"thesis-studio-output\",\"v\":3}",
             "output_newer",
         ),
     ] {

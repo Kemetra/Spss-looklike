@@ -44,7 +44,8 @@ export const ConfirmDialog: React.FC<{
     if (open) {
       setAcked(false);
       openerRef.current = document.activeElement as HTMLElement | null;
-      setTimeout(() => cancelBtnRef.current?.focus(), 0);
+      // A dialog that asks for a name begins with its field.
+      setTimeout(() => (cardRef.current?.querySelector<HTMLElement>("[data-first]") ?? cancelBtnRef.current)?.focus(), 0);
       const onKey = (e: KeyboardEvent) => {
         if (e.key === "Escape") {
           e.preventDefault();

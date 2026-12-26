@@ -440,6 +440,8 @@ export interface ResultTable {
 }
 
 export interface DataAnalysisResult {
+  /** The person's name for the data, such as a copy with another preparation. Missing when it goes by the name of its file. */
+  dataName?: string;
   analysis: AnalysisKind;
   method: CorrelationMethod;
   outcome: string | null;

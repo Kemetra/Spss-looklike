@@ -4,6 +4,7 @@ import { useI18n } from "../i18n";
 import { explainOutputError } from "../i18n/outputs";
 import { thesesText, type ThesesText } from "../i18n/theses";
 import { rememberThesis, samePlace, thesisName } from "../recentTheses";
+import { hasNewWork, openEntry, parked } from "./dataShelf";
 import { sameState } from "./history";
 import type { OutputFile } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -41,21 +42,25 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   /** Results are being written in a file to hand in. */
   const [exporting, setExporting] = useState(false);
   const { path } = outputs;
-  const hasWork = outputs.items.length > 0 || outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0 || analysis.source?.type === "file" || analysis.offer !== null;
+  const hasWork = outputs.items.length > 0 || outputs.chapter !== null || outputs.comments.length > 0 || outputs.prior.questions.length > 0 || outputs.words.names.length + outputs.words.terms.length > 0 || outputs.shelf.all.length > 0 || analysis.source?.type === "file" || analysis.offer !== null;
   const busy = blocked || outputs.busy || analysis.busy !== null;
 
   /** The data that go with the thesis. A file that was only opened beside it, and gave it no result, does not take their place unasked. */
   const workOf = (asked: boolean) => {
     const now = analysis.snapshot() ?? analysis.offer ?? null;
-    const own = outputs.work;
-    if (asked || !now) return now;
-    if (own && (now.sha256 === own.sha256 || (now.source.type === "file" && own.source.type === "file" && now.source.path === own.source.path))) return now;
+    const { shelf } = outputs;
+    // Its preparation may have gone on before another file was opened.
+    const own = shelf.all.find((e) => e.id === outputs.workId)?.work ?? outputs.work;
+    if (asked || !now) return { work: now, isOwn: false };
+    if (own && (now.sha256 === own.sha256 || (now.source.type === "file" && own.source.type === "file" && samePlace(now.source.path, own.source.path)))) return { work: now, isOwn: false };
     const gave = outputs.items.some((i) => i.kind === "analysis" && i.result.fileSha256 === now.sha256);
-    return gave || (!own && now.source.type === "file") ? now : own;
+    return gave || (!own && now.source.type === "file") ? { work: now, isOwn: false } : { work: own, isOwn: true };
   };
 
   const saveIn = async (dest: string, asked: boolean): Promise<boolean> => {
-    const done = (await outputs.saveTo(dest, workOf(asked))) === true;
+    const { work, isOwn } = workOf(asked);
+    const { open } = analysis.park();
+    const done = (await outputs.saveTo(dest, work, isOwn ? outputs.workId : open)) === true;
     setNotice(done ? null : { lines: [], failed: "save" });
     return done;
   };
@@ -75,20 +80,23 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
 
   // The preparation and the choices are in the file too, and they change without passing through the list.
   const { snapshot, offer } = analysis;
-  const { work: own, items } = outputs;
+  const { work: own, items, shelf } = outputs;
   const moved = useMemo(() => {
-    const data = workOf(false);
-    return data !== null && !(own && sameState(data, own));
+    const { work: data } = workOf(false);
+    if (data !== null && !(own && sameState(data, own))) return true;
+    const now = snapshot() ?? offer ?? null;
+    return now !== null && openEntry(shelf) !== undefined && hasNewWork(parked(shelf, now), shelf);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- These are all that `workOf` reads. Comparing long preparations at every drawing would be slow.
-  }, [snapshot, offer, own, items]);
+  }, [snapshot, offer, own, items, shelf]);
   const unsaved = outputs.unsaved || (path !== null && moved);
 
   const show = (file: string, before: Line[]) => async () => {
     // When the file cannot be read, the open thesis stays.
-    const work = await outputs.openFrom(file);
-    if (work === undefined) return setNotice({ lines: before, failed: "open" });
+    const opened = await outputs.openFrom(file);
+    if (opened === undefined) return setNotice({ lines: before, failed: "open" });
     onSwitched();
-    const found = work ? await analysis.continueWith(work) : (analysis.close(), true);
+    const { work, id } = opened;
+    const found = work ? await analysis.continueWith(work, id) : (analysis.close(), true);
     setNotice({ lines: [...before, (t) => t.opened(thesisName(file))], dataMissing: !found });
   };
   const empty = (before: Line[]) => async () => {

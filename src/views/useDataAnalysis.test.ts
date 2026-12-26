@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, PublishedRequest } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readMade, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
+import { NO_SHELF, type DataShelf } from "./dataShelf";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis } from "./useDataAnalysis";
 
@@ -502,4 +503,124 @@ it("sends a covariance model with or without arrows, and only pairs that are sti
   delete older.errors;
   expect(readSession(session({ choices: older as typeof sem }))?.choices.errors).toEqual([]);
   expect(readSession(session({ choices: { ...sem, errors: [["V1"]] as unknown as [string, string][] } }))).toBeNull();
+});
+
+/** The page with a list of data files, as the thesis keeps it. */
+async function withList(knows = true) {
+  let shelf: DataShelf = NO_SHELF;
+  const onResult = vi.fn();
+  const { result } = renderHook(() => useDataAnalysis({ onResult, onDraft: () => {}, onShelf: (change) => (shelf = change(shelf)), knows: () => knows }));
+  await wait(0);
+  const openFile = async (path: string, sha256: string) => {
+    const summary = { ...file(sha256, undefined, sha256), fileName: path.slice(1) };
+    vi.mocked(api.previewDataset).mockResolvedValueOnce(summary);
+    vi.mocked(api.openPreviewedDataset).mockResolvedValueOnce(summary);
+    open.mockResolvedValue(summary);
+    await act(() => result.current.lookAt(path));
+    await act(() => result.current.openLooked());
+  };
+  vi.spyOn(api, "prepareDataset").mockImplementation(async (token) => ({ ...file("prepared", undefined, token === "prepared" ? "one" : token) }));
+  return { s: result, openFile, onResult, list: () => shelf };
+}
+const nine: Preparation = { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] };
+
+it("brings a file back with what was done in it, after another one was open", async () => {
+  const { s, openFile, list } = await withList();
+  await openFile("/f.csv", "one");
+  act(() => s.current.setTab("prepare"));
+  await act(async () => void (await s.current.prepare(nine)));
+  await openFile("/g.csv", "two");
+  expect(s.current.preparation).toEqual(NO_PREPARATION);
+  expect(list().all.map((e) => e.work.preparation)).toEqual([nine, NO_PREPARATION]);
+  await openFile("/f.csv", "one");
+  expect(s.current.preparation).toEqual(nine);
+  expect(s.current.switched?.what).toBe("returned");
+  expect(list().all).toHaveLength(2);
+  // The person stays on the page of the data.
+  expect(s.current.tab).not.toBe("analyse");
+});
+
+it("makes a copy with a preparation of its own, and nothing runs by itself in it", async () => {
+  const { s, openFile, list } = await withList();
+  await openFile("/f.csv", "one");
+  await act(async () => void (await s.current.prepare(nine)));
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const original = list().open!;
+  act(() => s.current.setTab("prepare"));
+  await act(() => s.current.duplicate(original, "f - copy", false));
+  expect([s.current.preparation, s.current.choices.chosen, s.current.result, s.current.tab]).toEqual([nine, ["V1"], null, "prepare"]);
+  expect(s.current.switched).toEqual({ what: "copied", name: "f - copy", original });
+  await wait(2000);
+  expect(run).toHaveBeenCalledTimes(1);
+
+  // What is changed in the copy stays in the copy.
+  await act(async () => void (await s.current.prepare(NO_PREPARATION)));
+  await act(async () => void (await s.current.openEntry(original)));
+  expect(s.current.preparation).toEqual(nine);
+  expect(list().all.map((e) => e.work.preparation)).toEqual([nine, NO_PREPARATION]);
+
+  await act(() => s.current.duplicate(original, "clean", true));
+  expect([s.current.preparation, s.current.choices.chosen, list().all.map((e) => e.name)]).toEqual([NO_PREPARATION, [], [null, "clean", "f - copy"]]);
+});
+
+it("keeps a copy apart from its original when the file cannot be found", async () => {
+  const { s, openFile, list } = await withList();
+  await openFile("/f.csv", "one");
+  const original = list().open!;
+  await act(() => s.current.duplicate(original, "copy", false));
+  await act(async () => void (await s.current.prepare(nine)));
+  await act(async () => void (await s.current.openEntry(original)));
+  open.mockRejectedValueOnce("data_error|file_not_found|");
+  await act(async () => void (await s.current.openEntry(list().all[1].id)));
+  expect(s.current.data).toBeNull();
+  // Found somewhere else: both are in the same file.
+  await act(async () => void (await s.current.restore("/new/f.csv")));
+  expect(s.current.preparation).toEqual(nine);
+  expect(list().all.map((e) => [e.work.source, e.work.preparation])).toEqual([[{ type: "file", path: "/new/f.csv" }, NO_PREPARATION], [{ type: "file", path: "/new/f.csv" }, nine]]);
+});
+
+it("moves only the entry that was looked for when another file was chosen by mistake", async () => {
+  const { s, openFile, list } = await withList();
+  await openFile("/f.csv", "one");
+  await act(() => s.current.duplicate(list().open!, "copy", false));
+  open.mockRejectedValueOnce("data_error|file_not_found|");
+  await act(async () => void (await s.current.openEntry(list().all[0].id)));
+  open.mockResolvedValueOnce(file("wrong", ["a", "b"], "three"));
+  await act(async () => void (await s.current.restore("/wrong.csv")));
+  expect(list().all.map((e) => e.work.source)).toEqual([{ type: "file", path: "/wrong.csv" }, { type: "file", path: "/f.csv" }]);
+});
+
+it("never opens data on another computer that this one did not use before, until the person says so", async () => {
+  const { s, list } = await withList(false);
+  const far = session({ source: { type: "file", path: "\\\\server\\share\\f.csv" } });
+  let found: boolean | undefined;
+  await act(async () => void (found = await s.current.continueWith(far)));
+  expect([found, s.current.farPlace, s.current.offer?.source]).toEqual([false, "\\\\server\\share\\f.csv", far.source]);
+  expect(open).not.toHaveBeenCalled();
+  await act(async () => void (await s.current.restore()));
+  expect(open).toHaveBeenCalledTimes(1);
+  // The same for another entry of the list, and for a copy of it.
+  await act(() => s.current.lookAt("/g.csv"));
+  await act(() => s.current.openLooked());
+  open.mockClear();
+  await act(async () => void (await s.current.openEntry(list().all[0].id)));
+  await act(async () => void (await s.current.duplicate(list().all[0].id, "copy", false)));
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("goes back to the newest work of a file, and names its result after a copy", async () => {
+  const { s, openFile, onResult, list } = await withList();
+  await openFile("/f.csv", "one");
+  const early = s.current.snapshot()!;
+  await act(async () => void (await s.current.prepare(nine)));
+  await openFile("/g.csv", "two");
+  open.mockResolvedValue(file("one", undefined, "one"));
+  await act(async () => void (await s.current.openWork(early)));
+  expect(s.current.preparation).toEqual(nine);
+  await act(() => s.current.duplicate(list().open!, "Women only", false));
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  expect(s.current.result?.dataName).toBe("Women only");
+  expect(onResult.mock.lastCall![0].dataName).toBe("Women only");
 });

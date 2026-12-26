@@ -160,7 +160,7 @@ export const OutputsView: React.FC<{
   const [missing, setMissing] = useState<typeof work>(null);
   const look = useLook();
 
-  const openData = async (saved: NonNullable<typeof work>) => setMissing((await analysis.continueWith(saved)) ? null : saved);
+  const openData = async (saved: NonNullable<typeof work>) => setMissing((await analysis.openWork(saved, outputs.workId)) ? null : saved);
   const exports = useExport(items, theses);
   const acts = useItemActs(outputs, theses, code);
   const section = useRef<HTMLElement | null>(null);
