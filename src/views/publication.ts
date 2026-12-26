@@ -1,6 +1,7 @@
 import type { AnalysisReport, ReportTable } from "../types/dataAnalysis";
 import { starsExplained } from "./analysisReport";
 import { plainTitle } from "./presentation";
+import { inThesisVoice } from "./thesisVoice";
 
 /** What a result looks like as it is handed in: which of its parts are in the file, and the words over its tables. The numbers are never touched. */
 export const PRESETS = ["publication", "review", "evidence"] as const;
@@ -57,6 +58,32 @@ function shaped(t: ReportTable, title: string | undefined, hidden: number[] = []
     ...(t.numbers ? { numbers: t.numbers.map((r) => keep(r)) } : {}),
     ...(t.marks ? { marks: t.marks.map((r) => keep(r)) } : {}),
     ...(t.of ? { of: { ...t.of, columns: keep(t.of.columns) } } : {}),
+  };
+}
+
+/** The title without the names after it, which stay as the person wrote them. */
+const beforeNames = (title: string, change: (text: string) => string) => {
+  const [name, ...names] = title.split(": ");
+  return [change(name), ...names].join(": ");
+};
+
+/** The report as somebody else reads it. The page talks to the researcher ("check it in your file"); a file that is handed in talks about the study, as the chapter does. No number changes. */
+export function asHandedIn(report: AnalysisReport): AnalysisReport {
+  const voice = (text: string) => inThesisVoice(text, report.locale);
+  // A sentence that only advises the researcher leaves nothing behind.
+  const said = (list: string[]) => list.map(voice).filter((t) => t.trim());
+  const titled = (tables: ReportTable[]) => tables.map((t) => ({ ...t, title: beforeNames(t.title, voice) }));
+  const behind = <T extends { tables: ReportTable[]; notes: string[] }>(part: T): T => ({ ...part, tables: titled(part.tables), notes: said(part.notes) });
+  return {
+    ...report,
+    title: beforeNames(report.title, voice),
+    ...(report.heading ? { heading: { ...report.heading, name: voice(report.heading.name) } } : {}),
+    paragraphs: said(report.paragraphs),
+    footnotes: said(report.footnotes),
+    ...(report.cautions ? { cautions: said(report.cautions) } : {}),
+    tables: titled(report.tables),
+    ...(report.more ? { more: behind(report.more) } : {}),
+    ...(report.printout ? { printout: behind(report.printout) } : {}),
   };
 }
 

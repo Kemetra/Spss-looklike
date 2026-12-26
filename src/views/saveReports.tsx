@@ -8,6 +8,7 @@ import type { AnalysisReport, Place, ReportBlock, ReportFigure } from "../types/
 import type { Deck } from "./slides";
 import { figureWords, howToRead } from "./figureWords";
 import { onPaper } from "./paper";
+import { inThesisVoice } from "./thesisVoice";
 import { WithTerms } from "./thesisFiles";
 import { AS_IS, reportWith, withTerms, type Say } from "./thesisWords";
 
@@ -74,7 +75,9 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
   const picture = async (figure: ReportFigure, locale: "ar" | "en", name?: string): Promise<FilePicture> => {
     // A page for a browser may have dozens of drawings, and is sent by mail.
     const drawn = await drawFigure(figure, locale, look.style, terms, page ? 2 : undefined);
-    const { title, reading } = withTerms(figureWords(figure, locale), terms);
+    const words = figureWords(figure, locale);
+    // Under a drawing, "column" is a bar. Its title alone takes the words of a thesis.
+    const { title, reading } = withTerms({ ...words, title: inThesisVoice(words.title, locale) }, terms);
     return {
       ...drawn,
       title: name ? `${name}${look.style === "apa" ? "\n" : ": "}${title}` : figureTitle(title, ++n, look, locale),

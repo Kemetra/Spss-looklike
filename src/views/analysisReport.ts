@@ -8,6 +8,7 @@ import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests } from "./testsReport";
 import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, measurementFigure, semAdvice, semFootnotes, semHeading, semOpening, semTitle } from "./semReport";
 
+import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
 import { RATER_COUNTS, RATER_TABLES, RATER_TITLES, describeRaters, raterRow, raterWords } from "./ratersReport";
 import { LATER_COUNTS, LATER_TABLES, LATER_TITLES, describeLater, isLaterResult, laterRow, laterWords } from "./laterReport";
@@ -433,15 +434,6 @@ function pairWords(result: DataAnalysisResult, locale: Locale): Record<string, s
 /** The name of a row, as the report of this result shows it. */
 export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Locale, table = "") =>
   moreRow(table, l, locale) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
-
-/** The axes of a model in its title: all of a small one, and the first of a large one, whose title would else fill half a page. */
-const MOST_IN_TITLE = 5;
-function axesNamed(names: string[], locale: Locale): string {
-  const ar = locale === "ar";
-  if (names.length <= MOST_IN_TITLE) return names.join(ar ? "، " : ", ");
-  const [first, left] = [names.slice(0, 3), names.length - 3];
-  return ar ? `${first.join("، ")} و${left} ${left > 10 ? "محورًا آخر" : "محاور أخرى"}` : `${first.join(", ")} and ${left} more axes`;
-}
 
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false): AnalysisReport {
@@ -1673,7 +1665,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       ? scale.name
     : result.analysis === "repeated"
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
-      : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by "));
+      : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
   const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : TITLES[typed ? "published" : find("share_change") ? "change" : result.analysis]);
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : "";
   const facts: [string, string][] = [

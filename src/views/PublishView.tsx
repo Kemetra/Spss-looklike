@@ -14,7 +14,7 @@ import { buildReport } from "./analysisReport";
 import { hasAnswers } from "./outputExport";
 import { plainTitle } from "./presentation";
 import { onPaper } from "./paper";
-import { PRESETS, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
+import { PRESETS, asHandedIn, isIn, newChoice, publication, tablesIn, type Preset, type PublishChoice } from "./publication";
 import { FILE_KINDS, hasRoom, lookFor, saveReports, type FileKind } from "./saveReports";
 import { FilePreview, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
@@ -52,7 +52,7 @@ export const PublishView: React.FC<{
   };
   const inLanguage = (l: "ar" | "en", all = false) => {
     const say = sayIn(files.words, l);
-    const report = buildReport(translated(result, say), l, all);
+    const report = asHandedIn(buildReport(translated(result, say), l, all));
     return draft ? { ...report, paragraphs: [...report.paragraphs, say(draft)] } : report;
   };
   const whole = useMemo(() => inLanguage(files.shown), [result, draft, files.words, files.shown, look]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,0 +1,47 @@
+import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
+
+type Locale = "ar" | "en";
+
+/** The axes of a model in its title: all of a small one, and the first of a large one, whose title would else fill half a page. */
+const MOST_IN_TITLE = 5;
+export function axesNamed(names: string[], locale: Locale): string {
+  const ar = locale === "ar";
+  if (names.length <= MOST_IN_TITLE) return names.join(ar ? "، " : ", ");
+  const [first, left] = [names.slice(0, 3), names.length - 3];
+  return ar ? `${first.join("، ")} و${left} ${left > 10 ? "محورًا آخر" : "محاور أخرى"}` : `${first.join(", ")} and ${left} more axes`;
+}
+
+/** Where the names of the columns stand, in an analysis that has no result column and no groups. The first table that is there counts. */
+const NAMED_IN: Partial<Record<AnalysisKind, string[]>> = {
+  descriptives: ["descriptives", "frequencies"],
+  item_table: ["axis_scores", "item_counts"],
+  correlation: ["correlation_descriptives", "correlation_pairs"],
+  partial: ["partial_pairs"],
+  known_number: ["known_tests"],
+  steadiness: ["twice_stats"],
+  raters: ["judge_stats", "kappa_pairs", "content_items"],
+  find_factors: ["factor_items"],
+  clusters: ["cluster_means"],
+  preferences: ["worths", "rank_summary"],
+  choices: ["choice_importance"],
+  weighted: ["weighted_means"],
+};
+/** A title is one line on a page, or two. */
+const MOST_NAMES = 3;
+const LONGEST = 80;
+
+/** What a result is about when it has no result column: two correlations in a list are else two lines with the same words. */
+export function columnsNamed(result: DataAnalysisResult, locale: Locale): string {
+  const id = NAMED_IN[result.analysis]?.find((x) => result.tables.some((t) => t.id === x));
+  if (!id) return "";
+  // A table of answers says in its subject which column they belong to.
+  const all = [...new Set(result.tables.filter((t) => t.id === id).flatMap((t) => (t.subject ? t.subject.names : t.rows.flatMap((r) => r.label.names))))];
+  const comma = locale === "ar" ? "، " : ", ";
+  for (const most of all.length <= MOST_NAMES ? [all.length, 2, 1] : [2, 1]) {
+    const [some, left] = [all.slice(0, most).join(comma), all.length - most];
+    if (some.length > LONGEST && most > 1) continue;
+    if (left <= 0) return some;
+    return locale === "ar" ? `${some} و${left} غيرها` : `${some} and ${left} more`;
+  }
+  return "";
+}

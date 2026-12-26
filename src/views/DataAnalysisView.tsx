@@ -17,7 +17,7 @@ import { CataloguePanel, GuideFacts } from "./CataloguePanel";
 import { rememberKind, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
 import { titleOf } from "./outputExport";
-import { withoutPeople } from "./publication";
+import { asHandedIn, withoutPeople } from "./publication";
 import { openEntry } from "./dataShelf";
 import type { useOutputs } from "./useOutputs";
 import { AskPanel } from "./AskPanel";
@@ -274,7 +274,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         name: (l) => inLanguage(l).title,
         ext: "docx",
         write: (dest, l, say) => {
-          const shown = numberTables(withoutPeople(inLanguage(l)), tableLook);
+          const shown = numberTables(asHandedIn(withoutPeople(inLanguage(l))), tableLook);
           return saveReports(dest, [aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown], tableLook, 0, say);
         },
       });
