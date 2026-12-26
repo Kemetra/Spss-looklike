@@ -442,7 +442,7 @@ const en = {
     repeated_item: "This item can be calculated exactly from the others. Leave it out, or check that it is not a total:",
     too_many_factors: "This is too many axes for this number of items. Write a smaller number.",
     factors_do_not_fit: "The calculation did not settle on this number of axes. Try a smaller number.",
-    save_failed: "The Word file could not be saved. If it is open in Word, close it and try again.",
+    save_failed: "The Word file could not be saved here. If it is open in Word, close it and try again. If not, choose another folder, such as Documents.",
   } as Record<string, string>,
   unknownError: "Something went wrong.",
 };
@@ -884,7 +884,7 @@ const ar: typeof en = {
     not_categories: "هذا العمود ليس فيه عدد قليل من الاختيارات:",
     no_shared_cases: "لا توجد حالة حكم عليها الشخصان هنا:",
     profiles_not_found: "تعذر العثور على هذا العدد من الأنواع في البيانات. جرّب عددًا أقل.",
-    save_failed: "تعذر حفظ ملف Word. إذا كان مفتوحًا في Word فأغلقه وحاول مرة أخرى.",
+    save_failed: "تعذر حفظ ملف Word هنا. إذا كان مفتوحًا في Word فأغلقه وحاول مرة أخرى. وإن لم يكن مفتوحًا فاختر مجلدًا آخر، مثل «المستندات».",
   },
   unknownError: "حدث خطأ.",
 };
