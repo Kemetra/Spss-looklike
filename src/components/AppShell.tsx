@@ -180,7 +180,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             data-language-switch
             lang={locale === "ar" ? "en" : "ar"}
             onClick={() => setLocale(locale === "en" ? "ar" : "en")}
-            aria-label={tx("Switch interface language to Arabic", "English: Switch interface language")}
+            aria-label={tx("العربية: Switch interface language", "English: Switch interface language")}
           >
             <Languages size={17} aria-hidden="true" />
             {locale === "en" ? "العربية" : "English"}
