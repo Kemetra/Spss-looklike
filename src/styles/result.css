@@ -77,7 +77,7 @@
   .details:not(:has(> .details-nav)) { grid-template-columns: minmax(0, 1fr); }
   .details-jump { display: none; }
   .details .details-card { scroll-margin-top: 62px; }
-  .details-nav { display: block; position: sticky; top: 58px; max-height: calc(100vh - var(--header-height) - 80px); padding-inline-end: 8px; border-inline-end: 1px solid var(--border-subtle); overflow-y: auto; scrollbar-width: thin; }
+  .details-nav { display: block; position: sticky; top: 58px; max-height: calc(100vh - 170px); padding-inline-end: 8px; border-inline-end: 1px solid var(--border-subtle); overflow-y: auto; scrollbar-width: thin; }
 }
 .details-nav h3 { margin: 12px 0 2px; color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; }
 .details-nav h3:first-child { margin-top: 0; }
