@@ -75,3 +75,10 @@ it("sees when answers were put together in a group, which is a choice of the res
   const own = { ...NO_PREPARATION, mends: [same(["Master", "Masters", "Doctorate"], "Higher")] };
   expect(withMendsOf(own, { ...NO_PREPARATION, mends: [ways] }).mends).toEqual([ways, same(["Master", "Doctorate"], "Higher")]);
 });
+
+it("sees when the answers of a column were put in another order", () => {
+  const now = work(COLUMNS, { orders: [{ column: "V2", answers: ["low", "high"] }] });
+  expect(changes(["V2"], work(COLUMNS), now)).toEqual(["order q1"]);
+  expect(changes(["V3"], work(COLUMNS), now)).toEqual([]);
+  expect(changes(["V2"], now, now)).toEqual([]);
+});

@@ -35,11 +35,11 @@ export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): D
   return best;
 }
 
-/** How the newer file is read, so that its columns have the names that the decisions go by, and that the results have. */
+/** How the newer file is read, so that its columns have the names that the decisions go by, and its answers the order that the results have. */
 export function readingOf(older: { reading?: Reading | null }, seen: DatasetSummary): Reading | undefined {
-  const { shortNames = false, labelNames = false } = older.reading ?? {};
-  const reading = { header: null, decimalComma: false, ...seen.reading, shortNames, labelNames };
-  return seen.reading || shortNames || labelNames ? reading : undefined;
+  const { shortNames = false, labelNames = false, answerOrder } = older.reading ?? {};
+  const reading = { header: null, decimalComma: false, ...seen.reading, shortNames, labelNames, answerOrder };
+  return seen.reading || shortNames || labelNames || answerOrder ? reading : undefined;
 }
 
 /** Compares the two files. It is only help for the person's answer, so a file that cannot be read stops nothing. */

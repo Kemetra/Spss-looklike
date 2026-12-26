@@ -47,24 +47,29 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
   const meaning = (c: DataColumn) => c.description?.trim() || (c.code || /\s/.test(c.name.trim()) ? c.name : L("[Meaning]", "[المعنى]"));
   const shortName = (c: DataColumn) => c.code ?? (/\s/.test(c.name.trim()) && !c.description?.trim() ? "" : c.name);
 
-  const put = (title: string, rows: DataColumn[], extra?: (c: DataColumn) => string, scale: [number, number] | null = null) => {
-    if (rows.length === 0) return;
+  /** Gives back the answers when all rows share them, so that they are told once and not in each row. */
+  const put = (title: string, rows: DataColumn[], extra?: (c: DataColumn) => string, scale: [number, number] | null = null): string | null => {
+    if (rows.length === 0) return null;
+    const answers = rows.map((c) => values(c, scale));
+    const shared = scale !== null && rows.length > 1 && new Set(answers).size === 1;
     const named = rows.some((c) => shortName(c));
     const noted = rows.some((c) => missing(c).length > 0);
     blocks.push({
       type: "table",
       own: true,
       title,
-      headers: [L("No.", "م"), ...(named ? [L("Name in the file", "الاسم في الملف")] : []), L("Meaning", "المعنى"), L("Answers and their numbers", "الإجابات وأرقامها"), ...(extra ? [L("Direction", "اتجاه الفقرة")] : []), ...(noted ? [L("No answer", "بلا إجابة")] : [])],
-      rows: rows.map((c, i) => [String(i + 1), ...(named ? [shortName(c)] : []), meaning(c), values(c, scale), ...(extra ? [extra(c)] : []), ...(noted ? [missing(c).map(ltr).join(comma)] : [])]),
+      headers: [L("No.", "م"), ...(named ? [L("Name in the file", "الاسم في الملف")] : []), L("Meaning", "المعنى"), ...(shared ? [] : [L("Answers and their numbers", "الإجابات وأرقامها")]), ...(extra ? [L("Direction", "اتجاه الفقرة")] : []), ...(noted ? [L("No answer", "بلا إجابة")] : [])],
+      rows: rows.map((c, i) => [String(i + 1), ...(named ? [shortName(c)] : []), meaning(c), ...(shared ? [] : [answers[i]]), ...(extra ? [extra(c)] : []), ...(noted ? [missing(c).map(ltr).join(comma)] : [])]),
     });
+    return shared ? answers[0] : null;
   };
 
   for (const axis of axes) {
     const items = axis.items.flatMap((key) => byKey.get(root(key)) ?? []);
     items.forEach((c) => placed.add(c.key));
     const turned = axis.reversed.map(root);
-    put(`${L("Axis", "محور")}: ${axis.name}`, items, turned.length > 0 ? (c) => (turned.includes(c.key) ? L("Reversed", "معكوسة") : L("As it is", "كما هي")) : undefined, [axis.min, axis.max]);
+    const shared = put(`${L("Axis", "محور")}: ${axis.name}`, items, turned.length > 0 ? (c) => (turned.includes(c.key) ? L("Reversed", "معكوسة") : L("As it is", "كما هي")) : undefined, [axis.min, axis.max]);
+    if (shared) blocks.push({ type: "text", tone: "note", text: L(`Answers to every item: ${shared}.`, `الإجابات عن كل فقرة: ${shared}.`) });
     const share = ltr(`${Math.round(100 * axis.minAnswered)}%`);
     blocks.push({
       type: "text",
@@ -81,7 +86,7 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
   }
   const others = columns.filter((c) => c.origin === null && !placed.has(c.key));
   const at = blocks.length;
-  put(axes.length > 0 ? L("The other columns", "الأعمدة الأخرى") : L("The columns of the file", "أعمدة الملف"), others);
+  put(axes.length > 0 ? L("Columns outside the axes", "أعمدة خارج المحاور") : L("The columns of the file", "أعمدة الملف"), others);
   // The person's own details usually stand first in a questionnaire.
   if (at > 0) blocks.unshift(...blocks.splice(at));
   return { locale, title: L("Definitions of the variables", "تعريف متغيرات الدراسة"), paragraphs: [], tables: [], footnotes: [], blocks };

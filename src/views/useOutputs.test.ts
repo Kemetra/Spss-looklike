@@ -497,6 +497,19 @@ it("loads the list once when React starts the page twice", async () => {
   expect(result.current.items).toHaveLength(1);
 });
 
+it("has each data file once when the kept list is read a second time", async () => {
+  const o = await started();
+  act(() => void o.current.changeShelf((s) => parked(s, work)));
+  await wait(1000);
+  const stored = JSON.parse(JSON.stringify(saveDraft.mock.lastCall![0]));
+  let finish = (_: unknown) => {};
+  loadDraft.mockReturnValue(new Promise((r) => (finish = r)));
+  const again = await started();
+  act(() => void again.current.changeShelf(() => o.current.shelf));
+  await act(async () => finish(stored));
+  expect(again.current.shelf.all.map((e) => e.id)).toEqual([o.current.shelf.open]);
+});
+
 describe("results of a kind that this version does not know", () => {
   const newer = {
     format: "thesis-studio-output", v: 1, savedAt: "x", work: null,

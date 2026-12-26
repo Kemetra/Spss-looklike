@@ -58,12 +58,12 @@ const HEADINGS: Record<string, Pair> = {
   p: ["P", "القيمة الاحتمالية (P)"],
   beta: ["Standardised", "القيمة المعيارية"],
   change: ["Expected value (Par Change)", "القيمة المتوقعة (Par Change)"],
-  boot_low: ["95% CI of the standardised value, low", "فترة الثقة 95% للقيمة المعيارية: من"],
-  boot_high: ["95% CI of the standardised value, high", "فترة الثقة 95% للقيمة المعيارية: إلى"],
+  boot_low: ["95% CI of the standardised value, Lower", "فترة الثقة 95% للقيمة المعيارية: من"],
+  boot_high: ["95% CI of the standardised value, Upper", "فترة الثقة 95% للقيمة المعيارية: إلى"],
 };
 const RMSEA_CI: Record<string, Pair> = {
-  ci_low: ["90% CI, low", "فترة الثقة 90%: من"],
-  ci_high: ["90% CI, high", "فترة الثقة 90%: إلى"],
+  ci_low: ["90% CI, Lower", "فترة الثقة 90%: من"],
+  ci_high: ["90% CI, Upper", "فترة الثقة 90%: إلى"],
 };
 
 export const semHeading = (table: string, column: string): Pair | undefined =>

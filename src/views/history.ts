@@ -66,7 +66,7 @@ function readStep(x: unknown): HistoryStep | null {
 /** A step that cannot be read is left out; the others stay. */
 export const readHistory = (raw: unknown): HistoryStep[] => (Array.isArray(raw) ? raw.map(readStep).filter((s): s is HistoryStep => s !== null) : []);
 
-const PARTS = ["mends", "excluded", "missing", "codings", "themes", "axes", "joined"] as const;
+const PARTS = ["mends", "orders", "excluded", "missing", "codings", "themes", "axes", "joined"] as const;
 export type PreparationPart = (typeof PARTS)[number];
 
 /** What a step changed since the one before it: columns of an analysis, or parts of the preparation. `columns`: all of them, for another kind of analysis. */

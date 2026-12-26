@@ -8,7 +8,7 @@ import { DataTodayContext, type DataToday, type FileNow } from "../views/filesNo
 import type { AnalysisItem } from "../views/outputs";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import { DataNotice } from "./DataNotice";
-import { OldNumbers } from "./OldNumbers";
+import { OldMark, OldNumbers } from "./OldNumbers";
 
 afterEach(cleanup);
 
@@ -71,6 +71,9 @@ it("says at the result itself which decisions are others now", () => {
   expect(again).toHaveBeenLastCalledWith([old]);
   rerender(within(<OldNumbers item={item("1", "a", now)} data={null} />, null, () => work("a", now)));
   expect(container.textContent).toBe("");
+  // The list of results marks it as well.
+  rerender(within([old, item("2", "a", now)].map((i) => <OldMark key={i.id} item={i} />), null, () => work("a", now)));
+  expect(screen.getAllByRole("img", { name: "Its numbers are old. Calculate it again." })).toHaveLength(1);
   // Old answers come before decisions.
   rerender(within(<OldNumbers item={old} data={null} />, { sha256: "b", contents: null, rows: 3 }, () => work("a", now)));
   expect(container.textContent).not.toContain("you decided");

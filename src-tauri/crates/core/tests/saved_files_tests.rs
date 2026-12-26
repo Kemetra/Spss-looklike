@@ -75,6 +75,25 @@ fn a_drawing_and_shared_headings_go_to_word() {
 }
 
 #[test]
+fn the_last_note_under_a_table_leaves_room_before_the_words() {
+    let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
+        "locale": "ar", "title": "الفصل", "answer": false, "paragraphs": [], "footnotes": [],
+        "pictures": [], "tables": [],
+        "blocks": [
+            {"type": "table", "own": true, "title": "جدول \u{200e}(4-12)\u{200e}: الأعمار", "headers": ["", "العدد"], "rows": [["18-24", "3"]]},
+            {"type": "text", "text": "ملاحظة أولى", "tone": "note"},
+            {"type": "text", "text": "ملاحظة ثانية", "tone": "note"},
+            {"type": "text", "text": "كلام بعدها"},
+        ],
+    }))
+    .unwrap();
+    let bytes = simple_docx(&[doc], &looks()[0]).unwrap();
+    let xml = part(&bytes, "word/document.xml");
+    assert_eq!(xml.matches(r#"<w:spacing w:after="200"/>"#).count(), 1);
+    assert!(xml.find("ملاحظة أولى") < xml.find(r#"<w:spacing w:after="200"/>"#));
+}
+
+#[test]
 fn a_drawing_and_shared_headings_go_to_excel() {
     for look in looks() {
         let bytes = workbook(&[report("ar")], &look).unwrap();

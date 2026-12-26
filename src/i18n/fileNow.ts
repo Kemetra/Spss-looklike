@@ -18,6 +18,7 @@ const en = {
   old: "The data file changed after this result, so its numbers are old.",
   since: (what: string) => `Since this result you decided in another way about: ${what}.`,
   sinceHint: "Its numbers are from before that.",
+  mark: "Its numbers are old. Calculate it again.",
   keptNumbers: (words: string) => `The numbers that you gave before are in their places. New: ${words}.`,
   isNewer: (file: string) => `Is this a newer version of “${file}”?`,
   sameColumns: "It has the same columns.",
@@ -45,6 +46,7 @@ const ar: Texts = {
   old: "تغيّر ملف البيانات بعد هذه النتيجة، فأرقامها قديمة.",
   since: (what) => `بعد هذه النتيجة غيّرت قرارك في: ${what}.`,
   sinceHint: "أرقامها من قبل هذا التغيير.",
+  mark: "أرقامها قديمة. أعد حسابها.",
   keptNumbers: (words) => `الأرقام التي كتبتها من قبل في مكانها. الجديد: ${words}.`,
   isNewer: (file) => `هل هذا نسخة أحدث من «${file}»؟`,
   sameColumns: "أعمدة الملفين واحدة.",
@@ -68,6 +70,7 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
     case "words": return isArabic ? `أرقام الكلام في ${where}` : `the numbers for the words in ${where}`;
     case "ways": return isArabic ? `أشكال كتابة ${quoted(detail, locale)} في ${where}` : `the ways of writing ${quoted(detail, locale)} in ${where}`;
     case "group": return isArabic ? `مجموعة ${quoted(detail, locale)} في ${where}` : `the group ${quoted(detail, locale)} in ${where}`;
+    case "order": return isArabic ? `ترتيب الإجابات في ${where}` : `the order of the answers in ${where}`;
     case "rows": return isArabic ? `استبعاد الصفوف ${detail}، لأن أرقام الصفوف قد تتغير في ملف جديد` : `leaving out rows ${detail.split("، ").join(", ")}, because rows can have other numbers in a new file`;
     case "answer": return isArabic ? `استبعاد من إجابته ${quoted(detail, locale)} في ${where}` : `leaving out those who answered ${quoted(detail, locale)} in ${where}`;
     case "range": return isArabic ? `استبعاد أشخاص بحد في ${where}` : `leaving out people by a limit in ${where}`;
@@ -87,6 +90,7 @@ export function sayChanged(changed: Changed[], locale: Locale, called: (name: st
     [[...of("axis"), ...of("axis_gone")], "المحاور", "the axes"],
     [of("words"), "الكلام الذي صحّحته في", "the words you mended in"],
     [of("groups"), "الإجابات التي جمعتها في", "the answers you put together in"],
+    [of("order"), "ترتيب الإجابات في", "the order of the answers in"],
     [of("numbers"), "أرقام الإجابات في", "the numbers of the answers in"],
     [of("missing"), "ما يعني بلا إجابة في", "what means no answer in"],
     [of("written"), "أفكار الإجابات المكتوبة في", "the ideas in the written answers of"],

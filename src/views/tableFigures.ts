@@ -248,12 +248,20 @@ const shortHeading = (text: string) => /\(([^()]+)\)$/.exec(text)?.[1] ?? text;
 /** "Male %" and "3 (count)" are "Male" and "3" where the drawing says what the numbers are. */
 const bare = (header: string) => header.replace(/\s*(%|\((count|العدد)\))$/, "");
 
+/** The name of a table for the drawing that was made from it. */
+export const tableName = (id: string, about = "") => `${id}|${about}`;
+
 /** The drawings of the tables of a result. `drawn`: what its report has drawn already. */
 export function tableFigures(result: DataAnalysisResult, tables: Table[], locale: "ar" | "en", drawn: ReportFigure[]): ReportFigure[] {
   const L = (pair: Pair) => pair[locale === "ar" ? 1 : 0];
+  // The marks keep "95% CI" in its own order beside an Arabic word.
+  const interval = L(["[95% CI]", "\u200e[95% CI]\u200e"]);
   const shown = tables.flatMap(shownOf);
   const of = (id: string) => shown.filter((t) => t.id === id);
   const made: ReportFigure[] = [];
+  /** Each drawing keeps the table that it was made from, so that a chapter can put the two together. */
+  const from = (t: Shown, figures: ReportFigure[]) => figures.map((f) => ({ ...f, drawnFrom: tableName(t.id, t.about) }));
+  const add = (t: Shown, ...figures: ReportFigure[]) => made.push(...from(t, figures));
   const titled = (name: Pair, t: Shown) => (t.about ? `${L(name)}: ${t.about}` : L(name));
   const range = (rows: number) => Array.from({ length: rows }, (_, i) => i);
 
@@ -286,13 +294,13 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
     });
     if (rows.length < (plan.least ?? 2) || rows.length > MOST) return [];
     const heading = (c: string) => (c === "p" ? "p" : c === "p_holm" ? L(["p (Holm)", "p (هولم)"]) : c === "beta" ? "β" : shortHeading(t.headers[t.columns.indexOf(c)]));
-    const lines = plan.value === "b" && plan.low === "b_lowest" ? "" : " [95% CI]";
+    const lines = plan.value === "b" && plan.low === "b_lowest" ? "" : ` ${interval}`;
     return [
       {
         type: "forest",
         title: titled(plan.name, t),
         caption: L(plan.caption),
-        x: titled(plan.name, t),
+        x: plan.head ? L(plan.head) : heading(plan.value),
         none,
         ...(plan.guide && none !== null ? { guide: L(plan.guide) } : {}),
         ...(plan.ratio ? { ratio: true } : {}),
@@ -308,7 +316,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
     // Without evidence of a turn, two slopes would look like one.
     if (id === "turning_slopes" && drawn.length === 0) continue;
     if ((plan.only && !plan.only.includes(result.analysis)) || list.length > MOST_ALIKE || (ONE_OF.includes(id) && id !== kept)) continue;
-    for (const t of list) made.push(...estimates(plan, t).filter((f) => f.type !== "forest" || !ONE_OF.includes(id) || f.rows.length <= MOST_PAIRS));
+    for (const t of list) add(t, ...estimates(plan, t).filter((f) => f.type !== "forest" || !ONE_OF.includes(id) || f.rows.length <= MOST_PAIRS));
   }
 
   // ---- The whole, the direct and the indirect relationship on one scale
@@ -323,7 +331,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
     const rows = [...range(effects.keys.length).flatMap((i) => row(effects, i, "ci_low", "ci_high", effects.names[i])), ...range(indirect.keys.length).flatMap((i) => row(indirect, i, "boot_low", "boot_high", indirect.names[i]))];
     if (rows.length > 1 && rows.length <= MOST) {
       const name: Pair = ["The total, direct and indirect relationships with their 95% intervals", "العلاقة الكلية والمباشرة وغير المباشرة مع فترات الثقة 95%"];
-      made.push({ type: "forest", title: L(name), caption: L(["All of them are B values in the units of the result, so they can be compared.", "كلها معاملات B بوحدة النتيجة، لذلك يمكن مقارنتها ببعضها."]), x: L(name), none: 0, heads: ["B [95% CI]"], rows });
+      add(indirect, { type: "forest", title: L(name), caption: L(["All of them are B values in the units of the result, so they can be compared.", "كلها معاملات B بوحدة النتيجة، لذلك يمكن مقارنتها ببعضها."]), x: "B", none: 0, heads: [`B ${interval}`], rows });
     }
   }
 
@@ -337,15 +345,15 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
           return [{ name: t.names[i], value: mean, low: mean - sd, high: mean + sd, text: `${t.names[i]}: ${t.text(i, "mean")} (SD ${t.text(i, "sd")})`, clear: true, cells: [t.text(i, "mean"), t.text(i, "sd"), t.text(i, "n")] }];
         });
         if (rows.length > 1 && rows.length <= MOST)
-          made.unshift({
+          made.unshift(...from(t, [{
             type: "forest",
             title: L(name),
             caption: L(["The circle is the average. The line is no confidence interval: it reaches one standard deviation to each side.", "الدائرة هي المتوسط. والخط ليس فترة ثقة، بل يمتد انحرافًا معياريًا واحدًا على كل جانب."]),
-            x: L(name),
+            x: L(["Mean", "المتوسط"]),
             none: null,
             heads: [L(["Mean", "المتوسط"]), "SD", "N"],
             rows,
-          });
+          }]));
       }
     }
   }
@@ -368,7 +376,8 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
   if (pairs) {
     const square = half(pairs, "r");
     if (square && square.columns.length <= 20) {
-      made.push({
+      // It draws the square table of the same numbers, where there is one.
+      add(of("correlation_matrix")[0] ?? pairs, {
         type: "matrix",
         title: L(["The correlation of each two columns", "ارتباط كل عمودين"]),
         caption: L(["Darker means a stronger relationship, in either direction. The shade says how strong it is, not how clear the evidence is.", "كلما كان اللون أغمق كانت العلاقة أقوى، في أي من الاتجاهين. اللون يعبر عن قوة العلاقة، ولا يعبر عن وضوح الدليل عليها."]),
@@ -385,12 +394,12 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       guide: NO_LINK,
       again: Boolean(square),
     };
-    made.push(...estimates(plan, pairs).filter((f) => f.type !== "forest" || f.rows.length <= MOST_PAIRS));
+    add(pairs, ...estimates(plan, pairs).filter((f) => f.type !== "forest" || f.rows.length <= MOST_PAIRS));
   }
   for (const t of of("factor_loadings").slice(0, 1)) {
     const axes = t.columns.filter((c) => /^factor\d+$/.test(c));
     if (axes.length > 0 && t.keys.length <= 60) {
-      made.push({
+      add(t, {
         type: "matrix",
         title: L(["Which items go with which axis", "أي الفقرات تنتمي إلى أي محور"]),
         caption: L(["Each cell is the loading of an item on an axis. An item belongs where its row is darkest. An empty cell is a loading that the chosen settings hide.", "كل خانة هي تشبع الفقرة على المحور. تنتمي الفقرة إلى المحور الأغمق في صفها. والخانة الفارغة تشبع أخفته الإعدادات المختارة."]),
@@ -403,14 +412,14 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
   for (const t of of("kappa_pairs").slice(0, 1)) {
     const square = half(t, "kappa");
     if (square) {
-      made.push({ type: "matrix", title: L(["The agreement of each two raters (kappa)", "اتفاق كل محكمَين (كابا)"]), caption: L(["The darker a cell above zero, the stronger the agreement of the two. Around zero, they agree as often as by chance.", "كلما كانت الخانة فوق الصفر أغمق كان اتفاق الاثنين أقوى. وحول الصفر يكون اتفاقهما بقدر الصدفة."]), ends: [-1, 1], ...square });
+      add(t, { type: "matrix", title: L(["The agreement of each two raters (kappa)", "اتفاق كل محكمَين (كابا)"]), caption: L(["The darker a cell above zero, the stronger the agreement of the two. Around zero, they agree as often as by chance.", "كلما كانت الخانة فوق الصفر أغمق كان اتفاق الاثنين أقوى. وحول الصفر يكون اتفاقهما بقدر الصدفة."]), ends: [-1, 1], ...square });
     }
   }
   for (const t of of("judge_table").slice(0, 1)) {
     const counts = t.columns.filter((c) => c.startsWith("count|"));
     const most = Math.max(...t.keys.flatMap((_, i) => counts.map((c) => t.number(i, c) ?? 0)));
     if (counts.length > 1 && counts.length <= 10 && most > 0) {
-      made.push({
+      add(t, {
         type: "matrix",
         title: L(["The answers of the two raters side by side", "إجابات المحكمَين معًا"]),
         caption: L(["Rows are the first rater and columns the second. The two agree on the cells of the diagonal.", "الصفوف للمحكم الأول والأعمدة للثاني. ويتفق الاثنان في خانات القطر."]),
@@ -433,8 +442,8 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
     if (columns.length < 2 || rows.length === 0 || rows.length > MOST) return;
     const more = again ? { again: true } : {};
     if (!ordered && columns.length > 4) {
-      made.push({ type: "matrix", title, caption: L(caption), columns: keys, rows: rows.map((r) => ({ name: r.name, cells: r.parts })), ends: [0, 100], ...more });
-    } else made.push({ type: "stacked", title, caption: L(caption), keys, ordered, rows, ...more });
+      add(t, { type: "matrix", title, caption: L(caption), columns: keys, rows: rows.map((r) => ({ name: r.name, cells: r.parts })), ends: [0, 100], ...more });
+    } else add(t, { type: "stacked", title, caption: L(caption), keys, ordered, rows, ...more });
   };
   for (const t of of("crosstab").slice(0, 1)) parts(t, L(["The answers inside each group", "الإجابات داخل كل مجموعة"]), ["Each row adds up to 100%. Rows with the same pattern mean that the two columns are not related; the test in the table decides.", "مجموع كل صف 100%. تشابه الصفوف يعني أن العمودين غير مرتبطين، والحكم للاختبار الموجود في الجدول."], false);
   if (of("item_counts").length <= MOST_ALIKE) for (const t of of("item_counts")) parts(t, titled(["How people answered each item", "كيف أجاب الأشخاص عن كل فقرة"], t), ["Each bar is everyone who answered the item, from the lowest answer to the highest. The numbers are percentages.", "كل عمود هو كل من أجاب عن الفقرة، من أقل إجابة إلى أعلاها. والأرقام نسب مئوية."], true);
@@ -446,7 +455,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
   for (const t of of("residuals").slice(0, 1)) {
     const most = Math.max(3, ...t.keys.flatMap((_, i) => t.columns.map((c) => Math.ceil(Math.abs(t.number(i, c) ?? 0)))));
     if (t.columns.length * t.keys.length > 4 && t.columns.length <= 12 && t.keys.length <= MOST) {
-      made.push({
+      add(t, {
         type: "matrix",
         title: L(["Where people are more, or fewer, than expected", "أين يزيد عدد الأشخاص عن المتوقع أو يقل"]),
         caption: L(["Each cell is an adjusted residual. Beyond about 2 on either side, the cell has more people, or fewer, than two unrelated columns would give.", "كل خانة هي البواقي المعدلة. وما زاد عن 2 تقريبًا في أي من الاتجاهين يعني أن في الخانة أشخاصًا أكثر أو أقل مما يظهر لو كان العمودان غير مرتبطين."]),
@@ -467,7 +476,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       });
       // Answers that are numbers stand in their own order.
       if (rows.every((r) => /^-?\d+(\.\d+)?$/.test(r.name))) rows.sort((a, b) => Number(a.name) - Number(b.name));
-      if (rows.length > 1 && rows.length <= most) made.push({ type: "levels", title: L(name), caption: L(caption), x: L(side), guides: [], rows });
+      if (rows.length > 1 && rows.length <= most) add(t, { type: "levels", title: L(name), caption: L(caption), x: L(side), guides: [], rows });
     }
   };
   bars("item_total", "item_total_r", ["How strongly each item goes with the rest", "ارتباط كل فقرة بباقي الفقرات"], ["Correlation", "الارتباط"], ["Each bar is the correlation of an item with the sum of the others. An item near zero, or below it, measures something else, or its answers run the other way.", "كل عمود هو ارتباط الفقرة بمجموع باقي الفقرات. والفقرة القريبة من الصفر أو الأقل منه تقيس شيئًا آخر، أو أن إجاباتها معكوسة."]);
@@ -484,7 +493,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
         const cell = t.cell(i, column);
         return cell && !["total", "valid_total", "missing"].includes(t.keys[i]) ? [{ name: t.names[i], percent: cell.value, text: `${cell.text}%`, other: false }] : [];
       });
-      if (list.length > 1 && list.length <= 12) made.push({ type: "shares", title: titled(["The answers", "الإجابات"], t), caption: L(["The answers. Each bar is a percentage of those who answered.", "الإجابات. كل عمود هو نسبة من الذين أجابوا."]), bars: list });
+      if (list.length > 1 && list.length <= 12) add(t, { type: "shares", title: titled(["The answers", "الإجابات"], t), caption: L(["The answers. Each bar is a percentage of those who answered.", "الإجابات. كل عمود هو نسبة من الذين أجابوا."]), bars: list });
     }
   }
 
@@ -517,7 +526,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       ];
       for (const kind of kinds) {
         const title = kinds.length === 1 ? L(name) : kind.length === 1 ? `${L(name)}: ${kind[0].name}` : `${L(name)}: ${kind.map((r) => r.name).join(L([", ", "، "]))}`;
-        made.push({ type: "boxes", title, caption: L(words), x: "", rows: kind, head: L(["Median [quartiles]", "الوسيط [الربيعان]"]) });
+        add(t, { type: "boxes", title, caption: L(words), x: "", rows: kind, head: L(["Median [quartiles]", "الوسيط [الربيعان]"]) });
       }
     }
   }
@@ -531,7 +540,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
         return t.keys[i] !== "total" && values.some(Boolean) ? [{ name: n, values }] : [];
       }),
     );
-    if (rows.length > 0 && rows.length <= 45 && columns.length > 1 && columns.length <= 4) made.push({ type: "dots", title: L(name), caption: L(caption), x: L(x), keys, rows, ...more });
+    if (rows.length > 0 && rows.length <= 45 && columns.length > 1 && columns.length <= 4) add(list[0], { type: "dots", title: L(name), caption: L(caption), x: L(x), keys, rows, ...more });
   };
   const percent: Partial<Dots> = { ends: [0, 100] };
   dots(of("test_items"), ["weak_percent", "strong_percent"], [L(["Lowest scorers", "أصحاب أقل الدرجات"]), L(["Highest scorers", "أصحاب أعلى الدرجات"])], ["How well each item tells strong from weak", "مدى تمييز كل سؤال بين القوي والضعيف"], ["Right answers %", "الإجابات الصحيحة %"], ["The longer the line between the two marks, the better the item tells the two groups apart. Marks far to the right are easy items.", "كلما طال الخط بين العلامتين كان السؤال أقدر على التمييز بين المجموعتين. والعلامات القريبة من اليمين لأسئلة سهلة."], percent);

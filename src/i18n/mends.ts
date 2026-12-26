@@ -38,6 +38,16 @@ const en = {
   groupTaken: "The column has this answer already. Tick it too, or write another name.",
   groupDone: "Make it one group",
   cancel: "Cancel",
+  orderTitle: "The order of the answers",
+  orderHint: "Tables and drawings show the answers in this order. In a new file the app puts answers such as ages and degrees in order by itself.",
+  orderOf: (column: string) => `The answers of “${column}” in their order`,
+  orderUp: (answer: string) => `Move ${answer} up`,
+  orderDown: (answer: string) => `Move ${answer} down`,
+  orderPlace: (answer: string, place: number, of: number) => `${answer} is now number ${place} of ${of}.`,
+  orderSave: "Save the order",
+  orderTurn: "Turn it round",
+  orderReset: "Back to the app's order",
+  orderSaved: "The order was saved. Results from before keep their old order until you calculate them again.",
 };
 type Texts = typeof en;
 const ar: Texts = {
@@ -77,6 +87,16 @@ const ar: Texts = {
   groupTaken: "في العمود إجابة بهذا الاسم. ضع علامة عليها أيضًا، أو اكتب اسمًا آخر.",
   groupDone: "اجعلها فئة واحدة",
   cancel: "إلغاء",
+  orderTitle: "ترتيب الإجابات",
+  orderHint: "الجداول والرسومات تعرض الإجابات بهذا الترتيب. وفي أي ملف جديد يرتب البرنامج وحده إجابات مثل الأعمار والمؤهلات.",
+  orderOf: (column) => `إجابات «${column}» بترتيبها`,
+  orderUp: (answer) => `ارفع ${answer}`,
+  orderDown: (answer) => `أنزل ${answer}`,
+  orderPlace: (answer, place, of) => `ترتيب ${answer} الآن ${place} من ${of}.`,
+  orderSave: "احفظ الترتيب",
+  orderTurn: "اقلب الترتيب",
+  orderReset: "ارجع إلى ترتيب البرنامج",
+  orderSaved: "حُفظ الترتيب. النتائج السابقة تبقى بترتيبها القديم حتى تعيد حسابها.",
 };
 export const mendsText = { en, ar };
 

@@ -10,13 +10,14 @@ export interface Papers {
   study: string;
   author: string;
   place: string;
-  /** Results that have a slide of their own; null: the first ones. */
+  /** Results that have a slide of their own; null: those that the hypotheses rest on, or else the first ones. */
   slides: string[] | null;
 }
 export const NO_PAPERS: Papers = { without: [], study: "", author: "", place: "", slides: null };
 
-/** With the title, the study, the summary and the last slide, this makes eight at the most. */
-export const MOST_RESULT_SLIDES = 4;
+export const MOST_RESULT_SLIDES = 8;
+/** Without hypotheses that say what matters, only the first ones. */
+const FIRST_RESULT_SLIDES = 4;
 
 const texts = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
 const text = (x: unknown) => (typeof x === "string" ? x : "");
@@ -32,12 +33,14 @@ export const chosenIn = (items: OutputItem[], papers: Papers) =>
     .filter((i) => !papers.without.includes(i.id))
     .sort((a, b) => a.addedAt.localeCompare(b.addedAt));
 
-/** The results that get a slide. */
-export function onSlides(chosen: AnalysisItem[], papers: Papers): AnalysisItem[] {
+/** The results that get a slide. `tested`: those that the hypotheses rest on, in the order of the hypotheses. */
+export function onSlides(chosen: AnalysisItem[], papers: Papers, tested: string[] = []): AnalysisItem[] {
   const picked = papers.slides?.flatMap((id) => chosen.find((i) => i.id === id) ?? []);
   if (picked) return picked.slice(0, MOST_RESULT_SLIDES);
+  const own = [...new Set(tested)].flatMap((id) => chosen.find((i) => i.id === id) ?? []);
+  if (own.length > 0) return own.slice(0, MOST_RESULT_SLIDES);
   const answering = chosen.filter((i) => findingsOf(i.result, "en").length > 0);
-  return (answering.length > 0 ? answering : chosen).slice(0, MOST_RESULT_SLIDES);
+  return (answering.length > 0 ? answering : chosen).slice(0, FIRST_RESULT_SLIDES);
 }
 
 /** Results that rest on the same answers, prepared in the same way. */

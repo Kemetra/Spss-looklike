@@ -22,7 +22,7 @@ from comments_studies import DIALOGS
 from dark_theme import FAINT
 from data_analysis import ROOT, SHOTS, wait
 
-BRIDGE, UI = 14771, 14772
+BRIDGE, UI = 14773, 14774
 QUESTION = "ليه الفرضية الثالثة مش مدعومة؟"
 WANTED = "قارن المناخ المدرسي بين الذكور والإناث"
 WHY = "لماذا يختلف الذكور عن الإناث؟"

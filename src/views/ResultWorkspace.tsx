@@ -146,22 +146,25 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
   // The drawing of the model stands in its own space, with every number that belongs to it.
   const figures = (report.figures ?? []).filter((f) => !(model && isModel(f)));
   const drawn = figures.length > 0;
+  const beside = drawn && !model && (
+    <div className="summary-figures">
+      <ReportFigures figures={figures} />
+    </div>
+  );
   return (
     <LookFrame>
       <div className="summary">
         {lead && <div className="summary-lead">{say(said[0])}</div>}
         {model}
         <KeyStrip keys={keys} />
-        <div className={drawn && !model ? "summary-body has-figure" : "summary-body"}>
-          {drawn && !model && (
-            <div className="summary-figures">
-              <ReportFigures figures={figures} />
-            </div>
-          )}
+        <div className={beside ? "summary-body has-figure" : "summary-body"}>
+          {lead && beside}
           <div className="summary-words">
             {rest.length > 0 && <div className="da-summary">{rest.map(say)}</div>}
             <Cautions list={cautions.filter((c) => !said.includes(c))} report={report} />
           </div>
+          {/* Without one answer above them, the sentences are the answer. */}
+          {!lead && beside}
           {drawn && model && (
             <div className="summary-figures many">
               <ReportFigures figures={figures} />

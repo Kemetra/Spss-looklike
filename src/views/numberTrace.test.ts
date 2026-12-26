@@ -32,7 +32,7 @@ describe("the numbers of a sentence", () => {
     const all = numberPlaces([item("mediation")], "en");
     const indirect = results.mediation.tables.find((t) => t.id === "indirect")!;
     const low = indirect.rows[0].cells[indirect.columns.findIndex((c) => c.key === "boot_low")] as number;
-    expect(all.get(low.toFixed(3))?.some((p) => p.itemId === "mediation" && p.column.includes("low"))).toBe(true);
+    expect(all.get(low.toFixed(3))?.some((p) => p.itemId === "mediation" && p.column.includes("Lower"))).toBe(true);
     // One figure alone is everywhere, so it is not traced.
     expect([...all.keys()].filter((k) => /^-?\d$/.test(k))).toEqual([]);
   });

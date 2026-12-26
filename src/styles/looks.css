@@ -96,6 +96,10 @@
   text-align: start;
 }
 
+.look:not(.look-app) .data-table td.told {
+  text-align: start;
+}
+
 /* These looks keep the lines of a printed page, so the row under the pointer is shaded. */
 .look:not(.look-app) .data-table tbody tr:hover td {
   background: var(--accent-soft);

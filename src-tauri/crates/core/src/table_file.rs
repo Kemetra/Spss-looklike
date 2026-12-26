@@ -27,6 +27,10 @@ pub struct Reading {
     /// clear]" is "The site is clear".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub short_names: bool,
+    /// Answers in words are numbered in the order that they have by themselves (`order.rs`), as the app
+    /// with this number knew it. 0: by the alphabet.
+    #[serde(skip_serializing_if = "is_alphabet")]
+    pub answer_order: u8,
     /// An SPSS file that does not say which letters it uses has Arabic ones.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub arabic_letters: bool,
@@ -36,6 +40,10 @@ pub struct Reading {
     /// The file is new here, so the app looks for the first and the last row of the table itself. Never kept.
     #[serde(skip_serializing)]
     pub propose: bool,
+}
+
+fn is_alphabet(order: &u8) -> bool {
+    *order == 0
 }
 
 /// What is inside a file, whatever its name says.

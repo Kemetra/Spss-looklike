@@ -1,10 +1,14 @@
 //! Results as an Excel workbook: one sheet for each result. Numbers stay numbers, with all their
 //! digits, and are formatted to look like the screen.
 
-use crate::export_docs::{Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable};
+use crate::export_docs::{contents, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable};
 use crate::look::{excel_color, head_rows, Down, Look, Place};
-use crate::table_shape::{has_two_rows, lowest_heads, plain, term_of, width, with_marks};
-use rust_xlsxwriter::{Format, FormatAlign, Image, Workbook, Worksheet, XlsxError};
+use crate::table_shape::{
+    has_two_rows, lowest_heads, plain, sentences, term_of, width, with_marks,
+};
+use rust_xlsxwriter::{
+    Format, FormatAlign, FormatUnderline, Image, Workbook, Worksheet, XlsxError,
+};
 
 /// The Excel format under which a number looks like `text`, the way the screen shows it.
 fn number_format(text: &str) -> String {
@@ -250,6 +254,7 @@ fn put_table(
         let text = plain(text);
         text.find('.').map_or(0, |p| text[p..].chars().count())
     };
+    let told = sentences(table);
     for (r, row) in table.rows.iter().enumerate() {
         at += 1;
         let mut high = 1.0_f64;
@@ -277,6 +282,7 @@ fn put_table(
                 let base = formats.plain.clone().set_text_wrap();
                 let base = match column {
                     0 => base,
+                    _ if told.get(column) == Some(&true) => base,
                     _ => base.set_align(FormatAlign::Center),
                 };
                 sheet.write_string_with_format(at, c, formats.text(text), &styled(base))?;
@@ -421,8 +427,65 @@ fn put_blocks(
     Ok(at)
 }
 
+/// The first sheet: each result with its answer, and a link to its own sheet. The name of a sheet
+/// has room for 31 letters only.
+fn put_contents(
+    sheet: &mut Worksheet,
+    name: &str,
+    docs: &[SimpleDoc],
+    rtl: bool,
+    look: &Look,
+) -> Result<(), XlsxError> {
+    const WIDE: (f64, f64) = (72.0, 80.0);
+    let (size, _) = look.sizes();
+    let (ink, _) = look.inks();
+    let shown = |text: &str| {
+        cell_text(&match rtl {
+            true => with_marks(text),
+            false => text.to_string(),
+        })
+    };
+    let mut plain = (Format::new().set_font_name(look.font()).set_font_size(size))
+        .set_reading_direction(if rtl { 2 } else { 0 })
+        .set_align(FormatAlign::Top)
+        .set_text_wrap();
+    if rtl {
+        plain = plain.set_align(FormatAlign::Right);
+    }
+    let title = (plain.clone().set_bold()).set_font_color(excel_color(ink));
+    let link = plain.clone().set_font_color(excel_color(ink));
+    let link = link.set_underline(FormatUnderline::Single);
+    sheet.set_name(name)?;
+    sheet.set_right_to_left(rtl);
+    sheet.set_screen_gridlines(false);
+    sheet.set_paper_size(9);
+    sheet.set_landscape();
+    sheet.set_print_fit_to_pages(1, 0);
+    sheet.set_column_width(0, WIDE.0)?;
+    sheet.set_column_width(1, WIDE.1)?;
+    sheet.write_string_with_format(0, 0, name, &title.clone().set_font_size(size + 4))?;
+    sheet.set_row_height(0, f64::from(size + 4) * 1.45 + 2.0)?;
+    for ((n, doc), at) in docs.iter().enumerate().zip(1u32..) {
+        let to = format!(
+            "internal:'{}'!A1",
+            sheet_name(n, &doc.title).replace('\'', "''")
+        );
+        let own = shown(&format!("{}. {}", n + 1, doc.title));
+        sheet.write_url_with_options(at, 0, to.as_str(), own, "", Some(&link))?;
+        let answer = doc.paragraphs.first().filter(|_| doc.answer);
+        let answer = answer.map_or("", String::as_str);
+        sheet.write_string_with_format(at, 1, shown(answer), &plain)?;
+        let high = lines(&doc.title, WIDE.0).max(lines(answer, WIDE.1));
+        sheet.set_row_height(at, (high * f64::from(size) * 1.45 + 6.0).min(HIGHEST))?;
+    }
+    Ok(())
+}
+
 pub fn workbook(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, XlsxError> {
     let mut book = Workbook::new();
+    if let Some((name, rtl)) = contents(docs) {
+        put_contents(book.add_worksheet(), name, docs, rtl, look)?;
+    }
     for (index, doc) in docs.iter().enumerate() {
         let rtl = doc.locale.eq_ignore_ascii_case("ar");
         // Without it, Excel puts an English name before the Arabic text it stands beside.

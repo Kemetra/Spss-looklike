@@ -28,14 +28,18 @@ const NAMED_IN: Partial<Record<AnalysisKind, string[]>> = {
 };
 /** A title is one line on a page, or two. */
 const MOST_NAMES = 3;
-const LONGEST = 80;
+export const LONGEST = 80;
+
+/** All the columns of a result that has no result column and no groups. */
+export function columnsIn(result: DataAnalysisResult): string[] {
+  const id = NAMED_IN[result.analysis]?.find((x) => result.tables.some((t) => t.id === x));
+  // A table of answers says in its subject which column they belong to.
+  return id ? [...new Set(result.tables.filter((t) => t.id === id).flatMap((t) => (t.subject ? t.subject.names : t.rows.flatMap((r) => r.label.names))))] : [];
+}
 
 /** What a result is about when it has no result column: two correlations in a list are else two lines with the same words. */
 export function columnsNamed(result: DataAnalysisResult, locale: Locale): string {
-  const id = NAMED_IN[result.analysis]?.find((x) => result.tables.some((t) => t.id === x));
-  if (!id) return "";
-  // A table of answers says in its subject which column they belong to.
-  const all = [...new Set(result.tables.filter((t) => t.id === id).flatMap((t) => (t.subject ? t.subject.names : t.rows.flatMap((r) => r.label.names))))];
+  const all = columnsIn(result);
   const comma = locale === "ar" ? "، " : ", ";
   for (const most of all.length <= MOST_NAMES ? [all.length, 2, 1] : [2, 1]) {
     const [some, left] = [all.slice(0, most).join(comma), all.length - most];
