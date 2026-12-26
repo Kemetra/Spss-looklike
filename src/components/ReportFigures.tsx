@@ -1,6 +1,6 @@
 import { listInOrder } from "../look";
 import { shade, shadeInk } from "../shades";
-import React, { useCallback, useId, useRef, useState } from "react";
+import React, { useCallback, useContext, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useI18n } from "../i18n";
 import { Chart, type ChartKey } from "./Chart";
@@ -15,7 +15,7 @@ import { StructureDiagram } from "./StructureDiagram";
 import { ForestFigure } from "./ForestFigure";
 import { LargeDrawing } from "./LargeDrawing";
 import { SaveDrawing } from "./SaveDrawing";
-import { DrawingRoom, unitsIn, useWidth } from "./drawingRoom";
+import { DrawingRoom, FULL, unitsIn, useWidth } from "./drawingRoom";
 import { smallestLetters, svgFile } from "./pictureFile";
 import { LevelsFigure, SpreadFigure } from "./DetailFigures";
 import { WholeModelDiagram } from "./WholeModelDiagram";
@@ -33,22 +33,21 @@ type Profiles = Extract<ReportFigure, { type: "profiles" }>;
 type Priorities = Extract<ReportFigure, { type: "priorities" }>;
 type Point = readonly [x: number, y: number];
 
-const WIDTH = 720;
 const BOX = { w: 164, h: 58 };
 
 /** Centres of the boxes: the factor, the mediators in their order, the result. Read from the left. */
-function placeBoxes({ mediators, serial }: PathModel): { at: Point[]; height: number } {
+function placeBoxes({ mediators, serial }: PathModel, wide: number): { at: Point[]; height: number } {
   const k = mediators.length;
-  const [left, right] = [BOX.w / 2 + 2, WIDTH - BOX.w / 2 - 2];
+  const [left, right] = [BOX.w / 2 + 2, wide - BOX.w / 2 - 2];
   if (!serial) {
     // One above another, over the direct arrow.
-    const at = mediators.map((_, i): Point => [WIDTH / 2, BOX.h / 2 + 2 + i * (BOX.h + 26)]);
+    const at = mediators.map((_, i): Point => [wide / 2, BOX.h / 2 + 2 + i * (BOX.h + 26)]);
     const base = k * (BOX.h + 26) + BOX.h;
     return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
   }
   // On an arc: a straight line between two of its points never runs through a third one.
   const top = BOX.h / 2 + 2;
-  const middle: Point[] = k === 3 ? [[WIDTH / 2, top]] : [[WIDTH / 2 - 108, top], [WIDTH / 2 + 108, top]];
+  const middle: Point[] = k === 3 ? [[wide / 2, top]] : [[wide / 2 - 108, top], [wide / 2 + 108, top]];
   const at: Point[] = k === 2 ? middle : [[left + 16, top + 110], ...middle, [right - 16, top + 110]];
   const base = top + (k === 2 ? 150 : 310);
   return { at: [[left, base], ...at, [right, base]], height: base + BOX.h / 2 + 4 };
@@ -78,9 +77,11 @@ function placeNumbers(boxes: Point[], arrows: { from: number; to: number }[]): P
 export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; label: string }> = ({ model, paths, label }) => {
   const { locale } = useI18n();
   const id = useId();
-  const { at, height } = placeBoxes(model);
+  // Between two boxes stays room for an arrow and its number.
+  const wide = useWidth(model.serial && model.mediators.length > 1 ? FULL : 3 * BOX.w + 100);
+  const { at, height } = placeBoxes(model, wide);
   // Arabic reads the model from the right.
-  const boxes = at.map(([x, y]): Point => [locale === "ar" ? WIDTH - x : x, y]);
+  const boxes = at.map(([x, y]): Point => [locale === "ar" ? wide - x : x, y]);
   const last = boxes.length - 1;
   const names = [model.focal, ...model.mediators, model.outcome];
   const all =
@@ -90,7 +91,7 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
     );
   const numbers = placeNumbers(boxes, all);
   return (
-    <svg className="path-diagram" viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label={label}>
+    <svg className="path-diagram" viewBox={`0 0 ${wide} ${height}`} role="img" aria-label={label}>
       <defs>
         <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
@@ -810,6 +811,7 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
     },
     [measure],
   );
+  const page = useContext(DrawingRoom) === "paper";
   const [full, setFull] = useState(false);
   const atFull = <T,>(read: (svg: SVGSVGElement) => T): T => {
     // Both changes come before the window is painted again, and the drawing is copied between them.
@@ -827,7 +829,7 @@ const OnScreen: React.FC<{ title: string; figure: ReportFigure }> = ({ title, fi
     <>
       <Titled title={title} figure={figure} atFull={atFull} />
       <div ref={hold}>
-        <DrawingRoom.Provider value={full || !room?.w ? null : unitsIn(room.w, scale)}>
+        <DrawingRoom.Provider value={page ? "paper" : full || !room?.w ? null : unitsIn(room.w, scale)}>
           <Drawing figure={figure} />
         </DrawingRoom.Provider>
       </div>

@@ -3,6 +3,7 @@ import { ChevronDown, FileDown, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { Choice } from "../components/Choice";
 import { Disclosure } from "../components/Disclosure";
+import { DrawingRoom } from "../components/drawingRoom";
 import { ReportBody } from "../components/ReportBody";
 import { useRoom } from "../components/useRoom";
 import { useI18n } from "../i18n";
@@ -201,7 +202,9 @@ export const PublishView: React.FC<{
             {/* The whole page becomes smaller, so that its lines break where they will break in the file. */}
             <article className="publish-page on-paper" style={{ width: PAGE, zoom: Math.min(1, (room?.w ?? PAGE) / PAGE) }} aria-label={tx("The page as it will be saved", "الصفحة كما ستُحفظ")}>
               <h2>{page.title}</h2>
-              <ReportBody report={page} />
+              <DrawingRoom.Provider value="paper">
+                <ReportBody report={page} />
+              </DrawingRoom.Provider>
             </article>
           </FilePreview>
         </div>

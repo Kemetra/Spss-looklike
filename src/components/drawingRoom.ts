@@ -3,8 +3,11 @@ import { createContext, useContext } from "react";
 /** The width that a drawing of rows has on paper and in every saved file. */
 export const FULL = 720;
 
-/** How wide a drawing can be where it stands, in its own units, while its words stay as large as the words around it. Null: as on paper. */
-export const DrawingRoom = createContext<number | null>(null);
+/**
+ * How wide a drawing can be where it stands, in its own units, while its words stay as large as the words around it.
+ * Null: nothing is known about the place, and a drawing is as on paper. "paper": a page that is shown as it will be saved.
+ */
+export const DrawingRoom = createContext<number | "paper" | null>(null);
 
 /**
  * The width that a drawing takes. In a narrow place it is drawn narrower, and is not made smaller as a whole,
@@ -13,7 +16,7 @@ export const DrawingRoom = createContext<number | null>(null);
  */
 export function useWidth(least: number, most = FULL): number {
   const room = useContext(DrawingRoom);
-  return room === null ? most : Math.round(Math.min(most, Math.max(least, room)));
+  return typeof room !== "number" ? most : Math.round(Math.min(most, Math.max(least, room)));
 }
 
 /** The units that a place of `px` has at one size of the text. In steps, so that dragging a border does not draw everything again each time. */
