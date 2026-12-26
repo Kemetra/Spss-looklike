@@ -26,6 +26,7 @@ import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
 import { answersAsNumbers, tooFewAnswers } from "./orderedAnswers";
+import { apartLimit, apartName } from "./apartReport";
 import { UNSURE, aboutLostSamples, isUnsure, leftOutSamples } from "./lostSamples";
 import { sayMended } from "../i18n/mends";
 import { getLook } from "../look";
@@ -1283,6 +1284,12 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     });
   // These say how to read everything after them.
   const before = ["file_weight", "matched_rows", "one_and_many", "part_of_whole", "same_answers"];
+  const oneGroup = apartLimit(result, (s) => ltr(s, locale));
+  if (oneGroup) {
+    // The finding stays the first sentence; the title has the group.
+    paragraphs.splice(1, 0, L(oneGroup));
+    cautions.unshift(L(oneGroup));
+  }
   paragraphs.unshift(...noteTexts(before));
   paragraphs.push(...noteTexts(Object.keys(NOTES).filter((code) => !before.includes(code))));
 
@@ -1367,7 +1374,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   };
 
   const excluded = result.rowsTotal - result.rowsUsed;
-  const leftOut = result.leftOut ?? [];
+  // The people of the other groups are not left out: the result says whom it is about.
+  const leftOut = result.only ? [] : (result.leftOut ?? []);
+  const inAll: Pair = result.only ? ["People in this group", "عدد الأشخاص في هذه المجموعة"] : ["Rows in the file", "عدد الصفوف في الملف"];
   const footnotes = [
     isStudies(result) || isJoint(result)
       ? L(["Calculated from the published numbers of these studies, typed by the researcher.", "محسوب من الأرقام المنشورة لهذه الدراسات، وقد كتبها الباحث بنفسه."])
@@ -1377,10 +1386,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
           "محسوب من أرقام بحث منشور كتبها الباحث بنفسه. إجابات الأشخاص الأصلية غير متاحة.",
         ])
       : pairCounts(result)
-      ? L([`Rows in the file: ${result.rowsTotal}. People behind each pair: ${peopleOf(result, "en")}, because some did not answer both columns.`, `عدد الصفوف في الملف: ${result.rowsTotal}. عدد المشاركين في كل ارتباط: ${peopleOf(result, "ar")}، لأن بعضهم لم يجب عن العمودين معًا.`])
+      ? L([`${inAll[0]}: ${result.rowsTotal}. People behind each pair: ${peopleOf(result, "en")}, because some did not answer both columns.`, `${inAll[1]}: ${result.rowsTotal}. عدد المشاركين في كل ارتباط: ${peopleOf(result, "ar")}، لأن بعضهم لم يجب عن العمودين معًا.`])
       : locale === "ar"
-      ? `عدد الصفوف في الملف: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
-      : `Rows in the file: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
+      ? `${inAll[1]}: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
+      : `${inAll[0]}: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
   ];
   // A second reader often judges only a part of the cases, on purpose.
   if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
@@ -1733,7 +1742,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       ? (result.tables[0]?.rows.map((r) => label(r.label)) ?? []).join(comma)
       : [result.outcome, question ? question.factor : [result.group, result.second].filter(Boolean).join(" × ")].filter(Boolean).join(result.analysis === "association" ? " × " : locale === "ar" ? " حسب " : " by ") || columnsNamed(result, locale));
   const title = L(structure && result.analysis === "sem" ? semTitle(structure) : isStudies(result) ? STUDIES_TITLE : isJoint(result) ? JOINT_TITLE : (!typed && pairedTitle(result)) || TITLES[typed ? "published" : result.analysis]);
-  const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : "";
+  const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : apartName(result);
   const facts: [string, string][] = [
     ...(result.fileName ? [[L(typed ? ["Source", "المصدر"] : ["Data file", "ملف البيانات"]), `${result.fileName}${sheet}`] as [string, string]] : []),
     ...(typed ? [] : pairCounts(result) ? [[L(["People in each pair", "عدد المشاركين في كل ارتباط"]), peopleOf(result, locale)] as [string, string]] : [[L(["People used", "عدد المستخدم"]), L([`${result.rowsUsed} of ${result.rowsTotal}`, `${ltr(String(result.rowsUsed), locale)} من ${ltr(String(result.rowsTotal), locale)}`])] as [string, string]]),

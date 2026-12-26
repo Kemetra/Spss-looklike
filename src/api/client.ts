@@ -32,7 +32,7 @@ import type {
   WorkspaceOverview,
 } from "../types/domain";
 import type { AiConnection, AiPreview, AiProvider, AiReply, AiTask, ClaudeAnswer, ClaudeQuestion } from "../types/ai";
-import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
+import type { CommentsFile, DataAnalysisRequest, DataAnalysisResult, DataCheck, DatasetLook, DatasetSummary, FileOnDisk, FileVersion, GroupApart, NumberCheckResult, PlanFile, Preparation, PublishedRequest, ReadAs, RCode, RCodeRequest, ThesisEdit, ThesisFile, VersionChanges, WrittenAnswer } from "../types/dataAnalysis";
 import type { SpssOutput, TrialFile, TrialResult } from "../types/spssFiles";
 import type { PlanResult, RehearsalPlan, SamplePlan } from "../types/planning";
 import type { Combined, Combining } from "../types/measurements";
@@ -223,6 +223,8 @@ export const api = {
   rehearseStudy: (plan: RehearsalPlan) => callBackend<PlanResult>("rehearse_study", { plan }),
   runDataAnalysis: (request: DataAnalysisRequest) =>
     callBackend<DataAnalysisResult>("run_data_analysis", { request }),
+  /** How many people the analysis would have in each group of this column. Nothing is calculated. */
+  groupsApart: (request: DataAnalysisRequest, column: string) => callBackend<GroupApart[]>("groups_apart", { request, column }),
   /** A saved result as an R script. The app runs it and compares every number first. */
   rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
   /** Saves the script and its data beside it; gives the name of the data file. */

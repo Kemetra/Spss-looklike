@@ -1,6 +1,7 @@
 //! Runs the built-in analyses on an opened data file. R computes every number; this module sends it
 //! coded numbers only and puts the real column and group names back into the result.
 
+use crate::apart::{rows_outside, OnlyGroup};
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
 use crate::more::{self, More};
@@ -400,6 +401,9 @@ pub struct DataAnalysisRequest {
     /// Rows of the file, as the spreadsheet counts them, that this run alone does without.
     #[serde(default)]
     pub leave_out: Vec<usize>,
+    /// This run looks at one group of the people alone.
+    #[serde(default)]
+    pub only: Option<OnlyGroup>,
     /// Small choices that most people leave alone.
     #[serde(default)]
     pub details: Details,
@@ -844,6 +848,9 @@ pub struct DataAnalysisResult {
     pub more: Option<More>,
     /// The rows of the file that only this run does without.
     pub left_out: Vec<usize>,
+    /// The group that this run looked at alone, with the name of its column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only: Option<OnlyGroup>,
     pub details: Details,
     /// Regression only.
     pub factors: Vec<Factor>,
@@ -2477,6 +2484,7 @@ pub fn run_analysis(
             "The smallest difference that matters must be above zero".into(),
         ));
     }
+    let left_out = rows_left_out(data, req)?;
     let own = data_of_this_run(data, req)?;
     let excluded_always = data.summary.excluded.clone();
     let data = own.as_ref().unwrap_or(data);
@@ -2591,12 +2599,11 @@ pub fn run_analysis(
         factoring: (req.factoring).filter(|_| req.analysis == AnalysisKind::FindFactors),
         rating: (req.rating.clone()).filter(|_| req.analysis == AnalysisKind::Raters),
         more: more::recorded(data, req),
-        left_out: {
-            let mut rows = req.leave_out.clone();
-            rows.sort_unstable();
-            rows.dedup();
-            rows
-        },
+        left_out,
+        only: req.only.as_ref().map(|only| OnlyGroup {
+            column: column_name(data, &only.column),
+            ..only.clone()
+        }),
         details: req.details.of(req.analysis)?,
         factors: vec![],
         tables: vec![],
@@ -2724,19 +2731,29 @@ fn scale_of(data: &Dataset, items: &[String]) -> Option<String> {
     found.next().map(|c| c.name.clone())
 }
 
+/// The rows of the file that this run does without: single people, and everybody outside its group.
+fn rows_left_out(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<usize>> {
+    let mut rows = req.leave_out.clone();
+    if let Some(only) = &req.only {
+        rows.extend(rows_outside(data, only)?);
+    }
+    rows.sort_unstable();
+    rows.dedup();
+    Ok(rows)
+}
+
 /// The data for this run when it is not the open data itself: without some people, or with people in
 /// the rows instead of pairs of them. The person's decisions are replayed, so scores are right too.
 fn data_of_this_run(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Option<Dataset>> {
     let pairs_apart = req.analysis == AnalysisKind::AnswerSigns && data.summary.joined.is_some();
-    if req.leave_out.is_empty() && !pairs_apart {
+    let without = rows_left_out(data, req)?;
+    if without.is_empty() && !pairs_apart {
         return Ok(None);
     }
     let base = data.base.clone().unwrap_or_else(|| Arc::new(data.clone()));
     let mut preparation = data.preparation.clone();
-    if !req.leave_out.is_empty() {
-        preparation.excluded.push(Exclusion::Rows {
-            rows: req.leave_out.clone(),
-        });
+    if !without.is_empty() {
+        preparation.excluded.push(Exclusion::Rows { rows: without });
     }
     if pairs_apart {
         preparation.joined = None;

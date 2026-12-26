@@ -216,6 +216,7 @@ function isResult(x: unknown): boolean {
     (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : true) &&
     (x.matters === undefined || x.matters === null || isCount(x.matters)) &&
     (x.leftOut === undefined || (Array.isArray(x.leftOut) && x.leftOut.every(isCount))) &&
+    (x.only === undefined || (isObject(x.only) && [x.only.column, x.only.text].every(isText) && isCount(x.only.groups))) &&
     (["pls", "sem", "fairness"].some((k) => k === x.analysis) ? isStructureRecord(x.structure) : true) &&
     (x.analysis === "theories" ? Array.isArray(x.theories) && x.theories.length === 2 && x.theories.every(isTheory) : true) &&
     (x.analysis === "cause_map" ? isMapRecord(x.map) : true) &&

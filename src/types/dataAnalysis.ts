@@ -491,7 +491,26 @@ export interface DataAnalysisRequest {
   more?: More;
   /** Rows of the file that this run alone does without. */
   leaveOut?: number[];
+  /** This run looks at one group of the people alone. */
+  only?: OnlyGroup;
   details?: Details;
+}
+
+/** The people who gave this answer in this column. Mirrors `apart.rs`. */
+export interface OnlyGroup {
+  /** The key of the column in a request, and its name in a result. */
+  column: string;
+  text: string;
+  /** For how many groups the same analysis was asked, one after another. */
+  groups: number;
+}
+
+/** One group before anything is calculated. */
+export interface GroupApart {
+  text: string;
+  people: number;
+  /** Those who answered every column of the analysis. */
+  answered: number;
 }
 
 /** Numbers typed from the tables of a published study. Mirrors `published.rs`. */
@@ -599,6 +618,8 @@ export interface DataAnalysisResult {
   more?: More | null;
   /** The rows of the file that only this run does without. Missing in results of an older version. */
   leftOut?: number[];
+  /** The one group that this result is about, with the name of its column. `leftOut` then has the rows of everybody else. */
+  only?: OnlyGroup;
   /** Missing in results of an older version. */
   details?: Details;
   /** Regression only; missing in results of an older version. */

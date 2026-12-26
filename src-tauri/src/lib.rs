@@ -700,6 +700,18 @@ fn rehearse_study(state: State<'_, AppState>, plan: RehearsalPlan) -> Result<Pla
 }
 
 #[tauri::command(async)]
+fn groups_apart(
+    state: State<'_, AppState>,
+    request: DataAnalysisRequest,
+    column: String,
+) -> Result<Vec<thesis_studio_core::apart::GroupApart>, String> {
+    state
+        .service
+        .groups_apart(&request, &column)
+        .map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn run_data_analysis(
     state: State<'_, AppState>,
     request: DataAnalysisRequest,
@@ -1103,6 +1115,7 @@ pub fn run() {
             plan_sample_size,
             rehearse_study,
             run_data_analysis,
+            groups_apart,
             analyse_published,
             start_script,
             start_library_job,
