@@ -49,7 +49,7 @@ function withMore({ more, printout, ...report }: AnalysisReport, dest: string): 
     footnotes: [...more.notes, ...(printout?.notes ?? []), ...report.footnotes],
   };
 }
-/** The whole model with its items needs more than the width of a page. */
+/** The whole model with its items, and a model on a slide, need more than the width of a page. */
 const WIDE = 960;
 
 const drawFigure = (figure: ReportFigure, locale: "ar" | "en", style: LookStyle, terms: Say, sharp?: number): Promise<DrawnPicture> =>
@@ -62,7 +62,7 @@ const drawFigure = (figure: ReportFigure, locale: "ar" | "en", style: LookStyle,
       </LookFrame>
     </WithTerms>,
     locale,
-    figure.type === "structure" && figure.items ? WIDE : undefined,
+    figure.type === "structure" && (figure.items || figure.wide) ? WIDE : undefined,
     sharp,
   );
 

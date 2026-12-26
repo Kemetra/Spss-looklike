@@ -763,6 +763,8 @@ type Drawing =
       paths: { from: number; to: number; text: string; clear: boolean }[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
+      /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */
+      wide?: boolean;
     }
   | {
       type: "measurement";

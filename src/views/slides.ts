@@ -68,7 +68,19 @@ function drawingOf(result: DataAnalysisResult, locale: "ar" | "en"): Slide["draw
   const figures = (buildReport(result, locale).figures ?? []).filter((f) => !f.again);
   const model = figures.find((f) => f.type === "paths" || f.type === "map" || (f.type === "structure" && !f.items));
   const figure = model ?? figures[0];
-  return figure ? { type: "figure", figure, alt: inThesisVoice(figureWords(figure, locale).title, locale) } : null;
+  if (!figure) return null;
+  return { type: "figure", figure: figure.type === "structure" ? { ...figure, wide: true } : figure, alt: inThesisVoice(figureWords(figure, locale).title, locale) };
+}
+
+/** The notes that question the result itself. Whoever sees its answer on a slide has to see them too. */
+const DOUBTS = ["file_weight", "matched_rows", "part_of_whole", "same_answers", "nearly_exact", "few_people_used", "tiny_groups"];
+
+/** Those notes in the words of the report: what it warns of with them and does not without them. */
+function doubtsOf(result: DataAnalysisResult, locale: "ar" | "en"): string[] {
+  const notes = result.notes.filter((n) => !DOUBTS.includes(n.code));
+  if (notes.length === result.notes.length) return [];
+  const others = new Set(buildReport({ ...result, notes }, locale).cautions);
+  return (buildReport(result, locale).cautions ?? []).filter((c) => !others.has(c)).map((c) => inThesisVoice(c, locale));
 }
 
 /**
@@ -119,22 +131,33 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     const test = testName(result, locale);
     // One number stands in the note; several need a table.
     const lines = findings.map((f) => [f.label, f.stat, f.clear ? L("Yes", "نعم") : L("No", "لا")]);
-    const rows = !bars && lines.length > 1 ? pages(lines.slice(0, MOST_ROWS), rowHeight, ROOM - HEADINGS)[0] : null;
-    const why = [...new Set(for_.map((x) => x.name))].join(d.and);
-    const numbers = result.rowsUsed > 0 ? (ar && !pairCounts(result) ? `\u200en = ${result.rowsUsed}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
     // Bars can be changed in PowerPoint, so a result that has them needs no picture.
     const drawing = bars ? null : drawingOf(result, locale);
+    const doubts = doubtsOf(result, locale);
+    // Under a table there is less room for its rows when a doubt stands there too.
+    const under = drawing ? 0 : doubts.reduce((h, x) => h + lineHeight(x), 0);
+    const rows = !bars && lines.length > 1 ? pages(lines.slice(0, MOST_ROWS), rowHeight, ROOM - HEADINGS - under)[0] : null;
+    const why = [...new Set(for_.map((x) => x.name))].join(d.and);
+    const numbers = result.rowsUsed > 0 ? (ar && !pairCounts(result) ? `\u200en = ${result.rowsUsed}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
     // What a dashed arrow or a hollow circle means stands on the slide too.
     const reading = drawing && drawing.figure.type !== "map" ? [figureWords(drawing.figure, locale).reading.join(" ")].filter(Boolean) : [];
     const whole = slide(rows && drawing ? `${ask} ${L("(the numbers)", "(الأرقام)")}` : ask, {
-      lines: rows ? [] : [...(silent && drawing ? [] : say.slice(0, MOST_LINES)), ...reading],
+      lines: rows ? (drawing ? [] : doubts) : [...doubts, ...(silent && drawing ? [] : say.slice(0, MOST_LINES)), ...reading],
       bars,
       drawing: rows ? null : drawing,
       table: rows && { headers: [L("Question", "السؤال"), L("Numbers", "الأرقام"), L("Clear?", "واضح؟")], rows },
       note: [why, rows && findings.length > rows.length ? L(`${findings.length - rows.length} more in the thesis`, `والباقي في الرسالة: ${findings.length - rows.length}`) : null, test, main.length === 1 ? main[0].stat : null, numbers].filter(Boolean).join(comma),
     });
     // From the back of a room, a table of numbers needs a slide of its own.
-    return rows && drawing ? [slide(ask, { drawing, lines: reading, note: [why, test, numbers].filter(Boolean).join(comma) }), whole] : [whole];
+    return rows && drawing ? [slide(ask, { drawing, lines: [...doubts, ...reading], note: [why, test, numbers].filter(Boolean).join(comma) }), whole] : [whole];
+  });
+
+  // Two tests of one model ask the same question, so the name of the test tells them apart.
+  const rest = shown.filter((i) => !inTable.has(i.id)).map(({ result }) => ({ ...explain(result, locale), test: testName(result, locale) }));
+  const said = rest.map(({ ask, clear, test }) => {
+    const again = rest.filter((r) => r.ask === ask).length > 1 && test;
+    const answer = clear === null ? "" : clear ? L("a clear answer", "نتيجة واضحة") : L("no clear answer", "لا توجد نتيجة واضحة");
+    return [again ? `${ask} (${test})` : ask, answer].filter(Boolean).join(" - ");
   });
 
   return {
@@ -154,11 +177,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
       ...decisions,
       slide(decisions.length > 0 ? L("What the results mean", "ماذا تعني النتائج") : L("What the results say", "ماذا تقول النتائج"), {
         lines: [
-          ...shown.filter((i) => !inTable.has(i.id)).map(({ result }) => {
-            const { ask, clear } = explain(result, locale);
-            const answer = clear === null ? "" : clear ? L("a clear answer", "نتيجة واضحة") : L("no clear answer", "لا توجد نتيجة واضحة");
-            return answer ? `${ask} ${L("-", "-")} ${answer}` : ask;
-          }),
+          ...new Set(said),
           L("[What this means for the field, and its limits]", "[ما يعنيه ذلك للمجال، وحدود الدراسة]"),
         ],
       }),
