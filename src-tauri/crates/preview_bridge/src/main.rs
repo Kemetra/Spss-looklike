@@ -778,6 +778,9 @@ fn main() {
     let mut service = AppService::open(&db_path, bridge_script)
         .expect("Failed to initialize AppService for preview_bridge");
     service.set_smoke_step_delay(Duration::from_millis(320));
+    if let Ok(home) = std::env::var("THESIS_STUDIO_OWN_R") {
+        service.set_own_r(PathBuf::from(home));
+    }
     if let Ok(source) = std::env::var("THESIS_STUDIO_CRAN") {
         service.set_library_source(source);
     }

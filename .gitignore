@@ -5,6 +5,7 @@ dist-ssr/
 target/
 src-tauri/target/
 src-tauri/gen/schemas/
+src-tauri/r-runtime/
 *.tsbuildinfo
 
 # Local application metadata databases (never commit)

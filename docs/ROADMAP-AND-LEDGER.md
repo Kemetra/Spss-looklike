@@ -16,6 +16,7 @@
 | **V2.2** | Interactive 5-column ECharts `LineageGraphChart` (RTL-aware), Global Evidence Search (excluding restricted CSV contents), `EvidenceTable` & artifact sidebar filters, `DiagnosticOverviewChart`, `ComparisonSensitivityChart` | `PASS` (Linux) | Rust `t20` PASS; Playwright checks & screenshots `14`, `15` inspected. |
 | **V3** | Advisory, opt-in, aggregate-only Explainer (`deterministic_offline` EN/AR default + `127.0.0.1` loopback-only pure-Rust HTTP LLM mode); restricted/binary/external-host blocking; save draft as separate human annotation | `PASS` (Linux) | Rust `t21` PASS; Playwright AR draft & annotation save verified; screenshot `16` inspected. |
 | **Quality round, 2026-12-26** | Numbers against other programs, interrupted work, four whole studies, files | `PASS` (Linux) / see the page for `NOT RUN` | [What was wrong, what holds it, what was measured](plans/2026-12-26-excellence-round.md); [verification matrix](VERIFICATION-MATRIX.md). |
+| **R inside the installer, 2026-12-26** | One program to install: R 4.6.2 and the 17 suggested libraries come with the app | See section 5 of the guide for what is checked and what is `NOT RUN` | [Which R the app uses, and what comes with it](USER-GUIDE-WINDOWS.md#when-something-stops-you); list with fingerprints: `scripts/r_runtime.json`. |
 
 ## Value & Complexity Guard
 
