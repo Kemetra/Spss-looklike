@@ -1,0 +1,123 @@
+/* The model to look into: the drawing, and beside it the numbers of what is chosen. */
+.xp { --minus: #a8481a; container: explorer / inline-size; margin-block: var(--sp-4); }
+.xp-bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: 10px; }
+.xp-switch { display: flex; padding: 2px; border: 1px solid var(--border-button); border-radius: var(--r-md); background: var(--surface-subtle); }
+.xp-switch label { position: relative; cursor: pointer; }
+.xp-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.xp-switch span { display: block; padding: 4px 13px; border-radius: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
+.xp-switch :checked + span { background: var(--surface-paper); color: var(--frame); font-weight: 600; box-shadow: var(--shadow-control); }
+.xp-switch :focus-visible + span { outline: 2px solid var(--border-focus); }
+.xp-written { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
+.xp-written .select { min-height: 34px; padding-block: 3px; font-size: var(--text-sm); }
+.xp-save { position: relative; margin-inline-start: auto; }
+.xp-save summary { list-style: none; }
+.xp-save summary::before { display: none; }
+.xp-save > div {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: calc(100% + 5px);
+  inset-inline-end: 0;
+  display: grid;
+  width: max-content;
+  padding: 5px;
+  border: 1px solid var(--border-button);
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-list);
+}
+.xp-save > div button { padding: 7px 12px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); text-align: start; cursor: pointer; }
+.xp-save > div button:hover { background: var(--accent-soft); }
+.xp-save strong { color: var(--text-primary); font-weight: 600; }
+
+.xp-body { display: grid; grid-template-columns: minmax(0, 1fr); border-block: 1px solid var(--pane-line); }
+.xp-canvas {
+  position: relative;
+  height: clamp(300px, 46vh, 560px);
+  overflow: hidden;
+  background: var(--surface-paper) radial-gradient(circle, var(--border-subtle) 1px, transparent 1.2px) 0 0 / 22px 22px;
+}
+.xp-canvas:focus-visible { outline-offset: -2px; }
+.xp-canvas > svg { display: block; cursor: grab; user-select: none; }
+.xp-canvas > svg:active { cursor: grabbing; }
+.xp-axis, .xp-line { cursor: pointer; outline: none; }
+.xp-canvas :is(g) { transition: opacity 120ms; }
+.is-dim { opacity: 0.2; }
+/* The paper behind a number stays, or the line would run through it. */
+.xp-number.is-dim { opacity: 1; }
+.xp-number.is-dim text { opacity: 0.35; }
+.xp-axis:is(.is-on, :hover) ellipse { fill: var(--accent-tint); }
+.xp-axis.is-on ellipse, .xp-axis:focus-visible ellipse { stroke: var(--frame); stroke-width: 3px; }
+.xp-reach { fill: none; stroke: transparent; stroke-width: 18px; }
+.xp-line:is(.is-on, :focus-visible) .xp-reach { stroke: var(--accent-soft); }
+.xp-number { pointer-events: none; }
+
+.xp-zoom {
+  position: absolute;
+  inset-block-end: 10px;
+  inset-inline-start: 10px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border-button);
+  border-radius: var(--r-sm);
+  background: var(--surface-paper);
+  box-shadow: var(--shadow-control);
+}
+.xp-zoom button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+.xp-zoom button:hover { background: var(--accent-soft); color: var(--frame); }
+.xp-zoom span { min-width: 3.2em; font-size: var(--text-xs); font-variant-numeric: tabular-nums; text-align: center; }
+
+.xp-inspector { position: relative; min-width: 0; padding: 14px 16px; border-block-start: 1px solid var(--pane-line); background: var(--pane); font-family: var(--font-read); }
+.xp-inspector h3 { scroll-margin: 60px 0 190px; margin: 0; padding-inline-end: 30px; font-size: 1rem; font-weight: 650; line-height: 1.5; }
+.xp-inspector h4 { margin: 14px 0 3px; color: var(--text-secondary); font-size: var(--text-sm); font-weight: 600; }
+.xp-inspector p { margin: 0; }
+.xp-close { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-muted); cursor: pointer; }
+.xp-close:hover { background: var(--accent-soft); color: var(--frame); }
+.xp-chain { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.xp-chain svg { flex: none; color: var(--accent); }
+.xp-inspector .xp-kind { margin-top: 6px; color: var(--text-muted); font-size: var(--text-xs); }
+.xp-large { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+[dir="rtl"] .xp-large { justify-content: flex-end; }
+.xp-large strong { font-size: 1.75rem; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.xp-large span { color: var(--text-secondary); font-size: var(--text-base); }
+.xp-interval { display: block; width: 100%; max-width: 300px; margin: 6px 0 4px; }
+.xp-says { max-width: 34rem; color: var(--text-secondary); font-size: var(--text-base); line-height: 1.65; }
+.xp-hint { color: var(--text-secondary); font-size: var(--text-base); line-height: 1.65; }
+.xp-facts { margin: 8px 0 0; }
+.xp-facts > div { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 5px 0; border-block-end: 1px solid var(--border-subtle); }
+.xp-facts dt { color: var(--text-secondary); font-size: var(--text-sm); }
+.xp-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.xp-facts small::first-letter { text-transform: uppercase; }
+.xp-facts small { display: block; grid-column: 1 / -1; color: var(--text-muted); font-size: 0.75rem; }
+.xp-list, .xp-items, .xp-legend { margin: 0; padding: 0; list-style: none; }
+.xp-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 0; border: 0; border-block-end: 1px solid var(--border-subtle); background: none; color: var(--text-primary); font: inherit; font-size: var(--text-base); text-align: start; cursor: pointer; }
+.xp-list button:hover { color: var(--accent); }
+.xp-list button > span:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
+.xp-items li { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; padding: 5px 0; font-size: var(--text-sm); }
+.xp-items li > span:nth-child(2) { font-weight: 600; font-variant-numeric: tabular-nums; }
+.xp-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--accent-soft); }
+.xp-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.xp-legend { margin-top: 14px; }
+.xp-legend li { display: flex; align-items: flex-start; gap: 9px; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.55; }
+.xp-legend li + li { margin-top: 4px; }
+.xp-legend svg { flex: none; width: 30px; margin-top: 5px; }
+
+/* No room for words on the buttons, or for numbers beside the drawing */
+@container explorer (max-width: 700px) {
+  .xp-bar-top .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container explorer (min-width: 520px) and (max-width: 819px) {
+  .xp-facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .xp-facts > div { align-content: start; }
+}
+@container explorer (min-width: 820px) {
+  .xp-body { grid-template-columns: minmax(0, 1fr) 280px; }
+  .xp-inspector { height: clamp(300px, 46vh, 560px); overflow-y: auto; border-block-start: 0; border-inline-start: 1px solid var(--pane-line); scrollbar-width: thin; }
+}
+
+/* The whole window */
+.xp-window { width: 100vw; max-width: none; height: 100vh; max-height: none; margin: 0; padding: 12px 18px 14px; border: 0; background: var(--surface-paper); color: var(--text-primary); }
+.xp-window[open] { display: flex; flex-direction: column; }
+.xp-window > h2 { margin: 0; font-size: var(--text-md); font-weight: 650; }
+.xp.is-large { flex: 1; display: flex; flex-direction: column; min-height: 0; margin-block: 8px 0; }
+.xp.is-large .xp-body { flex: 1; min-height: 0; }
+.xp.is-large :is(.xp-canvas, .xp-inspector) { height: 100%; }

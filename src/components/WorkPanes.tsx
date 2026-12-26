@@ -1,0 +1,139 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { useI18n } from "../i18n";
+import "../styles/workspace.css";
+
+const WIDTH_KEY = "thesis-studio-setup-width";
+const FOLD_KEY = "thesis-studio-setup-folded";
+export const SETUP = { least: 272, usual: 330, wide: 440, most: 640 };
+
+const read = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const keep = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private storage unavailable: the choice lasts for this session only.
+  }
+};
+const within = (v: number) => Math.round(Math.min(SETUP.most, Math.max(SETUP.least, v)));
+
+interface Focus {
+  /** The result alone, without the menu and the choices. */
+  focused: boolean;
+  setFocused: (on: boolean) => void;
+}
+const FocusContext = createContext<Focus>({ focused: false, setFocused: () => {} });
+export const useFocus = () => useContext(FocusContext);
+
+/** The choices of an analysis beside its result. The line between them can be moved, and the choices fold to a strip. */
+export const WorkPanes: React.FC<{
+  setupLabel: string;
+  setup: React.ReactNode;
+  /** What the choices are about, on the strip that stays when they are folded. */
+  strip: string;
+  /** Drawings and long lists of axes begin with more room, and keep a width of their own. */
+  wide?: boolean;
+  /** There is no result yet, and the choices take the whole page. */
+  alone?: boolean;
+  children: React.ReactNode;
+}> = ({ setupLabel, setup, strip, wide = false, alone = false, children }) => {
+  const { dir, tx } = useI18n();
+  const key = wide ? `${WIDTH_KEY}-wide` : WIDTH_KEY;
+  const usual = wide ? SETUP.wide : SETUP.usual;
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const width = widths[key] ?? within(Number(read(key)) || usual);
+  const setWidth = useCallback((to: number) => setWidths((w) => ({ ...w, [key]: to })), [key]);
+  const [folded, setFolded] = useState(() => read(FOLD_KEY) === "yes");
+  const [focused, setFocused] = useState(false);
+  const panes = useRef<HTMLDivElement | null>(null);
+  const dragging = useRef(false);
+
+  const fold = (on: boolean) => {
+    setFolded(on);
+    keep(FOLD_KEY, on ? "yes" : "no");
+  };
+  const resize = (to: number) => {
+    const next = within(to);
+    setWidth(next);
+    keep(key, String(next));
+  };
+
+  // The menu and the bar above belong to the shell, which only needs to know that they are not wanted now.
+  useEffect(() => {
+    if (!focused) return;
+    document.documentElement.dataset.focus = "yes";
+    const leave = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=dialog], dialog[open]")) setFocused(false);
+    };
+    document.addEventListener("keydown", leave);
+    return () => {
+      delete document.documentElement.dataset.focus;
+      document.removeEventListener("keydown", leave);
+    };
+  }, [focused]);
+
+  const step = (e: React.KeyboardEvent) => {
+    const wider = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const narrower = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+    const to = e.key === wider ? width + 16 : e.key === narrower ? width - 16 : e.key === "Home" ? SETUP.least : e.key === "End" ? SETUP.most : null;
+    if (to === null) return;
+    e.preventDefault();
+    resize(to);
+  };
+  const [Close, Open] = dir === "rtl" ? [PanelRightClose, PanelRightOpen] : [PanelLeftClose, PanelLeftOpen];
+  const hidden = !alone && (folded || focused);
+
+  return (
+    <FocusContext.Provider value={{ focused, setFocused }}>
+      <div ref={panes} className="panes" data-folded={hidden || undefined} data-alone={alone || undefined} style={{ "--setup-width": `${width}px` } as React.CSSProperties}>
+        {/* Hidden and not taken away, so that nothing typed is lost. */}
+        <div className="pane-setup" hidden={hidden}>
+          {!alone && <button type="button" className="pane-fold" onClick={() => fold(true)} title={tx("Hide the choices", "أخفِ الاختيارات")} aria-label={tx("Hide the choices", "أخفِ الاختيارات")}>
+            <Close size={17} aria-hidden="true" />
+          </button>}
+          {setup}
+        </div>
+        {hidden && !focused && (
+          <button type="button" className="pane-strip" onClick={() => fold(false)} title={tx("Show the choices", "أظهر الاختيارات")}>
+            <Open size={17} aria-hidden="true" />
+            <span>{strip}</span>
+          </button>
+        )}
+        {!hidden && !alone && (
+          <div
+            className="pane-line"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={tx(`Width of: ${setupLabel}`, `عرض: ${setupLabel}`)}
+            aria-valuemin={SETUP.least}
+            aria-valuemax={SETUP.most}
+            aria-valuenow={width}
+            tabIndex={0}
+            onKeyDown={step}
+            onDoubleClick={() => resize(usual)}
+            onPointerDown={(e) => {
+              dragging.current = true;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const box = panes.current?.getBoundingClientRect();
+              if (dragging.current && box) setWidth(within(dir === "rtl" ? box.right - e.clientX : e.clientX - box.left));
+            }}
+            onPointerUp={() => {
+              dragging.current = false;
+              resize(width);
+            }}
+            onPointerCancel={() => (dragging.current = false)}
+          />
+        )}
+        <div className="pane-main">{children}</div>
+      </div>
+    </FocusContext.Provider>
+  );
+};

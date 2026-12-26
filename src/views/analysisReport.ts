@@ -19,6 +19,7 @@ import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAI
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
+import { estimateFigures } from "./estimateFigures";
 import { explainedIn, marksOf, ownMarks, placeOf } from "./reportParts";
 
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
@@ -865,6 +866,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const tools = { locale, label, num, pText, formatNumber };
   const limits = describeLimits(result, tools);
   paragraphs.push(...limits.paragraphs);
+  const cautions = [...limits.paragraphs];
   const six = describeSix(result, tools);
   paragraphs.push(...six.paragraphs);
   figures.push(...six.figures);
@@ -1049,7 +1051,11 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   }
   for (const [code, text] of Object.entries(NOTES)) {
     const names = noteNames(code);
-    if (names.length > 0) paragraphs.push(L(text(names.join(locale === "ar" ? "، " : ", "))));
+    if (names.length === 0) continue;
+    const caution = L(text(names.join(locale === "ar" ? "، " : ", ")));
+    paragraphs.push(caution);
+    // Who the groups are compared with is no warning.
+    if (code !== "reference_group") cautions.push(caution);
   }
 
   /** Columns with nothing in them, such as a relative weight for answers that start at 0, are left out. */
@@ -1098,9 +1104,11 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       ...(t.subject ? { about: label(t.subject) } : {}),
       ...marksOf(t.id, numbers, keys, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
       ...ownMarks(t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
+      of: { id: t.id, columns: t.columns.map((c) => c.format), rows: t.rows.map((r) => r.label.key) },
     };
   });
   const tables = written(inSpssOrder(result));
+  figures.push(...estimateFigures(result, tables, locale));
   const plsDetail = describePlsDetail(result, { locale, label, format: formatNumber, ltr: (s) => ltr(s, locale), model: figures.find((f) => f.type === "structure") });
   const behind = {
     tables: [
@@ -1483,6 +1491,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     title: (about ? `${title}: ${about}` : title) + without,
     ...(about ? { heading: { name: title, about: about + without } } : {}),
     paragraphs,
+    ...(cautions.length > 0 ? { cautions } : {}),
     tables,
     footnotes,
     facts,

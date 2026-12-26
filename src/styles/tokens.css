@@ -17,6 +17,10 @@
   --surface-subtle: #f1f6f6;
   --surface-hover: #e3f1f1;
 
+  /* The choices beside a result, and the line between the two */
+  --pane: #f8fbfb;
+  --pane-line: #d5e0e0;
+
   /* Ink */
   --text-primary: #10292c;
   --text-secondary: #3d5659;

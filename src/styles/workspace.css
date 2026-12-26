@@ -1,0 +1,141 @@
+/* The choices of an analysis and its result, edge to edge: two panes and one line between them. */
+.main-content:has(> .an-page > .panes) {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.main-content > .an-page:has(> .panes) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: none;
+  height: 100%;
+}
+.an-page:has(> .panes) > :not(.panes) {
+  margin: var(--sp-2) var(--sp-4);
+}
+.panes {
+  flex: 1;
+  display: grid;
+  grid-template: minmax(0, 1fr) / var(--setup-width) 9px minmax(0, 1fr);
+  min-height: 0;
+}
+.panes[data-folded] { grid-template-columns: auto minmax(0, 1fr); }
+.panes[data-alone] { grid-template-columns: minmax(0, 1fr) 0; }
+.pane-setup {
+  position: relative;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--pane);
+  scrollbar-width: thin;
+  container: setup / inline-size;
+}
+.pane-setup[hidden] { display: none; }
+.pane-main {
+  position: relative;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--surface-paper);
+  scrollbar-gutter: stable;
+  container: result / inline-size;
+}
+.panes[data-alone] .pane-main { display: none; }
+
+/* The line can be taken with the mouse from a little beside it. */
+.pane-line {
+  position: relative;
+  background: linear-gradient(to right, var(--pane) 4px, var(--pane-line) 4px 5px, var(--surface-paper) 5px);
+  cursor: col-resize;
+  touch-action: none;
+}
+[dir="rtl"] .pane-line { background: linear-gradient(to left, var(--pane) 4px, var(--pane-line) 4px 5px, var(--surface-paper) 5px); }
+.pane-line::after {
+  content: "";
+  position: absolute;
+  inset-block: calc(50% - 18px);
+  inset-inline-start: 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--border-button);
+}
+.pane-line:hover::after,
+.pane-line:focus-visible::after { background: var(--accent); }
+
+.pane-fold {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.pane-fold:hover { background: var(--accent-soft); color: var(--frame); }
+.pane-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 40px;
+  padding: 14px 0;
+  border: 0;
+  border-inline-end: 1px solid var(--pane-line);
+  background: var(--pane);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pane-strip span { writing-mode: vertical-rl; }
+.pane-strip:hover { background: var(--accent-soft); color: var(--frame); }
+
+/* The choices */
+.pane-setup .an-form {
+  position: static;
+  min-height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 12px 16px 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.pane-setup .an-form > :first-child { padding-inline-end: 32px; }
+.pane-setup .an-form .da-run {
+  bottom: 0;
+  margin: auto -16px 0;
+  padding: 10px 16px 12px;
+  border-radius: 0;
+  background: var(--pane);
+}
+.panes[data-alone] .an-form { max-width: 1240px; margin-inline: auto; }
+.panes[data-alone] .an-form .da-run { margin-inline: 0; padding-inline: 0; }
+.panes[data-alone] .an-form .da-run .btn { flex: none; }
+
+/* The result alone */
+[data-focus] .app-shell {
+  grid-template:
+    "main" minmax(0, 1fr) / minmax(0, 1fr);
+}
+[data-focus] :is(.topbar, .sidebar) { display: none; }
+
+/* A narrow window, or very large letters: one under the other, and the page scrolls. */
+@media (max-width: 880px) {
+  .main-content:has(> .an-page > .panes) { overflow: auto; }
+  .main-content > .an-page:has(> .panes) { height: auto; }
+  .panes, .panes[data-folded] { grid-template: auto / minmax(0, 1fr); }
+  .pane-line { display: none; }
+  .pane-setup, .pane-main { overflow: visible; }
+  .pane-setup { border-block-end: 1px solid var(--pane-line); }
+  .pane-strip { flex-direction: row; width: 100%; padding: 8px 16px; border-inline-end: 0; border-block-end: 1px solid var(--pane-line); }
+  .pane-strip span { writing-mode: horizontal-tb; }
+}

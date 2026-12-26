@@ -1,0 +1,68 @@
+/* The columns to choose from, once and not twice. */
+.col-pick { display: grid; gap: 6px; }
+.col-head { display: flex; align-items: center; gap: 14px; }
+.col-head > :first-child { margin-inline-end: auto; }
+.col-head .link { font-size: var(--text-sm); }
+.col-head .link:disabled { color: var(--text-muted); text-decoration: none; cursor: default; opacity: 0.6; }
+.col-chosen { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; max-height: 7.2rem; overflow-y: auto; scrollbar-width: thin; }
+.col-chosen button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 27px;
+  padding: 1px 8px;
+  border: 1px solid var(--accent-tint);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--frame);
+  font: 500 var(--text-sm) / 1.6 var(--font-read);
+  text-align: start;
+  cursor: pointer;
+}
+.col-chosen button:hover { border-color: var(--accent); }
+.col-chosen svg { flex: none; }
+.col-order { font-variant-numeric: tabular-nums; font-weight: 700; }
+.col-find { position: relative; }
+.col-find > svg { position: absolute; inset-inline-start: 11px; top: 50%; translate: 0 -50%; color: var(--text-muted); }
+.col-find .input { width: 100%; min-height: 34px; padding-block: 4px; padding-inline-start: 34px; font-size: var(--text-sm); }
+.col-pick .da-columns {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  grid-auto-rows: max-content;
+  gap: 0 var(--sp-4);
+  max-height: max(190px, 33vh);
+  margin: 0;
+  padding: 0;
+  border-width: 1px 0;
+  border-color: var(--pane-line);
+  border-radius: 0;
+  scrollbar-width: thin;
+}
+.col-pick .da-check {
+  align-items: center;
+  min-height: 31px;
+  padding: 3px 4px;
+  border-block-end: 1px solid var(--border-subtle);
+  font-family: var(--font-read);
+}
+.col-pick .da-check:hover { background: var(--accent-soft); }
+.col-pick .da-check > span:nth-child(2) { flex: 1; min-width: 0; line-height: 1.45; }
+[data-dragging] { user-select: none; cursor: grabbing; }
+.col-kind svg { display: block; }
+.col-kind { display: flex; flex: none; align-items: center; gap: 8px; color: var(--text-muted); font-size: 0.75rem; }
+
+/* What the numbers of a column are: one line for each. */
+.an-form .da-role { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-block-end: 1px solid var(--border-subtle); }
+.an-form .da-role > bdi { flex: 1; min-width: 0; font-family: var(--font-read); font-size: var(--text-base); line-height: 1.4; }
+.an-form .da-role[role="radiogroup"] .da-check {
+  position: relative;
+  padding: 2px 10px;
+  border: 1px solid var(--border-button);
+  background: var(--surface-paper);
+  font-size: var(--text-sm);
+}
+.an-form .da-role[role="radiogroup"] .da-check:nth-of-type(1) { border-start-start-radius: var(--r-sm); border-end-start-radius: var(--r-sm); }
+.an-form .da-role[role="radiogroup"] .da-check:nth-of-type(2) { margin-inline-start: -11px; border-start-end-radius: var(--r-sm); border-end-end-radius: var(--r-sm); }
+.an-form .da-role[role="radiogroup"] input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.an-form .da-role[role="radiogroup"] .da-check:has(:checked) { z-index: 1; border-color: var(--accent); background: var(--accent-soft); color: var(--frame); font-weight: 600; }
+.an-form .da-role[role="radiogroup"] .da-check:has(:focus-visible) { z-index: 2; outline: 2px solid var(--border-focus); outline-offset: 1px; }

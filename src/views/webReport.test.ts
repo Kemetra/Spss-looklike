@@ -119,10 +119,9 @@ describe("places and marks", () => {
     expect(marksOf("frequencies", [[0.1]], [["ave"]], () => false, "en")).toEqual({});
   });
 
-  it("paints a p-value red only where it is about a relationship", () => {
+  it("never paints a p-value as good or bad news", () => {
     const p = (id: string) => marksOf(id, [[0.01], [0.4]], [["p"], ["p"]], (k) => k === "p", "en").marks;
-    expect(p("pls_paths")).toEqual([["good"], ["unclear"]]);
-    expect(p("normality")).toEqual([["clear"], [null]]);
+    for (const id of ["pls_paths", "normality"]) expect(p(id)).toEqual([["clear"], [null]]);
   });
 
   it("tells where the numbers come from at the top of the page", () => {

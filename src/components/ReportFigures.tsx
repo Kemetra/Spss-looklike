@@ -10,6 +10,7 @@ import { useTerms } from "../views/thesisFiles";
 import { withTerms } from "../views/thesisWords";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
+import { ForestFigure } from "./ForestFigure";
 import { LevelsFigure, SpreadFigure } from "./DetailFigures";
 import { WholeModelDiagram } from "./WholeModelDiagram";
 import { namePlaces } from "./namePlaces";
@@ -21,7 +22,6 @@ type Change = Extract<ReportFigure, { type: "change" }>;
 type Guesses = Extract<ReportFigure, { type: "guesses" }>;
 type Profiles = Extract<ReportFigure, { type: "profiles" }>;
 type Priorities = Extract<ReportFigure, { type: "priorities" }>;
-type Forest = Extract<ReportFigure, { type: "forest" }>;
 type Point = readonly [x: number, y: number];
 
 const WIDTH = 720;
@@ -112,80 +112,8 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; l
   );
 };
 
-/** Round numbers for ratios, each side of 1. */
-function ratioTicks(low: number, high: number): number[] {
-  const all = [-3, -2, -1, 0, 1, 2, 3].flatMap((e) => [1, 2, 5].map((k) => Number((k * 10 ** e).toPrecision(3))));
-  const from = all.filter((v) => v <= low).pop() ?? low;
-  const to = all.find((v) => v >= high) ?? high;
-  const between = all.filter((v) => v > from && v < to);
-  // Seven numbers fit under the drawing.
-  return [from, ...(between.length > 5 ? between.filter((v) => /^1|^0\.0*1/.test(String(v))) : between), to];
-}
-
 /** A long name is cut, and pointing at it shows all of it. */
 const short = (name: string, most: number) => (name.length > most ? `${name.slice(0, most - 1)}…` : name);
-/** Signs without a shape that keep numbers in order inside a sentence. A number on its own does not need them. */
-const MARKS = /[\u200e\u200f\u2066-\u2069]/g;
-
-/** One line for each result: its size and interval, with a mark where there is no effect. */
-const ForestFigure: React.FC<{ figure: Forest }> = ({ figure: { caption, x: about, none, ratio, rows } }) => {
-  const { locale } = useI18n();
-  const ROW = 44;
-  const [w, h] = [560, rows.length * ROW + 40];
-  const area = { left: 20, right: w - 20, bottom: h - 32 };
-  const ends = rows.flatMap((r) => [r.value, r.low ?? r.value, r.high ?? r.value, r.total?.low ?? r.value, r.total?.high ?? r.value]);
-  const xs = (ratio ? ratioTicks : ticks)(Math.min(none ?? Infinity, ...ends), Math.max(none ?? -Infinity, ...ends));
-  const place = (v: number) => (ratio ? Math.log(v) : v);
-  const x = (v: number) => area.left + ((place(v) - place(xs[0])) / (place(xs[xs.length - 1]) - place(xs[0]))) * (area.right - area.left);
-  const heaviest = Math.max(...rows.map((r) => r.weight ?? 0));
-  const ar = locale === "ar";
-  return (
-    <Chart w={w} h={h} label={caption} x={about}>
-      {xs.map((v) => (
-        <g key={v}>
-          <line x1={x(v)} x2={x(v)} y1={0} y2={area.bottom} stroke="var(--border-subtle)" />
-          <text x={x(v)} y={area.bottom + 22} textAnchor="middle" direction="ltr">
-            {v}
-          </text>
-        </g>
-      ))}
-      {none !== null && <line x1={x(none)} x2={x(none)} y1={0} y2={area.bottom} stroke="var(--text-secondary)" strokeWidth={2} strokeDasharray="6 5" />}
-      {rows.map((r, i) => {
-        const y = i * ROW + 32;
-        const [low, high] = [r.low ?? r.value, r.high ?? r.value];
-        // The text begins with the name, which stands on the line already.
-        const numbers = (r.text.startsWith(`${r.name}: `) ? r.text.slice(r.name.length + 2) : r.text).replace(MARKS, "");
-        const size = r.weight === undefined ? 6 : 3 + 6 * Math.sqrt(r.weight / (heaviest || 1));
-        return (
-          <g key={i}>
-            <text className="priority-name" x={ar ? area.right - 8 : area.left + 8} y={y - 14} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
-              {short(r.name, 60 - numbers.length)}
-              <title>{r.name}</title>
-            </text>
-            <text className="chart-value" x={ar ? area.left + 8 : area.right - 8} y={y - 14} textAnchor={ar ? "start" : "end"} direction="ltr">
-              {numbers}
-            </text>
-            {r.total ? (
-              <>
-                {r.total.low !== null && r.total.high !== null && <line x1={x(r.total.low)} x2={x(r.total.high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={1.5} />}
-                <path d={`M${x(low)} ${y}L${x(r.value)} ${y - 9}L${x(high)} ${y}L${x(r.value)} ${y + 9}Z`} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
-              </>
-            ) : (
-              <>
-                {r.low !== null && r.high !== null && <line x1={x(low)} x2={x(high)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={3} opacity={0.55} />}
-                <circle cx={x(r.value)} cy={y} r={size} fill={r.clear ? "var(--accent)" : "var(--surface-raised, #fff)"} stroke="var(--accent)" strokeWidth={2} />
-              </>
-            )}
-            <circle cx={x(r.value)} cy={y} r={14} fill="transparent">
-              <title>{r.text}</title>
-            </circle>
-          </g>
-        );
-      })}
-    </Chart>
-  );
-};
-
 type Places = Extract<ReportFigure, { type: "places" }>;
 /** Answers of two columns on one map. Both directions use the same scale, so distances can be compared. */
 const PlacesFigure: React.FC<{ figure: Places }> = ({ figure: { caption, x: across, y: up, keys, points } }) => {

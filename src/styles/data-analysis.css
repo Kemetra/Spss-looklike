@@ -856,3 +856,10 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 [data-large-text] .an-work { grid-template-columns: minmax(0, 1fr); }
 [data-large-text] .an-form { position: static; max-height: none; overflow: visible; }
 [data-large-text] .an-answer { margin-top: 0; }
+
+/* Forest drawings: rows with their numbers in columns. */
+.forest-figure .forest-head { fill: var(--text-secondary); font-size: 12.5px; font-weight: 600; }
+.forest-figure .forest-name { fill: var(--text-primary); font-size: 13.5px; }
+.forest-figure .forest-cell { fill: var(--text-primary); font-size: 13px; }
+.forest-figure .is-total { font-weight: 600; }
+.forest-figure .forest-row:hover > rect { fill: var(--accent-soft); }
