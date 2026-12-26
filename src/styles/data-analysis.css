@@ -169,10 +169,26 @@
   margin-top: var(--sp-1);
 }
 
-.da-notes .da-source {
-  margin-top: var(--sp-3);
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--border-subtle);
+.da-notes + .disclosure {
+  margin-top: var(--sp-4);
+}
+
+/* What a result rests on: a name and its value on each line. */
+.da-how > div {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+  gap: 2px 16px;
+  padding-block: 6px;
+  font-size: var(--text-sm);
+}
+
+.da-how dt {
+  color: var(--text-muted);
+}
+
+.da-how dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .tabs-line {

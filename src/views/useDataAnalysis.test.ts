@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, Preparation, PublishedRequest } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, keepKnown, leadsTo, moveChoices, movePreparation, readChoices, readMade, readSession, requestAgain, withoutConstruct, type Made, type SavedSession } from "./analysisChoices";
+import { DEFAULT_LOOK, changeLook } from "../look";
 import { NO_SHELF, type DataShelf } from "./dataShelf";
 import { showLike } from "./numberChecks";
 import { useDataAnalysis, type ResultSink } from "./useDataAnalysis";
@@ -741,4 +742,27 @@ it("remembers that the person chose the first row for the names", async () => {
   // The same for a new file whose letters are read in another way.
   await act(() => s.current.lookAt("/new.csv", { encoding: "windows-1256", reading: null }));
   expect(preview).toHaveBeenLastCalledWith("/new.csv", { encoding: "windows-1256", reading: null });
+});
+
+it("begins each new analysis with the choices of the thesis, and leaves the person's own ones alone", async () => {
+  const s = await opened();
+  const details = () => [s.current.choices.levels, s.current.choices.manySamples];
+  act(() => s.current.change({ kind: "item_table" }));
+  expect(details()).toEqual(["", false]);
+  act(() => changeLook({ levels: "3", manySamples: true }));
+  expect(details()).toEqual(["", false]);
+  act(() => s.current.change({ kind: "mediation" }));
+  expect(details()).toEqual(["3", true]);
+  act(() => s.current.change({ manySamples: false }));
+  act(() => s.current.change({ kind: "mediation", outcome: "V1" }));
+  expect(details()).toEqual(["3", false]);
+  // The same analysis from the list again: only what the thesis says otherwise now, and nothing that the person chose.
+  act(() => changeLook({ manySamples: false }));
+  act(() => s.current.change({ kind: "sem" }));
+  act(() => changeLook({ manySamples: true }));
+  act(() => s.current.change({ chosen: ["V1"] }));
+  expect(details()).toEqual(["3", false]);
+  act(() => s.current.change({ kind: "sem" }));
+  expect(details()).toEqual(["3", true]);
+  act(() => changeLook(DEFAULT_LOOK));
 });

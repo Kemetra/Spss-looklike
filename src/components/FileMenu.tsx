@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Check, FilePlus2, FileSpreadsheet, FolderOpen, NotebookText, Save, SaveAll } from "lucide-react";
+import { Check, FilePlus2, FileSpreadsheet, FolderOpen, NotebookText, Save, SaveAll, SlidersHorizontal } from "lucide-react";
 import { useI18n } from "../i18n";
 import { thesesText } from "../i18n/theses";
 import { samePlace, thesisName, useRecentTheses } from "../recentTheses";
@@ -44,7 +44,8 @@ export const FileMenu: React.FC<{
   onOpen: () => void;
   /** null while no data is open. */
   onSaveData: (() => void) | null;
-}> = ({ theses, items, onOpen, onSaveData }) => {
+  onSettings: () => void;
+}> = ({ theses, items, onOpen, onSaveData, onSettings }) => {
   const { locale } = useI18n();
   const t = thesesText[locale];
   const recent = useRecentTheses();
@@ -69,6 +70,8 @@ export const FileMenu: React.FC<{
     "line",
     { head: t.exportAll, acts: shortKinds(exports.all()) },
     { id: "spss", label: t.dataForSpss, icon: FileSpreadsheet, off: onSaveData ? wait : t.noData, run: () => onSaveData?.() },
+    "line",
+    { id: "settings", label: t.settings, hint: t.settingsHint, icon: SlidersHorizontal, run: onSettings },
   ];
 
   const latest = useRef({ acts: [start, open, save, saveAs], theses, wait: t.wait });

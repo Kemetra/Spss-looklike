@@ -37,7 +37,7 @@ The menu follows the order of the work. Its names are the `data-menu` values tha
 | **R scripts** (`scripts`) | One page | Write and run a script, install R libraries, make a screen for a command. |
 | **Study in a folder** (`study`) | Summary, analyses, results, report, each with its study outline | The gated studies: see each state and what it waits for, run with explicit confirmation, read results, save the report. |
 | **How we checked the numbers** (`checks`) | One page | See below. |
-| **Settings** (`settings`) | One page | Language, text size, location of R, package check, the optional AI, the app inside Claude. |
+| **Settings** (`settings`) | One page | Language and text size; what the open thesis has of its own (look, decimals, stars, what its new analyses begin with, language of its files); the level that never changes and where R is; the optional AI; the app inside Claude; my settings in a file, and the way back to the original ones. |
 
 The menu folds to its icons for a wider page, and the app remembers it; each icon then says its name when it is pointed at. The bar above has the **File** menu, the name of the open thesis with what is saved of it, the open data file, the box that finds any page, analysis or saved result (Ctrl K), and the language switch, on every page.
 
@@ -64,6 +64,10 @@ Rules for **the data files of a thesis**: each data file has one entry (`src/vie
 Rules for **What do I do now?**: at most three steps under a result, from `src/views/nextSteps.ts`; a new kind of analysis does not compile without its rule. A step reads, checks or writes. None suggests another test because a difference was not found; there the first step is to keep the result as it is.
 
 Rules for **dragging**: it is always a second way. Files go onto the window from outside (`useFileDrop.ts`), and columns from the row of names onto a place marked `data-drop` (`ColumnTray.tsx`, with pointer events, because on Windows the window keeps the dragging of the browser for files). A place takes exactly what its list takes.
+
+Rules for **settings**: a choice about how results look belongs to one thesis. It is saved in the file of the thesis, a changed one is a change to save, and a new thesis begins with a copy of the choices for new ones, so changing one thesis never changes another (`src/look.ts`). Two choices are what a new analysis of the thesis begins with: the words for the mean and the number of resamples. They fill in its form, where they can be changed, and never touch a result that is there. A setting never changes a calculation without running it again. Numbers can have two digits, but not where that would show zero for a value that is not zero, or move a value across its usual guide; a p-value always has three. Stars stand beside the p-value and never in its place, and a table with stars says what they mean. The settings file (`.tsset`, `src/settingsFile.ts`) holds the language, the text size and the choices for new theses, never a key, a place on the computer or a word of the work; opening one shows what would change first.
+
+Rules for **How this was calculated**: the fold under every result of the app names the level, the intervals that its tables have, the people used, the file with its fingerprint, the day and the programs (`how` in `analysisReport.ts`). Saved files keep the same line as a footnote. Notes that a reader needs beside the numbers stay in sight, and so does the name of the copy of the data, when a result comes from one.
 
 Rules for **two languages**: the language of the files is a choice apart from the screen. `thesisWords.ts` replaces whole names before a report is built and the supervisor's words after it, so numbers and decisions are the same in both. A new page shows a result with `useReport` and saves with `useThesisFiles`. The app translates nothing by itself and counts what has no translation yet.
 

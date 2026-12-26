@@ -156,6 +156,8 @@ const MoreOfIt: React.FC<{ more: NonNullable<AnalysisReport["more"]>; locale: "a
 export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: number) => string }> = ({ report: plain, tableId }) => {
   const terms = useTerms(plain.locale);
   const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
+  // The last one says where the numbers come from, and so does the fold.
+  const footnotes = report.how ? report.footnotes.filter((f) => !f.includes("Thesis Studio")) : report.footnotes;
   return (
     <LookFrame>
       <div className={`da-summary${isAnswer(report.paragraphs) ? " has-answer" : ""}`}>
@@ -172,13 +174,24 @@ export const ReportBody: React.FC<{ report: AnalysisReport; tableId?: (index: nu
       </div>
       {report.more && <MoreOfIt more={report.more} locale={report.locale} />}
       <div className="sheet-meta da-notes">
-        {report.footnotes.map((f, i) => (
-          // The last one says where the numbers come from.
-          <p key={f} className={i > 0 && i === report.footnotes.length - 1 && f.includes("Thesis Studio") ? "da-source" : undefined}>
-            {setText(listInOrder(f, report.locale))}
-          </p>
+        {footnotes.map((f) => (
+          <p key={f}>{setText(listInOrder(f, report.locale))}</p>
         ))}
       </div>
+      {report.how && (
+        <Disclosure title={report.locale === "ar" ? "كيف حُسبت هذه النتيجة" : "How this was calculated"} hint={report.from}>
+          <dl className="da-how">
+            {report.how.map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>
+                  <bdi>{setText(value)}</bdi>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Disclosure>
+      )}
     </LookFrame>
   );
 };

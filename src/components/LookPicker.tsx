@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
 import { useI18n } from "../i18n";
 import { looksText } from "../i18n/looks";
-import { FONT_LETTERS, LOOK_STYLES, MAX_SETUPS, NAME_LETTERS, SIZES, addSetup, changeSetup, isNumbered, removeSetup, setLook, useSavedLook } from "../look";
+import { FONT_LETTERS, LOOK_STYLES, SIZES, changeLook, earlierSetups, isNumbered, useLook } from "../look";
+import { fixed, formatP } from "../views/analysisReport";
+import { Choice } from "./Choice";
 import { LookFrame } from "./LookFrame";
 
 const FONTS = ["Simplified Arabic", "Traditional Arabic", "Sakkal Majalla", "Times New Roman", "Arial"];
@@ -31,13 +32,106 @@ const NumberField: React.FC<{ label: string; value: number; min: number; max: nu
   );
 };
 
-/** The looks as small samples, and the settings of the one that is chosen. */
+/** The looks as small samples, how the numbers are written, and what the chosen look asks for. */
+export const LookSettings: React.FC = () => {
+  const { locale } = useI18n();
+  const t = looksText[locale];
+  const look = useLook();
+  const [font, setFont] = useState<string | null>(null);
+  const [setups] = useState(earlierSetups);
+  const p = formatP(0.032);
+  return (
+    <>
+      <div className="look-choices" role="radiogroup" aria-label={t.title}>
+        {LOOK_STYLES.map((style) => (
+          <label key={style} className="look-choice">
+            <span className="look-name">
+              <input type="radio" name="look" checked={look.style === style} onChange={() => changeLook({ style })} />
+              <strong>{t.styles[style][0]}</strong>
+            </span>
+            <span className="sheet-meta">{t.styles[style][1]}</span>
+            <span className="look-sample" aria-hidden="true">
+              <LookFrame as={style}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t.sampleGroup}</th>
+                      <th>{t.sampleMean}</th>
+                      <th>{t.sampleP}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.sampleRows.map((name, i) => (
+                      <tr key={name}>
+                        <td>{name}</td>
+                        <td className="tabular">{fixed([3.4182, 3.8713][i], look.digits)}</td>
+                        <td className="tabular">{i === 0 ? <bdi dir="ltr">{`${p}${look.stars ? "*" : ""}`}</bdi> : ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </LookFrame>
+            </span>
+          </label>
+        ))}
+      </div>
+      {isNumbered(look) && (
+        <div className="look-settings">
+          {look.style === "thesis" && (
+            <>
+              <label className="look-field">
+                {t.font}
+                <input
+                  className="input"
+                  list="look-fonts"
+                  dir="ltr"
+                  maxLength={FONT_LETTERS}
+                  value={font ?? look.font}
+                  onChange={(e) => {
+                    setFont(e.target.value);
+                    if (e.target.value.trim()) changeLook({ font: e.target.value });
+                  }}
+                  onBlur={() => setFont(null)}
+                />
+                <datalist id="look-fonts">
+                  {FONTS.map((f) => (
+                    <option key={f} value={f} />
+                  ))}
+                </datalist>
+              </label>
+              <NumberField label={t.textSize} value={look.textSize} {...SIZES} onChange={(textSize) => changeLook({ textSize })} />
+              <NumberField label={t.tableSize} value={look.tableSize} {...SIZES} onChange={(tableSize) => changeLook({ tableSize })} />
+            </>
+          )}
+          <NumberField label={t.firstTable} value={look.firstTable} min={1} max={999} onChange={(firstTable) => changeLook({ firstTable })} />
+        </div>
+      )}
+      {look.style === "thesis" && <p className="sheet-meta">{t.thesisHint}</p>}
+      {look.style === "thesis" && setups.length > 0 && (
+        <p className="row-wrap" role="group" aria-label={t.setups}>
+          {t.setups}
+          {setups.map(({ name, ...setup }, i) => (
+            <button key={i} type="button" className="btn btn-sm" title={`${setup.font} ${setup.textSize} / ${setup.tableSize}`} onClick={() => changeLook(setup)}>
+              <bdi>{name}</bdi>
+            </button>
+          ))}
+        </p>
+      )}
+      {look.style !== "app" && <p className="sheet-meta">{t.wide}</p>}
+      <div className="choices">
+        <Choice label={t.digits} hint={t.digitsHint} value={look.digits} options={[{ value: 3, label: "3.418" }, { value: 2, label: "3.42" }]} onChange={(digits) => changeLook({ digits })} />
+        <Choice label={t.zero} hint={t.zeroHint} value={look.zero} options={[{ value: false, label: ".032" }, { value: true, label: "0.032" }]} onChange={(zero) => changeLook({ zero })} />
+        <Choice label={t.stars} hint={t.starsHint} value={look.stars} options={[{ value: false, label: t.noStars }, { value: true, label: t.withStars }]} onChange={(stars) => changeLook({ stars })} />
+      </div>
+    </>
+  );
+};
+
+/** The same settings in a fold, above the results that they change. */
 export const LookPicker: React.FC<{ /** What else belongs to the files, such as their language. */ children?: React.ReactNode }> = ({ children }) => {
   const { locale } = useI18n();
   const t = looksText[locale];
-  const look = useSavedLook();
-  const setup = look.setups[look.chosen];
-  const [font, setFont] = useState<string | null>(null);
+  const look = useLook();
   /** The samples are drawn only while they can be seen. */
   const [open, setOpen] = useState(false);
   return (
@@ -47,102 +141,8 @@ export const LookPicker: React.FC<{ /** What else belongs to the files, such as 
       </summary>
       {open && (
         <fieldset className="look-picker" aria-label={t.title}>
-          <div className="look-choices">
-            {LOOK_STYLES.map((style) => (
-              <label key={style} className="look-choice">
-                <span className="look-name">
-                  <input type="radio" name="look" checked={look.style === style} onChange={() => setLook({ style })} />
-                  <strong>{t.styles[style][0]}</strong>
-                </span>
-                <span className="sheet-meta">{t.styles[style][1]}</span>
-                <span className="look-sample" aria-hidden="true">
-                  <LookFrame as={style}>
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>{t.sampleGroup}</th>
-                          <th>{t.sampleMean}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {t.sampleRows.map((name, i) => (
-                          <tr key={name}>
-                            <td>{name}</td>
-                            <td className="tabular">{["3.42", "3.87"][i]}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </LookFrame>
-                </span>
-              </label>
-            ))}
-          </div>
-          {isNumbered(look) && (
-            <div className="look-settings">
-              {look.style === "thesis" && (
-                <>
-                  <label className="look-field">
-                    {t.setup}
-                    <select className="select" value={look.chosen} onChange={(e) => setLook({ chosen: Number(e.target.value) })}>
-                      {look.setups.map((s, i) => (
-                        <option key={i} value={i}>
-                          {s.name.trim() || t.unnamed(i + 1)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="look-field">
-                    {t.setupName}
-                    <input
-                      className="input"
-                      maxLength={NAME_LETTERS}
-                      placeholder={t.unnamed(look.chosen + 1)}
-                      value={setup.name}
-                      onChange={(e) => changeSetup({ name: e.target.value })}
-                    />
-                  </label>
-                  <button type="button" className="btn btn-sm" onClick={addSetup} disabled={look.setups.length >= MAX_SETUPS}>
-                    <Plus size={15} aria-hidden="true" />
-                    {t.addSetup}
-                  </button>
-                  {look.setups.length > 1 && (
-                    <button type="button" className="btn btn-sm" onClick={removeSetup}>
-                      <Trash2 size={15} aria-hidden="true" />
-                      {t.removeSetup}
-                    </button>
-                  )}
-                  <span className="look-break" />
-                  <label className="look-field">
-                    {t.font}
-                    <input
-                      className="input"
-                      list="look-fonts"
-                      dir="ltr"
-                      maxLength={FONT_LETTERS}
-                      value={font ?? setup.font}
-                      onChange={(e) => {
-                        setFont(e.target.value);
-                        if (e.target.value.trim()) changeSetup({ font: e.target.value });
-                      }}
-                      onBlur={() => setFont(null)}
-                    />
-                    <datalist id="look-fonts">
-                      {FONTS.map((f) => (
-                        <option key={f} value={f} />
-                      ))}
-                    </datalist>
-                  </label>
-                  <NumberField label={t.textSize} value={setup.textSize} {...SIZES} onChange={(textSize) => changeSetup({ textSize })} />
-                  <NumberField label={t.tableSize} value={setup.tableSize} {...SIZES} onChange={(tableSize) => changeSetup({ tableSize })} />
-                </>
-              )}
-              <NumberField label={t.firstTable} value={look.firstTable} min={1} max={999} onChange={(firstTable) => setLook({ firstTable })} />
-            </div>
-          )}
+          <LookSettings />
           <p className="sheet-meta">{t.hint}</p>
-          {look.style === "thesis" && <p className="sheet-meta">{t.thesisHint}</p>}
-          {look.style !== "app" && <p className="sheet-meta">{t.wide}</p>}
           {children}
         </fieldset>
       )}
