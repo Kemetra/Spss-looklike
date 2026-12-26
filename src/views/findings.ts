@@ -8,6 +8,9 @@ import { mixedRow } from "./moreReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { words } from "./thesisNumbers";
 
+/** A statistic breaks between its parts, not inside one. */
+export const unbroken = (stat: string) => stat.replace(/ ([=<>≤≥]) /g, "\u00a0$1\u00a0").replace(/\((\d+), /g, "($1,\u00a0");
+
 /** What a saved result says about one question: the numbers that a decision about a hypothesis rests on. */
 export interface Finding {
   key: string;

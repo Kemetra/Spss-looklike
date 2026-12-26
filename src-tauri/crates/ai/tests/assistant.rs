@@ -487,22 +487,70 @@ fn numbers_of_an_answer_are_looked_up_in_the_results_it_names() {
         "task": "answer", "language": "en", "question": "Which matter?",
         "results": [result("One", ".012"), result("Two", ".340")],
     }));
-    let Reply::Answer { sentences } = told(
+    let Reply::Answer {
+        sentences,
+        suggestion,
+    } = told(
         &asked,
         json!({"sentences": [
             {"text": "p was .012.", "results": [1, 1, 9]},
             {"text": "p was .340.", "results": [1]},
             {"text": "All is well.", "results": []},
             {"text": " ", "results": [1]},
-        ]}),
-    ) else {
+        ], "suggestion": "Compare the groups"}),
+    )
+    else {
         panic!("expected an answer");
     };
+    // No analysis was offered, so there is nothing to ask for.
+    assert_eq!(suggestion, "");
     assert_eq!(sentences.len(), 3);
     assert_eq!(sentences[0].results, [1]);
     assert!(marked(&sentences[0].segments).is_empty());
     assert_eq!(marked(&sentences[1].segments), [".340"]);
     assert!(sentences[2].results.is_empty());
+}
+
+#[test]
+fn a_question_goes_with_the_study_behind_the_results() {
+    let asked = task(json!({
+        "task": "answer", "language": "en", "question": "Why is the second one not supported?",
+        "hypotheses": [
+            {"text": "Climate goes with satisfaction", "decision": "Supported.", "results": [1]},
+            {"text": "Load goes with satisfaction", "decision": "Not supported.", "results": [2]},
+        ],
+        "changes": ["15 people were left out, from 312 to 297."],
+        "results": [result("One", ".012"), result("Two", ".340")],
+        "columns": ["Gender", "Satisfaction"],
+        "analyses": ["Compare groups"],
+    }));
+    let sent = asked.preview().unwrap();
+    let content: Value = serde_json::from_str(&sent.content).unwrap();
+    assert_eq!(content["hypotheses"][1]["number"], 2);
+    assert_eq!(content["hypotheses"][1]["decision"], "Not supported.");
+    assert_eq!(content["columns"], json!(["Gender", "Satisfaction"]));
+    assert!(sent.content.find("\"question\"") < sent.content.find("\"hypotheses\""));
+
+    let read = |said: &str| {
+        let Reply::Answer {
+            sentences,
+            suggestion,
+        } = told(
+            &asked,
+            json!({"sentences": [{"text": "Of 297 people, p was .340 and not .012.", "results": [2]}], "suggestion": said}),
+        )
+        else {
+            panic!("expected an answer");
+        };
+        // The app counted the people itself. The other number is of another result.
+        assert_eq!(marked(&sentences[0].segments), [".012"]);
+        suggestion
+    };
+    assert_eq!(
+        read(" Compare Satisfaction\nby Gender "),
+        "Compare Satisfaction by Gender"
+    );
+    assert_eq!(read(&"word ".repeat(80)), "");
 }
 
 #[test]

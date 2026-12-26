@@ -27,7 +27,7 @@ const en = {
   resultTitle: "AI assistant",
   willSend: {
     plan: (to: string, n: number) => `This will be sent to ${to}: what you wrote, and the names, descriptions and types of ${n} columns. The answers in your file are not sent.`,
-    answer: (to: string, n: number) => `This will be sent to ${to}: your question, and the tables and notes of ${n} results, including the names of columns and groups. The rows of your file are not sent.`,
+    answer: (to: string, n: number, study: boolean, changed: boolean, columns: boolean) => `This will be sent to ${to}: your question, ${study ? "your hypotheses with the decision on each, " : ""}${changed ? "what you changed in the study, " : ""}the tables and notes of ${n} results, including the names of columns and groups${columns ? ", and the names of the other columns" : ""}. The rows of your file are not sent.`,
     review: (to: string, n: number) => `This will be sent to ${to}: the text, and the tables and notes of ${n} results, including the names of columns and groups. The rows of your file are not sent.`,
     examine: (to: string) => `This will be sent to ${to}: the question, the numbers under it and your answers. The rows of your file are not sent.`,
     themes: (to: string, n: number) => `This will be sent to ${to}: ${n} answers as people wrote them, and the question. Make sure that none of them holds a name or a phone number.`,
@@ -96,7 +96,7 @@ const ar: typeof en = {
   resultTitle: "مساعد الذكاء الاصطناعي",
   willSend: {
     plan: (to, n) => `سيُرسل إلى ${to}: ما كتبته، وأسماء الأعمدة ووصفها ونوعها (عددها ${n}). الإجابات الموجودة في ملفك لا تُرسل.`,
-    answer: (to, n) => `سيُرسل إلى ${to}: سؤالك، وجداول النتائج التي اخترتها وملاحظاتها (عددها ${n})، وفيها أسماء الأعمدة والمجموعات. صفوف ملفك لا تُرسل.`,
+    answer: (to, n, study, changed, columns) => `سيُرسل إلى ${to}: سؤالك، ${study ? "وفرضياتك والقرار في كل منها، " : ""}${changed ? "وما غيّرته في الدراسة، " : ""}وجداول النتائج التي اخترتها وملاحظاتها (عددها ${n})، وفيها أسماء الأعمدة والمجموعات${columns ? "، وأسماء باقي الأعمدة" : ""}. صفوف ملفك لا تُرسل.`,
     review: (to, n) => `سيُرسل إلى ${to}: النص، وجداول النتائج وملاحظاتها (عددها ${n})، وفيها أسماء الأعمدة والمجموعات. صفوف ملفك لا تُرسل.`,
     examine: (to) => `سيُرسل إلى ${to}: السؤال والأرقام التي تحته وإجاباتك. صفوف ملفك لا تُرسل.`,
     themes: (to, n) => `سيُرسل إلى ${to}: السؤال وإجابات كما كتبها أصحابها (عددها ${n}). تأكد أنها لا تحتوي على اسم شخص أو رقم هاتف.`,

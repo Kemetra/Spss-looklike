@@ -6,10 +6,11 @@ import { analyses, arabicCount, many, people } from "./thesisMap";
 const persons = (n: number) => many(n, "person", "people");
 
 const en = {
-  top: "Ask for a change",
-  bar: "Write a request, or paste a comment of your supervisor",
+  top: "Ask or change",
+  bar: "Ask about your results, ask for a change, or paste a comment of your supervisor",
   example: "Such as: leave out people with less than one year of experience, and add the differences by degree",
-  show: "Show what will change",
+  examples: "Such as: why is the third hypothesis not supported? Or: leave out people with less than one year of experience",
+  show: "Continue. Nothing is sent before you agree.",
   close: "Close",
   subtitle: "One request, and all that it touches is shown before anything is done.",
   yours: "Your request",
@@ -154,10 +155,11 @@ const en = {
 };
 
 const ar: typeof en = {
-  top: "اطلب تعديلًا",
-  bar: "اكتب طلبًا، أو الصق تعليق المشرف",
+  top: "اسأل أو اطلب",
+  bar: "اسأل عن نتائجك، أو اطلب تعديلًا، أو الصق تعليق المشرف",
   example: "مثل: استبعد من خبرتهم أقل من سنة، وأضف الفروق حسب المؤهل",
-  show: "اعرض ما سيتغير",
+  examples: "مثل: لماذا لم تُدعم الفرضية الثالثة؟ أو: استبعد من خبرتهم أقل من سنة",
+  show: "تابع. لا يُرسل شيء قبل موافقتك.",
   close: "أغلق",
   subtitle: "طلب واحد، وكل ما يتأثر به يظهر قبل التنفيذ.",
   yours: "طلبك",
