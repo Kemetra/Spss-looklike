@@ -9,8 +9,10 @@ import "./styles/base.css";
 import "./styles/components.css";
 import { App } from "./App";
 import { applyTextSize, savedTextSize } from "./textSize";
+import { startTheme } from "./theme";
 
 applyTextSize(savedTextSize());
+startTheme();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -27,11 +27,22 @@
   --step-1: #999999;
   --step-2: #555555;
   --step-3: #111111;
+  --shade-high: #353535;
   --accent: #222222;
   --accent-soft: #f2f2f2;
   --text-primary: #000000;
   --text-secondary: #333333;
   color: #000000;
+}
+
+/* In the dark theme a printed page is still white. */
+[data-theme="dark"] .look:not(.look-app, .look-sample *) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+  padding: var(--sp-5);
+  border-radius: var(--r-md);
+  background: #ffffff;
 }
 
 .main-content .look:not(.look-app) .data-table th {
@@ -96,6 +107,7 @@
   --step-1: #8b9cd3;
   --step-2: #3e58ac;
   --step-3: #1b2a5c;
+  --shade-high: #203268;
   font-family: Arial, sans-serif;
 }
 

@@ -11,7 +11,7 @@
   padding: 10px 8px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
-  background: #fff;
+  background: var(--surface-paper);
   box-shadow: var(--shadow-card);
 }
 .cat-columns h2 {
@@ -56,12 +56,12 @@
   translate: 0 14px;
   padding: var(--sp-2) var(--sp-4);
   border-radius: var(--r-md);
-  background: #e4ecec;
+  background: var(--track);
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }
 .cat-help strong { color: var(--text-primary); }
-.cat-found { margin: var(--sp-2) 0 0; padding: 6px; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: #fff; list-style: none; }
+.cat-found { margin: var(--sp-2) 0 0; padding: 6px; border: 1px solid var(--border-subtle); border-radius: var(--r-lg); background: var(--surface-paper); list-style: none; }
 .cat-found:empty { display: none; }
 .cat-found li + li { border-top: 1px solid var(--border-subtle); }
 .cat-found button { display: grid; gap: 2px; width: 100%; padding: var(--sp-3); border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }

@@ -8,5 +8,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Tests of colours read the style files as text.
+    css: { include: [/\?raw/] },
   },
 });

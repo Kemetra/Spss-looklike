@@ -25,7 +25,7 @@ import type { useOutputs } from "./useOutputs";
 import "../styles/papers.css";
 
 const SlidePreview: React.FC<{ slide: Slide; label: string }> = ({ slide, label }) => (
-  <li className={slide.cover ? "pp-slide pp-cover" : "pp-slide"} aria-label={label}>
+  <li className={slide.cover ? "pp-slide on-paper pp-cover" : "pp-slide on-paper"} aria-label={label}>
     <h2>
       <bdi>{slide.title}</bdi>
     </h2>

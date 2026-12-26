@@ -148,7 +148,7 @@ export const ChartFrame: React.FC<{
       {mode === "chart" ? (
         <div
           ref={containerRef}
-          className="chart-canvas"
+          className="chart-canvas on-paper"
           style={height ? { height } : undefined}
           role="img"
           aria-label={`${title}. ${caveat} ${tx("Switch to the table for exact values.", "اختر عرض الجدول لقراءة الأرقام.")}`}
