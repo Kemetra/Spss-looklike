@@ -79,6 +79,7 @@ def main():
             page.get_by_text("ليس متساويًا في كل المجموعات").wait_for(timeout=30000)
             expect(result).to_be_in_viewport()
             shot("2-sample")
+            shell.alone(page, "النتيجة فقط", "أظهر كل شيء")
 
             # 2. A changed choice updates the result without pressing Run.
             page.locator("#da-group").select_option("V1")

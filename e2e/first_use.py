@@ -178,7 +178,7 @@ def main():
             shell.thesis(page, "اكتب فصل النتائج")
             page.get_by_label("أضف فروضك").fill("تختلف الدافعية باختلاف القسم")
             button("أضف").click()
-            page.locator("article").get_by_role("button", name="أي تحليل أحتاج؟").click()
+            shell.part(page, 0).get_by_role("button", name="أي تحليل أحتاج؟").click()
             page.get_by_role("region", name="أي تحليل أحتاج؟").wait_for()
             shot("7-which-analysis")
             assert data.read_bytes() == before

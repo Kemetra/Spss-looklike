@@ -70,6 +70,8 @@ export const countNeeds = (found: Describing[], { untested, direction, reasons, 
 /** What the chapter still needs: what the app can calculate after one approval, and what only the person can say. */
 export const ChapterNeeds: React.FC<{
   id?: string;
+  /** The place where it stands has its title already. */
+  bare?: boolean;
   /** null: the data of these results are not open, so the descriptions are not known. */
   found: Describing[] | null;
   /** The answers changed after these results, and the page says so already. */
@@ -85,7 +87,7 @@ export const ChapterNeeds: React.FC<{
   onReason: (change: string, why: string) => void;
   onWrite: (hypothesis: Hypothesis) => void;
   onData: () => void;
-}> = ({ id, found, old, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onData }) => {
+}> = ({ id, bare = false, found, old, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onData }) => {
   const { locale } = useI18n();
   const t = chapterNeedsText[locale];
   const title = useId();
@@ -96,11 +98,13 @@ export const ChapterNeeds: React.FC<{
   if (found === null && !unknown && !mine) return null;
   const names = (list: Hypothesis[]) => listed(list.map(nameOf), locale);
   return (
-    <section id={id} className="sheet stack cn" aria-labelledby={title} tabIndex={-1}>
+    <section id={id} className={bare ? "stack cn" : "sheet stack cn"} aria-labelledby={bare ? undefined : title} tabIndex={-1}>
       <div>
-        <h2 id={title} className="sheet-title">
-          {t.title}
-        </h2>
+        {!bare && (
+          <h2 id={title} className="sheet-title">
+            {t.title}
+          </h2>
+        )}
         <p className="sheet-meta">{t.hint}</p>
       </div>
       {found && lines.length === 0 && !mine && (

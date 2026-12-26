@@ -223,8 +223,21 @@ const NAMES = /(“[^”]*”|«[^»]*»)/;
 const spans = (from: RegExp | string) => /[“«]/.test(typeof from === "string" ? from : from.source);
 const swap = (text: string, [from, to]: Rule) => (typeof from === "string" ? text.replaceAll(from, to) : text.replace(from, to));
 
+/** A chapter asks for the same sentences again each time that a word in it changes. */
+const said = { ar: new Map<string, string>(), en: new Map<string, string>() };
+const MOST_SAID = 5000;
+
 /** A sentence of the result page as it can stand in a thesis. Numbers and quoted names stay as they are. */
 export function inThesisVoice(text: string, locale: "ar" | "en"): string {
+  const known = said[locale].get(text);
+  if (known !== undefined) return known;
+  if (said[locale].size >= MOST_SAID) said[locale].clear();
+  const voiced = voicedOf(text, locale);
+  said[locale].set(text, voiced);
+  return voiced;
+}
+
+function voicedOf(text: string, locale: "ar" | "en"): string {
   const rules = locale === "ar" ? ARABIC : ENGLISH;
   const whole = rules.filter(([from]) => spans(from)).reduce(swap, text);
   const inPart = rules.filter(([from]) => !spans(from));

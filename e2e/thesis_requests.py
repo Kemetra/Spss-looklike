@@ -291,11 +291,11 @@ def main():
 
             # 9. What the chapter lacks is found without the assistant, and added after a look and a yes.
             button("افتح الفصل كاملًا").click()
-            before = page.locator(".ch-before")
+            before = shell.part(page, "قبل الفروض").locator(".ch-before")
             expect(before.locator("input:checked")).to_have_count(5)
             before.locator("label").first.locator("input").uncheck()
             before.locator("label").nth(2).locator("input").uncheck()
-            lacks = page.locator(".cn")
+            lacks = shell.part(page, "ما ينقص فصل").locator(".cn")
             expect(lacks).to_contain_text("وصف العينة")
             lacks.scroll_into_view_if_needed()
             fits("12-lacks")

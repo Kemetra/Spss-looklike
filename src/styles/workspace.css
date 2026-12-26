@@ -20,6 +20,8 @@
   grid-template: minmax(0, 1fr) / var(--setup-width) 9px minmax(0, 1fr);
   min-height: 0;
 }
+/* The page of the chapter keeps the room that its lines need. */
+.panes[data-place="chapter"] { grid-template-columns: min(var(--setup-width), max(272px, 100% - 520px)) 9px minmax(0, 1fr); }
 .panes[data-folded] { grid-template-columns: auto minmax(0, 1fr); }
 .panes[data-alone] { grid-template-columns: minmax(0, 1fr) 0; }
 .pane-setup {
@@ -33,6 +35,8 @@
 .pane-setup[hidden] { display: none; }
 .pane-main {
   position: relative;
+  /* The last column, also when nothing stands before it. */
+  grid-column: -2 / -1;
   min-width: 0;
   overflow-y: auto;
   background: var(--surface-paper);
@@ -131,7 +135,7 @@
 /* A narrow window, or one that is narrow for its large letters: one under the other, and the page scrolls. */
 .main-content:has(> .an-page > .panes[data-stacked]) { overflow: auto; }
 .main-content > .an-page:has(> .panes[data-stacked]) { height: auto; }
-.panes[data-stacked], .panes[data-stacked][data-folded] { grid-template: auto / minmax(0, 1fr); }
+.panes[data-stacked], .panes[data-stacked]:is([data-folded], [data-place]) { grid-template: auto / minmax(0, 1fr); }
 .panes[data-stacked] > .pane-line { display: none; }
 .panes[data-stacked] > :is(.pane-setup, .pane-main) { overflow: visible; }
 .panes[data-stacked] > .pane-setup { border-block-end: 1px solid var(--pane-line); }

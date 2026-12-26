@@ -10,8 +10,8 @@ import { useThesisFiles } from "./thesisFiles";
 import { chapterIn, itemsIn, sayIn, type ThesisWords } from "./thesisWords";
 
 /** The chapter in one language: the texts of the person are exchanged first, and the decisions stay. */
-export const chapterReport = (chapter: Chapter, items: OutputItem[], words: ThesisWords, look: Look, locale: "ar" | "en") =>
-  buildChapter(chapterIn(chapter, items, words, locale), itemsIn(items, words, locale), look, locale);
+export const chapterReport = (chapter: Chapter, items: OutputItem[], words: ThesisWords, look: Look, locale: "ar" | "en", /** The results in this language, where they are known already. */ said = itemsIn(items, words, locale)) =>
+  buildChapter(chapterIn(chapter, items, words, locale), said, look, locale);
 
 /** Saving the results chapter, from whichever page shows it. */
 export function useChapterFile(chapter: Chapter, items: OutputItem[]) {

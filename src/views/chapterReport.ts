@@ -1,6 +1,6 @@
 import { documentText, type ChapterWords } from "../i18n/chapter";
 import { whoIsOut } from "../i18n/questionnaire";
-import { keepTogether, type Look } from "../look";
+import { getLook, keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothesis, type Linked } from "./chapter";
@@ -110,10 +110,20 @@ interface Count {
   figures: number;
 }
 
+/** The report of each result, which does not change while the person writes in the chapter. */
+const reports = new WeakMap<DataAnalysisResult, { look: Look; locale: Locale; report: AnalysisReport }>();
+
 /** The results chapter as Word receives it and the page shows it. Every number comes from a saved result. */
 export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, locale: Locale): AnalysisReport {
-  const reports = new Map<DataAnalysisResult, AnalysisReport>();
-  const reportOf: ReportOf = (r) => reports.get(r) ?? reports.set(r, buildReport(r, locale)).get(r)!;
+  // The numbers are written as the look that is chosen now says.
+  const now = getLook();
+  const reportOf: ReportOf = (r) => {
+    const known = reports.get(r);
+    if (known && known.look === now && known.locale === locale) return known.report;
+    const report = buildReport(r, locale);
+    reports.set(r, { look: now, locale, report });
+    return report;
+  };
   const write = (before: Count) => writeChapter(chapter, items, look, locale, reportOf, before);
   // The text names tables at the end, whose numbers are known only once all the others are counted.
   const first = write({ tables: 0, figures: 0 });
@@ -138,7 +148,8 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
 
   /** A footnote that several results share stands once, at the end. So does the line about the file and the version of R. */
   const uses = new Map<string, number>();
-  const notesOf = (r: DataAnalysisResult) => reportOf(r).footnotes.map(voice);
+  const notes = new Map<DataAnalysisResult, string[]>();
+  const notesOf = (r: DataAnalysisResult) => notes.get(r) ?? notes.set(r, reportOf(r).footnotes.map(voice)).get(r)!;
   for (const r of results) for (const note of new Set(notesOf(r))) uses.set(note, (uses.get(note) ?? 0) + 1);
   const isOwn = (r: DataAnalysisResult, note: string) => uses.get(note) === 1 && note !== notesOf(r).at(-1);
 

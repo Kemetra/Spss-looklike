@@ -165,6 +165,8 @@
 .publish-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .publish-desk { padding: clamp(8px, 2.5%, 20px); background: var(--surface-canvas); border: 1px solid var(--border-subtle); overflow-x: auto; }
 .publish-page { min-height: 60vh; margin-inline: auto; padding: 64px; background: var(--surface-paper); box-shadow: var(--shadow-lift); }
+/* A page has no part that scrolls on its own. */
+.publish-page .table-scroll { max-height: none; }
 .publish-page > h2 { margin-bottom: 14px; font-size: 1.125rem; line-height: 1.6; }
 @container result (min-width: 55rem) {
   .publish { grid-template-columns: 15.5rem minmax(0, 1fr); }

@@ -19,10 +19,10 @@ import { explainOutputError } from "../i18n/outputs";
 import { mapChangeText } from "../i18n/mapChange";
 import { thesisMapText } from "../i18n/thesisMap";
 import { useLook } from "../look";
-import type { DatasetSummary, ReportBlock } from "../types/dataAnalysis";
+import type { DatasetSummary } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Hypothesis } from "./chapter";
 import { chapterReport, useChapterFile } from "./chapterFile";
-import { entriesOf, type ChapterEntry } from "./chapterEntries";
+import { entriesOf, placesOf, verdictOf } from "./chapterEntries";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { unbroken } from "./findings";
 import { useDataToday } from "./filesNow";
@@ -35,30 +35,6 @@ import type { ThesisMap } from "./useThesisMap";
 import { recordOfReturn } from "./ChangeView";
 import { beforeLast } from "./mapChange";
 import type { ChangeSession } from "./useMapChange";
-
-type Locale = "ar" | "en";
-
-/** The part of the chapter about one hypothesis. Each has one heading of the third level, after the heading of them all and before `end`, the heading of the tables at the end. */
-function blocksOf(all: ReportBlock[], end: string, count: number, at: number): ReportBlock[] {
-  const stop = all.findIndex((b) => b.type === "heading" && b.level === 2 && b.text === end);
-  const blocks = stop < 0 ? all : all.slice(0, stop);
-  const heads = blocks.flatMap((b, i) => (b.type === "heading" && b.level === 3 ? [i] : []));
-  // The headings of the results before the hypotheses come first.
-  const from = heads[heads.length - count + at];
-  if (from === undefined) return [];
-  const next = blocks.findIndex((b, i) => i > from && b.type === "heading");
-  return blocks.slice(from + 1, next < 0 ? undefined : next);
-}
-
-/** What the data say, in two or three words. */
-function verdictOf({ decision, linked }: ChapterEntry, feminine: boolean, locale: Locale): { yes: boolean; text: string } {
-  const t = thesisMapText[locale].results;
-  const yes = decision.kind === "supported" || decision.kind === "partly" || decision.kind === "rejected" || decision.kind === "partly_rejected";
-  const found = linked.flatMap((l) => (l.item.result.analysis === "correlation" ? l.chosen : []));
-  if (decision.kind === "supported" && found.length === 1) return { yes, text: found[0].sign < 0 ? t.negative : t.positive };
-  if (decision.kind === "supported") return { yes, text: t.supported };
-  return { yes, text: documentText(locale, feminine).short(decision) };
-}
 
 /** The hypotheses with what the data say, beside the chapter that says it in sentences. */
 export const MapResults: React.FC<{
@@ -113,8 +89,10 @@ export const MapResults: React.FC<{
   const entry = entries[at];
 
   const terms = useTerms(locale);
-  const report = useMemo(() => reportWith(chapterReport(chapter, items, files.words, look, locale), terms), [chapter, items, files.words, look, locale, terms]);
-  const blocks = blocksOf(report.blocks ?? [], d.details, entries.length, at);
+  const written = useMemo(() => chapterReport(chapter, items, files.words, look, locale), [chapter, items, files.words, look, locale]);
+  const report = useMemo(() => reportWith(written, terms), [written, terms]);
+  const place = placesOf(written.blocks ?? [], chapter.hypotheses.map((h) => h.id), d).find((p) => p.id === entry?.h.id);
+  const blocks = place ? (report.blocks ?? []).slice(place.from + 1, place.to) : [];
   const shown = useMemo(() => itemsIn(items, files.words, locale), [items, files.words, locale]);
   const places = useMemo(() => {
     const own = entry?.linked.map((l) => l.item.id) ?? [];
