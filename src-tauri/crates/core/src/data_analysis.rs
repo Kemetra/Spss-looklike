@@ -992,8 +992,10 @@ pub(crate) fn run_for_file(
     let (mut child, start) = spawn_rscript_with(rscript, script, args, dir, &log, |cmd| {
         // The script needs nothing from the person's own R setup, and R must not depend on
         // home or temporary folders with non-English names.
+        // The run folder is the working folder, and a dot has no space: R does not start when the
+        // path of its temporary folder has one.
         cmd.env("R_USER", dir)
-            .env("TMPDIR", dir)
+            .env("TMPDIR", ".")
             .env_remove("R_LIBS")
             .env_remove("R_LIBS_USER")
             .env_remove("R_LIBS_SITE");
