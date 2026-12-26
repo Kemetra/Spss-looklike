@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, Code2, FileDown, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Trash2 } from "lucide-react";
 import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
@@ -8,7 +8,6 @@ import { LookPicker } from "../components/LookPicker";
 import { Disclosure } from "../components/Disclosure";
 import { EffectForest } from "../components/EffectForest";
 import { RText } from "../components/RText";
-import { ReportBody } from "../components/ReportBody";
 import { SpssOutputBody } from "../components/SpssOutputBody";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
@@ -28,6 +27,7 @@ import type { useDataAnalysis } from "./useDataAnalysis";
 import { shortKinds, useExport } from "./useExport";
 import type { useOutputs } from "./useOutputs";
 import { RCodePanel } from "./RCodePanel";
+import { WholeResult } from "./ResultWorkspace";
 import { NextSteps } from "../components/NextSteps";
 import { isLinked } from "./chapter";
 import type { StepPage } from "./nextSteps";
@@ -178,6 +178,16 @@ export const OutputsView: React.FC<{
     else outputs.rename(item.id, title);
   };
 
+  const open = useRef(selected?.id);
+  // Another result begins at its top, also after a look at the end of the one before.
+  useLayoutEffect(() => {
+    if (open.current === selected?.id) return;
+    open.current = selected?.id;
+    const top = section.current?.getBoundingClientRect().top ?? 0;
+    const page = section.current?.closest(".main-content")?.getBoundingClientRect();
+    if (page && (top < page.top || top > page.top + page.height / 2)) section.current?.scrollIntoView({ block: "start" });
+  }, [selected?.id]);
+
   const keys = useRef({ selected, move: outputs.move });
   keys.current = { selected, move: outputs.move };
   useEffect(() => {
@@ -319,7 +329,7 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               {isItemOutOfDate(selected, analysis.data) && <p className="callout callout-warn">{t.outOfDate}</p>}
-              {report && <ReportBody report={numberTables(report, look, tablesBefore(items, selected.id, locale))} tableId={(i) => tableId(selected, i)} />}
+              {report && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} />}
               <NextSteps result={selected.result} around={{ inChapter: isLinked(outputs.chapter, selected.id), done: new Set(), tabs: null }} onGo={(goal) => "page" in goal && onPage(goal.page)} />
               {/* This one has its reason already, written before its numbers. */}
               {selected.result.analysis !== "shake" && <label className="da-field">
