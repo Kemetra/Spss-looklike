@@ -1,26 +1,30 @@
 import React, { useId, useState } from "react";
-import { Check, CircleHelp, Compass, MessageSquareText, PenLine, Ruler, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+import { ChartSpline, Check, CircleHelp, ClipboardList, Compass, Grid3x3, Group, MessageSquareText, PenLine, Ruler, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { mapChangeText } from "../i18n/mapChange";
 import { quoted } from "../i18n/mends";
 import type { ChapterChange, Hypothesis } from "../views/chapter";
-import type { Describing, DescribingKind, Yours } from "../views/chapterNeeds";
+import { DESCRIBING_KINDS, type Describing, type DescribingKind, type Yours } from "../views/chapterNeeds";
+import { methodName, plannedMethodsText } from "../i18n/plannedMethods";
+import type { MethodId } from "../views/plannedMethods";
+import { PlanSays } from "./PlannedMethods";
 import { ChangeLine } from "./ChangeLine";
 
 type Locale = "ar" | "en";
 const listed = (names: string[], locale: Locale) => names.join(locale === "ar" ? "، " : ", ");
-const ICONS: Record<DescribingKind, LucideIcon> = { sample: Users, axes: SlidersHorizontal, reliability: Ruler };
+const ICONS: Record<DescribingKind, LucideIcon> = { sample: Users, axes: SlidersHorizontal, shape: ChartSpline, reliability: Ruler, omega: Ruler, factors: Group, relations: Grid3x3, ranks: Grid3x3 };
 
 /** The descriptions in words, each kind once. */
 export function describingLines(found: Describing[], locale: Locale): { kind: DescribingKind; title: string; more: string[] }[] {
   const t = chapterNeedsText[locale];
-  return (["sample", "axes", "reliability"] as const).flatMap((kind) => {
+  return DESCRIBING_KINDS.flatMap((kind) => {
     const own = found.filter((d) => d.kind === kind);
     if (own.length === 0) return [];
     const said = (list: Describing[]) => listed(list.flatMap((d) => d.names).map((n) => quoted(n, locale)), locale);
     if (kind === "sample") return own[0].amounts ? { kind, title: t.amounts, more: [t.amountsMore(said(own))] } : { kind, title: t.sample, more: [t.sampleMore(said(own))] };
     if (kind === "axes") return { kind, title: t.axes, more: [t.axesMore(said(own))] };
+    if (kind !== "reliability") return { kind, title: t.promised[kind][0], more: [`${t.promised[kind][1]}: ${said(own)}.`, t.promisedBy] };
     const renewed = own.filter((d) => d.instead);
     return { kind, title: t.reliability, more: [t.reliabilityMore(said(own)), ...(renewed.length > 0 ? [t.renewed(said(renewed))] : [])] };
   });
@@ -65,7 +69,7 @@ const Reason: React.FC<{ change: ChapterChange; onSave: (why: string) => void }>
 };
 
 /** How many lines the list has. */
-export const countNeeds = (found: Describing[], { untested, direction, reasons, words }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + Number(direction.length > 0) + reasons.length + Number(words.length > 0);
+export const countNeeds = (found: Describing[], { untested, direction, reasons, words, methods }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + Number(direction.length > 0) + reasons.length + Number(words.length > 0) + methods.length;
 
 /** What the chapter still needs: what the app can calculate after one approval, and what only the person can say. */
 export const ChapterNeeds: React.FC<{
@@ -86,14 +90,16 @@ export const ChapterNeeds: React.FC<{
   onAsk: ((request: string) => void) | null;
   onReason: (change: string, why: string) => void;
   onWrite: (hypothesis: Hypothesis) => void;
+  /** A method that the plan names is not needed any more. */
+  onNotNeeded: (method: MethodId) => void;
   onData: () => void;
-}> = ({ id, bare = false, found, old, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onData }) => {
+}> = ({ id, bare = false, found, old, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onNotNeeded, onData }) => {
   const { locale } = useI18n();
   const t = chapterNeedsText[locale];
   const title = useId();
   const lines = describingLines(found ?? [], locale);
-  const { untested, direction, reasons, words } = yours;
-  const mine = untested.length + direction.length + reasons.length + words.length > 0;
+  const { untested, direction, reasons, words, methods } = yours;
+  const mine = untested.length + direction.length + reasons.length + words.length + methods.length > 0;
   const unknown = found === null && !old;
   if (found === null && !unknown && !mine) return null;
   const names = (list: Hypothesis[]) => listed(list.map(nameOf), locale);
@@ -170,6 +176,16 @@ export const ChapterNeeds: React.FC<{
               )}
               {reasons.map((c) => (
                 <Reason key={c.id} change={c} onSave={(why) => onReason(c.id, why)} />
+              ))}
+              {methods.map((m) => (
+                <ChangeLine key={m.id} icon={ClipboardList} title={plannedMethodsText[locale].left(methodName(m.id, locale))} more={[plannedMethodsText[locale].leftMore]}>
+                  <PlanSays text={m.text} section={m.section} />
+                  <span>
+                    <button type="button" className="link" aria-label={`${plannedMethodsText[locale].notNeeded}: ${methodName(m.id, locale)}`} onClick={() => onNotNeeded(m.id)}>
+                      {plannedMethodsText[locale].notNeeded}
+                    </button>
+                  </span>
+                </ChangeLine>
               ))}
               {words.length > 0 && (
                 <ChangeLine icon={PenLine} title={t.words} more={[t.wordsMore(names(words))]}>

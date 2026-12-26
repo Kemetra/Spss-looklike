@@ -15,6 +15,17 @@ export interface PlanSection {
 /** The heading above a line, as it reads in the file. */
 export const headingOf = (section: PlanSection, line: number): string => section.from?.[line] ?? section.title;
 
+/** Headings over what says how the study is analysed. */
+const METHODS = /منهج|طريق[ةه]|[إا]جراءات|[أا]ساليب|تحليل|[إا]حصائ|معالج[ةه]|نموذج|اختبار|ثبات|صدق|قياس|\b(method|analy[sz]|statistic|procedure|model|design|test|measure|reliab|valid|regression|assumption|correlation|normality)/i;
+/** Earlier studies used many methods that are not the plan's own. */
+const OTHERS = /دراسات|سابق|مراجع|أدبيات|literature|previous|prior|related|references|review/i;
+/** Whether a line stands where the plan tells how it tests its hypotheses. */
+export function saysHow(section: PlanSection, line: number): boolean {
+  const title = headingOf(section, line);
+  return (section.kind === "hypotheses" || METHODS.test(title)) && !OTHERS.test(title);
+}
+export const sentencesOf = (line: string): string[] => line.split(/(?<=[.!?؟])\s+/).flatMap((x) => x.trim() || []);
+
 /** What says which columns a hypothesis is about. */
 const SENT_FIRST: readonly SectionKind[] = ["goals", "questions", "hypotheses", "variables"];
 

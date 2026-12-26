@@ -651,3 +651,46 @@ describe("a request", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "I agree, make the changes" })).toBeEnabled());
   });
 });
+
+describe("the methods that the plan names", () => {
+  const pair = ["There is a relationship between ease and satisfaction", "There is a relationship between support and satisfaction"];
+  beforeEach(() => {
+    const methods = ["Cronbach's alpha checks each axis.", "Skewness and kurtosis show the shape of the answers.", "Pearson correlations test the hypotheses.", "One-way ANOVA compares the regions."];
+    vi.spyOn(api, "readPlan").mockResolvedValue({ ...plan, lines: [line("Research hypotheses", 1), ...pair.map((t) => line(`${t}.`)), line("Statistical analysis", 1), ...methods.map((m) => line(m))] });
+  });
+  const list = () => screen.getByRole("region", { name: "What your plan says it will use" });
+
+  it("stand beside those of the map: there, to be added, or for the person to add", async () => {
+    await begin(null);
+    await press("Draw the map");
+    expect(now.map.map!.named.map((m) => m.id)).toEqual(["alpha", "shape", "pearson", "anova"]);
+    expect(within(list()).getByText(/^On the map: .*Pearson's correlation\.$/)).toBeInTheDocument();
+    expect(within(list()).getByText(/No hypothesis on the map is tested with it/)).toBeInTheDocument();
+    expect(within(list()).getByText("One-way ANOVA compares the regions.")).toBeInTheDocument();
+    const box = within(list()).getByRole("checkbox", { name: "The check of a normal distribution: It is added before the hypotheses" });
+    expect(box).toBeChecked();
+    expect(now.map.before.map((d) => d.kind)).toContain("shape");
+    fireEvent.click(box);
+    expect(now.map.before.map((d) => d.kind)).not.toContain("shape");
+    // It stays off when the map is drawn again.
+    await act(async () => void (await now.map.redraw({} as never)));
+    expect(within(list()).getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("go with the map into the chapter", async () => {
+    await begin(null);
+    await press("Draw the map");
+    alone();
+    // Without the descriptions, only the tests are compared.
+    expect(within(list()).queryByRole("checkbox")).toBeNull();
+    await press("Approve, and run 2 analyses");
+    expect(now.outputs.chapter!.named!.map((m) => [m.id, m.off])).toEqual([["alpha", false], ["shape", false], ["pearson", false], ["anova", false]]);
+  });
+
+  it("are not spoken of where the plan names none", async () => {
+    vi.spyOn(api, "readPlan").mockResolvedValue({ ...plan, lines: [line("Research hypotheses", 1), ...pair.map((t) => line(`${t}.`))] });
+    await begin(null);
+    await press("Draw the map");
+    expect(screen.queryByRole("region", { name: "What your plan says it will use" })).toBeNull();
+  });
+});

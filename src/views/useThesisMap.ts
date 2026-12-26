@@ -4,10 +4,12 @@ import type { AiReply } from "../types/ai";
 import type { DatasetSummary, PlanFile, Preparation } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, withDescription, withHypotheses, type Hypothesis } from "./chapter";
-import { describingLeft, type Describing } from "./chapterNeeds";
+import type { OnMap } from "../components/PlannedMethods";
+import { describingLeft, keysOfChapter, type Describing } from "./chapterNeeds";
 import { saidBefore, withName, type Meaning } from "./mapNames";
 import type { OutputItem } from "./outputs";
 import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
+import { compareMethods, isExtra, isUsual, keysOfChoices, methodsIn, type MethodId, type Named } from "./plannedMethods";
 import { eachAlone, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
 import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
@@ -44,6 +46,8 @@ export interface ThesisMap extends Drawing {
   together: Record<string, boolean>;
   /** Where the plan itself says so. */
   says: ReturnType<typeof saysTogether>;
+  /** The methods that the plan names, with what the person took off. */
+  named: Named[];
   /** Rows that the person took out, to bring them back. */
   removed: { row: MapRow; at: number }[];
 }
@@ -135,7 +139,9 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       // The columns of the new map can have other keys, and the names stay.
       const said = new Map(before?.data.columns.flatMap((c) => (c.key in before.together ? [[c.name, before.together[c.key]]] : [])));
       const together = Object.fromEntries(drawing.data.columns.flatMap((c) => (said.has(c.name) ? [[c.key, said.get(c.name)!]] : [])));
-      put({ ...drawing, rows: withShared(drawing, together), id: crypto.randomUUID(), source, sections, base: preparation, answers: NO_ANSWERS, state: "open", describe, before: [], together, says: saysTogether(plan?.sections ?? sections), removed: [] });
+      const off = new Set([...(outputs.chapter?.named ?? []), ...(before?.named ?? [])].flatMap((n) => (n.off ? [n.id] : [])));
+      const named = methodsIn(plan?.sections ?? sections).map((n) => ({ ...n, off: off.has(n.id) }));
+      put({ ...drawing, rows: withShared(drawing, together), id: crypto.randomUUID(), source, sections, base: preparation, answers: NO_ANSWERS, state: "open", describe, before: [], together, says: saysTogether(plan?.sections ?? sections), named, removed: [] });
       setAgain(false);
     } catch (e) {
       setError(e);
@@ -176,16 +182,30 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   const questions = asked && { ...asked, shared, open: asked.open + shared.filter((s) => s.answer === null).length };
   const steps = map?.rows.flatMap((r) => r.steps) ?? [];
   const ready = map ? analysesIn(steps.filter((s) => isReady(map.data, s, map.answers))) : [];
+  /** The steps that run, or that will once the questions are answered. */
+  const wantedOf = (of: ThesisMap, columns: DatasetSummary) => of.rows.flatMap((r) => r.steps).filter((s) => isReady(columns, s, { ...of.answers, once: of.answers.once ?? true }));
+  const keysOfSteps = (list: Pick<MapStep, "choices">[], of: ThesisMap, columns: DatasetSummary) => list.flatMap((s) => keysOfChoices(answered(s.choices, of.answers), columns));
   /** What describes the study of these steps, without what the chapter has already. */
-  const describing = (of: ThesisMap, columns: DatasetSummary): DescribingStep[] => {
-    const wanted = of.rows.flatMap((r) => r.steps).filter((s) => isReady(columns, s, { ...of.answers, once: of.answers.once ?? true }));
+  const describing = (of: ThesisMap, columns: DatasetSummary, named = of.named): DescribingStep[] => {
+    const wanted = wantedOf(of, columns);
     const used = [...new Set(wanted.flatMap((s) => keysOf(s.choices)))];
     const groups = wanted.flatMap(({ choices }) => [choices.group, choices.second]).filter(Boolean);
-    const left = used.length > 0 ? describingLeft(outputs.chapter ?? NEW_CHAPTER, outputs.items, columns, outputs.shelf.open, { used, groups, roles: of.answers.roles }) : null;
+    const left = used.length > 0 ? describingLeft(outputs.chapter ?? NEW_CHAPTER, outputs.items, columns, outputs.shelf.open, { used, groups, roles: of.answers.roles, named, keys: keysOfSteps(wanted, of, columns) }) : null;
     return (left ?? []).map((d) => ({ ...d, step: newStep(d.choices) }));
   };
   const offered = map?.state === "open" ? describing(map, map.data) : [];
   const before = map?.state === "open" ? (map.describe ? offered : []) : (map?.before ?? []);
+  /** The methods of the plan beside what the map brings and the chapter has. */
+  const methodsOf = (of: ThesisMap): OnMap[] => {
+    const possible = describing(of, of.data, of.named.map((n) => ({ ...n, off: false })));
+    // A description that only the plan asks for has a line of its own, where it can be taken off.
+    const usual = of.describe ? possible.filter((d) => !isExtra(d.kind)).map((d) => d.step) : [];
+    const keys = new Set([...keysOfSteps([...wantedOf(of, of.data), ...usual], of, of.data), ...(outputs.chapter ? keysOfChapter(outputs.chapter, outputs.items) : [])]);
+    return compareMethods(of.named, keys)
+      .map((m) => ({ ...m, offered: possible.some((d) => d.kind === m.extra) }))
+      .filter((m) => of.describe || m.state === "there" || !(m.extra || isUsual(m.id)));
+  };
+  const methods = map?.state === "open" && map.named.length > 0 ? methodsOf(map) : [];
 
   /** The data were prepared in another way after the map was drawn. */
   const stale = map?.state === "open" && map.base !== preparation;
@@ -224,7 +244,10 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
         .map((r): Pick<Hypothesis, "text" | "kind" | "source" | "lacks"> => ({ text: r.text, kind: r.kind, ...(r.section && { source: { file: source.file, section: r.section } }), ...(r.lacks && { lacks: r.lacks }) }));
       // A new chapter says الفرضية or الفرض as the plan does.
       const own = chapter.hypotheses.length === 0 ? { ...chapter, feminine: map.sections.some((s) => /فرضي/.test(s.title)) || (chapter.feminine && !map.sections.some((s) => /فروض|فرض/.test(s.title))) } : chapter;
-      return missing.length > 0 ? withHypotheses(own, missing, items) : own;
+      const next = missing.length > 0 ? withHypotheses(own, missing, items) : own;
+      // The plan of this map has the last word about its methods. Those of an earlier plan stay.
+      const named = [...(chapter.named ?? []).filter((n) => !map.named.some((m) => m.id === n.id)), ...map.named];
+      return named.length > 0 ? { ...next, named } : next;
     });
     const set = ({ rows, step }: (typeof places)[number], change: Partial<MapStep>) => {
       if (rows.length === 0) return patch(id, (m) => ({ ...m, before: m.before.map((d) => (d.step.choices === step.choices ? { ...d, step: { ...d.step, ...change } } : d)) }));
@@ -262,12 +285,14 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   return {
     /** The open file as it is, without what the map would add to it. */
     file: data,
-    plan, questionnaire, map, busy, error, again, chosen, questions, ready, stale, offered, before,
+    plan, questionnaire, map, busy, error, again, chosen, questions, ready, stale, offered, before, methods,
     readPlan, pastePlan, readQuestionnaire, tick, receive, drawAlone, redraw, sayName, approve,
     dropPlan: () => setPlan(null),
     dropQuestionnaire: () => setQuestionnaire(null),
     answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change } })),
     setDescribe: (describe: boolean) => edit(() => ({ describe })),
+    /** Whether a description that the plan names is made. */
+    turnMethod: (id: MethodId, on: boolean) => edit((m) => ({ named: m.named.map((n) => (n.id === id ? { ...n, off: !on } : n)) })),
     /** Whether the hypotheses about this outcome are tested together. */
     setTogether: (outcome: string, on: boolean) => edit((m) => ({ together: { ...m.together, [outcome]: on } })),
     turn: (item: string, answer: boolean) => edit((m) => ({ axes: m.axes.map((a) => (!a.own && item in a.turn ? { ...a, turn: { ...a.turn, [item]: answer } } : a)) })),

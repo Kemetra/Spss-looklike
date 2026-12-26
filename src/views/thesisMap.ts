@@ -316,10 +316,13 @@ export async function drawMap(
 /** The steps that R runs: hypotheses that share an analysis have one result. */
 export const analysesIn = (steps: MapStep[]): MapStep[] => steps.filter((s, i) => steps.findIndex((o) => sameChoices(o.choices, s.choices)) === i);
 
+/** The part of the choices that makes another test of the same columns. */
+const testOf = ({ kind, method, ranks, shape }: Choices) => (kind === "correlation" ? method : kind === "compare_groups" || kind === "repeated" ? !!ranks : kind === "descriptives" ? !!shape : null);
+
 /** Whether two steps are one analysis of the same columns. */
 export function sameChoices(a: Choices, b: Choices): boolean {
   const [x, y] = [partsOf(a), partsOf(b)];
-  return a.kind === b.kind && sameKeys(x.outcome, y.outcome) && sameKeys(x.group, y.group) && sameKeys(x.variables, y.variables);
+  return a.kind === b.kind && testOf(a) === testOf(b) && sameKeys(x.outcome, y.outcome) && sameKeys(x.group, y.group) && sameKeys(x.variables, y.variables);
 }
 
 export const keysOf = (choices: Choices): string[] => {

@@ -318,6 +318,7 @@ export const ChapterView: React.FC<{
                 }
                 onReason={request.explain}
                 onWrite={(h) => open(h.id, { write: true, page: true })}
+                onNotNeeded={request.notNeeded}
                 onData={onData}
               />
             </ChapterPart>

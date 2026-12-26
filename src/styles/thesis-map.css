@@ -66,8 +66,14 @@
 .tm-options label.tm-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .tm-options label:focus-within { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .tm-means { display: grid; gap: 6px; }
-.tm-means p, .tm-means figure, .tm-means blockquote { margin: 0; }
-.tm-means figure { margin-top: 4px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border-subtle); color: var(--text-muted); font-size: var(--text-sm); }
+.tm-means p, .tm-says, .tm-says blockquote { margin: 0; }
+.tm-says { margin-top: 4px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border-subtle); color: var(--text-muted); font-size: var(--text-sm); }
+
+/* What the plan says it will use */
+.tm-named { display: grid; margin: 0; padding: 0; list-style: none; }
+.tm-named li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 8px 20px; padding-block: 12px; }
+.tm-named li + li { border-top: 1px solid var(--border-subtle); }
+.tm-named p, .tm-named .tm-says { margin: 0; }
 
 /* The names that the file does not have */
 .tm-names ul { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -78,7 +84,7 @@
 .tm-names li > .select { width: 100%; }
 .tm-names li > .tm-editor { grid-column: 1 / -1; margin: 4px 0; }
 @container (max-width: 40rem) {
-  .tm-names li { grid-template-columns: minmax(0, 1fr); }
+  .tm-names li, .tm-named li { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* The lanes */
