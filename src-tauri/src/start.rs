@@ -2,7 +2,7 @@
 //! the browser. Without this, a missing part of Windows would close the app without a word.
 
 /// Always the newest R for Windows. The address is given by CRAN for exactly this use.
-const R_DOWNLOAD: &str = "https://cran.r-project.org/bin/windows/base/release.html";
+const R_DOWNLOAD: &str = "https://cloud.r-project.org/bin/windows/base/release.html";
 #[cfg(windows)]
 const WEBVIEW2_DOWNLOAD: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 

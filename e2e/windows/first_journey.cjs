@@ -60,7 +60,7 @@ async function installR() {
   const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
   spawnSync("ipconfig", ["/flushdns"]);
-  const address = "https://cran.r-project.org/bin/windows/base/release.html";
+  const address = "https://cloud.r-project.org/bin/windows/base/release.html";
   const next = /url=([^"'\s>]+\.exe)/i.exec(await (await fetch(address)).text());
   need(next, "The address of R no longer leads to its installer");
   const file = path.join(os.tmpdir(), "R-setup.exe");
