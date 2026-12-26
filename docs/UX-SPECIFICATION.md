@@ -27,7 +27,8 @@ The menu follows the order of the work. Its names are the `data-menu` values tha
 
 | Menu | Pages | Primary researcher job |
 |---|---|---|
-| **Start** (`home`) | One page | Continue the saved work or open a file; go back to an earlier thesis, copy it or take it out of the list; see the five steps with what is ready in each. |
+| **Start** (`home`) | One page | Continue the saved work or open a file; go back to an earlier thesis, copy it or take it out of the list; see the thesis map and the five steps with what is ready in each. |
+| **Thesis map** (`map`) | The files, the map, the results beside the chapter | Give the research plan (Word) and the data; see each hypothesis with its columns and its analysis; approve once and have all of them run; read each result beside its part of the chapter, and press any number to see where it came from. |
 | **Plan** (`plan`) | Scales, sample size, rehearsal, choice questions, following responses | Prepare the study before it is sent out, and watch the answers arrive. |
 | **My data** (`data`) | Check, prepare, go back in time | Open an Excel, CSV or SPSS file or the fictional sample; see what looks wrong; turn answers into numbers and make the axes; make a copy of the data to try another way; go from one data file of the thesis to another; save the prepared data as an SPSS file. |
 | **Analysis** (`analyse`) | The list of all analyses, then one work page per analysis | Find an analysis by group, by name in either language or by question; choose the columns at the side and read the result beside them. |
@@ -43,6 +44,8 @@ The menu folds to its icons for a wider page, and the app remembers it; each ico
 Rules for the **list of analyses**: every analysis has one place in `src/views/catalogue.ts`, with a short name and search words in both languages; one without a place does not compile. The whole list is one screen on an ordinary laptop. Rare choices of an analysis are folded under "More choices", which says so when one of them is in use.
 
 **How we checked the numbers** opens from the menu on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
+
+Rules for the **thesis map**: it is the way through the other pages, and never a second place for the same work: the columns it makes are on My data, its results in Output, its hypotheses in the results chapter. Reading a plan sends nothing. The person ticks the sections that may be sent, sees who gets them and what stays, and presses Send; the answers of people are never sent. A hypothesis stands on the map in the plan's own words, and one that is not in the plan is left out and counted. A step that does not fit the file is dropped, never repaired. A hypothesis without a column says what the file lacks and is not tested with another column. What only the person knows (an item to turn round, whether everybody answered once) is asked once for the whole map, before the approval, and nothing is filled in for them. The approval writes the plan with its time into Output before the first result. Everything works without the assistant too: the app takes the hypotheses from the plan, and the person chooses the columns and the analyses. The drawings of results show the value with its 95% interval, never a bar that starts above zero. A number in the text can be pressed when a table of that hypothesis has the same number; the others stay plain text.
 
 Rules for a result under **Analysis**: it never stands beside choices that did not produce it. After the first Run, a changed choice updates it by itself; until then the old numbers are dimmed and cannot be saved. A new kind of analysis, a new file or a step opened from a proposed plan waits for Run. While Run cannot be pressed, the first missing choice is named beside it. A plan runs only after **Approve**, puts each result in Output, and never changes the result on the page. Choices are saved automatically, at the latest two seconds after a change and once more before the window closes, and offered at the next start; if the file changed, nothing runs until the person has checked them.
 
@@ -152,5 +155,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 
 ## 8. Visual & Usability Test Record
 `e2e/verify_ui.py` drives the built interface on copies of the fictional studies. It covers the Arabic first launch, the remembered language, blocked gates, a full smoke run, restricted files, exports, keyboard navigation, and every section in both languages at 1366x840, 1920x1080, 1092x614 and 1024x680 without horizontal overflow.
+
+`e2e/thesis_map.py` goes from an invented plan and invented answers to the saved chapter, with a pretend assistant and without one, in both languages, at 1366 and 1024 pixels and with the largest text.
 
 `e2e/installed_app_smoke.cjs` opens the installed Windows app in CI and visits every section in both languages.

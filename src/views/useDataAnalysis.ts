@@ -187,7 +187,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   sink.current = outputs;
 
   /** The data as the backend knows it, also between a save and the next drawing of the page. */
-  const open = useRef({ token: "", preparation: NO_PREPARATION, file: 0 });
+  const open = useRef<{ token: string; preparation: Preparation; file: number; data: DatasetSummary | null; source: DataSource | null }>({ token: "", preparation: NO_PREPARATION, file: 0, data: null, source: null });
   const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const shelf = (change: (now: DataShelf) => DataShelf = (now) => now) => sink.current?.onShelf?.(change) ?? NO_SHELF;
@@ -357,7 +357,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setSwitched(null);
     setFoundBeside(false);
     startOver();
-    open.current = { token: opened.token, preparation: prepared, file: open.current.file + 1 };
+    open.current = { token: opened.token, preparation: prepared, file: open.current.file + 1, data: opened, source: from };
     setMain(null);
     setData(opened);
     setSource(from);
@@ -393,14 +393,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }
   };
 
-  /** Shows a file before it is used. Without `as.reading` it is read as it was before, or as the app proposes. */
+  /** Without `as.reading` a file is read as it was before, or as the app proposes. */
+  const previewOf = (path: string, as: ReadAs): Promise<DatasetLook> => {
+    const read = (reading: Reading | null) => api.previewDataset(path, { ...as, reading });
+    // `null` is a decision too: the first row holds the names.
+    if (as.reading !== undefined) return read(as.reading);
+    const before = readBefore(shelf(), path, as.sheet);
+    return before ? readAsBefore(read, before.work) : read(NEW_FILE);
+  };
+  /** Shows a file before it is used. */
   const lookAt = (path: string, as: ReadAs = {}) =>
     opening(async () => {
-      const read = (reading: Reading | null) => api.previewDataset(path, { ...as, reading });
-      // `null` is a decision too: the first row holds the names.
-      if (as.reading !== undefined) return setLook({ path, summary: await read(as.reading) });
-      const before = readBefore(shelf(), path, as.sheet);
-      setLook({ path, summary: await (before ? readAsBefore(read, before.work) : read(NEW_FILE)) });
+      setLook({ path, summary: await previewOf(path, as) });
     });
 
   /** A file that is in the list already comes back with what was done in it. */
@@ -421,6 +425,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
     opening(async () => {
       if (look) await openOrReturn(look.path, look.summary);
     }, true);
+
+  /** Opens a file at once. One with several sheets, or with something that only the person can decide, waits to be looked at first. */
+  const openAt = async (path: string): Promise<"opened" | "look" | "failed"> => {
+    let waits = false;
+    const fine = await opening(async () => {
+      const summary = await previewOf(path, {});
+      waits = summary.sheets.length > 1 || (!readBefore(shelf(), path, null) && (!isPlain(summary) || summary.noticed.totalRow !== null));
+      if (waits) setLook({ path, summary });
+      else await openOrReturn(path, summary);
+    }, true);
+    return !fine ? "failed" : waits ? "look" : "opened";
+  };
 
   const cancelLook = () => {
     setLook(null);
@@ -451,7 +467,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setBusy("prepare");
     try {
       const prepared = await api.prepareDataset(open.current.token, next);
-      open.current = { ...open.current, token: prepared.token, preparation: next };
+      open.current = { ...open.current, token: prepared.token, preparation: next, data: prepared };
       setData(prepared);
       setMain(null);
       setPreparation(next);
@@ -492,8 +508,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   /** Runs several analyses one after another. Each result is an entry of its own, and the form stays as it is. */
   const runSteps = async (steps: Choices[], on: { start: (place: number) => void; end: (place: number, outcome: { itemId: string | null } | { error: unknown }) => void; stopped: () => boolean }) => {
+    // The data may have been prepared a moment ago, before the page was drawn again.
+    const { file, data, source, preparation } = open.current;
     if (!data || !source) return;
-    const { file } = open.current;
     // Another file, or no file, was opened while R worked.
     const left = () => open.current.file !== file;
     setBusy("run");
@@ -641,7 +658,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const close = () => {
     startOver();
     typed.current += 1;
-    open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1 };
+    open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1, data: null, source: null };
     setMain(null);
     setApart(null);
     setData(null);
@@ -708,7 +725,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, runSteps, startOver,
-    lookAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, autosaved,
+    lookAt, openAt, openLooked, cancelLook, openSheet, openSample, offer: offer ?? null, restore, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, autosaved,
     preparation, prepare, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }

@@ -76,6 +76,17 @@ pub enum Task {
         columns: Vec<ColumnInfo>,
         analyses: Vec<AnalysisInfo>,
     },
+    /// The hypotheses of a research plan, the axes that they need and an analysis for each.
+    Map {
+        language: Language,
+        /// The parts of the plan that the person ticked.
+        sections: Vec<PlanSection>,
+        /// The lines of the questionnaire, when the columns do not say what was asked.
+        #[serde(default)]
+        questionnaire: Vec<String>,
+        columns: Vec<ColumnInfo>,
+        analyses: Vec<AnalysisInfo>,
+    },
     Explain {
         language: Language,
         result: ResultText,
@@ -118,6 +129,12 @@ pub enum Task {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanSection {
+    pub title: String,
+    pub paragraphs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Turn {
     pub ask: String,
     pub answer: String,
@@ -139,6 +156,17 @@ pub enum Reply {
         /// Steps that named something the app does not have.
         dropped: usize,
         /// What the assistant could not plan, in its own words.
+        note: String,
+    },
+    Map {
+        hypotheses: Vec<PlanHypothesis>,
+        axes: Vec<PlanAxis>,
+        /// Columns are named by key, and an axis by its own key.
+        steps: Vec<Step>,
+        /// Steps that named something the app does not have.
+        dropped: usize,
+        /// Hypotheses whose words are not in the plan.
+        lost: usize,
         note: String,
     },
     Text {
@@ -175,6 +203,27 @@ pub struct Step {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct PlanHypothesis {
+    /// The place of the paragraph among all paragraphs that were sent, from 1.
+    pub paragraph: usize,
+    /// The words of the plan, exactly.
+    pub quote: String,
+    /// What it speaks of and no column holds. Empty when nothing is missing.
+    pub lacks: String,
+}
+
+/// A scale that is measured by several columns.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct PlanAxis {
+    /// "A1", "A2"...
+    pub key: String,
+    pub name: String,
+    pub items: Vec<String>,
+    /// Items that seem to be worded against the others.
+    pub reversed: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Sentence {
     pub segments: Vec<Segment>,
     /// The places of the results it rests on, from 1. Empty: it names none, so nothing was checked for it.
@@ -202,6 +251,12 @@ pub struct Topic {
 /// More steps than this are not read before they are approved.
 const MAX_STEPS: usize = 12;
 const MAX_VARIABLES: usize = 30;
+/// A thesis with more hypotheses than this is drawn in two maps.
+const MAX_HYPOTHESES: usize = 24;
+const MAX_AXES: usize = 20;
+const MAX_ITEMS: usize = 60;
+/// A shorter quote says nothing about where it stands.
+const MIN_QUOTE_LETTERS: usize = 8;
 /// As long as a topic may be in the app.
 const MAX_TOPIC_CHARS: usize = 120;
 const FINDING_KINDS: [&str; 6] = ["cause", "proof", "equal", "size", "beyond", "number"];
@@ -218,18 +273,38 @@ Mention the effect size when there is one, and any warning in the notes. \
 Write plain sentences with no headings, lists or Markdown.";
 
 const PLAN_RULES: &str = "Plan the analyses that answer the request, as steps from the listed \
-analyses only, with columns by their key. Use as few steps as possible, and never more than 12. \
-In each step use an empty string for an outcome or group that the analysis does not need, and an \
-empty list for variables that are not needed. An outcome must be numeric unless the analysis says \
-otherwise. Never put the same column twice in one step. If the question needs the same people \
+analyses only, with columns by their key. Use as few steps as possible, and never more than 12.";
+
+const STEP_RULES: &str = "In each step use an empty string for an outcome or group that the \
+analysis does not need, and an empty list for variables that are not needed. An outcome must be \
+numeric unless the analysis says otherwise. Never put the same column twice in one step. If the question needs the same people \
 measured twice, use only an analysis that says it is for that. In aim, say first in one short \
 sentence what is asked and why the analysis fits it, using column names and not keys. If something asked for does not fit any listed \
 analysis or column, leave it out of the steps and say so in note in one sentence; otherwise use an \
 empty string for note.";
 
+const MAP_RULES: &str = "The JSON holds parts of a student's research plan as numbered paragraphs, \
+the columns of the data file, sometimes the questionnaire, and the analyses of the program. \
+In asked, list every hypothesis of the plan in its order: copy its exact words from one paragraph \
+into exact, without its number and without a word of your own, and put the number of the paragraph \
+in at. List a main hypothesis and its parts each on its own. Take research questions only when the \
+plan has no hypotheses. In lacks, name in a few words what a hypothesis speaks of and no column \
+holds, otherwise use an empty string. \
+In axes, list the scales that the hypotheses speak of and that several columns measure together, \
+such as satisfaction measured by ten statements: the keys of all its columns in items, its name as \
+the plan says it in name, and in reversed only the keys of items that are worded against the \
+others of the same scale. Use the questionnaire to see which items belong together when there is one. \
+A column whose key begins with S is a finished scale, so make no axis for it. The first axis has \
+the key A1, the second A2, and so on; it is numeric. \
+In steps, propose one analysis from the listed analyses for each hypothesis whose columns are \
+there, in their order, and put the place of the hypothesis in asked, from 1, in hypothesis. Name a \
+column by its key and a scale by the key of its axis, never by one of its items. A hypothesis that \
+lacks something gets no step.";
+
 const HYPOTHESIS_RULES: &str = "The request is the numbered list of hypotheses. Propose one \
-analysis for each hypothesis, in their order, and put its number in hypothesis. You have not seen \
-any results, and must not guess them.";
+analysis for each hypothesis, in their order, and put its number in hypothesis.";
+
+const NO_RESULTS: &str = "You have not seen any results, and must not guess them.";
 
 fn language_rule(language: Language) -> &'static str {
     match language {
@@ -256,9 +331,9 @@ impl Task {
                     return Err(AiError::NothingToSend);
                 }
                 let rules = if hypotheses.is_empty() {
-                    format!("{PLAN_RULES} Put 0 in hypothesis.")
+                    format!("{PLAN_RULES} {STEP_RULES} Put 0 in hypothesis.")
                 } else {
-                    format!("{PLAN_RULES} {HYPOTHESIS_RULES}")
+                    format!("{PLAN_RULES} {STEP_RULES} {HYPOTHESIS_RULES} {NO_RESULTS}")
                 };
                 let content = pretty(&PlanContent {
                     request,
@@ -267,6 +342,31 @@ impl Task {
                     analyses,
                 })?;
                 (rules, *language, content)
+            }
+            Self::Map {
+                language,
+                sections,
+                questionnaire,
+                columns,
+                analyses,
+            } => {
+                let empty = sections
+                    .iter()
+                    .all(|s| s.paragraphs.iter().all(|p| p.trim().is_empty()));
+                if empty || columns.is_empty() || analyses.is_empty() {
+                    return Err(AiError::NothingToSend);
+                }
+                let content = pretty(&MapContent {
+                    plan: numbered_sections(sections),
+                    questionnaire,
+                    columns,
+                    analyses,
+                })?;
+                (
+                    format!("{MAP_RULES} {STEP_RULES} {NO_RESULTS}"),
+                    *language,
+                    content,
+                )
             }
             Self::Explain { language, result } => (
                 format!(
@@ -410,25 +510,44 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
             }
             list
         };
+        let step = || {
+            object(&[
+                ("aim", text()),
+                ("analysis", text()),
+                ("group", text()),
+                ("hypothesis", number()),
+                ("outcome", text()),
+                ("variables", between(0, MAX_VARIABLES, text())),
+            ])
+        };
         Some(match self {
             Self::Explain { .. } | Self::Draft { .. } => return None,
-            Self::Plan { .. } => object(&[
+            Self::Plan { .. } => {
+                object(&[("steps", between(0, MAX_STEPS, step())), ("note", text())])
+            }
+            Self::Map { .. } => object(&[
                 (
-                    "steps",
+                    "asked",
                     between(
                         0,
-                        MAX_STEPS,
+                        MAX_HYPOTHESES,
+                        object(&[("at", number()), ("exact", text()), ("lacks", text())]),
+                    ),
+                ),
+                (
+                    "axes",
+                    between(
+                        0,
+                        MAX_AXES,
                         object(&[
-                            ("aim", text()),
-                            ("analysis", text()),
-                            ("group", text()),
-                            ("hypothesis", number()),
-                            ("outcome", text()),
-                            ("variables", between(0, MAX_VARIABLES, text())),
+                            ("items", between(0, MAX_ITEMS, text())),
+                            ("name", text()),
+                            ("reversed", between(0, MAX_ITEMS, text())),
                         ]),
                     ),
                 ),
                 ("note", text()),
+                ("steps", between(0, MAX_HYPOTHESES, step())),
             ]),
             Self::Answer { .. } => object(&[(
                 "sentences",
@@ -476,6 +595,12 @@ and never invent an answer. In numbers, list the numbers of the answers of the t
                 analyses,
                 ..
             } => read_plan(text, hypotheses.len(), columns, analyses),
+            Self::Map {
+                sections,
+                columns,
+                analyses,
+                ..
+            } => read_map(text, sections, columns, analyses),
             Self::Explain { .. } | Self::Draft { .. } => {
                 let text = text.trim();
                 if text.is_empty() {
@@ -555,6 +680,31 @@ fn numbered(texts: &[String]) -> Vec<Numbered<'_>> {
 }
 
 #[derive(Serialize)]
+struct NumberedSection<'a> {
+    section: &'a str,
+    paragraphs: Vec<Numbered<'a>>,
+}
+
+/// One count goes through all sections, so that a number names one paragraph.
+fn numbered_sections(sections: &[PlanSection]) -> Vec<NumberedSection<'_>> {
+    let mut before = 0;
+    sections
+        .iter()
+        .map(|s| {
+            let mut paragraphs = numbered(&s.paragraphs);
+            for p in &mut paragraphs {
+                p.number += before;
+            }
+            before += paragraphs.len();
+            NumberedSection {
+                section: &s.title,
+                paragraphs,
+            }
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
 struct NumberedResult<'a> {
     number: usize,
     #[serde(flatten)]
@@ -583,6 +733,15 @@ struct PlanContent<'a> {
     request: &'a str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hypotheses: Vec<Numbered<'a>>,
+    columns: &'a [ColumnInfo],
+    analyses: &'a [AnalysisInfo],
+}
+
+#[derive(Serialize)]
+struct MapContent<'a> {
+    plan: Vec<NumberedSection<'a>>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    questionnaire: &'a [String],
     columns: &'a [ColumnInfo],
     analyses: &'a [AnalysisInfo],
 }
@@ -682,6 +841,16 @@ fn read_plan(
     })
 }
 
+/// Small models often write the name of a column. That is as good as its key when only one column has it.
+fn key_of(columns: &[ColumnInfo], said: String) -> String {
+    let known = columns.iter().any(|c| c.key == said);
+    let mut named = columns.iter().filter(|c| c.name.trim() == said.trim());
+    match (known, named.next(), named.next()) {
+        (false, Some(only), None) => only.key.clone(),
+        _ => said,
+    }
+}
+
 fn read_step(
     raw: RawStep,
     hypotheses: usize,
@@ -690,14 +859,7 @@ fn read_step(
 ) -> Option<Step> {
     let analysis = analyses.iter().find(|a| a.id == raw.analysis)?;
     let known = |key: &String| columns.iter().any(|c| c.key == *key);
-    // Small models often write the name of a column. That is as good as its key when only one column has it.
-    let key = |said: String| {
-        let mut named = columns.iter().filter(|c| c.name.trim() == said.trim());
-        match (known(&said), named.next(), named.next()) {
-            (false, Some(only), None) => only.key.clone(),
-            _ => said,
-        }
-    };
+    let key = |said: String| key_of(columns, said);
     let outcome = analysis.needs_outcome.then(|| key(raw.outcome));
     let group = analysis.needs_group.then(|| key(raw.group));
     let mut variables: Vec<String> = Vec::new();
@@ -730,6 +892,183 @@ fn read_step(
         variables,
         reason: raw.aim.trim().to_string(),
     })
+}
+
+#[derive(Deserialize)]
+struct RawMap {
+    asked: Vec<RawHypothesis>,
+    #[serde(default)]
+    axes: Vec<RawAxis>,
+    #[serde(default)]
+    note: String,
+    #[serde(default)]
+    steps: Vec<RawStep>,
+}
+
+#[derive(Deserialize)]
+struct RawHypothesis {
+    #[serde(default)]
+    at: usize,
+    exact: String,
+    #[serde(default)]
+    lacks: String,
+}
+
+#[derive(Deserialize)]
+struct RawAxis {
+    #[serde(default)]
+    items: Vec<String>,
+    name: String,
+    #[serde(default)]
+    reversed: Vec<String>,
+}
+
+fn read_map(
+    text: &str,
+    sections: &[PlanSection],
+    columns: &[ColumnInfo],
+    analyses: &[AnalysisInfo],
+) -> Result<Reply, AiError> {
+    let raw: RawMap = read_json(text)?;
+    let paragraphs: Vec<&str> = sections
+        .iter()
+        .flat_map(|s| s.paragraphs.iter().map(String::as_str))
+        .collect();
+    let asked = raw.asked.len();
+    let mut hypotheses: Vec<PlanHypothesis> = Vec::new();
+    // The new place of each hypothesis of the reply; none for one that is left out.
+    let mut places: Vec<Option<usize>> = Vec::new();
+    let mut twice = 0;
+    for h in raw.asked {
+        let named = h.at.checked_sub(1).filter(|i| *i < paragraphs.len());
+        // The paragraph that was named is tried first, because one sentence can stand twice.
+        let found = named
+            .into_iter()
+            .chain(0..paragraphs.len())
+            .find_map(|i| find_words(paragraphs[i], &h.exact).map(|quote| (i + 1, quote)));
+        let place = found.and_then(|(paragraph, quote)| {
+            if let Some(known) = hypotheses.iter().position(|x| x.quote == quote) {
+                twice += 1;
+                return Some(known + 1);
+            }
+            if hypotheses.len() == MAX_HYPOTHESES {
+                return None;
+            }
+            hypotheses.push(PlanHypothesis {
+                paragraph,
+                quote: quote.to_string(),
+                lacks: h.lacks.trim().to_string(),
+            });
+            Some(hypotheses.len())
+        });
+        places.push(place);
+    }
+
+    let mut axes: Vec<PlanAxis> = Vec::new();
+    for (i, axis) in raw.axes.into_iter().take(MAX_AXES).enumerate() {
+        let mut items: Vec<String> = Vec::new();
+        for item in axis.items {
+            let key = key_of(columns, item);
+            if columns.iter().any(|c| c.key == key) && !items.contains(&key) {
+                items.push(key);
+            }
+        }
+        let name: String = axis.name.trim().chars().take(MAX_TOPIC_CHARS).collect();
+        if items.len() < 2 || name.is_empty() {
+            continue;
+        }
+        let reversed = axis
+            .reversed
+            .into_iter()
+            .map(|item| key_of(columns, item))
+            .filter(|key| items.contains(key))
+            .collect();
+        axes.push(PlanAxis {
+            // The steps count the axes as the reply does, also when one is left out.
+            key: format!("A{}", i + 1),
+            name,
+            items,
+            reversed,
+        });
+    }
+
+    let mut known = columns.to_vec();
+    known.extend(axes.iter().map(|a| ColumnInfo {
+        key: a.key.clone(),
+        name: a.name.clone(),
+        description: None,
+        kind: "numeric".to_string(),
+        distinct: 0,
+    }));
+    let proposed = raw.steps.len();
+    let mut steps: Vec<Step> = Vec::new();
+    for mut step in raw.steps {
+        let place = step
+            .hypothesis
+            .checked_sub(1)
+            .and_then(|i| places.get(i).copied().flatten());
+        let Some(place) = place else { continue };
+        step.hypothesis = place;
+        if let Some(step) = read_step(step, hypotheses.len(), &known, analyses) {
+            if steps.len() < MAX_HYPOTHESES {
+                steps.push(step);
+            }
+        }
+    }
+    Ok(Reply::Map {
+        lost: asked - twice - hypotheses.len(),
+        hypotheses,
+        axes,
+        dropped: proposed - steps.len(),
+        steps,
+        note: raw.note.trim().to_string(),
+    })
+}
+
+/// The words of a paragraph that a quote repeats. Spaces, marks and the signs over Arabic letters may
+/// differ, and nothing else. What comes back is always the text of the paragraph.
+fn find_words<'a>(paragraph: &'a str, quote: &str) -> Option<&'a str> {
+    let wanted: Vec<char> = quote.chars().filter_map(letter).collect();
+    if wanted.len() < MIN_QUOTE_LETTERS {
+        return None;
+    }
+    let letters: Vec<(usize, char)> = paragraph
+        .char_indices()
+        .filter_map(|(i, c)| Some((i, letter(c)?)))
+        .collect();
+    let starts_word = |i: usize| {
+        paragraph[..letters[i].0]
+            .chars()
+            .next_back()
+            .is_none_or(|c| letter(c).is_none())
+    };
+    let from = (0..=letters.len().checked_sub(wanted.len())?).find(|&i| {
+        starts_word(i)
+            && letters[i..i + wanted.len()]
+                .iter()
+                .zip(&wanted)
+                .all(|((_, a), b)| a == b)
+    })?;
+    let rest = letters[from + wanted.len() - 1].0;
+    // The last word is taken whole, with the signs over its letters.
+    let end = paragraph[rest..]
+        .char_indices()
+        .find(|(_, c)| letter(*c).is_none() && !is_arabic_sign(*c))
+        .map_or(paragraph.len(), |(i, _)| rest + i);
+    Some(&paragraph[letters[from].0..end])
+}
+
+/// A letter or digit without its case; none for everything that a copy may write differently.
+fn letter(c: char) -> Option<char> {
+    if !c.is_alphanumeric() || is_arabic_sign(c) {
+        return None;
+    }
+    c.to_lowercase().next()
+}
+
+/// The short vowels and the line that stretches a word.
+fn is_arabic_sign(c: char) -> bool {
+    matches!(c, '\u{064b}'..='\u{0652}' | '\u{0670}' | '\u{0640}')
 }
 
 #[derive(Deserialize)]

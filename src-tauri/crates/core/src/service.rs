@@ -362,6 +362,17 @@ impl AppService {
         Ok(summary)
     }
 
+    /// What the data would look like after these decisions. The open data stay as they are.
+    pub fn try_preparation(
+        &self,
+        token: &str,
+        preparation: &Preparation,
+    ) -> CoreResult<DatasetSummary> {
+        let (_, current) = self.data_of(token)?;
+        let base = current.base.clone().unwrap_or(current);
+        Ok(prepare(&base, preparation)?.summary.clone())
+    }
+
     /// The written answers of one column, for the person who gives them codes.
     pub fn written_answers(&self, token: &str, column: &str) -> CoreResult<WrittenAnswers> {
         let data = self.open_data()?;
@@ -453,6 +464,11 @@ impl AppService {
     /// The tables of a thesis. The file is only read, and nothing from it is kept.
     pub fn read_thesis(&self, path: &str) -> CoreResult<crate::thesis_file::ThesisFile> {
         crate::thesis_file::read(Path::new(path))
+    }
+
+    /// The lines of a research plan or a questionnaire. The file is only read, and nothing is kept.
+    pub fn read_plan(&self, path: &str) -> CoreResult<crate::plan_file::PlanFile> {
+        crate::plan_file::read(Path::new(path))
     }
 
     /// The comments that someone wrote in a Word file. The file is only read.

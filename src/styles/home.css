@@ -38,6 +38,9 @@
 
 .home-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: var(--sp-3); margin: var(--sp-3) 0 0; padding: 0; list-style: none; }
 .home-steps li { display: grid; }
+/* The way through all the steps lies over them. */
+.home-wide { grid-column: 1 / -1; }
+.home-wide .home-foot { padding-top: 0; }
 .home-steps button {
   display: flex;
   flex-direction: column;

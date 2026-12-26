@@ -349,7 +349,7 @@ def main() -> int:
             # Keyboard only: open a section, then the next one with Tab
             page.locator(".nav-item").first.focus()
             page.keyboard.press("Enter")
-            for title in ("Start with your data file", "Before you collect", "My data", "Analysis", "Output", "Thesis", "R scripts"):
+            for title in ("Start with your data file", "Give your plan and your data, and watch your thesis being drawn", "Before you collect", "My data", "Analysis", "Output", "Thesis", "R scripts"):
                 page.get_by_role("heading", name=title, exact=True).wait_for(timeout=5000)
                 page.keyboard.press("Tab")
                 page.keyboard.press("Enter")
