@@ -184,7 +184,7 @@ const en = {
     stop: "Stop after this one",
   },
   results: {
-    summary: (n: number) => `${n === 1 ? "One analysis is" : `${n} analyses are`} complete. Press any result, or any number in the chapter, to see where it came from.`,
+    summary: (done: number, all: number) => `Hypotheses with a result: ${done === all ? "all of them" : `${done} of ${all}`}. Press any result, or any number in the chapter, to see where it came from.`,
     save: "Save the chapter in Word",
     whole: "Open the whole chapter",
     again: "Draw a new map",
@@ -379,7 +379,7 @@ const ar: typeof en = {
     stop: "توقف بعد هذا التحليل",
   },
   results: {
-    summary: (n) => `${n === 1 ? "اكتمل تحليل واحد" : n === 2 ? "اكتمل تحليلان" : `اكتملت ${analyses(n)}`}. اضغط أي نتيجة أو أي رقم في الفصل لترى مصدره.`,
+    summary: (done, all) => `فرضيات لها نتيجة: ${done === all ? "كلها" : `${done} من ${all}`}. اضغط أي نتيجة أو أي رقم في الفصل لترى مصدره.`,
     save: "احفظ الفصل في Word",
     whole: "افتح الفصل كاملًا",
     again: "ارسم خريطة جديدة",

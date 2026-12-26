@@ -141,7 +141,7 @@ export const MapResults: React.FC<{
         <div>
           <h1 className="page-title">{thesisMapText[locale].title}</h1>
           <p className="page-subtitle">
-            {t.summary(new Set(tested.flatMap((e) => e.linked.map((l) => l.item.id))).size)}{" "}
+            {t.summary(tested.length, entries.length)}{" "}
             {needs > 0 && (
               <button type="button" className="link" onClick={() => document.getElementById("chapter-needs")?.scrollIntoView?.({ behavior: "smooth", block: "start" })}>
                 {chapterNeedsText[locale].count(needs)}
