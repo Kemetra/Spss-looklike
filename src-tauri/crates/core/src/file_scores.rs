@@ -283,8 +283,6 @@ fn checked(
         _ => USUAL_SHARE,
     };
     let key = |j: usize| data.summary.columns[keys[j]].key.clone();
-    let differing_total = differing.len();
-    differing.truncate(MAX_LISTED);
     Some(FoundScore {
         column: data.summary.columns[column].key.clone(),
         items: fit.items.iter().map(|i| key(i.0)).collect(),
@@ -299,8 +297,8 @@ fn checked(
         short,
         codes_counted: 0,
         unturned: vec![],
+        differing_total: differing.len(),
         differing,
-        differing_total,
     })
 }
 
@@ -440,6 +438,10 @@ pub fn look(data: &Dataset) -> Found {
     scores.extend(of_scores);
     let place = |s: &FoundScore| data.index_of(&s.column);
     scores.sort_by_key(place);
+    // All of them were needed until here, to know in whose score a code counts.
+    scores
+        .iter_mut()
+        .for_each(|s| s.differing.truncate(MAX_LISTED));
     Found { copies, scores }
 }
 

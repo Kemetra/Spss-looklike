@@ -3,7 +3,8 @@
 
 use crate::error::{CoreError, CoreResult};
 use crate::file_scores::Found;
-use calamine::{open_workbook_auto_from_rs, Data, Reader};
+use crate::table_side;
+use calamine::{open_workbook_auto_from_rs, Data, Range, Reader};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
@@ -16,8 +17,8 @@ use crate::order::{has_order, numbered};
 use crate::prepare::{ExcludedPeople, Origin, Preparation};
 use crate::security::Contents;
 use crate::table_file::{
-    content, hidden_rows, names_below, notice, short_names, split, unmarked_utf16, Content,
-    Noticed, Reading, Table,
+    content, hidden_rows, names_below, notice, short_names, split, unmarked_utf16, without_result,
+    Content, Noticed, Reading, Table,
 };
 use crate::written_numbers::{with_unit, Commas, DoubtfulNumber, Writing};
 
@@ -353,7 +354,16 @@ fn read_table_file(
     // These two say something about SPSS files only.
     (reading.arabic_letters, reading.label_names) = (false, false);
     let ending = extension(path);
-    let cells = read_cells(&ending, &bytes, sheet, encoding, propose, cell_text)?;
+    let mut cells = read_cells(
+        &ending, &bytes, sheet, encoding, propose, looking, cell_text,
+    )?;
+    let on_its_side = looking && !reading.turned && table_side::on_its_side(&cells.grid);
+    if reading.turned {
+        cells.no_result = table_side::turned_places(&cells);
+        cells.grid = table_side::turn(&cells.grid, cells.first_column);
+        // The rows of the file are questions now, and an empty question shows by itself.
+        cells.hidden.clear();
+    }
     // The person can have said that there are no names.
     if propose && reading.header != Some(0) {
         reading.header = names_below(&cells.grid);
@@ -370,12 +380,19 @@ fn read_table_file(
     } else {
         (split(cells.grid, reading.header)?, Noticed::default())
     };
+    noticed.on_its_side = on_its_side;
+    if reading.turned {
+        table_side::name_the_people(&mut table.names);
+    }
     reading.header = table.header;
     let people = table.rows.len() - table.below;
     let below: Vec<usize> = table.rows[people..].iter().map(|(n, _)| *n).collect();
     reading.without_end |= propose && !below.is_empty();
     if reading.without_end {
         table.rows.truncate(people);
+    }
+    if looking {
+        noticed.without_result = without_result(&cells.no_result, &table);
     }
     let mut dataset = build_dataset(
         table,
@@ -448,12 +465,84 @@ pub fn read_limited(path: &Path) -> CoreResult<Vec<u8>> {
 /// The filled and empty rows of a file, each with its number in the spreadsheet.
 pub(crate) type Grid = Vec<(usize, Vec<String>)>;
 
+struct Sheet {
+    name: String,
+    grid: Grid,
+    /// How many empty columns stand before the first one.
+    first_column: usize,
+    no_result: Vec<NoResult>,
+}
+
+/// A cell with a formula and no result. It is read as empty.
+pub(crate) struct NoResult {
+    pub row: usize,
+    /// Its place in the row of the grid.
+    pub column: usize,
+    /// What Excel wrote instead, such as "#DIV/0!". Nothing when the formula was never calculated.
+    pub error: String,
+}
+
+/// The cells of a sheet for which Excel wrote an error.
+fn errors(range: &Range<Data>) -> impl Iterator<Item = NoResult> + '_ {
+    let first = range.start().map_or(1, |(row, _)| row as usize + 1);
+    range.used_cells().filter_map(move |(row, column, cell)| {
+        let Data::Error(error) = cell else {
+            return None;
+        };
+        Some(NoResult {
+            row: first + row,
+            column,
+            error: error.to_string(),
+        })
+    })
+}
+
+/// Formulas that no program calculated yet, as in a file that a script wrote. The whole column looks empty
+/// then, so the formulas are only read when there is such a column.
+fn never_calculated(
+    range: &Range<Data>,
+    formulas: impl FnOnce() -> Option<Range<String>>,
+) -> Vec<NoResult> {
+    let has_values = |c: &usize| {
+        range
+            .rows()
+            .filter(|r| r[*c] != Data::Empty)
+            .nth(2)
+            .is_some()
+    };
+    let columns: Vec<usize> = (0..range.width()).filter(|c| !has_values(c)).collect();
+    let (Some((top, left)), true) = (range.start(), range.height() > 3 && !columns.is_empty())
+    else {
+        return vec![];
+    };
+    let Some(formulas) = formulas() else {
+        return vec![];
+    };
+    let is_open = |row: usize, column: usize| {
+        let at = (top + row as u32, left + column as u32);
+        formulas.get_value(at).is_some_and(|f| !f.is_empty())
+    };
+    let rows = range.rows().enumerate();
+    rows.flat_map(|(row, cells)| {
+        let columns = columns.iter().copied();
+        columns
+            .filter(move |c| cells[*c] == Data::Empty && is_open(row, *c))
+            .map(move |column| NoResult {
+                row: top as usize + 1 + row,
+                column,
+                error: String::new(),
+            })
+    })
+    .collect()
+}
+
 fn read_workbook(
     bytes: &[u8],
     sheet: Option<&str>,
     skip_covers: bool,
+    looking: bool,
     cell_text: fn(&Data) -> String,
-) -> CoreResult<(Grid, Option<String>, Vec<String>)> {
+) -> CoreResult<(Sheet, Vec<String>)> {
     let refused = |e: calamine::Error| match e.to_string().to_lowercase() {
         e if e.contains("password") => CoreError::data("file_password", ""),
         e => CoreError::data("file_damaged", e),
@@ -483,8 +572,8 @@ fn read_workbook(
         {
             return Err(CoreError::data("too_many_cells", ""));
         }
-        let first = range.start().map_or(1, |(row, _)| row as usize + 1);
-        let grid: Grid = (first..)
+        let (first, column) = range.start().unwrap_or_default();
+        let grid: Grid = (first as usize + 1..)
             .zip(range.rows())
             .map(|(number, row)| (number, row.iter().map(cell_text).collect()))
             .collect();
@@ -494,14 +583,31 @@ fn read_workbook(
             };
             grid.iter().filter(wide).count()
         };
-        if skip_covers && (1..).contains(&filled(1)) && filled(2) < 3 {
-            cover = cover.or(Some((grid, name)));
-        } else if filled(1) > 0 {
-            return Ok((grid, Some(name), sheets));
+        if filled(1) == 0 {
+            continue;
         }
+        let is_cover = skip_covers && filled(2) < 3;
+        // Only the first look at a file speaks of them, and formulas take as long to read as the values.
+        let mut no_result = vec![];
+        if looking {
+            no_result.extend(errors(&range));
+            no_result.extend(never_calculated(&range, || {
+                book.worksheet_formula(&name).ok()
+            }));
+        }
+        let sheet = Sheet {
+            no_result,
+            first_column: column as usize,
+            grid,
+            name,
+        };
+        if !is_cover {
+            return Ok((sheet, sheets));
+        }
+        cover = cover.or(Some(sheet));
     }
-    if let Some((grid, name)) = cover {
-        return Ok((grid, Some(name), sheets));
+    if let Some(sheet) = cover {
+        return Ok((sheet, sheets));
     }
     Err(CoreError::data(
         if sheet.is_some() {
@@ -582,6 +688,10 @@ pub(crate) struct Cells {
     pub encoding: Option<String>,
     /// Rows that the spreadsheet does not show.
     pub hidden: Vec<usize>,
+    /// How many empty columns stand before the first one.
+    pub first_column: usize,
+    /// Looked for only when the person looks at the file.
+    pub no_result: Vec<NoResult>,
 }
 
 pub(crate) fn read_cells(
@@ -590,16 +700,18 @@ pub(crate) fn read_cells(
     sheet: Option<&str>,
     encoding: Option<&str>,
     skip_covers: bool,
+    looking: bool,
     cell_text: fn(&Data) -> String,
 ) -> CoreResult<Cells> {
     Ok(match content(extension, bytes)? {
         Content::Workbook(bytes) => {
-            let (grid, sheet, sheets) = read_workbook(&bytes, sheet, skip_covers, cell_text)?;
-            let hidden = sheet.as_ref().map(|s| hidden_rows(&bytes, s));
+            let (read, sheets) = read_workbook(&bytes, sheet, skip_covers, looking, cell_text)?;
             Cells {
-                hidden: hidden.unwrap_or_default(),
-                grid,
-                sheet,
+                hidden: hidden_rows(&bytes, &read.name),
+                first_column: read.first_column,
+                no_result: read.no_result,
+                grid: read.grid,
+                sheet: Some(read.name),
                 sheets,
                 semicolons: false,
                 encoding: None,
@@ -609,6 +721,8 @@ pub(crate) fn read_cells(
             let (grid, semicolons, used) = read_delimited(&bytes, encoding)?;
             Cells {
                 hidden: vec![],
+                first_column: 0,
+                no_result: vec![],
                 grid,
                 sheet: None,
                 sheets: vec![],

@@ -1,12 +1,12 @@
 //! What a chosen file really is, and where the table inside it begins. A file can carry the wrong
 //! ending, come packed in a zip, have titles above the names of its columns, or have no names at all.
 
-use crate::dataset::{file_name, is_missing, Grid, MAX_FILE_BYTES};
+use crate::dataset::{file_name, is_missing, Grid, NoResult, MAX_FILE_BYTES};
 use crate::error::{CoreError, CoreResult};
 use crate::written_numbers::{alone, shows_decimal_comma};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read};
 use std::path::Path;
 
@@ -31,6 +31,9 @@ pub struct Reading {
     /// with this number knew it. 0: by the alphabet.
     #[serde(skip_serializing_if = "is_alphabet")]
     pub answer_order: u8,
+    /// Each question of the file stands in a row and each person in a column, so the table is turned round.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub turned: bool,
     /// An SPSS file that does not say which letters it uses has Arabic ones.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub arabic_letters: bool,
@@ -221,7 +224,7 @@ pub(crate) struct Table {
     pub below: usize,
 }
 
-fn filled(row: &[String]) -> usize {
+pub(crate) fn filled(row: &[String]) -> usize {
     row.iter().filter(|c| !c.is_empty()).count()
 }
 
@@ -308,6 +311,47 @@ pub struct Noticed {
     pub below: Vec<TopRow>,
     /// How many columns stand under a question that they share, whether their names are short or not.
     pub under_one_question: usize,
+    /// The questions seem to stand in the rows and the people in the columns.
+    pub on_its_side: bool,
+    pub without_result: Vec<WithoutResult>,
+}
+
+/// Cells of one column that hold a formula and no result. They count as empty.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WithoutResult {
+    pub column: String,
+    /// What Excel wrote instead, such as "#DIV/0!". Nothing when the formulas were never calculated.
+    pub error: String,
+    pub cells: usize,
+    /// The first rows of them.
+    pub rows: Vec<usize>,
+}
+
+/// The cells without a result among the people of the table, by column.
+pub(crate) fn without_result(cells: &[NoResult], table: &Table) -> Vec<WithoutResult> {
+    let people: BTreeSet<usize> = table.rows.iter().map(|(n, _)| *n).collect();
+    let mut found: BTreeMap<(usize, &str), Vec<usize>> = BTreeMap::new();
+    for cell in cells.iter().filter(|c| people.contains(&c.row)) {
+        found
+            .entry((cell.column, &cell.error))
+            .or_default()
+            .push(cell.row);
+    }
+    let about = |((column, error), mut rows): ((usize, &str), Vec<usize>)| {
+        let name = table.names.get(column).map(|n| n.trim());
+        let name = name.filter(|n| !n.is_empty()).map(String::from);
+        rows.sort_unstable();
+        let cells = rows.len();
+        rows.truncate(FIRST_ROWS);
+        WithoutResult {
+            column: name.unwrap_or_else(|| format!("({})", column + 1)),
+            error: error.to_string(),
+            cells,
+            rows,
+        }
+    };
+    found.into_iter().map(about).collect()
 }
 
 /// A file that is looked at before it is used.
@@ -320,6 +364,7 @@ pub struct DatasetLook {
 }
 
 const TOP_ROWS: usize = 12;
+const FIRST_ROWS: usize = 3;
 const TOP_CELLS: usize = 4;
 /// Rows that are looked at to learn what the table is like.
 const LOOKED_AT: usize = 200;
@@ -362,7 +407,7 @@ fn are_names(row: &[String], below: &[&(usize, Vec<String>)]) -> bool {
     numbers * 2 < filled(row) && again * 10 <= filled(row)
 }
 
-fn is_number(cell: &str) -> bool {
+pub(crate) fn is_number(cell: &str) -> bool {
     alone(cell).is_some()
 }
 
@@ -706,5 +751,7 @@ pub(crate) fn notice(grid: &Grid, table: &Table, asks: bool) -> Noticed {
             .map(as_row)
             .collect(),
         under_one_question: 0,
+        on_its_side: false,
+        without_result: vec![],
     }
 }

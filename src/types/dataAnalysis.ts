@@ -263,6 +263,8 @@ export interface Reading {
   shortNames?: boolean;
   /** Answers in words are numbered in the order that they have by themselves, as the app with this number knew it. Without it: by the alphabet. */
   answerOrder?: number;
+  /** Each question of the file stands in a row and each person in a column, so the table is turned round. */
+  turned?: boolean;
   /** An old SPSS file that does not say which letters it uses has Arabic ones. */
   arabicLetters?: boolean;
   /** The columns of an SPSS file are called by their questions, and not `a1` or `sex`. */
@@ -291,6 +293,18 @@ export interface Noticed {
   below: { number: number; cells: string[] }[];
   /** How many columns stand under a question that they share, whether their names are short or not. */
   underOneQuestion: number;
+  /** The questions seem to stand in the rows and the people in the columns. */
+  onItsSide?: boolean;
+  /** Cells with a formula and no result, by column. They count as empty. */
+  withoutResult?: WithoutResult[];
+}
+export interface WithoutResult {
+  column: string;
+  /** What Excel wrote instead, such as "#DIV/0!". Empty when the formulas were never calculated. */
+  error: string;
+  cells: number;
+  /** The first rows of them. */
+  rows: number[];
 }
 export type DatasetLook = DatasetSummary & { noticed: Noticed };
 

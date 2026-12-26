@@ -23,7 +23,8 @@ describe("the data files of a thesis", () => {
     const again = parked(one, session("C:\\T\\f.sav", { reading: byQuestion }));
     expect(again.all).toHaveLength(1);
     expect(isGlance(again.all[0])).toBe(true);
-    // Other letters make other names and other answers.
+    // Other letters make other names and other answers, and a turned table has other rows.
+    expect(parked(one, session("C:\\T\\f.sav", { reading: { header: null, decimalComma: false, turned: true } })).all).toHaveLength(2);
     expect(parked(one, session("C:\\T\\f.sav", { reading: { ...byQuestion, arabicLetters: true } })).all).toHaveLength(2);
   });
 

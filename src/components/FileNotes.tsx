@@ -2,7 +2,7 @@ import React from "react";
 import { useI18n } from "../i18n";
 import { importText } from "../i18n/import";
 import { oldFileText } from "../i18n/oldFile";
-import type { DatasetSummary, ReadAs, Reading } from "../types/dataAnalysis";
+import type { DatasetSummary, ReadAs, Reading, WithoutResult } from "../types/dataAnalysis";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import type { useOutputs } from "../views/useOutputs";
 
@@ -11,8 +11,24 @@ type Session = ReturnType<typeof useDataAnalysis>;
 const PLAIN: Reading = { header: null, decimalComma: false };
 
 type Look = NonNullable<Session["look"]>;
+/** So many columns with formulas and no result are named. */
+const NAMED = 3;
 const readAgain = ({ path, summary: { sheet, encoding, reading } }: Look, lookAt: Session["lookAt"]) => (change: Partial<Reading>) =>
   lookAt(path, { sheet, encoding, reading: { ...PLAIN, ...reading, ...change } } satisfies ReadAs);
+
+/** How a spreadsheet calls a column: 1 is A, 27 is AA. */
+export const columnLetters = (n: number): string => (n > 26 ? columnLetters(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(65 + ((n - 1) % 26));
+
+/** Reads the table on its other side. */
+export const TurnRound: React.FC<{ summary: Pick<DatasetSummary, "sheet" | "encoding" | "reading">; path: string; busy: boolean; turnRound: Session["turnRound"]; quiet?: boolean }> = ({ summary, path, busy, turnRound, quiet }) => {
+  const { locale } = useI18n();
+  const t = importText[locale];
+  return (
+    <button type="button" className={quiet ? "link" : "btn btn-sm"} disabled={busy} onClick={() => turnRound(path, summary)}>
+      {summary.reading?.turned ? t.turnBack : quiet ? t.turnQuiet : t.turn}
+    </button>
+  );
+};
 
 export const isSpss = (fileName: string) => /\.z?sav$/i.test(fileName);
 
@@ -33,16 +49,31 @@ export const NamesNote: React.FC<{ data: DatasetSummary; busy: boolean; onName: 
 };
 
 /** Above the first rows of a file: where its table starts, and what in it needs the person's word. */
-export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, busy, lookAt } }) => {
+export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, busy, lookAt, turnRound } }) => {
   const { locale } = useI18n();
   const t = importText[locale];
   if (!look) return null;
   const { reading, noticed } = look.summary;
-  const { top, namesRow, startsWithPerson, withComma, below, underOneQuestion } = noticed;
+  const { top, namesRow, startsWithPerson, withComma, below, underOneQuestion, onItsSide, withoutResult = [] } = noticed;
+  const turned = reading?.turned ?? false;
   const questions = [...new Set(look.summary.columns.flatMap((c) => c.question ?? []))];
   const again = readAgain(look, lookAt);
   const off = busy !== null;
   const comma = locale === "ar" ? "، " : ", ";
+  const rowSaid = ({ number, cells }: { number: number; cells: string[] }) => {
+    const words = `\u2068${cells.slice(0, 3).join(comma)}\u2069`;
+    return turned ? t.belowColumn(columnLetters(number), words) : t.belowRow(number, words);
+  };
+  const errors = withoutResult.filter((w) => w.error);
+  const notCalculated = withoutResult.filter((w) => !w.error);
+  const cellsOf = (columns: WithoutResult[]) => {
+    const one = ({ column, error, cells, rows }: WithoutResult) => {
+      const places = rows.map((n) => (turned ? columnLetters(n) : n)).join(comma);
+      return t.inCells(`\u2068${column}\u2069`, (turned ? t.inColumns : t.inRows)(places, cells, rows.length), error && `\u2068${error}\u2069`);
+    };
+    const others = columns.length - NAMED;
+    return [...columns.slice(0, NAMED).map(one), ...(others > 0 ? [t.moreColumns(others)] : [])].join(comma);
+  };
   const button = (label: string, change: Partial<Reading>) => (
     <button type="button" className="btn btn-sm" disabled={off} onClick={() => again(change)}>
       {label}
@@ -50,16 +81,22 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
   );
   return (
     <>
-      {startsWithPerson && (
+      {(onItsSide || turned) && (
+        <div className={`callout row-wrap${turned ? "" : " callout-warn"}`}>
+          <span>{turned ? t.turned : t.onItsSide}</span>
+          <TurnRound summary={look.summary} path={look.path} busy={off} turnRound={turnRound} />
+        </div>
+      )}
+      {startsWithPerson && !onItsSide && (
         <div className="callout callout-warn row-wrap">
           <span>{t.isPerson}</span>
           {button(t.hasNoNames, { header: 0 })}
         </div>
       )}
       {namesRow === 0 && top.length > 0 && <p className="callout">{t.noNames}</p>}
-      {namesRow !== null && namesRow > (top[0]?.number ?? namesRow) && <p className="callout">{t.startedAt(namesRow)}</p>}
+      {namesRow !== null && namesRow > (top[0]?.number ?? namesRow) && !turned && <p className="callout">{t.startedAt(namesRow)}</p>}
       {/* Until the names are right, the question would call a column after somebody's answer. */}
-      {withComma && !startsWithPerson && (
+      {withComma && !startsWithPerson && !onItsSide && (
         <div className="callout callout-warn row-wrap">
           <span>{t.comma(withComma.column, withComma.example, withComma.example.replace(/[,،]/, "."))}</span>
           {button(t.commaYes, { decimalComma: true })}
@@ -79,9 +116,19 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
       )}
       <NamesNote data={look.summary} busy={off} onName={(labelNames) => again({ labelNames })} />
       {reading?.arabicLetters && <p className="callout">{oldFileText[locale].oldLetters}</p>}
+      {!onItsSide &&
+        [errors, notCalculated].map(
+          (columns, i) =>
+            columns.length > 0 && (
+              <div key={i} className="callout callout-warn row-wrap">
+                <span>{(columns === errors ? t.errors : t.notCalculated)(cellsOf(columns))}</span>
+                {button(t.readAgain, {})}
+              </div>
+            ),
+        )}
       {below.length > 0 && (
         <div className={`callout row-wrap${reading?.withoutEnd ? "" : " callout-warn"}`}>
-          <span>{(reading?.withoutEnd ? t.below : t.belowCounted)(below.map((r) => t.belowRow(r.number, `\u2068${r.cells.slice(0, 3).join(comma)}\u2069`)).join(comma))}</span>
+          <span>{(reading?.withoutEnd ? t.below : t.belowCounted)(below.map(rowSaid).join(comma), turned)}</span>
           {button(reading?.withoutEnd ? t.belowPeople : t.belowLeave, { withoutEnd: !reading?.withoutEnd })}
         </div>
       )}
@@ -90,24 +137,29 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
 };
 
 /** The row that holds the names of the columns, to choose another one. */
-export const NamesRow: React.FC<{ session: Session }> = ({ session: { look, busy, lookAt } }) => {
+export const NamesRow: React.FC<{ session: Session }> = ({ session: { look, busy, lookAt, turnRound } }) => {
   const { locale } = useI18n();
   const t = importText[locale];
   if (!look || look.summary.noticed.top.length === 0) return null;
-  const { top, namesRow } = look.summary.noticed;
+  const { top, namesRow, onItsSide } = look.summary.noticed;
+  const turned = look.summary.reading?.turned ?? false;
+  const called = (number: number, words: string) => (turned ? t.column(columnLetters(number), words) : t.row(number, words));
   return (
-    <label className="row-wrap sheet-meta">
-      {t.namesIn}
-      <select className="select da-names" value={namesRow ?? ""} disabled={busy !== null} onChange={(e) => readAgain(look, lookAt)({ header: Number(e.target.value) })}>
-        {top.map(({ number, cells }) => (
-          <option key={number} value={number}>
-            {t.row(number, cells.join(locale === "ar" ? "، " : ", "))}
-          </option>
-        ))}
-        {namesRow !== null && namesRow > 0 && !top.some((r) => r.number === namesRow) && <option value={namesRow}>{t.row(namesRow, "")}</option>}
-        <option value={0}>{t.hasNoNames}</option>
-      </select>
-    </label>
+    <div className="row-wrap">
+      <label className="row-wrap sheet-meta">
+        {t.namesIn}
+        <select className="select da-names" value={namesRow ?? ""} disabled={busy !== null} onChange={(e) => readAgain(look, lookAt)({ header: Number(e.target.value) })}>
+          {top.map(({ number, cells }) => (
+            <option key={number} value={number}>
+              {called(number, cells.join(locale === "ar" ? "، " : ", "))}
+            </option>
+          ))}
+          {namesRow !== null && namesRow > 0 && !top.some((r) => r.number === namesRow) && <option value={namesRow}>{called(namesRow, "")}</option>}
+          <option value={0}>{t.hasNoNames}</option>
+        </select>
+      </label>
+      {!turned && !onItsSide && <TurnRound quiet summary={look.summary} path={look.path} busy={busy !== null} turnRound={turnRound} />}
+    </div>
   );
 };
 

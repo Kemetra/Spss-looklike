@@ -322,6 +322,7 @@ it("takes the questions and the short names of one SPSS file for one place", () 
   const byQuestion = { header: null, decimalComma: false, labelNames: true };
   expect(at(byQuestion)).toBe(at());
   expect(at({ ...byQuestion, arabicLetters: true })).not.toBe(at());
+  expect(at({ header: null, decimalComma: false, turned: true })).not.toBe(at());
 });
 
 it("reads another table than the one of the results as a new one", async () => {
@@ -331,6 +332,7 @@ it("reads another table than the one of the results as a new one", async () => {
   const proposal = { header: null, decimalComma: true, propose: true };
   // The names stay as short, or as long, as they were in the work that is repeated.
   expect(proposed({ header: null, decimalComma: true, shortNames: true })).toEqual({ ...proposal, shortNames: true });
+  expect(proposed({ header: 2, decimalComma: true, turned: true })).toEqual({ ...proposal, turned: true });
   openFile.mockClear().mockRejectedValueOnce("data_error|sheet_not_found|Data").mockResolvedValueOnce(old);
   await act(() => r.current.open(source, { sheet: "Data", reading }, { ...step({}).made.work, reading }));
   expect(asked()).toEqual([["Data", reading], [null, proposal]]);
