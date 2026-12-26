@@ -6,6 +6,7 @@ use thesis_studio_core::export_docs::{simple_docx, SimpleDoc};
 use thesis_studio_core::export_pdf::pdf;
 use thesis_studio_core::export_xlsx::workbook;
 use thesis_studio_core::look::Look;
+use thesis_studio_core::service::AppService;
 
 /// One black dot.
 const DOT: &str =
@@ -130,4 +131,34 @@ fn a_very_long_text_does_not_make_a_row_that_excel_refuses() {
         .map(|h| h.split('"').next().unwrap().parse::<f64>().unwrap())
         .fold(0.0, f64::max);
     assert!((300.0..=409.0).contains(&highest), "{highest}");
+}
+
+/// A drawing that the page made is saved as it is, and nothing else can be written this way.
+#[test]
+fn a_drawing_is_saved_as_svg_and_png() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let svc = AppService::open_in_memory(None).unwrap();
+    let drawing =
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16cm"><text>متوسط</text></svg>"#;
+
+    svc.save_picture(&path("رسم.svg"), drawing).unwrap();
+    assert_eq!(std::fs::read_to_string(path("رسم.svg")).unwrap(), drawing);
+    svc.save_picture(&path("a.PNG"), DOT).unwrap();
+    let engine = base64::engine::general_purpose::STANDARD;
+    assert_eq!(
+        std::fs::read(path("a.PNG")).unwrap(),
+        engine.decode(DOT).unwrap()
+    );
+
+    for (name, data) in [
+        ("a.html", drawing),
+        ("a", drawing),
+        ("b.svg", "<script>"),
+        ("b.svg", DOT),
+        ("b.png", drawing),
+    ] {
+        assert!(svc.save_picture(&path(name), data).is_err(), "{name}");
+        assert!(!std::path::Path::new(&path(name)).exists(), "{name}");
+    }
 }

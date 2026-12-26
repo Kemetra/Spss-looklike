@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ArrowLeft, ArrowRight, Download, Expand, Maximize, Minus, Plus, RotateCcw, Shrink, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Expand, Maximize, Minus, Plus, RotateCcw, Shrink, X } from "lucide-react";
 import { useI18n } from "../../i18n";
 import type { Estimate, Fact, ModelView } from "../../views/modelView";
-import { nameLines } from "../ForestFigure";
-import { pngFile, svgFile } from "../pictureFile";
+import { inLines } from "../Words";
+import { svgFile } from "../pictureFile";
+import { SaveDrawing } from "../SaveDrawing";
 import { useRoom } from "../useRoom";
 import { boundsOf, joinedCurve, placeLabels, placeModel, route, toItem, type Box, type Curve, type ModelLayout } from "./layout";
 import "../../styles/explorer.css";
@@ -77,10 +78,8 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   const [moved, setMoved] = useState<Record<string, Record<number, [number, number]>>>({});
   const [zoom, setZoom] = useState<{ k: number; x: number; y: number } | null>(null);
   const [large, setLarge] = useState(false);
-  const [saving, setSaving] = useState<"busy" | "failed" | null>(null);
   const drawing = useRef<SVGSVGElement | null>(null);
   const content = useRef<SVGGElement | null>(null);
-  const menu = useRef<HTMLDetailsElement | null>(null);
 
   const [measure, space] = useRoom<HTMLDivElement>();
   const room = { w: Math.max(200, space?.w ?? 640), h: Math.max(200, space?.h ?? 420) };
@@ -213,29 +212,19 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   const dim = (on: boolean | undefined) => (lit && !on ? "is-dim" : "");
 
   // ---- Files
-  const save = async (kind: "svg" | "png", dpi = 300) => {
-    menu.current?.removeAttribute("open");
-    if (!drawing.current || !content.current) return;
-    setSaving("busy");
+  const take = async () => {
+    if (!drawing.current || !content.current) throw new Error("nothing to save");
+    const [was, wasOver] = [picked, over];
+    // Nothing is faded in a file.
+    flushSync(() => {
+      setPicked(null);
+      setOver(null);
+    });
     try {
-      const [was, wasOver] = [picked, over];
-      // Nothing is faded in a file.
-      flushSync(() => {
-        setPicked(null);
-        setOver(null);
-      });
-      const svg = await svgFile(drawing.current, name, frame, content.current);
+      return await svgFile(drawing.current, name, frame, content.current);
+    } finally {
       setPicked(was);
       setOver(wasOver);
-      const file = kind === "svg" ? new Blob([svg], { type: "image/svg+xml" }) : new Blob([(await pngFile(svg, 16, dpi)) as BlobPart], { type: "image/png" });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = `${name.replace(/[\\/:*?"<>|]+/g, " ").trim()}.${kind}`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-      setSaving(null);
-    } catch {
-      setSaving("failed");
     }
   };
 
@@ -353,7 +342,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           )}
           {axes.map((box, i) => {
             const a = view.axes[i];
-            const lines = nameLines(a.name, 17);
+            const lines = inLines(a.name, box.w - 34, 2, 14.5, 600);
             const all = lines.length + (a.r2 && !wide ? 1 : 0);
             return (
               <g key={i} className={`xp-axis ${dim(lit?.axes.has(i))} ${picked?.what === "axis" && picked.i === i ? "is-on" : ""}`} aria-label={`${a.name}${a.r2 ? `, R² ${a.r2}` : ""}`} {...press({ what: "axis", i })} onPointerDown={(e) => drag(e, i)}>
@@ -583,40 +572,11 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             </select>
           </label>
         )}
-        <details
-          ref={menu}
-          className="xp-save"
-          onToggle={(e) => e.currentTarget.open && e.currentTarget.querySelector("button")?.focus()}
-          onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && e.currentTarget.removeAttribute("open")}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape" || !e.currentTarget.open) return;
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget.open = false;
-            e.currentTarget.querySelector("summary")?.focus();
-          }}
-        >
-          <summary className="btn btn-sm" title={tx("Save the drawing", "احفظ الرسم")}>
-            <Download size={15} aria-hidden="true" />
-            <span>{saving === "busy" ? tx("Saving…", "جارٍ الحفظ…") : tx("Save the drawing", "احفظ الرسم")}</span>
-          </summary>
-          <div>
-            <button type="button" onClick={() => save("svg")}>
-              <strong>SVG</strong> {tx("sharp at any size", "حاد بأي حجم")}
-            </button>
-            <button type="button" onClick={() => save("png", 300)}>
-              <strong>PNG 300 DPI</strong> {tx("16 cm wide", "بعرض 16 سم")}
-            </button>
-            <button type="button" onClick={() => save("png", 600)}>
-              <strong>PNG 600 DPI</strong> {tx("16 cm wide", "بعرض 16 سم")}
-            </button>
-          </div>
-        </details>
+        <SaveDrawing name={name} take={take} drawing={() => drawing.current} units={frame.w} />
         <button type="button" className="btn btn-sm" title={large ? undefined : tx("Whole window", "ملء النافذة")} onClick={() => (setLarge(!large), setZoom(null))}>
           {large ? <Shrink size={15} aria-hidden="true" /> : <Expand size={15} aria-hidden="true" />}
           <span>{large ? tx("Back to the page", "ارجع إلى الصفحة") : tx("Whole window", "ملء النافذة")}</span>
         </button>
-        {saving === "failed" && <span role="status">{tx("The drawing was not saved.", "لم يُحفظ الرسم.")}</span>}
       </div>
       <div className="xp-body">
         {canvas}

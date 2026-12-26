@@ -566,6 +566,10 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map(|()| Value::Null)
                 .map_err(|e| e.to_string())
         }
+        "save_picture" => svc
+            .save_picture(&req_s("destPath")?, &req_s("data")?)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_string()),
         "export_slides" => {
             let deck = serde_json::from_value(args.get("deck").cloned().ok_or("Missing deck")?)
                 .map_err(|e| e.to_string())?;

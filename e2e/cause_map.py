@@ -40,7 +40,7 @@ def main():
             overflow = lambda: page.evaluate("document.documentElement.scrollWidth > innerWidth || document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
             result = page.locator("section[aria-label='النتيجة']")
             canvas = page.locator("svg.diagram-edit")
-            box = lambda name: canvas.locator(".diagram-node", has=page.locator(f".diagram-text[title='{name}']"))
+            box = lambda name: canvas.locator(f".diagram-node[data-name='{name}']")
             arrows = canvas.locator(".diagram-grip")
 
             def centre(locator):

@@ -1,3 +1,6 @@
+import { api, pickSaveFileDialog } from "../api/client";
+import { cleanFileName } from "../views/outputExport";
+
 /** Drawings as files that stand on their own: lines that stay sharp at any size, and dots with a size on paper. */
 
 /** What a drawing needs from the styles of the app, written on each of its parts. */
@@ -31,7 +34,9 @@ async function lettersOf(families: Set<string>, text: string): Promise<string> {
       const url = /url\(["']?([^"')]+)["']?\)/.exec(rule.cssText);
       if (!url || !families.has(family) || !covers(rule.style.getPropertyValue("unicode-range"))) continue;
       const data = url[1].startsWith("data:") ? url[1] : await base64(await (await fetch(new URL(url[1], sheet.href ?? document.baseURI))).blob());
-      faces.push(rule.cssText.replace(url[0], `url("${data}")`));
+      // The rule may name the same letters a second time, in an older kind of file that a picture cannot load.
+      const says = ["font-weight", "font-style", "unicode-range"].flatMap((name) => (rule.style.getPropertyValue(name) ? [`${name}:${rule.style.getPropertyValue(name)}`] : []));
+      faces.push(`@font-face{font-family:"${family}";${says.join(";")};src:url("${data}")}`);
     }
   }
   return faces.join("\n");
@@ -189,6 +194,34 @@ export function withDpi(png: Uint8Array, dpi: number): Uint8Array {
   out.set(part, after);
   out.set(png.subarray(after), after + part.length);
   return out;
+}
+
+/** An SVG file that is `cm` wide on paper. */
+export const sizedSvg = (svg: string, cm: number) =>
+  svg.replace(/ width="([\d.]+)" height="([\d.]+)"/, (_, w, h) => ` width="${cm}cm" height="${Number(((cm * Number(h)) / Number(w)).toFixed(3))}cm"`);
+
+/** How large the smallest letters of a drawing are, as a share of its width. `units`: the width of the part that is saved. */
+export function smallestLetters(drawing: SVGSVGElement, units = roomy(drawing).w): number | null {
+  const sizes = [...drawing.querySelectorAll("text")].filter((t) => t.textContent && !t.closest("[data-screen]")).map((t) => parseFloat(getComputedStyle(t).fontSize));
+  return sizes.length > 0 && units > 0 ? Math.min(...sizes) / units : null;
+}
+
+/** Writes a picture where the person says, and gives the name of the file. Null when they changed their mind. */
+export async function keepPicture(ask: string, name: string, kind: "svg" | "png", picture: string | Uint8Array): Promise<string | null> {
+  const first = `${cleanFileName(name.replace(/:\s/g, " - "))}.${kind}`;
+  const file = new Blob([picture as BlobPart], { type: kind === "svg" ? "image/svg+xml" : "image/png" });
+  if (api.isTauri()) {
+    const dest = await pickSaveFileDialog(ask, first, kind);
+    if (!dest) return null;
+    await api.savePicture(dest, typeof picture === "string" ? picture : (await base64(file)).split(",")[1]);
+    return dest.split(/[\\/]/).pop() ?? dest;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = first;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  return first;
 }
 
 /** An SVG file as a PNG that is `cm` wide on paper. */

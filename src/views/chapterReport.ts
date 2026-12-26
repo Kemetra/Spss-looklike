@@ -78,8 +78,8 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
     return {
       numbers,
       put: () => {
-        // Each drawing of a result stands once, before its tables.
-        if (wanted.length > 0 && !drawn.has(item.id)) (report.figures ?? []).forEach((figure) => blocks.push({ type: "figure", figure, name: nameOf(numberOf(++figures), drawing) }));
+        // Each drawing of a result stands once, before its tables. One that only repeats another stays out.
+        if (wanted.length > 0 && !drawn.has(item.id)) (report.figures ?? []).filter((f) => !f.again).forEach((figure) => blocks.push({ type: "figure", figure, name: nameOf(numberOf(++figures), drawing) }));
         drawn.add(item.id);
         for (const { id, table } of wanted) if (!placed.has(id)) placed.set(id, put(table, about));
         for (const note of notesOf(item.result)) if (isOwn(item.result, note) && !told.has(note)) say(note, "note");

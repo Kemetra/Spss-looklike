@@ -1,18 +1,18 @@
 import React from "react";
 import { useI18n } from "../i18n";
+import { widthOf } from "./Words";
 
 export interface ChartKey {
   name: string;
   colour: string;
   dash?: string;
   /** What stands before the name; a line unless it says otherwise. */
-  mark?: "dot" | "triangle";
+  mark?: "dot" | "triangle" | "square" | "diamond" | "patch";
 }
 
 const LINE = 22;
 const MARK = 34;
-/** Letters cannot be measured before they are drawn, so this is a little wider than most of them. */
-const wide = (name: string) => MARK + 30 + name.length * 7.6;
+const wide = (name: string) => MARK + 32 + widthOf(name, 13);
 
 /**
  * The frame of a chart: what each colour means, the name of each side, and the drawing between them.
@@ -51,6 +51,9 @@ export const Chart: React.FC<{
           <g key={k.name}>
             {k.mark === "dot" && <circle cx={middle} cy={up} r={5} fill={k.colour} />}
             {k.mark === "triangle" && <polygon points={`${middle},${up - 7} ${middle + 7},${up + 6} ${middle - 7},${up + 6}`} fill={k.colour} />}
+            {k.mark === "square" && <rect x={middle - 5.5} y={up - 5.5} width={11} height={11} fill={k.colour} />}
+            {k.mark === "diamond" && <path d={`M${middle} ${up - 7}l7 7l-7 7l-7 -7Z`} fill={k.colour} />}
+            {k.mark === "patch" && <rect x={middle - 11} y={up - 7} width={22} height={14} rx={2} fill={k.colour} stroke="var(--border-strong)" strokeWidth={0.75} />}
             {!k.mark && <line x1={middle - MARK / 2} x2={middle + MARK / 2} y1={up} y2={up} stroke={k.colour} strokeWidth={3} strokeDasharray={k.dash} />}
             <text className="chart-key" {...words} x={side(k.start + MARK + 8)} y={up + 5}>
               {k.name}

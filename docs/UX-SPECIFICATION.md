@@ -134,6 +134,10 @@ The foot of the menu always says that files stay local and whether R was found. 
 - Two headings that say the same thing twice, such as the ends of an interval, share one heading above both (`sharedHeadings`).
 - A lowest, middle or highest answer is written without ".000" when its whole column is made of whole numbers.
 - Every drawing is one SVG made with `Chart.tsx`: the names of its lines, sides and values are inside it. `figureWords.ts` writes its title and the "How to read it" sentences, which never say more than the test does. A new kind of drawing needs both.
+- `tableFigures.ts` draws tables: one line in its list of plans says which columns of a table hold the estimate, its interval and its p-value. Every number and its text is a cell of a table (`tableFigures.test.ts`). A drawing that only repeats another one or a table has `again`, and stays out of the results chapter and of the *Publication* file.
+- A drawing gives way to its table where it would mislead or could not be read: more than about 30 rows, amounts of very different size on one scale, or two slopes without evidence of a turn.
+- Every drawing on the screen has two buttons (`Titled` in `ReportFigures.tsx`). *See it larger* opens it in the whole window: + and −, 0 for all of it, Ctrl with the wheel, dragging, Esc. *Save the drawing* asks for the width on paper (8.5, 16 or 24 cm), says how small the smallest letters will be, and writes PNG at 300 or 600 DPI or SVG. A saved drawing is the light one, whatever the theme is, and holds plain shapes, letters and colours that other programs read: no `foreignObject`, no names of colours (`pictureFile.ts`).
+- Names in a drawing are measured and broken by `Words.tsx`, which also sets their direction from their own letters.
 
 ### Text of a result
 - IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. Alexandria is for the interface and page titles.
@@ -163,5 +167,7 @@ The foot of the menu always says that files stay local and whether R was found. 
 `e2e/verify_ui.py` drives the built interface on copies of the fictional studies. It covers the Arabic first launch, the remembered language, blocked gates, a full smoke run, restricted files, exports, keyboard navigation, and every section in both languages at 1366x840, 1920x1080, 1092x614 and 1024x680 without horizontal overflow.
 
 `e2e/thesis_map.py` goes from an invented plan and invented answers to the saved chapter, with a pretend assistant and without one, in both languages, at 1366 and 1024 pixels and with the largest text.
+
+`e2e/drawings.py` enlarges a drawing with the keyboard, saves it in every kind of file in both languages, compares its numbers with the tables, and checks that both themes save the same picture.
 
 `e2e/installed_app_smoke.cjs` opens the installed Windows app in CI and visits every section in both languages.

@@ -1,6 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
+import { Words } from "./Words";
 
 type Measurement = Extract<ReportFigure, { type: "measurement" }>;
 
@@ -13,6 +14,7 @@ const CURVE = 46;
 /** Axes with their items on one side, and curves between the axes on the other. */
 export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "joined"> & { label: string }> = ({ constructs, joined, label }) => {
   const { locale } = useI18n();
+  const ar = locale === "ar";
   const id = useId();
   const heights = constructs.map((c) => Math.max(AXIS.h, c.items.length * (ITEM.h + ITEM.gap) - ITEM.gap));
   const tops = heights.map((_, i) => 4 + heights.slice(0, i).reduce((a, h) => a + h + BETWEEN, 0));
@@ -22,8 +24,8 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
   const width = left + AXIS.w + (furthest > 0 ? furthest * CURVE + 40 : 4);
   const height = tops[tops.length - 1] + heights[heights.length - 1] + 4;
   // Arabic reads the drawing from the right.
-  const x = (v: number) => (locale === "ar" ? width - v : v);
-  const box = (v: number, w: number) => (locale === "ar" ? width - v - w : v);
+  const x = (v: number) => (ar ? width - v : v);
+  const box = (v: number, w: number) => (ar ? width - v - w : v);
   const itemAt = (c: number, i: number) => middle[c] + (i - (constructs[c].items.length - 1) / 2) * (ITEM.h + ITEM.gap);
   const curves = joined.map((j) => {
     const [a, b] = j.from < j.to ? [j.from, j.to] : [j.to, j.from];
@@ -65,18 +67,16 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
                   {item.text}
                 </text>
               )}
-              <foreignObject x={box(2, ITEM.w)} y={itemAt(k, i) - ITEM.h / 2} width={ITEM.w} height={ITEM.h}>
-                <div className="path-box path-item" title={item.name}>
-                  <bdi>{item.name}</bdi>
-                </div>
-              </foreignObject>
+              <g className="path-box path-item">
+                <rect x={box(2, ITEM.w) + 1} y={itemAt(k, i) - ITEM.h / 2 + 1} width={ITEM.w - 2} height={ITEM.h - 2} rx={4} />
+                <Words text={item.name} x={box(2, ITEM.w) + (ar ? ITEM.w - 10 : 10)} y={itemAt(k, i)} room={ITEM.w - 20} most={1} side={ar ? "right" : "left"} />
+              </g>
             </React.Fragment>
           ))}
-          <foreignObject x={box(left, AXIS.w)} y={middle[k] - AXIS.h / 2} width={AXIS.w} height={AXIS.h}>
-            <div className="path-box path-construct" title={c.name}>
-              <bdi>{c.name}</bdi>
-            </div>
-          </foreignObject>
+          <g className="path-box path-construct">
+            <rect x={box(left, AXIS.w) + 1} y={middle[k] - AXIS.h / 2 + 1} width={AXIS.w - 2} height={AXIS.h - 2} rx={28} />
+            <Words text={c.name} x={box(left, AXIS.w) + AXIS.w / 2} y={middle[k]} room={AXIS.w - 26} size={14} />
+          </g>
         </React.Fragment>
       ))}
       {curves.map((j) => (

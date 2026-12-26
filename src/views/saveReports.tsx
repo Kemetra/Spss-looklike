@@ -59,7 +59,7 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
       <WithTerms locale={locale} terms={terms}>
         <LookFrame as={look.style}>
           <div className="file-picture">
-            <ReportFigures figures={[figure]} />
+            <ReportFigures figures={[figure]} tools={false} />
           </div>
         </LookFrame>
       </WithTerms>,

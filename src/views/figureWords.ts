@@ -59,7 +59,16 @@ function wordsOf(figure: ReportFigure, locale: "en" | "ar"): { title: string; re
       return { title: L("The expected result for each pair of answers", "النتيجة المتوقعة لكل إجابتين"), reading: firstSentence(figure.caption)[1] };
     case "ways":
       return { title: L("The result with every way", "النتيجة بكل طريقة"), reading: own };
+    case "matrix": {
+      const two = figure.ends[0] < 0;
+      return { title: figure.title ?? "", reading: [...own, two ? L("Below zero the colour is another one.", "وما تحت الصفر له لون آخر.") : L("The darker a cell, the larger its number.", "كلما كانت الخانة أغمق كان رقمها أكبر.")] };
+    }
+    case "stacked":
+    case "boxes":
+    case "dots":
+      return { title: figure.title ?? "", reading: own };
     case "forest": {
+      if (figure.none === null && figure.title) return { title: figure.title, reading: own };
       if (figure.none === null)
         return {
           title: L(`${figure.x} in each group`, `${figure.x} في كل مجموعة`),

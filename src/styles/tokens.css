@@ -108,6 +108,12 @@
   --shade-high: #003f46;
   --shade-low-ink: #000000;
   --shade-high-ink: #ffffff;
+  --shade-minus: #8f3a10;
+  --shade-none: #f4f4f2;
+  --fill-1: #5b9bea;
+  --fill-2: #f58a55;
+  --fill-3: #2fbf9f;
+  --fill-4: #dfa01f;
 
   /* Shadows */
   --shadow-control: 0 1px 2px rgb(16 41 44 / 0.06);
@@ -211,6 +217,12 @@
   --shade-high: #003f46;
   --shade-low-ink: #000000;
   --shade-high-ink: #ffffff;
+  --shade-minus: #8f3a10;
+  --shade-none: #f4f4f2;
+  --fill-1: #5b9bea;
+  --fill-2: #f58a55;
+  --fill-3: #2fbf9f;
+  --fill-4: #dfa01f;
 
   --shadow-control: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 14px rgb(0 0 0 / 0.18);

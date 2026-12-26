@@ -683,6 +683,23 @@ impl AppService {
             .map_err(|e| CoreError::data("save_failed", e.to_string()))
     }
 
+    /// Writes one drawing of the app: `data` is an SVG file as text, or a PNG in base64.
+    pub fn save_picture(&self, dest: &str, data: &str) -> CoreResult<()> {
+        let dest = Path::new(dest);
+        let bytes = match extension(dest).as_str() {
+            "svg" => data.starts_with("<svg ").then(|| data.as_bytes().to_vec()),
+            "png" => crate::export_docs::Plot::read(data).map(|plot| plot.png),
+            _ => {
+                return Err(CoreError::InvalidArgument(
+                    "The file name must end in .svg or .png".into(),
+                ))
+            }
+        }
+        .ok_or_else(|| CoreError::InvalidArgument("This is no drawing".into()))?;
+        crate::output_file::replace(dest, &bytes)
+            .map_err(|e| CoreError::data("save_failed", e.to_string()))
+    }
+
     /// Writes the slides of a defence.
     pub fn export_slides(&self, dest: &str, deck: &Deck) -> CoreResult<()> {
         let dest = Path::new(dest);

@@ -66,7 +66,8 @@ export function publication(report: AnalysisReport, choice: PublishChoice): Anal
   // They stand among the sentences, and the last note says where the numbers come from, as in the file.
   for (const only of ["cautions", "how", "from"] as const) delete rest[only];
   const tables = tablesIn(report, choice.preset).flatMap((t) => (isIn(choice, t) ? [shaped(t.table, choice.titles[t.key], choice.hidden[t.key])] : []));
-  const figures = choice.drawings ? [...(report.figures ?? []), ...(choice.preset === "publication" ? [] : (more?.figures ?? []))] : [];
+  const wanted = choice.preset === "publication" ? (report.figures ?? []).filter((f) => !f.again) : [...(report.figures ?? []), ...(more?.figures ?? [])];
+  const figures = choice.drawings ? wanted : [];
   const own = choice.note.split("\n").filter((l) => l.trim());
   const notes = [...(choice.notes && choice.preset !== "publication" ? (more?.notes ?? []) : []), ...(choice.notes ? report.footnotes : report.footnotes.slice(-1))];
   // What warns the reader about a result goes with it, even where its sentences or its notes are left out.

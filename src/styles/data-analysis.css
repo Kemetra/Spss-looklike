@@ -318,6 +318,9 @@
   max-width: 720px;
   margin: 0;
 }
+.da-figure + .da-figure {
+  margin-top: var(--sp-6);
+}
 
 .path-diagram,
 .line-figure {
@@ -326,29 +329,18 @@
   height: auto;
 }
 
-.path-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: 4px 8px;
-  border: 1.5px solid var(--accent);
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--text-primary);
-  font-size: 14px;
-  line-height: 1.35;
-  text-align: center;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+.path-box rect {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.5;
 }
 
-.path-box bdi {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.path-box text {
+  fill: var(--text-primary);
+}
+
+.path-box .path-note {
+  fill: var(--text-secondary);
 }
 
 .path-number {
@@ -388,6 +380,7 @@
   stroke-linejoin: round;
 }
 
+.line-figure .chart-word,
 .line-figure .chart-key {
   fill: var(--text-primary);
 }
@@ -432,36 +425,12 @@
   gap: var(--sp-1) var(--sp-4);
 }
 
-.path-construct {
-  flex-direction: column;
-  border-radius: 28px;
-}
-
-.path-item {
-  padding: 0 8px;
-  line-height: 1.7;
-  justify-content: flex-start;
-  border-width: 1px;
-  border-radius: 4px;
-  font-weight: 400;
-  text-align: start;
-}
-
-.path-item bdi {
-  -webkit-line-clamp: 1;
+.path-item rect {
+  stroke-width: 1;
 }
 
 .path-number-small {
   font-size: 13px;
-}
-
-.path-construct.has-note bdi {
-  -webkit-line-clamp: 1;
-}
-
-.path-construct small {
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 
 /* Two theories face to face */
@@ -753,17 +722,6 @@
 .da-time .input {
   width: 7rem;
 }
-.profile-name {
-  font-size: 12px;
-  line-height: 1.3;
-  text-align: center;
-  color: var(--text-secondary);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
 
 /* The order of the answers, and the shares of a population. */
 .answer-order {
@@ -847,8 +805,7 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .da-try .da-examples { margin-top: var(--sp-2); }
 
 /* Forest drawings: rows with their numbers in columns. */
-.forest-figure .forest-head { fill: var(--text-secondary); font-size: 12.5px; font-weight: 600; }
-.forest-figure .forest-name { fill: var(--text-primary); font-size: 13.5px; }
-.forest-figure .forest-cell { fill: var(--text-primary); font-size: 13px; }
-.forest-figure .is-total { font-weight: 600; }
+.forest-figure .forest-head { fill: var(--text-secondary); }
+.forest-figure .forest-name,
+.forest-figure .forest-cell { fill: var(--text-primary); }
 .forest-figure .forest-row:hover > rect { fill: var(--accent-soft); }

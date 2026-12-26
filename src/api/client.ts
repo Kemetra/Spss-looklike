@@ -346,6 +346,8 @@ export const api = {
   startLibraryJob: (action: LibraryAction, names: string[]) => callBackend<null>("start_library_job", { action, names }),
   getRJob: () => callBackend<RJob | null>("get_r_job"),
   stopRJob: () => callBackend<null>("stop_r_job"),
+  /** `data`: an SVG file as text, or a PNG in base64. */
+  savePicture: (destPath: string, data: string) => callBackend<null>("save_picture", { destPath, data }),
   saveScriptFile: (name: string, destPath: string) => callBackend<null>("save_script_file", { name, destPath }),
   listLibraries: () => callBackend<RLibrary[]>("list_libraries"),
   listCommands: () => callBackend<RCommand[]>("list_commands"),

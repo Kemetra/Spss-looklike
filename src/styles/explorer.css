@@ -9,25 +9,7 @@
 .xp-switch :focus-visible + span { outline: 2px solid var(--border-focus); }
 .xp-written { position: relative; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
 .xp-written .select { min-height: 34px; padding-block: 3px; font-size: var(--text-sm); }
-.xp-save { position: relative; margin-inline-start: auto; }
-.xp-save summary { list-style: none; }
-.xp-save summary::before { display: none; }
-.xp-save > div {
-  position: absolute;
-  z-index: 5;
-  inset-block-start: calc(100% + 5px);
-  inset-inline-end: 0;
-  display: grid;
-  width: max-content;
-  padding: 5px;
-  border: 1px solid var(--border-button);
-  border-radius: var(--r-md);
-  background: var(--surface-paper);
-  box-shadow: var(--shadow-list);
-}
-.xp-save > div button { padding: 7px 12px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); text-align: start; cursor: pointer; }
-.xp-save > div button:hover { background: var(--accent-soft); }
-.xp-save strong { color: var(--text-primary); font-weight: 600; }
+.xp-bar-top .save-drawing { margin-inline-start: auto; }
 
 .xp-body { display: grid; grid-template-columns: minmax(0, 1fr); border-block: 1px solid var(--pane-line); }
 .xp-canvas {
