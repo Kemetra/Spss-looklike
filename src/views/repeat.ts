@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
+import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Mend, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
   isObject,
@@ -16,6 +16,7 @@ import {
   type Made,
   type SavedSession,
 } from "./analysisChoices";
+import { followWords, type ChosenWords } from "./followWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { words } from "./thesisNumbers";
 
@@ -161,15 +162,41 @@ export function renamed<T>(x: T, renames: Renames): T {
 }
 
 /** What people read as the question. The number behind a text answer can stand for another text in another file. */
-const saidBy = ({ question, theories, notes, shake, tables }: DataAnalysisResult) =>
-  JSON.stringify([
-    notes.filter((n) => ["event", "right_answer", "compared_with", "set_member"].includes(n.code)).map((n) => n.detail.names),
-    // A result of several answers: their names in the order that was asked for, or with the one compared with first.
-    tables.filter((t) => t.id === "answer_counts").map((t) => t.rows.map((r) => r.label.names)),
-    question && [question.factor, question.from, question.to],
-    shake && [shake.focal, shake.debated],
-    (theories ?? []).map((t) => [t.name, [...t.claims].sort((a, b) => (a.target < b.target ? -1 : 1)).map((c) => [c.target, c.sign, c.place])]),
-  ]);
+const saidIn = ({ question, theories, notes, shake, tables }: DataAnalysisResult): unknown[] => [
+  notes.filter((n) => ["event", "right_answer", "compared_with", "set_member"].includes(n.code)).map((n) => n.detail.names),
+  // A result of several answers: their names in the order that was asked for, or with the one compared with first.
+  tables.filter((t) => t.id === "answer_counts").map((t) => t.rows.map((r) => r.label.names)),
+  question && [question.factor, question.from, question.to],
+  shake && [shake.focal, shake.debated],
+  (theories ?? []).map((t) => [t.name, [...t.claims].sort((a, b) => (a.target < b.target ? -1 : 1)).map((c) => [c.target, c.sign, c.place])]),
+];
+
+/** Whether two results answer the same question. Answers that one of `mends` makes one are the same answer. */
+function saySame(a: DataAnalysisResult, b: DataAnalysisResult, mends: Mend[]): boolean {
+  const called = (text: string) => mends.reduce((now, m) => (m.type === "same" && m.texts.includes(now) ? m.to : now), text);
+  const joined = (v: unknown): unknown => {
+    if (typeof v === "string") return called(v);
+    if (!Array.isArray(v)) return v;
+    const all = v.map(joined);
+    // Two rows that are about one answer now.
+    return all.filter((x, i) => !Array.isArray(x) || !all.slice(0, i).some((y) => JSON.stringify(y) === JSON.stringify(x)));
+  };
+  const said = (r: DataAnalysisResult) => JSON.stringify(mends.length > 0 ? joined(saidIn(r)) : saidIn(r));
+  return said(a) === said(b);
+}
+
+/** The words behind the numbers of the answers that a result is about. */
+const wordsIn = ({ notes }: DataAnalysisResult, codes: string[]) =>
+  notes.filter((n) => codes.includes(n.code) && n.detail.key.includes("=")).map((n): [string, string] => [n.detail.key, n.detail.names[0] ?? ""]);
+
+/** A request without the numbers of answers, which change when words become one answer. `saySame` compares their words. */
+const withoutCodes = (request: DataAnalysisRequest): DataAnalysisRequest => ({
+  ...request,
+  event: null,
+  theories: [],
+  rating: null,
+  more: request.more && { ...request.more, accepted: [], order: undefined, right: undefined, sets: undefined },
+});
 
 const codeOf = (error: unknown) => String(error instanceof Error ? error.message : error).split("|");
 
@@ -223,8 +250,12 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
   }
 }
 
+/** `next`: how the same file is to be prepared from now on. */
+export interface RepeatOptions {
+  next?: Preparation;
+}
 /** Makes one result again on `file`, or throws the reason why the same question cannot be asked there. */
-export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames) {
+export async function repeatStep({ made, result: before }: Step, file: Reopened, renames: Renames, { next }: RepeatOptions = {}) {
   const { summary } = file;
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
@@ -237,21 +268,34 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   // Row numbers say nothing about another file.
   const leaveOut = same ? made.leaveOut : undefined;
   const asked = withKeys({ ...made.request, leaveOut }, move);
-  let wanted = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
+  let wanted = same ? (next ?? work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
   if (!same && (made.leaveOut || wanted.excluded?.some((e) => e.type === "rows"))) {
     notices.push({ code: "rows_kept", detail: "" });
     wanted = { ...wanted, excluded: wanted.excluded?.filter((e) => e.type !== "rows") };
   }
   const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
 
-  let choices: Choices = keepKnown(same ? work.choices : moveChoices(work, summary), data);
+  const [was, is] = [work.preparation?.mends ?? [], preparation.mends ?? []];
+  const known = (list: Mend[], m: Mend) => list.some((x) => JSON.stringify(x) === JSON.stringify(m));
+  /** Decisions about answers that came or went since. */
+  const mends = same ? [...is.filter((m) => !known(was, m)), ...was.filter((m) => !known(is, m))] : [];
+  const follow = (now: Choices): Choices => {
+    const said: ChosenWords = { ...Object.fromEntries(wordsIn(before, ["event", "right_answer", "set_member"])), ...work.said };
+    // An answer that the app chose by itself has to stay the same one too.
+    const chosen = { ...now, event: now.event || String(made.request.event ?? ""), against: now.against || (wordsIn(before, ["compared_with"])[0]?.[1] ?? "") };
+    const followed = followWords(chosen, said, data, was, is);
+    if (chosen.event && !followed.event) throw new CannotRepeat("answers_gone");
+    return followed;
+  };
+  let choices: Choices = keepKnown(same ? (mends.length > 0 ? follow(work.choices) : work.choices) : moveChoices(work, summary), data);
   const open = readChoices(data, choices).askRole.filter((c) => !choices.roles[c.key]);
   // Not asked the first time, so it was an amount then.
   if (open.length > 0) choices = { ...choices, roles: { ...choices.roles, ...Object.fromEntries(open.map((c) => [c.key, "amount" as const])) } };
   const { followUp } = made;
   const moved = followUp && { ...followUp, question: followUp.question && { ...followUp.question, factor: move(followUp.question.factor) }, ...(followUp.shake && { shake: moveShake(followUp.shake, move) }) };
   const request = requestAgain(data, { work: { ...work, choices }, followUp: moved, leaveOut });
-  if (!request || questionOf(request) !== questionOf(asked)) throw new CannotRepeat("other_question");
+  const question = (r: DataAnalysisRequest | null) => questionOf(r && mends.length > 0 ? withoutCodes(r) : r);
+  if (!request || question(request) !== question(asked)) throw new CannotRepeat("other_question");
   if (!same) {
     for (const s of readChoices(data, choices).suspects) if (!choices.noAnswer[s.id]) notices.push({ code: "new_code", detail: `${s.column.name}: ${s.value}` });
     // Nobody has read the new written answers yet, so they count as missing.
@@ -261,7 +305,7 @@ export async function repeatStep({ made, result: before }: Step, file: Reopened,
   }
 
   const result = await api.runDataAnalysis(request);
-  if (saidBy(renamed(before, renames)) !== saidBy(result)) throw new CannotRepeat("answers_gone");
+  if (!saySame(renamed(before, renames), result, mends)) throw new CannotRepeat("answers_gone");
   const again: Made = {
     work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),
     request: { ...request, token: "" },

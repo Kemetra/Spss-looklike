@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { BookOpenText, Check, CircleAlert, Lock, MessageSquareQuote, Plus, RefreshCw, Rows3, Send, Undo2, Users, Waypoints, type LucideIcon } from "lucide-react";
+import { BookOpenText, Check, CircleAlert, Combine, Lock, MessageSquareQuote, Plus, RefreshCw, Rows3, Send, Undo2, Users, Waypoints, type LucideIcon } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { AiSend, receiverOf } from "../components/AiSend";
+import { JoinAnswers } from "../components/JoinAnswers";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { mapChangeText } from "../i18n/mapChange";
+import { quoted } from "../i18n/mends";
 import { whoIsOut } from "../i18n/questionnaire";
 import { thesisMapText } from "../i18n/thesisMap";
 import type { AiTask } from "../types/ai";
@@ -13,7 +15,8 @@ import { fileColumns, type Choices } from "./analysisChoices";
 import { namesOf, type PlannedKind } from "./assistantPlan";
 import { NEW_CHAPTER, kindOf, type Chapter } from "./chapter";
 import { Answer, StepEditor } from "./MapParts";
-import { changeTask, describes, hasSeen, isThere, scalesOf, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import { changeTask, describes, hasSeen, isThere, joins, scalesOf, type ChangeOf, type Effect, type MapChange } from "./mapChange";
+import { groupable, joinOf } from "./mends";
 import type { OutputItem } from "./outputs";
 import { columnsOf } from "./PlanPanel";
 import { itemColumns, questionName } from "./questionnaire";
@@ -45,6 +48,19 @@ function wordsOf(change: MapChange, data: DatasetSummary, preparation: Preparati
     }
     case "bring_back":
       return { title: t.bringBack(nameOf(change.column)), more: effect ? [t.peopleLine(effect.people.before, effect.people.after)] : [] };
+    case "join": {
+      const column = data.columns.find((c) => c.key === change.column);
+      if (!column || !joins(change, data)) return { title: column ? `${t.joinOpen}: ${column.name}` : t.joinOpen, more: [] };
+      const to = change.to.trim();
+      const mend = joinOf(column, change.texts, to);
+      const said = (text: string) => quoted(text, locale);
+      const all = (texts: string[]) => listed(texts.map(said), locale);
+      const n = effect?.joined[change.id];
+      return {
+        title: mend.type === "same" && mend.grouped ? t.join(said(column.name), all(change.texts), said(to)) : t.joinWays(said(column.name), all(change.texts.filter((x) => x !== to)), said(to)),
+        more: n ? [t.joinCount(n)] : [],
+      };
+    }
     case "scale": {
       const added = Object.keys(change.turn).map(nameOf);
       return {
@@ -325,7 +341,7 @@ export const ChangeView: React.FC<{
                   </ul>
                 </div>
               </div>
-              {task && <AiSend settings={ai} task={task} onReply={(reply) => reply.type === "change" && session.receive(reply, (choices) => sentenceOf(data, choices, locale))} own={{ exact: t.words.readAll, send: t.words.send, icon: Waypoints, disabled: busy }} />}
+              {task && <AiSend settings={ai} task={task} onReply={(reply) => reply.type === "change" && session.receive(reply, (choices) => sentenceOf(data, choices, locale), locale)} own={{ exact: t.words.readAll, send: t.words.send, icon: Waypoints, disabled: busy }} />}
               <div className="row-wrap">
                 <button type="button" className="link" onClick={session.byHand}>
                   {t.words.byHand}
@@ -400,9 +416,16 @@ export const ChangeView: React.FC<{
   /** Axes without a change of their own yet. */
   const free = scalesOf(preparation).filter((a) => !changes.some((c) => c.type === "scale" && c.key === a.key));
   const touches = changes.some((c) => c.type !== "test");
-  const icons: Record<MapChange["type"], LucideIcon> = { leave_out: Users, bring_back: Undo2, scale: Rows3, test: Plus };
+  const inGroups = groupable(data, preparation);
+  const icons: Record<MapChange["type"], LucideIcon> = { leave_out: Users, bring_back: Undo2, join: Combine, scale: Rows3, test: Plus };
   const editorOf = (c: MapChange) => {
     if (c.type === "leave_out") return <OutEditor data={data} change={c} onChange={(next) => session.patch<"leave_out">(c, next)} />;
+    if (c.type === "join")
+      return (
+        <div className="stack ch-editor">
+          <JoinAnswers columns={inGroups} value={c} used={changes.flatMap((o) => (o.type === "join" && o.id !== c.id && o.column === c.column ? o.texts : []))} onChange={({ column, texts, to }) => session.patch<"join">(c, { column, texts, to, unknown: [] })} />
+        </div>
+      );
     if (c.type === "scale") return <ScaleEditor data={data} preparation={preparation} change={c} free={free} onChange={(next) => session.patch<"scale">(c, next)} />;
     if (c.type === "test")
       return (
@@ -479,9 +502,9 @@ export const ChangeView: React.FC<{
                       </>
                     }
                   >
-                    {c.type === "leave_out" && c.unknown.length > 0 && <p className="callout callout-warn">{t.unknown(listed(c.unknown, locale), nameOf(c.column))}</p>}
+                    {(c.type === "leave_out" || c.type === "join") && c.unknown.length > 0 && <p className="callout callout-warn">{t.unknown(listed(c.unknown, locale), nameOf(c.column))}</p>}
                     {c.type === "test" && isThere(session.steps, c.choices) && <p className="callout callout-info">{t.there}</p>}
-                    {(on || (c.type === "leave_out" && c.unknown.length > 0)) && editorOf(c)}
+                    {(on || ((c.type === "leave_out" || c.type === "join") && c.unknown.length > 0)) && editorOf(c)}
                     {c.type === "scale" &&
                       Object.entries(c.turn).map(([key, answer]) => {
                         const column = data.columns.find((x) => x.key === key);
@@ -522,6 +545,12 @@ export const ChangeView: React.FC<{
                 <Plus size={15} aria-hidden="true" />
                 {t.addTest}
               </button>
+              {inGroups.length > 0 && (
+                <button type="button" className="btn btn-sm" onClick={() => start({ id: id(), type: "join", column: inGroups.length === 1 ? inGroups[0].key : "", texts: [], to: "", unknown: [] })}>
+                  <Combine size={15} aria-hidden="true" />
+                  {t.addJoin}
+                </button>
+              )}
               {free.length > 0 && (
                 <button type="button" className="btn btn-sm" onClick={() => start({ id: id(), type: "scale", key: free[0].key, turn: {}, remove: [] })}>
                   <Rows3 size={15} aria-hidden="true" />

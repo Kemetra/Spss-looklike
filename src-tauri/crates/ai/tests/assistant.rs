@@ -387,6 +387,12 @@ fn a_change_names_only_what_the_study_has() {
         "bring_back": ["V1", "V2"],
         // The second one leaves out the "and" that the request has in the word.
         "cannot": ["أعد كتابة المناقشة", "احذف العبارة الثانية", "اختر اختبارًا آخر"],
+        "join": [
+            {"answers": ["ماجستير", " دكتوراه", "ماجستير"], "column": "المؤهل", "name": " دراسات عليا "},
+            {"answers": ["ماجستير", "دكتوراه"], "column": "V1", "name": "دراسات عليا"},
+            {"answers": ["ثانوي", "دبلوم"], "column": "V1", "name": ""},
+            {"answers": ["ذكر", "ذكور"], "column": "V9", "name": ""},
+        ],
         "leave_out": [
             who("الخبرة", json!(1), "", &[], "من خبرتهم أقل من سنة"),
             // A second rule for the same column, and a column that the file does not have.
@@ -410,6 +416,7 @@ fn a_change_names_only_what_the_study_has() {
     let Reply::Change {
         leave_out,
         bring_back,
+        join,
         scales,
         steps,
         cannot,
@@ -431,6 +438,17 @@ fn a_change_names_only_what_the_study_has() {
     assert_eq!(degree.answers, ["دبلوم"]);
     // Nobody was left out by the other column.
     assert_eq!(bring_back, ["V1"]);
+    // Two groups of one column, and none of a column that the file does not have.
+    let groups: Vec<_> = (join.iter())
+        .map(|g| (g.column.as_str(), g.answers.join("+"), g.name.as_str()))
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            ("V1", "ماجستير+دكتوراه".to_string(), "دراسات عليا"),
+            ("V1", "ثانوي+دبلوم".to_string(), "")
+        ]
+    );
     assert_eq!(scales.len(), 1);
     assert_eq!(
         (&scales[0].add[..], &scales[0].remove[..]),
@@ -442,7 +460,7 @@ fn a_change_names_only_what_the_study_has() {
         .collect();
     assert_eq!(planned, [(0, "compare_groups"), (1, "correlation")]);
     assert_eq!(cannot, ["أعد كتابة المناقشة", "واحذف العبارة الثانية"]);
-    assert_eq!(dropped, 7);
+    assert_eq!(dropped, 9);
 }
 
 #[test]

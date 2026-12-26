@@ -115,12 +115,13 @@ export function buildChapter(chapter: Chapter, items: OutputItem[], look: Look, 
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`)).join(comma);
   // A change that touched only one hypothesis is told there.
   const after = (chapter.changes ?? []).filter((c) => c.seen);
-  const changed = after.filter((c) => c.out.length + c.back.length + c.scales.length > 0);
+  const changed = after.filter((c) => c.out.length + c.back.length + c.scales.length + c.joined.length > 0);
   if (changed.length > 0) {
     heading(2, d.changes);
-    for (const { people, out, back, scales, why } of changed) {
+    for (const { people, out, back, scales, joined, why } of changed) {
       if (out.length > 0) say(d.changedPeople(people.before, people.after, out.map((o) => `${whoIsOut(quoted([o.column]), o, locale)} (${o.count})`).join(comma)));
       if (back.length > 0) say(d.changedBack(people.before, people.after, quoted(back)));
+      for (const j of joined) say(d.changedJoin(quoted([j.column]), quoted(j.texts), quoted([j.to])));
       for (const s of scales) say(d.changedScale(s.name, quoted(s.removed), quoted(s.added)));
       say(d.changedWhy(why.trim()));
     }

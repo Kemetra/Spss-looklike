@@ -198,10 +198,10 @@ export interface WrittenAnswer {
 export type Mend =
   /** What the words in a column of numbers mean; null: no answer. */
   | { type: "numbers"; column: string; answers: { text: string; value: number | null }[] }
-  /** All of `texts` are the answer `to`, which is one of them. */
-  | { type: "same"; column: string; texts: string[]; to: string };
+  /** All of `texts` are the answer `to`, which is one of them. `grouped`: they are different answers, and `to` is the name of their group. */
+  | { type: "same"; column: string; texts: string[]; to: string; grouped?: boolean };
 /** The same in a result, where `column` is a name. */
-export type MendRecord = { type: "numbers"; column: string; given: { text: string; value: number }[]; none: string[]; cells: number } | { type: "same"; column: string; texts: string[]; to: string };
+export type MendRecord = { type: "numbers"; column: string; given: { text: string; value: number }[]; none: string[]; cells: number } | { type: "same"; column: string; texts: string[]; to: string; grouped?: boolean };
 
 /** What the person decided about the answers. Mirrors `prepare.rs`. */
 export interface Preparation {

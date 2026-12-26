@@ -12,7 +12,7 @@ use crate::data_analysis::{
 };
 use crate::dataset::{ColumnKind, Dataset};
 use crate::error::{CoreError, CoreResult};
-use crate::mend::Mend;
+use crate::mend::{codes_of, Mend};
 use crate::output_file::replace;
 use crate::prepare::{prepare, who_answered, Exclusion, Origin, Preparation};
 use crate::themes::words_of;
@@ -533,21 +533,25 @@ impl<'a> Writer<'a> {
     /// The answers that the person mended, in the columns that the script reads.
     fn mended(&self, used: &BTreeSet<usize>) -> String {
         let mut out = String::new();
-        let mut put = |name: &str, texts: Vec<&String>, answer: String| {
+        let mut put = |name: &str, texts: Vec<String>, answer: String| {
             if texts.is_empty() {
                 return;
             }
             if out.is_empty() {
                 let what = self.tr(
-                    "إجابات صحّحتَها في البرنامج، وملفك كما هو",
-                    "Answers you mended in the app; your file stays as it is",
+                    "إجابات صحّحتَها أو جمعتَها في البرنامج، وملفك كما هو",
+                    "Answers you mended or put together in the app; your file stays as it is",
                 );
                 out += &format!("# {what}\n");
             }
-            let words = vector(texts.into_iter().map(|t| text(t)));
             let cells = format!("file[[{}]]", text(name));
-            out += &format!("{cells}[{cells} %in% {words}] <- {answer}\n");
+            out += &format!(
+                "{cells}[{cells} %in% {}] <- {answer}\n",
+                vector(texts.into_iter())
+            );
         };
+        // The words of the numbers in an SPSS file, as they are after each decision.
+        let mut labels = BTreeMap::new();
         for m in &self.ask.preparation.mends {
             let (Mend::Numbers { column, .. } | Mend::Same { column, .. }) = m;
             let Some(i) = (self.base.index_of(column)).filter(|i| used.contains(i)) else {
@@ -555,15 +559,34 @@ impl<'a> Writer<'a> {
             };
             let name = &self.names[i];
             match m {
+                Mend::Same { texts, to, .. }
+                    if self.raw.summary.columns[i].kind == ColumnKind::Numeric =>
+                {
+                    let words = labels
+                        .entry(i)
+                        .or_insert_with(|| self.raw.columns[i].labels.clone());
+                    let Some((codes, stays)) = codes_of(words, texts, to) else {
+                        continue;
+                    };
+                    words.retain(|code, _| !codes.contains(code));
+                    words.insert(stays, to.clone());
+                    let others = codes.iter().filter(|c| **c != stays);
+                    put(
+                        name,
+                        others.map(|c| c.to_string()).collect(),
+                        stays.to_string(),
+                    );
+                }
                 Mend::Same { texts, to, .. } => {
-                    put(name, texts.iter().filter(|t| *t != to).collect(), text(to));
+                    let others = texts.iter().filter(|t| *t != to);
+                    put(name, others.map(|t| text(t)).collect(), text(to));
                 }
                 Mend::Numbers { answers, .. } => {
                     let none = answers.iter().filter(|a| a.value.is_none());
-                    put(name, none.map(|a| &a.text).collect(), "NA".into());
+                    put(name, none.map(|a| text(&a.text)).collect(), "NA".into());
                     for a in answers {
                         if let Some(v) = a.value {
-                            put(name, vec![&a.text], text(&number(v)));
+                            put(name, vec![text(&a.text)], text(&number(v)));
                         }
                     }
                 }

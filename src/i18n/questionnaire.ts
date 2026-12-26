@@ -51,7 +51,7 @@ const en = {
     spellingTitle: "One word written in different ways",
     spelling: (column: string, texts: string) => `${column}: ${texts}. The app counts them as separate groups. Write them in one way in your file, then open it again.`,
     groupsTitle: "Small groups",
-    group: (column: string, text: string, n: number) => `${column}: “${text}” has only ${n}. Comparing such a group is weak.`,
+    group: (column: string, text: string, n: number) => `${column}: ${text} has only ${n}. Comparing such a group is weak.`,
     notChecked: "Not checked: repeated answers and one answer to every item, because this file has too few item columns that look alike.",
   },
   exclude: {
@@ -178,6 +178,7 @@ const en = {
     row_unknown: "The file has no such row of answers:",
     answer_unknown: "Nobody in the file gave this answer:",
     mend_unknown: "Nobody in the file wrote this answer in any of the ways that were made one:",
+    mend_taken: "The column has an answer with the name of this group already. Give the group another name:",
     not_words: "The answers of this column are numbers and not words, so they cannot be changed in this way:",
     nobody_left: "This would leave nobody in the analysis.",
     join_choices: "Choose two different columns and two different people.",
@@ -247,7 +248,7 @@ const ar: typeof en = {
     spellingTitle: "كلمة واحدة مكتوبة بأكثر من شكل",
     spelling: (column, texts) => `${column}: ${texts}. البرنامج يعدّها مجموعات مختلفة. اكتبها بشكل واحد في ملفك ثم افتحه من جديد.`,
     groupsTitle: "مجموعات صغيرة",
-    group: (column, text, n) => `${column}: عدد «${text}» هو ${n} فقط، والمقارنة بمجموعة صغيرة كهذه ضعيفة.`,
+    group: (column, text, n) => `${column}: عدد ${text} هو ${n} فقط، والمقارنة بمجموعة صغيرة كهذه ضعيفة.`,
     notChecked: "لم نفحص الإجابات المكررة ولا الإجابة الواحدة لكل الفقرات، لأن أعمدة الفقرات المتشابهة في هذا الملف قليلة.",
   },
   exclude: {
@@ -374,6 +375,7 @@ const ar: typeof en = {
     row_unknown: "لا يوجد في الملف صف إجابات بهذا الرقم:",
     answer_unknown: "لا أحد في الملف أجاب بهذه الإجابة:",
     mend_unknown: "لا أحد في الملف كتب هذه الإجابة بأي من الأشكال التي جُعلت إجابة واحدة:",
+    mend_taken: "في العمود إجابة لها اسم هذه الفئة نفسه. اختر للفئة اسمًا آخر:",
     not_words: "إجابات هذا العمود أرقام وليست كلامًا، فلا يمكن تغييرها بهذه الطريقة:",
     nobody_left: "بهذا لن يبقى أحد في التحليل.",
     join_choices: "اختر عمودين مختلفين وصفتين مختلفتين.",

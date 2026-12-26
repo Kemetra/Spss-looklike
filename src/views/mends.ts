@@ -1,4 +1,5 @@
-import type { DataColumn, Mend, Preparation } from "../types/dataAnalysis";
+import type { DataColumn, DatasetSummary, Mend, Preparation } from "../types/dataAnalysis";
+import { plainText } from "./questionnaire";
 
 /** The words among the numbers of a column, when the app can list them all and nothing else was decided about them. */
 export function strayWords(column: DataColumn, preparation: Preparation): DataColumn["strayText"] {
@@ -9,6 +10,47 @@ export function strayWords(column: DataColumn, preparation: Preparation): DataCo
 
 /** Written answers that were read are known by their words, so the words of such a column are neither joined nor taken apart. */
 export const canJoin = (key: string, preparation: Preparation) => !preparation.themes?.some((s) => s.column === key);
+
+/**
+ * Columns whose answers can be put together in a group. The answers to an item, and answers that have numbers already,
+ * stand at a distance from each other, so a group of them would need a number that nobody gave.
+ */
+export const groupable = (data: DatasetSummary, preparation: Preparation): DataColumn[] =>
+  preparation.joined
+    ? []
+    : data.columns.filter(
+        (c) =>
+          !c.origin && c.answers.length > 2 && (c.kind === "text" ? !c.strayCells : c.labelled) && canJoin(c.key, preparation) &&
+          !preparation.codings.some((x) => x.columns.includes(c.key)) && !preparation.axes.some((a) => a.items.includes(c.key)),
+      );
+
+const signs = (text: string) => (text.match(/[-+<>≤≥%]/g) ?? []).join("");
+/** Whether the answers are one answer, written in several ways. A+ is not A. */
+export const isOneAnswer = (texts: string[]) => texts.every((t) => plainText(t) === plainText(texts[0]) && signs(t) === signs(texts[0]));
+
+/** The decision that these answers count as one from now on. What is written about it tells ways of writing from a group. */
+export function joinOf(column: DataColumn, texts: string[], to: string): Mend {
+  const ways = column.kind === "text" && texts.includes(to) && isOneAnswer(texts);
+  return { type: "same", column: column.key, texts, to, ...(!ways && { grouped: true }) };
+}
+/** Whether somebody else gave the name of the group as an answer. */
+export const isTaken = (column: DataColumn, texts: string[], to: string) => !texts.includes(to) && column.answers.some((a) => a.text === to);
+
+/** Answers of a column that a person puts together. */
+export interface Join {
+  column: string;
+  texts: string[];
+  to: string;
+}
+/** Whether these answers can become one of the column. */
+export const isJoin = (column: DataColumn | undefined, { texts, to }: Pick<Join, "texts" | "to">) => column !== undefined && texts.length > 1 && to.trim() !== "" && !isTaken(column, texts, to.trim());
+
+/** A name for answers that become one: the way that most people wrote, or all of them in one line. */
+export function nameOfJoin(column: DataColumn, texts: string[], locale: "ar" | "en"): string {
+  if (texts.length === 0) return "";
+  const most = column.answers.filter((a) => texts.includes(a.text)).sort((a, b) => b.count - a.count)[0];
+  return isOneAnswer(texts) ? (most?.text ?? texts[0]) : texts.join(locale === "ar" ? " و" : " and ");
+}
 
 /** Adds a decision. The number of the answer that stays counts for all of its ways. People who were left out stay out by the words that they wrote. */
 export function withMend(preparation: Preparation, mend: Mend): Preparation {
@@ -27,7 +69,9 @@ export function withoutMend(preparation: Preparation, mend: Mend): Preparation {
   const mends = (preparation.mends ?? []).filter((m) => m !== mend);
   /** The words behind an answer that people were left out by. */
   const wordsOf = (text: string) => (mend.type === "same" ? (text === mend.to ? mend.texts : []) : mend.answers.filter((a) => a.value !== null && String(a.value) === text).map((a) => a.text));
-  const excluded = preparation.excluded?.flatMap((e) => (e.type === "answer" && e.column === mend.column ? [...new Set([e.text, ...wordsOf(e.text)])].map((text) => ({ ...e, text })) : [e]));
+  /** The name of a group is nobody's own answer. */
+  const isName = (text: string) => mend.type === "same" && text === mend.to && !mend.texts.includes(text);
+  const excluded = preparation.excluded?.flatMap((e) => (e.type === "answer" && e.column === mend.column ? [...new Set([...(isName(e.text) ? [] : [e.text]), ...wordsOf(e.text)])].map((text) => ({ ...e, text })) : [e]));
   const next = { ...preparation, mends, ...(excluded && { excluded: excluded.filter((e, i) => !excluded.slice(0, i).some((o) => JSON.stringify(o) === JSON.stringify(e))) }) };
   // A number that means "no answer" says nothing about a column that has words again.
   if (mend.type === "numbers") return { ...next, missing: preparation.missing.filter((m) => m.column !== mend.column) };
@@ -38,7 +82,12 @@ export function withoutMend(preparation: Preparation, mend: Mend): Preparation {
   };
   return {
     ...next,
-    mends: mends.map((m) => (m.type === "numbers" && m.column === column ? { ...m, answers: withWays(m.answers) } : m)),
+    mends: mends.map((m) => {
+      if (m.column !== column) return m;
+      if (m.type === "numbers") return { ...m, answers: withWays(m.answers) };
+      // A group inside another group: its answers are in the other one by themselves then.
+      return isName(to) && m.texts.includes(to) ? { ...m, texts: [...new Set([...m.texts.filter((t) => t !== to), ...texts])] } : m;
+    }),
     codings: preparation.codings.map((c) => (c.columns.includes(column) ? { ...c, answers: withWays(c.answers) } : c)),
   };
 }
@@ -49,5 +98,5 @@ export const isMend = (m: unknown): m is Mend =>
   isRecord(m) &&
   typeof m.column === "string" &&
   (m.type === "same"
-    ? typeof m.to === "string" && Array.isArray(m.texts) && m.texts.every((t) => typeof t === "string")
+    ? typeof m.to === "string" && [undefined, true, false].includes(m.grouped as boolean | undefined) && Array.isArray(m.texts) && m.texts.every((t) => typeof t === "string")
     : m.type === "numbers" && Array.isArray(m.answers) && m.answers.every((a) => isRecord(a) && typeof a.text === "string" && (a.value === null || Number.isFinite(a.value))));

@@ -129,6 +129,8 @@ export interface AiChangeReply {
   /** `answers` as the request says them; `quote`: the words of the request that say who. */
   leaveOut: { column: string; answers: string[]; below: number | null; above: number | null; quote: string }[];
   bringBack: string[];
+  /** Answers of one column that are to count as one; `name` is empty when the request gives none. */
+  join: { column: string; answers: string[]; name: string }[];
   scales: { key: string; add: string[]; remove: string[] }[];
   steps: AiStep[];
   /** Words of the request that no change was found for. */
