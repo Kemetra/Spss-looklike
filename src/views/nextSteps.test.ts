@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nextStepsText, type StepId } from "../i18n/nextSteps";
 import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 import { KINDS } from "./analysisChoices";
+import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
 import { MOST_STEPS, RULES, nextSteps, type Around } from "./nextSteps";
 import sample from "./testData/sampleResults.json";
@@ -57,6 +58,15 @@ describe("next steps", () => {
     expect(ids("reliability", { inChapter: true }).at(-1)).toBe("method");
   });
 
+  it("ask for the smallest value that matters only where it would settle something", () => {
+    // The interval for the difference runs from below 0 to above it.
+    expect(ids("welch")).toContain("limit");
+    expect(nextSteps({ ...results.welch, matters: 0.5 }, around()).map((s) => s.id)).not.toContain("limit");
+    expect(ids("correlation")).not.toContain("limit");
+    expect(nextStepsText.en.steps.limit[1]).toMatch(/not from this result/);
+    for (const locale of ["ar", "en"] as const) expect(JSON.stringify(buildReport(results.welch, locale))).not.toMatch(/More choices|اختيارات إضافية/);
+  });
+
   it("leave out what a page cannot open", () => {
     for (const id of Object.keys(results)) for (const { go } of nextSteps(results[id], around({ tabs: null }))) expect(go === undefined || "page" in go, id).toBe(true);
     expect(ids("regression", { tabs: new Set() })).not.toContain("checkup");
@@ -71,7 +81,7 @@ describe("next steps", () => {
   });
 
   it("have a text for every step, and use every text", () => {
-    const used = new Set<StepId>(["unclear", "chapter", "prior", "method", ...Object.values(RULES).flatMap((r) => r.steps)]);
+    const used = new Set<StepId>(["unclear", "limit", "chapter", "prior", "method", ...Object.values(RULES).flatMap((r) => r.steps)]);
     expect(Object.keys(nextStepsText.en.steps).sort()).toEqual([...used].sort());
     expect(Object.keys(nextStepsText.ar.steps).sort()).toEqual([...used].sort());
   });

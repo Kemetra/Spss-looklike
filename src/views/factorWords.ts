@@ -46,6 +46,8 @@ interface Row {
 }
 
 const MOST = 8;
+/** After a list that stops: a reader has to know that there is more. */
+export const OTHERS = ["The table shows the others.", "والباقي في الجدول."] as const;
 
 /** One sentence for each factor of a linear model, a category as a whole before its groups. */
 export function describeFactors(result: DataAnalysisResult, t: ResultTable, rows: Row[], shares: ResultTable | undefined, { say, quote, num, pText, ltr, ar }: Words) {
@@ -84,7 +86,7 @@ export function describeFactors(result: DataAnalysisResult, t: ResultTable, rows
     for (const r of apart.slice(0, MOST)) say(`${outcome} is ${higher(r.i) ? "higher" : "lower"} for ${group(r)} than for ${against} (${numbers(r.i)}).`, `${outcome} عند ${group(r)} ${higher(r.i) ? "أعلى" : "أقل"} منه عند ${against} (${numbers(r.i)}).`);
     if (apart.length === 0 && own.length > 1) say(`The table compares each group with ${against} only, and none differs clearly from it. The difference may lie between other groups.`, `الجدول يقارن كل فئة بـ${against} فقط، ولا تختلف عنها أي فئة بوضوح. قد يكون الفرق بين فئات أخرى.`);
   }
-  if (clear.length > MOST) say("The table shows the others.", "والباقي في الجدول.");
+  if (clear.length > MOST) say(...OTHERS);
   const unclear = factors.filter((f) => !f.clear).map((f) => quote(columnName(f.own[0].label, f.share)));
   if (clear.length > 0 && unclear.length > 0) say(`There is no sufficient evidence of a relationship for: ${unclear.join(", ")}.`, `لا توجد أدلة كافية على وجود علاقة لـ: ${unclear.join("، ")}.`);
   if (clear.length === 0 && factors.length > 1) say("No single factor stands out once the others are held constant.", "لا يبرز عامل وحده بعد تثبيت باقي العوامل.");

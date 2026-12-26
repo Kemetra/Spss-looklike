@@ -1,5 +1,6 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { byNewRules } from "./engineRules";
+import { OTHERS } from "./factorWords";
 
 /** Words and sentences for people inside places, change over time, missing answers and hidden groups. */
 type Pair = readonly [en: string, ar: string];
@@ -214,6 +215,8 @@ const agreementWord = (kappa: number): Pair =>
 
 /** How far a group's average must lie from everyone's to be called high or low, in standard deviations. */
 const NOTABLE = 0.5;
+/** More sentences than this about single factors would bury the others. */
+const MOST = 8;
 
 const cell = (t: ResultTable | undefined, row: number, col: string): number | null => t?.rows[row]?.cells[t.columns.findIndex((c) => c.key === col)] ?? null;
 
@@ -306,7 +309,8 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
     }
     const t = find("nested_coefficients");
     const rows = t?.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ label: r.label, b: cell(t, i, "b") ?? 0, p: cell(t, i, "p") ?? 1 }])) ?? [];
-    for (const { label, b, p: sure } of rows.filter((r) => r.p < 0.05).slice(0, 8)) {
+    const clear = rows.filter((r) => r.p < 0.05);
+    for (const { label, b, p: sure } of clear.slice(0, MOST)) {
       const [ref, part] = label.key.split("|");
       const category = ref.includes("=");
       const name = quote(rowName("", { ...label, key: ref }));
@@ -322,6 +326,7 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
         say(`Each extra unit of ${name} goes with ${outcome} ${more} by ${size(b)}, allowing for the place and with the other factors alike (${pText(sure)}).`, `كل زيادة بوحدة واحدة في ${name} يقابلها ${outcome} ${moreAr} بمقدار ${size(b)}، مع مراعاة المكان وتساوي باقي العوامل (${pText(sure)}).`);
       }
     }
+    if (clear.length > MOST) say(...OTHERS);
     const unsure = rows.filter((r) => r.p >= 0.05).map((r) => rowName("nested_coefficients", r.label));
     if (unsure.length > 0) {
       say(`There is no sufficient evidence of a relationship for: ${list(unsure)}. This does not prove that there is none.`, `لا توجد أدلة كافية على وجود علاقة لـ: ${list(unsure)}. وهذا لا يثبت عدم وجودها.`);
@@ -361,7 +366,8 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       `من ${n} شخصًا: ارتفع ${up} بوضوح، وانخفض ${down} بوضوح، والتغير غير واضح عند ${unclear}.`,
     );
     const reasons = t?.rows.flatMap((r, i) => (r.label.key.endsWith("|time") ? [{ label: { ...r.label, key: r.label.key.split("|")[0] }, b: cell(t, i, "b") ?? 0, p: cell(t, i, "p") ?? 1 }] : [])) ?? [];
-    for (const r of reasons.filter((x) => x.p < 0.05).slice(0, 8)) {
+    const clear = reasons.filter((x) => x.p < 0.05);
+    for (const r of clear.slice(0, MOST)) {
       const name = quote(rowName("", r.label));
       if (r.label.key.includes("=")) {
         say(`For ${name}, the change with each unit of time is ${r.b > 0 ? "higher" : "lower"} by ${size(r.b)} than for the group it is compared with (${pText(r.p)}).`, `عند ${name}، التغير مع كل وحدة زمن ${r.b > 0 ? "أعلى" : "أقل"} بمقدار ${size(r.b)} مقارنة بالفئة المرجعية (${pText(r.p)}).`);
@@ -369,6 +375,7 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
         say(`Each extra unit of ${name} goes with a change that is ${r.b > 0 ? "higher" : "lower"} by ${size(r.b)} for each unit of time (${pText(r.p)}).`, `كل زيادة بوحدة واحدة في ${name} يقابلها تغير ${r.b > 0 ? "أعلى" : "أقل"} بمقدار ${size(r.b)} لكل وحدة زمن (${pText(r.p)}).`);
       }
     }
+    if (clear.length > MOST) say(...OTHERS);
     const unsure = reasons.filter((r) => r.p >= 0.05).map((r) => rowName("", r.label));
     if (unsure.length > 0) say(`There is no sufficient evidence that the change differs with: ${list(unsure)}.`, `لا توجد أدلة كافية على أن التغير يختلف حسب: ${list(unsure)}.`);
     const spread = find("growth_spread");
@@ -429,10 +436,12 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       else say(`There is no sufficient evidence that the factors together go with ${outcome} (${pText(sure)}).`, `لا توجد أدلة كافية على ارتباط العوامل معًا بـ${outcome} (${pText(sure)}).`);
     }
     const rows = t?.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ name: rowName("", r.label), key: r.label.key, b: cell(t, i, "b") ?? 0, p: cell(t, i, "p") ?? 1 }])) ?? [];
-    for (const r of rows.filter((x) => x.p < 0.05).slice(0, 8)) {
+    const clear = rows.filter((x) => x.p < 0.05);
+    for (const r of clear.slice(0, MOST)) {
       if (r.key.includes("=")) say(`${outcome} is ${r.b > 0 ? "higher" : "lower"} by ${size(r.b)} for ${quote(r.name)} than for the group it is compared with (${pText(r.p)}).`, `${outcome} ${r.b > 0 ? "أعلى" : "أقل"} بمقدار ${size(r.b)} عند ${quote(r.name)} مقارنة بالفئة المرجعية (${pText(r.p)}).`);
       else say(`Each extra unit of ${quote(r.name)} goes with ${outcome} ${r.b > 0 ? "higher" : "lower"} by ${size(r.b)}, with the other factors alike (${pText(r.p)}).`, `كل زيادة بوحدة واحدة في ${quote(r.name)} يقابلها ${outcome} ${r.b > 0 ? "أعلى" : "أقل"} بمقدار ${size(r.b)}، مع تساوي باقي العوامل (${pText(r.p)}).`);
     }
+    if (clear.length > MOST) say(...OTHERS);
     const unsure = rows.filter((r) => r.p >= 0.05).map((r) => r.name);
     if (unsure.length > 0) say(`There is no sufficient evidence of a relationship for: ${list(unsure)}. This does not prove that there is none.`, `لا توجد أدلة كافية على وجود علاقة لـ: ${list(unsure)}. وهذا لا يثبت عدم وجودها.`);
     if (plain) {

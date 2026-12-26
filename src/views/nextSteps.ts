@@ -3,6 +3,7 @@ import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 import type { Kind } from "./catalogue";
 import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
+import { asksForLimit } from "./sixReport";
 
 export type StepTab = "ask" | "checkup" | "shake" | "axes" | "without";
 export type StepPage = "chapter" | "prior" | "papers";
@@ -144,6 +145,8 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
     }
   };
   const last: StepId = rule.tool ? "method" : inChapter ? "prior" : "chapter";
-  const own = [...(unclear ? (["unclear"] as const) : []), ...rule.steps.filter(fits)].slice(0, MOST_STEPS - 1);
+  const limit = asksForLimit(result) ? (["limit"] as const) : [];
+  // Where nothing is clear, it is the one thing that can still tell. Elsewhere the clear part comes first.
+  const own = [...(unclear ? (["unclear", ...limit] as const) : []), ...rule.steps.filter(fits), ...(unclear ? [] : limit)].slice(0, MOST_STEPS - 1);
   return [...own, last].map((id) => ({ id, ...(GOALS[id] && { go: GOALS[id] }) }));
 }

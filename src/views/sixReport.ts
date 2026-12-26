@@ -536,9 +536,8 @@ export function describeSix(result: DataAnalysisResult, tools: Tools): SixReport
 export const verdictOf = (low: number, high: number, matters: number): "matters" | "small" | "unknown" =>
   low >= matters || high <= -matters ? "matters" : low > -matters && high < matters ? "small" : "unknown";
 
-/** No difference, or not enough information? Read from the 95% intervals that the tables show. */
-export function describeLimits(result: DataAnalysisResult, { locale, label, num }: Tools): { paragraphs: string[]; footnotes: string[] } {
-  const { report, say, foot } = writer(result, locale);
+/** The 95% intervals that can be held against the smallest difference that matters. */
+function intervalsOf(result: DataAnalysisResult): { table: ResultTable; rows: { row: ResultTable["rows"][number]; low: number; high: number }[] } | null {
   const source = [
     ["t_test", "welch"],
     ["games_howell", null],
@@ -548,33 +547,41 @@ export function describeLimits(result: DataAnalysisResult, { locale, label, num 
   ].find(([id]) => result.tables.some((t) => t.id === id));
   const t = source && result.tables.find((x) => x.id === source[0]);
   // The correlations of a published table stand beside a regression, which has its own sentences.
-  if (!t || !["compare_groups", "repeated", "correlation"].includes(result.analysis)) return report;
+  if (!t || !["compare_groups", "repeated", "correlation"].includes(result.analysis)) return null;
   const [low, high] = ["ci_low", "ci_high"].map((c) => columnOf(t, c));
   const rows = t.rows
     .filter((r) => source[1] === null || r.label.key === source[1])
     .flatMap((r) => {
       const [a, b] = [r.cells[low] ?? null, r.cells[high] ?? null];
-      return a === null || b === null ? [] : [{ name: label(r.label), low: a, high: b }];
+      return a === null || b === null ? [] : [{ row: r, low: a, high: b }];
     });
-  if (rows.length === 0) return report;
-  const relation = t.id === "correlation_pairs";
+  return rows.length > 0 ? { table: t, rows } : null;
+}
+
+const crossesZero = ({ low, high }: { low: number; high: number }) => low <= 0 && high >= 0;
+/** Whether the result would say more if the person had written the smallest difference that matters. */
+export const asksForLimit = (result: DataAnalysisResult) => (result.matters ?? null) === null && (intervalsOf(result)?.rows.some(crossesZero) ?? false);
+
+/** No difference, or not enough information? Read from the 95% intervals that the tables show. */
+export function describeLimits(result: DataAnalysisResult, { locale, label, num }: Tools): { paragraphs: string[]; footnotes: string[] } {
+  const { report, say, foot } = writer(result, locale);
+  const found = intervalsOf(result);
+  if (!found) return report;
+  const rows = found.rows.map(({ row, low, high }) => ({ name: label(row.label), low, high }));
+  const relation = found.table.id === "correlation_pairs";
   const format = relation ? "r" : "diff";
   const thing = relation ? (["relationship", "للعلاقة", "علاقة"] as const) : (["difference", "للفرق", "فرق"] as const);
   const limit = result.matters ?? null;
-  const crosses = rows.some((r) => r.low <= 0 && r.high >= 0);
+  const crosses = rows.some(crossesZero);
   if (limit === null) {
-    if (!crosses) return report;
-    if (rows.length === 1) {
+    // What the person can do about it is a next step, not a part of the result.
+    if (crosses && rows.length === 1) {
       const [from, to] = [num(format, rows[0].low), num(format, rows[0].high)];
       say(
         `No ${thing[0]}, or not enough information? The 95% confidence interval for the ${thing[0]} runs from ${from} to ${to}. Values outside it are less compatible with these answers. If all the values inside it are small to you, there is no ${thing[0]} that matters. If some are large, these people are not enough to tell.`,
         `هل لا ${relation ? "توجد" : "يوجد"} ${thing[2]}، أم أن المعلومات لا تكفي؟ فترة الثقة 95% ${thing[1]} من ${from} إلى ${to}، والقيم خارجها أقل توافقًا مع هذه الإجابات. إذا كانت كل القيم داخلها صغيرة في نظرك، فلا ${relation ? "توجد" : "يوجد"} ${thing[2]} مهم${relation ? "ة" : ""}. وإذا كان بعضها كبيرًا، فهؤلاء الأشخاص لا يكفون للحكم.`,
       );
     }
-    say(
-      `To get an answer, write the smallest ${thing[0]} that matters to you in “More choices”.`,
-      `لتحصل على حكم واضح، اكتب أصغر ${thing[2]} ${relation ? "تهمك" : "يهمك"} في «اختيارات إضافية».`,
-    );
     return report;
   }
   const l = num(format, limit);

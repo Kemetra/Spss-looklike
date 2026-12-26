@@ -7,18 +7,22 @@ type Structure = Extract<ReportFigure, { type: "structure" }>;
 export type Point = readonly [x: number, y: number];
 
 export const BOX = { w: 150, h: 58 };
-/** Arrows that cross between two columns need room for their numbers. */
-const GAP = { x: 100, crossed: 150, y: 38 };
+/** The size of a box, and the room between the boxes. Arrows that cross between two columns need room for their numbers. */
+const ACROSS = { box: BOX, gap: { x: 100, crossed: 150, y: 38 } };
+/** The same, for a drawing that goes from top to bottom and is worked out lying on its side. */
+const DOWN = { box: { w: BOX.h, h: BOX.w }, gap: { x: 84, crossed: 112, y: 30 } };
+/** A model of more steps than this would be a flat strip on a page, with letters too small to read. */
+const MOST_ACROSS = 4;
 
 /** Constructs in columns: each stands after everything that leads to it, so all arrows go one way. */
-export function placeConstructs(count: number, paths: { from: number; to: number }[]): { at: Point[]; width: number; height: number } {
+export function placeConstructs(count: number, paths: { from: number; to: number }[], { box, gap: room } = ACROSS): { at: Point[]; width: number; height: number; steps: number } {
   const layer = Array.from({ length: count }, () => 0);
   // Without circles, the longest route has fewer steps than there are constructs.
   for (let round = 1; round < count; round++) for (const { from, to } of paths) layer[to] = Math.max(layer[to], Math.min(layer[from] + 1, count - 1));
   const used = [...new Set(layer)].sort((a, b) => a - b);
   const columns = used.map((l) => layer.flatMap((x, i) => (x === l ? [i] : [])));
   const most = Math.max(...columns.map((c) => c.length));
-  const height = most * BOX.h + (most - 1) * GAP.y + 4;
+  const height = most * box.h + (most - 1) * room.y + 4;
   const at: Point[] = Array.from({ length: count }, () => [0, 0]);
   columns.forEach((column, c) => {
     // Near the ones that lead to it, so that fewer arrows cross.
@@ -33,25 +37,29 @@ export function placeConstructs(count: number, paths: { from: number; to: number
   const crossed = paths.some((p) =>
     paths.some((q) => at[p.from][0] === at[q.from][0] && at[p.to][0] === at[q.to][0] && (at[p.from][1] - at[q.from][1]) * (at[p.to][1] - at[q.to][1]) < 0),
   );
-  const gap = crossed ? GAP.crossed : GAP.x;
-  return { at: at.map(([c, y]): Point => [2 + BOX.w / 2 + c * (BOX.w + gap), y]), width: columns.length * (BOX.w + gap) - gap + 4, height };
+  const gap = crossed ? room.crossed : room.x;
+  return { at: at.map(([c, y]): Point => [2 + box.w / 2 + c * (box.w + gap), y]), width: columns.length * (box.w + gap) - gap + 4, height, steps: columns.length };
 }
 
 export const on = (a: Point, m: Point, b: Point, s: number): Point =>
   [0, 1].map((i) => (1 - s) ** 2 * a[i] + 2 * s * (1 - s) * m[i] + s * s * b[i]) as unknown as Point;
-const inside = ([x, y]: Point, [bx, by]: Point, gap: number) => Math.abs(x - bx) < BOX.w / 2 + gap && Math.abs(y - by) < BOX.h / 2 + gap;
+const inside = ([x, y]: Point, [bx, by]: Point, gap: number, box = BOX) => Math.abs(x - bx) < box.w / 2 + gap && Math.abs(y - by) < box.h / 2 + gap;
+
+const BENDS = [0, -0.25, 0.25].flatMap((early) => [-1, 1].map((way) => [way, early] as const));
 
 /** The middle point that bends an arrow around the boxes between its ends; a straight line when nothing is in its way. `more`: what else it must not cross. */
-export function bend(boxes: Point[], from: number, to: number, more: Point[] = []): { a: Point; m: Point; b: Point } {
+export function bend(boxes: Point[], from: number, to: number, more: Point[] = [], box = BOX): { a: Point; m: Point; b: Point } {
   const side = boxes[to][0] > boxes[from][0] ? 1 : -1;
-  const a: Point = [boxes[from][0] + (side * BOX.w) / 2, boxes[from][1]];
-  const b: Point = [boxes[to][0] - (side * BOX.w) / 2 - side * 3, boxes[to][1]];
+  const a: Point = [boxes[from][0] + (side * box.w) / 2, boxes[from][1]];
+  const b: Point = [boxes[to][0] - (side * box.w) / 2 - side * 3, boxes[to][1]];
   const steps = Array.from({ length: 40 }, (_, i) => (i + 0.5) / 40);
   const others = [...boxes.filter((_, i) => i !== from && i !== to), ...more];
-  for (let size = 0; size <= 640; size += 40) {
-    for (const way of [-1, 1]) {
-      const m: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + way * size];
-      if (steps.every((s) => others.every((o) => !inside(on(a, m, b, s), o, 7)))) return { a, m, b };
+  // Small steps find the way between two boxes that stand close together.
+  for (let size = 0; size <= 900; size += 20) {
+    // The bend may lie nearer to one of the ends, where a box stands there.
+    for (const [way, early] of BENDS) {
+      const m: Point = [(a[0] + b[0]) / 2 + early * (b[0] - a[0]), (a[1] + b[1]) / 2 + way * size];
+      if (steps.every((s) => others.every((o) => !inside(on(a, m, b, s), o, 7, box)))) return { a, m, b };
     }
   }
   return { a, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b };
@@ -70,6 +78,36 @@ export function placeNumbers(arrows: { a: Point; m: Point; b: Point }[], boxes: 
   return placed;
 }
 
+/** Where everything of a model stands: from side to side, or from top to bottom where it has many steps. */
+export function drawStructure<P extends { from: number; to: number }>(count: number, paths: P[], fromRight: boolean) {
+  const across = placeConstructs(count, paths);
+  const down = across.steps > MOST_ACROSS;
+  const { at, width, height } = down ? placeConstructs(count, paths, DOWN) : across;
+  // Worked out lying on its side, a drawing from top to bottom is turned at the end.
+  const turned = ([x, y]: Point): Point => (down ? [y, x] : [x, y]);
+  // Arabic reads the model from the right.
+  const end = down ? height : width;
+  const real = (p: Point): Point => {
+    const [x, y] = turned(p);
+    return [fromRight ? end - x : x, y];
+  };
+  const box = down ? DOWN.box : BOX;
+  const arrows = paths.map((p) => {
+    const { a, m, b } = bend(at, p.from, p.to, [], box);
+    return { ...p, a: real(a), m: real(m), b: real(b) };
+  });
+  const boxes = at.map(real);
+  const numbers = placeNumbers(arrows, boxes);
+  // A bent arrow may leave the area of the boxes, and its number stands half beside it.
+  const bent = arrows.flatMap(({ a, m, b }) => [0.25, 0.5, 0.75].map((s) => on(a, m, b, s)));
+  const [xs, ys] = [bent.map((p) => p[0]), bent.map((p) => p[1])];
+  const [w, h] = down ? [height, width] : [width, height];
+  const aside = down ? 26 : 0;
+  const [left, right] = [Math.min(0, ...xs.map((x) => x - aside)), Math.max(w, ...xs.map((x) => x + aside))];
+  const [top, bottom] = [Math.min(0, ...ys.map((y) => y - 14)), Math.max(h, ...ys.map((y) => y + 14))];
+  return { boxes, arrows, numbers, left, top, width: right - left, height: bottom - top };
+}
+
 /** The name of an axis in the middle of its shape, with its note under it. */
 export const Named: React.FC<{ name: string; note: string; x: number; y: number; room?: number }> = ({ name, note, x, y, room = BOX.w - 24 }) => {
   if (!note) return <Words text={name} x={x} y={y} room={room} size={14} weight={600} />;
@@ -86,16 +124,9 @@ export const Named: React.FC<{ name: string; note: string; x: number; y: number;
 export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths"> & { label: string }> = ({ constructs, paths, label }) => {
   const { locale } = useI18n();
   const id = useId();
-  const { at, width, height } = placeConstructs(constructs.length, paths);
-  // Arabic reads the model from the right.
-  const boxes = at.map(([x, y]): Point => [locale === "ar" ? width - x : x, y]);
-  const arrows = paths.map((p) => ({ ...p, ...bend(boxes, p.from, p.to) }));
-  const numbers = placeNumbers(arrows, boxes);
-  // A bent arrow may leave the area of the boxes.
-  const ys = arrows.flatMap(({ a, m, b }) => [0.25, 0.5, 0.75].map((s) => on(a, m, b, s)[1]));
-  const [top, bottom] = [Math.min(0, ...ys.map((y) => y - 14)), Math.max(height, ...ys.map((y) => y + 14))];
+  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar");
   return (
-    <svg className="path-diagram" viewBox={`0 ${top} ${width} ${bottom - top}`} style={{ maxWidth: width }} role="img" aria-label={label}>
+    <svg className="path-diagram" viewBox={`${left} ${top} ${width} ${height}`} style={{ maxWidth: width }} role="img" aria-label={label}>
       <defs>
         <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0L10 5L0 10z" fill="var(--accent)" />

@@ -1,4 +1,4 @@
-import { describeFactors } from "./factorWords";
+import { OTHERS, describeFactors } from "./factorWords";
 import { byNewRules } from "./engineRules";
 import { forScale, scaleOf } from "./scaleName";
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
@@ -480,7 +480,7 @@ function describePartial({ result, say, foot, quote, list, find, notes, plain, p
       }[change]!;
       say(`${pair(r.names)} ${r.r > 0 ? "go up together" : "move in opposite directions"} (${numbers(r)}). This is ${how[0]}.`, `${pair(r.names)}: العلاقة ${r.r > 0 ? "طردية" : "عكسية"} (${numbers(r)})، ${how[1]}.`);
     }
-    if (clear.length > MOST) say("The table shows the others.", "والباقي في الجدول.");
+    if (clear.length > MOST) say(...OTHERS);
   }
   if (rest.length > 0) {
     const names = list(rest.map((r) => `${pair(r.names)} (${numbers(r)})`), MOST);
@@ -504,7 +504,7 @@ function describeKnown({ say, foot, quote, list, find, notes, num, plain, pText,
     if (p < 0.05) say(`The average of ${name} is ${mean}, ${diff > 0 ? "above" : "below"} the known ${known} (${numbers}).`, `متوسط ${name} هو ${mean}، وهو ${diff > 0 ? "أعلى" : "أقل"} من الرقم المعروف ${known} (${numbers}).`);
     else say(`The average of ${name} is ${mean}. There is no sufficient evidence that it differs from the known ${known} (${numbers}). This does not prove that they are equal.`, `متوسط ${name} هو ${mean}. ولا توجد أدلة كافية على أنه يختلف عن الرقم المعروف ${known} (${numbers}). وهذا لا يثبت أنهما متساويان.`);
   });
-  if (t.rows.length > 20) say("The table shows the others.", "والباقي في الجدول.");
+  if (t.rows.length > 20) say(...OTHERS);
   const small = notes("small_known");
   if (small.length > 0) say(`Fewer than 30 people answered: ${list(small.map(quote))}. The test then needs values without extreme ones.`, `عدد من أجابوا أقل من 30 في: ${list(small.map(quote))}. والاختبار هنا يحتاج إلى قيم ليس فيها قيم متطرفة.`);
   foot("One-sample t-test. The known number is treated as exact. If it came from another sample, it has an uncertainty of its own that is not counted here.", "اختبار ت لعينة واحدة. الرقم المعروف يُعامل كأنه مؤكد، فإذا جاء من عينة أخرى فله خطأ خاص به غير محسوب هنا.");

@@ -9,7 +9,7 @@
 .xp-switch :focus-visible + span { outline: 2px solid var(--border-focus); }
 .xp-written { position: relative; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-sm); }
 .xp-written .select { min-height: 34px; padding-block: 3px; font-size: var(--text-sm); }
-.xp-bar-top .save-drawing { margin-inline-start: auto; }
+.xp-acts { display: flex; align-items: center; gap: var(--sp-2); margin-inline-start: auto; }
 
 .xp-body { display: grid; grid-template-columns: minmax(0, 1fr); border-block: 1px solid var(--pane-line); }
 .xp-canvas {
@@ -84,14 +84,14 @@
 .xp-legend svg { flex: none; width: 30px; margin-top: 5px; }
 
 /* No room for words on the buttons, or for numbers beside the drawing */
-@container explorer (max-width: 760px) {
+@container explorer (max-width: 47.5rem) {
   .xp-bar-top .btn span, .xp-written > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-@container explorer (min-width: 520px) and (max-width: 819px) {
+@container explorer (min-width: 32.5rem) and (max-width: 51.1875rem) {
   .xp-facts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
   .xp-facts > div { align-content: start; }
 }
-@container explorer (min-width: 820px) {
+@container explorer (min-width: 51.25rem) {
   .xp-body { grid-template-columns: minmax(0, 1fr) 280px; }
   .xp-inspector { height: clamp(300px, 46vh, 560px); overflow-y: auto; border-block-start: 0; border-inline-start: 1px solid var(--pane-line); scrollbar-width: thin; }
 }
