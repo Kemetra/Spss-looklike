@@ -3,7 +3,7 @@ import csv, re
 
 import numpy as np
 
-KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple")
+KINDS = ("test", "scale", "rank", "pair", "offer", "period", "couple", "made")
 EACH = 8
 FILES = [f"{kind}{i}" for kind in KINDS for i in range(1, EACH + 1)]
 # Half of the files have gaps.
@@ -147,6 +147,36 @@ def make_couple(r, i):
     return ["branch", "role", "trust", "care", "amount"], gaps(r, rows, .06 * (i % 2 == 0), 2)
 
 
+# One axis (h) that is made of others (a, b, c, d), what leads to it (x) and what it leads to (y).
+def parts_of(i):
+    return "abcd"[:[3, 3, 4, 2, 3, 4, 2, 3][i - 1]]
+
+
+def make_made(r, i):
+    n, parts = [80, 150, 200, 250, 300, 400, 500, 800][i - 1], parts_of(i)
+    x = r.normal(size=n)
+    h = .5 * x + r.normal(size=n) * .87
+    y = .6 * h + r.normal(size=n) * .8
+    names, columns = [], []
+    for name, axis, share, items in [("x", x, 1, 2 + i % 2), *((p, h, .85 - .08 * k, 3 + (i + k) % 2) for k, p in enumerate(parts)), ("y", y, 1, 3)]:
+        own = share * axis + np.sqrt(1 - share ** 2) * r.normal(size=n)
+        for q in range(items):
+            load = .85 - .07 * q
+            names.append(f"{name}{q + 1}")
+            columns.append(np.round((load * own + np.sqrt(1 - load ** 2) * r.normal(size=n)) * (1 + q) + 5, 2))
+    return names, gaps(r, [list(row) for row in zip(*columns)], .01 * (i % 2 == 0))
+
+
+def made_model(i, names, outside):
+    """The axes in the order of the form; the one that is made of others has no items."""
+    items = lambda axis: ["@" + n for n in names if n[0] == axis]
+    parts = parts_of(i)
+    axes = [dict(name=p.upper(), items=items(p)) for p in parts] + [dict(name="H", items=[], parts=list(range(len(parts))))]
+    if not outside: return dict(constructs=axes, paths=[])
+    k = len(parts)
+    return dict(constructs=axes + [dict(name="X", items=items("x")), dict(name="Y", items=items("y"))], paths=[[k + 1, k], [k, k + 2]] + ([[k + 1, k + 2]] if i % 2 else []))
+
+
 def preparation(name):
     """What is done to the file before the analyses, or None."""
     kind, i = kind_of(name)
@@ -173,6 +203,10 @@ def cases(name, code, names):
         return dict(pair=("preferences", dict(variables=V, more=dict(task="pairs"))))
     if kind == "offer":
         return dict(offer=("choices", dict(outcome="@chosen", event=code("chosen", "yes"), group="@person", categories=["@person", "@question"], variables=V[2:5], further=dict(others=["@question"]), more=dict(task="rows"))))
+    if kind == "made":
+        # Two parts and nothing else is a question without an answer.
+        alone = {} if len(parts_of(i)) == 2 else dict(made=("sem", dict(structure=made_model(i, names, False))))
+        return dict(alone, madeway=("sem", dict(structure=made_model(i, names, True))))
     if kind == "couple":
         amounts = dict(variables=["V5a", "V5b"])
         return dict(cpair=("repeated", amounts), cwil=("repeated", dict(variables=["V3a", "V3b"], ranks=True)), cicc=("raters", dict(amounts, rating=dict(task="amounts"))))
