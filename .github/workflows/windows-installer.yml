@@ -9,14 +9,43 @@ on:
       - "src-tauri/**"
       - "e2e/installed_app_smoke.cjs"
       - "e2e/windows/**"
+      - "scripts/r_runtime.*"
       - ".github/workflows/windows-installer.yml"
   workflow_dispatch:
+    inputs:
+      choose:
+        description: "Only write the list of R and its libraries again: version of R and day, such as 4.6.2 2026-12-24"
+        required: false
 
 permissions:
   contents: read
 
 jobs:
+  # Gives a new scripts/r_runtime.json. Somebody looks at it and commits it.
+  choose-r:
+    if: ${{ inputs.choose }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose R and its libraries
+        shell: pwsh
+        env:
+          CHOOSE: ${{ inputs.choose }}
+        run: |
+          python scripts/r_runtime.py --choose $env:CHOOSE.Split(' ')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content scripts/r_runtime.json
+          python scripts/r_runtime.py src-tauri/r-runtime
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r_runtime
+          path: scripts/r_runtime.json
+
   build:
+    if: ${{ !inputs.choose }}
     runs-on: windows-latest
     defaults:
       run:
@@ -37,8 +66,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Put R and its libraries beside the app
+        run: python scripts/r_runtime.py src-tauri/r-runtime
+
       - name: Build installer
-        run: pnpm tauri build --bundles nsis
+        run: pnpm tauri build --bundles nsis --config src-tauri/tauri.with-r.json
 
       - name: Give it a simple name
         run: |
