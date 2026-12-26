@@ -3,10 +3,11 @@ import { api } from "../api/client";
 import { useKeeper } from "../keep";
 import { getLook, keptLook, onLookChosen, takeLook } from "../look";
 import { rememberThesis, samePlace } from "../recentTheses";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
+import type { DataAnalysisResult, JoinedRecord } from "../types/dataAnalysis";
 import type { ScriptResult } from "../types/scripts";
 import { NO_SHELF, hasNewWork, isGlance, openEntry, type DataEntry, type DataShelf } from "./dataShelf";
 import { inOrder, isObject, type Made, type SavedSession } from "./analysisChoices";
+import { isTable, resultOf, withChanges, withNewNumbers } from "./joinedFit";
 import { sameNumbers, type Renames } from "./repeat";
 import { NEW_CHAPTER, isLinked, type Chapter } from "./chapter";
 import type { Viva } from "./viva";
@@ -67,7 +68,7 @@ export function useOutputs() {
   );
   const edit = useCallback(
     (change: (items: OutputItem[]) => OutputItem[], liveId = now.current.liveId) =>
-      put({ ...now.current, items: change(now.current.items), liveId, unsaved: true }),
+      put({ ...now.current, items: withChanges(change(now.current.items)), liveId, unsaved: true }),
     [put],
   );
 
@@ -168,6 +169,17 @@ export function useOutputs() {
     },
     [edit],
   );
+
+  /** One table out of results of the list, as an entry of its own, or in place of the one that it changes. */
+  const putTable = (record: JoinedRecord, id: string | null) => {
+    setRemoved(null);
+    if (id !== null) return edit((all) => all.map((i) => (i.id === id && isTable(i) ? { ...i, result: resultOf(record), aiDraft: null } : i)));
+    const item: OutputItem = { ...stamp(), kind: "analysis", result: resultOf(record), made: null, aiDraft: null };
+    edit((all) => [...all, item]);
+    setSelectedId(item.id);
+  };
+  /** The person takes the numbers that the results of a table have now. */
+  const renewTable = (id: string) => edit((all) => all.map((i) => (i.id === id && isTable(i) ? { ...i, result: resultOf(withNewNumbers(i.result.joined, all)), aiDraft: null } : i)));
 
   const setDraft = useCallback(
     (aiDraft: string | null) =>
@@ -443,6 +455,6 @@ export function useOutputs() {
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
-    add, addRepeated, bringBack, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
+    add, addRepeated, bringBack, putTable, renewTable, addScript, addSpss, setDraft, addText, setText, setWhy, setChapter, changeChapter, setViva, setPapers, setComments, setPrior, setWords, rename, move, remove, removeAll, undoRemove, moveData, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, saveTo, openFrom,
   };
 }

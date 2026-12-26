@@ -63,7 +63,7 @@ it("draws the same model from side to side on a slide, with larger letters than 
   // The room of a slide under its title, with the words that go with the drawing.
   const scale = ({ width, height }: { width: number; height: number }) => Math.min(890 / width, 228 / height);
   for (const fromRight of [false, true]) {
-    const wide = drawStructure(12, large, fromRight, true);
+    const wide = drawStructure(12, large, fromRight, "wide");
     expect(scale(wide)).toBeGreaterThan(1.6 * scale(drawStructure(12, large, fromRight)));
     for (const { from, to } of large) expect(wide.boxes[to][0] > wide.boxes[from][0]).toBe(!fromRight);
     wide.numbers.forEach(([x, y], i) => {
@@ -73,5 +73,21 @@ it("draws the same model from side to side on a slide, with larger letters than 
   }
   // A small model is drawn in the same way everywhere.
   const small = [{ from: 0, to: 1 }, { from: 1, to: 2 }];
-  expect(drawStructure(3, small, false, true)).toEqual(drawStructure(3, small, false));
+  expect(drawStructure(3, small, false, "wide")).toEqual(drawStructure(3, small, false));
+});
+
+it("keeps its letters large in a narrow place: a chain goes down there, and many axes beside one another do not", () => {
+  const chain = [{ from: 0, to: 1 }, { from: 1, to: 2 }, { from: 0, to: 2 }];
+  expect(drawStructure(3, chain, false).width).toBeGreaterThan(600);
+  expect(drawStructure(3, chain, false, "narrow").width).toBeLessThan(300);
+  const fan = Array.from({ length: 11 }, (_, from) => ({ from, to: 11 }));
+  expect(drawStructure(12, fan, true, "narrow").width).toBeLessThan(420);
+});
+
+it("puts everything in the same place in two versions of a model", () => {
+  const all = [{ from: 0, to: 1 }, { from: 1, to: 2 }, { from: 0, to: 2 }];
+  const less = drawStructure(3, all.slice(0, 2), false, "page", all);
+  const other = drawStructure(3, [all[0], { from: 2, to: 1 }], false, "page", all);
+  expect(less.boxes).toEqual(drawStructure(3, all, false).boxes);
+  expect(other.boxes).toEqual(less.boxes);
 });

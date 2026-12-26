@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""One result in every kind of file: each row, sentence, caution and note of the ready examples, as the report has them, in Word, Excel, PDF
-and the page for a browser, for each purpose of a file and in both languages. Then the slides, whose numbers must be numbers of the results.
+"""One result in every kind of file: each row, sentence, caution and note of the ready examples, and of tables that are put together from
+several results, as the report has them, in Word, Excel, PDF and the page for a browser, for each purpose of a file and in both languages.
+Then the slides, whose numbers must be numbers of the results.
 
 The report on the page is the measure. Nothing here calculates.
 Needs R, Playwright for Python, python-docx, openpyxl, python-pptx, lxml, pdftotext, and a debug build of preview_bridge. KEEP=folder keeps the files.
@@ -43,6 +44,38 @@ SAVE = """async ([items, dests, locale, preset]) => {
     told[kind] = made;
   }
   return { told, whole: reports(true) };
+}"""
+# Tables that are put together from several results: the comparison of the example with two other columns, in each of the three arrangements.
+JOINED = """async (items) => {
+  const [{ reopen }, { api }, { firstPick, resultOf, sourceOf }, { sourcesOfTable }, { offered }, { buildReport }] = await Promise.all(
+    ['views/repeat.ts', 'api/client.ts', 'views/joinedFit.ts', 'views/joinedReport.ts', 'views/joinedTable.ts', 'views/analysisReport.ts'].map((m) => import('/src/' + m)));
+  const step = items.find((i) => i.result.tables.some((t) => t.id === 't_test'));
+  const file = await reopen(step.made.work.source, step.made.work);
+  const data = await api.prepareDataset(file.token, step.made.work.preparation);
+  const others = data.columns.filter((c) => c.kind === 'numeric' && c.distinct > 10 && c.key !== step.made.request.outcome).slice(-2);
+  const more = [];
+  for (const c of others) more.push({ ...step, id: 'more-' + c.key, result: await api.runDataAnalysis({ ...step.made.request, token: data.token, outcome: c.key }) });
+  const sources = [step, ...more].map(sourceOf);
+  const read = sourcesOfTable({ sources, digits: null }, 'en', buildReport);
+  const usual = firstPick(read);
+  const as = (layout, table) => ({ layout, table, ...Object.fromEntries(Object.entries(offered(read, { layout, table })).filter(([what]) => what !== 'tables').map(([what, all]) => [what, all.map((c) => c.key)])) });
+  return [[usual, null], [as('under', 'group_stats'), 2], [as('beside', 'group_stats'), 3]].map(([picked, digits], n) => {
+    const joined = { sources, picked, digits, title: n ? 'Table ' + n : '', note: 'A note of the researcher. 7 classes.' };
+    return { ...step, id: 'joined-' + n, title: null, made: null, result: resultOf(joined) };
+  });
+}"""
+# Every number of such a table beside the result that it is from, as both reports write it.
+AGAIN = """async ([items, locale]) => {
+  const { buildReport } = await import('/src/views/analysisReport.ts');
+  return items.flatMap(({ result }) => {
+    const { joined } = result;
+    const reports = new Map(joined.sources.map((s) => [s.id, buildReport(s.result, locale, false, joined.digits)]));
+    return buildReport(result, locale).tables.flatMap((t) => t.from.flatMap((line, r) => line.flatMap((at, c) => {
+      if (!at) return [];
+      const own = reports.get(at.item).tables.filter((x) => x.title === at.table).flatMap((x) => x.rows.filter((row) => row[0] === at.row).map((row) => row[x.headers.indexOf(at.column, 1)]));
+      return [[t.title, t.rows[r][c + 1], own]];
+    })));
+  });
 }"""
 SLIDES = """async ([items, dest, locale]) => {
   const [{ buildDeck }, { NO_PAPERS, readPapers }, { saveDeck }] = await Promise.all(['views/slides.ts', 'views/papers.ts', 'views/saveReports.tsx'].map((m) => import('/src/' + m)));
@@ -193,6 +226,13 @@ def main():
             items = [i for i in page.evaluate("async () => (await window.__TAURI_INTERNALS__.invoke('load_outputs_draft', {})).items") if i["kind"] == "analysis"]
             assert len(items) == len(questions), (len(items), len(questions))
             wrong, cells = {}, 0
+            together = page.evaluate(JOINED, items)
+            assert len(together[0]["result"]["joined"]["sources"]) == 3, together[0]["result"]["joined"]["sources"]
+            for lang in ("ar", "en"):
+                found = page.evaluate(AGAIN, [together, lang])
+                assert len(found) > 20 and not [x for x in found if x[1] not in x[2]], [x for x in found if x[1] not in x[2]][:5]
+            print("Tables of several results:", len(together))
+            items += together
             for lang in ("ar", "en"):
                 for preset in PRESETS:
                     dests = {k: str(work / f"{lang}-{preset}.{k}") for k in KINDS}

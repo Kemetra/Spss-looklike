@@ -9,7 +9,7 @@ import type { NumberPlace } from "../views/numberTrace";
 import type { AnalysisItem } from "../views/outputs";
 
 /** A number in a sentence. It is no button element, because the browser would take that out of the direction of its sentence. */
-export const PressNumber: React.FC<{ text: string; label: string; pressed: boolean; onPress: () => void }> = ({ text, label, pressed, onPress }) => (
+export const PressNumber: React.FC<{ text: React.ReactNode; label: string; pressed: boolean; onPress: () => void }> = ({ text, label, pressed, onPress }) => (
   <span
     role="button"
     tabIndex={0}

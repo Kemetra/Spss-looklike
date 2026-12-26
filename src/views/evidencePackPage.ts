@@ -1,6 +1,6 @@
 import { evidencePackText } from "../i18n/evidencePack";
 import { directionOn } from "../i18n/direction";
-import type { ReportTable } from "../types/dataAnalysis";
+import type { DataAnalysisResult, ReportTable } from "../types/dataAnalysis";
 import type { PackFacts, PackedResult } from "./evidencePack";
 
 type Locale = "ar" | "en";
@@ -11,6 +11,11 @@ const DIR = { en: "ltr", ar: "rtl" } as const;
 const nameIn = (locale: Locale) => (text: string) => `<bdi dir="${directionOn(DIR[locale], text)}">${plain(text)}</bdi>`;
 /** A sentence of the app with names in it reads as the page does, whatever its first letter is. */
 const sentenceIn = (locale: Locale) => (text: string) => `<bdi dir="${DIR[locale]}">${plain(text)}</bdi>`;
+/** What never stands on two lines, however narrow the page is: "p = .001", "95% CI", and an interval. */
+const glued = (part: string) => part.replace(/ (?=[=<>≤≥] )|(?<= [=<>≤≥]) |(?<=%) |(?<=\[\S+,) /g, "\u00a0");
+/** A line ends between the parts of a statistic and not inside one. A comma inside brackets ends no part. */
+const statisticIn = (locale: Locale) => (text: string) =>
+  `<bdi dir="${directionOn(DIR[locale], text)}">${text.split(/(?<=[,،]) (?![^([]*[)\]])/).map((part) => `<span class="part">${plain(glued(part))}</span>`).join(" ")}</bdi>`;
 /** Words of the page. A command between quotation marks and the name of a file are read from left to right. */
 const words = (text: string) =>
   plain(text)
@@ -38,6 +43,8 @@ h4{margin:1.25rem 0 .5rem}
 table{border-collapse:collapse;width:100%}
 th,td{border:1px solid GrayText;padding:.4rem .6rem;text-align:start;vertical-align:top;font-weight:400}
 thead th,h4{font-weight:600}
+.part{white-space:nowrap}
+@media (max-width:40rem){.part{white-space:normal}th,td{padding:.4rem .3rem}}
 .numbers td{font-variant-numeric:tabular-nums}
 .note{border:1px solid;border-inline-start-width:.4rem;padding:.25rem 1rem}
 code{direction:ltr;unicode-bidi:isolate;font:.92em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
@@ -57,8 +64,9 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
   const seeds = unique(results.flatMap((r) => r.seeds));
   const hashes = unique(results.map((r) => r.item.result.fileSha256).filter(Boolean));
 
-  const found = (f: PackFacts["hypotheses"][number]["found"][number]) => [`${link(`#r${f.n}`, name(f))}${f.about ? `: ${said(f.about)}` : ""}`, ...(f.numbers.length > 0 ? [f.numbers.map(own).join(comma)] : [])].join("<br>");
+  const found = (f: PackFacts["hypotheses"][number]["found"][number]) => [`${link(`#r${f.n}`, name(f))}${f.about ? `: ${said(f.about)}` : ""}`, ...(f.numbers.length > 0 ? [f.numbers.map(statisticIn(locale)).join(comma)] : [])].join("<br>");
   const files = (r: PackedResult) => [link(`results/${r.n}/tables.csv`, t.tables), ...("code" in r.code ? [link(`results/${r.n}/code.R`, t.code)] : []), link(`results/${r.n}/settings.json`, t.settings)].join(comma);
+  const people = (r: DataAnalysisResult) => unique((r.joined?.sources.map((s) => s.result) ?? [r]).map((x) => t.of(x.rowsUsed, x.rowsTotal))).join(comma);
   const numbers = ({ code }: PackedResult) => plain("code" in code ? t.allSame(code.code.numbers) : t.noCode);
 
   const parts = [
@@ -78,7 +86,7 @@ export function packPage({ answers, results, hypotheses, changes, left }: PackFa
     `<h2>${plain(t.results)}</h2>`,
     table(
       [t.result, t.about, t.people, t.numbers, t.files],
-      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(t.of(r.item.result.rowsUsed, r.item.result.rowsTotal)), numbers(r), files(r)]),
+      results.map((r) => [link(`#r${r.n}`, String(Number(r.n))), said(r.title), plain(people(r.item.result)), numbers(r), files(r)]),
     ),
     ...results.map((r) =>
       [

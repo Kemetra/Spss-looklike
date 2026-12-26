@@ -19,6 +19,7 @@ const en = {
   why: {
     old: "It was made by an older version of the app that did not keep the choices behind it.",
     published: "It rests on numbers typed from a published study, not on a data file.",
+    joined: "It only puts numbers of the other results together, and each of those has its own code.",
     changed: "The data file has changed since it was calculated.",
     gone: "Its data file was not found when the pack was made.",
     differs: "The code did not give every number of the app again, so it is not in the pack.",
@@ -104,6 +105,7 @@ const ar: typeof en = {
   why: {
     old: "حُسبت بنسخة أقدم من البرنامج لم تكن تحفظ الاختيارات وراء النتيجة.",
     published: "تعتمد على أرقام مكتوبة من دراسة منشورة، وليس على ملف بيانات.",
+    joined: "تجمع أرقامًا من نتائج أخرى فقط، ولكل نتيجة منها كودها.",
     changed: "تغيّر ملف البيانات بعد حسابها.",
     gone: "لم يُعثر على ملف بياناتها وقت حفظ الحزمة.",
     differs: "لم يُعد الكود كل أرقام البرنامج، لذلك ليس في الحزمة.",
