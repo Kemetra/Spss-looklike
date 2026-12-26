@@ -22,7 +22,13 @@ export const ThesisMapView: React.FC<{
   onChapter: (hypothesis?: string) => void;
   onData: () => void;
   onSettings: () => void;
-}> = ({ map, change, session, outputs, rSetup, onShowResult, onCode, onChapter, onData, onSettings }) => {
+  /** A question about the results, or a request for a change: the words say which. */
+  onAsk: (text: string) => void;
+  onQuestion: (question: string) => void;
+  /** How many questions were answered already. */
+  answers: number;
+  onAnswers: () => void;
+}> = ({ map, change, session, outputs, rSetup, onShowResult, onCode, onChapter, onData, onSettings, onAsk, onQuestion, answers, onAnswers }) => {
   const { chapter, items } = outputs;
   const tested = chapter?.hypotheses.some((h) => h.results.some((l) => items.some((i) => i.id === l.itemId))) ?? false;
   // A map of which nothing ran stays, because it says why.
@@ -31,11 +37,11 @@ export const ThesisMapView: React.FC<{
     <>
       {rSetup}
       {change.draft ? (
-        <ChangeView key={change.draft.id} session={change} draft={change.draft} chapter={chapter} items={items} data={session.data} preparation={session.preparation} busy={session.busy !== null} onData={onData} onSettings={onSettings} />
+        <ChangeView key={change.draft.id} session={change} draft={change.draft} chapter={chapter} items={items} data={session.data} preparation={session.preparation} busy={session.busy !== null} onData={onData} onSettings={onSettings} onQuestion={onQuestion} />
       ) : drawn ? (
         <MapBoard key={drawn.id} session={map} map={drawn} items={items} busy={session.busy !== null} />
       ) : chapter && tested && !map.again ? (
-        <MapResults chapter={chapter} items={items} data={session.data} open={outputs.shelf.open} map={map.map} change={change} busy={session.busy !== null} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onData={onData} onAgain={map.restart} />
+        <MapResults chapter={chapter} items={items} data={session.data} open={outputs.shelf.open} map={map.map} change={change} busy={session.busy !== null} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onData={onData} onAgain={map.restart} onAsk={onAsk} answers={answers} onAnswers={onAnswers} />
       ) : (
         <MapStart map={map} session={session} chapter={chapter} onBack={tested ? map.cancelRestart : null} onSettings={onSettings} onData={onData} />
       )}

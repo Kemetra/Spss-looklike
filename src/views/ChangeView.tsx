@@ -5,6 +5,7 @@ import { AiSend, receiverOf } from "../components/AiSend";
 import { ChangeLine } from "../components/ChangeLine";
 import { JoinAnswers } from "../components/JoinAnswers";
 import { useI18n } from "../i18n";
+import { assistantText } from "../i18n/assistant";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import { mapChangeText } from "../i18n/mapChange";
@@ -20,6 +21,7 @@ import { Answer, StepEditor } from "./MapParts";
 import { changeTask, describes, hasSeen, isAgreement, isThere, joins, scalesOf, type ChangeOf, type Effect, type MapChange } from "./mapChange";
 import { groupable, joinOf } from "./mends";
 import type { OutputItem } from "./outputs";
+import { isQuestion } from "./questionOrRequest";
 import { columnsOf } from "./PlanPanel";
 import { itemColumns, questionName } from "./questionnaire";
 import { NumberQuestions } from "./StepQuestions";
@@ -239,7 +241,9 @@ export const ChangeView: React.FC<{
   busy: boolean;
   onData: () => void;
   onSettings: () => void;
-}> = ({ session, draft, chapter: saved, items, data, preparation, busy, onData, onSettings }) => {
+  /** The text asks about the results, and changes nothing. */
+  onQuestion: (question: string) => void;
+}> = ({ session, draft, chapter: saved, items, data, preparation, busy, onData, onSettings, onQuestion }) => {
   const { locale } = useI18n();
   const t = mapChangeText[locale];
   const m = thesisMapText[locale].map;
@@ -293,6 +297,20 @@ export const ChangeView: React.FC<{
         </p>
       )}
     </>
+  );
+  /** The assistant reads the results for a question, so there must be some. */
+  const canAsk = ai.on && items.some((i) => i.kind === "analysis");
+  const isAsk = canAsk && request.trim() && (
+    <button
+      type="button"
+      className="link"
+      onClick={() => {
+        session.close();
+        onQuestion(request.trim());
+      }}
+    >
+      {assistantText[locale].ask.isQuestion}
+    </button>
   );
   const nothing = (
     <button type="button" className="btn btn-large" onClick={session.close}>
@@ -348,6 +366,7 @@ export const ChangeView: React.FC<{
                 <button type="button" className="link" onClick={session.byHand}>
                   {t.words.byHand}
                 </button>
+                {isAsk}
                 <button type="button" className="link" onClick={session.close}>
                   {t.nothing}
                 </button>
@@ -472,7 +491,13 @@ export const ChangeView: React.FC<{
                 <ul>
                   {draft.cannot.map((c) => (
                     <li key={c}>
-                      <bdi>{c}</bdi>
+                      <bdi>{c}</bdi>{" "}
+                      {/* The changes stay on the map meanwhile. */}
+                      {canAsk && isQuestion(c) && (
+                        <button type="button" className="link" onClick={() => onQuestion(c)}>
+                          {assistantText[locale].ask.askIt}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

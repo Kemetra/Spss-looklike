@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { AiChangeReply, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
 import sample from "./testData/sampleResults.json";
+import { isQuestion } from "./questionOrRequest";
 import { ThesisMapView } from "./ThesisMapView";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useOutputs } from "./useOutputs";
@@ -42,7 +43,7 @@ const reply = (steps: AiStep[]): AiReply => ({
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
 let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; change: ReturnType<typeof useMapChange> };
-const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), settings: vi.fn() };
+const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn() };
 
 const Page = () => {
   const outputs = useOutputs();
@@ -50,7 +51,7 @@ const Page = () => {
   const map = useThesisMap(session, outputs);
   const change = useMapChange(session, outputs);
   now = { session, outputs, map, change };
-  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onSettings={on.settings} />;
+  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} answers={0} onAnswers={on.answers} />;
 };
 const press = async (name: string | RegExp) => {
   const button = await screen.findByRole("button", { name });
@@ -337,8 +338,8 @@ describe("a request", () => {
     await press("Approve, and run the analysis");
     vi.mocked(api.runDataAnalysis).mockClear();
     if (!answer) localStorage.setItem("thesis-studio-ai", JSON.stringify({ ...loadAiSettings(), on: false }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Write a request, or paste a comment of your supervisor" }), { target: { value: REQUEST } });
-    await press("Show what will change");
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask about your results, ask for a change, or paste a comment of your supervisor" }), { target: { value: REQUEST } });
+    await press("Continue. Nothing is sent before you agree.");
     if (!answer) return;
     ask.mockReset().mockResolvedValue(answer);
     vi.mocked(api.tryPreparation).mockResolvedValue(fewer);

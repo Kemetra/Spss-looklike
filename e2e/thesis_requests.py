@@ -161,7 +161,7 @@ def main():
 
             # 2. A request from another page. It is shown before it is sent, and what is sent has no answer and no result.
             shell.go(page, "outputs")
-            button("اطلب تعديلًا").click()
+            button("اسأل أو اطلب").click()
             box = page.locator(".rq-pop textarea")
             expect(box).to_be_focused()
             box.fill(REQUEST)

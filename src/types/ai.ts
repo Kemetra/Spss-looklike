@@ -37,7 +37,7 @@ export type AiTask =
   | { task: "map"; language: Language; sections: AiPlanSection[]; questionnaire: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "change"; language: Language; request: string; hypotheses: { text: string; analyses: string[] }[]; scales: { key: string; name: string; items: string[] }[]; left_out: string[]; columns: AiColumn[]; analyses: AiAnalysis[] }
   | { task: "explain" | "draft"; language: Language; result: AiResultText }
-  | { task: "answer"; language: Language; question: string; results: AiResultText[] }
+  | { task: "answer"; language: Language; question: string; hypotheses: AiDecided[]; changes: string[]; results: AiResultText[]; columns: string[]; analyses: string[] }
   | { task: "review"; language: Language; paragraphs: string[]; results: AiResultText[] }
   | { task: "examine"; language: Language; question: string; cover: string[]; evidence: string[]; turns: AiTurn[] }
   | { task: "themes"; language: Language; question: string; topics: string[]; answers: string[] };
@@ -46,6 +46,14 @@ export type AiTask =
 export interface AiPlanSection {
   title: string;
   paragraphs: string[];
+}
+
+/** A hypothesis with what the app decided, now and before the last change, and the places of its results from 1. */
+export interface AiDecided {
+  text: string;
+  decision: string;
+  before: string;
+  results: number[];
 }
 
 /** What the examiner asked and what the person answered. */
@@ -144,7 +152,7 @@ export type AiReply =
   | { type: "map"; hypotheses: AiHypothesis[]; axes: AiAxis[]; steps: AiStep[]; dropped: number; lost: number; note: string }
   | AiChangeReply
   | { type: "text"; segments: AiSegment[] }
-  | { type: "answer"; sentences: AiSentence[] }
+  | { type: "answer"; sentences: AiSentence[]; suggestion: string }
   | { type: "review"; findings: AiFinding[]; dropped: number }
   | { type: "examine"; comment: AiSegment[]; missing: AiSegment[][]; next: AiSegment[] }
   | { type: "themes"; topics: AiTopic[] };

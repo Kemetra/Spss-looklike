@@ -41,7 +41,9 @@ import { VersionsView } from "./views/VersionsView";
 import { CommentsView } from "./views/CommentsView";
 import { PriorStudiesView } from "./views/PriorStudiesView";
 import { WordsView } from "./views/WordsView";
-import { AskResultsView, NO_TALK, type ResultsTalk } from "./views/AskResultsView";
+import { AskResultsView } from "./views/AskResultsView";
+import { NO_TALK, type ResultsTalk } from "./views/askStudy";
+import { isQuestion } from "./views/questionOrRequest";
 import { ThesisMapView } from "./views/ThesisMapView";
 import { usePlan } from "./views/usePlan";
 import { useMapChange } from "./views/useMapChange";
@@ -125,6 +127,8 @@ const WorkspaceApp: React.FC = () => {
   /** The question that is open in the viva room, so that a look at a result does not lose it. */
   const [question, setQuestion] = useState<string | null>(null);
   const [talk, setTalk] = useState<ResultsTalk>(NO_TALK);
+  /** The page that the last question came from. */
+  const [askedFrom, setAskedFrom] = useState<"map" | "writing">("map");
   const { t, tx, tb, locale } = useI18n();
   const claude = useClaudeLink((tool, args) => answerCall(tool, args, { data: dataAnalysis.data, items: outputs.items, locale, plan }));
   const [activeSection, setActiveSection] = useState<NavSection>("home");
@@ -277,6 +281,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const handleNavigate = (target: FocusTarget) => {
+    if (target.section === "ask" && activeSection !== "ask") setAskedFrom(activeSection === "writing" ? "writing" : "map");
     setActiveSection(target.section);
     setFocusTarget({ ...target });
   };
@@ -377,10 +382,16 @@ const WorkspaceApp: React.FC = () => {
   /** The hypothesis that the page of the chapter opens at. */
   const [chapterAt, setChapterAt] = useState<string | null>(null);
   /** A request from any page goes to the map, which shows what it would change. */
-  const ask = (text: string, from?: "supervisor") => {
+  const request = (text: string, from?: "supervisor") => {
     change.begin(text, from);
     openMenu("map");
   };
+  /** A question goes to the page that answers from the results, ready to send. */
+  const askResults = (question: string) => {
+    setTalk((talk) => ({ ...talk, question, ready: true }));
+    handleNavigate({ section: "ask" });
+  };
+  const ask = (text: string) => (isQuestion(text) ? askResults(text) : request(text));
   /** What a file is, is known by its name, so there is one way in for all of them. */
   const openFile = (path: string) => {
     const kind = droppedAs(path);
@@ -423,6 +434,14 @@ const WorkspaceApp: React.FC = () => {
   /** The result whose R code is open, from its menu on the page or in the list at the side. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
   const code = { of: codeOf, show: setCodeOf };
+  const showChapter = (at?: string) => {
+    setChapterAt(at ?? null);
+    handleNavigate({ section: "chapter" });
+  };
+  const showCode = (id: string) => {
+    showResult(id);
+    setCodeOf(id);
+  };
 
   const needsStudy = STUDY_SECTIONS.includes(activeSection) || activeSection === "settings";
 
@@ -524,16 +543,14 @@ const WorkspaceApp: React.FC = () => {
             outputs={outputs}
             rSetup={rSetup}
             onShowResult={showResult}
-            onCode={(id) => {
-              showResult(id);
-              code.show(id);
-            }}
-            onChapter={(at) => {
-              setChapterAt(at ?? null);
-              handleNavigate({ section: "chapter" });
-            }}
+            onCode={showCode}
+            onChapter={showChapter}
             onData={() => openMenu("data")}
             onSettings={() => openMenu("settings")}
+            onAsk={ask}
+            onQuestion={askResults}
+            answers={talk.answers.length}
+            onAnswers={() => handleNavigate({ section: "ask" })}
           />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
@@ -571,9 +588,28 @@ const WorkspaceApp: React.FC = () => {
         {activeSection === "viva" && <VivaView outputs={outputs} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "papers" && <PapersView outputs={outputs} data={dataAnalysis.data} preparation={dataAnalysis.preparation} first={firstPaper} onOpenData={() => openMenu("data")} onBack={showWriting} />}
         {activeSection === "versions" && <VersionsView items={outputs.items} onShowResult={showResult} onBack={showOutputs} />}
-        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onAsk={(text) => ask(text, "supervisor")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
+        {activeSection === "comments" && <CommentsView outputs={outputs} data={dataAnalysis.data} onAsk={(text) => request(text, "supervisor")} onGoTo={(section) => (section === "data" ? openMenu("analyse") : handleNavigate({ section }))} onShowResult={showResult} onBack={showWriting} />}
         {activeSection === "prior" && <PriorStudiesView outputs={outputs} data={dataAnalysis.data} onShowResult={showResult} onBack={showWriting} />}
-        {activeSection === "ask" && <AskResultsView items={outputs.items} talk={talk} onTalk={setTalk} onShowResult={showResult} onSettings={() => openMenu("settings")} onBack={showWriting} />}
+        {activeSection === "ask" && (
+          <AskResultsView
+            items={outputs.items}
+            chapter={outputs.chapter}
+            data={dataAnalysis.data}
+            talk={talk}
+            onTalk={setTalk}
+            onShowResult={showResult}
+            onCode={showCode}
+            onChapter={showChapter}
+            onRequest={(text) => {
+              // The words are on the other page now.
+              setTalk((talk) => (talk.question.trim() === text ? { ...talk, question: "", ready: false } : talk));
+              request(text);
+            }}
+            onSettings={() => openMenu("settings")}
+            back={askedFrom === "writing" ? assistantText[locale].back : thesisMapText[locale].title}
+            onBack={askedFrom === "writing" ? showWriting : () => openMenu("map")}
+          />
+        )}
         {activeSection === "words" && <WordsView items={outputs.items} onBack={showWriting} />}
         {activeSection === "checks" && <NumberChecksView />}
         {needsStudy && !overview && loadState === "loading" && <p role="status">{t.common.loading}</p>}

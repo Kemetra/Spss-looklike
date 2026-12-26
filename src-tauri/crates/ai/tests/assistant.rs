@@ -487,22 +487,70 @@ fn numbers_of_an_answer_are_looked_up_in_the_results_it_names() {
         "task": "answer", "language": "en", "question": "Which matter?",
         "results": [result("One", ".012"), result("Two", ".340")],
     }));
-    let Reply::Answer { sentences } = told(
+    let Reply::Answer {
+        sentences,
+        suggestion,
+    } = told(
         &asked,
         json!({"sentences": [
             {"text": "p was .012.", "results": [1, 1, 9]},
             {"text": "p was .340.", "results": [1]},
             {"text": "All is well.", "results": []},
             {"text": " ", "results": [1]},
-        ]}),
-    ) else {
+        ], "suggestion": "Compare the groups"}),
+    )
+    else {
         panic!("expected an answer");
     };
+    // No analysis was offered, so there is nothing to ask for.
+    assert_eq!(suggestion, "");
     assert_eq!(sentences.len(), 3);
     assert_eq!(sentences[0].results, [1]);
     assert!(marked(&sentences[0].segments).is_empty());
     assert_eq!(marked(&sentences[1].segments), [".340"]);
     assert!(sentences[2].results.is_empty());
+}
+
+#[test]
+fn a_question_goes_with_the_study_behind_the_results() {
+    let asked = task(json!({
+        "task": "answer", "language": "en", "question": "Why is the second one not supported?",
+        "hypotheses": [
+            {"text": "Climate goes with satisfaction", "decision": "Supported.", "results": [1]},
+            {"text": "Load goes with satisfaction", "decision": "Not supported.", "results": [2]},
+        ],
+        "changes": ["15 people were left out, from 312 to 297."],
+        "results": [result("One", ".012"), result("Two", ".340")],
+        "columns": ["Gender", "Satisfaction"],
+        "analyses": ["Compare groups"],
+    }));
+    let sent = asked.preview().unwrap();
+    let content: Value = serde_json::from_str(&sent.content).unwrap();
+    assert_eq!(content["hypotheses"][1]["number"], 2);
+    assert_eq!(content["hypotheses"][1]["decision"], "Not supported.");
+    assert_eq!(content["columns"], json!(["Gender", "Satisfaction"]));
+    assert!(sent.content.find("\"question\"") < sent.content.find("\"hypotheses\""));
+
+    let read = |said: &str| {
+        let Reply::Answer {
+            sentences,
+            suggestion,
+        } = told(
+            &asked,
+            json!({"sentences": [{"text": "Of 297 people, p was .340 and not .012.", "results": [2]}], "suggestion": said}),
+        )
+        else {
+            panic!("expected an answer");
+        };
+        // The app counted the people itself. The other number is of another result.
+        assert_eq!(marked(&sentences[0].segments), [".012"]);
+        suggestion
+    };
+    assert_eq!(
+        read(" Compare Satisfaction\nby Gender "),
+        "Compare Satisfaction by Gender"
+    );
+    assert_eq!(read(&"word ".repeat(80)), "");
 }
 
 #[test]
@@ -662,6 +710,67 @@ fn failures_have_plain_codes_that_never_repeat_the_key() {
 }
 
 #[test]
+fn a_used_up_balance_and_a_busy_service_are_told_apart() {
+    for (status, message, expected) in [
+        (400, "Your credit balance is too low", AiError::Quota),
+        (
+            400,
+            "You have reached your API usage limits",
+            AiError::Quota,
+        ),
+        (429, "schema_compilation_rate_limit_exceeded", AiError::Busy),
+    ] {
+        let (ai, _seen) = serve(status, "", json!({"error": {"message": message}}));
+        ai.keys.save(Provider::Claude, KEY).unwrap();
+        let err = ai.ask(&to(Provider::Claude), &explain()).unwrap_err();
+        assert_eq!(err, expected, "{message}");
+    }
+}
+
+#[test]
+fn a_declined_or_cut_reply_is_never_shown_as_an_answer() {
+    let choice = |choice: Value| json!({"choices": [choice]});
+    let part = json!([{"type": "text", "text": "t was"}]);
+    for (provider, reply, expected) in [
+        (
+            Provider::Openai,
+            choice(json!({"finish_reason": "stop", "message": {"content": null, "refusal": "No"}})),
+            AiError::Refused,
+        ),
+        (
+            Provider::Gemini,
+            choice(json!({"finish_reason": "content_filter"})),
+            AiError::Refused,
+        ),
+        (
+            Provider::Gemini,
+            choice(json!({"finish_reason": "length", "message": {"content": "t was"}})),
+            AiError::CutShort,
+        ),
+        (
+            Provider::Claude,
+            json!({"stop_reason": "refusal", "content": []}),
+            AiError::Refused,
+        ),
+        (
+            Provider::Claude,
+            json!({"stop_reason": "max_tokens", "content": part}),
+            AiError::CutShort,
+        ),
+        (
+            Provider::Claude,
+            json!({"stop_reason": "schema_enforcement_failed", "content": part}),
+            AiError::Unreadable,
+        ),
+    ] {
+        let (ai, _seen) = serve(200, "", reply.clone());
+        ai.keys.save(provider, KEY).unwrap();
+        let err = ai.ask(&to(provider), &explain()).unwrap_err();
+        assert_eq!(err, expected, "{reply}");
+    }
+}
+
+#[test]
 fn a_redirect_is_not_followed() {
     let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
     elsewhere.set_nonblocking(true).unwrap();
@@ -702,6 +811,18 @@ fn models_are_listed_for_choosing() {
         ai.models(&connection_with_model()).unwrap(),
         ["gemini-3.8-flash"]
     );
+}
+
+#[test]
+fn every_claude_model_is_asked_for() {
+    let (ai, seen) = serve(200, "", json!({"data": [{"id": "claude-opus-5-6"}]}));
+    ai.keys.save(Provider::Claude, KEY).unwrap();
+    assert_eq!(
+        ai.models(&to(Provider::Claude)).unwrap(),
+        ["claude-opus-5-6"]
+    );
+    let sent = seen.recv().unwrap();
+    assert!(sent.head.starts_with("get /models?limit=1000 "));
 }
 
 /// On Windows this uses the real Credential Manager.

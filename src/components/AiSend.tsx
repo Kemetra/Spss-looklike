@@ -70,13 +70,15 @@ export const AiSend: React.FC<{
   const what =
     task.task === "plan"
       ? t.willSend.plan(to, task.columns.length)
-      : task.task === "answer" || task.task === "review"
-        ? t.willSend[task.task](to, task.results.length)
-        : task.task === "examine"
-          ? t.willSend.examine(to)
-          : task.task === "themes"
-            ? t.willSend.themes(to, task.answers.length)
-            : t.willSendResult(to);
+      : task.task === "answer"
+        ? t.willSend.answer(to, task.results.length, task.hypotheses.length > 0, task.changes.length > 0, task.columns.length > 0)
+        : task.task === "review"
+          ? t.willSend.review(to, task.results.length)
+          : task.task === "examine"
+            ? t.willSend.examine(to)
+            : task.task === "themes"
+              ? t.willSend.themes(to, task.answers.length)
+              : t.willSendResult(to);
   const Icon = own?.icon ?? Send;
   return (
     <div className="stack">

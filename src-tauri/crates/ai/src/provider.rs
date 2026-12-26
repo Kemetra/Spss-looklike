@@ -9,6 +9,10 @@ use ureq::{Agent, Body};
 
 const REPLY_LIMIT_BYTES: u64 = 4 * 1024 * 1024;
 
+/// A model on an ordinary computer can take minutes to load, and an online one to think about a
+/// whole study plan. The person can stop waiting at any time.
+const REPLY_WAIT: Duration = Duration::from_secs(300);
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
@@ -70,7 +74,13 @@ impl Assistant {
 
     /// The models this key can use. Asking for them is free, so it is also how a key is tested.
     pub fn models(&self, to: &Connection) -> Result<Vec<String>, AiError> {
-        let mut request = agent(Duration::from_secs(20)).get(self.url(to, "models"));
+        // Claude sends twenty names at a time unless asked for more.
+        let path = if to.provider == Provider::Claude {
+            "models?limit=1000"
+        } else {
+            "models"
+        };
+        let mut request = agent(Duration::from_secs(20)).get(self.url(to, path));
         for (name, value) in self.headers(to)? {
             request = request.header(name, value);
         }
@@ -103,13 +113,7 @@ impl Assistant {
                 chat_body(model, &preview, task.schema(to.provider == Provider::Local)),
             )
         };
-        // A model on an ordinary computer can take minutes to load and answer.
-        let wait = if to.provider == Provider::Local {
-            300
-        } else {
-            120
-        };
-        let mut request = agent(Duration::from_secs(wait))
+        let mut request = agent(REPLY_WAIT)
             .post(self.url(to, path))
             .header("content-type", "application/json");
         for (name, value) in self.headers(to)? {
@@ -206,7 +210,9 @@ fn status_error(status: u16, body: &str) -> AiError {
         401 | 403 => AiError::BadKey,
         // Gemini reports a wrong key, and Claude an empty balance, as a bad request.
         400 if body.contains("api key") || body.contains("api_key") => AiError::BadKey,
-        400 if body.contains("credit balance") => AiError::Quota,
+        400 if body.contains("credit balance") || body.contains("usage limits") => AiError::Quota,
+        // Claude prepares the form of the reply first, and can be too busy for that alone.
+        429 if body.contains("schema_compilation") => AiError::Busy,
         402 | 429 => AiError::Quota,
         404 => AiError::ModelMissing,
         500 | 502 | 503 | 504 | 529 => AiError::Busy,
@@ -233,7 +239,12 @@ fn chat_body(model: &str, preview: &Preview, schema: Option<Value>) -> Value {
 
 fn chat_text(reply: &Value) -> Result<String, AiError> {
     let choice = &reply["choices"][0];
-    if choice["message"]["refusal"].is_string() || choice["finish_reason"] == "content_filter" {
+    // Gemini leaves the message out when it declines.
+    let declined = choice.is_object() && choice["message"].is_null();
+    if declined
+        || choice["message"]["refusal"].is_string()
+        || choice["finish_reason"] == "content_filter"
+    {
         return Err(AiError::Refused);
     }
     if choice["finish_reason"] == "length" {
@@ -248,7 +259,8 @@ fn chat_text(reply: &Value) -> Result<String, AiError> {
 fn claude_body(model: &str, preview: &Preview, schema: Option<Value>) -> Value {
     let mut body = json!({
         "model": model,
-        "max_tokens": 16000,
+        // What the model thinks counts too, and a map of a long plan fills many lines.
+        "max_tokens": 20000,
         "system": preview.instructions,
         "messages": [{"role": "user", "content": preview.content}],
     });

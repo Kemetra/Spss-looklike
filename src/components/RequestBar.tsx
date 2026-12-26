@@ -3,7 +3,7 @@ import { ArrowUp, MessageSquareText } from "lucide-react";
 import { useI18n } from "../i18n";
 import { mapChangeText } from "../i18n/mapChange";
 
-/** One line for a request in the person's own words. Nothing is sent from here: the next page shows it first. */
+/** One line for a question or a request in the person's own words. Nothing is sent from here: the next page shows it first. */
 export const RequestBar: React.FC<{ onAsk: (request: string) => void; focus?: boolean }> = ({ onAsk, focus }) => {
   const t = mapChangeText[useI18n().locale];
   const [text, setText] = useState("");
