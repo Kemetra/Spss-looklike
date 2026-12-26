@@ -23,6 +23,13 @@ const need = (truth, problem) => {
   if (!truth) throw new Error(problem);
 };
 
+// The machine of GitHub has the folder of its R on PATH, and the installer of R does not do that for a person. Once an R
+// stands there again, the damaged R of the app would take the missing file from it.
+const ofR = (dir) => /[\\/]R[\\/]/i.test(dir);
+const dirs = process.env.PATH.split(path.delimiter);
+say(`taken off PATH: ${dirs.filter(ofR).join(", ") || "nothing"}`);
+process.env.PATH = dirs.filter((dir) => !ofR(dir)).join(path.delimiter);
+
 const hands = (...args) => {
   const run = spawnSync("pwsh", ["-NoProfile", "-File", path.join(__dirname, "hands.ps1"), ...args, "-Shots", shots], { encoding: "utf8" });
   if (run.stdout.trim()) console.log(run.stdout.trim());
@@ -227,8 +234,11 @@ async function installR() {
   await installR();
   await page.getByText(/برنامج R [\d.]+ جاهز، ويمكنك/).waitFor({ timeout: 120000 });
   const other = await snapshot();
-  need(other.rAvailable && !other.rscriptPath.startsWith(installed), `The app did not find the new R: ${other.rscriptPath}`);
-  say("the app found the R of the person by itself");
+  if (!other.rAvailable || other.rscriptPath.startsWith(installed)) {
+    const damaged = spawnSync(r.rscriptPath, ["--vanilla", "-e", "cat(R.home())"], { encoding: "utf8", timeout: 30000 });
+    throw new Error(`The app uses ${other.rscriptPath}, which ${other.rAvailable ? "starts" : "does not start"}. The damaged R ends with ${damaged.status}: ${damaged.stdout} ${damaged.stderr}`);
+  }
+  say(`the app found the R of the person by itself: ${other.rscriptPath}`);
   await shot("12-R-found");
   await browser.close();
   await closeApp();
