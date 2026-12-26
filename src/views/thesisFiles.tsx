@@ -3,6 +3,7 @@ import React, { createContext, useContext, useMemo } from "react";
 import { Languages } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
 import { InLanguage, useI18n } from "../i18n";
+import { useLook } from "../look";
 import { wordsText } from "../i18n/words";
 import type { AnalysisReport, DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
@@ -54,7 +55,9 @@ export function useItemsShown(items: OutputItem[]): OutputItem[] {
 export function useReport(result: DataAnalysisResult | null | undefined): AnalysisReport | null {
   const { locale } = useI18n();
   const { words } = useThesisNames();
-  return useMemo(() => (result ? buildReport(translated(result, sayIn(words, locale)), locale) : null), [result, words, locale]);
+  const look = useLook();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- The numbers in it are written as the look says.
+  return useMemo(() => (result ? buildReport(translated(result, sayIn(words, locale)), locale) : null), [result, words, locale, look]);
 }
 
 const ENDINGS: Record<Locale, string> = { ar: "عربي", en: "English" };

@@ -106,12 +106,9 @@ def main():
                 for part, own, now in zip(("screen", "Word", "titles"), seen["app"], found):
                     assert own == now, f"{look} changed the {part}: {own} {now}"
 
-            # The settings of a second thesis stand beside the first, and all of it is there after a restart.
+            # What a faculty asks for is there after a restart.
             page.get_by_label("الخط", exact=True).fill("Sakkal Majalla")
             page.get_by_label("حجم الجداول").fill("11")
-            page.get_by_label("اسم هذه الإعدادات").fill("الماجستير")
-            button("إعدادات لرسالة أخرى").click()
-            page.get_by_label("الخط", exact=True).fill("Arial")
             page.get_by_label("رقم أول جدول").fill("5")
             page.locator(".look-menu").screenshot(path=SHOTS / "look-settings.png")
             page.wait_for_timeout(900)
@@ -119,10 +116,8 @@ def main():
             nav("المخرجات")
             entries.first.click()
             page.locator(".look-menu > summary").click()
-            expect(page.get_by_label("الخط", exact=True)).to_have_value("Arial")
-            expect(titles.first).to_contain_text("جدول (5)")
-            page.locator(".look-settings select").select_option(label="الماجستير")
             expect(page.get_by_label("الخط", exact=True)).to_have_value("Sakkal Majalla")
+            expect(titles.first).to_contain_text("جدول (5)")
             assert page.locator(".report-table table").first.evaluate("t => getComputedStyle(t).fontFamily").startswith('"Sakkal Majalla"')
 
             for lang in ("ar", "en"):

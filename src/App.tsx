@@ -269,6 +269,10 @@ const WorkspaceApp: React.FC = () => {
 
   const showOutputs = () => handleNavigate({ section: "outputs" });
   const showWriting = () => handleNavigate({ section: "writing" });
+  const showThesisSettings = () => {
+    handleNavigate({ section: "settings" });
+    setTimeout(() => document.getElementById("thesis-settings")?.scrollIntoView({ block: "start" }), 0);
+  };
   const showResult = (id: string) => {
     outputs.select(id);
     showOutputs();
@@ -391,7 +395,7 @@ const WorkspaceApp: React.FC = () => {
     <ThesisNamesProvider outputs={outputs} data={data} onOpenPage={() => handleNavigate({ section: "words" })}>
       <AppShell
         activeSection={activeSection}
-        fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} />}
+        fileMenu={<FileMenu theses={theses} items={outputs.items} onOpen={chooseFile} onSaveData={data ? saveForSpss : null} onSettings={showThesisSettings} />}
         analysing={analysing}
         onOpenMenu={openMenu}
         file={data && { name: opened?.name ?? data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
@@ -531,6 +535,7 @@ const WorkspaceApp: React.FC = () => {
             runtime={runtime}
             adapters={adapters}
             activeWorkspace={overview?.workspace ?? null}
+            thesis={theses.path ? theses.name : null}
             rSetup={rSetup ?? rReady}
             claude={claude}
             onRuntimeChange={changeRuntime}

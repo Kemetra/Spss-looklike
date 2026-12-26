@@ -5,7 +5,7 @@ import { Mapped } from "./thesisNumbers";
 
 /** Writes new numbers in the place of old ones, the way the thesis writes them. */
 
-const P_KEYS = new Set(["p", "p_holm", "p_exact"]);
+export const P_KEYS = new Set(["p", "p_holm", "p_exact"]);
 const EASTERN = [/[\u0660-\u0669]/, /[\u06f0-\u06f9]/] as const;
 
 /** `raw` is the old number as it stands in the thesis. Null when the new one cannot be written with certainty. */

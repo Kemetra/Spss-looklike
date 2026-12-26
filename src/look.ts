@@ -4,138 +4,189 @@ import type { AnalysisReport } from "./types/dataAnalysis";
 export const LOOK_STYLES = ["app", "spss", "apa", "thesis"] as const;
 export type LookStyle = (typeof LOOK_STYLES)[number];
 
-/** The font and the sizes, in points, that one faculty or university asks for. */
+export const LEVEL_WORDS = ["", "3", "5", "none"] as const;
+
+/** How the results of one thesis look, and what its analyses begin with. Each thesis has its own, and a new one begins with a copy of what the person chose for new ones. */
+export interface Look {
+  style: LookStyle;
+  /** Only the thesis look uses the font and the sizes, in points. */
+  font: string;
+  textSize: number;
+  tableSize: number;
+  /** The number of the first table, where tables are numbered. */
+  firstTable: number;
+  /** How many digits stand after the point: three like SPSS, or two. */
+  digits: 2 | 3;
+  /** Whether a p-value is written 0.032 or .032. */
+  zero: boolean;
+  /** A star beside each p-value below .05, and two below .01. */
+  stars: boolean;
+  /** Filled in where a new analysis asks for them. A result that is there does not change. */
+  levels: (typeof LEVEL_WORDS)[number];
+  manySamples: boolean;
+}
+
+export const DEFAULT_LOOK: Look = { style: "app", font: "Times New Roman", textSize: 14, tableSize: 12, firstTable: 1, digits: 3, zero: false, stars: false, levels: "", manySamples: false };
+export const SIZES = { min: 8, max: 24 };
+/** Excel refuses a longer name. */
+export const FONT_LETTERS = 31;
+
+const whole = (value: unknown, min: number, max: number, otherwise: number) =>
+  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : otherwise;
+const fields = (value: unknown) => (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+
+/** The look as it stands in a file. The font and the sizes keep the place where older versions look for them. */
+export interface KeptLook {
+  style: LookStyle;
+  firstTable: number;
+  setup: { name: string } & Pick<Look, "font" | "textSize" | "tableSize">;
+  numbers: Pick<Look, "digits" | "zero" | "stars">;
+  analyses: Pick<Look, "levels" | "manySamples">;
+}
+export const keptLook = ({ style, firstTable, font, textSize, tableSize, digits, zero, stars, levels, manySamples }: Look): KeptLook => ({
+  style,
+  firstTable,
+  setup: { name: "", font, textSize, tableSize },
+  numbers: { digits, zero, stars },
+  analyses: { levels, manySamples },
+});
+
+/** A look that was kept, with the default in place of everything that cannot be used. */
+export function readLook(value: unknown): Look {
+  const kept = fields(value);
+  // Older versions kept a list of setups on the computer, and which of them was chosen.
+  const old = Array.isArray(kept.setups) ? kept.setups[whole(kept.chosen, 0, kept.setups.length - 1, 0)] : null;
+  const { font, textSize, tableSize } = fields(kept.setup ?? old);
+  const { digits, zero, stars } = fields(kept.numbers);
+  const { levels, manySamples } = fields(kept.analyses);
+  const d = DEFAULT_LOOK;
+  return {
+    style: LOOK_STYLES.find((s) => s === kept.style) ?? d.style,
+    font: (typeof font === "string" && font.replace(/["\\;{}<>]/g, "").trim().slice(0, FONT_LETTERS)) || d.font,
+    textSize: whole(textSize, SIZES.min, SIZES.max, d.textSize),
+    tableSize: whole(tableSize, SIZES.min, SIZES.max, d.tableSize),
+    firstTable: whole(kept.firstTable, 1, 999, d.firstTable),
+    digits: digits === 2 ? 2 : 3,
+    zero: zero === true,
+    stars: stars === true,
+    levels: LEVEL_WORDS.find((l) => l === levels) ?? d.levels,
+    manySamples: manySamples === true,
+  };
+}
+
+/** Fonts and sizes under a name, of which older versions kept a list. */
 export interface Setup {
   name: string;
   font: string;
   textSize: number;
   tableSize: number;
 }
-
-/** How every table and drawing looks. Only the thesis look uses the font and the sizes. */
-export interface Look extends Omit<Setup, "name"> {
-  style: LookStyle;
-  /** The number of the first table, where tables are numbered. */
-  firstTable: number;
-}
-
-/** What is remembered: one choice, and a setup for each thesis. An empty name is shown as "Thesis 1", "Thesis 2"... */
-export interface SavedLook {
-  style: LookStyle;
-  firstTable: number;
-  setups: Setup[];
-  chosen: number;
-}
-
-export const NEW_SETUP: Setup = { name: "", font: "Times New Roman", textSize: 14, tableSize: 12 };
-export const DEFAULT_SAVED: SavedLook = { style: "app", firstTable: 1, setups: [NEW_SETUP], chosen: 0 };
-export const SIZES = { min: 8, max: 24 };
-/** Excel refuses a longer name. */
-export const FONT_LETTERS = 31;
-export const NAME_LETTERS = 60;
-export const MAX_SETUPS = 30;
-
-const STORAGE_KEY = "thesis-studio-look";
-
-const whole = (value: unknown, min: number, max: number, otherwise: number) =>
-  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : otherwise;
-const fields = (value: unknown) => (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-
-function readSetup(value: unknown): Setup {
-  const { name, font, textSize, tableSize } = fields(value);
-  const d = NEW_SETUP;
-  return {
-    name: typeof name === "string" ? name.slice(0, NAME_LETTERS) : "",
-    font: (typeof font === "string" && font.replace(/["\\;{}<>]/g, "").trim().slice(0, FONT_LETTERS)) || d.font,
-    textSize: whole(textSize, SIZES.min, SIZES.max, d.textSize),
-    tableSize: whole(tableSize, SIZES.min, SIZES.max, d.tableSize),
-  };
-}
-
-/** A saved choice, with the default in place of everything that cannot be used. */
-export function readLook(value: unknown): SavedLook {
-  const saved = fields(value);
-  const setups = Array.isArray(saved.setups) && saved.setups.length > 0 ? saved.setups.slice(0, MAX_SETUPS).map(readSetup) : DEFAULT_SAVED.setups;
-  return {
-    style: LOOK_STYLES.find((s) => s === saved.style) ?? DEFAULT_SAVED.style,
-    firstTable: whole(saved.firstTable, 1, 999, DEFAULT_SAVED.firstTable),
-    setups,
-    chosen: whole(saved.chosen, 0, setups.length - 1, 0),
-  };
-}
-
-export function lookOf({ style, firstTable, setups, chosen }: SavedLook): Look {
-  const { font, textSize, tableSize } = setups[chosen];
-  return { style, firstTable, font, textSize, tableSize };
-}
-
-function load(): SavedLook {
+const SETUPS = "thesis-studio-look-setups";
+export function earlierSetups(): Setup[] {
   try {
-    return readLook(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"));
+    const kept: unknown = JSON.parse(localStorage.getItem(SETUPS) ?? "[]");
+    return (Array.isArray(kept) ? kept : []).map((s) => {
+      const { font, textSize, tableSize } = readLook({ setup: s });
+      return { name: String(fields(s).name ?? "").trim() || font, font, textSize, tableSize };
+    });
   } catch {
-    return DEFAULT_SAVED;
+    return [];
+  }
+}
+/** A look now holds one of them, so the others are put aside before it takes their place. */
+function putAside(kept: unknown) {
+  const { setups } = fields(kept);
+  if (!Array.isArray(setups) || setups.length < 2) return;
+  const all = new Map([...earlierSetups(), ...setups].map((s) => [JSON.stringify(s), s]));
+  try {
+    localStorage.setItem(SETUPS, JSON.stringify([...all.values()]));
+  } catch {
+    // Full or closed: the chosen one is still in the look.
   }
 }
 
-let current: SavedLook | null = null;
-const listeners = new Set<() => void>();
-export const getSaved = () => (current ??= load());
-
-export function setLook(change: Partial<SavedLook>) {
-  current = readLook({ ...getSaved(), ...change });
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // The choice still holds until the app closes.
-  }
-  listeners.forEach((l) => l());
+/** One look that is remembered on this computer, for everything that shows it. */
+function remembered(key: string, otherwise: () => Look) {
+  let now: Look | null = null;
+  const listeners = new Set<() => void>();
+  const write = (look: Look) => {
+    now = look;
+    try {
+      localStorage.setItem(key, JSON.stringify(keptLook(look)));
+    } catch {
+      // The choice still holds until the app closes.
+    }
+  };
+  const get = (): Look => {
+    if (now) return now;
+    let kept: string | null = null;
+    try {
+      kept = localStorage.getItem(key);
+      if (kept) {
+        putAside(JSON.parse(kept));
+        return (now = readLook(JSON.parse(kept)));
+      }
+    } catch {
+      // Damaged or not readable: it begins again.
+    }
+    write(otherwise());
+    return now!;
+  };
+  const set = (look: Look) => {
+    write(look);
+    listeners.forEach((l) => l());
+  };
+  const use = () =>
+    useSyncExternalStore((l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    }, get);
+  return { get, set, use };
 }
 
-export function changeSetup(change: Partial<Setup>) {
-  const { setups, chosen } = getSaved();
-  setLook({ setups: setups.map((s, i) => (i === chosen ? { ...s, ...change } : s)) });
+const ofThesis = remembered("thesis-studio-look", () => DEFAULT_LOOK);
+/** The first time, it is what the person had chosen before each thesis had a look of its own. */
+const ofNew = remembered("thesis-studio-look-new", () => forNew(ofThesis.get()));
+/** The number of the first table belongs to one thesis only. */
+const forNew = (look: Look): Look => ({ ...look, firstTable: DEFAULT_LOOK.firstTable });
+
+/** The look of the thesis that is open. */
+export const getLook = ofThesis.get;
+export const useLook = ofThesis.use;
+/** What a new analysis of the open thesis begins with. */
+export const analysisStart = () => {
+  const { levels, manySamples } = getLook();
+  return { levels, manySamples };
+};
+/** What a new thesis begins with. */
+export const getNewLook = ofNew.get;
+export const useNewLook = ofNew.use;
+
+const chosen = new Set<() => void>();
+/** Tells when the person changes the look of the open thesis, which is a change to save. */
+export function onLookChosen(tell: () => void) {
+  chosen.add(tell);
+  return () => void chosen.delete(tell);
 }
 
-/** A new setup starts as a copy of the one that is chosen. */
-export function addSetup() {
-  const { setups, chosen } = getSaved();
-  if (setups.length < MAX_SETUPS) setLook({ setups: [...setups, { ...setups[chosen], name: "" }], chosen: setups.length });
+/** The person changes how the open thesis looks. */
+export function changeLook(change: Partial<Look>) {
+  ofNew.get();
+  ofThesis.set(readLook(keptLook({ ...ofThesis.get(), ...change })));
+  chosen.forEach((tell) => tell());
 }
 
-export function removeSetup() {
-  const { setups, chosen } = getSaved();
-  if (setups.length > 1) setLook({ setups: setups.filter((_, i) => i !== chosen), chosen: Math.max(0, chosen - 1) });
-}
-
-export const useSavedLook = (): SavedLook =>
-  useSyncExternalStore((l) => {
-    listeners.add(l);
-    return () => listeners.delete(l);
-  }, getSaved);
-
-export const useLook = (): Look => lookOf(useSavedLook());
-
-/** What a thesis file keeps of the look: the style, and the setup that was chosen for it. */
-export interface ThesisLook {
-  style: LookStyle;
-  firstTable: number;
-  setup: Setup;
-}
-export function lookToKeep(): ThesisLook {
-  const { style, firstTable, setups, chosen } = getSaved();
-  return { style, firstTable, setup: setups[chosen] };
-}
-/** The look of a thesis that was opened. Its setup is chosen where it exists, and added where it does not; the others stay. */
+/** The look of a thesis that was opened. A file of an older version says nothing about it, and gets the look of a new one. */
 export function takeLook(kept: unknown) {
-  const { style, firstTable, setup } = fields(kept);
-  // Files of older versions say nothing about it.
-  if (style === undefined) return;
-  const wanted = readLook({ style, firstTable, setups: [setup] });
-  const { setups } = getSaved();
-  const same = setups.findIndex((s) => JSON.stringify(s) === JSON.stringify(wanted.setups[0]));
-  const room = setups.length < MAX_SETUPS;
-  setLook({ style: wanted.style, firstTable: wanted.firstTable, ...(same >= 0 ? { chosen: same } : room ? { setups: [...setups, wanted.setups[0]], chosen: setups.length } : {}) });
+  const other = ofNew.get();
+  putAside(kept);
+  ofThesis.set(fields(kept).style === undefined ? other : readLook(kept));
 }
+
+/** New theses look like the open one from now on. */
+export const keepForNew = () => ofNew.set(forNew(ofThesis.get()));
+export const setNewLook = (look: Look) => ofNew.set(forNew(look));
+export const isSameLook = (a: Look, b: Look) => JSON.stringify(forNew(a)) === JSON.stringify(forNew(b));
 
 export const isNumbered = (look: { style: LookStyle }) => look.style === "apa" || look.style === "thesis";
 

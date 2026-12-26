@@ -113,8 +113,9 @@ export const ThesisView: React.FC<{
       )
     );
   };
+  // Three digits, also where the thesis writes two: a number that differs must be seen to differ.
   const savedText = (n: CheckedNumber) =>
-    n.saved.length === 0 ? t.runAgain : n.saved.map((v) => formatNumber(n.key ?? "", v)).join(t.or);
+    n.saved.length === 0 ? t.runAgain : n.saved.map((v) => formatNumber(n.key ?? "", v, undefined, 3)).join(t.or);
   const finding = (cell: CheckedCell, n: CheckedNumber, key: string, change: ReturnType<typeof changes.get>) => (
     <tr key={key}>
       <td>
