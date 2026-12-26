@@ -254,7 +254,7 @@ export const CommentsView: React.FC<{
     try {
       // Without the tables, a comment only misses its link to a result.
       const [file, thesis] = await Promise.all([api.readComments(path), api.readThesis(path).catch(() => null)]);
-      const tables = thesis ? checkThesis(thesis, items, data, today.files) : [];
+      const tables = thesis ? checkThesis(thesis, items, data, today.files, words) : [];
       const source = (c: WordComment) => {
         const table = thesis ? tables[tableOf(c, thesis)] : undefined;
         return table ? sourceOf(table) : null;

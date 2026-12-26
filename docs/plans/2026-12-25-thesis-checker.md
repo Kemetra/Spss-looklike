@@ -33,6 +33,16 @@
 
 Not included: PDF and .doc files, results of the person's own scripts, writing corrected numbers into a copy.
 
+## The tables that the app wrote itself
+A chapter of the app is the first thing a researcher tries here, and half of its numbers once had "no source": the check knew only the headings in a list of its own. It now also lays each table of the thesis over the tables that the app writes from the saved results (`ownTables.ts`, made by the same report as every file, in both languages, with the names and words of the person). A table is known by its headings, the names of its rows, its title and its numbers. So every number has its place, whatever the analysis, and a wrong one is called different there. How near a number must be to its result did not change.
+
+- A wide table whose headings are 1, 2, 3 is read with the key under it.
+- An empty name under a question means the same question, as the description of a sample is usually written.
+- A number that names a row, such as model 1 or the answer 5, is a name and not a number to check.
+- Another study can have the same rows and columns. Without its title, a table needs far more fitting numbers than others before a difference is claimed.
+
+`thesisCheck.test.ts` writes a chapter from every kind of saved result in both languages and reads it again. `e2e/own_chapter.py` does it with the ready example through Word.
+
 ## What the text says
 The same page also reads the sentences under the headings of the file (`thesisSentences.ts`): abstract, method, results, discussion and conclusion. Introductions, earlier studies, references, rows of tables and sentences with a citation say nothing about these results and are left out. Everything is decided by rules on this computer, and nothing is sent.
 

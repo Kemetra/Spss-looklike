@@ -660,8 +660,8 @@ export interface AnalysisReport {
     legend?: string;
     /** Words right under the table on paper: what its numbered columns stand for. */
     note?: string;
-    /** Which table of the result this is, with the names of its columns and rows, so that a page can show one of its cells elsewhere. For the screen only: files do not get it. */
-    of?: { id: string; columns: string[]; rows: string[] };
+    /** Which table of the result this is, with the names of its columns and rows, and which number each cell holds, so that a page can show one of its cells elsewhere. For the screen only: files do not get it. */
+    of?: { id: string; columns: string[]; rows: string[]; kinds?: string[][] };
   }[];
   footnotes: string[];
   /** Those of the footnotes that repeat the words of single cells, which the optional AI does not get. */

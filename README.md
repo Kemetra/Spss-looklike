@@ -89,6 +89,7 @@ python3 e2e/outputs.py  # needs R; the output list, saved files, Word and Excel
 python3 e2e/saved_files.py  # needs R; the same results in Word, Excel, PDF and the report page, with their drawings, in every look
 python3 e2e/spss_files.py  # needs R; the comparison with SPSS, and old SPSS output files in the list, Word and Excel
 python3 e2e/thesis_whole.py  # needs R and python-docx; the text of an invented thesis beside its results, without a fault and with planted ones
+python3 e2e/own_chapter.py  # needs R and python-docx; the chapter that the app writes from the ready example, checked by the app itself
 python3 e2e/pack_rehearsal.py  # needs R; the evidence pack as a supervisor uses it: unpacked, checked and run without the app
 python3 e2e/r_code.py     # needs R; the R code of every kind of result (also: r_code.py every_kind)
 python3 e2e/shake.py     # needs R; the main analysis beside every other defensible choice

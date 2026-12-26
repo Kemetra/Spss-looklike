@@ -20,6 +20,7 @@ import { wordingText } from "../i18n/thesisWording";
 import type { useThesis } from "./useThesis";
 import "../styles/thesis.css";
 import { SavedFiles, fileNameOf } from "../components/SavedFiles";
+import { useThesisNames } from "./thesisFiles";
 import { isolated } from "../i18n/direction";
 
 const STATES: NumberState[] = ["differs", "old", "match", "unknown"];
@@ -83,7 +84,8 @@ export const ThesisView: React.FC<{
   const t = thesisText[locale];
   const { thesis, lines, path, busy, error, read, picked, pick, copy, writeCopy } = session;
   const { files } = useDataToday();
-  const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data, files) : []), [thesis, items, data, files]);
+  const { words } = useThesisNames();
+  const tables = useMemo(() => (thesis ? checkThesis(thesis, items, data, files, words) : []), [thesis, items, data, files, words]);
   const wording = useMemo(() => {
     if (!lines) return null;
     const stale = new Set(items.flatMap((i) => (i.kind === "analysis" && isItemOutOfDate(i, data, files) ? [i.id] : [])));
