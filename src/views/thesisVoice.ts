@@ -4,6 +4,9 @@ type Rule = readonly [RegExp | string, string];
 const ENGLISH: Rule[] = [
   [/ Put each “[^”]*” in one row first, in step 3 .*$/, ""],
   [/ Use “People inside places \(multilevel\)” instead, .*$/, ""],
+  [" The app has no form of this analysis for pairs.", ""],
+  [" Keep only one of them.", ""],
+  [" This app does not have it; lavaan (in R) and Mplus do.", ""],
   // Is the comparison fair?
   ["Do not rely on this result yet: ", "This result is not dependable yet: "],
   [" Look at the model of the axes first.", ""],
@@ -112,6 +115,9 @@ const ENGLISH: Rule[] = [
 const ARABIC: Rule[] = [
   [/ اجعل كل «[^»]*» في صف واحد أولًا من الخطوة 3 .*$/, ""],
   [/ استخدم بدلًا منه «أشخاص داخل أماكن .*$/, ""],
+  [" ولا توجد في التطبيق صورة من هذا التحليل للأزواج.", ""],
+  [" استخدم واحدًا منها فقط.", ""],
+  [/ وهي غير موجودة في هذا التطبيق، لكنها متاحة في .*$/, ""],
   // Is the comparison fair?
   ["لا تعتمد على هذه النتيجة بعد: ", "لا يُعتمد على هذه النتيجة بعد: "],
   [" راجع نموذج المحاور أولًا.", ""],

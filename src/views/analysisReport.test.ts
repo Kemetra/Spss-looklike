@@ -323,6 +323,14 @@ describe("models fitted to covariances", () => {
     expect(report.startsWith("Do not rely on this solution yet: the variance of “X1”")).toBe(true);
     expect(report).toContain("only where your theory");
   });
+
+  it("does not tell a share above 100% as a finding", () => {
+    const model = sem([0.97, 0.96, 0.04, 0.03], [[0, 1]], [{ code: "negative_variance", detail: named("Y") }]);
+    model.tables.find((t) => t.id === "sem_r2")!.rows[0].cells = [2.221];
+    expect(text(model)).not.toContain("accounts for 222.1% of the differences");
+    expect(text(model)).toMatch(/came out at 222\.1%\. More than all of it cannot be/);
+    expect(buildReport(model, "ar").paragraphs.join("\n")).toContain("فهذا الرقم بلا معنى");
+  });
 });
 
 it("shows an English name beside the Arabic one only where SPSS has that table", () => {

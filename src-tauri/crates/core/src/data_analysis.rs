@@ -2370,17 +2370,13 @@ fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote>
     use AnalysisKind as A;
     let compares = matches!(
         req.analysis,
-        A::CompareGroups | A::Outcomes | A::Association | A::Factorial
+        A::CompareGroups | A::Outcomes | A::Association | A::Factorial | A::Fairness | A::Pls
     );
     let group = data.index_of(req.group.as_ref()?)?;
     if !compares || data.summary.joined.is_some() || !data.is_categorical(group) {
         return None;
     }
-    let asked: Vec<&String> = (req.variables.iter())
-        .chain(&req.group)
-        .chain(&req.second)
-        .chain(&req.outcome)
-        .collect();
+    let asked: Vec<&String> = req.columns().collect();
     let id = |v: f64| (v + 0.0).to_bits();
     let grouped = data.summary.columns[group].valid;
     let columns = data.summary.columns.iter().zip(&data.columns);
@@ -2406,6 +2402,65 @@ fn matched_rows(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote>
     Some(ResultNote {
         code: code.into(),
         detail: resolve(data, &[], key),
+    })
+}
+
+/// Items that hold the same answers for everybody: a question that was copied makes its axis look steadier
+/// than it is.
+fn twin_items(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
+    use AnalysisKind as A;
+    let of_axes = matches!(req.analysis, A::Reliability | A::Steadiness | A::Pls);
+    if !of_axes || data.summary.rows < 10 {
+        return vec![];
+    }
+    let mut seen: BTreeMap<Vec<Option<u64>>, &String> = BTreeMap::new();
+    let mut found = vec![];
+    for key in req.columns() {
+        let Some(i) = (data.index_of(key)).filter(|i| data.summary.columns[*i].distinct > 1) else {
+            continue;
+        };
+        let answers = (data.columns[i].values.iter())
+            .map(|v| v.map(|v| (v + 0.0).to_bits()))
+            .collect();
+        let first = *seen.entry(answers).or_insert(key);
+        if first != key {
+            found.push(ResultNote {
+                code: "twin_items".into(),
+                detail: resolve(data, &[], &format!("{first}|{key}")),
+            });
+        }
+    }
+    found
+}
+
+/// More different answers than this are no longer steps such as "agree" and "strongly agree".
+const MOST_STEPS: usize = 7;
+
+/// Items with answers such as 1 to 5, which the models of axes take for numbers with equal steps. The note
+/// holds the smallest number of different answers.
+fn answers_as_numbers(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
+    if !matches!(req.analysis, AnalysisKind::Sem | AnalysisKind::Fairness) {
+        return None;
+    }
+    let items = (req.structure.iter()).flat_map(|s| s.constructs.iter().flat_map(|c| &c.items));
+    let steps = items
+        .filter_map(|key| data.index_of(key))
+        .filter(|i| {
+            data.columns[*i]
+                .values
+                .iter()
+                .flatten()
+                .all(|v| v.fract() == 0.0)
+        })
+        .map(|i| data.summary.columns[i].distinct)
+        .filter(|distinct| *distinct <= MOST_STEPS)
+        .min()?;
+    Some(ResultNote {
+        code: "answers_as_numbers".into(),
+        detail: ResultLabel {
+            key: steps.to_string(),
+            names: vec![],
+        },
     })
 }
 
@@ -2563,6 +2618,8 @@ pub fn run_analysis(
     };
     result.notes = overlapping_columns(data, req);
     result.notes.extend(matched_rows(data, req));
+    result.notes.extend(answers_as_numbers(data, req));
+    result.notes.extend(twin_items(data, req));
     if let Some(name) = &data.summary.weighted_by {
         if req.analysis != AnalysisKind::Weighted {
             result.notes.push(ResultNote {

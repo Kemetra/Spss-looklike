@@ -252,8 +252,8 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
     `الحدود الإرشادية لكل خطوة (Cheung & Rensvold, 2002؛ Chen, 2007): ألا يقل ${ltr("CFI")} بأكثر من ${ltr("0.010")}، وألا يزيد ${ltr("RMSEA")} بأكثر من ${ltr("0.015")}. تكون الخطوة غير مدعومة إذا تجاوزت الحدين معًا، وغير واضحة إذا تجاوزت واحدًا فقط. هذه إرشادات وليست قوانين، وُضعت لمجموعات من 300 شخص تقريبًا فأكثر، وفي المجموعات الأصغر يكثر تجاوزها بالصدفة. واختبار مربع كاي للخطوة يكشف حتى الفروق الصغيرة في العينات الكبيرة.`,
   );
   foot(
-    "Method: multi-group confirmatory factor analysis with averages, by maximum likelihood. Chi-square uses the number of people, and RMSEA is multiplied by the square root of the number of groups.",
-    `الطريقة: التحليل العاملي التوكيدي متعدد المجموعات مع المتوسطات، بالأرجحية العظمى (Maximum likelihood). يستخدم مربع كاي عدد الأشخاص، ويُضرب ${ltr("RMSEA")} في الجذر التربيعي لعدد المجموعات.`,
+    "Method: multi-group confirmatory factor analysis with averages, by maximum likelihood. Chi-square uses the number of people, and RMSEA is multiplied by the square root of the number of groups. The groups are taken for different people: the same people at two times, or the two people of a pair, are no such groups.",
+    `الطريقة: التحليل العاملي التوكيدي متعدد المجموعات مع المتوسطات، بالأرجحية العظمى (Maximum likelihood). يستخدم مربع كاي عدد الأشخاص، ويُضرب ${ltr("RMSEA")} في الجذر التربيعي لعدد المجموعات. وتُعتبر المجموعات أشخاصًا مختلفين، فالأشخاص أنفسهم في مرتين، أو شخصا الزوج الواحد، ليسوا مجموعتين بهذا المعنى.`,
   );
   if (find("fair_items_loadings") || find("fair_items_intercepts")) {
     foot(

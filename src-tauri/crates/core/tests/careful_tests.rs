@@ -402,3 +402,57 @@ fn people_who_have_nothing_to_do_with_each_other_are_left_in_peace() {
     let schools = (0..90).map(|i| [i / 3, 1 + (i / 3) % 2]).collect();
     assert!(told_together(schools).is_empty());
 }
+
+#[test]
+fn a_model_of_axes_says_that_it_takes_answers_for_numbers() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let rows = (0..120).map(|person: u32| {
+        let mood = chance() * 2.0;
+        // Both groups hold the same 60 people: 1 to 60 before, then again after.
+        let mut row = vec![f64::from(person % 60), f64::from(1 + person / 60)];
+        row.extend((0..6).map(|i| {
+            let top = if i == 5 { 2.0 } else { 4.0 };
+            1.0 + ((mood + chance() * 2.0) / 4.0 * top).round()
+        }));
+        row
+    });
+    let data = csv(&["who", "time", "a", "b", "c", "d", "e", "f"], rows);
+    let axis = json!({ "constructs": [{ "name": "A", "items": ["V3", "V4", "V5", "V6", "V7", "V8"] }], "paths": [] });
+    let model = run(&data, json!({ "analysis": "sem", "structure": axis }));
+    assert_eq!(notes(&model, "answers_as_numbers"), ["3"]);
+    let fair = run(
+        &data,
+        json!({ "analysis": "fairness", "group": "V2", "structure": axis }),
+    );
+    assert_eq!(notes(&fair, "answers_as_numbers"), ["3"]);
+    assert_eq!(notes(&fair, "matched_rows"), ["V1"]);
+}
+
+#[test]
+fn a_question_that_was_copied_is_named() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let people: Vec<Vec<f64>> = (0..60)
+        .map(|_| {
+            let mood = chance() * 3.0;
+            let mut row: Vec<f64> = (0..3).map(|_| (mood + chance() * 2.0).round()).collect();
+            row.push(row[0]);
+            row
+        })
+        .collect();
+    let data = csv(&["a", "b", "c", "again"], people.into_iter());
+    let ask = |items: Value| {
+        let alpha = run(
+            &data,
+            json!({ "analysis": "reliability", "variables": items }),
+        );
+        notes(&alpha, "twin_items")
+    };
+    assert_eq!(ask(json!(["V1", "V2", "V3", "V4"])), ["V1|V4"]);
+    assert!(ask(json!(["V1", "V2", "V3"])).is_empty());
+}

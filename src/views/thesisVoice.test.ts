@@ -5,7 +5,7 @@ import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
-const sources = import.meta.glob(["./*Report.ts", "./lostSamples.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const sources = import.meta.glob(["./*Report.ts", "./lostSamples.ts", "./orderedAnswers.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /** Drawings are not part of a thesis chapter. */
 const isCaption = (s: string) => /The number is the answer above|The answer above adds up|الإجابة المذكورة أعلاه|الإجابة أعلاه تجمع/.test(s);

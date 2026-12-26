@@ -25,6 +25,7 @@ import { PLS_DETAIL_COUNTS, PLS_DETAIL_ONE_DECIMAL, PLS_DETAIL_TABLES, PLS_DETAI
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
+import { answersAsNumbers, tooFewAnswers } from "./orderedAnswers";
 import { UNSURE, aboutLostSamples, isUnsure, leftOutSamples } from "./lostSamples";
 import { sayMended } from "../i18n/mends";
 import { getLook } from "../look";
@@ -522,7 +523,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -922,7 +923,9 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     }
 
     const r2 = part("r2");
-    const explained = (r2?.rows ?? []).map((row, i) => ({ name: quote(label(row.label)), share: ltr(`${(100 * (at(r2, i, "r2") ?? 0)).toFixed(1)}%`, locale) }));
+    const shares = (r2?.rows ?? []).map((row, i) => ({ value: at(r2, i, "r2") ?? 0, name: quote(label(row.label)), share: ltr(`${(100 * (at(r2, i, "r2") ?? 0)).toFixed(1)}%`, locale) }));
+    // A variance below zero leaves an axis with more than all of its differences explained. That is no finding.
+    const [explained, impossible] = [shares.filter((x) => x.value <= 1), shares.filter((x) => x.value > 1)];
     // A large model says the same in fewer sentences, and leaves nothing out.
     if (explained.length > 5) {
       say(
@@ -930,6 +933,12 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
         `نسبة التباين التي يفسّرها النموذج: ${explained.map((x) => `${x.name} ${x.share}`).join("، ")}.`,
       );
     } else explained.forEach(({ name, share }) => say(`The model accounts for ${share} of the differences in ${name}.`, `يفسّر النموذج ${share} من التباين في ${name}.`));
+    impossible.forEach(({ name, share }) =>
+      say(
+        `The share of ${name} that the model accounts for came out at ${share}. More than all of it cannot be, so this number has no meaning, and neither do the relationships that lead to ${name}.`,
+        `النسبة التي يفسرها النموذج من ${name} خرجت ${share}. ولا يمكن أن تزيد عن ${ltr("100%", locale)}، لذلك فهذا الرقم بلا معنى، وكذلك العلاقات المؤدية إلى ${name}.`,
+      ),
+    );
 
     const direct = part("paths");
     const arrows = direct?.rows.map((row, i) => ({ names: row.label.names, b: at(direct, i, size) ?? 0, p: at(direct, i, "p"), low: at(direct, i, "boot_low"), high: at(direct, i, "boot_high") })) ?? [];
@@ -1192,11 +1201,17 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
       `Some of the same answers stand in both of these: ${x}. Part of their relationship comes from that alone.`,
       `بعض الإجابات نفسها داخلة في الاثنين: ${x}. وجزء من العلاقة بينهما يأتي من ذلك وحده.`,
     ],
-    matched_rows: (x) => [
+    matched_rows: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
+      `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. This analysis takes the groups for different people. If they are pairs, such as the manager and the deputy of one branch or one person at two times, its tests and its measures of fit are not right for them. The app has no form of this analysis for pairs.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. وهذا التحليل يعتبر المجموعات أشخاصًا مختلفين. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فاختباراته ومؤشرات المطابقة فيه غير صحيحة لها. ولا توجد في التطبيق صورة من هذا التحليل للأزواج.`,
+    ] : [
       `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. If they are pairs, such as the manager and the deputy of one branch or one person at two times, they are not independent, and this test does not allow for that. Put each “${x}” in one row first, in step 3 of “Prepare the questionnaire”. Then compare its columns with “Same people measured more than once”.`,
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فهي ليست مستقلة، وهذا الاختبار لا يراعي ذلك. اجعل كل «${x}» في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان». ثم قارن أعمدته بتحليل «نفس الأشخاص أكثر من مرة».`,
     ],
-    one_and_many: (x) => [
+    one_and_many: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
+      `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the manager and the employees of one branch. People of one “${x}” are alike, and this analysis takes them for people who have nothing to do with each other, so its tests are surer than they should be.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل مدير الفرع وموظفيه. وأفراد «${x}» الواحد متشابهون، بينما يعتبرهم هذا التحليل أشخاصًا لا علاقة بينهم، لذلك تبدو اختباراته مؤكدة أكثر من حقيقتها.`,
+    ] : [
       `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the manager and the employees of one branch. People of one “${x}” are alike, and this test does not allow for that. Use “People inside places (multilevel)” instead, with “${x}” as the place and the groups as a factor.`,
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل مدير الفرع وموظفيه. وأفراد «${x}» الواحد متشابهون، وهذا الاختبار لا يراعي ذلك. استخدم بدلًا منه «أشخاص داخل أماكن (متعدد المستويات)»، واجعل «${x}» هو المكان والمجموعات عاملًا.`,
     ],
@@ -1213,6 +1228,10 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     several_axes: (x) => [
       `These items look like at least ${x} axes and not one. A single coefficient for all of them does not show that they measure one thing, so give each axis its own.`,
       `يبدو أن هذه الفقرات أكثر من محور واحد (عدد المحاور ${x} على الأقل). ومعامل واحد لها كلها لا يدل على أنها تقيس شيئًا واحدًا، فاحسب معاملًا لكل محور.`,
+    ],
+    twin_items: (x) => [
+      `These columns hold exactly the same answers for every person: ${x}. One of them is probably a copy of the other, and that makes the items look more alike than they are. Keep only one of them.`,
+      `هذه الأعمدة فيها نفس الإجابات بالضبط لكل الأشخاص: ${x}. والغالب أن أحدها نسخة من الآخر، وهذا يجعل الفقرات تبدو متشابهة أكثر من حقيقتها. استخدم واحدًا منها فقط.`,
     ],
     weak_item: (x) => [`These items are only weakly linked to the rest: ${x}. Review their meaning.`, `هذه الفقرات ارتباطها بالباقي ضعيف: ${x}. راجع معناها.`],
     ...(question || result.analysis === "prediction" ? {} : { reference_group: (x: string): Pair => [`Text groups are compared with: ${x}.`, `تتم مقارنة الفئات بالفئة المرجعية: ${x}.`] }),
@@ -1243,6 +1262,11 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
   if (lostText && result.tables.some((t) => t.columns.some((c) => isUnsure(result, c.key)))) {
     paragraphs.push(L(lostText));
     cautions.push(L(lostText));
+  }
+  const fewAnswers = tooFewAnswers(result, (s) => ltr(s, locale));
+  if (fewAnswers) {
+    paragraphs.push(L(fewAnswers));
+    cautions.push(L(fewAnswers));
   }
   // Who the groups are compared with is no warning.
   const NO_WARNING = ["reference_group"];
@@ -1503,6 +1527,8 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     }
   }
   footnotes.push(...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes);
+  const asNumbers = answersAsNumbers(result, (s) => ltr(s, locale));
+  if (asNumbers) footnotes.push(L(asNumbers));
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {
     const [samples] = noteNames("boot_samples");
     if (samples) {
