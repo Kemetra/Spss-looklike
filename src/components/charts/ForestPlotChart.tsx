@@ -26,7 +26,7 @@ export const ForestPlotChart: React.FC<{
 
   const option = useMemo<echarts.EChartsOption>(() => {
     const kinds = [
-      { key: "robust" as const, name: robustName, color: CHART.accent },
+      { key: "robust" as const, name: robustName, color: CHART.mark },
       { key: "conventional" as const, name: conventionalName, color: CHART.amber },
     ].filter((k) => data.rows.some((r) => r[k.key]));
     const labels = data.rows.map((r) => (isolate(r.hypothesis ? `${r.hypothesis}  ${r.label}` : r.label, locale)));

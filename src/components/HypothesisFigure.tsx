@@ -186,21 +186,21 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
           </h2>
           <span>
             <svg width="34" height="16" aria-hidden="true">
-              <rect x="0.6" y="0.6" width="32.8" height="14.8" rx="4" fill="var(--accent-tint)" stroke="var(--accent)" strokeWidth="1.2" />
+              <rect x="0.6" y="0.6" width="32.8" height="14.8" rx="4" fill="var(--mark-soft)" stroke="var(--mark)" strokeWidth="1.2" />
             </svg>
             {hasBoth ? `${interval}${tx(", robust", " المتينة")}` : interval}
           </span>
           {hasBoth && (
             <span>
               <svg width="34" height="16" aria-hidden="true">
-                <path d="M0 8h34" stroke="var(--accent)" strokeWidth="2.5" />
+                <path d="M0 8h34" stroke="var(--mark)" strokeWidth="2.5" />
               </svg>
               {tx("Conventional interval", "الفترة التقليدية")}
             </span>
           )}
           <span>
             <svg width="18" height="18" aria-hidden="true">
-              <circle cx="9" cy="9" r="7" fill={verified ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth="3.5" />
+              <circle cx="9" cy="9" r="7" fill={verified ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth="3.5" />
             </svg>
             {verified ? tx("Estimate", "التقدير") : tx("Estimate not reviewed yet", "تقدير لم يُراجَع")}
           </span>
@@ -256,11 +256,11 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
               return (
                 <g key={r.termId}>
                   <line x1="0" x2="100%" y1={i * ROW + 0.5} y2={i * ROW + 0.5} stroke="var(--state-ok-border)" />
-                  <rect x={x(m.lo)} y={y - 8} width={width(m.lo, m.hi)} height={16} rx={4} fill="var(--accent-tint)" stroke="var(--accent)" strokeWidth={1.2} />
+                  <rect x={x(m.lo)} y={y - 8} width={width(m.lo, m.hi)} height={16} rx={4} fill="var(--mark-soft)" stroke="var(--mark)" strokeWidth={1.2} />
                   {r.robust && r.conventional && (
-                    <line x1={x(r.conventional.lo)} x2={x(r.conventional.hi)} y1={y} y2={y} stroke="var(--accent)" strokeWidth={2.5} />
+                    <line x1={x(r.conventional.lo)} x2={x(r.conventional.hi)} y1={y} y2={y} stroke="var(--mark)" strokeWidth={2.5} />
                   )}
-                  <circle cx={x(m.est)} cy={y} r={7} fill={verified ? "var(--accent)" : "var(--surface-paper)"} stroke="var(--accent)" strokeWidth={3.5} />
+                  <circle cx={x(m.est)} cy={y} r={7} fill={verified ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={3.5} />
                   <text className="value" x={x(m.est)} y={y - 16}>
                     {formatNumber(m.est)}
                   </text>
