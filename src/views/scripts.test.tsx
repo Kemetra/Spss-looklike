@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { RText } from "../components/RText";
 import { SUGGESTED_LIBRARIES } from "../i18n/scripts";
 import type { JobOutcome, ScriptBlock, ScriptResult } from "../types/scripts";
-import { ScriptsView, columnInR } from "./ScriptsView";
+import { ScriptsView, columnInR, dataInR } from "./ScriptsView";
 import { useScripts } from "./useScripts";
 
 const result = (blocks: ScriptBlock[], status: ScriptResult["status"] = "finished"): JobOutcome => ({
@@ -110,6 +110,14 @@ describe("R scripts", () => {
     const { container } = render(<RText text={"`الرضا الوظيفي`  0.61  0.06\nالعمر  النوع"} />);
     expect([...container.querySelectorAll("bdi")].map((b) => b.textContent)).toEqual(["الرضا الوظيفي", "العمر", "النوع"]);
     expect(container.textContent).toBe("`الرضا الوظيفي`  0.61  0.06\nالعمر  النوع");
+  });
+
+  it("calls the columns of an SPSS file as the file does", () => {
+    const [asked, plain] = [{ key: "V1", name: "Is it easy?", code: "q1" }, { key: "V2", name: "age", description: "Age now" }];
+    const inR = (...columns: object[]) => dataInR({ columns } as never).columns;
+    expect(inR(asked, plain)).toEqual([{ ...asked, name: "q1", description: "Is it easy?", code: undefined }, plain]);
+    // Another column has that name already, such as an axis.
+    expect(inR(asked, { key: "S1", name: "q1" })[0]).toEqual(asked);
   });
 
   it("writes column names the way R reads them", () => {

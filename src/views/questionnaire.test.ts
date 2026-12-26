@@ -102,6 +102,12 @@ describe("axes", () => {
     expect(suggestAxes(file(...words, ...coded), NO_PREPARATION).map((a) => [a.name, a.items])).toEqual([["QU", ["C1", "C2"]], ["ST", ["C3", "C4"]], ["الأداء", ["C5", "C6", "C7"]]]);
   });
 
+  it("goes by the short names of an SPSS file, also where its questions stand as names", () => {
+    const asked = ["The work is clear", "The pay is fair", "My manager listens", "I am proud", "I would come again", "I speak well of it"];
+    const columns = asked.map((name, i) => column(`V${i + 1}`, name, [1, 2, 3, 4, 5], { code: ["sat1", "sat2", "sat3", "loy1", "loy2", "loy3"][i] }));
+    expect(suggestAxes(file(...columns), NO_PREPARATION).map((a) => [a.name, a.items])).toEqual([["sat", ["V1", "V2", "V3"]], ["loy", ["V4", "V5", "V6"]]]);
+  });
+
   it("starts from the options, not only from the answers seen", () => {
     expect(guessRange([column("V1", "a", [2, 3, 4])])).toEqual([1, 5]);
     const coded = column("C1", "a", [2, 3], { origin: { type: "coded", from: "V1", answers: [{ text: "x", value: 1 }, { text: "y", value: 3 }, { text: "z", value: null }] } });

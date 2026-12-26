@@ -27,6 +27,12 @@ pub struct Reading {
     /// clear]" is "The site is clear".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub short_names: bool,
+    /// An SPSS file that does not say which letters it uses has Arabic ones.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arabic_letters: bool,
+    /// The columns of an SPSS file are called by their questions, and not `a1` or `sex`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub label_names: bool,
     /// The file is new here, so the app looks for the first and the last row of the table itself. Never kept.
     #[serde(skip_serializing)]
     pub propose: bool,
@@ -67,6 +73,8 @@ fn look_inside<'a>(extension: &str, bytes: Cow<'a, [u8]>, packed: bool) -> CoreR
     let refuse = |code: &str| Err(CoreError::data(code, extension));
     match extension {
         "numbers" => return refuse("numbers_file"),
+        "sps" => return refuse("spss_commands"),
+        "por" => return refuse("spss_portable"),
         "zip" => {}
         e if DOCUMENTS.contains(&e) => return refuse("not_a_table"),
         e if WORKBOOKS.contains(&e) || TEXTS.contains(&e) => {}

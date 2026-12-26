@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use thesis_studio_core::dataset::{load_table_file, Dataset};
 use thesis_studio_core::measurements::{combine, preview, Combined, Combining};
-use thesis_studio_core::spss_file::{open_sav, save};
+use thesis_studio_core::spss_file::{open_sav, open_sav_as, save};
 
 struct Study {
     dir: tempfile::TempDir,
@@ -440,10 +440,11 @@ fn the_names_of_answers_in_spss_files_are_kept() {
             .map(|n| format!("c{},{},{}\n", n * 37 % 11, 1 + n % 2, answer(n, 0, time)))
             .collect();
         let csv = dir.path().join("t.csv");
-        std::fs::write(&csv, format!("code,gender,q1\n{rows}")).unwrap();
+        std::fs::write(&csv, format!("code,v2,q1\n{rows}")).unwrap();
         let mut data = load_table_file(&csv, None, None, None).unwrap();
         data.columns[1].labels = [(1, "Male".to_string()), (2, "Female".to_string())].into();
         data.columns[2].labels = [(1, "Never".to_string()), (5, "Always".to_string())].into();
+        data.summary.columns[1].description = Some("Gender".into());
         data.summary.columns[2].description = Some("How often do you read?".into());
         let path = dir.path().join(format!("{name}.sav"));
         save(&data, &path).unwrap();
@@ -455,6 +456,10 @@ fn the_names_of_answers_in_spss_files_are_kept() {
     };
     let found = study.look();
     assert_eq!((found.extension, found.matched), ("sav", 8));
+    // A short name says little, so its question tells what does not change in a person.
+    let gender = &found.shared[0];
+    let about = (gender.name.as_str(), gender.asked.as_deref());
+    assert_eq!((about, gender.fact), (("v2", Some("Gender")), true));
     let seen: Vec<String> = found.times.iter().map(|t| t.sha256.clone()).collect();
     let wrong = study.dir.path().join("all.xlsx");
     assert!(study.refused(&wrong, &seen).contains(".sav"));
@@ -463,7 +468,7 @@ fn the_names_of_answers_in_spss_files_are_kept() {
     let data = open_sav(&dest).unwrap();
     assert_eq!(data.columns.len(), made.combined.columns.len());
     let columns = &data.summary.columns;
-    assert_eq!(columns[1].name, "gender");
+    assert_eq!(columns[1].name, "v2");
     assert_eq!(data.columns[1].labels[&2], "Female");
     assert_eq!(columns[3].name, "q1_post");
     assert_eq!(
@@ -471,6 +476,14 @@ fn the_names_of_answers_in_spss_files_are_kept() {
         Some("How often do you read? (post)")
     );
     assert_eq!(data.columns[3].labels[&5], "Always");
+    let as_asked = serde_json::from_value(serde_json::json!({ "labelNames": true })).unwrap();
+    let asked = open_sav_as(&dest, Some(as_asked)).unwrap().summary.columns;
+    let called = |i: usize| (asked[i].name.as_str(), asked[i].code.as_deref());
+    assert_eq!(called(1), ("Gender", Some("v2")));
+    assert_eq!(
+        called(3),
+        ("How often do you read? (post)", Some("q1_post"))
+    );
     let who = |n: usize| format!("c{}", n * 37 % 11);
     for row in 0..8 {
         let n =

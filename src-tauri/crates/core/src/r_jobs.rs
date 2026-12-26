@@ -495,10 +495,14 @@ fn write_data(data: &Dataset, dir: &Path) -> CoreResult<()> {
             ColumnKind::Numeric => "numeric",
             ColumnKind::Text => "text",
         };
+        // In a script `data$a1` is easier to write than a question.
+        let code = (about.code.as_ref()).filter(|c| summary.columns.iter().all(|o| o.name != **c));
+        let asked = code.map(|_| about.name.as_str());
+        let said = asked.or(about.description.as_deref());
         columns.write_record([
-            &about.name,
+            code.unwrap_or(&about.name),
             kind,
-            (about.description.as_deref().or(about.question.as_deref())).unwrap_or_default(),
+            said.or(about.question.as_deref()).unwrap_or_default(),
         ])?;
         for (code, text) in &column.labels {
             labels.write_record([&(i + 1).to_string(), &code.to_string(), text])?;

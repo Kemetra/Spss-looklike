@@ -37,6 +37,8 @@ const NEW: Option<Reading> = Some(Reading {
     decimal_comma: false,
     without_end: false,
     short_names: true,
+    arabic_letters: false,
+    label_names: true,
     propose: true,
 });
 
@@ -451,6 +453,8 @@ fn a_file_that_cannot_be_used_says_why() {
         ("a.zip", zip(&[("b.zip", b"PK")]), "zip_without_table"),
         ("a.zip", zip(&[("photo.jpg", b"x")]), "zip_without_table"),
         ("a.mp3", vec![1], "unsupported_file"),
+        ("a.sps", b"COMPUTE A=1.".to_vec(), "spss_commands"),
+        ("a.por", vec![1], "spss_portable"),
     ] {
         assert_eq!(refused(name, &bytes), code, "{name}");
     }

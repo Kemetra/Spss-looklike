@@ -32,7 +32,8 @@ export const isFar = (source: DataSource) => source.type === "file" && /^[\\/]{2
 /** Names the data that a result or a step came from. */
 export type EntryName = Pick<DataEntry, "id" | "name">;
 
-export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
+/** Whether both give the same table. What the columns of an SPSS file are called on the page makes no other one. */
+export const sameReading = (a: Reading | null | undefined, b: Reading | null | undefined) => (a?.header ?? null) === (b?.header ?? null) && (["decimalComma", "withoutEnd", "shortNames", "arabicLetters"] as const).every((k) => (a?.[k] ?? false) === (b?.[k] ?? false));
 type FilePlace = ReadAs & { source: DataSource };
 /** Two sheets of one file are two tables, and so is a file that is read in another way. */
 const isSameFile = (a: FilePlace, b: FilePlace) =>
@@ -101,7 +102,7 @@ const samePreparation = (a: SavedSession, b: SavedSession) => JSON.stringify(a.p
 /** Whether the person did more with it than look. */
 const isWorkedOn = ({ name, from, work, combined }: DataEntry) => name !== null || from !== null || combined !== undefined || isPrepared(work);
 /** Only opened, with nothing done in it and nothing decided about how it is read. */
-export const isGlance = (entry: DataEntry) => !isWorkedOn(entry) && !entry.work.reading && isBlank(entry.work.choices);
+export const isGlance = (entry: DataEntry) => !isWorkedOn(entry) && sameReading(entry.work.reading, null) && isBlank(entry.work.choices);
 /** Whether `now` holds preparation that `before` does not. */
 export const hasNewWork = (now: DataShelf, before: DataShelf) =>
   now !== before && now.all.some((e) => {

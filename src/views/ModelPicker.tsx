@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { sixQuestionsText } from "../i18n/sixQuestions";
 import type { DataColumn } from "../types/dataAnalysis";
-import { MAX_MEDIATORS, type Choices, type readChoices } from "./analysisChoices";
+import { MAX_MEDIATORS, besideName, type Choices, type readChoices } from "./analysisChoices";
 
 type Model = NonNullable<ReturnType<typeof readChoices>["model"]>;
 
@@ -33,7 +33,7 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
         {list.map((c) => (
           <option key={c.key} value={c.key}>
             {c.name}
-            {c.description ? ` - ${c.description}` : ""}
+            {besideName(c) ? ` - ${besideName(c)}` : ""}
           </option>
         ))}
       </select>
@@ -54,7 +54,7 @@ export const ModelPicker: React.FC<{ model: Model; choices: Choices; change: (pa
             <span>
               <bdi>{c.name}</bdi>
               {field === "mediators" && place >= 0 && chosen.length > 1 && <span className="sheet-meta"> ({place + 1})</span>}
-              {c.description && <span className="sheet-meta"> {c.description}</span>}
+              {besideName(c) && <span className="sheet-meta"> {besideName(c)}</span>}
             </span>
           </label>
         );

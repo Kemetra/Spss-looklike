@@ -4,6 +4,7 @@ import { readChoices, type Choices } from "./analysisChoices";
 import { needsOf, partsOf, stepChoices } from "./assistantPlan";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
 import { headingOf, hypothesesIn, type PlanSection } from "./planText";
+import { scoresToTake } from "./foundScores";
 import { guessRange, itemColumns, limitCoding, nextAxisKey, suggestAxes, suggestCodings } from "./questionnaire";
 import { statedSign } from "./statedDirection";
 
@@ -168,10 +169,12 @@ export async function drawMap(data: DatasetSummary, base: Preparation, source: M
   } else {
     // The names of the columns are read again once their answers are numbers.
     await code(drafts.flatMap((d) => d.columns), []);
-    const found = suggestAxes(now, base);
+    // What the file holds already comes first: the scores that somebody made of these items.
+    const known = scoresToTake(now, base).filter((s) => !s.score.ofScores && s.outside.length === 0).map((s) => s.axis);
+    const found = [...known, ...suggestAxes(now, base)];
     const items = new Set(found.flatMap((a) => a.items));
     codings = codings.map((c) => ({ ...c, columns: c.columns.filter((k) => items.has(codedOf(now, k) ?? "")) })).filter((c) => c.columns.length > 0);
-    found.forEach((a) => axes.push({ key: nextAxisKey([...base.axes, ...axes.map((x) => toAxis(now, x))]), name: a.name, items: a.items, turn: {}, own: false }));
+    found.forEach((a) => axes.push({ key: nextAxisKey([...base.axes, ...axes.map((x) => toAxis(now, x))]), name: a.name, items: a.items, turn: Object.fromEntries(a.reversed.map((k) => [k, true])), own: false }));
   }
   const drawn = preparationWith(base, { data: now, codings, axes }, words);
   now = drawn === base ? data : await look(drawn);

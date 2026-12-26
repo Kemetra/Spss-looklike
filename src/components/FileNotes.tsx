@@ -1,7 +1,8 @@
 import React from "react";
 import { useI18n } from "../i18n";
 import { importText } from "../i18n/import";
-import type { ReadAs, Reading } from "../types/dataAnalysis";
+import { oldFileText } from "../i18n/oldFile";
+import type { DatasetSummary, ReadAs, Reading } from "../types/dataAnalysis";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
 import type { useOutputs } from "../views/useOutputs";
 
@@ -12,6 +13,24 @@ const PLAIN: Reading = { header: null, decimalComma: false };
 type Look = NonNullable<Session["look"]>;
 const readAgain = ({ path, summary: { sheet, encoding, reading } }: Look, lookAt: Session["lookAt"]) => (change: Partial<Reading>) =>
   lookAt(path, { sheet, encoding, reading: { ...PLAIN, ...reading, ...change } } satisfies ReadAs);
+
+export const isSpss = (fileName: string) => /\.z?sav$/i.test(fileName);
+
+/** Whether the columns of an SPSS file are called by their questions, and the way to change that. */
+export const NamesNote: React.FC<{ data: DatasetSummary; busy: boolean; onName: (byQuestions: boolean) => void; quiet?: boolean }> = ({ data, busy, onName, quiet }) => {
+  const { locale } = useI18n();
+  const t = oldFileText[locale];
+  const first = data.columns.find((c) => c.code);
+  if (!isSpss(data.fileName) || data.joined || (!first && !data.columns.some((c) => c.description && !c.origin))) return null;
+  return (
+    <div className={quiet ? "row-wrap sheet-meta" : "callout row-wrap"}>
+      <span>{first ? t.questionsOn(`\u2068${first.code}\u2069`) : t.questionsOff}</span>
+      <button type="button" className={quiet ? "link" : "btn btn-sm"} disabled={busy} onClick={() => onName(!first)}>
+        {first ? t.toCodes : t.toQuestions}
+      </button>
+    </div>
+  );
+};
 
 /** Above the first rows of a file: where its table starts, and what in it needs the person's word. */
 export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, busy, lookAt } }) => {
@@ -58,6 +77,8 @@ export const FileNotes: React.FC<{ session: Session }> = ({ session: { look, bus
           {button(reading?.shortNames ? t.makeWhole : t.makeShort, { shortNames: !reading?.shortNames })}
         </div>
       )}
+      <NamesNote data={look.summary} busy={off} onName={(labelNames) => again({ labelNames })} />
+      {reading?.arabicLetters && <p className="callout">{oldFileText[locale].oldLetters}</p>}
       {below.length > 0 && (
         <div className={`callout row-wrap${reading?.withoutEnd ? "" : " callout-warn"}`}>
           <span>{(reading?.withoutEnd ? t.below : t.belowCounted)(below.map((r) => t.belowRow(r.number, `\u2068${r.cells.slice(0, 3).join(comma)}\u2069`)).join(comma))}</span>

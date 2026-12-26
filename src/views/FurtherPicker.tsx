@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { furtherText } from "../i18n/further";
 import type { DataColumn } from "../types/dataAnalysis";
-import { MAX_HIDDEN_GROUPS, timeOf, type Choices, type FurtherKind, type readChoices } from "./analysisChoices";
+import { MAX_HIDDEN_GROUPS, besideName, timeOf, type Choices, type FurtherKind, type readChoices } from "./analysisChoices";
 
 const SECOND_LIST = { growth: "reasons", missing_answers: "helpers", profiles: "compare" } as const satisfies Partial<Record<FurtherKind, string>>;
 
@@ -98,7 +98,7 @@ export const FurtherPicker: React.FC<{
                 <input type="checkbox" checked={form.others.includes(c.key)} onChange={() => toggle(c.key)} />
                 <span>
                   <bdi>{c.name}</bdi>
-                  {c.description && <span className="sheet-meta"> {c.description}</span>}
+                  {besideName(c) && <span className="sheet-meta"> {besideName(c)}</span>}
                 </span>
               </label>
             ))}
