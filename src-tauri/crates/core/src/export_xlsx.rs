@@ -322,6 +322,10 @@ fn put_table(
         }
         sheet.set_row_height(at, (high * size * 1.35 + 5.0).min(HIGHEST))?;
     }
+    if !table.note.is_empty() {
+        at += 1;
+        put_text(sheet, at, &table.note, &formats.note, formats, widths)?;
+    }
     Ok(at)
 }
 
