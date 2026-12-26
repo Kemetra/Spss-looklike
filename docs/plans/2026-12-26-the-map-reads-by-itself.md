@@ -43,6 +43,13 @@ A column is found by its full name first, then by the usual names of the questio
 
 An axis never takes a name that a column has already.
 
+A file from an earlier study can hold scores that somebody calculated (`2026-12-26-old-spss-file.md`). These come first:
+
+- A score becomes an axis with its own items, and those that the file has turned round are turned round here. It has the name that the questionnaire gives to the same items, also when one or two of them were left out of the score. A hypothesis finds it by that name and by the name in the file.
+- The column of the file is no second answer beside its axis. Turned copies of items, and the choice of cases of SPSS, are never proposed.
+- When the file has a turned copy of an item but the score was calculated without it, the map says so and asks.
+- When 99 or another impossible answer is in a score, no axis is made of it. The first page of the map says so and leads to the page that asks what the number means. It also says when SPSS kept a choice of cases or a weight, because the map would count everybody.
+
 ## The items that run the other way
 
 `directions.rs` compares the items of an axis over the people who answered both. The smaller side is asked about, when there are three items at least, ten people at least, and a clear link. Two equal sides say nothing. An item of a dimension and of the whole axis is asked about once, and the answer holds in both. The same look is taken when the assistant drew the map. The app never turns an item round without an answer.

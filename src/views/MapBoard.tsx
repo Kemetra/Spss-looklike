@@ -353,7 +353,7 @@ export const MapBoard: React.FC<{ session: MapSession; map: ThesisMap; items: Ou
       {open && questions && (questions.turn.length > 0 || questions.once || questions.twice.length > 0) && (
         <div className="tm-questions">
           {questions.turn.map(({ axis, item, answer }) => (
-            <Answer key={`${axis.key}${item.key}`} name={`tm-turn-${axis.key}-${item.key}`} question={t.turn(questionName(data, item), axis.name)} value={answer} yes={t.turnYes} no={t.turnNo} onChange={(v) => session.turn(item.key, v)} />
+            <Answer key={`${axis.key}${item.key}`} name={`tm-turn-${axis.key}-${item.key}`} question={(data.found?.scores.some((s) => s.unturned.includes(item.key)) ? t.turnInFile : t.turn)(questionName(data, item), axis.name)} value={answer} yes={t.turnYes} no={t.turnNo} onChange={(v) => session.turn(item.key, v)} />
           ))}
           {questions.once && (
             <Answer name="tm-once" question={t.once} value={answers.once} yes={t.onceYes} no={t.onceNo} onChange={(once) => session.answer({ once })}>
