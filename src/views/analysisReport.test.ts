@@ -324,6 +324,12 @@ describe("models fitted to covariances", () => {
     expect(report).toContain("only where your theory");
   });
 
+  it("does not print a number of people that nobody can find", () => {
+    expect(formatNumber("need_05_80", 1267736345298)).toBe("> 1,000,000");
+    expect(formatNumber("need_05_80", 619)).toBe("619");
+    expect(formatNumber("n", 1267736345298)).toBe("1267736345298");
+  });
+
   it("does not tell a share above 100% as a finding", () => {
     const model = sem([0.97, 0.96, 0.04, 0.03], [[0, 1]], [{ code: "negative_variance", detail: named("Y") }]);
     model.tables.find((t) => t.id === "sem_r2")!.rows[0].cells = [2.221];

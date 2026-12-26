@@ -345,6 +345,7 @@ const DIRECTIONS: Record<string, Pair> = {
   "0": ["not clear", "غير واضحة"],
 };
 
+const MOST_PEOPLE = 1_000_000;
 const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items", "df", "df1", "df2", "rank", "count", "times", "signs", "longest", "answers", "ways", "same_result", "other_result", "not_calculated", ...CLASSIC_COUNTS, ...RATER_COUNTS, ...MORE_COUNTS, ...LATER_COUNTS, ...SURVEY_COUNTS, ...STRONGER_COUNTS, ...FURTHER_COUNTS]);
 const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...DETAILS_PROBABILITIES, ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
@@ -396,6 +397,8 @@ export function formatNumber(key: string, value: number | null, guide = key, dig
   key = key.split("|")[0];
   if (PROBABILITIES.has(key)) return formatP(value);
   if (key === "time") return String(Number(value.toPrecision(12)));
+  // A path of almost nothing would need more people than there are.
+  if (value > MOST_PEOPLE && PLS_DETAIL_COUNTS.includes(key)) return `> ${MOST_PEOPLE.toLocaleString("en-US")}`;
   if (COUNTS.has(key) && Number.isInteger(value)) return String(value);
   if (key.endsWith("percent") || ONE_DECIMAL.has(key)) return fixed(value, 1);
   if (key === "chance" || key === "theory1" || key === "theory2" || key === "neither") return formatChance(value);
@@ -1403,7 +1406,7 @@ export function buildReport(given: DataAnalysisResult, locale: Locale, all = fal
     );
   }
   cautions.push(...semLimits(result, semTools));
-  for (const part of [fair, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
+  for (const part of [fair, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   const size = find("effect_size");
   const etaRow = size?.rows.findIndex((r) => r.label.key === "eta_squared") ?? -1;

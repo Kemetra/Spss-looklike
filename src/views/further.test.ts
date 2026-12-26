@@ -129,6 +129,9 @@ describe("the sentences", () => {
     expect(shown.figures?.[0]).toMatchObject({ type: "profiles", columns: ["w1", "w2"] });
     expect(shown.tables[2].headers).toEqual(["", "Group 1", "Group 2"]);
     expect(shown.tables[2].rows[0]).toEqual(["boy", "55.1", "40.0"]);
+    expect(text).not.toContain("That cannot be");
+    const beyond = report("profiles", [tables[0], table("profile_shares", ["group1", "group2"], [["V5=1", ["boy"], [36.8, -4.2]], ["V5=2", ["girl"], [63.2, 104.2]]])], { notes });
+    expect(beyond.cautions?.join("\n")).toContain("Percentages below 0 or above 100 came out for: “boy”, “girl”. That cannot be");
     const none = report("profiles", [table("profile_fit", ["bic"], [["groups1", [], [900]]])], { notes: [{ code: "lowest_bic", detail: word("1") }] });
     expect(none.paragraphs[0]).toContain("no sufficient evidence of hidden groups");
   });
